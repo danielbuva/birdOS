@@ -43,10 +43,12 @@ pub struct S {
 @derive(Eq, Ord, Hash, Copy)
 pub enum A {
     Exit { i: u8, ok: bool }, Serve { i: u8 }, Restart { i: u8 }, GiveUp { i: u8 },
-    Hang { i: u8 }, Die { i: u8 }, Stuck { i: u8 }, Stopped { i: u8 },
+    Hang { i: u8 }, Die { i: u8 }, Quit { i: u8 }, Late { i: u8 }, Stuck { i: u8 }, Stopped { i: u8 },
     Profile, Silent,
     Press { kind: u8 }, Dispatch, Launch, Timeout,
     PowerPress, PowerDispatch, Off,
+    /// Someone asks for a service, or to stop one (systemctl).
+    Ask { i: u8 }, StopAsk { i: u8 },
     /// Nothing happens. Blood lets a run stand still only where no action at all
     /// is possible, so without this every run would have to press something.
     Idle,
@@ -63,8 +65,21 @@ pub struct R {
     pub may_hang: u64 = 0u64,
     pub may_die: u64 = 0u64,
     pub may_stick: u64 = 0u64,
+    /// A service that should stay ends by itself, with status 0.
+    pub may_quit: u64 = 0u64,
     pub press: bool = false,
     pub power: bool = false,
+    /// Oneshots that may take longer than their wait_ms, and still end.
+    pub may_be_late: u64 = 0u64,
+    /// Planted mistake, and the code before 5c397c9e: a hung oneshot has no limit.
+    pub no_limit: bool = false,
+    /// The power off can also come from outside the supervisor, at any moment:
+    /// the power button (bird-standby), card mode, the cable.
+    pub anyone: bool = false,
+    /// Services someone may ask for, and to stop.
+    pub asks: u64 = 0u64,
+    /// Services whose condition (if_exists, unless_exists, a mask) keeps them out.
+    pub unmet: u64 = 0u64,
     /// Take one `after` out of the table: `user` no longer waits for `used`. 255: none.
     pub cut_user: u8 = 255u8,
     pub cut_used: u8 = 255u8,
@@ -122,7 +137,7 @@ pub fn uses_now(i: u8) -> u64 {
 /// bird-init.c, settled().
 pub fn settled(s: S, i: u8) -> bool {
     has(s.done | s.failed | s.skipped | s.stopped, i)
-        || (has(s.running, i) && has(simple_set(), i) && has(s.ready, i))
+        || (has(s.running, i) && has(s.ready, i))
         || (waiting(s, i) && has(on_demand_set(), i) && !has(s.requested, i))
 }
 
@@ -162,6 +177,10 @@ pub fn start(r: R, s: S, i: u8) -> S {
         // Its files are on the card since the first boot.
         t.skipped = t.skipped | b
         t.made = t.made | b
+        return t
+    }
+    if has(r.unmet, i) {
+        t.skipped = t.skipped | b
         return t
     }
     t.running = t.running | b
@@ -224,6 +243,8 @@ impl verify.Named<A> for M {
             A.GiveUp { i } => "${name(i)} is counted as up after 10 s",
             A.Hang { i } => "${name(i)} stops getting anywhere",
             A.Die { i } => "${name(i)} dies",
+            A.Quit { i } => "${name(i)} ends by itself, status 0",
+            A.Late { i } => "${name(i)} still runs at its limit, the rest goes on",
             A.Stuck { i } => "${name(i)} can't be killed (waits in the card driver)",
             A.Stopped { i } => "${name(i)} has stopped",
             A.Profile => "bird-ready publishes the profile contract",
@@ -235,6 +256,8 @@ impl verify.Named<A> for M {
             A.PowerPress => "choose Power off",
             A.PowerDispatch => "the supervisor asks for power off",
             A.Off => "power goes off",
+            A.Ask { i } => "someone asks for ${name(i)}",
+            A.StopAsk { i } => "someone asks to stop ${name(i)}",
             A.Idle => "nothing else happens",
         }
     }
@@ -276,7 +299,15 @@ impl verify.Model<S, A> for M {
                 } else if simple && has(probed_set(), i) && !has(s.ready, i) {
                     out.push(A.GiveUp { i })
                 }
+                if has(limit_set(), i) && !has(s.ready, i) && !m.r.no_limit && (has(s.hung, i) || has(m.r.may_be_late, i)) {
+                    out.push(A.Late { i })
+                }
                 if simple && may && has(m.r.may_die, i) { out.push(A.Die { i }) }
+                if simple && may && has(m.r.may_quit, i) { out.push(A.Quit { i }) }
+            }
+            if has(m.r.asks, i) && !s.shut {
+                if !has(s.running | s.stopping | s.restarting, i) && !(waiting(s, i) && has(s.requested, i)) && !has(s.done, i) { out.push(A.Ask { i }) }
+                if has(s.running | s.restarting, i) { out.push(A.StopAsk { i }) }
             }
             if has(s.restarting, i) { out.push(A.Restart { i }) }
             if has(s.stopping, i) && !has(s.stuck, i) { out.push(A.Stopped { i }) }
@@ -308,109 +339,12 @@ impl verify.Model<S, A> for M {
             if s.faults > 0u8 { out.push(A.Timeout) }
         }
         if m.r.power && !s.power { out.push(A.PowerPress) }
-        if s.power && supervisor(s) { out.push(A.PowerDispatch) }
+        if (s.power && supervisor(s)) || m.r.anyone { out.push(A.PowerDispatch) }
     }
 
     fn step(m: Self, s: S, a: A) -> Option<S> {
-        let t = s
-        match (a) {
-            A.Exit { i, ok } => {
-                let b = bit(i)
-                t.running = t.running & ~b
-                if ok {
-                    t.done = t.done | b
-                    t.made = t.made | b
-                    if i == ROCKNIX_AUTOSTART { t.contract = 2u8 }
-                } else {
-                    t.faults = t.faults + 1u8
-                    if has(ignore_set(), i) { t.done = t.done | b } else { t.failed = t.failed | b }
-                }
-            },
-            A.Silent => {
-                // bird-autostart ends with status 0 whether or not 999-export published.
-                t.faults = t.faults + 1u8
-                t.running = t.running & ~bit(ROCKNIX_AUTOSTART)
-                t.done = t.done | bit(ROCKNIX_AUTOSTART)
-            },
-            A.Profile => { t.contract = 1u8 },
-            A.Serve { i } => {
-                t.made = t.made | bit(i)
-                t.ready = t.ready | bit(i)
-            },
-            A.GiveUp { i } => { t.ready = t.ready | bit(i) },
-            A.Hang { i } => {
-                t.hung = t.hung | bit(i)
-                t.faults = t.faults + 1u8
-            },
-            A.Die { i } => {
-                let b = bit(i)
-                t.faults = t.faults + 1u8
-                t.running = t.running & ~b
-                t.ready = t.ready & ~b
-                t.made = t.made & ~b
-                if has(on_failure_set() | always_set(), i) { t.restarting = t.restarting | b }
-                else { t.failed = t.failed | b }
-                // What the supervisor started dies with it, a game included,
-                // and bird-scope recover puts the menu back (restart.blood).
-                if i == ESSWAY && (t.game == 2u8 || t.game == 3u8) { t.game = 4u8 }
-            },
-            A.Restart { i } => {
-                t.restarting = t.restarting & ~bit(i)
-                t = start(m.r, t, i)
-            },
-            A.Stuck { i } => {
-                t.stuck = t.stuck | bit(i)
-                t.hung = t.hung | bit(i)
-                t.faults = t.faults + 1u8
-            },
-            A.Stopped { i } => {
-                t.stopping = t.stopping & ~bit(i)
-                t.stopped = t.stopped | bit(i)
-            },
-            A.Press { kind } => {
-                t.game = 1u8
-                t.kind = kind
-            },
-            A.Dispatch => {
-                t.game = 2u8
-                // wait_contract() asks for the job; bird-init restarts one that failed.
-                if t.contract == 0u8 && has(t.failed | t.stopped, ROCKNIX_AUTOSTART) {
-                    t.failed = t.failed & ~bit(ROCKNIX_AUTOSTART)
-                    t.stopped = t.stopped & ~bit(ROCKNIX_AUTOSTART)
-                    t.requested = t.requested | bit(ROCKNIX_AUTOSTART)
-                }
-            },
-            A.Launch => {
-                t.game = 3u8
-                let retro = t.kind == 0u8 || t.kind == 3u8
-                let needs = if retro { needs_retro() } else { needs_kiosk() }
-                if t.kind == 1u8 { needs = needs & ~bit(PIPEWIRE) }
-                // The views are RetroArch's alone (bird-init.h).
-                if !retro { needs = needs & ~bit(BIRD_MOUNTS) }
-                // 31 stands for the contract itself.
-                if t.contract < contract_need(t.kind) && t.who == 0u8 {
-                    t.who = 99u8
-                    t.what = 32u8
-                }
-                if m.r.assume_seatd { needs = needs & ~bit(SEATD) }
-                t = uses(t, 99u8, needs)
-            },
-            A.Timeout => { t.game = 4u8 },
-            A.PowerPress => { t.power = true },
-            A.PowerDispatch => {
-                // bird-init.c, begin_shutdown() and stop().
-                t.shut = true
-                t.stopping = t.stopping | t.running
-                t.running = 0u64
-                t.ready = 0u64
-                t.stopped = t.stopped | t.restarting
-                t.restarting = 0u64
-                t.requested = 0u64
-            },
-            A.Off => { t.off = true },
-            A.Idle => return Option.Some { value: s },
-        }
-        Option.Some { value: schedule(m.r, t) }
+        if a == A.Idle { return Option.Some { value: s } }
+        Option.Some { value: schedule(m.r, raw(m, s, a)) }
     }
 
     fn check(m: Self, s: S, mut broken: Vec<verify.FailureId>) {
@@ -423,8 +357,142 @@ impl verify.Model<S, A> for M {
     }
 }
 
+/// A service that should stay is gone. `again`: those bird-init starts again.
+pub fn svc_ended(s: S, i: u8, again: u64) -> S {
+    let t = s
+    let b = bit(i)
+    t.faults = t.faults + 1u8
+    t.running = t.running & ~b
+    t.ready = t.ready & ~b
+    t.made = t.made & ~b
+    if has(again, i) { t.restarting = t.restarting | b } else { t.failed = t.failed | b }
+    // What the supervisor started dies with it, a game included,
+    // and bird-scope recover puts the menu back (restart.blood).
+    if i == ESSWAY && (t.game == 2u8 || t.game == 3u8) { t.game = 4u8 }
+    t
+}
+
+/// What an action itself does, before bird-init looks at the waiting services.
+pub fn raw(m: M, s: S, a: A) -> S {
+    let t = s
+    match (a) {
+        A.Exit { i, ok } => {
+            let b = bit(i)
+            t.running = t.running & ~b
+            t.ready = t.ready & ~b
+            if ok {
+                t.done = t.done | b
+                t.made = t.made | b
+                if i == ROCKNIX_AUTOSTART { t.contract = 2u8 }
+            } else {
+                t.faults = t.faults + 1u8
+                if has(ignore_set(), i) { t.done = t.done | b } else { t.failed = t.failed | b }
+            }
+        },
+        A.Silent => {
+            // bird-autostart ends with status 0 whether or not 999-export published.
+            t.faults = t.faults + 1u8
+            t.running = t.running & ~bit(ROCKNIX_AUTOSTART)
+            t.done = t.done | bit(ROCKNIX_AUTOSTART)
+        },
+        A.Profile => { t.contract = 1u8 },
+        A.Serve { i } => {
+            t.made = t.made | bit(i)
+            t.ready = t.ready | bit(i)
+        },
+        A.Late { i } => { t.ready = t.ready | bit(i) },
+        A.GiveUp { i } => { t.ready = t.ready | bit(i) },
+        A.Hang { i } => {
+            t.hung = t.hung | bit(i)
+            t.faults = t.faults + 1u8
+        },
+        A.Die { i } => { t = svc_ended(t, i, on_failure_set() | always_set()) },
+        A.Quit { i } => {
+            // A supervisor that ends with 0 is not started again.
+            t = svc_ended(t, i, always_set())
+            if has(t.failed & ~s.failed, i) {
+                t.failed = t.failed & ~bit(i)
+                t.stopped = t.stopped | bit(i)
+            }
+        },
+        A.Restart { i } => {
+            t.restarting = t.restarting & ~bit(i)
+            t = start(m.r, t, i)
+        },
+        A.Stuck { i } => {
+            t.stuck = t.stuck | bit(i)
+            t.hung = t.hung | bit(i)
+            t.faults = t.faults + 1u8
+        },
+        A.Stopped { i } => {
+            t.stopping = t.stopping & ~bit(i)
+            t.stopped = t.stopped | bit(i)
+        },
+        A.Press { kind } => {
+            t.game = 1u8
+            t.kind = kind
+        },
+        A.Dispatch => {
+            t.game = 2u8
+            // wait_contract() asks for the job; bird-init restarts one that failed.
+            if t.contract == 0u8 && has(t.failed | t.stopped, ROCKNIX_AUTOSTART) {
+                t.failed = t.failed & ~bit(ROCKNIX_AUTOSTART)
+                t.stopped = t.stopped & ~bit(ROCKNIX_AUTOSTART)
+                t.requested = t.requested | bit(ROCKNIX_AUTOSTART)
+            }
+        },
+        A.Launch => {
+            t.game = 3u8
+            let retro = t.kind == 0u8 || t.kind == 3u8
+            let needs = if retro { needs_retro() } else { needs_kiosk() }
+            if t.kind == 1u8 { needs = needs & ~bit(PIPEWIRE) }
+            // The views are RetroArch's alone (bird-init.h).
+            if !retro { needs = needs & ~bit(BIRD_MOUNTS) }
+            // 31 stands for the contract itself.
+            if t.contract < contract_need(t.kind) && t.who == 0u8 {
+                t.who = 99u8
+                t.what = 32u8
+            }
+            if m.r.assume_seatd { needs = needs & ~bit(SEATD) }
+            t = uses(t, 99u8, needs)
+        },
+        A.Timeout => { t.game = 4u8 },
+        A.PowerPress => { t.power = true },
+        A.PowerDispatch => {
+            // bird-init.c, begin_shutdown() and stop().
+            t.shut = true
+            t.stopping = t.stopping | t.running
+            t.running = 0u64
+            t.ready = 0u64
+            t.stopped = t.stopped | t.restarting
+            t.restarting = 0u64
+            t.requested = 0u64
+        },
+        A.Off => { t.off = true },
+        A.Ask { i } => {
+            // bird-init.c, control().
+            let b = bit(i)
+            t.done = t.done & ~b
+            t.failed = t.failed & ~b
+            t.skipped = t.skipped & ~b
+            t.stopped = t.stopped & ~b
+            t.requested = t.requested | b
+        },
+        A.StopAsk { i } => {
+            let b = bit(i)
+            if has(s.restarting, i) { t.stopped = t.stopped | b } else { t.stopping = t.stopping | b }
+            t.running = t.running & ~b
+            t.restarting = t.restarting & ~b
+            t.ready = t.ready & ~b
+            t.made = t.made & ~b
+        },
+        A.Idle => {},
+    }
+    t
+}
+
 @derive(Eq, Ord, Hash, Copy)
-pub enum P { Pressed, Answered, PowerWanted, IsOff, MenuServed, DevicesLoaded }
+pub enum P { Pressed, Answered, PowerWanted, IsOff, MenuServed, DevicesLoaded, SecondCard }
 
 @derive(Eq, Ord, Hash, Copy)
 pub enum L { Svc { i: u8 }, Dispatch, Launch, Timeout, Profile, PowerDispatch, Off }
@@ -435,6 +503,7 @@ impl verify.Temporal<S, A, P, L> for M {
             A.Exit { i, .. } => Option.Some(L.Svc { i }),
             A.Serve { i } => Option.Some(L.Svc { i }),
             A.Restart { i } => Option.Some(L.Svc { i }),
+            A.Late { i } => Option.Some(L.Svc { i }),
             A.GiveUp { i } => Option.Some(L.Svc { i }),
             A.Stopped { i } => Option.Some(L.Svc { i }),
             A.Dispatch => Option.Some(L.Dispatch),
@@ -466,6 +535,7 @@ impl verify.Temporal<S, A, P, L> for M {
             P.MenuServed => supervisor(s) || s.shut,
             // Wi-Fi's, Bluetooth's and the crash log's drivers.
             P.DevicesLoaded => has(s.made, BIRD_COLDPLUG) || s.shut,
+            P.SecondCard => has(s.made, BIRD_SECOND_CARD) || s.shut,
         }
     }
     fn properties(m: Self, mut props: Vec<verify.Property<P>>, mut fair: Vec<verify.Fairness<L>>) {

@@ -11,14 +11,16 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `early.blood` | Before PID 1: the two-lines start (off today) and the menu's storage hand-over |
 | `restart.blood` | The supervisor ending and starting again: a crash, emergency recovery's restart, a power off, the early menu |
 | `cards.blood` | A card going in and out of the second slot: the kernel's report, `bird-dev watch`, PID 1's restart, `bird-second-card.py`, the index, a game chosen meanwhile |
+| `replay.py`, `replay.blood` | Follows recorded starts, see [below](#compared-with-real-starts) |
 | `*_tests.blood`, `run.blood` | The checks, and the planted mistakes that must be found |
 
 ```sh
-python3 gen.py --check
+python3 ../model-marks.py                    # which of the five models describe code that has changed
 blood test --show-output --timeout=1500      # Blood 0.0.21, under a minute
+python3 replay.py --runs 300                 # or a handheld's log: --at COMMIT LOG
 ```
 
-## Result (2026-12-24, on a computer, build 19's start on `main` with d5d84235)
+## Result (2026-12-24, on a computer, build 19's start on `main` with 5c397c9e)
 
 "All orders" means every interleaving of the model was visited. It says nothing about time.
 
@@ -33,7 +35,24 @@ wait for (1.1 million; the script's game and what runs after applications left o
 Planted mistakes that are found: a game that does not wait for a contract or for RetroArch's views, PipeWire or the
 application job not waiting for `bird-dev`, the folder check not waiting for first boot, the two-lines undo not waiting
 for the data line, a power off that waits without a limit, a restarted supervisor that does not adopt the early menu,
-the old `systemctl restart`.
+the old `systemctl restart`, a start step without its time limit.
+
+### Compared with real starts
+
+`replay.py` runs the real `bird-init.c` with the real table and stand-in programs that are slow, fail, die or hang at
+random, and asks the model whether it allows what was logged. 600 of 600 runs are allowed, and so is unit A's own log of build
+17. A spoiled copy of each is refused. The first try found two things the model had wrong, now corrected: a power off can come from
+outside the supervisor (the power button does) before the supervisor answers, and a service with `ON_FAILURE` that ends with
+status 0 stays away.
+
+That second rule holds for `essway` too: `supervisor.sh` ends with 0 on TERM, HUP or INT, so a stray signal would leave no
+menu and no restart until the power button is used. Nothing is known to send one.
+
+### A start step that hangs
+
+`bird-hwdb`, `bird-last-game` and `bird-readahead` have a time limit since 5c397c9e. When one hangs, also when it can't be killed,
+everything after it still starts, the drivers load, the second card is looked at and a power off ends. A late end starts nothing
+twice. Without the limit the drivers never load.
 
 ### RetroArch's views, now that applications do not wait for them
 
@@ -60,17 +79,12 @@ model).
 
 Up to three cards one after another, pulled at any moment, with one game chosen meanwhile.
 
-- **Nobody waits for ever.** `bird-dev`, PID 1, the service, the index and the launch can't end up waiting for each other
-  (93,202 states). This does not explain the emulator run of 2026-12-24 that stood still after a swap: there even the test's own script,
-  which waits for none of them, printed nothing. The kernel, the card drivers and the emulator are not in the model.
-- **A card can stay "unreadable" until it is taken out again (open).** The kernel shows a disk before it has read its partition
-  table and reports it after. A run that looks in between, started by the pull just before or by a chosen game, finds no
-  partitions and writes that down. The report starts it again, but it is the same card, so it does nothing. Shown with the
-  real `Slot` code and a stand-in for the kernel, never seen on a unit. Cure, proved in the model: also write down the
-  partitions, and look again when they differ.
-- **If a read of the card never comes back**, the stopped run keeps `second-card.lock`, and a game of the second card chosen then
-  waits without a limit (`second_ready()` in `bird-owner.h`), with the menu behind it. The kernel ends the reads of a
-  pulled card, so this needs a card that hangs while it is in.
+- **Nobody waits for ever, and the menu ends up with the card that is in** (111,798 states). This does not explain the
+  emulator run of 2026-12-24 that stood still after a swap: there even the test's own script, which waits for none of
+  them, printed nothing. The kernel, the card drivers and the emulator are not in the model.
+- **Two faults it found are fixed in 375e170b**, and the model holds with the fixes and finds the faults without them. A
+  card looked at before the kernel had read its partitions stayed "unreadable" until it was taken out. A read that never
+  came back kept a chosen game, and the menu behind it, waiting for ever: a launch now gives up after 20 s.
 
 ### Other things the old order might have carried
 
@@ -99,7 +113,7 @@ Up to three cards one after another, pulled at any moment, with one game chosen 
 | `bird-mounts` hangs | RetroArch games end in the message after 30 s; other games and apps with sound wait for PipeWire, which never starts |
 | `bird-mounts` or `bird-dev` fails | The table lets a game start anyway, without the views or the device records |
 | `rocknix-automount` fails | The supervisor and a game start without storage; the launch is expected to end back in the menu (not modelled) |
-| `bird-readahead` hangs (it runs before `bird-coldplug` since bd248bd3) | Games start. The Wi-Fi, Bluetooth and crash-log drivers never load: it has no time limit |
+| `bird-readahead` hangs | Games start. The Wi-Fi, Bluetooth and crash-log drivers load after its time limit |
 | PipeWire hangs before it is ready | After 10 s it is counted as up and a game starts on it |
 
 Found beside the two lines, in today's start too: if the card is slow and the menu does not answer `root-ready` within 500 ms,
@@ -118,5 +132,6 @@ there to keep quiet until a game can start.
 ## Not modelled
 
 Time, processor and card contention. The kernel's late archive. Shell internals (`supervisor.sh`, `bird-ready`, the mount
-scripts are single steps). On-demand services (Bluetooth, network). More than one press. Cards with their own files that
-send `bird-ready` to the full scripts. The power button's own path and the 30 s limit for a stuck card.
+scripts are single steps). More than one press. Cards with their own files that
+send `bird-ready` to the full scripts. What the power button does before it asks PID 1, and
+the 30 s limit for a stuck card.

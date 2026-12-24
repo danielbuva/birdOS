@@ -216,6 +216,40 @@ the pinned SDK, not run on a unit.
 The ALSA plugin, Pulse and SDL clients have no such place: each application
 would have to reopen its device, so they stay silent until left.
 
+## How a game's sound begins
+
+**On `main` since December 24, 2026, in no build, not yet heard on a unit.** dani heard Crazy Taxi on C (build 17)
+begin suddenly and with a click at every start. Recordings of the speaker's monitor show a fault in
+what the program delivers, before the amplifier:
+
+| Going on from a saved position | After the first sound |
+| --- | --- |
+| Crazy Taxi on C, build 17, six of six, with its Flycast and build 18's | From nothing to 0.2 of full scale within five samples, 9 to 12 ms of it, a hole of 106 to 118 ms, then clean but for one break of 9 ms |
+| Crazy Taxi on A, two older runs | 12 ms at up to 0.33 of full scale, a hole of 106 and 117 ms, then eight or nine short ones up to 0.65 s |
+| Soulcalibur on A, eleven runs, five Flycast builds | The same burst, a hole of 116 to 127 ms, then two to six short ones up to 0.71 s |
+
+The core with the disc fix c5be20f (build 18) does it too. Flycast probably has to translate the game's code again
+after a position is loaded; that cause is likely, not measured. From power-on Crazy Taxi fades in by itself (C, four runs),
+and a Game Boy game on C starts small (largest step 0.044). The recordings can't hear the amplifier, which also switches on
+at every start: a click of its own is neither shown nor ruled out.
+
+The [driver patch](../tools/system/bird-pipewire.patch) now begins every stream like this:
+
+- The graph gets silence while the ring fills to the level rate control holds anyway. More than that
+  is dropped while it is silent.
+- The ring is then read at the normal pace, still silent. After 150 ms without a miss the sound fades in over
+  20 ms. A miss starts this again. While it reads, the game's own sound of that time is dropped, so play has no extra delay.
+- A game that never keeps up is heard after one second.
+- Once the sound has begun, the cost is one test a cycle. The picture never waits for any of this.
+
+**Delay in play** (emulated guest, 64 ms, press to sound, median): 40 s after the start 54.1 ms with the change and 57.9
+without, one run each. In the first seconds 53.5 and 55.9 against 52.1 and 50.0, because the ring used to start empty
+and took some seconds to reach its level. No gaps in either.
+
+The price: up to 0.2 s of silence at the start of a game that keeps up. With A's Soulcalibur times the sound begins about
+0.33 s after the first batch, whole, in place of a burst and holes (host, `test-bird-audio.py`). Only RetroArch does this. PSP, DS
+and ports have their own sound. Loading a position during play, and pause, are as before.
+
 ## Press to sound
 
 From a button to the first changed sample leaving the card's buffer. Before
@@ -262,7 +296,7 @@ At 64 ms and above its sizes are the same as before.
    game wait. The ring now has room for one more picture, unknown to rate control.
 3. **It started empty.** Rate control adds at most 0.5%, so it took seconds to
    reach the half, with a small gap at each late picture. It now starts there with silence.
-   At 64 ms it still starts empty, as shipped: one to three gaps in the first
+   At 64 ms it started empty until [the start was changed](#how-a-games-sound-begins): one to three gaps in the first
    five seconds in some guest runs. The new default should fix that too.
 
 ### What the guest shows

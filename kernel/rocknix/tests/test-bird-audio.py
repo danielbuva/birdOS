@@ -129,4 +129,99 @@ int main(void)
     subprocess.run([os.environ.get("CC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror",
                     "-fsanitize=undefined", "-fno-sanitize-recover=all", "-o", probe, source], check=True)
     subprocess.run([probe], check=True)
+# How a stream begins (bird-pipewire.patch): the driver's own two functions, fed
+# with the times at which Flycast handed over sound on A (Soulcalibur going on from a
+# saved position, 512 frames at 44.1 kHz each, microseconds). Today that is a
+# burst, a 116 ms hole and more breaks.
+begin = re.search(r"^#define PWIRE_STEADY_MS.*?^static void pwire_begin_shape\(.*?^\}", added, re.M | re.S)[0]
+batches = """0 128592 141867 151658 173111 180623 187725 200976 210367 215958 229414 246560 273041 288174
+304187 313283 321229 335686 347058 353122 370811 382829 388151 407872 421526 426171 436501 452164 462149 469086
+487501 497677 503103 517253 528563 533500 546666 560774 566224""".split()
+assert "spa_ringbuffer" not in begin
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "begin.c"
+    source.write_text("""#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+""" + begin + """
+static const int batch[] = { """ + ", ".join(batches) + """ };
+#define BATCHES (int)(sizeof(batch) / sizeof(*batch))
+struct result { int holes, first, left; float step; };
+
+/* A graph cycle of 512 frames against 557 a batch at 48 kHz. gap: the time
+ * between batches once the recording ends, or from the start without it. */
+static struct result play(bool gate, bool recorded, int gap, int phase, int seconds)
+{
+    struct pwire_begin b = { .on = gate };
+    struct result r = { .first = -1 };
+    int ring = 0, next = 0;
+    double due = 0;
+    bool sounding = false;
+    float last = 0;
+    for (int64_t t = phase; t < seconds * 1000000LL; t += 10667) {
+        while (due <= t) {
+            if (ring + 557 <= 3072)     /* a full ring makes the game wait */
+                ring += 557;
+            next++;
+            due = recorded && next < BATCHES ? batch[next] : due + gap;
+        }
+        float out[512];
+        b.full = ring + 557 > 3072;
+        bool hold = b.on && pwire_begin_hold(&b, 48000, ring, 512, 1536);
+        if (b.on && !hold)
+            ring -= pwire_begin_skip(&b, 48000, ring, 1536);
+        int n = hold ? 0 : ring < 512 ? ring : 512;
+        ring -= n;
+        for (int i = 0; i < 512; i++)
+            out[i] = i < n ? 0.5f : 0.0f;
+        if (b.on && n)
+            pwire_begin_shape(&b, 48000, out, n, 1);
+        for (int i = 0; i < 512; i++) {
+            if (out[i] != 0 && r.first < 0)
+                r.first = t / 1000 + i / 48;
+            if (sounding && out[i] == 0 && last != 0)
+                r.holes++;
+            sounding |= out[i] != 0;
+            float step = out[i] > last ? out[i] - last : last - out[i];
+            r.step = step > r.step ? step : r.step;
+            last = out[i];
+        }
+    }
+    r.left = ring;
+    return r;
+}
+
+int main(void)
+{
+    for (int phase = 0; phase < 10667; phase += 97) {
+        struct result old = play(false, true, 11610, phase, 3), now = play(true, true, 11610, phase, 3);
+        assert(old.holes >= 2 && old.step == 0.5f);
+        assert(!now.holes && now.step < 0.001f);
+        assert(now.first >= 250 && now.first <= 700);
+        /* A game that keeps up from the start: heard after the steady time and
+         * the first half ring. */
+        now = play(true, false, 11610, phase, 3);
+        assert(!now.holes && now.step < 0.001f && now.first <= 250);
+        /* No more is waiting in play than the half, a picture and a batch. */
+        assert(now.left <= 1536 + 800 + 557);
+        /* One that never keeps up is heard after the limit. */
+        now = play(true, false, 23220, phase, 3);
+        assert(now.first >= 0 && now.first <= 1050);
+    }
+    /* A batch that finds no room must not wait for the limit. */
+    struct pwire_begin b = { .on = true };
+    assert(pwire_begin_hold(&b, 48000, 1500, 512, 1536));
+    b.full = true;
+    assert(!pwire_begin_hold(&b, 48000, 1500, 512, 1536));
+    struct result now = play(true, true, 11610, 0, 3);
+    printf("sound begins %d ms after the first batch\\n", now.first);
+    return 0;
+}
+""")
+    probe = Path(tmp) / "begin"
+    subprocess.run([os.environ.get("CC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror",
+                    "-fsanitize=undefined,address", "-fno-sanitize-recover=all", "-o", probe, source], check=True)
+    subprocess.run([probe], check=True)
 print("PASS bird-audio")

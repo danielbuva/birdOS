@@ -41,22 +41,26 @@ pub struct Slot2 {
 @derive(Eq, Ord, Hash, Copy)
 pub enum K {
     Put, Pull, Scanned, Hear, Answer, Ordered, Lock { game: bool }, Look { game: bool }, Parts { game: bool },
-    Write { game: bool }, Renew, IndexLock, IndexDone, Ended, Killed, Choose, Launched, GameEnds, Hang,
+    Write { game: bool }, Renew, IndexLock, IndexDone, Ended, Killed, Choose, Launched, GameEnds, Hang, Silent,
 }
 
 @derive(Copy)
 pub struct Swap {
     pub puts: u8 = 2u8,
     pub plays: u8 = 1u8,
-    /// Proposal: a card whose partitions changed since is looked at again.
-    pub compare_parts: bool = false,
+    /// A card whose partitions changed since is looked at again (375e170b).
+    pub compare_parts: bool = true,
+    /// A launch waits 20 s at most for its attach, then kills it (375e170b).
+    pub limit: bool = true,
     /// Planted mistakes: PID 1 forgets a restart that comes while it stops the old run, and
     /// the lock outlives the killed run.
     pub forget_restart: bool = false,
     pub lock_stays: bool = false,
     /// Only look for a standstill, not at what the menu shows.
     pub only_asleep: bool = false,
-    /// A read of a pulled card that never comes back, not even for KILL.
+    /// Planted mistake too: only look for a launch that waits for ever.
+    pub only_launch: bool = false,
+    /// A read of a card that never comes back, not even for KILL.
     pub may_hang: bool = false,
 }
 
@@ -121,6 +125,7 @@ impl verify.Named<K> for Swap {
             K.Launched => "the game plays, or the screen says it is not there",
             K.GameEnds => "the game ends",
             K.Hang => "a read of the card never comes back",
+            K.Silent => "the launch has waited 20 s: it kills its attach and says so",
         }
     }
 }
@@ -161,6 +166,7 @@ impl verify.Model<Slot2, K> for Swap {
         if s.st == 2u8 && !s.stuck { out.push(K.Killed) }
         if s.game == 0u8 && s.plays > 0u8 { out.push(K.Choose) }
         if s.game == 1u8 && s.g.at == 0u8 { out.push(K.Launched) }
+        if s.game == 1u8 && s.g.at != 0u8 && m.limit { out.push(K.Silent) }
         if s.game == 2u8 { out.push(K.GameEnds) }
     }
 
@@ -268,6 +274,10 @@ impl verify.Model<Slot2, K> for Swap {
             K.Launched => { t.game = if s.known != 0u8 && s.good { 2u8 } else { 0u8 } },
             K.GameEnds => { t.game = 0u8 },
             K.Hang => { t.stuck = true },
+            K.Silent => {
+                t.g = nobody()
+                t.game = 0u8
+            },
         }
         Option.Some { value: t }
     }
@@ -279,7 +289,7 @@ impl verify.Model<Slot2, K> for Swap {
         // Nothing can move, and not because all is done.
         let next: Vec<K> = []
         verify.Model.actions(m, s, mut next)
-        if next.len() == 0u64 && !quiet(s) {
+        if next.len() == 0u64 && !quiet(s) && (!m.only_launch || s.game == 1u8) {
             broken.push(verify.FailureId.invariant("asleep", verify.FailureKind.Custom("everything waits for something else")))
         }
     }
@@ -308,13 +318,15 @@ pub fn swap_holds(name: str, m: Swap) -> bool needs { std.test.Asserts } {
     }
 }
 
-// As the code is: nobody waits for ever, with three cards one after another and a game.
-test "cards swapped: no standstill" { assert swap_holds("cards, standstill", .{ puts: 3u8, only_asleep: true }) }
-// A run that looks while the kernel still reads the partition table writes down
-// an unreadable card, and the kernel's report changes nothing: it is the same card.
-test "cards swapped: the menu shows the card" { assert !swap_holds("cards", .{}) }
-test "proposal: the partitions are compared too" { assert swap_holds("cards, partitions compared", .{ compare_parts: true, puts: 3u8 }) }
-// The service's hung run keeps the lock, and bird-owner.h waits for it without a limit.
-test "a read of the card that never comes back" { assert !swap_holds("a read that hangs", .{ only_asleep: true, may_hang: true }) }
-test "planted: a restart while it stops is forgotten" { assert !swap_holds("forgotten restart", .{ compare_parts: true, forget_restart: true }) }
-test "planted: a killed run keeps the lock" { assert !swap_holds("lock stays", .{ compare_parts: true, lock_stays: true }) }
+// Three cards one after another, pulled at any moment, and a game chosen meanwhile.
+test "cards swapped: no standstill, and the menu shows the card" { assert swap_holds("cards", .{ puts: 3u8, limit: false }) }
+// The limit at any moment, not only after 20 s: what a killed attach leaves behind.
+test "cards swapped: no standstill with the launch's limit" { assert swap_holds("cards, limit, standstill", .{ puts: 3u8, only_asleep: true }) }
+test "cards swapped: the menu with the launch's limit" { assert swap_holds("cards, limit", .{}) }
+// The service's hung run keeps the lock. The launch gives up on it.
+test "a read of the card that never comes back does not hold a launch" { assert swap_holds("a read that hangs", .{ only_asleep: true, only_launch: true, may_hang: true }) }
+test "before 375e170b: a launch behind a read that hangs" { assert !swap_holds("a read that hangs, no limit", .{ only_asleep: true, only_launch: true, may_hang: true, limit: false }) }
+// The kernel shows a disk before its partitions.
+test "before 375e170b: a card noted without its partitions" { assert !swap_holds("partitions not compared", .{ compare_parts: false, limit: false }) }
+test "planted: a restart while it stops is forgotten" { assert !swap_holds("forgotten restart", .{ forget_restart: true, limit: false }) }
+test "planted: a killed run keeps the lock" { assert !swap_holds("lock stays", .{ lock_stays: true, limit: false }) }

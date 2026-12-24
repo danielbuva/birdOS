@@ -523,6 +523,13 @@ EOF
             -Wno-missing-field-initializers "$OLDPWD/$dir/check-claims.c" -lz -o claims
         mkdir claimed
         (cd claimed && ../claims)
+        mkdir -p commit-stubs/dynamic
+        touch commit-stubs/{dynamic/dylib.h,lrc_hash.h,configuration.h,core_option_manager.h}
+        cc -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter \
+            -Wno-missing-field-initializers -Icommit-stubs -I. -I"$OLDPWD/$dir" "$OLDPWD/$dir/check-commit.c" \
+            -lz -o commit
+        mkdir committed
+        (cd committed && ../commit)
         sed -n '/^static std::string BirdPending(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-pending.h
         mkdir -p Common/Crypto   # BirdPending asks nothing of the hash
         printf '%s\n' '#include <cstdint>' 'struct sha256_context {};' \

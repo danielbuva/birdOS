@@ -22,3 +22,12 @@ test "without battery first" { run("no battery first", 3u8, .{ battery_first: fa
 test "without the pair check" { run("no pair check", 3u8, .{ pair_check: false, crash: true }, false) }
 test "newest written first" { run("newest first", 4u8, .{ oldest_first: false }, false) }
 test "power off not refused" { run("off not refused", 2u8, .{ refuse_off: false }, false) }
+
+// ---- What the recorded saves added (replay.py) ----
+// Killed games and writers, and the state saved every few minutes while playing.
+test "kills halfway, sound card" { run("kills, sound card", 3u8, .{ see_failed: true, supersede: true, battery_dies: true, crash: true, cuts: true }, true) }
+test "kills halfway, completely full" { run("kills, completely full", 3u8, .{ full: 2u8, see_failed: true, supersede: true, battery_dies: true, crash: true, cuts: true }, true) }
+test "kills halfway, no battery save" { run("kills, no battery save", 3u8, .{ full: 1u8, see_failed: true, supersede: true, has_battery: false, crash: true, cuts: true }, true) }
+// Known gap: a game killed between its state reaching the card and the mark on an older
+// failed copy. The next start reads the older one from RAM.
+test "killed right after saving before leaving" { run("sync cut", 3u8, .{ full: 1u8, see_failed: true, supersede: true, cuts: true, sync_cut: true }, false) }

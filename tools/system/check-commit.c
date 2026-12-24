@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* Three ways a closing state could be lost, each on birdOS's own bird-pair.h,
+ * bird-close.h and bird-handover.h, with what tools/save-model/record.c makes
+ * up around them. Run in an empty folder. */
+#include <assert.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/resource.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+#include <zlib.h>
+
+
+/* A kill, counted in the steps that reach the card or RAM. */
+static int *cut;
+static void step(void)
+{
+   if (*cut && !--*cut)
+      _exit(77);
+}
+static ssize_t sim_write(int fd, const void *data, size_t n) { step(); return write(fd, data, n); }
+static int sim_rename(const char *a, const char *b) { step(); return rename(a, b); }
+static int sim_unlink(const char *a) { step(); return unlink(a); }
+static int sim_fsync(int fd) { (void)fd; step(); return 0; }
+static int sim_usleep(unsigned us) { (void)us; return 0; }   /* nobody else gets a turn */
+#define write sim_write
+#define rename sim_rename
+#define unlink sim_unlink
+#define fsync sim_fsync
+#define usleep sim_usleep
+
+/* ---- What RetroArch gives them ---- */
+#define BIRD_SAVE_RAW
+#define BIRD_SAVE_RUN "run"
+#define BIRD_RUN "run"
+#define PATH_MAX_LENGTH 4096
+#define RETRO_VFS_FILE_ACCESS_READ 0
+#define RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY 9
+#define RETRO_MEMORY_SAVE_RAM 0
+#define RARCH_PATH_CONTENT 0
+#define RUNLOOP_FLAG_USE_SRAM 1
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof(*(a)))
+#define RARCH_LOG(...) ((void)0)
+#define RARCH_WARN(...) ((void)0)
+#define RARCH_ERR(...) ((void)0)
+#define msg_hash_to_str(id) ""
+#define configuration_set_int(s, var, value) ((void)(s), (var) = (value))
+#define runloop_msg_queue_push(msg, ...) ((void)(msg))
+#define strlcat(to, from, n) strncat(to, from, (n) - strlen(to) - 1)
+
+enum { RAM_SIZE = 512, STATE_SIZE = 4096 };
+static uint8_t ram[RAM_SIZE], machine[STATE_SIZE];   /* the cartridge and the console */
+static bool has_battery, ram_in_state;
+
+typedef struct { void *data; size_t size; unsigned id; } retro_ctx_memory_info_t;
+struct ram_type { const char *path; int type; };
+struct retro_system_info { const char *library_name, *library_version; };
+typedef struct {
+   struct { bool save_file_compression, block_sram_overwrite, savestate_auto_index, notification_show_save_state; } bools;
+   struct { unsigned savestate_max_keep; } uints;
+   struct { int state_slot; } ints;
+} settings_t;
+static settings_t options;
+static struct { const char *savefile_dir; unsigned flags; void *lib_handle; } runloop = { "", 1, NULL };
+struct string_list { size_t size; struct { char *data; struct { int i; } attr; } elems[1]; };
+static struct string_list files, *task_save_files = &files;
+static char game[4096], battery[4096];
+#define config_get_ptr() (&options)
+#define runloop_state_get_ptr() (&runloop)
+#define path_get(what) ""
+#define path_basename(path) (path)
+#define runloop_environment_cb(...) ((void)0)
+
+static void core_get_system_info(struct retro_system_info *info)
+{ info->library_name = "Model"; info->library_version = "1"; }
+static bool core_get_memory(retro_ctx_memory_info_t *mem)
+{ mem->data = mem->id ? NULL : ram; mem->size = mem->id ? 0 : RAM_SIZE; return true; }
+static bool content_get_memory(retro_ctx_memory_info_t *mem, struct ram_type *type, unsigned i)
+{ mem->id = 0; type->type = 0; type->path = battery; return i < files.size && core_get_memory(mem); }
+static void core_reset(void) { memset(machine, 0, sizeof(machine)); }
+
+static bool read_whole(const char *path, void **data, int64_t *length)
+{
+   struct stat st;
+   int fd = open(path, O_RDONLY);
+   *data = NULL;
+   if (fd < 0)
+      return false;
+   assert(!fstat(fd, &st) && (*data = malloc(st.st_size + 1)));
+   *length = read(fd, *data, st.st_size);
+   close(fd);
+   return *length == st.st_size;
+}
+#define rzipstream_read_file read_whole
+#define filestream_read_file read_whole
+
+typedef struct intfstream_internal { char path[PATH_MAX_LENGTH]; } intfstream_t;
+static intfstream_t *intfstream_open_rzip_file(const char *path, int mode)
+{
+   static intfstream_t stream;
+   (void)mode;
+   snprintf(stream.path, sizeof(stream.path), "%s", path);
+   return access(path, F_OK) ? NULL : &stream;
+}
+/* Any digest does: 64 digits that differ when the bytes do. */
+static void sha256_hash(char *out, const uint8_t *data, size_t size)
+{
+   uint32_t a = (uint32_t)crc32_z(0, data, size), b = (uint32_t)adler32_z(1, data, size);
+   snprintf(out, 65, "%08x%08x%08x%08x%08x%08x%08x%08x", a, b, a ^ b, a + b, ~a, ~b, a, b);
+}
+
+#include "pair-api.h"
+static bool dump_to_file_desperate(const void *data, size_t n, unsigned type)
+{ (void)data; (void)n; (void)type; return false; }
+struct bird_image { uint32_t size, width, height, pitch, out_width, out_height, format, bgr24; };
+struct screenshot_task_state;
+static bool bird_thumbnail_describe(struct screenshot_task_state *s, const char *p, struct bird_image *i)
+{ (void)s; (void)p; (void)i; return false; }
+static bool bird_thumbnail_pack(struct screenshot_task_state *s, struct bird_image *i, int fd)
+{ (void)s; (void)i; (void)fd; return false; }
+static bool bird_thumbnail_write(const char *p, const struct bird_image *i, const void *d, const char *n)
+{ (void)p; (void)i; (void)d; (void)n; return false; }
+
+#include "bird-save.h"
+#include "bird-pair.h"
+#include "bird-handover.h"
+
+
+static void fill(uint8_t *to, size_t size, uint8_t mark)
+{
+   for (size_t i = 0; i < size; i++)
+      to[i] = mark ? (uint8_t)(mark * 7 + i * 13) : 0;
+   to[0] = mark;
+}
+
+struct state { char magic[8], tag[4]; uint32_t length; uint8_t body[STATE_SIZE]; char end[8]; };
+
+static struct state *serialize(void)
+{
+   struct state *s = calloc(1, sizeof(*s));
+   memcpy(s->magic, "RASTATE\1", 8);
+   memcpy(s->tag, "MEM ", 4);
+   s->length = STATE_SIZE;
+   memcpy(s->body, machine, STATE_SIZE);
+   if (has_battery && ram_in_state)
+      memcpy(s->body + 1024, ram, RAM_SIZE);
+   memcpy(s->end, "END \0\0\0", 8);
+   return s;
+}
+
+
+static char folder[4096];
+
+/* One game session that saves before leaving, in a process of its own. `full`
+ * stops the card taking a state, `hand` leaves it to the writer instead. */
+static int leave(int n, int mark, int at, bool hand, bool keep)
+{
+   int status;
+   pid_t child = fork();
+   assert(child >= 0);
+   if (!child)
+   {
+      struct state *s;
+      struct bird_record *record;
+      bool ok;
+      char id[33];
+      snprintf(id, sizeof(id), "%032x", n);
+      setenv("INVOCATION_ID", id, 1);
+      setenv("BIRD_SAVE_WRITER", hand ? "1" : "0", 1);
+      assert(bird_save_start());
+      bird_save_closing();
+      fill(machine, sizeof(machine), mark);
+      s = serialize();
+      assert((record = bird_record_capture()));
+      record->keep = keep;
+      record->slot = 1;
+      bird_exit_owns_ram();
+      assert(bird_record_publish(record, true));
+      *cut = at;
+      ok = hand && bird_record_handover(game, s, sizeof(*s), record, false, NULL);
+      if (!ok)
+         ok = bird_state_commit(game, s, sizeof(*s), record, false, true);
+      *cut = 0;
+      if (!ok)
+         bird_save_failed();
+      _exit(bird_save_finish() ? 0 : 74);
+   }
+   assert(waitpid(child, &status, 0) == child && WIFEXITED(status));
+   nanosleep(&(struct timespec){ 0, 20000000 }, NULL);  /* claim times differ */
+   return WEXITSTATUS(status);
+}
+
+/* The mark of the state a start would load. */
+static int resumes(void)
+{
+   intfstream_t *stream = bird_state_open(game);
+   void *data;
+   int64_t n;
+   int mark;
+   if (!stream)
+      return 0;
+   assert(read_whole(stream->path, &data, &n));
+   mark = ((struct state*)data)->body[0];
+   free(data);
+   return mark;
+}
+
+/* The writer, in a process of its own, with a card that takes nothing. */
+static void fail_writer(int n)
+{
+   char id[33];
+   int status;
+   pid_t child = fork();
+   assert(child >= 0);
+   if (!child)
+   {
+      struct rlimit small = { 1024, 1024 };
+      snprintf(id, sizeof(id), "%032x", n);
+      assert(!setrlimit(RLIMIT_FSIZE, &small));
+      _exit(bird_write_save(id));
+   }
+   assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 74);
+}
+
+static void fresh(void)
+{
+   assert(!chdir(folder) && !system("rm -rf run card") && !mkdir("run", 0700) && !mkdir("card", 0700));
+}
+
+int main(void)
+{
+   int at, status = 77, killed = 0;
+   assert((cut = mmap(NULL, sizeof(*cut), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0)) != MAP_FAILED);
+   signal(SIGXFSZ, SIG_IGN);
+   assert(getcwd(folder, sizeof(folder)));
+   strcpy(game, folder);
+   strcat(game, "/card/game.state.auto");
+
+   /* "Keep" with nothing on the card yet. */
+   fresh();
+   assert(!leave(1, 'a', 0, false, true) && resumes() == 'a');
+   assert(!access(game, F_OK) && !system("test -z \"$(ls run | grep unsaved)\""));
+
+   /* Killed anywhere in "save before leaving", with an older state that the
+    * card would not take still in RAM: never that older one once the new one
+    * is on the card, and never after the leave has ended. */
+   for (at = 1; status == 77; at++, killed++)
+   {
+      void *data;
+      int64_t n;
+      fresh();
+      assert(!leave(1, 'b', 0, true, false));
+      fail_writer(1);
+      assert(resumes() == 'b');
+      status = leave(2, 'c', at, false, false);
+      assert(status == 77 || !status);
+      if (read_whole(game, &data, &n))
+      {
+         assert(((struct state*)data)->body[0] == 'c');
+         assert(resumes() == 'c' && "the older state in RAM must not win");
+         free(data);
+      }
+      else
+         assert(resumes() == 'b' || resumes() == 'c');
+   }
+   assert(killed > 4 && resumes() == 'c');
+   assert(!system("test ! -e run/unsaved-00000000000000000000000000000002"));
+
+   /* An earlier state still on its way when the wait gives up. */
+   fresh();
+   assert(!leave(1, 'd', 0, true, false));
+   assert(leave(2, 'e', 0, false, false) == 74);
+   assert(access(game, F_OK) && resumes() == 'e' && "the closing state stays in RAM");
+   puts("commit: ok");
+   return 0;
+}

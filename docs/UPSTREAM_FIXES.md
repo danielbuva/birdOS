@@ -43,11 +43,16 @@ the single fixes first.
 - **Mesa copies on the GPU**, [`1a9bd6af`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/1a9bd6af) (MIT).
   24.0.9 does every `glCopyImageSubData` with the CPU and waits for the GPU
   first. It was behind the slow Super Mario 64 of the N64 core before ParaLLEl, and
-  holds for every program. Backport the one change with its list of formats that must
-  not use it, not a new Mesa.
+  holds for every program. [mesa-gpu-copy.patch](../tools/system/mesa-gpu-copy.patch) is the one change with its list of
+  formats that must not use it, in no build: on A it won nothing beyond the mapped buffers below in
+  Soulcalibur, Super Mario 64 and WipEout Pure. F-Zero X and Crazy Taxi are still to be measured.
 - **Mesa keeps buffers mapped**, nuubOS [Mesa 0004](https://github.com/baf93/nuubOS/blob/7be237d/patches/packages/mesa3d/25.0.6/0004-panfrost-keep-cached-BOs-mapped.patch).
-  Present in 24.0.9: `panfrost_bo_unreference` unmaps each time. They gained 8
-  fps in Saturn. It costs mapped address space, and touched pages may stay longer.
+  **Taken for build 19** as [mesa-mapped-bo.patch](../tools/system/mesa-mapped-bo.patch).
+  24.0.9's `panfrost_bo_unreference` unmaps each time. A, build 17 with the driver
+  laid over it in memory, 1416 MHz, 2026-12-24, two runs each, without and with: Soulcalibur 37.7 and 38.0
+  pictures a second, 39.9 and 40.0; Super Mario 64 (ParaLLEl) 59.5 and 58.9% of a core, 52.8 and
+  53.2; WipEout Pure 120.8 and 119.6%, 118.6 and 117.0. Memory: no difference beyond the 17 MB
+  between runs of one driver. Pictures side by side the same. Not tried on a unit: 32-bit programs.
   Mesa's own [`dc3bdbf2`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/dc3bdbf2)
   does nothing here, because it still unmaps when the kernel supports `madvise`, as ours does.
 - **Mesa checksums only on shown pictures**, nuubOS Mesa 0009. In God of War the GPU
