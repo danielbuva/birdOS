@@ -27,6 +27,7 @@ The app store is off, so **a tester sees no app**: every row under [Apps](#apps)
 | Listen, Read, Watch | Listen emulated. Read and Watch: that they light up with files | Music, a book and a film each open (check 16) |
 | Create, Tools | Emulated: dim, A does nothing | Nothing: there is nothing behind them without apps |
 | Recent | Tests | B21 |
+| Play > Collections, "Add to" on Y, a random game on X | Tests | M9 |
 | Content > Import saves | Tests | B11: never run against a real old card |
 | Content > Recent list | Emulated | |
 | Storage > Card 2 | Emulated without a second card | A second card at all ([SECOND_CARD](SECOND_CARD.md)) |
