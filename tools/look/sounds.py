@@ -471,10 +471,25 @@ def linnet():
                     (205, noise(45, 400, 2400, seed=143, decay=9))), 3400))
 
 
+def duckling():
+    """For a child of 2 to 4: round wooden notes with a soft start, and a small peep. All quiet."""
+    wood = ((1, 1.0), (2, 0.12), (4, 0.04))
+    def note(f, ms=140, decay=55):
+        return tone(ms, f, decay=decay, attack=10, partials=wood)
+    peep = tone(70, 1500, 2100, attack=15, decay=40)
+    return dict(
+        move=(note(523), 2600),
+        open=(mix((0, note(523, 150, 60)), (80, note(659, 150, 60)), (160, note(784, 180, 75))), 3000),
+        back=(mix((0, note(659, 150, 55)), (90, note(523, 180, 75))), 2800),
+        value=(note(659), 2400),
+        error=(note(392, 220, 90), 2600),
+        extra1=(mix((0, peep), (110, peep)), 2200))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
-                                 linnet, swift, magpie)}
+                                 linnet, swift, magpie, duckling)}
 
 
 def sounds(look):
