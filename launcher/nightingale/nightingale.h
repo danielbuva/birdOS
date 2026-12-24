@@ -1299,3 +1299,19 @@ static void look_service(void) {
     if (ng.progress == NG_DRAW_MS) ng.live = 0;
     ng_compose(NG_FIGURE);
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+/* The sky as it is, tonight's moon in the middle of it. */
+static void look_goodbye(void) {
+    ng_x0 = 0, ng_x1 = NG_W, ng_y0 = 0, ng_y1 = NG_H;
+    ng_clear();
+    ng_moon_draw(360, 190, ng_moon, NG_MOON, ng_moon_angle(ng_now()));
+    ng_sparkle(214, 126, ng_large, NG_LARGE, 230U);
+    ng_sparkle(516, 262, ng_mid, NG_MID, 200U);
+    ng_sparkle(488, 104, ng_small, NG_SMALL, 200U);
+    ng_centred(&ng_big, 360, 352, "Goodbye", NG_IVORY, 256U, 600);
+    ng.shown = 0;
+    ng_present();
+}
+#endif

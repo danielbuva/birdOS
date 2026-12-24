@@ -1097,3 +1097,16 @@ static void look_service(void) {
     if (cards) ckt_draw(0, 34, CKT_WIDE, 384);
     if (bird) ckt_bird_now();
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+/* Evening, the bird waving, one short word. */
+static void look_goodbye(void) {
+    ckt_clip = (struct ckt_rect){0, 0, CKT_WIDE, CKT_HIGH};
+    ckt_sky(MENU_NODE_QUIT);
+    ckt_sprite_draw(CKT_BIRD(CKT_P_WAVE), (CKT_WIDE - CKT_BIRD_W) / 2, 214);
+    ckt_panel(230, 70, 260, 108, 40, 5, CKT_PAPER, CKT_INK);
+    ckt_line(CKT_XL, 360, 114 - ckt_cap[CKT_XL] / 2, "bye!", 4U, 230, CKT_INK);
+    ckt_flush(0, CKT_HIGH);
+}
+#endif

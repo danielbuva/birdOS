@@ -1165,3 +1165,24 @@ static void look_service(void) {
     if (moving) xmb_compose(0, XH);
     else xmb_compose(XWAVE_TOP, XWAVE_END);
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+/* This month's colour and the wave, standing still. */
+static void look_goodbye(void) {
+    struct xmb_date date = xmb_now();
+    volatile u8 *display = fb;
+    xmb_background(&date);
+    clip_top = 0, clip_bottom = XH;
+    for (int y = 0; y < XH; y++)
+        for (int x = 0; x < XW; x++) xmb_back[y * XW + x] = xmb_colors[y];
+    xmb_wave();
+    fb = (volatile u8 *)xmb_back;
+    (void)xmb_text(&xmb_big, (XW - xmb_width(&xmb_big, "Goodbye")) / 2, 200, "Goodbye", 256U, XW, 0);
+    fb = display;
+    for (u32 y = 0U; y < XH; y++) {
+        volatile u32 *to = (volatile u32 *)(fb + (u64)y * RG34XX_FB_STRIDE);
+        for (u32 x = 0U; x < XW; x++) to[x] = xmb_back[y * XW + x];
+    }
+}
+#endif

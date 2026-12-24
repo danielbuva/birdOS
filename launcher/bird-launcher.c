@@ -9411,6 +9411,10 @@ static int service_post_input_work(
 
 /* The loop's own code is compiled small (ACTIVE_PATH.md, the launcher's size):
  * it waits, then calls drawing and navigation, which are compiled for speed. */
+#ifdef BIRD_GOODBYE
+#include "bird-goodbye.h"
+#endif
+
 __attribute__((minsize)) static int application(void) {
 #ifdef BIRD_PROFILE
     u64 profile_started_ns = bird_profile_now_ns();
@@ -9741,6 +9745,9 @@ service_events:
         goto service_events;
     }
 
+#ifdef BIRD_GOODBYE
+    if (exit_action == ACTION_SHUTDOWN) goodbye();
+#endif
     chime(CHIME_GONE);
     log_text("exit reason=");
     if (exit_action == ACTION_LAUNCH) log_text("launch-request");
