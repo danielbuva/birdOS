@@ -1,5 +1,26 @@
 # From A on a game to its first picture
 
+## Checked against the recordings (2026-12-24)
+
+- **Game Boy holds.** In the first `f-pre` start and all five of `f-gb-warmcold` the save claim comes 133 to 137 ms
+  after the plain buffer and the picture 13 to 17 ms after the claim. The two other warm `f-pre` starts gave 136 and 14, 159 and 8.
+- **SNES: right, 346, 615 and 1227 ms are a blank buffer that RetroArch shows,** not a picture. The game's own first frame
+  is the next buffer: **499 ms warm, 781 with the files read ahead, 1627 with nothing in memory.** That frame is black
+  too, and the game stays black for at least a second. The recorder stopped looking after 60 frames, so its first
+  visible picture is unknown. [The recorder](../tools/a53/gaming-trial/) now counts only frames that show something.
+- **N64 had the same mistake.** 265, 619 and 1254 ms are the blank buffer. The game's own first frame, black too, comes at
+  **448 ms warm, 819 with the files read ahead, about 1670 with nothing in memory** (one or two starts each), its first visible picture 2.1 s
+  after a warm press. What reading ahead saves stays about the same: 0.85 s for both systems.
+- **The order to try things is another one.** Most of the 137 ms is work that `f3d9840` and `c93d18f` on the gaming
+  branch already remove (device search, keyboard layouts, fonts, core lists), and none of it has run on A. So:
+  1. Measure those two on A first. What is left decides whether anything below is worth building.
+  2. Then row 2 and row 4. Both are small, and mGBA's loader on that branch (`73cca61`) already hands
+     a core its cartridge without a second copy, which row 4 can reuse.
+  3. Row 1 deserves its trial, after build 19. It saves more than time at the start: no GPU work, and
+     a Game Boy picture moves 0.14 MB through memory in place of 2.9. It is also the largest change here, because it needs a kernel patch, so
+     it can't be laid over an installed build for a few minutes like the others.
+  4. Row 3 goes away for every game that row 1 covers. Row 5 has the smallest gain and the most ways to go wrong. Leave it.
+
 ## Ranked by time the player might save
 
 **Try the display plane first.** On unit A, Game Boy took **242 ms** warm.
