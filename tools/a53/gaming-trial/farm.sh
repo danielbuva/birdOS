@@ -6,12 +6,14 @@
 #   bash tools/a53/gaming-trial/farm.sh look     only say what the SDK's volume holds (changes nothing)
 #   ONLY=word farm.sh play                       only games with this word in the name
 #
+# apps   builds RetroArch and the other programs of tools/system/apps.sh from origin/main into birdlab-farm-apps.
+# pairs  RetroArch's saves stopped before every file change: check-handover.py and check-pairs.py.
 # core   builds only mupen64plus_next, from origin/main, into the volume birdlab-farm.
 # mesa   builds the SDK's own Mesa source once more, to draw on the processor (softpipe), into the same volume.
 # play   all games of LIST with gln64, glide64, gliden64 and the OLD core; then those the core sends elsewhere by
 #        its own list (LISTED) with gln64 all the same ("gln64!").
 #
-# SDK is mounted read only at /work, where its paths point. Games are mounted one by one, read only. Pictures and
+# SDK (the finished base of a build, maybe older than main's) is mounted read only at /work, where its paths point. Games are mounted one by one, read only. Pictures and
 # tables stay in FARM, which Git ignores. What is done is not done again: remove FARM/state/NAME.ok to repeat a step.
 # Never beside another container, except those in BESIDE. JOBS games at once: 6 GB hold about six.
 set -euo pipefail
@@ -46,10 +48,10 @@ box() {
 }
 # The builder's user must be able to write into a new volume.
 volume() {
-    docker volume inspect "$VOLUME" >/dev/null 2>&1 && return
-    docker volume create --label birdlab=gaming "$VOLUME" >/dev/null
+    docker volume inspect "$1" >/dev/null 2>&1 && return
+    docker volume create --label birdlab=gaming "$1" >/dev/null
     docker run --rm --pull never --network none --label birdlab=gaming --name birdlab-farm-own -u root \
-        -v "$VOLUME:/farm" "$IMAGE" chown 1000:1000 /farm
+        -v "$1:/farm" "$IMAGE" chown 1000:1000 /farm
 }
 step() { # NAME: runs do_NAME once, with a log
     local name=$1 begin
@@ -60,15 +62,15 @@ step() { # NAME: runs do_NAME once, with a log
     [ $code = 0 ] || { tail -15 "$FARM/log/$name.log"; stop "$name failed with $code after $(($(date +%s) - begin)) s: $FARM/log/$name.log"; }
     touch "$FARM/state/$name.ok"; say "$name done in $(($(date +%s) - begin)) s"
 }
-# main as it is when the core is built; the later steps keep to that commit.
+# main as it is when the first step is built; the later steps keep to that commit.
 sources() {
-    [ -e "$FARM/state/core.ok" ] && [ -d "$FARM/main" ] && return
+    [ -d "$FARM/main" ] && { [ -e "$FARM/state/apps.ok" ] || [ -e "$FARM/state/core.ok" ]; } && return
     git -C "$repo" fetch -q origin main || stop "no main"
     git -C "$repo" rev-parse "$REF" >"$FARM/commit"
     # A new folder, never into an older one: a file that main no longer has would stay.
     if [ -d "$FARM/main" ]; then mkdir -p "$FARM/before"; mv "$FARM/main" "$FARM/before/main-$(date -u +%Y%m%dT%H%M%S)"; fi
     mkdir "$FARM/main"
-    git -C "$repo" archive "$(cat "$FARM/commit")" tools | tar -xf - -C "$FARM/main"
+    git -C "$repo" archive "$(cat "$FARM/commit")" tools apps launcher kernel/rocknix LICENSE LICENSING.md | tar -xf - -C "$FARM/main"
     say "main is $(cut -c1-8 "$FARM/commit")"
 }
 do_look() {
@@ -84,13 +86,51 @@ do_look() {
         /work/root/host/bin/meson --version || true
         ls -d /work/cores /work/root/target/usr/lib/ld-linux-aarch64.so.1; nproc; free -m'
 }
-do_core() {
-    # The four files cores.sh does not check itself.
-    local name hash file url
-    for name in patches.tgz source.tgz info.tgz; do
-        read -r hash file url < <(awk -v file="$name" '$2 == file' "$FARM/main/tools/system/sources")
+inputs() { # every fixed source of the build but Buildroot, or the names given. SDK may be of an older Buildroot.
+    local hash file url
+    while read -r hash file url; do
+        [ "$file" != buildroot.tar.xz ] || continue
+        [ $# = 0 ] || [[ " $* " = *" $file "* ]] || continue
         echo "$hash  $INPUTS/$file" | shasum -a 256 -c -
-    done
+    done <"$FARM/main/tools/system/sources"
+}
+do_apps() {
+    local main=$FARM/main
+    inputs
+    # apps.sh makes its folder itself. Here it is a volume of its own, so it is there and must be empty.
+    mkdir -p "$FARM/recipe"; cp -R "$main/tools/system/." "$FARM/recipe/"
+    [ "$(grep -cx 'mkdir "$work"' "$FARM/recipe/apps.sh")" = 1 ]
+    sed -i '' 's/^mkdir "$work"$/[ -z "$(ls -A "$work")" ]/' "$FARM/recipe/apps.sh"
+    box apps -v "$VOLUME-apps:/work/apps" -v "$FARM/recipe:/recipe:ro" -v "$INPUTS:/inputs:ro" -v "$FARM/out:/out" \
+        -v "$main/kernel/rocknix/stock-root:/bird:ro" -v "$main/kernel/rocknix:/integration:ro" \
+        -v "$main/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos -v "$main/apps/game-menu:/game-menu:ro" -e GAME_MENU=/game-menu \
+        -v "$main/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h -v "$main/tools/a53:/tools/a53:ro" \
+        -v "$main/tools/retroarch:/tools/retroarch:ro" \
+        -v "$main/launcher/bird-device-contract.h:/contract/bird-device-contract.h:ro" \
+        -v "$main/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro" \
+        -v "$main/launcher/bird-playlog.h:/contract/bird-playlog.h:ro" -- '
+        find /work/apps -mindepth 1 -delete
+        bash /recipe/apps.sh
+        cp /work/apps/root/usr/bin/retroarch /out/retroarch; sha256sum /out/retroarch'
+}
+do_pairs() {
+    # They stop the program before every change of a file, so everything they write to is in memory.
+    box pairs -v "$VOLUME-apps:/work/apps:ro" -v "$FARM/main/tools/system:/recipe:ro" --tmpfs /run/bird:mode=1777 \
+        --tmpfs /storage:mode=1777 -e CHECK_DISPOSABLE_RUN=1 -- '
+        lib=/work/root/target/usr/lib
+        run=("$lib/ld-linux-aarch64.so.1" --library-path "/work/apps/root/usr/lib:$lib:$lib/pulseaudio:/work/apps/sdk/usr/lib"
+            --preload /tmp/stop.so /work/apps/root/usr/bin/retroarch)
+        /work/root/host/bin/aarch64-birdos-linux-gnu-gcc -shared -fPIC -O1 -Wall -Werror /recipe/check-stop.c -o /tmp/stop.so -ldl
+        failed=0
+        for check in check-handover check-pairs; do
+            echo "== $check"
+            python3 -B "/recipe/$check.py" /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}" || failed=1
+            echo "== $check failed so far: $failed"
+        done
+        exit $failed'
+}
+do_core() {
+    inputs patches.tgz source.tgz info.tgz          # those cores.sh does not check itself
     # The SDK's strip, which also keeps the core with its symbols.
     cat >"$FARM/strip" <<'S'
 #!/bin/sh
@@ -156,12 +196,14 @@ do_listed() { compare listed 'gln64!,glide64,gliden64' "$LISTED" no; }
 
 case ${1:-all} in
     look) idle; do_look ;;
-    core|mesa) idle; volume; sources; step "$1" ;;
+    apps|pairs) idle; volume "$VOLUME-apps"; sources; step "$1" ;;
+    core|mesa) idle; volume "$VOLUME"; sources; step "$1" ;;
     play) sources; for name in core mesa; do [ -e "$FARM/state/$name.ok" ] || stop "first: farm.sh $name"; done
         # A part of the games is a trial of its own: it says nothing about the whole and is never "done".
         if [ -n "$ONLY" ]; then idle; compare "only-${ONLY//[^A-Za-z0-9]/}" "${RENDERERS:-gln64!,glide64,gliden64}" . yes; exit; fi
         step play; step listed ;;
-    all) [ -z "$ONLY" ] || stop "ONLY is for play"; idle; volume; sources; step look; step core; step mesa; step play; step listed
+    all) [ -z "$ONLY" ] || stop "ONLY is for play"; idle; volume "$VOLUME"; volume "$VOLUME-apps"; sources; step look
+        step apps; step pairs; step core; step mesa; step play; step listed
         say "tables: $FARM/out/all/games.tsv and $FARM/out/listed/games.tsv, a picture of each game beside them" ;;
-    *) sed -n '2,16p' "$0"; exit 2 ;;
+    *) sed -n '2,18p' "$0"; exit 2 ;;
 esac
