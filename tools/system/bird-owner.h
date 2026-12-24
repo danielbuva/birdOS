@@ -175,8 +175,9 @@ static bool own_place(const char *title, const char *tag, const char *from, cons
 #define WAS_KEPT 1
 
 /* Copies what lies under this game's name to title@was, in a process of its
- * own that keeps nothing of this one. It has its own lock, so neither this start
- * nor the next one waits for it, only another such copy. The note says it is
+ * own that keeps its lock and nothing else of this one. Only a start with such a
+ * copy to make waits for the one before it, and does so here: a copy that began
+ * once the game runs could find that game's own save. The note says it is
  * still due until it is done, so a cut off copy is finished at a later start,
  * without replacing what it already holds. Only then does the game get the
  * name: with a claim and no note, a cut would leave saves nobody copies. */
@@ -196,12 +197,22 @@ static bool keep_was(const struct game *g, const char *title, const char *note, 
     }
     if (!owner_of(note) && access(from[0], F_OK) && (folders_of < 2 || access(from[1], F_OK)))
         return !claim || note_owner(owner, claim);     /* nothing to keep */
-    if ((owner_of(note) != WAS_DUE && !note_owner(note, WAS_DUE)) || (claim && !note_owner(owner, claim)))
+    int lock = one_at_a_time(BIRD_RUN "/save-was.lock");
+    if (lock < 0)
         return false;
+    if (!claim && owner_of(note) != WAS_DUE) {
+        close(lock);        /* the copy before this one has done it */
+        return true;
+    }
+    if ((owner_of(note) != WAS_DUE && !note_owner(note, WAS_DUE)) || (claim && !note_owner(owner, claim))) {
+        close(lock);
+        return false;
+    }
     fflush(stdout);
     pid_t pid = fork();
     if (pid > 0) {
         waitpid(pid, NULL, 0);
+        close(lock);
         return true;
     }
     if (!pid) {
@@ -211,23 +222,20 @@ static bool keep_was(const struct game *g, const char *title, const char *note, 
         for (int i = 0; i < 3; i++)
             dup2(quiet, i);
         for (int i = 3; i < 1024; i++)
-            close(i);
+            if (i != lock)
+                close(i);
         (void)!nice(19);
     }
     beside = true;
-    int lock = one_at_a_time(BIRD_RUN "/save-was.lock");
-    bool ok = lock >= 0;
-    if (ok && owner_of(note) != WAS_DUE)
-        folders_of = 0;     /* the copy before this one has done it */
+    bool ok = true;
     for (int i = 0; i < folders_of; i++)
         ok = copy_saves(from[i], to[i]) && ok;
-    if (ok && folders_of)
+    if (ok)
         note_owner(note, WAS_KEPT);
     if (!pid)
         _exit(0);
     beside = false;
-    if (lock >= 0)
-        close(lock);
+    close(lock);
     return true;
 }
 

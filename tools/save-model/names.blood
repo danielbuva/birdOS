@@ -31,13 +31,13 @@ pub struct NS {
     pub at: NP,
     pub game: u8,
     pub apart: bool,
-    /// The copy: 1 runs, 2 is made and not noted.
+    /// The copy: 1 runs, 2 is made and not noted, 3 waits for another game's.
     pub copying: u8,
     pub bad: u8,
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum NZ { Start { game: u8, second: bool }, Step, Copy, Kept, Save, Quit, Cut, FirstGoes, FirstComes }
+pub enum NZ { Start { game: u8, second: bool }, Step, Begin, Copy, Kept, Save, Quit, Cut, FirstGoes, FirstComes }
 
 @derive(Copy)
 pub struct NameRules {
@@ -50,6 +50,8 @@ pub struct NameRules {
     pub copies: bool = true,
     /// A copy made again leaves what it already holds.
     pub leaves: bool = true,
+    /// The start waits for the copy before its own, not the copy itself once the game runs.
+    pub waits: bool = true,
 }
 
 fn is_one(s: NS, id: u8) -> bool { (s.ones & bit(id)) != 0u8 }
@@ -64,11 +66,11 @@ fn over(t: NS, id: u8) -> NS {
     r
 }
 
-fn plays(y: NS) -> NS {
+fn plays(m: NameRules, y: NS) -> NS {
     let t = y
     t.at = NP.Plays
     // A copy that is due starts with the game. Without a name taken, a game of the first card looks at nothing.
-    if t.owner != 0u8 && t.was_note == 1u8 && t.copying == 0u8 { t.copying = 1u8 }
+    if t.owner != 0u8 && t.was_note == 1u8 && t.copying == 0u8 { t.copying = if m.waits { 1u8 } else { 3u8 } }
     t
 }
 
@@ -77,6 +79,7 @@ impl verify.Named<NZ> for NameRules {
         match (a) {
             NZ.Start { game, second } => if second { "game ${game} is started from the second card" } else { "game ${game} is started from the first card" },
             NZ.Step => "the start's next note or copy is on the card",
+            NZ.Begin => "the other game's copy is through",
             NZ.Copy => "the old saves are copied",
             NZ.Kept => "the copy is noted as made",
             NZ.Save => "the game saves",
@@ -97,16 +100,19 @@ impl verify.Model<NS, NZ> for NameRules {
     fn actions(m: Self, y: NS, mut out: Vec<NZ>) {
         if y.bad != 0u8 { return }
         if y.at == NP.Off {
-            // No start waits for a copy that still runs.
-            out.push(NZ.Start { game: 1u8, second: true })
-            out.push(NZ.Start { game: 2u8, second: true })
-            if y.first { out.push(NZ.Start { game: 1u8, second: false }) }
+            // A start with a copy to make waits for the one that still runs.
+            if y.copying == 0u8 || !m.waits {
+                out.push(NZ.Start { game: 1u8, second: true })
+                out.push(NZ.Start { game: 2u8, second: true })
+                if y.first { out.push(NZ.Start { game: 1u8, second: false }) }
+            }
             if y.first { out.push(NZ.FirstGoes) } else { out.push(NZ.FirstComes) }
         } else if y.at == NP.Plays {
             // The copy begins with the game and is made before the game's first save reaches the card.
             if y.made < m.moves && y.copying != 1u8 { out.push(NZ.Save) }
             out.push(NZ.Quit)
         } else { out.push(NZ.Step) }
+        if y.copying == 3u8 { out.push(NZ.Begin) }
         if y.copying == 1u8 { out.push(NZ.Copy) }
         if y.copying == 2u8 { out.push(NZ.Kept) }
         if y.at != NP.Off || y.copying != 0u8 { out.push(NZ.Cut) }
@@ -128,15 +134,15 @@ impl verify.Model<NS, NZ> for NameRules {
                 } else if owner != 0u8 && owner != game && m.apart {
                     t.apart = true
                     let ready = if game == 1u8 { y.ready1 } else { y.ready2 }
-                    if ready { t = plays(t) } else { t.at = NP.Apart }
-                } else { t = plays(t) }
+                    if ready { t = plays(m, t) } else { t.at = NP.Apart }
+                } else { t = plays(m, t) }
             },
             NZ.Step => {
                 match (y.at) {
                     NP.Claim => {
                         if !m.copies || y.main == 0u8 {
                             t.owner = y.game
-                            t = plays(t)
+                            t = plays(m, t)
                         } else if m.due_first {
                             t.was_note = 1u8
                             t.at = NP.Due
@@ -147,11 +153,11 @@ impl verify.Model<NS, NZ> for NameRules {
                     },
                     NP.Due => {
                         t.owner = y.game
-                        t = plays(t)
+                        t = plays(m, t)
                     },
                     NP.Owned => {
                         t.was_note = 1u8
-                        t = plays(t)
+                        t = plays(m, t)
                     },
                     NP.Apart => {
                         if y.game == 1u8 && y.own1 == 0u8 { t.own1 = y.main }
@@ -160,10 +166,11 @@ impl verify.Model<NS, NZ> for NameRules {
                     },
                     _ => {
                         if y.game == 1u8 { t.ready1 = true } else { t.ready2 = true }
-                        t = plays(t)
+                        t = plays(m, t)
                     },
                 }
             },
+            NZ.Begin => { t.copying = 1u8 },
             NZ.Copy => {
                 if y.was == 0u8 || !m.leaves {
                     t.was = y.main

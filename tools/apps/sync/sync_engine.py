@@ -498,6 +498,17 @@ class Card:
                 for path in files[:-KEEP]:
                     path.unlink()
 
+    def copying(self):
+        """Old saves are being copied aside (tools/system/bird-owner.h), and must be
+        the ones that were there. Asked with save-adopt.lock, under which such a copy
+        begins. Never waits: a start that waits for the copy holds that lock too."""
+        with open(self.run/"save-was.lock", "a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+        return False
+
     def replace(self, item, data, when, clock=None):
         """Make `data` the save of this game, if the save is still the one seen.
 
@@ -507,7 +518,7 @@ class Card:
         ios.check(data and len(data) <= LARGEST and not blank(data), "not a usable save")
         with open(self.run/"save-adopt.lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            if playing(self.run, self.own):
+            if playing(self.run, self.own) or self.copying():
                 raise Busy
             before = item.here
             if self.look(item).here != before:
@@ -630,7 +641,7 @@ class Card:
         if note:
             with open(self.run/"save-adopt.lock", "a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                if playing(self.run, self.own):
+                if playing(self.run, self.own) or self.copying():
                     raise Busy
                 self.settle(note)
 

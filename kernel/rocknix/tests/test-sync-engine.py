@@ -2,6 +2,7 @@
 """The sync rules, a cut at every step of a replacement, and the RomM client
 against a small stand-in that behaves like RomM 5.5.2 where it matters."""
 import contextlib
+import fcntl
 import hashlib
 import http.server
 import json
@@ -206,6 +207,15 @@ class Replace(Base):
             with self.assertRaises(engine.Busy):
                 card.replace(item, save(2), 1)
             busy.unlink()
+        with open(card.run/"save-was.lock", "a") as lock:   # a start copies old saves aside
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with self.assertRaises(engine.Busy):
+                card.replace(item, save(2), 1)
+            card.journal.write_text('[["0", "x", "y", null]]')
+            with self.assertRaises(engine.Busy):
+                card.finish()
+            card.journal.unlink()
+        self.assertEqual(self.path(card, GAME).read_bytes(), save(1))
         self.put(card, GAME, save(3))       # changed since it was compared
         with self.assertRaises(engine.Busy):
             card.replace(item, save(2), 1)

@@ -223,19 +223,33 @@ with tempfile.TemporaryDirectory() as tmp:
             break
     assert cut > 8, cut
 
-    # No start waits for a copy, however long it takes: here it stands still.
+    # A copy that stands still: a start with nothing to copy goes on, one whose old
+    # saves are to be copied waits before its game can write over them.
+    def waits(change=None):
+        with open(run/"save-was.lock", "a") as copying:
+            fcntl.flock(copying, fcntl.LOCK_EX)
+            assert start("SNES/.sd2/sfc/Shelf/Other.sfc")
+            late = subprocess.Popen([client, "owner", roms/SFC], stdout=subprocess.PIPE, text=True)
+            try:
+                late.communicate(timeout=0.5)
+                raise AssertionError("it did not wait")
+            except subprocess.TimeoutExpired:
+                assert not (SAVES/(ONE + "@was")).exists()
+            if change:
+                change()
+        assert late.communicate(timeout=30)[0].splitlines()[0] == ONE and late.returncode == 0
     fresh()
+    note = data/"Saves/.games"/(ONE + "@was")
     put(SAVES/ONE/"Zelda.srm", "forty hours"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
     put(tmp/"two/sfc/Shelf/Other.sfc", "game c")
-    with open(run/"save-was.lock", "a") as copying, open(run/"save-adopt.lock", "a") as saves:
-        fcntl.flock(copying, fcntl.LOCK_EX)
-        assert start(SFC)[0] == start(SFC)[0] == ONE        # the second one leaves another copy waiting
-        assert start("SNES/.sd2/sfc/Shelf/Other.sfc")
-        fcntl.flock(saves, fcntl.LOCK_EX | fcntl.LOCK_NB)   # what every start waits for (saves_quiet())
-        note = data/"Saves/.games"/(ONE + "@was")
-        assert int(note.read_text(), 16) == 2 and not (SAVES/(ONE + "@was")).exists()
+    waits()
     kept(note)
     assert (SAVES/(ONE + "@was")/"Zelda.srm").read_text() == "forty hours"
+    # Started again during its first copy: once that is through, nothing is left to do.
+    shutil.rmtree(SAVES/(ONE + "@was"))
+    note.write_text(f"{2:016x}\n")
+    waits(lambda: note.write_text(f"{1:016x}\n"))
+    assert not (SAVES/(ONE + "@was")).exists()
 
     # A card that fails between two files of a disc: no start, and no name taken
     # with a mark that the whole disc does not have. A track that was never
