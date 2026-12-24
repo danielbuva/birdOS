@@ -11,8 +11,8 @@
 #include <string.h>
 #include <inttypes.h>
 QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
-static uint64_t va, pa, begin, end, entry, close_pc;
-static int close_seen;
+static uint64_t va, pa, begin, end, entry, close_pc, arm_pc;
+static int close_seen, armed;
 static unsigned char *seen, *read_pages, *write_pages;
 static uint64_t read_accesses,write_accesses;
 static int finished;
@@ -22,6 +22,10 @@ static void observe(unsigned cpu, void *arg)
     uint64_t pc=(uintptr_t)arg;
     (void)cpu;
     if (finished) return;
+    if (arm_pc && !armed) {
+        if (pc!=arm_pc) return;
+        armed=1;
+    }
     if (pc==close_pc) close_seen=1;
     if (pc==entry && (!close_pc || close_seen)) {
         finished=1;
@@ -50,7 +54,7 @@ static void observe(unsigned cpu, void *arg)
 static void memory(unsigned cpu,qemu_plugin_meminfo_t info,uint64_t addr,void *arg)
 {
     (void)cpu;
-    if(finished) return;
+    if(finished || (arm_pc && !armed)) return;
     struct qemu_plugin_hwaddr *hw=qemu_plugin_get_hwaddr(info,addr);
     if(!hw || qemu_plugin_hwaddr_is_io(hw)) return;
     uint64_t phys=qemu_plugin_hwaddr_phys_addr(hw);
@@ -75,7 +79,7 @@ static void translate(qemu_plugin_id_t id,struct qemu_plugin_tb *tb)
         struct qemu_plugin_insn *insn=qemu_plugin_tb_get_insn(tb,i);
         uint64_t pc=qemu_plugin_insn_vaddr(insn);
         uint64_t off=pc>=va?pc-va:pc>=pa?pc-pa:UINT64_MAX;
-        if (pc==entry || (close_pc && pc==close_pc) || (begin<=off && off<end))
+        if (pc==entry || (close_pc && pc==close_pc) || (arm_pc && pc==arm_pc) || (begin<=off && off<end))
             qemu_plugin_register_vcpu_insn_exec_cb(insn,observe,QEMU_PLUGIN_CB_NO_REGS,(void*)(uintptr_t)pc);
         if(begin && off<32*1024*1024) qemu_plugin_register_vcpu_mem_cb(insn,memory,QEMU_PLUGIN_CB_NO_REGS,QEMU_PLUGIN_MEM_RW,(void*)(uintptr_t)pc);
     }
@@ -89,9 +93,13 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,const qemu_info_t
     begin=strtoull(argv[2]+6,NULL,0); end=strtoull(argv[3]+4,NULL,0);
     entry=strtoull(argv[4]+6,NULL,0);
     if(argc==7) {
-        if(strncmp(argv[6],"close=",6)) return -1;
-        close_pc=strtoull(argv[6]+6,NULL,0);
-        if(!close_pc || entry!=close_pc+4) return -1;
+        if(!strncmp(argv[6],"close=",6)) {
+            close_pc=strtoull(argv[6]+6,NULL,0);
+            if(!close_pc || entry!=close_pc+4) return -1;
+        } else if(!strncmp(argv[6],"arm=",4)) {
+            arm_pc=strtoull(argv[6]+4,NULL,0);
+            if(!arm_pc) return -1;
+        } else return -1;
     }
     if(end<=begin || (begin|end)&4095 || end-begin>32*1024*1024) return -1;
     seen=calloc((end-begin)/4,1);

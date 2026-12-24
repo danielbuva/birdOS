@@ -1,0 +1,115 @@
+--- a/arch/arm64/kernel/entry.S
++++ b/arch/arm64/kernel/entry.S
+@@ -1111,8 +1111,8 @@
+ 	cmp	x0, #3
+ 	b.hi	bird_entry_probe_failed
+ 	adr_l	x1, bird_entry_probe_stacks
+-	add	x1, x1, x0, lsl #12
+-	add	x1, x1, #4096
++	add	x1, x1, x0, lsl #14
++	add	x1, x1, #16384
+ 	mov	sp, x1
+ 	mov	x2, sp
+ 	cmp	x1, x2
+@@ -1124,6 +1124,14 @@
+ 	ldr	x3, [sp]
+ 	cmp	x2, x3
+ 	b.ne	bird_entry_probe_failed
++	sub	x19, x1, #16384
++	mov	x2, #0x4b
++	str	x2, [x19]
++	bl	bird_entry_decode_probe
++	cbz	w0, bird_entry_probe_failed
++	ldr	x2, [x19]
++	cmp	x2, #0x4b
++	b.ne	bird_entry_probe_failed
+ .global bird_entry_probe_marker
+ bird_entry_probe_marker:
+ 	nop
+@@ -1148,5 +1156,14 @@
+ .pushsection ".bss.bird_entry_probe_stacks", "aw", %nobits
+ .balign 4096
+ bird_entry_probe_stacks:
+-	.skip 4*4096
++	.skip 4*16384
++.popsection
++
++/* The exact known, generated guest fixture, never a production artifact. */
++.pushsection ".rodata.bird_entry_probe_payload", "a"
++.global bird_entry_probe_payload
++bird_entry_probe_payload:
++	.incbin "arch/arm64/kernel/bird-entry-probe.zst"
++.global bird_entry_probe_payload_end
++bird_entry_probe_payload_end:
+ .popsection
+--- a/arch/arm64/mm/mmu.c
++++ b/arch/arm64/mm/mmu.c
+@@ -1446,6 +1446,68 @@
+ 	}
+ }
+ 
++/*
++ * Fixed-data, non-publishing emulator worker diagnostic. All buffers are
++ * reserved by this diagnostic build; output is ordinary NX data. This
++ * deliberately tests no mapping change or resume. The generic SHA wrapper
++ * can use SIMD context management, which is not permitted at early entry.
++ * Reuse the existing integer SHA block transform for the exact fixed-size
++ * test block rather than calling that wrapper in exception context.
++ */
++#include <linux/zstd.h>
++#include <crypto/sha2.h>
++#include "bird-entry-probe-data.h"
++
++extern const u8 bird_entry_probe_payload[], bird_entry_probe_payload_end[];
++asmlinkage void sha256_block_data_order(struct sha256_block_state *state,
++				       const u8 *data, size_t nblocks);
++static u8 bird_test_output[BIRD_TEST_OUTPUT_LEN] __aligned(64);
++static u8 bird_test_workspace[128 * 1024] __aligned(64);
++static atomic_t bird_test_owner = ATOMIC_INIT(0);
++
++bool bird_entry_decode_probe(void);
++bool noinstr bird_entry_decode_probe(void)
++{
++	struct sha256_block_state state = {
++		.h = { SHA256_H0, SHA256_H1, SHA256_H2, SHA256_H3,
++		       SHA256_H4, SHA256_H5, SHA256_H6, SHA256_H7 },
++	};
++	/* Fixed 128 KiB message has exactly 2^20 bits. */
++	const u8 padding[64] = { [0] = 0x80, [61] = 0x10 };
++	u64 start = read_sysreg(cntvct_el0), freq = read_sysreg(cntfrq_el0);
++	unsigned int cpu = (read_sysreg(mpidr_el1) & 0xff) + 1;
++	zstd_dctx *ctx;
++	size_t decoded;
++	unsigned int i;
++
++	if (!freq || cpu > 4 || raw_atomic_cmpxchg_acquire(&bird_test_owner, 0, cpu))
++		return false;
++	if (zstd_dctx_workspace_bound() > sizeof(bird_test_workspace) ||
++	    read_sysreg(cntvct_el0) - start >= 3 * freq)
++		goto failed;
++	ctx = zstd_init_dctx(bird_test_workspace, sizeof(bird_test_workspace));
++	if (!ctx)
++		goto failed;
++	decoded = zstd_decompress_dctx(ctx, bird_test_output, sizeof(bird_test_output),
++				      bird_entry_probe_payload,
++				      bird_entry_probe_payload_end - bird_entry_probe_payload);
++	if (zstd_is_error(decoded) || decoded != sizeof(bird_test_output) ||
++	    read_sysreg(cntvct_el0) - start >= 3 * freq)
++		goto failed;
++	sha256_block_data_order(&state, bird_test_output, sizeof(bird_test_output) / 64);
++	sha256_block_data_order(&state, padding, 1);
++	for (i = 0; i < 8; i++)
++		if (state.h[i] != bird_test_sha[i])
++			goto failed;
++	if (read_sysreg(cntvct_el0) - start >= 3 * freq)
++		goto failed;
++	raw_atomic_set_release(&bird_test_owner, 0);
++	return true;
++failed:
++	raw_atomic_set_release(&bird_test_owner, 0);
++	return false;
++}
++
+ static u64 __init bird_translation_par(unsigned long addr, bool write)
+ {
+ 	u64 par;
