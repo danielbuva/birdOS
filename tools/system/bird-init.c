@@ -35,7 +35,6 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/sysmacros.h>
-#include <sys/utsname.h>
 #include <sys/timerfd.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -1088,39 +1087,17 @@ static int mount_overlays(void)
     return failed;
 }
 
-/* As systemd's kmod static-nodes and tmpfiles pass: a node for each module
- * that names one (net/tun on the RG34XX-SP), so opening it loads the module. */
+/* As systemd's kmod static-nodes: opening one loads its module. */
 static void static_nodes(void)
 {
-    struct utsname u;
-    char file[PATH_MAX], line[160], name[64];
-    unsigned major, minor;
-    char type;
-    if (uname(&u))
-        return;
-    snprintf(file, sizeof file, "%s/lib/modules/%s/modules.devname", path(""), u.release);
-    FILE *f = fopen(file, "re");
-    while (f && fgets(line, sizeof line, f)) {
-        if (sscanf(line, "%*s %63s %c%u:%u", name, &type, &major, &minor) != 4 ||
-            (type != 'c' && type != 'b') || strstr(name, ".."))
-            continue;
-        char node[96];
-        snprintf(node, sizeof node, "/dev/%s", name);
-        char *slash = strrchr(node, '/');
-        if (slash != node + 4) {
-            *slash = 0;
-            mkdir(node, 0755);
-            *slash = '/';
-        }
-        bool open_to_all = !strcmp(name, "net/tun") || !strcmp(name, "fuse");
-        if (mknod(node, (type == 'c' ? S_IFCHR : S_IFBLK) | (open_to_all ? 0666 : 0600),
-                  makedev(major, minor)) && errno != EEXIST)
-            say("node %s: %s", node, strerror(errno));
-        else if (open_to_all)
-            chmod(node, 0666);
+    mkdir("/dev/net", 0755);
+    for (size_t k = 0; k < ARRAY(nodes); k++) {
+        if (mknod(nodes[k].path, S_IFCHR | nodes[k].mode, makedev(nodes[k].major, nodes[k].minor)) &&
+            errno != EEXIST)
+            say("node %s: %s", nodes[k].path, strerror(errno));
+        else
+            chmod(nodes[k].path, nodes[k].mode);
     }
-    if (f)
-        fclose(f);
 }
 
 static void early_mounts(void)
@@ -1257,21 +1234,6 @@ static void machine_id(void)
         close(fd);
 }
 
-/* uid and gid of a user in /etc/passwd, without NSS in a static binary. */
-static bool user_ids(const char *name, unsigned *uid, unsigned *gid)
-{
-    FILE *f = fopen(path("/etc/passwd"), "re");
-    char line[256];
-    size_t n = strlen(name);
-    bool found = false;
-    while (f && !found && fgets(line, sizeof line, f))
-        found = !strncmp(line, name, n) && line[n] == ':' &&
-                sscanf(line + n, ":%*[^:]:%u:%u:", uid, gid) == 2;
-    if (f)
-        fclose(f);
-    return found;
-}
-
 static void prepare(void)
 {
     if (pid1)
@@ -1279,10 +1241,8 @@ static void prepare(void)
     boot_mark("early-mounts-done");
     for (size_t k = 0; k < ARRAY(directories); k++) {
         mkdir(path(directories[k].path), directories[k].mode);
-        unsigned uid, gid;
-        if (directories[k].owner && pid1 && (!user_ids(directories[k].owner, &uid, &gid) ||
-                                             chown(path(directories[k].path), uid, gid)))
-            say("owner of %s: %s", directories[k].path, directories[k].owner);
+        if (directories[k].uid && pid1 && chown(path(directories[k].path), directories[k].uid, directories[k].gid))
+            say("owner of %s: %s", directories[k].path, strerror(errno));
     }
     boot_mark("directories-done");
     for (size_t k = 0; k < ARRAY(links); k++)
