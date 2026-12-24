@@ -305,6 +305,79 @@ class Scraper(unittest.TestCase):
     def test_arcade_names(self):
         self.assertEqual(self.match("CPS2", "sfa3", "SFA3", "sfa9"), ["Street Fighter Alpha 3 (Euro 980904)"] * 2 + [None])
 
+    # ---- clips ----
+
+    def clip(self, file):
+        return self.files / "clips" / f"{fnv(f'/storage/roms/SNES/{file}'):016x}.clp"
+
+    def player(self, body):
+        path = self.folder / "player"
+        path.write_text(f"#!{sys.executable}\nimport pathlib, sys\n"
+                        f"pathlib.Path({str(self.folder / 'filmed')!r}).open('a').write(sys.argv[-1] + '\\n')\n"
+                        "out = next(pathlib.Path(a.split('=', 1)[1]) for a in sys.argv if a.startswith('--vo-image-outdir='))\n" + body)
+        path.chmod(0o755)
+        return {"BIRD_PLAYER": str(path)}
+
+    def filmed(self):
+        path = self.folder / "filmed"
+        return sorted(pathlib.Path(line).name for line in path.read_text().splitlines()) if path.exists() else []
+
+    def clip_run(self, env, wanted=()):
+        app = self.start(env)
+        self.finished(app)
+        self.until(lambda: all(self.clip(name).exists() for name in wanted))
+        time.sleep(0.3)
+        return self.leave(app)
+
+    def test_clips(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"1", "Contra.sfc": b"2", "Silent.sfc": b"3"}})
+        videos = self.roms / "SNES" / "videos"
+        videos.mkdir()
+        (videos / "Chrono Trigger (USA)-video.mp4").write_bytes(b"film")
+        (videos / "Contra.mkv").write_bytes(b"broken")
+        (videos / "Nobody.mp4").write_bytes(b"film")
+        frame = png(16, 8, (255, 0, 0)).hex()
+        env = self.player("if b'broken' == pathlib.Path(sys.argv[-1]).read_bytes(): sys.exit(1)\n"
+                          f"for n in (1, 2, 3): (out / f'{{n:08}}.png').write_bytes(bytes.fromhex('{frame}'))\n")
+        # off, as a new card has it: no video is touched
+        self.clip_run(env)
+        self.assertEqual(self.filmed(), [])
+        self.assertFalse((self.files / "clips").exists())
+        (self.state / "game-clips").write_text("on\n")
+        self.clip_run(env, ["Chrono Trigger (USA).sfc"])
+        data = self.clip("Chrono Trigger (USA).sfc").read_bytes()
+        self.assertEqual(data[:8], b"BIRDCLP1")
+        self.assertEqual(struct.unpack_from("<HHHH", data, 8), (16, 8, 12, 3))
+        self.assertEqual(len(data), 512 + 3 * 4 * 2 * 8)
+        self.assertEqual(struct.unpack_from("<H", data, 512)[0], 0xF800)     # red
+        self.assertEqual(sorted(p.name for p in (self.files / "clips").iterdir()), [self.clip("Chrono Trigger (USA).sfc").name])
+        # made once; the broken one is tried again, a newer video is made again
+        (self.folder / "filmed").unlink()
+        self.clip_run(env)
+        self.assertEqual(self.filmed(), ["Contra.mkv"])
+        (self.folder / "filmed").unlink()
+        newer = time.time() + 5
+        os.utime(videos / "Chrono Trigger (USA)-video.mp4", (newer, newer))
+        self.clip_run(env)
+        self.assertEqual(self.filmed(), ["Chrono Trigger (USA)-video.mp4", "Contra.mkv"])
+
+    def test_clip_from_a_real_video(self):
+        mpv, ffmpeg = shutil.which("mpv"), shutil.which("ffmpeg")
+        if not mpv or not ffmpeg:
+            self.skipTest("needs mpv and ffmpeg")
+        self.games({"SNES": {"Contra.sfc": b"1"}})
+        videos = self.roms / "SNES" / "media" / "videos"
+        videos.mkdir(parents=True)
+        subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=2",
+                        "-pix_fmt", "yuv420p", videos / "Contra.mp4"], check=True)
+        (self.state / "game-clips").write_text("on\n")
+        self.clip_run({"BIRD_PLAYER": mpv}, ["Contra.sfc"])
+        data = self.clip("Contra.sfc").read_bytes()
+        width, height, fps, frames = struct.unpack_from("<HHHH", data, 8)
+        self.assertEqual((width, height, fps), (256, 192, 12))
+        self.assertIn(frames, range(23, 27))
+        self.assertEqual(len(data), 512 + frames * 64 * 48 * 8)
+
     # ---- a run ----
 
     def test_run_and_run_again(self):

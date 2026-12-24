@@ -1,7 +1,6 @@
 #!/bin/bash
 # build.sh OUT SPLEEN MUPDF: what birdOS needs for guides.
 #
-#   OUT/include/guide-font.h  for whatever compiles guide.c in (made first)
 #   OUT/share/                goes to /usr/share/bird/guide: bird-page, get.py, titles.txt
 #   OUT/bin/bird-guide        the reader by itself
 #
@@ -16,10 +15,12 @@ CC=${CC:-aarch64-linux-gnu-gcc}
 AR=${AR:-${CC%gcc}ar}
 CXX=${CXX:-${CC%gcc}g++}
 flags=(-mcpu=cortex-a53 -Os -std=gnu11 -s -ffunction-sections -fdata-sections -Wl,--gc-sections)
-mkdir -p "$out/include" "$out/share" "$out/bin" "$out/LICENSES"
+mkdir -p "$out/share" "$out/bin" "$out/LICENSES"
 
-python3 -B "$here/../terminal/font.py" "$spleen" >"$out/include/guide-font.h"
-"$CC" "${flags[@]}" -Wall -Wextra -Werror -I"$out/include" -I"$here/../kit" -o "$out/bin/bird-guide" \
+# The header is in Git, so the system build needs no new source. Made again here
+# so that a changed pin or font.py shows as a difference.
+python3 -B "$here/../terminal/font.py" "$spleen" >"$here/guide-font.h"
+"$CC" "${flags[@]}" -Wall -Wextra -Werror -I"$here/../kit" -o "$out/bin/bird-guide" \
 	"$here/guide-main.c" "$here/guide.c" "$here"/../kit/{bird-kit,qrcodegen}.c -lm
 
 # MuPDF with its own copies of what it needs, without the large CJK and symbol

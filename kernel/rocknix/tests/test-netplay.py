@@ -47,7 +47,9 @@ def link_script(at):
            "BIRD_UDHCPD_PROGRAM": str(at/"udhcpd"), "BIRD_SYS_CLASS_NET": str(at/"net"),
            "BIRD_LINK_LOG": str(at/"log"), "BIRD_LINK_TRIES": "3",
            "BIRD_GAMBATTE_OPTIONS": str(at/"Gambatte.opt"),
-           "BIRD_PSP_CONFIG": str(at/"ppsspp.ini"), "BIRD_LINK_GRACE": "0"}
+           "BIRD_PSP_CONFIG": str(at/"ppsspp.ini"), "BIRD_LINK_GRACE": "0",
+           "BIRD_BTLINK_PROGRAM": str(at/"btlink"), "BIRD_BLUETOOTH_PROGRAM": str(at/"bluetooth"),
+           "BIRD_SYS_CLASS_BLUETOOTH": str(at/"bt"), "BIRD_LINK_BT_MARK": str(at/"bt-mark")}
 
     def link(*words):
         calls.write_text("")
@@ -124,6 +126,29 @@ def link_script(at):
           "EnableAdhocServer = False" in ini.read_text(), "psp guest without a network section")
     link("tidy")
     check("EnableWlan" not in ini.read_text(), "tidy left the settings")
+
+    program(at/"btlink", stub + 'case "$1:$2" in host:*) : >"$3/up" ;; guest:4821) : >"$3/up"; : >"$3/ready-netplay" ;;\n'
+            '*) : >"$3/refused" ;; esac\nexec sleep 30\n')
+    program(at/"bluetooth", stub + 'case "$1" in on) mkdir -p "%s/hci0" ;; off) rm -rf "%s/hci0" ;; esac\n'
+            % (at/"bt", at/"bt"))
+    link("stop")
+    check(link("bt-host", "4821")[0] == 0, f"bt host: {(at/'log').read_text()}")
+    check((at/"bt-mark").exists(), "Bluetooth was off and nothing says so")
+    relay_id = int((run/"btlink.pid").read_text())
+    code, did = link("stop")
+    check("bluetooth off" in did and not (at/"bt-mark").exists(), did)
+    time.sleep(0.2)
+    check(not os.path.exists(f"/proc/{relay_id}") or "Z" in open(f"/proc/{relay_id}/stat").read().split()[2],
+          "the relay stayed after stop")
+    check(link("bt-join", "0000")[0] == 1, "a refused join passed")
+    check(link("bt-join", "4821")[0] == 0 and link("bt-wait", "netplay")[0] == 0, "bt join")
+    check(link("bt-wait", "cable")[0] == 1, "waited for nothing")
+    link("stop")
+    (at/"bt/hci0").mkdir(parents=True, exist_ok=True)
+    check("bluetooth on" not in link("bt-host", "4821")[1] and "bluetooth off" not in link("stop")[1],
+          "a Bluetooth that was on must stay on")
+    (at/"bt-mark").write_text("")
+    check("bluetooth off" in link("tidy")[1], "a cut-off session left Bluetooth on")
 
     check(link("session", "host", "netplay", "/storage/roms/FC/A b.nes")[0] == 0, "session")
     check((run/"args").read_text() == "--host\n", "host args")
@@ -214,6 +239,83 @@ printf '%s\\n' "$RAD_APPEND" "${{RAD_NET[*]:-}}" "$BIRD_PROVIDER_SAVES" "$BIRD_P
           "the resume point was not kept")
 
 
+def relay(at):
+    """bird-btlink, with a Unix socket in place of the radio: a guest's game
+    reaches the host's, both ways, and only with the right code."""
+    binary = at/"btlink"
+    subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
+                    "-fsanitize=address,undefined", "-o", binary, ROOT/"tools/system/bird-btlink.c"], check=True)
+    base = 41000 + os.getpid() % 15000
+    env = {**os.environ, "BIRD_BTLINK_UNIX": str(at/"radio"), "BIRD_BTLINK_GAME": f"{base},{base + 1}",
+           "BIRD_BTLINK_LOCAL": f"{base + 2},{base + 3}"}
+    started = []
+
+    def start(side, code):
+        folder = at/f"bt-{side}-{len(started)}"
+        folder.mkdir()
+        started.append(subprocess.Popen([binary, side, code, folder], env=env, stderr=subprocess.DEVNULL))
+        return folder
+
+    def await_file(path):
+        for _ in range(200):
+            if path.exists():
+                return True
+            time.sleep(0.02)
+        return False
+
+    hosting = start("host", "4821")
+    check(await_file(hosting/"up"), "the host did not listen")
+    for _ in range(4):
+        wrong = start("guest", "0000")
+        check(await_file(wrong/"refused"), "a wrong code got in")
+    check(not (hosting/"locked").exists(), "four tries closed the host")
+    joining = start("guest", "4821")
+    check(await_file(joining/"up"), "the right code did not get in")
+    time.sleep(0.5)
+    check(not (joining/"ready-netplay").exists(), "ready before the host's game was there")
+    with socket.create_server(("127.0.0.1", base)) as game:
+        game.settimeout(8)
+        check(await_file(joining/"ready-netplay") and not (joining/"ready-cable").exists(), "the wait")
+        guest = socket.create_connection(("127.0.0.1", base + 2), timeout=8)
+        server = game.accept()[0]
+        server.settimeout(8)
+        big = os.urandom(1 << 20)  # a large first state, against answers coming back
+        got = {}
+
+        def read(end, size, name):
+            data = bytearray()
+            while len(data) < size:
+                data += end.recv(65536)
+            got[name] = bytes(data)
+
+        readers = [threading.Thread(target=read, args=(guest, len(big), "guest")),
+                   threading.Thread(target=read, args=(server, len(big), "server"))]
+        for thread in readers:
+            thread.start()
+        sender = threading.Thread(target=server.sendall, args=(big,))
+        sender.start()
+        guest.sendall(big[::-1])
+        for thread in [sender, *readers]:
+            thread.join(30)
+        check(got.get("guest") == big and got.get("server") == big[::-1], "bytes were lost on the way")
+        guest.close()
+        check(server.recv(1) == b"", "the host's game was not told")
+        server.close()
+    for process in started:
+        process.terminate()
+        process.wait(5)
+    check(all(p.returncode in (0, 1, -15) for p in started), [p.returncode for p in started])
+
+    closed = start("host", "1111")
+    check(await_file(closed/"up"), "the second host")
+    for _ in range(5):
+        check(await_file(start("guest", "2222")/"refused"), "refusal")
+    check(await_file(closed/"locked") and started[-6].wait(5) == 0, "five wrong codes left the host open")
+    for process in started:
+        if process.poll() is None:
+            process.kill()
+
+
 def screen(at):
     sys.path.insert(0, str(ROOT/"apps/kit"))
     from try_app import App
@@ -280,6 +382,11 @@ def screen(at):
     status, did, _ = drive("a", "b", games=at/"empty")
     check(status == 0 and did == ["tidy"], "an empty list did something")
 
+    status, did, _ = drive("a", "down", "down", "a", "a")
+    check(status == 23 and re.fullmatch(r"bt-host \d{4}", did[1]) and did[2].endswith("Old.nes 127.0.0.1"), did)
+    status, did, _ = drive("a", "down", "down", "down", "a", "a")
+    check(status == 23 and did[1:3] == ["bt-join 0000", "bt-wait netplay"], did)
+
     # The host's screen closes when bird-link's guard says so.
     def knocked_out(app):
         (folder/"locked").write_text("")
@@ -305,7 +412,7 @@ def screen(at):
         heard.extend(ask("----") for _ in range(6))
         time.sleep(0.5)
 
-    status, did, request = drive("a", "down", "down", "a", guesses, "b", "b")
+    status, did, request = drive("a", "down", "down", "down", "down", "a", guesses, "b", "b")
     check(heard == ["BIRDLINK1 NO"] * 5 + [None] and request is None, (heard, did))
     check(did[1] == "lan" and did[2] == f"session host netplay {roms}/FC/Old.nes 127.0.0.1", did)
 
@@ -323,7 +430,7 @@ def screen(at):
 
         thread = threading.Thread(target=answer)
         thread.start()
-        status, did, request = drive("a", "down", "down", "down", "a", "up", "a", lambda app: time.sleep(1))
+        status, did, request = drive("a", "down", "down", "down", "down", "down", "a", "up", "a", lambda app: time.sleep(1))
         thread.join()
     check(status == 23 and heard == ["BIRDLINK1 1000"], (status, heard, did))
     check(did[1:] == ["lan", "wait 127.0.0.1", f"session join netplay {roms}/FC/Old.nes 127.0.0.1"], did)
@@ -339,6 +446,8 @@ def main():
         if sys.platform != "linux" or not shutil.which(os.environ.get("CC", "clang")):
             print("skip - the screen needs Linux and clang")
             return
+        relay(at)
+        print("ok - the Bluetooth relay: code, guesses, the wait and a megabyte each way")
         screen(at)
         print("ok - host, join and back out from the screen")
 

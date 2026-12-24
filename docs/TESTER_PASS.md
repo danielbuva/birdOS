@@ -24,7 +24,7 @@ The app store is off, so **a tester sees no app**: every row under [Apps](#apps)
 | --- | --- | --- |
 | Play > Systems, game lists, favorites | Emulated | That each system's games run. A game that fails, for example for a missing BIOS, goes back to the menu and no message for it was found in the code |
 | Play > Ports > Installed, PortMaster | Rows emulated, what PortMaster does: tests | PortMaster with and without Wi-Fi (checks 12, B36) |
-| Play > Together | Screen driven on a computer | Everything over the air: [N1 to N10](NETPLAY.md#on-a-handheld), needs two units |
+| Play > Together | Screen driven on a computer | Everything over the air: [N1 to N11](NETPLAY.md#on-a-handheld), needs two units |
 | Listen, Read, Watch | Listen emulated. Read and Watch: that they light up with files | Music, a book and a film each open (check 16) |
 | Create, Tools | Emulated: dim, A does nothing | Nothing: there is nothing behind them without apps |
 | Recent | Tests | B21 |
