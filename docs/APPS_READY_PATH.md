@@ -82,7 +82,8 @@ A failed check takes every mount back, and a step that fails is done again the o
 [check-two-lines.py](../tools/cloud/check-two-lines.py) starts the real early archive both ways: same mounts, and nine kinds of damage stop both with
 the same reason and nothing left mounted. SYSTEM is a stand-in there. **The gain is open:** the emulator's four cores share one clock, so
 it shows only 5 ms of overlap (n=3 each). On A the steps that leave the line took 64 ms. A can try it from memory with 18's files on the
-card and the changed hook in the early archive.
+card and the changed hook in the early archive. With SYSTEM's early folder lists (`early_tables`) on top, all kinds of damage
+stop the same way too. Order on A: the pack alone, then the two lines, then the lists, eight starts each.
 
 **Order I suggest:** build 18's marks on A first, as planned. Then 2, because it is small and independent. Then 1, which decides how much 4 is still worth. Then 3 with 5.
 
