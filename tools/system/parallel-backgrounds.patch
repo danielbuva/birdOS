@@ -1,0 +1,345 @@
+Draw Nintendo's flat pictures: backgrounds, and pieces chosen while playing.
+
+Menus, letters and backgrounds of many games come from S2DEX, Nintendo's own program for flat
+pictures. glN64 drew every background of it black, for two reasons. The copy out of the
+console's memory took the size of that memory for a mask. That was right while it was 8 MB
+less one byte, and since it is 8 MB each byte lands on the first place. And the entry of a
+texture came from malloc() with the number of its smaller copies left to chance. Any number
+but 0 makes the texture incomplete, which is black, in some runs and not in others.
+
+Then the pieces: "load and draw a rectangle" used the matrix of turned sprites, a list chosen
+by the status was left out and its first half drawn as a rectangle, and the status was never
+set. The place of a background is worked out as GLideN64 does it when it draws one in one
+piece, so its last row and column are there and its edges don't show the other side.
+
+Upstream's master of 2026-12-23 has the same mistakes. Test: tools/cloud/check-n64-sprites.py.
+
+diff --git a/Graphics/RSP/gSP_state.h b/Graphics/RSP/gSP_state.h
+index f297cc0..8a77056 100644
+--- a/Graphics/RSP/gSP_state.h
++++ b/Graphics/RSP/gSP_state.h
+@@ -83,6 +83,7 @@ struct gSPInfo
+ 	{
+ 		uint32_t address, width, height, format, size, palette;
+ 		float imageX, imageY, scaleW, scaleH;
++		uint32_t clampS, clampT; /* no part of the frame lies past the image */
+ 	} bgImage;
+ 
+ 	uint32_t geometryMode;
+@@ -92,6 +93,11 @@ struct gSPInfo
+ 
+ 	uint32_t status[4];
+ 
++	struct
++	{
++		uint32_t addr, sid, flag;
++	} selectDL;
++
+ 	struct
+ 	{
+ 		uint32_t vtx, mtx, tex_offset, tex_shift, tex_count;
+diff --git a/gles2n64/src/RDP.h b/gles2n64/src/RDP.h
+index fe29be5..5321146 100644
+--- a/gles2n64/src/RDP.h
++++ b/gles2n64/src/RDP.h
+@@ -18,6 +18,7 @@ void RDP_Half_1(uint32_t _c);
+ void RDP_ProcessRDPList();
+ void RDP_RepeatLastLoadBlock(void);
+ void RDP_SetScissor(uint32_t w0, uint32_t w1);
++void RDP_TexRect(uint32_t w0, uint32_t w1);
+ /* the coverage a fill rectangle may draw (Graphics/rdp_coverage.h) */
+ void RDP_FillRectCoverage(int32_t _ulx, int32_t _uly, int32_t _lrx, int32_t _lry);
+ 
+diff --git a/gles2n64/src/S2DEX.c b/gles2n64/src/S2DEX.c
+index 6170c96..bfc4749 100644
+--- a/gles2n64/src/S2DEX.c
++++ b/gles2n64/src/S2DEX.c
+@@ -8,6 +8,9 @@
+ #include "gSP.h"
+ #include "gDP.h"
+ #include "RSP.h"
++#include "RDP.h"
++
++#define G_MW_GENSTAT 0x08 /* the place of G_MW_FOG */
+ 
+ void S2DEX_BG_1Cyc( uint32_t w0, uint32_t w1 )
+ {
+@@ -44,11 +47,42 @@ void S2DEX_Obj_MoveMem( uint32_t w0, uint32_t w1 )
+ 	}
+ }
+ 
++/* The first half of G_SELECT_DL shares its number with a texture rectangle. */
++void S2DEX_RDPHalf_0( uint32_t w0, uint32_t w1 )
++{
++   if (__RSP.nextCmd != G_SELECT_DL)
++   {
++      RDP_TexRect( w0, w1 );
++      return;
++   }
++   gSP.selectDL.addr = _SHIFTR( w0, 0, 16 );
++   gSP.selectDL.sid  = _SHIFTR( w0, 18, 2 );
++   gSP.selectDL.flag = w1;
++}
++
++/* Another list, unless the status says it was gone through before. */
+ void S2DEX_Select_DL( uint32_t w0, uint32_t w1 )
+ {
+-#ifdef DEBUG
+-	LOG(LOG_WARNING, "S2DEX_Select_DL unimplemented\n");
+-#endif
++   uint32_t *status = &gSP.status[gSP.selectDL.sid];
++
++   if ((*status & w1) == gSP.selectDL.flag)
++      return;
++
++   *status = (*status & ~w1) | (gSP.selectDL.flag & w1);
++   gSP.selectDL.addr |= _SHIFTR( w0, 0, 16 ) << 16;
++
++   if (_SHIFTR( w0, 16, 8 ) == G_DL_PUSH)
++      gln64gSPDisplayList( gSP.selectDL.addr );
++   else
++      gln64gSPBranchList( gSP.selectDL.addr );
++}
++
++void S2DEX_MoveWord( uint32_t w0, uint32_t w1 )
++{
++   if (_SHIFTR( w0, 0, 8 ) == G_MW_GENSTAT)
++      gSP.status[_SHIFTR( w0, 10, 2 )] = w1;
++   else
++      F3D_MoveWord( w0, w1 );
+ }
+ 
+ void S2DEX_Obj_RenderMode( uint32_t w0, uint32_t w1 )
+@@ -73,7 +107,7 @@ void S2DEX_Obj_LdTx_Sprite( uint32_t w0, uint32_t w1 )
+ 
+ void S2DEX_Obj_LdTx_Rect( uint32_t w0, uint32_t w1 )
+ {
+-	gln64gSPObjLoadTxSprite( w1 );
++	gln64gSPObjLoadTxRect( w1 );
+ }
+ 
+ void S2DEX_Obj_LdTx_Rect_R( uint32_t w0, uint32_t w1 )
+@@ -103,10 +137,11 @@ void S2DEX_Init(void)
+    GBI_SetGBI( G_OBJ_LDTX_SPRITE,      S2DEX_OBJ_LDTX_SPRITE,  S2DEX_Obj_LdTx_Sprite );
+    GBI_SetGBI( G_OBJ_LDTX_RECT,        S2DEX_OBJ_LDTX_RECT,    S2DEX_Obj_LdTx_Rect );
+    GBI_SetGBI( G_OBJ_LDTX_RECT_R,      S2DEX_OBJ_LDTX_RECT_R,  S2DEX_Obj_LdTx_Rect_R );
+-   GBI_SetGBI( G_MOVEWORD,             F3D_MOVEWORD,           F3D_MoveWord );
++   GBI_SetGBI( G_MOVEWORD,             F3D_MOVEWORD,           S2DEX_MoveWord );
+    GBI_SetGBI( G_SETOTHERMODE_H,       F3D_SETOTHERMODE_H,     F3D_SetOtherMode_H );
+    GBI_SetGBI( G_SETOTHERMODE_L,       F3D_SETOTHERMODE_L,     F3D_SetOtherMode_L );
+    GBI_SetGBI( G_ENDDL,                F3D_ENDDL,              F3D_EndDL );
++   GBI_SetGBI( G_RDPHALF_0,            S2DEX_RDPHALF_0,        S2DEX_RDPHalf_0 );
+    GBI_SetGBI( G_RDPHALF_1,            F3D_RDPHALF_1,          F3D_RDPHalf_1 );
+    GBI_SetGBI( G_RDPHALF_2,            F3D_RDPHALF_2,          F3D_RDPHalf_2 );
+    GBI_SetGBI( G_LOAD_UCODE,           S2DEX_LOAD_UCODE,       F3DEX_Load_uCode );
+diff --git a/gles2n64/src/S2DEX.h b/gles2n64/src/S2DEX.h
+index e7b8b2b..92c0183 100644
+--- a/gles2n64/src/S2DEX.h
++++ b/gles2n64/src/S2DEX.h
+@@ -12,6 +12,7 @@ void S2DEX_BG_Copy( uint32_t w0, uint32_t w1 );
+ void S2DEX_Obj_Rectangle( uint32_t w0, uint32_t w1 );
+ void S2DEX_Obj_Sprite( uint32_t w0, uint32_t w1 );
+ void S2DEX_Obj_MoveMem( uint32_t w0, uint32_t w1 );
++void S2DEX_RDPHalf_0( uint32_t w0, uint32_t w1 );
+ void S2DEX_Select_DL( uint32_t w0, uint32_t w1 );
+ void S2DEX_Obj_RenderMode( uint32_t w0, uint32_t w1 );
+ void S2DEX_Obj_Rectangle_R( uint32_t w0, uint32_t w1 );
+diff --git a/gles2n64/src/S2DEX2.c b/gles2n64/src/S2DEX2.c
+index 5249b89..fe17d49 100644
+--- a/gles2n64/src/S2DEX2.c
++++ b/gles2n64/src/S2DEX2.c
+@@ -9,6 +9,14 @@
+ #include "gDP.h"
+ #include "RSP.h"
+ 
++static void S2DEX2_MoveWord( uint32_t w0, uint32_t w1 )
++{
++   if (_SHIFTR( w0, 16, 8 ) == 0x08) /* G_MW_GENSTAT, the place of G_MW_FOG */
++      gSP.status[_SHIFTR( w0, 2, 2 )] = w1;
++   else
++      F3DEX2_MoveWord( w0, w1 );
++}
++
+ void S2DEX2_Init(void)
+ {
+    // Set GeometryMode flags
+@@ -31,10 +39,11 @@ void S2DEX2_Init(void)
+    GBI_SetGBI( G_OBJ_LDTX_SPRITE,      S2DEX2_OBJ_LDTX_SPRITE, S2DEX_Obj_LdTx_Sprite );
+    GBI_SetGBI( G_OBJ_LDTX_RECT,        S2DEX2_OBJ_LDTX_RECT,   S2DEX_Obj_LdTx_Rect );
+    GBI_SetGBI( G_OBJ_LDTX_RECT_R,      S2DEX2_OBJ_LDTX_RECT_R, S2DEX_Obj_LdTx_Rect_R );
+-   GBI_SetGBI( G_MOVEWORD,             F3DEX2_MOVEWORD,        F3DEX2_MoveWord );
++   GBI_SetGBI( G_MOVEWORD,             F3DEX2_MOVEWORD,        S2DEX2_MoveWord );
+    GBI_SetGBI( G_SETOTHERMODE_H,       F3DEX2_SETOTHERMODE_H,  F3DEX2_SetOtherMode_H );
+    GBI_SetGBI( G_SETOTHERMODE_L,       F3DEX2_SETOTHERMODE_L,  F3DEX2_SetOtherMode_L );
+    GBI_SetGBI( G_ENDDL,                F3DEX2_ENDDL,           F3D_EndDL );
++   GBI_SetGBI( G_RDPHALF_0,            S2DEX2_RDPHALF_0,       S2DEX_RDPHalf_0 );
+    GBI_SetGBI( G_RDPHALF_1,            F3DEX2_RDPHALF_1,       F3D_RDPHalf_1 );
+    GBI_SetGBI( G_RDPHALF_2,            F3DEX2_RDPHALF_2,       F3D_RDPHalf_2 );
+    GBI_SetGBI( G_LOAD_UCODE,           F3DEX2_LOAD_UCODE,      F3DEX_Load_uCode );
+diff --git a/gles2n64/src/Textures.c b/gles2n64/src/Textures.c
+index a642917..8551e7b 100644
+--- a/gles2n64/src/Textures.c
++++ b/gles2n64/src/Textures.c
+@@ -558,7 +558,9 @@ CachedTexture *TextureCache_AddTop(void)
+          TextureCache_Remove( cache.dummy->higher );
+    }
+ 
+-   newtop = (CachedTexture*)malloc( sizeof( CachedTexture ) );
++   /* Empty: a background never sets max_level, and with a chance number there
++    * the texture waits for smaller copies of itself and stays black. */
++   newtop = (CachedTexture*)calloc( 1, sizeof( CachedTexture ) );
+ 
+    glGenTextures( 1, &newtop->glName );
+ 
+@@ -761,7 +763,8 @@ static void _loadBackground( CachedTexture *pTexture )
+ 	pSwapped = (uint8_t*)texture_scratch(1, numBytes);
+ 	if (pSwapped == NULL)
+ 		return;
+-	UnswapCopyWrap(gfx_info.RDRAM, gSP.bgImage.address, pSwapped, 0, RDRAMSize, numBytes);
++	/* The mask is for the place it goes to, which holds all of it. */
++	UnswapCopyWrap(gfx_info.RDRAM, gSP.bgImage.address, pSwapped, 0, 0xFFFFFFFF, numBytes);
+ 	pDest = (uint32_t*)texture_scratch(0, pTexture->textureBytes);
+ 	if (pDest == NULL)
+ 		return;
+@@ -1152,6 +1155,11 @@ void _updateBackground(void)
+    CachedTexture *pCurrent;
+ 
+    numBytes = gSP.bgImage.width * gSP.bgImage.height << gSP.bgImage.size >> 1;
++   if (numBytes == 0 || gSP.bgImage.address + numBytes > RDRAMSize)
++   {
++      TextureCache_ActivateDummy(0);
++      return;
++   }
+    crc = Hash_Calculate( 0xFFFFFFFF, &gfx_info.RDRAM[gSP.bgImage.address], numBytes );
+ 
+    if (gDP.otherMode.textureLUT != G_TT_NONE || gSP.bgImage.format == G_IM_FMT_CI)
+@@ -1164,13 +1172,20 @@ void _updateBackground(void)
+ 
+    //before we traverse cache, check to see if texture is already bound:
+    if (_background_compare(cache.current[0], crc))
++   {
++      cache.current[0]->clampS = gSP.bgImage.clampS;
++      cache.current[0]->clampT = gSP.bgImage.clampT;
++      TextureCache_ActivateTexture( 0, cache.current[0] );
+       return;
++   }
+ 
+    current = (CachedTexture*)cache.top;
+    while (current)
+    {
+       if (_background_compare(current, crc))
+       {
++         current->clampS = gSP.bgImage.clampS;
++         current->clampT = gSP.bgImage.clampT;
+          TextureCache_ActivateTexture( 0, current );
+          cache.hits++;
+          return;
+@@ -1201,8 +1216,8 @@ void _updateBackground(void)
+    pCurrent->maskT = 0;
+    pCurrent->mirrorS = 0;
+    pCurrent->mirrorT = 0;
+-   pCurrent->clampS = 0;
+-   pCurrent->clampT = 0;
++   pCurrent->clampS = gSP.bgImage.clampS;
++   pCurrent->clampT = gSP.bgImage.clampT;
+    pCurrent->line = 0;
+    pCurrent->tMem = 0;
+    pCurrent->lastDList = __RSP.DList;
+diff --git a/gles2n64/src/gSP.h b/gles2n64/src/gSP.h
+index 4b2c069..05d0e94 100644
+--- a/gles2n64/src/gSP.h
++++ b/gles2n64/src/gSP.h
+@@ -72,6 +72,7 @@ void gln64gSPObjRectangleR(uint32_t _sp);
+ void gln64gSPObjSprite( uint32_t sp );
+ void gln64gSPObjLoadTxtr( uint32_t tx );
+ void gln64gSPObjLoadTxSprite( uint32_t txsp );
++void gln64gSPObjLoadTxRect( uint32_t txsp );
+ void gln64gSPObjLoadTxRectR( uint32_t txsp );
+ void gln64gSPBgRect1Cyc( uint32_t bg );
+ void gln64gSPBgRectCopy( uint32_t bg );
+diff --git a/gles2n64/src/gSP_gles2n64.c b/gles2n64/src/gSP_gles2n64.c
+index cb67afe..39f9415 100644
+--- a/gles2n64/src/gSP_gles2n64.c
++++ b/gles2n64/src/gSP_gles2n64.c
+@@ -967,6 +967,7 @@ static void _loadSpriteImage(const struct uSprite *_pSprite)
+ 	gSP.bgImage.size = _pSprite->imageSiz;
+ 	gSP.bgImage.palette = 0;
+ 	gDP.tiles[0].textureMode = TEXTUREMODE_BGIMAGE;
++	gSP.bgImage.clampS = gSP.bgImage.clampT = 0;
+ 	gSP.bgImage.imageX = _pSprite->imageX;
+ 	gSP.bgImage.imageY = _pSprite->imageY;
+ 	gSP.bgImage.scaleW = gSP.bgImage.scaleH = 1.0f;
+@@ -1498,32 +1499,40 @@ void ObjCoordinates2_new(struct ObjCoordinates *obj, const struct uObjScaleBg *
+    const float scaleW = gSP.bgImage.scaleW;
+    const float scaleH = gSP.bgImage.scaleH;
+ 
+-   obj->ulx = frameX;
+-   obj->uly = frameY;
+-   obj->lrx = frameX + MIN(imageW/scaleW, frameW) - 1.0f;
+-   obj->lry = frameY + MIN(imageH/scaleH, frameH) - 1.0f;
+-   if (gDP.otherMode.cycleType == G_CYC_COPY)
+-   {
+-      obj->lrx += 1.0f;
+-      obj->lry += 1.0f;;
+-   }
+-
++   /* As GLideN64 does it when it draws a background in one piece: the frame is
++    * filled up to its last row and column. */
+    obj->uls = imageX;
+    obj->ult = imageY;
+-   obj->lrs = obj->uls + (obj->lrx - obj->ulx) * scaleW;
+-   obj->lrt = obj->ult + (obj->lry - obj->uly) * scaleH;
++   obj->lrs = obj->uls + MIN(imageW, frameW * scaleW) - 1.0f;
++   obj->lrt = obj->ult + MIN(imageH, frameH * scaleH) - 1.0f;
++
++   gSP.bgImage.clampS = obj->lrs <= imageW - 1.0f;
++   gSP.bgImage.clampT = obj->lrt <= imageH - 1.0f;
++
+    if (gDP.otherMode.cycleType != G_CYC_COPY)
+    {
++      float in = 0.0f;
++      if (gDP.otherMode.textureFilter == G_TF_BILERP)
++         in = -0.5f;
+       if ((gSP.objRendermode&G_OBJRM_SHRINKSIZE_1) != 0)
+-      {
+-         obj->lrs -= 1.0f / scaleW;
+-         obj->lrt -= 1.0f / scaleH;
+-      }
++         in += 0.5f;
+       else if ((gSP.objRendermode&G_OBJRM_SHRINKSIZE_2) != 0)
+-      {
+-         obj->lrs -= 1.0f;
+-         obj->lrt -= 1.0f;
+-      }
++         in += 1.0f;
++      obj->uls += in;
++      obj->ult += in;
++      obj->lrs -= in;
++      obj->lrt -= in;
++   }
++
++   obj->ulx = frameX;
++   obj->uly = frameY;
++   obj->lrx = frameX + (obj->lrs - obj->uls) / scaleW;
++   obj->lry = frameY + (obj->lrt - obj->ult) / scaleH;
++   if (((gSP.objRendermode&G_OBJRM_BILERP) == 0 && gDP.otherMode.textureFilter != G_TF_BILERP) ||
++         ((gSP.objRendermode&G_OBJRM_BILERP) != 0 && gDP.otherMode.textureFilter == G_TF_POINT && (gSP.objRendermode&G_OBJRM_NOTXCLAMP) != 0))
++   {
++      obj->lrx += 1.0f / scaleW;
++      obj->lry += 1.0f / scaleH;
+    }
+ 
+    if ((_pObjScaleBg->imageFlip & 0x01) != 0)
+diff --git a/gles2n64/src/gles2n64_rsp.c b/gles2n64/src/gles2n64_rsp.c
+index 0973b19..e118e14 100644
+--- a/gles2n64/src/gles2n64_rsp.c
++++ b/gles2n64/src/gles2n64_rsp.c
+@@ -69,6 +69,8 @@ void RSP_ProcessDList(void)
+ 
+    if ((uc_start != __RSP.uc_start) || (uc_dstart != __RSP.uc_dstart))
+       gln64gSPLoadUcodeEx( uc_start, uc_dstart, uc_dsize );
++   /* Each task brings the program's own memory along, which starts empty. */
++   gSP.status[0] = gSP.status[1] = gSP.status[2] = gSP.status[3] = 0;
+ 
+    gln64gDPSetAlphaCompare(G_AC_NONE);
+    gln64gDPSetDepthSource(G_ZS_PIXEL);

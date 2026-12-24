@@ -1,0 +1,692 @@
+Tell palettes apart by all their colours, and stay inside the memory.
+
+Palettes: glN64 kept a texture under its texels and the first two colours of each palette. A
+later picture with the same texels and other colours was drawn in the colours of the first:
+69 of 96 shapes in the test's group "palettes", 0 with this. Now all 16 colours count, and
+which of the two kinds of palette is set.
+
+Memory: numbers a game may set to anything were used as they came. Random lists of commands
+under AddressSanitizer stopped 22 of 230 runs of the ordinary drawing program and 99 of 280 of
+the one for flat pictures, by writing or reading past the console's memory, the texture memory
+or a texture's own. With this none of 2,800 does. Loads end where the memory ends, a texture that
+runs over the end of the texture memory goes on at its start, formats and sizes that don't
+exist become the ones the chip takes them for, and a texture dropped from the list isn't used
+again as the second one.
+
+Ogre Battle 64 reads its film back from the picture, so the renderer writes each block there. It
+wrote two bytes a pixel as four: over the picture and as much of the game's own memory behind it
+again, for every picture of the film. The game crashed on C 44 seconds after its start with the
+emulator made for build 20 (December 24, 2026); that this was the reason is likely, not shown.
+Full brightness came out black there as well.
+
+Yoshi's Story puts its picture together in a second one with a byte for each point. glN64 took
+every rectangle of this game for such a copy, moved bytes in memory and drew nothing. Now, as in
+GLideN64, only one that goes to a picture of that kind is copied, within the memory. On C the
+game had striped walls and black places with the emulator made for build 20.
+
+Also: a row's words are turned round by the sum the chip keeps for it, only the part of a row
+that was loaded is written, and a tile's own masks are kept, which an earlier texture's size
+had cut for good.
+
+Mostly taken over from GLideN64 (gDP.cpp, TextureSizes.cpp, TexrectSpecial.c, GPL-2.0), a copy of which
+is in the same archive. Pictures of tools/cloud/check-n64-drawing.py, check-n64-sprites.py,
+check-n64-commands.py and check-n64-microcodes.py: no cell worse.
+
+diff --git a/Graphics/RDP/gDP_state.h b/Graphics/RDP/gDP_state.h
+index f33a519..e8d8e27 100644
+--- a/Graphics/RDP/gDP_state.h
++++ b/Graphics/RDP/gDP_state.h
+@@ -75,6 +75,7 @@ struct gDPTile
+ 	};
+ 
+ 	uint32_t maskt, masks;
++	uint32_t wholeMaskT, wholeMaskS; /* as the game set them */
+ 	uint32_t shiftt, shifts;
+ 	float fuls, fult, flrs, flrt;
+ 	uint32_t uls;                 /* Upper left S - 8:3 */
+diff --git a/Graphics/image_convert.h b/Graphics/image_convert.h
+index a876861..5fb19b6 100644
+--- a/Graphics/image_convert.h
++++ b/Graphics/image_convert.h
+@@ -35,12 +35,12 @@ static INLINE uint16_t YUVtoRGBA16(uint8_t y, uint8_t u, uint8_t v)
+    b       *= 0.125f;
+ 
+    /* clipping the result */
+-   if (r > 32)
+-      r = 32;
+-   if (g > 32)
+-      g = 32;
+-   if (b > 32)
+-      b = 32;
++   if (r > 31)
++      r = 31;
++   if (g > 31)
++      g = 31;
++   if (b > 31)
++      b = 31;
+    if (r < 0)
+       r = 0;
+    if (g < 0)
+diff --git a/gles2n64/src/OpenGL.c b/gles2n64/src/OpenGL.c
+index c046d16..6148af3 100644
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -744,34 +744,40 @@ bool texturedRectCopyToItself(const struct TexturedRectParams * _params)
+ 	return texturedRectDepthBufferCopy(_params);
+ }
+ 
++/* Yoshi's Story puts its picture together in a second one with a byte for each point, and
++ * reads it back from memory. Only such a rectangle is copied there, the others are drawn. */
+ static bool texturedRectBGCopy(const struct TexturedRectParams *_params)
+ {
+-   uint8_t *texaddr, *fbaddr;
+-   uint32_t y, width, tex_width, uly, lry;
+-   float flry;
+-	if (GBI_GetCurrentMicrocodeType() != S2DEX)
+-		return false;
++   float flry = _params->lry;
++   uint32_t y, width, tex_width, uly, lry, src, dst;
++
++   if (gDP.colorImage.size > G_IM_SIZ_8b)
++      return false;
++   if (_params->lrx <= _params->ulx || _params->lry <= _params->uly)
++      return true;
+ 
+-	flry = _params->lry;
+-	if (flry > gDP.scissor.lry)
+-		flry = gDP.scissor.lry;
++   if (flry > gDP.scissor.lry)
++      flry = gDP.scissor.lry;
+ 
+-	width = (uint32_t)(_params->lrx - _params->ulx);
+-	tex_width = gSP.textureTile[0]->line << 3;
+-	uly = (uint32_t)_params->uly;
+-	lry = flry;
++   width     = (uint32_t)(_params->lrx - _params->ulx);
++   tex_width = gSP.textureTile[0]->line << 3;
++   uly       = (uint32_t)_params->uly;
++   lry       = (uint32_t)flry;
+ 
+-	texaddr = gfx_info.RDRAM + gDP.loadInfo[gSP.textureTile[0]->tmem].texAddress + tex_width*(uint32_t)_params->ult + (uint32_t)_params->uls;
+-	fbaddr = gfx_info.RDRAM + gDP.colorImage.address + (uint32_t)_params->ulx;
++   src = gDP.loadInfo[gSP.textureTile[0]->tmem].texAddress + tex_width * (uint32_t)MAX(_params->ult, 0.0f) +
++      (uint32_t)MAX(_params->uls, 0.0f);
++   dst = gDP.colorImage.address + (uint32_t)_params->ulx;
+ 
+-	for (y = uly; y < lry; ++y)
++   for (y = uly; y < lry; ++y)
+    {
+-		uint8_t *src = texaddr + (y - uly) * tex_width;
+-		uint8_t *dst = fbaddr + y * gDP.colorImage.width;
+-		memcpy(dst, src, width);
+-	}
+-	FrameBuffer_RemoveBuffer(gDP.colorImage.address);
+-	return true;
++      const uint32_t from = src + (y - uly) * tex_width;
++      const uint32_t to   = dst + y * gDP.colorImage.width;
++
++      if (from < RDRAMSize && to < RDRAMSize)
++         memmove(gfx_info.RDRAM + to, gfx_info.RDRAM + from, MIN(width, RDRAMSize - MAX(from, to)));
++   }
++   FrameBuffer_RemoveBuffer(gDP.colorImage.address);
++   return true;
+ }
+ 
+ static bool texturedRectPaletteMod(const struct TexturedRectParams *_params)
+@@ -781,6 +787,8 @@ static bool texturedRectPaletteMod(const struct TexturedRectParams *_params)
+    uint8_t envr, envg, envb, prmr, prmg, prmb;
+ 	if (gDP.scissor.lrx != 16 || gDP.scissor.lry != 1 || _params->lrx != 16 || _params->lry != 1)
+ 		return false;
++	if (gDP.colorImage.address + 32 > RDRAMSize)
++		return true;
+ 	envr = (uint8_t)(gDP.envColor.r * 31.0f);
+ 	envg = (uint8_t)(gDP.envColor.g * 31.0f);
+ 	envb = (uint8_t)(gDP.envColor.b * 31.0f);
+diff --git a/gles2n64/src/Textures.c b/gles2n64/src/Textures.c
+index c579f55..dff5190 100644
+--- a/gles2n64/src/Textures.c
++++ b/gles2n64/src/Textures.c
+@@ -683,6 +683,10 @@ static void _calcTileSizes(uint32_t _t, struct TileSizes *_sizes, struct gDPTile
+ 
+ 
+ 
++   /* Worked out anew each time: they were cut to an earlier texture's size below. */
++   pTile->masks = pTile->wholeMaskS;
++   pTile->maskt = pTile->wholeMaskT;
++
+    lineWidth = pTile->line << loadParams->lineShift;
+    lineHeight = lineWidth != 0 ? MIN(maxTexels / lineWidth, tileHeight) : 0;
+ 
+@@ -791,7 +795,8 @@ static void _loadBackground( CachedTexture *pTexture )
+ 
+ 	bpl = gSP.bgImage.width << gSP.bgImage.size >> 1;
+ 	numBytes = bpl * gSP.bgImage.height;
+-	pSwapped = (uint8_t*)texture_scratch(1, numBytes);
++	/* Texels are read in pairs and fours */
++	pSwapped = (uint8_t*)texture_scratch(1, numBytes + 8);
+ 	if (pSwapped == NULL)
+ 		return;
+ 	/* The mask is for the place it goes to, which holds all of it. */
+@@ -841,17 +846,35 @@ static void _loadBackground( CachedTexture *pTexture )
+ 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+ }
+ 
++/* A row of texels, at most the whole texture memory. One that runs over the end of that memory
++ * goes on at its start, as on the chip. */
++#define ROW_WORDS 513
++static INLINE uint64_t *texture_row(uint32_t start, uint32_t mask, uint32_t words, uint64_t *row)
++{
++   uint32_t i;
++
++   start &= mask;
++   if (start + words <= mask + 1)
++      return &TMEM[start];
++   for (i = 0; i < words; ++i)
++      row[i] = TMEM[(start + i) & mask];
++   return row;
++}
++
+ static INLINE void TextureCache_getTextureDestData(CachedTexture *tmptex, uint32_t* pDest, GLuint glInternalFormat, GetTexelFunc GetTexel, uint16_t* pLine)
+ {
+-	uint64_t *pSrc;
+-	uint16_t x, y, i, j, tx, ty;
++	uint64_t *pSrc, row[ROW_WORDS];
++	const uint32_t size = tmptex->format == G_IM_FMT_YUV ? G_IM_SIZ_16b : tmptex->size;
++	const uint32_t words = MIN((((uint32_t)tmptex->realWidth << size >> 1) >> 3) + 1, ROW_WORDS);
++	uint32_t j;
++	uint16_t x, y, i, tx, ty;
+ 	uint16_t mirrorSBit, maskSMask, clampSClamp;
+ 	uint16_t mirrorTBit, maskTMask, clampTClamp;
+ 
+    if (tmptex->maskS > 0) {
+       clampSClamp = tmptex->clampS ? tmptex->clampWidth - 1 : (tmptex->mirrorS ? (tmptex->width << 1) - 1 : tmptex->width - 1);
+       maskSMask = (1 << tmptex->maskS) - 1;
+-      mirrorSBit = (tmptex->mirrorS != 0 || tmptex->realWidth/ tmptex->width == 2) ? 1 << tmptex->maskS : 0;
++      mirrorSBit = (tmptex->mirrorS != 0 || tmptex->realWidth / MAX(tmptex->width, 1) == 2) ? 1 << tmptex->maskS : 0;
+    } else {
+       clampSClamp = MIN(tmptex->clampWidth, tmptex->width) - 1;
+       maskSMask = 0xFFFF;
+@@ -861,7 +884,7 @@ static INLINE void TextureCache_getTextureDestData(CachedTexture *tmptex, uint32
+    if (tmptex->maskT > 0) {
+       clampTClamp = tmptex->clampT ? tmptex->clampHeight - 1 : (tmptex->mirrorT ? (tmptex->height << 1) - 1 : tmptex->height - 1);
+       maskTMask = (1 << tmptex->maskT) - 1;
+-      mirrorTBit = (tmptex->mirrorT != 0 || tmptex->realHeight / tmptex->height == 2) ? 1 << tmptex->maskT : 0;
++      mirrorTBit = (tmptex->mirrorT != 0 || tmptex->realHeight / MAX(tmptex->height, 1) == 2) ? 1 << tmptex->maskT : 0;
+    } else {
+       clampTClamp = MIN(tmptex->clampHeight, tmptex->height) - 1;
+       maskTMask = 0xFFFF;
+@@ -911,12 +934,12 @@ static INLINE void TextureCache_getTextureDestData(CachedTexture *tmptex, uint32
+       j = 0;
+       *pLine <<= 1;
+       for (y = 0; y < tmptex->realHeight; ++y) {
+-         pSrc = &TMEM[tmptex->tMem] + *pLine * y;
++         pSrc = texture_row(tmptex->tMem + *pLine * y, 0x1FF, words, row);
+          for (x = 0; x < tmptex->realWidth / 2; x++) {
+             if (glInternalFormat == GL_RGBA)
+-               GetYUV_RGBA8888(pSrc, pDest + j, x);
++               GetYUV_RGBA8888(pSrc, pDest + j, x & 1023);
+             else
+-               GetYUV_RGBA4444(pSrc, (uint16_t*)pDest + j, x);
++               GetYUV_RGBA4444(pSrc, (uint16_t*)pDest + j, x & 1023);
+             j += 2;
+          }
+       }
+@@ -935,7 +958,7 @@ static INLINE void TextureCache_getTextureDestData(CachedTexture *tmptex, uint32
+          if (y & mirrorTBit)
+             ty ^= maskTMask;
+ 
+-         pSrc = &TMEM[(tmptex->tMem + *pLine * ty) & tMemMask];
++         pSrc = texture_row(tmptex->tMem + *pLine * ty, tMemMask, words, row);
+ 
+          i = (ty & 1) << 1;
+          for (x = 0; x < tmptex->realWidth; ++x) {
+@@ -966,7 +989,8 @@ static void _load(uint32_t _tile, CachedTexture *_pTexture)
+ 	CachedTexture tmptex = {0};
+ 
+ 	const struct TextureLoadParameters *loadParams = (const struct TextureLoadParameters*)&imageFormat[gDP.otherMode.textureLUT][_pTexture->size][_pTexture->format];
+-	if (loadParams->autoFormat == GL_RGBA)
++	/* What is written for 32 bits is 32 bits, also where no such format exists */
++	if (loadParams->autoFormat == GL_RGBA || _pTexture->size == G_IM_SIZ_32b)
+    {
+ 		sizeShift = 2;
+ 		_pTexture->textureBytes = (_pTexture->realWidth * _pTexture->realHeight) << sizeShift;
+@@ -1075,14 +1099,21 @@ static uint32_t _calculateCRC(uint32_t t, const struct TextureParams *_params)
+    const uint32_t line = gSP.textureTile[t]->line;
+    const uint32_t lineBytes = line << 3;
+ 
+-   const uint64_t *src = (uint64_t*)&TMEM[gSP.textureTile[t]->tmem];
++   const uint64_t *src;
+    uint32_t crc = 0xFFFFFFFF;
+-   crc = Hash_Calculate(crc, src, _params->height*lineBytes);
++   const uint32_t lut = gDP.otherMode.textureLUT;
++   /* The upper half holds the palette, or the other half of 32 bits */
++   const uint32_t end = gSP.textureTile[t]->size == G_IM_SIZ_32b || lut != G_TT_NONE ? 256 : 512;
++   const uint32_t tmem = gSP.textureTile[t]->tmem & (end - 1);
++   const uint32_t bytes = MIN(_params->height * lineBytes, (end - tmem) << 3);
++
++   src = (uint64_t*)&TMEM[tmem];
++   crc = Hash_Calculate(crc, src, bytes);
+ 
+    if (gSP.textureTile[t]->size == G_IM_SIZ_32b)
+    {
+-      src = (uint64_t*)&TMEM[gSP.textureTile[t]->tmem + 256];
+-      crc = Hash_Calculate(crc, src, _params->height*lineBytes);
++      src = (uint64_t*)&TMEM[tmem + 256];
++      crc = Hash_Calculate(crc, src, bytes);
+    }
+ 
+    if (gDP.otherMode.textureLUT != G_TT_NONE || gSP.textureTile[t]->format == G_IM_FMT_CI) {
+@@ -1090,6 +1121,8 @@ static uint32_t _calculateCRC(uint32_t t, const struct TextureParams *_params)
+          crc = Hash_Calculate( crc, &gDP.paletteCRC16[gSP.textureTile[t]->palette], 4 );
+       else if (gSP.textureTile[t]->size == G_IM_SIZ_8b)
+          crc = Hash_Calculate( crc, &gDP.paletteCRC256, 4 );
++      /* The same numbers are other colours in a palette of the other kind */
++      crc = Hash_Calculate( crc, &lut, 4 );
+    }
+ 
+    crc = Hash_Calculate(crc, _params, sizeof(_params));
+@@ -1329,7 +1362,7 @@ void TextureCache_Update( uint32_t _t )
+          return;
+    }
+ 
+-	if (gDP.otherMode.textureLOD == G_TL_LOD && gSP.texture.level == gSP.texture.tile && _t == 1)
++	if (gDP.otherMode.textureLOD == G_TL_LOD && gSP.texture.level == gSP.texture.tile && _t == 1 && cache.current[0] != NULL)
+    {
+ 		cache.current[1] = cache.current[0];
+ 		TextureCache_ActivateTexture(_t, cache.current[_t]);
+diff --git a/gles2n64/src/gDP_gles2n64.c b/gles2n64/src/gDP_gles2n64.c
+index 7674f21..78a98f0 100644
+--- a/gles2n64/src/gDP_gles2n64.c
++++ b/gles2n64/src/gDP_gles2n64.c
+@@ -279,8 +279,19 @@ void gln64gDPSetPrimColor( uint32_t m, uint32_t l, uint32_t r, uint32_t g, uint3
+ void gln64gDPSetTile( uint32_t format, uint32_t size, uint32_t line, uint32_t tmem, uint32_t tile,
+       uint32_t palette, uint32_t cmt, uint32_t cms, uint32_t maskt, uint32_t masks, uint32_t shiftt, uint32_t shifts )
+ {
++   /* Sprites and backgrounds bring their numbers from the game's memory: no more bits than
++    * the chip has room for */
++   format &= 7;
++   size &= 3;
++   line &= 0x1FF;
++   tmem &= 0x1FF;
++   palette &= 15;
++
+    if (((size == G_IM_SIZ_4b) || (size == G_IM_SIZ_8b)) && (format == G_IM_FMT_RGBA))
+       format = G_IM_FMT_CI;
++   /* There are five. The chip takes the other numbers for the last one. */
++   if (format > G_IM_FMT_I)
++      format = G_IM_FMT_I;
+ 
+    gDP.tiles[tile].format = format;
+    gDP.tiles[tile].size = size;
+@@ -289,8 +300,8 @@ void gln64gDPSetTile( uint32_t format, uint32_t size, uint32_t line, uint32_t tm
+    gDP.tiles[tile].palette = palette;
+    gDP.tiles[tile].cmt = cmt;
+    gDP.tiles[tile].cms = cms;
+-   gDP.tiles[tile].maskt = maskt;
+-   gDP.tiles[tile].masks = masks;
++   gDP.tiles[tile].maskt = gDP.tiles[tile].wholeMaskT = maskt;
++   gDP.tiles[tile].masks = gDP.tiles[tile].wholeMaskS = masks;
+    gDP.tiles[tile].shiftt = shiftt;
+    gDP.tiles[tile].shifts = shifts;
+ 
+@@ -481,7 +492,7 @@ void gln64gDPLoadTile32b(uint32_t uls, uint32_t ult, uint32_t lrs, uint32_t lrt)
+       s = ((j + ult) * gDP.textureImage.width) + uls;
+       xorval = (j & 1) ? 3 : 1;
+ 
+-      for (i = 0; i < width; ++i)
++      for (i = 0; i < width && addr + s + i < RDRAMSize >> 2; ++i)
+       {
+          c = src[addr + s + i];
+          ptr = ((tline + i) ^ xorval) & 0x3ff;
+@@ -501,6 +512,9 @@ void gln64gDPLoadTile(uint32_t tile, uint32_t uls, uint32_t ult, uint32_t lrs, u
+ 	gDP.loadTile->loadType = LOADTYPE_TILE;
+ 	gDP.loadTile->imageAddress = gDP.textureImage.address;
+ 
++	if (gDP.loadTile->lrs < gDP.loadTile->uls || gDP.loadTile->lrt < gDP.loadTile->ult)
++		return;
++
+ 	width  = (gDP.loadTile->lrs - gDP.loadTile->uls + 1) & 0x03FF;
+ 	height = (gDP.loadTile->lrt - gDP.loadTile->ult + 1) & 0x03FF;
+ 
+@@ -518,7 +532,7 @@ void gln64gDPLoadTile(uint32_t tile, uint32_t uls, uint32_t ult, uint32_t lrs, u
+ 		return;
+ 
+    address = gDP.textureImage.address + gDP.loadTile->ult * gDP.textureImage.bpl + (gDP.loadTile->uls << gDP.textureImage.size >> 1);
+-	if ((address + height * gDP.textureImage.bpl) > RDRAMSize)
++	if (address >= RDRAMSize)
+ 		return;
+ 
+ 	bpl = gDP.loadTile->line << 3;
+@@ -537,13 +551,23 @@ void gln64gDPLoadTile(uint32_t tile, uint32_t uls, uint32_t ult, uint32_t lrs, u
+    {
+       uint32_t y;
+       uint32_t tmemAddr = gDP.loadTile->tmem;
+-
+       const uint32_t line = gDP.loadTile->line;
++      /* What a row fills, in the units the chip loads in */
++      const uint32_t unit = gDP.textureImage.size == G_IM_SIZ_4b ? 0 : (16 >> gDP.textureImage.size) - 1;
++      const uint32_t bytes = ((width + unit) & ~unit) << gDP.loadTile->size >> 1;
++
+       for (y = 0; y < height; ++y)
+       {
+-         UnswapCopyWrap(gfx_info.RDRAM, address, (uint8_t*)TMEM, tmemAddr << 3, 0xFFF, bpl);
++         /* A row stops at the end of the texture memory, it doesn't go on over the first ones. */
++         const uint32_t at = tmemAddr << 3;
++         uint32_t row;
++
++         if (at >= 0x1000 || address >= RDRAMSize)
++            break;
++         row = MIN(MIN(bytes, 0x1000 - at), RDRAMSize - address);
++         UnswapCopyWrap(gfx_info.RDRAM, address, (uint8_t*)TMEM, at, 0xFFF, row);
+          if (y & 1)
+-            DWordInterleaveWrap((uint32_t*)TMEM, tmemAddr << 1, 0x3FF, line);
++            DWordInterleaveWrap((uint32_t*)TMEM, tmemAddr << 1, 0x3FF, row >> 3);
+ 
+          address += gDP.textureImage.bpl;
+          tmemAddr += line;
+@@ -562,8 +586,12 @@ void gln64gDPLoadBlock32(uint32_t uls,uint32_t lrs, uint32_t dxt)
+ 	const uint32_t line = gDP.loadTile->line << 2;
+ 
+ 	uint16_t *tmem16 = (uint16_t*)TMEM;
+-	uint32_t addr = gDP.loadTile->imageAddress >> 2;
++	const uint32_t addr = gDP.loadTile->imageAddress >> 2;
++	const uint32_t room = RDRAMSize >> 2;
+ 	uint32_t width = (lrs - uls + 1) << 2;
++
++	if (lrs < uls || addr >= room)
++		return;
+ 	if (width == 4) // lr_s == 0, 1x1 texture
+ 		width = 1;
+ 	else if (width & 7)
+@@ -584,6 +612,8 @@ void gln64gDPLoadBlock32(uint32_t uls,uint32_t lrs, uint32_t dxt)
+          t = ((j >> 11) & 1) ? 3 : 1;
+          if (t != oldt)
+             i += line;
++         if (addr + i + 1 >= room)
++            break;
+          ptr = ((tb + i) ^ t) & 0x3ff;
+          c = src[addr + i];
+          tmem16[ptr] = c >> 16;
+@@ -598,7 +628,7 @@ void gln64gDPLoadBlock32(uint32_t uls,uint32_t lrs, uint32_t dxt)
+    else
+    {
+       uint32_t c, ptr, i;
+-      for (i = 0; i < width; i++)
++      for (i = 0; i < width && addr + i < room; i++)
+       {
+          ptr = ((tb + i) ^ 1) & 0x3ff;
+          c = src[addr + i];
+@@ -635,7 +665,7 @@ void gln64gDPLoadBlock(uint32_t tile, uint32_t uls, uint32_t ult, uint32_t lrs,
+ 	info->size = gDP.textureImage.size;
+ 	info->loadType = LOADTYPE_BLOCK;
+ 
+-	bytes = (lrs - uls + 1) << gDP.loadTile->size >> 1;
++	bytes = ((lrs - uls + 1) & 0x0FFF) << gDP.loadTile->size >> 1;
+ 
+ 	if ((bytes & 7) != 0)
+ 		bytes = (bytes & (~7)) + 8;
+@@ -651,58 +681,50 @@ void gln64gDPLoadBlock(uint32_t tile, uint32_t uls, uint32_t ult, uint32_t lrs,
+ 	if (gDP.loadTile->size == G_IM_SIZ_32b)
+ 		gln64gDPLoadBlock32(gDP.loadTile->uls, gDP.loadTile->lrs, dxt);
+ 	else if (gDP.loadTile->format == G_IM_FMT_YUV)
+-		memcpy(TMEM, &gfx_info.RDRAM[address], bytes); // HACK!
++		memcpy(TMEM, &gfx_info.RDRAM[address], MIN(bytes, sizeof(TMEM))); // HACK!
+ 	else {
+       uint32_t tmemAddr = gDP.loadTile->tmem;
+ 
++		UnswapCopyWrap(gfx_info.RDRAM, address, (uint8_t*)TMEM, tmemAddr << 3, 0xFFF, bytes);
+ 		if (dxt > 0)
+       {
+-         uint32_t y;
+-         uint32_t line = (2047 + dxt) / dxt;
+-         uint32_t bpl = line << 3;
+-         uint32_t height = bytes / bpl;
++         /* The chip adds dxt for each eight bytes and turns the words of a pair round while
++          * the sum is odd. That is every second row, if the game worked dxt out right. */
++         uint32_t words, sum = 0;
+ 
+-         for (y = 0; y < height; ++y)
+-         {
+-            UnswapCopyWrap(gfx_info.RDRAM, address, (uint8_t*)TMEM, tmemAddr << 3, 0xFFF, bpl);
+-            if (y & 1)
+-               DWordInterleaveWrap((uint32_t*)TMEM, tmemAddr << 1, 0x3FF, line);
+-
+-            address += bpl;
+-            tmemAddr += line;
+-         }
+-      } else
+-         UnswapCopyWrap(gfx_info.RDRAM, address, (uint8_t*)TMEM, tmemAddr << 3, 0xFFF, bytes);
++         for (words = bytes >> 3; words != 0; --words, ++tmemAddr, sum += dxt)
++            if (sum & 0x800)
++               DWordInterleaveWrap((uint32_t*)TMEM, tmemAddr << 1, 0x3FF, 1);
++      }
+ 	}
+ }
+ 
+ void gln64gDPLoadTLUT( uint32_t tile, uint32_t uls, uint32_t ult, uint32_t lrs, uint32_t lrt )
+ {
+-   int i;
+-   uint32_t address;
+-   uint16_t count, pal, *dest, j;
++   uint32_t address, place, first, last;
++   uint16_t count, *dest = (uint16_t*)TMEM;
+ 
+ 	gln64gDPSetTileSize( tile, uls, ult, lrs, lrt );
+ 	if (gDP.tiles[tile].tmem < 256)
+ 		return;
+ 	count = (uint16_t)((gDP.tiles[tile].lrs - gDP.tiles[tile].uls + 1) * (gDP.tiles[tile].lrt - gDP.tiles[tile].ult + 1));
+ 	address = gDP.textureImage.address + gDP.tiles[tile].ult * gDP.textureImage.bpl + (gDP.tiles[tile].uls << gDP.textureImage.size >> 1);
+-	pal = (uint16_t)((gDP.tiles[tile].tmem - 256) >> 4);
+-	dest = (uint16_t*)&TMEM[gDP.tiles[tile].tmem];
+ 
+-	i = 0;
+-	while (i < count)
++	/* A colour takes eight bytes and the palettes have the upper half of the texture memory. */
++	first = gDP.tiles[tile].tmem;
++	for (place = first; place < first + count && place < 512 && address + 2 <= RDRAMSize; ++place, address += 2)
++		dest[place << 2] = swapword(*(uint16_t*)(gfx_info.RDRAM + (address ^ 2)));
++	last = place;
++
++	/* All 16 colours of each palette count */
++	for (place = first & ~15; place < last; place += 16)
+    {
+-		for (j = 0; (j < 16) && (i < count); ++j, ++i)
+-      {
+-			*dest = swapword(*(uint16_t*)(gfx_info.RDRAM + (address ^ 2)));
+-			address += 2;
+-			dest += 4;
+-		}
++		uint16_t colors[16];
++		uint32_t i;
+ 
+-      /* TODO/FIXME - should be CRC_CalculatePalette here instead */
+-		gDP.paletteCRC16[pal] = Hash_Calculate(0xFFFFFFFF, &TMEM[256 + (pal << 4)], 16);
+-		++pal;
++		for (i = 0; i < 16; ++i)
++			colors[i] = dest[(place + i) << 2];
++		gDP.paletteCRC16[(place - 256) >> 4] = Hash_Calculate(0xFFFFFFFF, colors, sizeof(colors));
+ 	}
+ 
+ 	gDP.paletteCRC256 = Hash_Calculate(0xFFFFFFFF, gDP.paletteCRC16, 64);
+@@ -736,7 +758,7 @@ void gln64gDPSetScissor( uint32_t mode, float ulx, float uly, float lrx, float l
+ 
+ void gln64gDPFillRDRAM(uint32_t address, int32_t ulx, int32_t uly, int32_t lrx, int32_t lry, uint32_t width, uint32_t size, uint32_t color, bool scissor)
+ {
+-   uint32_t y, x, stride, lowerBound, ci_width_in_dwords, *dst;
++   uint32_t y, x, room, ci_width_in_dwords, *dst;
+    struct FrameBuffer *pCurrentBuffer;
+ 
+    pCurrentBuffer = (struct FrameBuffer*)FrameBuffer_GetCurrent();
+@@ -755,21 +777,19 @@ void gln64gDPFillRDRAM(uint32_t address, int32_t ulx, int32_t uly, int32_t lrx,
+ 		uly = MIN(MAX((float)uly, gDP.scissor.uly), gDP.scissor.lry);
+ 		lry = MIN(MAX((float)lry, gDP.scissor.uly), gDP.scissor.lry);
+ 	}
+-	stride = width << size >> 1;
+-	lowerBound = address + lry*stride;
+-	if (lowerBound > RDRAMSize)
+-		lry -= (lowerBound - RDRAMSize) / stride;
+ 	ci_width_in_dwords = width >> (3 - size);
+ 	ulx >>= (3 - size);
+ 	lrx >>= (3 - size);
++	room = address < RDRAMSize ? (RDRAMSize - address) >> 2 : 0;
+ 	dst = (uint32_t*)(gfx_info.RDRAM + address);
+-	dst += uly * ci_width_in_dwords;
+ 
+-	for (y = uly; y < lry; ++y)
++	for (y = uly; y < lry && y * ci_width_in_dwords < room; ++y)
+    {
+-		for (x = ulx; x < lrx; ++x)
+-			dst[x] = color;
+-		dst += ci_width_in_dwords;
++		const uint32_t row = y * ci_width_in_dwords;
++		const uint32_t end = MIN((uint32_t)lrx, room - row);
++
++		for (x = ulx; x < end; ++x)
++			dst[row + x] = color;
+ 	}
+ }
+ 
+diff --git a/gles2n64/src/gSP_gles2n64.c b/gles2n64/src/gSP_gles2n64.c
+index 6f74630..e987136 100644
+--- a/gles2n64/src/gSP_gles2n64.c
++++ b/gles2n64/src/gSP_gles2n64.c
+@@ -1046,8 +1046,8 @@ static void _loadSpriteImage(const struct uSprite *_pSprite)
+ 
+ 	gSP.bgImage.width = _pSprite->stride;
+ 	gSP.bgImage.height = _pSprite->imageY + _pSprite->imageH;
+-	gSP.bgImage.format = _pSprite->imageFmt;
+-	gSP.bgImage.size = _pSprite->imageSiz;
++	gSP.bgImage.format = MIN(_pSprite->imageFmt, G_IM_FMT_I);
++	gSP.bgImage.size = _pSprite->imageSiz & 3;
+ 	gSP.bgImage.palette = 0;
+ 	gDP.tiles[0].textureMode = TEXTUREMODE_BGIMAGE;
+ 	gSP.bgImage.clampS = gSP.bgImage.clampT = 0;
+@@ -1462,9 +1462,9 @@ void _loadBGImage(const struct uObjScaleBg * _bgInfo, bool _loadScale)
+ 	gSP.bgImage.width = imageW - imageW%2;
+ 	imageH = _bgInfo->imageH >> 2;
+ 	gSP.bgImage.height = imageH - imageH%2;
+-	gSP.bgImage.format = _bgInfo->imageFmt;
+-	gSP.bgImage.size = _bgInfo->imageSiz;
+-	gSP.bgImage.palette = _bgInfo->imagePal;
++	gSP.bgImage.format = MIN(_bgInfo->imageFmt, G_IM_FMT_I);
++	gSP.bgImage.size = _bgInfo->imageSiz & 3;
++	gSP.bgImage.palette = _bgInfo->imagePal & 15;
+ 	gDP.tiles[0].textureMode = TEXTUREMODE_BGIMAGE;
+ 	gSP.bgImage.imageX = _FIXED2FLOAT( _bgInfo->imageX, 5 );
+ 	gSP.bgImage.imageY = _FIXED2FLOAT( _bgInfo->imageY, 5 );
+@@ -1705,8 +1705,13 @@ void gln64gSPObjLoadTxtr( uint32_t tx )
+ {
+    uint32_t address = RSP_SegmentToPhysical( tx );
+    uObjTxtr *objTxtr = (uObjTxtr*)&gfx_info.RDRAM[address];
++   uint32_t *status;
+ 
+-   if ((gSP.status[objTxtr->block.sid >> 2] & objTxtr->block.mask) != objTxtr->block.flag)
++   if (address + sizeof(*objTxtr) > RDRAMSize)
++      return;
++   status = &gSP.status[objTxtr->block.sid >> 2 & 3];
++
++   if ((*status & objTxtr->block.mask) != objTxtr->block.flag)
+    {
+       switch (objTxtr->block.type)
+       {
+@@ -1726,7 +1731,7 @@ void gln64gSPObjLoadTxtr( uint32_t tx )
+             gln64gDPLoadTLUT( 7, 0, 0, objTxtr->tlut.pnum << 2, 0 );
+             break;
+       }
+-      gSP.status[objTxtr->block.sid >> 2] = (gSP.status[objTxtr->block.sid >> 2] & ~objTxtr->block.mask) | (objTxtr->block.flag & objTxtr->block.mask);
++      *status = (*status & ~objTxtr->block.mask) | (objTxtr->block.flag & objTxtr->block.mask);
+    }
+ }
+ 
+@@ -1741,58 +1746,43 @@ static void gln64gSPSetSpriteTile(const struct uObjSprite *_pObjSprite)
+ 	gDP.otherMode.texturePersp = 1;
+ }
+ 
++/* Ogre Battle 64 reads its film back from the picture, so each block of 16x16 is put there. */
+ static void _drawYUVImageToFrameBuffer(const struct ObjCoordinates *_objCoords)
+ {
+-   uint16_t h, w;
+-   uint32_t width, height, *mb, *dst;
+-   struct FrameBuffer *pBuffer;
+-	const uint32_t ulx = (uint32_t)_objCoords->ulx;
+-	const uint32_t uly = (uint32_t)_objCoords->uly;
+-	const uint32_t lrx = (uint32_t)_objCoords->lrx;
+-	const uint32_t lry = (uint32_t)_objCoords->lry;
+-	const uint32_t ci_width = gDP.colorImage.width;
+-	const uint32_t ci_height = gDP.colorImage.height;
+-	if (ulx >= ci_width)
+-		return;
+-	if (uly >= ci_height)
+-		return;
+-	width = 16;
+-	height = 16;
+-	if (lrx > ci_width)
+-		width = ci_width - ulx;
+-	if (lry > ci_height)
+-		height = ci_height - uly;
+-	mb = (uint32_t*)(gfx_info.RDRAM + gDP.textureImage.address); //pointer to the first macro block
+-	dst = (uint32_t*)(gfx_info.RDRAM + gDP.colorImage.address);
+-	dst += ulx + uly * ci_width;
+-
+-	/* YUV macro block contains 16x16 texture. 
+-    * we need to put it in the proper place inside cimg */
+-	for (h = 0; h < 16; h++)
+-   {
+-		for (w = 0; w < 16; w += 2)
++   uint32_t h, w, width, height;
++   const uint32_t *mb;
++   uint16_t *dst;
++   const uint32_t ulx = (uint32_t)_objCoords->ulx;
++   const uint32_t uly = (uint32_t)_objCoords->uly;
++   const uint32_t lrx = (uint32_t)_objCoords->lrx;
++   const uint32_t lry = (uint32_t)_objCoords->lry;
++   const uint32_t ci_width = gDP.colorImage.width;
++   const uint32_t ci_height = gDP.colorImage.height;
++
++   if (ulx >= ci_width || uly >= ci_height)
++      return;
++   width  = lrx > ci_width  ? ci_width  - ulx : 16;
++   height = lry > ci_height ? ci_height - uly : 16;
++   width  = MIN(width, 16);
++   height = MIN(height, 16);
++   if (gDP.textureImage.address + 16 * 16 * 2 > RDRAMSize ||
++         gDP.colorImage.address + (ulx + width + (uly + height - 1) * ci_width) * 2 > RDRAMSize)
++      return;
++
++   mb  = (const uint32_t*)(gfx_info.RDRAM + gDP.textureImage.address);
++   /* Two bytes a pixel */
++   dst = (uint16_t*)(gfx_info.RDRAM + gDP.colorImage.address) + ulx + uly * ci_width;
++
++   for (h = 0; h < height; h++, mb += 8, dst += ci_width)
++      for (w = 0; w + 1 < width; w += 2)
+       {
+-         uint32_t t = *(mb++); //each uint32_t contains 2 pixels
+-         if ((h < height) && (w < width)) //clipping. texture image may be larger than color image
+-         {
+-            uint8_t y0 = (uint8_t)t & 0xFF;
+-            uint8_t v = (uint8_t)(t >> 8) & 0xFF;
+-            uint8_t y1 = (uint8_t)(t >> 16) & 0xFF;
+-            uint8_t u = (uint8_t)(t >> 24) & 0xFF;
+-            *(dst++) = YUVtoRGBA16(y0, u, v);
+-            *(dst++) = YUVtoRGBA16(y1, u, v);
+-         }
+-      }
+-		dst += ci_width - 16;
+-	}
++         const uint32_t t = mb[w >> 1]; /* two pixels */
++         const uint8_t v = (uint8_t)(t >> 8);
++         const uint8_t u = (uint8_t)(t >> 24);
+ 
+-	pBuffer = FrameBuffer_GetCurrent();
+-	if (pBuffer != NULL)
+-   {
+-#if 0
+-		pBuffer->m_isOBScreen = true;
+-#endif
+-   }
++         dst[w]     = YUVtoRGBA16((uint8_t)t, u, v);
++         dst[w + 1] = YUVtoRGBA16((uint8_t)(t >> 16), u, v);
++      }
+ }
+ 
+ void gln64gSPObjRectangle(uint32_t _sp)

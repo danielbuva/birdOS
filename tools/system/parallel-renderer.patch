@@ -5,7 +5,16 @@ and the two Toukon Road games would show nothing: glN64 has no code for their gr
 program. The present core draws them with GLideN64, and this one still can: built for
 OpenGL ES 3 it holds both. Conker comes out torn and Majora's Mask loses part of the mask,
 seen on A on December 24, 2026. Glide64 draws both right, at full speed (GLideN64 at 67 and
-49 percent). The cartridge's own number decides, before the first picture.
+49 percent).
+The cartridge's own number decides, before the first picture.
+
+Kirby 64's text box stays mostly black with glN64, Mario Tennis has narrow menus that are cut off and
+a black court, and Harvest Moon 64 has large black wedges. Glide64 leaves out the letters of Harvest
+Moon's name page. GLideN64 draws all three right, on C at 91, 79 and 79 percent of full speed
+(December 25).
+
+GLideN64 draws at the console's own size, as in the core before. At 640x480 it has four times the
+points to fill.
 
 Two build lines: our SDK has no desktop OpenGL headers, so GLideN64 takes its own copy.
 
@@ -25,10 +34,10 @@ index 9211865..f3f97fa 100644
  
  INCFLAGS += \
 diff --git a/libretro/libretro.c b/libretro/libretro.c
-index 3a5f6fa..1935cd2 100644
+index 3a5f6fa..4b79f81 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
-@@ -545,6 +545,32 @@ static void core_settings_autoselect_gfx_plugin(void)
+@@ -545,6 +545,36 @@ static void core_settings_autoselect_gfx_plugin(void)
  #endif
  }
  
@@ -46,6 +55,10 @@ index 3a5f6fa..1935cd2 100644
 +      { "R3", GFX_GLIDEN64 }, /* Stunt Racer 64 */
 +      { "TO", GFX_GLIDEN64 }, /* Shin Nihon Pro Wrestling: Toukon Road */
 +      { "T3", GFX_GLIDEN64 }, /* Toukon Road 2 */
++      /* Drawn wrong by glN64, right by GLideN64 */
++      { "K4", GFX_GLIDEN64 }, /* Kirby 64: The Crystal Shards */
++      { "YW", GFX_GLIDEN64 }, /* Harvest Moon 64 */
++      { "M8", GFX_GLIDEN64 }, /* Mario Tennis */
 +      /* Drawn wrong by glN64, right and as fast by Glide64 */
 +      { "FU", GFX_GLIDE64 },  /* Conker's Bad Fur Day */
 +      { "ZS", GFX_GLIDE64 }   /* The Legend of Zelda: Majora's Mask */
@@ -61,7 +74,7 @@ index 3a5f6fa..1935cd2 100644
  static void core_settings_autoselect_rsp_plugin(void);
  
  static void core_settings_set_defaults(void)
-@@ -589,6 +615,8 @@ static void core_settings_set_defaults(void)
+@@ -589,6 +619,8 @@ static void core_settings_set_defaults(void)
  #endif
     }
  
@@ -70,7 +83,7 @@ index 3a5f6fa..1935cd2 100644
     gfx_var.key = "parallel-n64-gfxplugin-accuracy";
     gfx_var.value = NULL;
  
-@@ -957,6 +985,7 @@ static bool emu_step_load_data()
+@@ -957,6 +989,7 @@ static bool emu_step_load_data()
              log_cb(RETRO_LOG_ERROR, "mupen64plus; Failed to query ROM header information\n");
           goto load_fail;
        }
@@ -79,7 +92,7 @@ index 3a5f6fa..1935cd2 100644
     }
     if (disk_data != NULL && disk_size != 0)
 diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
-index 80a77c2..da206d5 100644
+index 80a77c2..a1e2688 100644
 --- a/libretro/libretro_core_options.h
 +++ b/libretro/libretro_core_options.h
 @@ -139,15 +139,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
@@ -98,8 +111,17 @@ index 80a77c2..da206d5 100644
      },
      {
          CORE_NAME "-rspplugin",
+@@ -864,7 +856,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+             {"8", "8x"},
+             { NULL, NULL },
+         },
+-        "0"
++        "1"
+     },
+     {
+         CORE_NAME "-gliden64-BilinearMode",
 diff --git a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h b/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
-index d4117ea..e6fc3f2 100644
+index 7a151d0..e6fc3f2 100644
 --- a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
 +++ b/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
 @@ -19,6 +19,7 @@

@@ -101,6 +101,11 @@ against both the present core and this one without the patch, and memory.
 A game whose table entry shares its number with others of the same settings now gets these
 settings, also when the file itself is not in the table, such as a translation. Before, it got the defaults.
 
+Games that go to GLideN64 started about 3 s later on C than with build 19's core, every time.
+[parallel-programs.patch](../../system/parallel-programs.patch) opens the renderer once instead of twice and no longer
+builds 68 programs a game hardly uses. Here a start takes 0.37 s instead of 0.89 and a second one 0.18 instead of 0.45.
+Not measured on C yet.
+
 ## Brightness
 
 [parallel-gamma.patch](../../system/parallel-gamma.patch). Star Fox 64 came out much too dark on A. It
@@ -145,6 +150,17 @@ Rogue Squadron against the present core.
 renderers of the new core, 1416 MHz, muted, from starting the game to about 85 s in, up to seven pictures a run
 looked at). Speed, then how long the sound was silent in 82 s:
 
+Three more go there since December 25, seen on C with the core frozen for build 20. One run of 85 s each, muted, 1416 MHz.
+19 and GLideN64 draw all three whole. "Middle" is half of the seconds, breaks are in 82 s of sound:
+
+| Game | 19 | GLideN64 | gln64 |
+| --- | --- | --- | --- |
+| Kirby 64 | 93 %, 7.4 s | 91 %, 10.5 s | 97 %, 5.7 s, **text box mostly black** |
+| Mario Tennis | 67 %, 23.6 s | 79 %, 14.3 s | 97 %, 1.8 s, **menus narrow and cut off, court black** |
+| Harvest Moon 64 | middle 99.9 %, 5.3 s | middle 79 %, 13.5 s | middle 99.7 %, 1.8 s, **black wedges, titles and buttons missing** |
+
+GLideN64 now draws at the console's own size, as build 19 does. The core's own default was 640x480, four times the points.
+
 | Game | gln64 | Glide64 | Rice | GLideN64 |
 | --- | --- | --- | --- | --- |
 | Majora's Mask | 100 %, 0.1 s, **part of the mask missing** | 100 %, 0.5 s, right | 85 %, 1.0 s, **title black** | 49 % |
@@ -156,7 +172,162 @@ looked at). Speed, then how long the sound was silent in 82 s:
 "Right" means nothing wrong in the scenes seen, and the four weren't always at the same scene. A flat green block
 in Paper Mario with gln64 still wants a look. gln64 stays the renderer for every other game: it is the fastest and has the
 fewest holes. On x86 the numbers of the two games get Glide64's picture, another number gln64's, and a renderer that a
-person chose stays. **Owed on C:** both games with the finished core, and the rest of the 36.
+person chose stays. On C the finished core
+does the same by itself: Conker 100 % with short stretches of 74 to 92, Majora's Mask 100 %, both right, and both go on from their position.
+
+**Harvest Moon 64 joins them.** With gln64 it stays black at 9 %. Two games on C (2026-12-24, build 17, muted, 1416 MHz):
+
+| Game | gln64 | Glide64 | Rice | GLideN64 |
+| --- | --- | --- | --- | --- |
+| Harvest Moon 64 | 9 %, **black** | 100 %, 2.4 s, playable, **letters of the name page, hand and text box missing** | **graphics chip hung**, recovered by itself | 39 %, 33 s, complete |
+| Tsumi to Batsu | 100 %, none, spaces read as "U", strip at the edge in one scene, **menu background black** | 100 %, 9.0 s, menu background in wrong colours | 100 %, 0.1 s, menu background missing | 60 %, 28 s, complete |
+
+Tsumi to Batsu stays with gln64, because no renderer is both right and fast. The black backgrounds have [a cause of
+their own](#nintendos-program-for-flat-pictures), found after these runs. What Glide64 leaves out there may come from its own setting for this game: `zmode_compare_less` in `Glide64_Ini.c` drops
+whatever lies at the same depth as what is already drawn. To try with the next core that is built: the same game without that line. **Owed on C:** the rest of the 36.
+
+## Nintendo's program for flat pictures
+
+[parallel-backgrounds.patch](../../system/parallel-backgrounds.patch). Menus, letters and backgrounds of many
+games come from S2DEX, Nintendo's own program for flat pictures. gln64 drew **every background of it black**:
+
+- The copy out of the console's memory took the size of that memory for a mask, so each byte landed on the first place.
+- The texture kept a chance number of smaller copies. Any but 0 makes it black, in some runs and not in others.
+
+It also drew "load and draw a rectangle" with the matrix of turned pieces, left out the lists a game chooses by a
+status, and never set that status. All of it is in upstream's master of 2026-12-23 too.
+
+[check-n64-sprites.py](../../cloud/check-n64-sprites.py) uses each command of versions 1 and 2 in ten scenes and compares with
+what Nintendo's description asks for. Before: 18 of 20 wrong. Now: none, with OpenGL and OpenGL ES 3, four runs each. Glide64 leaves out
+the chosen lists. GLideN64 reads the status of version 1 from the wrong place. Both are left alone.
+**Owed on C:** Harvest Moon 64, Donkey Kong 64 and Tsumi to Batsu with gln64, then the speed of one game that worked before.
+If Harvest Moon is right, it goes back to gln64.
+
+## Slower the longer it runs
+
+[parallel-textures.patch](../../system/parallel-textures.patch). gln64 compared each new texture with every one it
+kept. It keeps 8 MB, which is up to 16,000 small ones, each somewhere else in memory. Now 1024 short lists by their sum
+hold them. With a cartridge of our own that makes 60 new textures a picture, 600 pictures took 16.5 s on x86 and take
+1.35 s, and they are the same. On the A53 with its slower memory such a walk is likely a millisecond or more, so
+this may be Harvest Moon 64's 9 % and some of the dips in other games. **Owed on C:** Harvest Moon 64 with gln64,
+and the lowest speeds of the 36 games again.
+
+## Pictures a game wants back
+
+Rogue Squadron, Battle for Naboo, World Driver Championship and Stunt Racer 64 need the finished picture in the
+console's memory. GLideN64 read it out of the graphics chip's buffer one pixel at a time, and the driver maps such
+buffers without a cache: 20 to 70 % of the main thread on C.
+[parallel-readback.patch](../../system/parallel-readback.patch) fetches a row in wide loads first. For a 320x240 picture
+on C, outside a game: 16.9 ms before, 2.9 ms now, the same bytes. What the four games gain is not measured yet.
+
+## What the games' own graphics programs do differently
+
+[parallel-commands.patch](../../system/parallel-commands.patch). Instead of repairing one game after the other,
+this takes over what GLideN64, in the same archive, knows about the programs the games bring along. Upstream's
+master of 2026-12-23 lacks all of it.
+
+| Games | What gln64 did |
+| --- | --- |
+| All | Hid a list whose first corner alone is in the picture, so things vanish at the edges |
+| All | Stretched a texture's height by the number for its width, and kept an old scale until the colours changed |
+| All | Mirrored evenly spread reflections, dropped the sign and the fraction of numbers put into a matrix, drew triangles with both sides hidden |
+| Mario Kart 64 | Read the corners that hide a list by its successor's count |
+| Zelda | Chose the near or far shape by depth instead of distance |
+| F-Zero X | Drew a reflection, turned, where the shine of a car comes from a table |
+| GoldenEye | Took a command that sets a word for "drop a matrix" |
+| Turok 2 and 3, Armorines, South Park | Had no lights at a place |
+| Kirby 64 and others with a version H | Multiplied matrices by itself instead of when told |
+
+[check-n64-commands.py](../../cloud/check-n64-commands.py) names each program as the games do and uses these commands in
+15 scenes. All 15 were wrong and all are right now, on x86 with OpenGL. GLideN64 passes too. Not run on a handheld.
+
+Left out because few games need it: the programs of T3DUX, F3DTEXA, F3DSETA and F3DAM, lights at a place in Majora's
+Mask (it draws with Glide64), upside-down viewports, and games that draw nearer than the front of the picture. World
+Driver, Indiana Jones, Rogue Squadron and the like go to GLideN64 already.
+
+## Against the drawing chip itself
+
+[check-n64-drawing.py](../../cloud/check-n64-drawing.py) draws random shapes with random settings of the drawing chip, once
+with the renderer and once with Angrylion, which works the chip out bit by bit. Nobody has to know what should come out,
+and no game is needed. Wrong cells of 192, on x86 with OpenGL:
+
+| What varies | gln64 before | gln64 now | GLideN64 |
+| --- | --- | --- | --- |
+| How colours are mixed, one pass | 66 | 0 | 14 |
+| The same, two passes | 84 | 1 | 31 |
+| The same with the numbers for film colours and cutting out | 150 | 0 | 8 |
+| How much of a smaller copy of the texture is mixed in | 164 | 0 | 22 |
+| How a pixel goes over the picture, one pass | 77 | 51 | 69 |
+| The same, two passes | 135 | 58 | 71 |
+| Fog | 145 | 41 | 63 |
+| Texture formats | 25 | 0 | 0 |
+| The same picture with other palettes | 138 | 0 | 0 |
+| How a texture goes on at its edge | 4 | 4 | 8 |
+| Flat pictures | 38 | 0 | 24 |
+| The same at any size, mirrored too | 103 | 10 | 43 |
+| Depth | 64 | 16 | 15 |
+| Everything at once | 112 | 54 | 60 |
+
+[parallel-drawing.patch](../../system/parallel-drawing.patch) repairs this and
+[parallel-lookups.patch](../../system/parallel-lookups.patch) ends the search for a texture before every batch of triangles,
+which had never stopped after the first change. [parallel-memory.patch](../../system/parallel-memory.patch) tells palettes
+apart by all their colours, not only the first two of each, and keeps every load inside the memory.
+[parallel-rectangles.patch](../../system/parallel-rectangles.patch) lays menus, text and icons where the chip lays them:
+enlarged, they were up to three quarters of a texel off, and a mirrored one was held to its texture's edge.
+[parallel-colours.patch](../../system/parallel-colours.patch) lets a sum of colours run over as in the chip.
+Not run on a handheld: whether they cost or save time there is open.
+
+What is left is mostly meant. The console draws the soft edge of a leaf or a fence whole and smooths it on the way to the
+TV, here it is cut at half. Light added past white stays white here and starts again from black there. Then flat pictures
+shrunk to half and less, and the fade between copies of a texture, where the largest is used.
+
+**Build the exact core from an empty tree with `HAVE_THR_AL=1`.** One built first without it still takes the name
+`angrylion` and answers with Glide64. The check now refuses such a core.
+
+## Lists without a graphics program
+
+A few games write a list's place into the drawing chip's own registers and sleep until its signal comes. glN64 compared the
+places of those registers instead of what is in them and skipped every such list, the core passed the signal on only for
+a renderer we don't ship, and the picture was shown only after an ordinary list.
+[check-n64-direct.py](../../cloud/check-n64-direct.py) gives nine, each after the signal of the one before: none of the three
+renderers showed one, with [parallel-direct.patch](../../system/parallel-direct.patch) all do. It may be why Harvest Moon 64 waits
+for a signal with glN64, which C has to show.
+
+## Small pictures beside the screen
+
+For a shadow, a mirror or a portrait a game draws into a small picture of its own. glN64 has one window and drew that into
+the corner of the screen as well, and clearing it cleared all that had been drawn. With
+[parallel-aside.patch](../../system/parallel-aside.patch) a small picture stays off the screen. Fills go into the console's memory
+and come back as a texture; shapes and textured pieces in it are still missing, so a shadow is a plain square or not there.
+Two scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py) show it.
+
+## Any numbers a game may send
+
+[check-n64-memory.py](../../cloud/check-n64-memory.py) puts random commands between ordinary ones and runs the renderer
+under AddressSanitizer, which stops at the first byte outside its memory. Of 100 runs with Nintendo's usual program 17
+stopped before [parallel-memory.patch](../../system/parallel-memory.patch), of 100 with its program for flat pictures 58.
+With the patch none of 2,590 does, nor any of 400 with lists of the kind above, with the names of the twelve cartridges glN64 treats in ways of its own among them. GLideN64 reads a little past the texture memory in some runs, and Glide64 leaves its
+memory in 9 of 120 and can hang on odd flat pictures. Only the few games in the list use them, and those tried on C did not crash.
+
+One fault stayed inside the console's memory, where no such check sees it: the blocks of Ogre Battle 64's film were
+written twice as large as they are, over the game's own data behind the picture. "Blocks of a film" in
+[check-n64-sprites.py](../../cloud/check-n64-sprites.py) shows it. It fits both crashes on C, 44 and 46 seconds after the start:
+in the second the renderer read a sprite whose rows were 51,367 words long, as two bytes of the film's picture in its
+place would make them, and ran out of its memory while it summed 166 MB. A row now keeps the nine bits the chip has, and the sum ends with the texture memory.
+Yoshi's Story has a way of its own as well: glN64 took every rectangle of the game for a copy in memory and drew none.
+Only those into a picture with a byte for each point are ("a second picture" in the same check).
+
+## All games at once, without a handheld
+
+[check-games.py](../../cloud/check-games.py) plays every game of a folder with each renderer and lays the pictures of the
+same moments side by side. The very file of a build runs in an arm64 container on the Mac, where nothing
+has to be installed, no screen is needed and several games run together. It counts the moments that are black or far
+from GLideN64's picture, which is the most complete renderer. So a missing background shows up in every game at
+once, and the handheld is left with what only it can tell: speed, heat, sound and feel. Its pictures are of games: keep them beside
+the games and delete them after.
+
+Where a game stays black, [n64-trace.patch](../../cloud/n64-trace.patch) writes down what each command of one picture drew
+and what nine points of the screen look like after it. The command that wipes the picture then has a line of its own.
 
 ## Licenses of what is compiled
 
