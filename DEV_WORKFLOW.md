@@ -173,7 +173,8 @@ and let the limiter run. Tap Power again with the lid open, or open a closed
 lid, to restore the menu. The normal fake-suspend timeout waits while USB
 power and the limiter are both active, then returns to the usual timeout
 handling after USB power is removed. Quit → Shutdown still requests hardware
-power-off, where the PMIC manages charging independently.
+power-off, where the PMIC manages charging independently
+([the limit while off](tools/system/README.md#the-limit-while-switched-off)).
 
 Setup generates the policy from the pinned ROCKNIX suspend helper. A
 low-priority service activates it under `/run` after normal boot and control
