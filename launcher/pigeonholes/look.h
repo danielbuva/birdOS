@@ -4,4 +4,4 @@
 #define LOOK_CODE "pigeonholes/pigeonholes.h"
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1
-#define LOOK_FILM_COST(wave) pg_scene(256U, 0U, 0U)
+#define LOOK_FILM_COST(wave) do { if (wave) pg_play(); else pg_scene(256U, 0U, 0U); } while (0)

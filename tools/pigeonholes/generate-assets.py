@@ -7,6 +7,7 @@ Open Font License, Nunito-OFL.txt).
 Writes launcher/pigeonholes/assets.generated.h; --check fails if it is stale."""
 import argparse
 import importlib.util
+import math
 import pathlib
 import sys
 
@@ -89,6 +90,7 @@ def render():
         out.append(f"#define PG_{name}_COUNT {len(codes)}U")
         array("unsigned char", f"pg_{name.lower()}_bits", bits)
         array("struct pg_glyph", f"pg_{name.lower()}_glyphs", glyphs, 8)
+    array("short", "pg_sine", [round(256 * math.sin(2 * math.pi * i / 256)) for i in range(256)], 16)
     out += ["", "#endif", ""]
     return "\n".join(out)
 

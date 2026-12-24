@@ -42,6 +42,10 @@
 #define PIGEON_PREVIEW 1    /* 0: A starts a game at once, as in our menu */
 #endif
 #define FBIO_WAIT_VSYNC 0x40044620UL
+#ifndef PIGEON_SCENE_MS
+#define PIGEON_SCENE_MS 10000U /* the chosen scene moves this long after a press; 0: never */
+#endif
+#define PG_SCENE_FRAME_MS 33U
 
 enum { PG_STILL, PG_MOVE, PG_SLIDE, PG_ZOOM_IN, PG_ZOOM_OUT };
 
@@ -63,6 +67,9 @@ static struct {
 
 static struct { char zone[64]; u8 known, twelve; } pg_clock;
 static u32 pg_minute = 99U;
+static u64 pg_input_ms, pg_scene_last, pg_scene_next;
+static u32 pg_scene_t; /* the chosen scene's own clock */
+static int pg_again;   /* a moving frame: rims and shadows are already there */
 
 /* ---- pixels ---- */
 
@@ -427,67 +434,51 @@ static long pg_seconds(void) {
 
 /* ---- what stands where ---- */
 
-/* Each part of the menu has its own colour and picture, by its address. */
-static const struct pg_look { const char *start; u8 icon; u32 tone; } pg_looks[] = {
-    {"menu-play-search", PI_SEARCH, 0xe9822cU}, {"menu-play-systems", PI_SYSTEM, 0xd9662fU},
-    {"menu-play-ports-portmaster", PI_DOWNLOAD, 0xc4553aU},
-    {"menu-play-ports", PI_FOLDER, 0xc4553aU}, {"menu-play-together", PI_USERS, 0xd9662fU},
-    {"menu-play", PI_PLAY, 0xe8742aU}, {"menu-listen", PI_LISTEN, 0x1f9e96U},
-    {"menu-read", PI_READ, 0x5a9e3aU}, {"menu-watch", PI_WATCH, 0x8a55b8U},
-    {"menu-create", PI_CREATE, 0xd4487aU}, {"menu-tools", PI_TOOLS, 0x8a7458U},
-    {"menu-recent", PI_CLOCK, 0x3877c4U}, {"menu-manage-content-saves", PI_CARD, 0x66737fU},
-    {"menu-manage-content", PI_FOLDER, 0x66737fU}, {"menu-manage-storage", PI_CARD, 0x66737fU},
-    {"menu-manage-software-updates", PI_DOWNLOAD, 0x4f7f9aU},
-    {"menu-manage-software", PI_APP, 0x4f7f9aU}, {"menu-manage-appearance-tiles", PI_APP, 0xb0608aU},
-    {"menu-manage-appearance", PI_PALETTE, 0xb0608aU},
-    {"menu-manage-hardware-display", PI_SCREEN, 0x55708cU},
-    {"menu-manage-hardware-tester", PI_PLAY, 0x55708cU},
-    {"menu-manage-hardware-battery", PI_BATTERY, 0x55708cU},
-    {"menu-manage-hardware-sleep", PI_MOON, 0x55708cU},
-    {"menu-manage-hardware", PI_SYSTEM, 0x55708cU},
-    {"menu-manage-network-wifi", PI_WIFI, 0x3f86a8U},
-    {"menu-manage-network-bluetooth", PI_BLUETOOTH, 0x3f68b0U},
-    {"menu-manage-network", PI_GLOBE, 0x3f86a8U}, {"menu-manage-players", PI_USERS, 0x6a8a58U},
-    {"menu-manage-system-language", PI_GLOBE, 0x6c6f88U},
-    {"menu-manage-system-lock", PI_LOCK, 0x6c6f88U},
-    {"menu-manage-system-code", PI_LOCK, 0x6c6f88U},
-    {"menu-manage-system-information", PI_INFO, 0x6c6f88U},
-    {"menu-manage", PI_SLIDERS, 0x5d6b7aU}, {"menu-quit-sleep", PI_MOON, 0x454c78U},
-    {"menu-quit-restart", PI_RESTART, 0x9a6a2eU}, {"menu-quit", PI_POWER, 0xb04646U},
-    {"menu-favorites", PI_STAR, 0xc99a1eU}, {"menu-collections", PI_STACK, 0xa07c3aU},
+#include "scenes.h"
+
+/* Which scene each part of the menu has, by its address. */
+static const struct { const char *start; u8 scene; } pg_scenes[] = {
+    {"menu-play-search", SC_SEARCH}, {"menu-play-systems", SC_SYSTEMS},
+    {"menu-play-ports-portmaster", SC_UPDATES}, {"menu-play-ports", SC_PORTS},
+    {"menu-play-together", SC_TOGETHER}, {"menu-play", SC_PLAY}, {"menu-listen", SC_LISTEN},
+    {"menu-read", SC_READ}, {"menu-watch", SC_WATCH}, {"menu-create", SC_CREATE},
+    {"menu-tools", SC_TOOLS}, {"menu-recent", SC_RECENT}, {"menu-manage-content-saves", SC_SAVES},
+    {"menu-manage-content", SC_FOLDER}, {"menu-manage-storage", SC_STORAGE},
+    {"menu-manage-software-updates", SC_UPDATES}, {"menu-manage-software", SC_SOFTWARE},
+    {"menu-manage-appearance-tiles", SC_SOFTWARE}, {"menu-manage-appearance", SC_LOOKS},
+    {"menu-manage-hardware-display", SC_DISPLAY}, {"menu-manage-hardware-tester", SC_TESTER},
+    {"menu-manage-hardware-battery", SC_BATTERY}, {"menu-manage-hardware-sleep", SC_SLEEP},
+    {"menu-manage-hardware", SC_HARDWARE}, {"menu-manage-network-wifi", SC_WIFI},
+    {"menu-manage-network-bluetooth", SC_BLUETOOTH}, {"menu-manage-network", SC_NETWORK},
+    {"menu-manage-players", SC_PLAYERS}, {"menu-manage-system-language", SC_LANGUAGE},
+    {"menu-manage-system-lock", SC_LOCK}, {"menu-manage-system-code", SC_LOCK},
+    {"menu-manage-system-information", SC_INFO}, {"menu-manage-system", SC_SYSTEM},
+    {"menu-manage", SC_MANAGE}, {"menu-quit-sleep", SC_SLEEP}, {"menu-quit-restart", SC_RESTART},
+    {"menu-quit-shutdown", SC_POWER}, {"menu-quit", SC_QUIT}, {"menu-favorites", SC_STAR},
+    {"menu-collections", SC_STACK},
 };
 
-static struct pg_look pg_look_of(u32 item) {
-    static const u32 tones[8] = {0x3877c4U, 0x1f9e96U, 0x5a9e3aU, 0xc99a1eU,
-                                 0xd9662fU, 0xc4506aU, 0x8a55b8U, 0x55708cU};
-    u32 index = item & ITEM_INDEX;
-    struct pg_look look = {0, PI_APP, 0x5d6b7aU};
+/* The scene of a row, and what varies it: a name of its own. */
+static u32 pg_scene_of(u32 item, u32 *seed) {
+    u32 index = item & ITEM_INDEX, hash = 2166136261U;
+    const char *name = item_name(item);
+    for (const char *at = name; at && *at; at++) hash = (hash ^ (u8)*at) * 16777619U;
+    *seed = hash;
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) {
         const struct menu_node *node = &menu_node[index];
         const char *key = node->key;
-        if (node->app && !key) {
-            look.tone = tones[index % 8U];
-            return look;
-        }
-        for (u32 i = 0U; key && i < sizeof(pg_looks) / sizeof(pg_looks[0]); i++)
-            if (string_starts_with(key, pg_looks[i].start)) return pg_looks[i];
-        return look;
+        for (u32 i = 0U; key && i < sizeof(pg_scenes) / sizeof(pg_scenes[0]); i++)
+            if (string_starts_with(key, pg_scenes[i].start)) return pg_scenes[i].scene;
+        return SC_APP;
     }
-    if (item < ITEM_MEDIA) { /* one colour a system */
-        look.icon = PI_GAME, look.tone = tones[catalog_entry_system(item) % 8U];
-    } else if (item < ITEM_NODE) {
+    if (item < ITEM_MEDIA) return sc_of_system(catalog_system_name(catalog_entry_system(item)));
+    if (item < ITEM_NODE) {
         u32 section = catalog_media_category_section(catalog_media_entry_category(index));
-        look.icon = section == CATALOG_MEDIA_SECTION_LISTEN ? PI_SONG
-                    : section == CATALOG_MEDIA_SECTION_LISTEN + 1U ? PI_PAGE : PI_WATCH;
-        look.tone = tones[index % 8U];
-    } else if (item < ITEM_CATEGORY) {
-        look.icon = PI_SYSTEM, look.tone = tones[index % 8U];
-    } else if (item < ITEM_COLLECTION) {
-        look.icon = PI_FOLDER, look.tone = tones[index % 8U];
-    } else {
-        look.icon = PI_STACK, look.tone = tones[index % 8U];
+        return section == CATALOG_MEDIA_SECTION_LISTEN ? SC_LISTEN
+               : section == CATALOG_MEDIA_SECTION_LISTEN + 1U ? SC_READ : SC_WATCH;
     }
-    return look;
+    if (item < ITEM_CATEGORY) return sc_of_system(catalog_system_name(index));
+    return item < ITEM_COLLECTION ? SC_FOLDER : SC_STACK;
 }
 
 /* A setting or a line of information: its name and what it says. */
@@ -554,15 +545,57 @@ static int pg_picture(u32 item, struct pg_rect in) {
     return 1;
 }
 
+/* What is inside a compartment's white rim: its scene, a game's picture, and
+ * the name on a plate. */
+static void pg_face(struct pg_rect at, u32 item, u32 t, int muted) {
+    struct pg_rect in = {at.x + 3, at.y + 3, at.w - 6, at.h - 6};
+    u32 seed, scene = pg_scene_of(item, &seed);
+    const char *name = item_name(item), *value = pg_value(item, &name), *shown;
+    char title[96];
+    int cx = at.x + at.w / 2, plate = value ? 34 : 24, y;
+    sc_draw((struct pg_rect){in.x, in.y, in.w, value ? in.h - plate + 8 : in.h}, 15, scene, t, seed,
+            item < ITEM_MEDIA ? (seed * 2654435761U >> 27) % 3U : 0U);
+    sc.card = in;
+    if (item < ITEM_MEDIA) (void)pg_picture(item, in);
+    y = in.y + in.h - plate;
+    for (int row = y; row < in.y + in.h; row++) {
+        int from, to;
+        sc_span(row, &from, &to);
+        for (int x = from; x < to; x++) sc_put(x, row, value ? 0xffffffU : 0x1c2430U,
+                                              value ? 236U : 168U);
+    }
+    if (value) {
+        pg_middle(&pg_small, cx, y + 9, pg_case(name, title, sizeof(title), 0), PG_FAINT, in.w - 10);
+        pg_middle(&pg_small, cx, y + 24, pg_case(value, title, sizeof(title), 0), PG_INK, in.w - 10);
+    } else {
+        shown = pg_item_title(item, title, sizeof(title));
+        if (pg_width(&pg_small, shown) <= in.w - 10) {
+            pg_middle(&pg_small, cx, y + plate / 2, shown, 0xffffffU, in.w - 10);
+        } else {
+            /* A long name takes a taller plate. */
+            for (int row = y - 14; row < y; row++) {
+                int from, to;
+                sc_span(row, &from, &to);
+                for (int x = from; x < to; x++) sc_put(x, row, 0x1c2430U, 168U);
+            }
+            (void)pg_two_lines(&pg_small, cx, y + 5, 15, shown, 0xffffffU, in.w - 10);
+        }
+    }
+    if (muted) {
+        for (int row = in.y; row < in.y + in.h; row++) {
+            int from, to;
+            sc_span(row, &from, &to);
+            for (int x = from; x < to; x++) sc_put(x, row, 0xd6dade, 190U);
+        }
+    }
+}
+
 /* One compartment. lift: 0 to 256, how far the cursor has raised it. */
 static void pg_tile(u32 row, u32 lift) {
     struct pg_rect at = pg_cell(row);
-    u32 item = item_on_row(row), top, bottom, line;
-    struct pg_look look;
-    const char *name, *value, *shown;
-    char title[96];
-    int cx, muted;
-    if (row >= current_count() || !(name = item_name(item))) {
+    u32 item = item_on_row(row);
+    int muted;
+    if (row >= current_count() || !item_name(item)) {
         /* An empty compartment. */
         pg_round(at, 18, 0xdde0e4U, 0xdde0e4U, 256U);
         pg_round((struct pg_rect){at.x + 2, at.y + 2, at.w - 4, at.h - 4}, 16, 0xe6e8ebU,
@@ -572,38 +605,17 @@ static void pg_tile(u32 row, u32 lift) {
     if (lift) {
         int grow_x = 7 * (int)lift / 256, grow_y = 5 * (int)lift / 256;
         at.x -= grow_x, at.y -= grow_y, at.w += 2 * grow_x, at.h += 2 * grow_y;
-        for (int ring = 7; ring > 0; ring -= 2)
+        for (int ring = pg_again ? 0 : 7; ring > 0; ring -= 2)
             pg_round((struct pg_rect){at.x - ring, at.y - ring, at.w + 2 * ring, at.h + 2 * ring},
                      18 + ring, PG_RING, PG_RING, (ring > 3 ? 50U : 256U) * lift >> 8);
     }
-    cx = at.x + at.w / 2;
-    look = pg_look_of(item);
     muted = view == VIEW_MENU && row_is_muted(row);
-    if (muted) look.tone = 0xb4bac1U;
-    value = pg_value(item, &name);
-    if (value) {
-        /* A setting is a white card: its name above what it says. */
-        pg_card(at, 0xffffffU, 0xf6f7f9U, 0xc9ced4U);
-        pg_round((struct pg_rect){at.x + 8, at.y + 8, at.w - 16, 5}, 2, look.tone, look.tone, 256U);
-        (void)pg_two_lines(&pg_small, cx, at.y + 32, 16, pg_case(name, title, sizeof(title), 0),
-                           PG_FAINT, at.w - 16);
-        pg_middle(&pg_mid, cx, at.y + at.h - 26, pg_case(value, title, sizeof(title), 0), PG_INK,
-                  at.w - 14);
-        return;
+    if (!pg_again) {
+        struct pg_rect shade = {at.x + 1, at.y + 3, at.w, at.h};
+        pg_round(shade, 18, 0U, 0U, 40U);
+        pg_round(at, 18, 0xffffffU, 0xffffffU, 256U);
     }
-    top = pg_mix(look.tone, 0xffffffU, 70U);
-    bottom = look.tone;
-    line = pg_mix(look.tone, 0U, 40U);
-    pg_card(at, top, bottom, line);
-    shown = pg_item_title(item, title, sizeof(title));
-    if (item < ITEM_NODE && pg_picture(item, (struct pg_rect){at.x + 6, at.y + 6, at.w - 12,
-                                                              at.h - 34})) {
-        pg_middle(&pg_small, cx, at.y + at.h - 16, shown, 0xffffffU, at.w - 14);
-    } else {
-        pg_icon(cx, at.y + 32, look.icon, 44, 0U, 36U);
-        pg_icon(cx, at.y + 30, look.icon, 44, 0xffffffU, 256U);
-        (void)pg_two_lines(&pg_small, cx, at.y + at.h - 21, 15, shown, 0xffffffU, at.w - 14);
-    }
+    pg_face(at, item, row == selection ? pg_scene_t : 0U, muted);
     if (view != VIEW_FAVORITES && is_item_favorite(item)) {
         pg_icon(at.x + at.w - 16, at.y + 16, PI_STAR, 22, 0U, 80U);
         pg_icon(at.x + at.w - 16, at.y + 15, PI_STAR, 20, 0xffe066U, 256U);
@@ -749,34 +761,48 @@ static void pg_wall(u32 lift, u32 leaving, u32 left_row) {
 }
 
 /* One compartment filling the screen: a game before it starts, or a setting. */
+static const struct pg_rect pg_stage = {24, 38, 672, 302};
+
 static void pg_opened(void) {
-    u32 item = item_on_row(selection);
-    struct pg_look look = pg_look_of(item);
+    u32 item = item_on_row(selection), seed, scene;
     const char *name = item_name(item), *value, *note;
     char title[96];
+    struct pg_rect in = {pg_stage.x + 4, pg_stage.y + 4, pg_stage.w - 8, pg_stage.h - 8};
+    int plate;
     if (!name) return;
+    scene = pg_scene_of(item, &seed);
     value = pg_value(item, &name);
-    pg_card((struct pg_rect){24, 38, 672, 302}, value ? 0xffffffU : pg_mix(look.tone, 0xffffffU, 80U),
-            value ? 0xf6f7f9U : look.tone, value ? 0xc9ced4U : pg_mix(look.tone, 0U, 40U));
     note = selected_note();
+    if (!pg_again) {
+        pg_round((struct pg_rect){pg_stage.x + 2, pg_stage.y + 5, pg_stage.w, pg_stage.h}, 24, 0U,
+                 0U, 40U);
+        pg_round(pg_stage, 24, 0xffffffU, 0xffffffU, 256U);
+    }
+    plate = value ? 126 : 74;
+    sc_draw((struct pg_rect){in.x, in.y, in.w, value ? in.h - plate + 16 : in.h}, 20, scene,
+            pg_scene_t, seed, item < ITEM_MEDIA ? (seed * 2654435761U >> 27) % 3U : 0U);
+    sc.card = in;
+    if (item < ITEM_MEDIA) (void)pg_picture(item, (struct pg_rect){180, 52, 360, 196});
+    for (int row = in.y + in.h - plate; row < in.y + in.h; row++) {
+        int from, to;
+        sc_span(row, &from, &to);
+        for (int x = from; x < to; x++) sc_put(x, row, value ? 0xffffffU : 0x1c2430U,
+                                              value ? 236U : 168U);
+    }
     if (value) {
-        pg_middle(&pg_mid, 360, 90, pg_case(name, title, sizeof(title), 0), PG_FAINT, 600);
-        pg_middle(&pg_big, 360, 190, pg_case(value, title, sizeof(title), 0), PG_INK, 540);
+        pg_middle(&pg_mid, 360, 232, pg_case(name, title, sizeof(title), 0), PG_FAINT, 600);
+        pg_middle(&pg_big, 360, 274, pg_case(value, title, sizeof(title), 0), PG_INK, 540);
         if (selected_kind() == MENU_KIND_SETTING) {
-            (void)pg_text(&pg_big, 56, 190, "<", PG_RING, 30);
-            (void)pg_text(&pg_big, 644, 190, ">", PG_RING, 30);
+            (void)pg_text(&pg_big, 56, 274, "<", PG_RING, 30);
+            (void)pg_text(&pg_big, 644, 274, ">", PG_RING, 30);
         }
-        if (note) pg_middle(&pg_small, 360, 290, pg_case(note, title, sizeof(title), 1), PG_FAINT, 620);
+        if (note) pg_middle(&pg_small, 360, 314, pg_case(note, title, sizeof(title), 1), PG_FAINT, 620);
         return;
     }
-    if (!pg_picture(item, (struct pg_rect){180, 52, 360, 186})) {
-        pg_icon(360, 145, look.icon, 144, 0U, 36U);
-        pg_icon(360, 140, look.icon, 144, 0xffffffU, 256U);
-    }
-    (void)pg_two_lines(&pg_big, 360, 270, 32, pg_item_title(item, title, sizeof(title)), 0xffffffU,
-                       620);
+    (void)pg_two_lines(&pg_big, 360, item < ITEM_MEDIA ? 290 : 298, 30,
+                       pg_item_title(item, title, sizeof(title)), 0xffffffU, 620);
     if (item < ITEM_MEDIA)
-        pg_middle(&pg_small, 360, 318,
+        pg_middle(&pg_small, 360, 321,
                   pg_system(catalog_system_name(catalog_entry_system(item)), title, sizeof(title)),
                   0xffffffU, 400);
 }
@@ -1000,6 +1026,9 @@ static int look_frame(void) {
 #ifdef LOOK_ANIMATE_AFTER_APPS
     if (!look_may_animate()) pg_at.kind = PG_STILL;
 #endif
+    if (code != pg_at.code || selection != pg_at.row || (u32)pg_open != pg_at.open)
+        pg_scene_t = 0U, pg_scene_last = 0U;
+    if (!pg_shown) pg_input_ms = now;
     pg_at.code = code, pg_at.depth = depth, pg_at.row = selection, pg_at.open = (u32)pg_open;
     if (pg_at.kind == PG_MOVE) {
         u32 t = pg_eased(now, PG_MOVE_MS);
@@ -1097,7 +1126,38 @@ static int look_press(u32 code, int *redraw) {
     return 0;
 }
 
-static void look_input(void) {}
+static void look_input(void) { pg_input_ms = boot_ms(); }
+
+/* Whether the chosen scene is playing: lately pressed, lit, on a scene, and
+ * allowed to move (bird-look-run.h). */
+static int pg_playing(u64 now) {
+    if (!PIGEON_SCENE_MS || pg_panel() || !look_may_animate() || !current_count()) return 0;
+    return now - pg_input_ms < PIGEON_SCENE_MS;
+}
+
+/* Only the chosen compartment is drawn again, and only its rows copied. */
+static void pg_play(void) {
+    struct pg_rect at = pg_open ? pg_stage : pg_cell(selection);
+    u32 wait = 0U;
+    pg_again = 1;
+    if (pg_open) {
+        pg_opened();
+        pg_queued(362);
+    } else {
+        pg_tile(selection, 256U);
+        pg_queued(358);
+    }
+    pg_again = 0;
+    at.x -= 7, at.y -= 5, at.w += 14, at.h += 10;
+    if (at.x < 0) at.x = 0;
+    (void)sys_ioctl(fb_fd, FBIO_WAIT_VSYNC, &wait);
+    BIRD_PROFILE_RECTANGLE(at.x, at.y, at.w, at.h);
+    for (int y = at.y; y < at.y + at.h && y < PH; y++) {
+        volatile u32 *out = (volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
+        for (int x = at.x; x < at.x + at.w && x < PW; x++) out[x] = pg_back[y * PW + x];
+    }
+    framebuffer_barrier();
+}
 
 static int pg_awake(void) { return pg_shown && !saver && !menu_dim_level; }
 
@@ -1106,7 +1166,10 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     if (!pg_awake()) return timeout_ms;
     timeout_ms = look_hold_timeout(boot_ms(), timeout_ms);
     if (pg_at.kind != PG_STILL) wait = PG_FRAME_MS;
-    else wait = (u64)(61 - pg_seconds() % 60) * 1000UL; /* the clock */
+    else if (pg_playing(boot_ms())) {
+        u64 now = boot_ms();
+        wait = pg_scene_next > now ? pg_scene_next - now : 0U;
+    } else wait = (u64)(61 - pg_seconds() % 60) * 1000UL; /* the clock */
     return wait < timeout_ms ? wait : timeout_ms;
 }
 
@@ -1119,6 +1182,14 @@ static void look_service(void) {
         pg_put();
     } else if (pg_at.kind != PG_STILL) {
         pg_put();
+    } else if (pg_playing(boot_ms()) && boot_ms() >= pg_scene_next) {
+        u64 now = boot_ms();
+        /* Its clock stops with it, so it goes on from where it was. */
+        pg_scene_t += !pg_scene_last ? PG_SCENE_FRAME_MS
+                      : now - pg_scene_last < 100U ? (u32)(now - pg_scene_last) : 100U;
+        pg_scene_last = now;
+        pg_scene_next = now + PG_SCENE_FRAME_MS;
+        pg_play();
     } else {
         long utc = pg_seconds();
         if (pg_date_of(utc + pg_offset(utc)).minute != pg_minute) (void)look_frame();

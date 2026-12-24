@@ -4,7 +4,7 @@ A theme for the menu: a wall of twelve compartments a page on paper white, in th
 Wii's channel menu. It is our own work and takes nothing from Nintendo: no icons, pictures,
 sounds, font, code or names of theirs.
 
-State: in the source, **on no unit**. Host runs only.
+State: in the source, **on no unit**. Host runs and the emulated handheld only.
 
 ## Buttons
 
@@ -20,8 +20,10 @@ left and right change a setting. Y, X, Start, Menu and L2+R2 do what they do in 
 
 ## What it shows
 
-The time and date below a perch with a small bird on it, the battery, a colour and picture for
-each part of the menu, a game's picture if the card has one. Search, "Add to" and a game's
+The time and date below a perch with a small bird on it and the battery. Every compartment is a
+little scene of our own: one for each part of the menu, and a world for each kind of game system,
+whose colours change from game to game. A game's picture takes the scene's place if the card has
+one. The chosen scene plays for 10 seconds after the last press. Search, "Add to" and a game's
 emulator and power have their own screens in the same look.
 
 **Not there:** sounds of its own (a theme can't bring a sound program; the menu's own sounds
@@ -33,9 +35,21 @@ play), game clips, pictures in rows or behind, accented letters in Spanish and P
 | --- | --- | --- |
 | `-DPIGEON_PREVIEW` | 1: A fills the screen, a second A starts | 0: A starts at once, as in our menu |
 | `-DPIGEON_ZOOM_MS` | 260: what opens grows | 0: it is simply there |
+| `-DPIGEON_SCENE_MS` | 10000: how long the chosen scene plays after a press | 0: still |
 
-Nothing moves after a movement has ended. A lit, idle screen wakes once a minute for the clock,
+Once the scene has stopped nothing moves. A lit, idle screen wakes once a minute for the clock,
 which [the frontend contract](../../docs/FRONTENDS.md) does not ask for; dimmed, it never wakes.
+
+Back from a game its compartment is still open, so one A plays it again. For the same reason the
+contract check's "one press repeats it" holds for games but not for Sleep, which opens first.
+
+## Cost
+
+| | |
+| --- | --- |
+| Early program, gzip -9 | 326 KB (xmbird 302 KB). Ours is 220 KB plus a 388 KB wallpaper that a theme start leaves out, so about 280 KB less to load (estimate, never measured) |
+| Memory | Two screens' worth of buffers, 2.7 MB, and the letters |
+| A playing scene | 30 frames a second of one compartment, or of most of the screen when it is open. **Processor time and battery not measured** |
 
 ## Legal
 
@@ -54,7 +68,8 @@ Not legal advice. What remains:
 | | |
 | --- | --- |
 | [`launcher/pigeonholes/pigeonholes.h`](../../launcher/pigeonholes/pigeonholes.h) | The look and what the D-pad, A and B mean |
-| [`tools/pigeonholes/`](../../tools/pigeonholes) | Icons and letters (generator), the font and its license |
+| [`tools/pigeonholes/`](../../tools/pigeonholes) | Icons, letters and sine table (generator), the font and its license, the film's tour |
+| [`launcher/pigeonholes/scenes.h`](../../launcher/pigeonholes/scenes.h) | The scenes, drawn from plain shapes |
 
 ```sh
 python3 -B tools/look/demo.py pigeonholes /tmp/out  # film the real menu on a computer, invented titles
