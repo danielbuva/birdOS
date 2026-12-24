@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""A made-up card and a tour of xmbird, filmed with film.c. Every title is invented.
-usage: demo.py OUT [SCRIPT]   writes OUT/xmbird.mp4 and a PNG for each "p NAME" line.
+"""A made-up card and a tour of a look, filmed with film.c. Every title is invented.
+usage: demo.py LOOK OUT [SCRIPT]   writes OUT/LOOK.mp4 and a PNG for each "p NAME" line.
+SCRIPT is tools/LOOK/tour.txt if it is not named.
 Needs clang, ffmpeg."""
 import pathlib
 import shutil
@@ -45,8 +46,9 @@ def make_card(card):
 
 
 def main():
-    out = pathlib.Path(sys.argv[1]).resolve()
-    script = pathlib.Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else HERE / "tour.txt"
+    look = sys.argv[1]
+    out = pathlib.Path(sys.argv[2]).resolve()
+    script = pathlib.Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else ROOT / "tools" / look / "tour.txt"
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
@@ -56,9 +58,10 @@ def main():
         (battery / "capacity").write_text("64\n")
         (battery / "status").write_text("Discharging\n")
         (tmp / "run/bird").mkdir(parents=True)
-        subprocess.run(["clang", "-std=gnu11", "-O2", "-w", "-o", tmp / "film", HERE / "film.c"], check=True)
+        (tmp / "run/bird/application-contract-ready").touch()
+        subprocess.run(["clang", "-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"', "-o", tmp / "film", HERE / "film.c"], check=True)
         film = subprocess.Popen([tmp / "film", tmp, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        video = out / "xmbird.mp4"
+        video = out / f"{look}.mp4"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s",
                         "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p", "-crf", "20", video],
                        stdin=film.stdout, check=True)

@@ -158,6 +158,22 @@ static __attribute__((noinline, minsize)) void read_picture(u32 item) {
                    (u64)entry->about * ART_UNIT) == 0;
 }
 
+#ifdef BIRD_LOOK
+/* The picture of any game, for a look that shows more than the selected one,
+ * such as a row of covers. small: the quarter-sized one. blocks holds
+ * PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT / 2 bytes, art_draw makes pixels of it.
+ * 0: the game has none. */
+static __attribute__((noinline, minsize)) int look_read_picture(u32 item, int small, u8 *blocks,
+                                                                u32 *width, u32 *height) {
+    const struct art_entry *entry = entry_of_game(item);
+    if (!entry || !entry->width || !entry->height) return 0;
+    *width = small ? art_small(entry->width) : entry->width;
+    *height = small ? art_small(entry->height) : entry->height;
+    return read_exact(art_pix_fd, blocks, art_bytes(*width, *height),
+                      art_offset(entry, small ? 1 : 0)) == 0;
+}
+#endif
+
 /* Small letters become large ones: the font has no others. */
 static __attribute__((noinline, minsize)) u32 append_field(char *out, u32 length, const char *text,
                                                            u32 size) {
@@ -663,14 +679,9 @@ static __attribute__((noinline, minsize)) void leave_pictures(void) {
     discard_pages(art_table, sizeof(art_table));
 }
 
-#ifdef XMBIRD
-#define XMB_PICTURES 1 /* the theme shows a picture in its own place */
-#else
-#define XMB_PICTURES 0
-#endif
 
 static int picture_wanted(void) {
-    XMB(return selected_game() != picture_item;)
+    LOOK(if (LOOK_PICTURES) return selected_game() != picture_item;)
     return pictures_mode == PICTURES_ROWS ? row_without_picture() < MENU_PAGE_ROWS
                                           : selected_game() != picture_item;
 }
@@ -679,7 +690,7 @@ static int picture_wanted(void) {
  * Pictures follow as soon as the start-up work is done. */
 static __attribute__((noinline, minsize)) void restore_pictures(void) {
     if (!view_takes_pictures()) return;
-    if (!XMB_PICTURES && pictures_mode == PICTURES_BESIDE) {
+    if (!LOOK_PICTURES && pictures_mode == PICTURES_BESIDE) {
         beside = BESIDE_OPEN;
         frame_x = FRAME_ASIDE_X;
     }
@@ -731,9 +742,9 @@ static __attribute__((noinline, minsize)) int service_pictures(long poll_result)
         !picture_wanted() || selected_game() != picture_rest_item ||
         boot_ms() < picture_due_ms)
         return 0;
-#ifdef XMBIRD
+#ifdef BIRD_LOOK
     read_picture(picture_rest_item);
-    (void)xmb_frame();
+    (void)look_frame();
     return 1;
 #endif
     if (pictures_mode == PICTURES_ROWS) {

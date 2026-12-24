@@ -13,3 +13,13 @@ test "a switch in a power off" { life("a switch in a power off", .{ stops_switch
 test "a switch after a crash" { life("a switch after a crash", .{ ends_well: false }, true) }
 test "a child switches" { life("a child switches", .{ kids: false }, true) }
 test "nobody puts it right" { life("nobody puts it right", .{ puts_right: false }, true) }
+
+test "the relay" { relay("the relay", .{}, false) }
+test "a guest that does not wait" { relay("a guest that does not wait", .{ waits: false }, true) }
+test "answers without a number" { relay("answers without a number", .{ numbers: false }, true) }
+
+test "saves of a link" { linked("saves of a link", .{}, false) }
+test "a link over a save on its way" { linked("a link over a save on its way", .{ waits: false }, true) }
+test "a link after a power cut" { linked("a link after a power cut", .{ gives_back: false }, true) }
+test "a link nobody ends" { linked("a link nobody ends", .{ ends_stale: false }, true) }
+test "the resume point stays" { linked("the resume point stays", .{ puts_aside: false }, true) }
