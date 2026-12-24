@@ -48,7 +48,8 @@ with tempfile.TemporaryDirectory() as d:
                                  "usr/config/PortMaster", "usr/config/ppsspp",
                                  "usr/share/ppsspp-defaults", "usr/config/drastic",
                                  "usr/lib/bird-import", "usr/share/scummvm-core",
-                                 "usr/share/scummvm-cjk", "usr/share/scummvm-ultima")
+                                 "usr/share/scummvm-cjk", "usr/share/scummvm-ultima",
+                                 "usr/share/retroarch/filters")
             put(full, name+"/payload" if directory else name, part.encode()).chmod(0o751)
     put(full, "usr/bin/retroarch32")
     # ScummVM links into two parts it can do without (cores.sh).
@@ -108,8 +109,15 @@ with tempfile.TemporaryDirectory() as d:
     mixed = dict(parts, ppsspp=(packed, "zstd", deps, roots))
     invalid = dict(parts, ppsspp=(packed, "bad-codec", deps, roots))
     # What a game or book starts from has SYSTEM's codec (docs/CHOICES.md).
-    assert {name for name, row in p.items() if row["compression"] == "zstd"} == {
-        "koreader", "portmaster-runtime", "ppsspp", "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
+    assert {name for name, row in p.items() if row["compression"] != "zstd"} == {
+        "compat32", "ds", "save-import"}
+    # Every core is a part or in one, and brings RetroArch with it.
+    cores = {row.split()[1] for row in (ROOT/"tools/system/cores.lock").read_text().splitlines()
+             if row.split()[3] == "."}
+    held = {path for row in parts.values() for path in row[3]}
+    assert cores and all(f"usr/lib/libretro/{core}_libretro.so" in held for core in cores)
+    assert all(p[name]["requires"] == ["retroarch"] for name in p
+               if name.startswith("core-") or name in ("arcade", "scummvm"))
     assert plan(full, mixed)["parts"]["ppsspp"] == dict(p["ppsspp"], compression="zstd")
     fail(lambda: plan(full, invalid), "unsupported part compression")
 

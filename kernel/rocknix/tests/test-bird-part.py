@@ -179,7 +179,10 @@ import runpy
 layout = runpy.run_path(ROOT/"tools/system/alpha-parts.py")["PARTS"]
 source = (ROOT/"tools/system/bird-part.h").read_text()
 for name, (packed, _, _, roots) in layout.items():
-    if packed:
+    if name.startswith("core-"):  # no row: core_part() and part_ready() name the library
+        core = name[5:].replace("-", "_")
+        check(roots == (f"usr/lib/libretro/{core}_libretro.so",), f"{name} holds another file")
+    elif packed:
         row = next((line for line in source.splitlines() if f'{{ "{name}", ' in line), None)
         check(row and any(f'"/{root}"' in row for root in roots), f"bird-part.h lacks a root of {name}")
 

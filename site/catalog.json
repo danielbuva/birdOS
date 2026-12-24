@@ -21,10 +21,15 @@
   "later": [
    "menu-layout"
   ],
-  "base_bytes": 171024384,
+  "base_bytes": 126389824,
+  "shared": {
+   "retroarch": 5000000
+  },
   "choices": [
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "books",
     "part": "koreader",
     "bytes": 47534080,
@@ -36,6 +41,10 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
     "id": "arcade",
     "part": "arcade",
     "bytes": 34963456,
@@ -53,6 +62,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "psp",
     "part": "ppsspp",
     "bytes": 27684864,
@@ -64,6 +75,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "nds",
     "part": "ds",
     "bytes": 8069120,
@@ -75,6 +88,47 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "openbor",
+    "part": "openbor",
+    "bytes": 741376,
+    "name": "OpenBOR",
+    "desc": "Beat 'em up games made for OpenBOR.",
+    "covers": [
+     "openbor"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "music",
+    "part": "mpv",
+    "bytes": 1015808,
+    "name": "Music player",
+    "desc": "MP3, FLAC, Opus and more. Also plays your own music behind the menu.",
+    "covers": [
+     "music"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "movies",
+    "part": "mpv",
+    "bytes": 1015808,
+    "name": "Video player",
+    "desc": "Films and videos.",
+    "covers": [
+     "movies"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "portmaster",
     "part": "portmaster-runtime",
     "bytes": 41222144,
@@ -88,6 +142,8 @@
     "requires": [
      "portmaster"
     ],
+    "bios": [],
+    "shared": [],
     "id": "port-compat",
     "part": "compat32",
     "bytes": 18001920,
@@ -99,6 +155,10 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
     "id": "scummvm",
     "part": "scummvm",
     "bytes": 76000000,
@@ -110,6 +170,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "scummvm-cjk",
     "part": "scummvm-cjk",
     "bytes": 38300000,
@@ -121,6 +183,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "scummvm-ultima",
     "part": "scummvm-ultima",
     "bytes": 15800000,
@@ -132,6 +196,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "save-import",
     "part": "save-import",
     "bytes": 16384,
@@ -139,6 +205,813 @@
     "desc": "Copy saves from a muOS, Knulli or ROCKNIX card.",
     "covers": [
      "save-import"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "kick34005.A500"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-puae2021",
+    "part": "core-puae2021",
+    "bytes": 4792320,
+    "name": "Amiga",
+    "desc": "",
+    "covers": [
+     "sys-amiga"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-cap32",
+    "part": "core-cap32",
+    "bytes": 401408,
+    "name": "Amstrad CPC",
+    "desc": "",
+    "covers": [
+     "sys-cpc"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-arduous",
+    "part": "core-arduous",
+    "bytes": 73728,
+    "name": "Arduboy",
+    "desc": "",
+    "covers": [
+     "sys-arduboy"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-stella",
+    "part": "core-stella",
+    "bytes": 1925120,
+    "name": "Atari 2600",
+    "desc": "",
+    "covers": [
+     "sys-a2600"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "5200.rom"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-a5200",
+    "part": "core-a5200",
+    "bytes": 135168,
+    "name": "Atari 5200",
+    "desc": "",
+    "covers": [
+     "sys-a5200"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-prosystem",
+    "part": "core-prosystem",
+    "bytes": 65536,
+    "name": "Atari 7800",
+    "desc": "",
+    "covers": [
+     "sys-a7800"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-atari800",
+    "part": "core-atari800",
+    "bytes": 364544,
+    "name": "Atari 800",
+    "desc": "",
+    "covers": [
+     "sys-atari800"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "lynxboot.img"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-handy",
+    "part": "core-handy",
+    "bytes": 106496,
+    "name": "Atari Lynx",
+    "desc": "",
+    "covers": [
+     "sys-lynx"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "tos.img"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-hatari",
+    "part": "core-hatari",
+    "bytes": 1220608,
+    "name": "Atari St",
+    "desc": "",
+    "covers": [
+     "sys-atarist"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "dc/awbios.zip",
+     "dc/dc_boot.bin",
+     "dc/dc_flash.bin",
+     "dc/naomi.zip"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-flycast2021",
+    "part": "core-flycast2021",
+    "bytes": 2256896,
+    "name": "Atomiswave, Dreamcast and NAOMI",
+    "desc": "",
+    "covers": [
+     "sys-atomiswave",
+     "sys-dreamcast",
+     "sys-naomi"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-nxengine",
+    "part": "core-nxengine",
+    "bytes": 307200,
+    "name": "Cave Story",
+    "desc": "",
+    "covers": [
+     "sys-cavestory"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "sl31253.bin",
+     "sl31254.bin"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-freechaf",
+    "part": "core-freechaf",
+    "bytes": 36864,
+    "name": "Channel F",
+    "desc": "",
+    "covers": [
+     "sys-channelf"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-jaxe",
+    "part": "core-jaxe",
+    "bytes": 12288,
+    "name": "Chip-8",
+    "desc": "",
+    "covers": [
+     "sys-chip8"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "colecovision.rom"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-gearcoleco",
+    "part": "core-gearcoleco",
+    "bytes": 200704,
+    "name": "ColecoVision",
+    "desc": "",
+    "covers": [
+     "sys-coleco"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-vice-x64",
+    "part": "core-vice-x64",
+    "bytes": 1601536,
+    "name": "Commodore 64",
+    "desc": "",
+    "covers": [
+     "sys-c64"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-prboom",
+    "part": "core-prboom",
+    "bytes": 1208320,
+    "name": "Doom",
+    "desc": "",
+    "covers": [
+     "sys-doom"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-dosbox-pure",
+    "part": "core-dosbox-pure",
+    "bytes": 1531904,
+    "name": "DOS",
+    "desc": "",
+    "covers": [
+     "sys-dos"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-gw",
+    "part": "core-gw",
+    "bytes": 229376,
+    "name": "Game & Watch",
+    "desc": "",
+    "covers": [
+     "sys-gw"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-mgba",
+    "part": "core-mgba",
+    "bytes": 663552,
+    "name": "Game Boy Advance and Super Game Boy",
+    "desc": "",
+    "covers": [
+     "sys-gba",
+     "sys-sgb"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-gambatte",
+    "part": "core-gambatte",
+    "bytes": 712704,
+    "name": "Game Boy and Game Boy Color",
+    "desc": "",
+    "covers": [
+     "sys-gb",
+     "sys-gbc"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-gearsystem",
+    "part": "core-gearsystem",
+    "bytes": 245760,
+    "name": "Game Gear, Master System and SG-1000",
+    "desc": "",
+    "covers": [
+     "sys-gg",
+     "sys-ms",
+     "sys-sg1000"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "exec.bin",
+     "grom.bin"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-freeintv",
+    "part": "core-freeintv",
+    "bytes": 49152,
+    "name": "Intellivision",
+    "desc": "",
+    "covers": [
+     "sys-intv"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "bios_CD_U.bin"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-genesis-plus-gx",
+    "part": "core-genesis-plus-gx",
+    "bytes": 1867776,
+    "name": "Mega Drive, Sega CD and Sega Pico",
+    "desc": "",
+    "covers": [
+     "sys-md",
+     "sys-segacd",
+     "sys-segapico"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-sameduck",
+    "part": "core-sameduck",
+    "bytes": 49152,
+    "name": "Mega Duck",
+    "desc": "",
+    "covers": [
+     "sys-megaduck"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-fmsx",
+    "part": "core-fmsx",
+    "bytes": 135168,
+    "name": "MSX",
+    "desc": "",
+    "covers": [
+     "sys-msx"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "neocd/000-lo.lo",
+     "neocd/neocd_z.rom"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-neocd",
+    "part": "core-neocd",
+    "bytes": 675840,
+    "name": "Neo Geo CD",
+    "desc": "",
+    "covers": [
+     "sys-neocd"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-beetle-ngp",
+    "part": "core-beetle-ngp",
+    "bytes": 126976,
+    "name": "Neo Geo Pocket",
+    "desc": "",
+    "covers": [
+     "sys-ngp"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-nestopia",
+    "part": "core-nestopia",
+    "bytes": 884736,
+    "name": "NES / Famicom",
+    "desc": "",
+    "covers": [
+     "sys-fc"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-mupen64plus-next",
+    "part": "core-mupen64plus-next",
+    "bytes": 1871872,
+    "name": "Nintendo 64",
+    "desc": "",
+    "covers": [
+     "sys-n64"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "o2rom.bin"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-o2em",
+    "part": "core-o2em",
+    "bytes": 131072,
+    "name": "Odyssey 2",
+    "desc": "",
+    "covers": [
+     "sys-odyssey2"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "syscard3.pce"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-beetle-pce-fast",
+    "part": "core-beetle-pce-fast",
+    "bytes": 761856,
+    "name": "PC Engine and PC Engine CD",
+    "desc": "",
+    "covers": [
+     "sys-pce",
+     "sys-pcecd"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-fake08",
+    "part": "core-fake08",
+    "bytes": 397312,
+    "name": "PICO-8",
+    "desc": "",
+    "covers": [
+     "sys-pico"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-pcsx-rearmed",
+    "part": "core-pcsx-rearmed",
+    "bytes": 819200,
+    "name": "PlayStation",
+    "desc": "",
+    "covers": [
+     "sys-ps"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-pokemini",
+    "part": "core-pokemini",
+    "bytes": 122880,
+    "name": "Pok\u00e9mon Mini",
+    "desc": "",
+    "covers": [
+     "sys-pokemini"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-tyrquake",
+    "part": "core-tyrquake",
+    "bytes": 491520,
+    "name": "Quake",
+    "desc": "",
+    "covers": [
+     "sys-quake"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-easyrpg",
+    "part": "core-easyrpg",
+    "bytes": 4880000,
+    "name": "Rpg Maker",
+    "desc": "",
+    "covers": [
+     "sys-easyrpg"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-picodrive",
+    "part": "core-picodrive",
+    "bytes": 864256,
+    "name": "Sega 32X",
+    "desc": "",
+    "covers": [
+     "sys-32x"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-yabasanshiro",
+    "part": "core-yabasanshiro",
+    "bytes": 688128,
+    "name": "Sega Saturn",
+    "desc": "",
+    "covers": [
+     "sys-saturn"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "keropi/cgrom.dat",
+     "keropi/iplrom.dat"
+    ],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-px68k",
+    "part": "core-px68k",
+    "bytes": 442368,
+    "name": "Sharp X68000",
+    "desc": "",
+    "covers": [
+     "sys-x68000"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-snes9x",
+    "part": "core-snes9x",
+    "bytes": 851968,
+    "name": "SNES",
+    "desc": "",
+    "covers": [
+     "sys-snes"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-beetle-supergrafx",
+    "part": "core-beetle-supergrafx",
+    "bytes": 618496,
+    "name": "Supergrafx",
+    "desc": "",
+    "covers": [
+     "sys-supergrafx"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-tic80",
+    "part": "core-tic80",
+    "bytes": 847872,
+    "name": "TIC-80",
+    "desc": "",
+    "covers": [
+     "sys-tic80"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-uzem",
+    "part": "core-uzem",
+    "bytes": 36864,
+    "name": "Uzebox",
+    "desc": "",
+    "covers": [
+     "sys-uzebox"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-vecx",
+    "part": "core-vecx",
+    "bytes": 57344,
+    "name": "Vectrex",
+    "desc": "",
+    "covers": [
+     "sys-vectrex"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-vircon32",
+    "part": "core-vircon32",
+    "bytes": 516096,
+    "name": "Vircon32",
+    "desc": "",
+    "covers": [
+     "sys-vircon32"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-beetle-vb",
+    "part": "core-beetle-vb",
+    "bytes": 94208,
+    "name": "Virtual Boy",
+    "desc": "",
+    "covers": [
+     "sys-vb"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-wasm4",
+    "part": "core-wasm4",
+    "bytes": 61440,
+    "name": "Wasm-4",
+    "desc": "",
+    "covers": [
+     "sys-wasm4"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-potator",
+    "part": "core-potator",
+    "bytes": 40960,
+    "name": "Watara Supervision",
+    "desc": "",
+    "covers": [
+     "sys-supervision"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-beetle-wswan",
+    "part": "core-beetle-wswan",
+    "bytes": 172032,
+    "name": "WonderSwan",
+    "desc": "",
+    "covers": [
+     "sys-ws"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-fuse",
+    "part": "core-fuse",
+    "bytes": 1126400,
+    "name": "ZX Spectrum",
+    "desc": "",
+    "covers": [
+     "sys-zxs"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [
+     "retroarch"
+    ],
+    "id": "core-81",
+    "part": "core-81",
+    "bytes": 102400,
+    "name": "Zx81",
+    "desc": "",
+    "covers": [
+     "sys-zx81"
     ]
    }
   ],
@@ -1038,19 +1911,22 @@
    "wifi"
   ],
   "tried": [
-   "sys-gb",
-   "sys-gba",
-   "sys-snes",
-   "sys-md",
-   "sys-pce",
-   "sys-ps",
-   "sys-n64",
-   "sys-dreamcast",
+   "books",
+   "core-mupen64plus-next",
+   "core-pcsx-rearmed",
+   "core-snes9x",
+   "movies",
+   "music",
    "nds",
    "psp",
-   "music",
-   "movies",
-   "books"
+   "sys-dreamcast",
+   "sys-gb",
+   "sys-gba",
+   "sys-md",
+   "sys-n64",
+   "sys-pce",
+   "sys-ps",
+   "sys-snes"
   ]
  },
  "menu": {

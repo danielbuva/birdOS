@@ -69,6 +69,10 @@ static int package_open(struct package *p, const char *id, const char *word)
     p->sound = false;
     for (at = p->file.text; (n = app_line(&at, "needs", line, sizeof(line), f)); ) {
         p->sound |= !strcmp(f[1], "sound");
+        /* Apps with sound may run the player themselves: the radio and the
+         * decks do. A card without it says so in the app. */
+        if (!strcmp(f[1], "sound"))
+            part_ready("mpv");
         if (n == 3 && !strcmp(f[1], "part") && part_ready(f[2]) != PART_READY) {
             result = PACKAGE_PART;
             goto out;

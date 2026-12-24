@@ -354,21 +354,22 @@ static bool request_parts(const struct game *g)
             part_ready("koreader");
         return ports_ready();
     }
+    /* OpenBOR's runner is the script's, so it has no tuple here. */
     if (!g->tuple)
+        return strncmp(g->path, ROMS "OPENBOR/", sizeof(ROMS "OPENBOR/") - 1) || part_needed("openbor");
+    const char *program = g->tuple->program;
+    if (!strcmp(program, "retroarch")) {
+        char core[64];
+        const char *name = core_part(g->tuple->core, core, sizeof(core));
+        if (!part_needed("retroarch") || !part_needed(name))
+            return false;
+        if (!strcmp(name, "scummvm"))
+            scummvm_extras();
         return true;
-    const char *name = !strcmp(g->tuple->program, "koreader") ? "koreader" :
-                       !strcmp(g->tuple->program, "ppsspp") ? "ppsspp" :
-                       !strcmp(g->tuple->program, "drastic") ? "ds" :
-                       !strcmp(g->tuple->core, "fbneo") || !strcmp(g->tuple->core, "mame2003_plus") ? "arcade" :
-                       !strcmp(g->tuple->core, "scummvm") ? "scummvm" : NULL;
-    if (!name)
-        return true;
-    int result = part_ready(name);
-    if (result != PART_READY)
-        part_screen(name, result);
-    else if (!strcmp(name, "scummvm"))
-        scummvm_extras();
-    return result == PART_READY;
+    }
+    const char *name = !strcmp(program, "koreader") ? "koreader" : !strcmp(program, "ppsspp") ? "ppsspp" :
+                       !strcmp(program, "drastic") ? "ds" : !strcmp(program, "mpv") ? "mpv" : NULL;
+    return !name || part_needed(name);
 }
 
 static bool plain_title(char *title);

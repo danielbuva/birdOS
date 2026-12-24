@@ -40,14 +40,29 @@ The public page shows the first two rows as a preview and hides the rest
 
 ## The design
 
-**One build, one signed list, any set of its packs.** The base always holds the
-system, menu, small cores and players. Only big parts become packs.
+**One build, one signed list, any set of its packs.** The base holds the system and
+the menu.
 
-### What becomes a pack
+### Every emulator is a choice
+
+dani, 2026-12-24, for builds after 20. Built on a branch, in no build.
+
+- Each libretro core is a part of its own, `core-NAME` with hyphens, from `cores.lock`.
+  `fbneo` and `mame2003_plus` stay `arcade`, ScummVM stays `scummvm`. OpenBOR is `openbor`.
+- RetroArch's program is the part `retroarch`. It has no row on the page: every core part
+  requires it, so a card with no RetroArch emulator does not get it. Its data folders stay
+  in SYSTEM, under bird-init's views.
+- The player is the part `mpv`, left out when the card has neither the music nor the video
+  player. The menu's own music and the apps that use it go silent then.
+- The page lists each emulator by its systems. Core sizes come from
+  `configurator/pack-downloads.tsv`; RetroArch's is an estimate (5 MB).
+- A card pays one more mount before a game starts, or two with RetroArch. The design for
+  attaching them after the menu is not built yet.
+
+### What became a pack before that
 
 A pack saves download and storage, the lowest priority. It costs a mount before
-its first launch, the highest one. So a pack must be big, and nothing small
-leaves SYSTEM:
+its first launch, the highest one:
 
 | Part | Pack, bytes | Codec | Notes |
 | --- | ---: | --- | --- |
@@ -378,11 +393,15 @@ can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
 [`bird-part.h`](../tools/system/bird-part.h) mounts a part in `bird-scope`, at
 the first launch that needs it, before anything looks for its files. It stays
 mounted until power-off. A build that isn't split pays one `lstat` when such a
-game or tool starts, and nothing at boot or in the menu.
+game or tool starts, and nothing at boot or in the menu. Writing a save left over from
+before a restart mounts `retroarch` first.
 
 | Start | Parts |
 | --- | --- |
 | A book | `koreader` |
+| A RetroArch game | `retroarch`, then the core's part |
+| OpenBOR | `openbor` |
+| Films and music | `mpv` |
 | PSP, DS | `ppsspp`, `ds` |
 | FBNeo, MAME 2003-Plus | `arcade` |
 | A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it |
