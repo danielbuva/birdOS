@@ -115,6 +115,12 @@ The others have no gain worth a change. mGBA is newer here than in ROCKNIX.
 - **Yabadabadoo** for Saturn: 32-bit only in ROCKNIX and marked experimental.
 - **muOS and Knulli kernels.** Both use Anbernic's old kernel, so their fixes do not carry over. JELOS ended in May 2024.
 - **SDL2 and wlroots.** Nothing beyond our own patch and the [security review](UPSTREAM_SECURITY_REVIEW.md).
+- **The power chip's power-off lock.** Linux 7.0.11 and mainline 7.4 (read 2026-12-24) write the
+  chip's off bit through regmap, which takes a mutex, from a handler that must not sleep
+  (`drivers/mfd/axp20x.c`, `axp20x_power_off`). [lockdep reports it](../tools/cloud/debug-kernel/README.md)
+  at every power off in the guest. No fix upstream and no fault seen: it is the kernel's last act and
+  nothing else holds the lock. Rockchip's driver had the same kind of fault and moved its handler to
+  [the stage that may sleep](https://lkml.iu.edu/hypermail/linux/kernel/2407.3/09149.html), if ours ever needs it.
 
 ## Already right
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # A kernel with bug checkers, for the emulated board only.
 #
-#     tools/cloud/debug-kernel/build.sh PREPARED OUT asan|kcsan [plant]
+#     tools/cloud/debug-kernel/build.sh PREPARED OUT asan|kcsan|locks [plant]
 #
 # PREPARED is the source tree that `tools/system/kernel.sh --prepare-only`
 # leaves in WORK/boot/kernel: the release's source and patches. OUT becomes a
@@ -10,7 +10,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 repo=$here/../../..
-[ $# -ge 3 ] && [[ $3 == asan || $3 == kcsan ]] || { sed -n 2,11p "$0" >&2; exit 2; }
+[ $# -ge 3 ] && [[ $3 == asan || $3 == kcsan || $3 == locks ]] || { sed -n 2,11p "$0" >&2; exit 2; }
 prepared=$(cd "$1" && pwd -P)
 out=$2
 export ARCH=arm64 CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}

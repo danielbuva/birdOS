@@ -50,8 +50,12 @@ sleep 2
 kill $guest 2>/dev/null || true
 wait $guest 2>/dev/null || true
 guest=
-grep -a '^STEP' "$log" || true
+grep -a '^STEP\|^BAD SAVE' "$log" || true
 reports=$(grep -a -o 'BUG:.*\|WARNING:.*' "$log" | sed 's/0x[0-9a-f]*//g' | sort | uniq -c || true)
 grep -aq '^STEP done' "$log" || { echo "the guest did not finish, see $log" >&2; exit 1; }
+! grep -aq '^BAD SAVE\| bad=[1-9]\| wrong=[1-9]' "$log" || { echo "wrong data was read back" >&2; exit 1; }
+# The exFAT volume as a computer would check it.
+dd if="$work/card" of="$work/exfat" bs=1M skip=129 count=128 status=none
+fsck.exfat -n "$work/exfat" >"$log.fsck" 2>&1 || { cat "$log.fsck"; exit 1; }
 [ -z "$reports" ] || { printf '%s\n' "$reports"; exit 1; }
 echo PASS
