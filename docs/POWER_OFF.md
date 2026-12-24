@@ -89,7 +89,7 @@ the stuck program: after 60 s for a copy and 100 s for each state still being wr
 there, a small file is written and synced first, with 5 s: a card that answers gets the full time again, one that doesn't is given up for this
 request. Tried on the host with a frozen ext4, whose writers can't be killed.
 
-This covers saves only. The request's own log, the previous start's logs, the settings and the playtime line go to the card without such a limit, as
+This covers saves only. The request's own log, the previous start's logs, the settings, the playtime line and the read of the look chosen to start with go to the card without such a limit, as
 that would start another program for each in every power off (not timed). Normally they only reach memory, but a dead card can still stop one of them.
 
 **A game that hangs beside an older unwritten save** (for build 20): after the one refusal only the running game's own folder is passed over. Every other
