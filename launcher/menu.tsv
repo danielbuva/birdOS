@@ -82,6 +82,7 @@ manage.network.sharing	FILE SHARING	later
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
 manage.system.lock	LOCK MODE	setting	lock-mode
+manage.system.code	UNLOCK CODE	setting	lock-code
 manage.system.information	INFORMATION	page
 manage.system.information.reserve	RAM RESERVE	info	reserve
 manage.system.information.licenses	LICENSES	open	licenses
@@ -123,6 +124,8 @@ resume-game	word	ON		STARTS WHERE POWER OFF LEFT IT
 resume-game	word	OFF	off	STARTS IN THE MENU
 lock-mode	word	KIOSK		HOLD L1 L2 R1 R2, SELECT LOCKS
 lock-mode	word	KIDS	kids	HOLD L1 L2 R1 R2, SELECT LOCKS
+lock-code	code	OFF	-	L1 L2 R1 R2 SELECT UNLOCKS
+lock-code	code	ON	-	UNLOCKING ASKS FOR 4 BUTTONS
 language	word	ENGLISH		THE MENU'S OWN WORDS
 language	word	ESPAÑOL	es	EL MENÚ EN ESPAÑOL
 language	word	BRASIL	pt	MENU EM PORTUGUÊS DO BRASIL
@@ -164,6 +167,8 @@ tile-9	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 # What the menu says besides its rows. The other languages, row by row and word
 # by word, are in launcher/menu-text (docs/MENU.md, Languages).
 loading	LOADING
+code	CODE
+wrong-code	WRONG CODE
 select	SELECT
 change	CHANGE
 open	OPEN

@@ -585,6 +585,18 @@ static u32 active_media_category;
 static u32 media_section;
 static int storage_ready;
 static int lock_known; /* menu_lock is what the card says */
+/* The optional unlock code: four buttons being pressed, for a new one or to unlock. */
+#define CODE_NONE 0U
+#define CODE_NEW 1U
+#define CODE_UNLOCK 2U
+#define CODE_LENGTH 4U
+static u32 code_state;
+static u32 code_length;
+static char code_typed[CODE_LENGTH + 1U];
+static char code_note[MENU_TEXT_MAX + 12U];
+static int code_wrong;
+static __attribute__((noinline, minsize)) void start_code(u32 state);
+static __attribute__((noinline, minsize)) void press_code(u16 code);
 static int favorites_loaded;
 static int favorites_unresolved;
 static u32 favorite_count;
@@ -6085,6 +6097,16 @@ static int setting_is_tile(u32 setting) {
     return setting >= SETTING_TILE_1 && setting < SETTING_TILE_1 + MENU_TILES;
 }
 
+/* Four of A to J, one a button. Anything else is no code: a damaged file must
+ * not keep a grown-up out. */
+static __attribute__((noinline, minsize)) u32 read_lock_code(char *code) {
+    u32 i = 0U;
+    if (read_small_file(menu_setting[SETTING_LOCK_CODE].path, code, CODE_LENGTH + 2U) <
+        (long)CODE_LENGTH) return 0U;
+    while (i < CODE_LENGTH && code[i] >= 'A' && code[i] <= 'J') i++;
+    return i == CODE_LENGTH;
+}
+
 /* A choice, or for the special ones the number itself. */
 static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     const struct menu_setting *setting = &menu_setting[index];
@@ -6092,6 +6114,7 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     char text[20];
     long count;
     if (index == SETTING_RECENT_GAMES) return read_recent_limit();
+    if (index == SETTING_LOCK_CODE) return read_lock_code(text);
     if (setting_is_tile(index)) return home_tile[index - SETTING_TILE_1];
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         if (!read_battery_settings(&battery)) return SETTING_UNKNOWN;
@@ -6304,6 +6327,15 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         return;
     }
     setting_failed = 0;
+    if (index == SETTING_LOCK_CODE) {
+        if (!read_setting(index)) {
+            start_code(CODE_NEW);
+            return;
+        }
+        setting_failed = fixed_unlink(menu_setting[index].path) < 0;
+        show_setting(node, read_setting(index));
+        return;
+    }
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH)
         (void)read_page_settings();
     previous = read_setting(index);
@@ -6367,11 +6399,13 @@ static const struct { char name[8]; u8 value, note; } card_states[] = {
 /* The line under the list, about the selected row. */
 static __attribute__((noinline, minsize)) const char *selected_note(void) {
     const struct menu_node *node = &menu_node[selected_node()];
+    if (code_state) return code_note;
     if (view == VIEW_SEARCH) return search_note();
     if (view == VIEW_CHOICES) return choices_note();
     if (view == VIEW_SYSTEMS && !menu_lock && storage_ready)
         return menu_word[WORD_OPTIONS_HINT];
     if (view != VIEW_MENU) return 0;
+    if (code_wrong) return menu_word[WORD_WRONG_CODE];
     if (node->kind == MENU_KIND_INFO)
         return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE
                                                            : card_states[card_state].note];
@@ -7055,17 +7089,9 @@ static __attribute__((noinline, minsize)) void apply_menu_lock(void) {
 /* L1, L2, R1 and R2 held, then Select: lock the menu in the mode Manage >
  * System names, or unlock it. No code to forget, and nothing else uses it. */
 #define LOCK_SHOULDERS (15UL << (H700_BTN_TL % 64))
-static __attribute__((noinline, minsize)) void toggle_menu_lock(void) {
-    u64 held[12] = {0};
-    u32 previous, next = 0U;
+static __attribute__((noinline, minsize)) void change_menu_lock(u32 next) {
+    u32 previous = menu_lock;
     int failed;
-    if (!storage_ready ||
-        sys_ioctl(input_fd, EVIOCGKEY_HELD, held) < 0 ||
-        (held[H700_BTN_TL / 64] & LOCK_SHOULDERS) != LOCK_SHOULDERS)
-        return;
-    previous = menu_lock;
-    if (!previous)
-        next = read_setting(SETTING_LOCK_MODE) ? MENU_LOCK_KIDS : MENU_LOCK_KIOSK;
     menu_lock = next;
     visibly_cancel_pending_launch("menu-locked");
     setting_failed = 0;
@@ -7081,6 +7107,92 @@ static __attribute__((noinline, minsize)) void toggle_menu_lock(void) {
         show_view();
     }
     preserve_early_handoff_state();
+}
+
+static __attribute__((noinline, minsize)) void toggle_menu_lock(void) {
+    u64 held[12] = {0};
+    char code[CODE_LENGTH + 2U];
+    if (!storage_ready ||
+        sys_ioctl(input_fd, EVIOCGKEY_HELD, held) < 0 ||
+        (held[H700_BTN_TL / 64] & LOCK_SHOULDERS) != LOCK_SHOULDERS)
+        return;
+    if (!menu_lock)
+        change_menu_lock(read_setting(SETTING_LOCK_MODE) ? MENU_LOCK_KIDS
+                                                         : MENU_LOCK_KIOSK);
+    else if (read_lock_code(code))
+        start_code(CODE_UNLOCK);
+    else
+        change_menu_lock(0U);
+}
+
+static void draw_code(void) {
+    pending_render_invalid |= RENDER_INVALID_PENDING_STATUS | RENDER_INVALID_HELP;
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    draw_status_update();
+}
+
+/* The word and a mark for each of the four presses. */
+static __attribute__((noinline, minsize)) void write_code_note(void) {
+    u32 length = append_text(code_note, 0U, menu_word[WORD_CODE]);
+    code_note[length++] = ' ';
+    for (u32 i = 0U; i < CODE_LENGTH; i++) {
+        code_note[length++] = ' ';
+        code_note[length++] = i < code_length ? '*' : '-';
+    }
+    code_note[length] = 0;
+}
+
+static __attribute__((noinline, minsize)) void start_code(u32 state) {
+    /* Only Home and the menu's pages have the line it is written on. */
+    if (view != VIEW_MENU) {
+        (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+        show_view();
+    }
+    code_state = state;
+    code_length = 0U;
+    code_wrong = 0;
+    write_code_note();
+    draw_code();
+}
+
+/* Any four of the pad's ten buttons. Select or Menu gives up. */
+static __attribute__((noinline, minsize)) void press_code(u16 code) {
+    static const u16 button[10] = {BTN_EAST, BTN_SOUTH, BTN_NORTH, BTN_WEST,
+                                   BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT,
+                                   BTN_DPAD_RIGHT, H700_BTN_TL, H700_BTN_TR};
+    char saved[CODE_LENGTH + 2U];
+    u32 state = code_state, i = 0U;
+    if (code != BTN_SELECT && code != BTN_MODE) {
+        while (i < 10U && button[i] != code) i++;
+        if (i == 10U) return;
+        code_typed[code_length++] = (char)('A' + i);
+        write_code_note();
+        if (code_length < CODE_LENGTH) {
+            draw_code();
+            return;
+        }
+    }
+    code_state = CODE_NONE;
+    if (code_length < CODE_LENGTH) {
+        draw_code();
+        return;
+    }
+    code_typed[CODE_LENGTH] = 0;
+    if (state == CODE_NEW) {
+        setting_failed = store_setting(menu_setting[SETTING_LOCK_CODE].temp,
+                                       menu_setting[SETTING_LOCK_CODE].path, code_typed) != 0;
+        if (selected_kind() == MENU_KIND_SETTING &&
+            menu_node[selected_node()].target == SETTING_LOCK_CODE)
+            show_setting(selected_node(), read_setting(SETTING_LOCK_CODE));
+    } else if (read_lock_code(saved)) {
+        for (i = 0U; i < CODE_LENGTH && saved[i] == code_typed[i]; i++) {}
+        if (i == CODE_LENGTH) {
+            change_menu_lock(0U);
+            return;
+        }
+        code_wrong = 1;
+    }
+    draw_code();
 }
 
 static void abandon_input(void) {
@@ -7120,6 +7232,7 @@ static int decode_navigation_event(const struct input_event *event,
                                    int *direction, u32 *steps) {
     *direction = 0;
     *steps = 0U;
+    if (code_state) return NAVIGATION_EVENT_NONE; /* a press of the code */
     /* The search screen moves in two ways of its own (bird-search.h). */
     if (view == VIEW_SEARCH || view == VIEW_CHOICES) return NAVIGATION_EVENT_NONE;
     if (event_changes_setting(event)) return NAVIGATION_EVENT_NONE;
@@ -7152,7 +7265,7 @@ static int decode_navigation_event(const struct input_event *event,
 
 static int input_event_is_action_boundary(const struct input_event *event) {
     if (event->type != EV_KEY || event->value != 1) return 0;
-    if (view == VIEW_SEARCH || view == VIEW_CHOICES) return 1;
+    if (code_state || view == VIEW_SEARCH || view == VIEW_CHOICES) return 1;
     if (event->code == BTN_EAST || event->code == BTN_SOUTH ||
         event->code == BTN_MODE || event->code == BTN_SELECT ||
         event->code == BTN_START || event_changes_setting(event))
@@ -7178,6 +7291,11 @@ static int handle_event(const struct input_event *event) {
     }
 
     if (event->type == EV_KEY && event->value == 1) {
+        if (code_state) {
+            press_code(event->code);
+            return 0;
+        }
+        code_wrong = 0;
         if (view == VIEW_SEARCH && search_input(event->code)) return 0;
         if (view == VIEW_CHOICES && event->code != BTN_MODE &&
             choices_input(event->code))

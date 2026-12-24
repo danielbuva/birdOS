@@ -3,10 +3,11 @@ id	playtime
 number	1
 version	1.0
 name	Playtime
-about	Playtime, screen time and gentle daily limits
+about	Play history, your year, screen time and daily limits
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/playtime
 row	tools	PLAYTIME	time
 row	manage.system	SCREEN LIMITS	limits
 use	play-log
+folder	PHOTOS

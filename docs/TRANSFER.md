@@ -92,6 +92,7 @@ Not yet: a second card, looking into text files and pictures (photos have [their
 ```
 bird-phone online      joins the saved network, prints "ready ADDRESS open|locked", and "lost" if it goes
 bird-phone ask FORM    a QR code here, a form there, the answers on its output
+bird-phone form FORM   the same, for a caller that draws the screen: the code comes out as a line
 bird-phone off         after an app was ended by force
 ```
 
@@ -101,6 +102,10 @@ turns Wi-Fi off. The kernel frees a lock however a program ends, so the radio ca
 `bird-scope hook wifi` and then `bird-scope hook online` for apps [that asked for it](APPS.md#hooks). It waits for the online ones only.
 Before the network goes down, on every path, it runs `bird-scope hook stop wifi`.
 C programs use [bird-online.h](../tools/phone/bird-online.h).
+
+`form` is for a program that already owns the panel, such as [game notes](../apps/notes/README.md) over a paused game. It prints
+`page HOST CODE open|locked` for each new code, `phone` when a phone has opened the form, and `answers` followed by a line for each
+field. Closing its input ends it.
 
 A form is one line for each field, tabs between:
 
