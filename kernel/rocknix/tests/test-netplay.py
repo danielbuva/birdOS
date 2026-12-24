@@ -5,9 +5,11 @@ import os
 import pathlib
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -32,7 +34,11 @@ def link_script(at):
     for name in ("systemctl", "rfkill", "ip", "iw", "udhcpd", "network"):
         program(at/name, stub)
     program(at/"iwctl", stub + 'case "$*" in\n"device list") echo "  wlan0  station" ;;\n'
-            '*connect*) [ -e "%s" ] ;;\nesac\n' % (at/"there"))
+            '*get-networks*) [ ! -e "%s" ] || echo "  birdOS-link  psk" ;;\n*connect*) [ -e "%s" ] ;;\nesac\n'
+            % (at/"there", at/"right"))
+    program(at/"ip", stub + 'case "$*" in *"-o addr show"*) echo "3: wlan0    inet 192.168.7.23/24 brd x" ;; esac\n')
+    program(at/"iw", stub + 'case "$*" in\n"event") for i in $(cat "%s" 2>/dev/null); do echo "wlan0: new station 0$i:00"; done; exec sleep 30 ;;\n'
+            '*"station dump") [ ! -e "%s" ] || printf "\\tauthorized:\\tyes\\n" ;;\nesac\n' % (at/"knocks", at/"authorized"))
     (at/"net/wlan0").mkdir(parents=True)
     env = {**os.environ, "BIRD_NETPLAY_DIR": str(run), "BIRD_NETWORK_FLAG": str(at/"flag"),
            "BIRD_NETWORK_PROGRAM": str(at/"network"), "BIRD_SYSTEMCTL_PROGRAM": str(at/"systemctl"),
@@ -40,7 +46,8 @@ def link_script(at):
            "BIRD_IW_PROGRAM": str(at/"iw"), "BIRD_RFKILL_PROGRAM": str(at/"rfkill"),
            "BIRD_UDHCPD_PROGRAM": str(at/"udhcpd"), "BIRD_SYS_CLASS_NET": str(at/"net"),
            "BIRD_LINK_LOG": str(at/"log"), "BIRD_LINK_TRIES": "3",
-           "BIRD_GAMBATTE_OPTIONS": str(at/"Gambatte.opt")}
+           "BIRD_GAMBATTE_OPTIONS": str(at/"Gambatte.opt"),
+           "BIRD_PSP_CONFIG": str(at/"ppsspp.ini"), "BIRD_LINK_GRACE": "0"}
 
     def link(*words):
         calls.write_text("")
@@ -59,8 +66,64 @@ def link_script(at):
     check(link("join", "4821")[0] == 1, "joined a network that is not there")
     (at/"there").write_text("")
     code, did = link("join", "4821")
+    check(code == 1 and did.count("--passphrase") == 2, f"a wrong code may be tried twice only: {did}")
+    (at/"right").write_text("")
+    code, did = link("join", "4821")
     check(code == 0 and "ip addr add 10.42.42.2/24 dev wlan0" in did, f"join: {did}")
     check(link("join", "48; rm")[0] == 2, "a code that is not four digits got through")
+
+    def guarded(knocks, authorized=False):
+        link("stop")
+        (at/"knocks").write_text(" ".join(str(i) for i in range(knocks)))
+        (at/"authorized").unlink(missing_ok=True)
+        if authorized:
+            (at/"authorized").write_text("")
+        calls.write_text("")
+        subprocess.run(["bash", LINK, "host", "4821"], env=env, check=True)
+        time.sleep(0.5)
+        return (run/"locked").exists(), "ap wlan0 stop" in calls.read_text()
+
+    check(guarded(4) == (False, False), "four tries closed the link")
+    check(guarded(5) == (True, True), "five wrong tries left the link open")
+    check(guarded(6, authorized=True) == (False, False), "closed on the handheld that got in")
+    guard = int((run/"guard.pid").read_text())
+    link("stop")
+    time.sleep(0.2)
+    check(not os.path.exists(f"/proc/{guard}") or "Z" in open(f"/proc/{guard}/stat").read().split()[2],
+          "the guard stayed after stop")
+    (at/"knocks").write_text("")
+
+    code, did = link("lan")
+    check(code == 0 and "network start" in did and (run/"address").read_text() == "192.168.7.23\n", did)
+    check(link("session", "join", "netplay", "/g", "192.168.7.5")[0] == 0 and
+          (run/"args").read_text() == "--connect\n192.168.7.5\n", "join on a shared network")
+    check(link("session", "join", "cable", "/g", "192.168.7.5")[0] == 0, "cable on a shared network")
+    options = dict(re.findall(r'^(\S+) = "(.*)"$', (run/"core.opt").read_text(), re.M))
+    check("".join(options[f"gambatte_gb_link_network_server_ip_{i}"] for i in range(1, 13)) ==
+          "192168007005", "shared server address")
+    check(link("session", "join", "netplay", "/g", "x; rm")[0] == 2, "not an address")
+    code, did = link("stop")
+    check("ap wlan0" not in did and "set-property" not in did and "network stop" in did, did)
+
+    ini = at/"ppsspp.ini"
+    before = ("[General]\nFirstRun = False\n[Network]\nEnableWlan = False\nproAdhocServer = socom.cc\n"
+              "NickName = Me\n[Graphics]\nVSync = True\n")
+    ini.write_text(before)
+    check(link("session", "host", "adhoc", "/storage/roms/PSP/G.iso", "10.42.42.1")[0] == 0, "psp host")
+    text = ini.read_text()
+    for line in ("EnableWlan = True", "EnableAdhocServer = True", "proAdhocServer = 10.42.42.1",
+                 "MacAddress = 02:62:69:72:64:01", "NickName = Me", "VSync = True"):
+        check(line in text.splitlines(), f"psp settings lack {line}: {text}")
+    check(text.count("EnableWlan") == 1 and not (run/"args").exists(), text)
+    ini.write_text(ini.read_text().replace("VSync = True", "VSync = False"))  # changed in the game
+    link("stop")
+    check(sorted(ini.read_text().splitlines()) == sorted(before.replace("VSync = True", "VSync = False").splitlines())
+          and not (at/"ppsspp.ini.bird-link").exists(), ini.read_text())
+    ini.write_text("[General]\nA = 1\n")
+    check(link("session", "join", "adhoc", "/g", "10.42.42.1")[0] == 0 and
+          "EnableAdhocServer = False" in ini.read_text(), "psp guest without a network section")
+    link("tidy")
+    check("EnableWlan" not in ini.read_text(), "tidy left the settings")
 
     check(link("session", "host", "netplay", "/storage/roms/FC/A b.nes")[0] == 0, "session")
     check((run/"args").read_text() == "--host\n", "host args")
@@ -166,38 +229,48 @@ def screen(at):
     recent.write_text("".join(f"\n{roms}/{name}\n" for name in
                               ("GB/Cable Game.gb", "FC/Old.nes", "PS/No.chd", "GB/Gone.gb")) + "app:x\n")
     calls = at/"screen-calls"
-    helper = program(at/"helper", 'echo "$*" >>"%s"\n' % calls)
+    folder = at/"session"
+    folder.mkdir()
+    helper = program(at/"helper", 'echo "$*" >>"%s"\n[ "$1" != lan ] || echo 127.0.0.1 >"%s/address"\n'
+                     % (calls, folder))
 
-    def drive(*presses, games=recent):
+    port = 40000 + os.getpid() % 20000
+
+    def drive(*presses, games=recent, peer=None):
         calls.write_text("")
         request = at/"request"
         request.unlink(missing_ok=True)
         app = App([str(binary)], env={"BIRD_ROMS": f"{roms}/", "BIRD_RECENT": str(games),
-                                     "BIRD_LINK": str(helper), "BIRD_REQUEST": str(request)})
+                                     "BIRD_LINK": str(helper), "BIRD_REQUEST": str(request),
+                                     "BIRD_NETPLAY_DIR": str(folder), "BIRD_LINK_PORT": str(port),
+                                     "BIRD_LINK_PEER": "127.0.0.1"})
         time.sleep(0.4)
         for press in presses:
-            app.press(press, settle=0.35)
+            if callable(press):
+                press(app)
+            else:
+                app.press(press, settle=0.35)
         shots = os.environ.get("NETPLAY_SHOTS")
         if shots:
-            app.shot(f"{shots}/{'-'.join(presses) or 'list'}.png")
+            app.shot(f"{shots}/{'-'.join(p if isinstance(p, str) else p.__name__ for p in presses) or 'list'}.png")
         status = app.end(3)
         return status, calls.read_text().splitlines(), request.read_text() if request.exists() else None
 
     # Newest first: the NES game. A, Host, then A on the code screen.
     status, did, request = drive("a", "a", "a")
     check(status == 23, f"host did not start the game: {status}")
-    check(re.fullmatch(r"host \d{4}", did[0]) and did[1] == f"session host netplay {roms}/FC/Old.nes", did)
+    check(did[0] == "tidy" and re.fullmatch(r"host \d{4}", did[1]) and did[2] == f"session host netplay {roms}/FC/Old.nes 10.42.42.1", did)
     check(request == f"1\nnestopia\nOld\n{roms}/FC/Old.nes\n", repr(request))
 
     # Join the link cable game, code 9100: waits for no server.
     status, did, request = drive("down", "a", "down", "a", "down", "right", "up", "a")
     check(status == 23, f"join did not start the game: {status}")
-    check(did == ["join 9100", f"session join cable {roms}/GB/Cable Game.gb"], did)
+    check(did == ["tidy", "join 9100", f"session join cable {roms}/GB/Cable Game.gb 10.42.42.1"], did)
     check(request.startswith("1\ngambatte\nCable Game\n"), repr(request))
 
     # Join a two-player game: the guest waits for the host's game.
     status, did, _ = drive("a", "down", "a", "a")
-    check(status == 23 and did == ["join 0000", "wait", f"session join netplay {roms}/FC/Old.nes"], did)
+    check(status == 23 and did == ["tidy", "join 0000", "wait 10.42.42.1", f"session join netplay {roms}/FC/Old.nes 10.42.42.1"], did)
 
     # Back out of the code screen: nothing starts and the link is closed.
     status, did, request = drive("a", "a", "b", "b")
@@ -205,7 +278,55 @@ def screen(at):
 
     (at/"empty").write_text("")
     status, did, _ = drive("a", "b", games=at/"empty")
-    check(status == 0 and not did, "an empty list did something")
+    check(status == 0 and did == ["tidy"], "an empty list did something")
+
+    # The host's screen closes when bird-link's guard says so.
+    def knocked_out(app):
+        (folder/"locked").write_text("")
+        time.sleep(0.5)
+
+    status, did, request = drive("a", "a", knocked_out, "b", "b")
+    check(request is None and "stop" in did, f"a closed link: {did}")
+    (folder/"locked").unlink()
+
+    # Shared Wi-Fi: five wrong codes close it, the right one is answered.
+    def ask(code):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(1)
+            s.sendto(f"BIRDLINK1 {code}".encode(), ("127.0.0.1", port))
+            try:
+                return s.recv(64).decode()
+            except OSError:
+                return None
+
+    heard = []
+
+    def guesses(app):
+        heard.extend(ask("----") for _ in range(6))
+        time.sleep(0.5)
+
+    status, did, request = drive("a", "down", "down", "a", guesses, "b", "b")
+    check(heard == ["BIRDLINK1 NO"] * 5 + [None] and request is None, (heard, did))
+    check(did[1] == "lan" and did[2] == f"session host netplay {roms}/FC/Old.nes 127.0.0.1", did)
+
+    heard.clear()
+
+    # A guest finds a stand-in host by its code and goes to its address.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
+        server.bind(("127.0.0.1", port))
+        server.settimeout(8)
+
+        def answer():
+            text, who = server.recvfrom(64)
+            heard.append(text.decode())
+            server.sendto(b"BIRDLINK1 OK", who)
+
+        thread = threading.Thread(target=answer)
+        thread.start()
+        status, did, request = drive("a", "down", "down", "down", "a", "up", "a", lambda app: time.sleep(1))
+        thread.join()
+    check(status == 23 and heard == ["BIRDLINK1 1000"], (status, heard, did))
+    check(did[1:] == ["lan", "wait 127.0.0.1", f"session join netplay {roms}/FC/Old.nes 127.0.0.1"], did)
 
 
 def main():
