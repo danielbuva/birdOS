@@ -1,9 +1,9 @@
 birdapp	1
 id	backup
-number	1
-version	1.0
+number	2
+version	1.1
 name	Backup
-about	Saves and save states on a second SD card
+about	Everyone's saves and save states on a second SD card
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/backup

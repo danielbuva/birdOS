@@ -6,6 +6,7 @@ import pathlib
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -31,24 +32,26 @@ def check(value, message):
 def link_script(at):
     calls, run = at/"calls", at/"run"
     stub = 'echo "${0##*/} $*" >>"%s"\n' % calls
-    for name in ("systemctl", "rfkill", "ip", "iw", "udhcpd", "network"):
+    for name in ("systemctl", "rfkill", "network"):
         program(at/name, stub)
+    program(at/"udhcpd", stub + "exec sleep 30\n")
     program(at/"iwctl", stub + 'case "$*" in\n"device list") echo "  wlan0  station" ;;\n'
             '*get-networks*) [ ! -e "%s" ] || echo "  birdOS-link  psk" ;;\n*connect*) [ -e "%s" ] ;;\nesac\n'
             % (at/"there", at/"right"))
     program(at/"ip", stub + 'case "$*" in *"-o addr show"*) echo "3: wlan0    inet 192.168.7.23/24 brd x" ;; esac\n')
-    program(at/"iw", stub + 'case "$*" in\n"event") for i in $(cat "%s" 2>/dev/null); do echo "wlan0: new station 0$i:00"; done; exec sleep 30 ;;\n'
-            '*"station dump") [ ! -e "%s" ] || printf "\\tauthorized:\\tyes\\n" ;;\nesac\n' % (at/"knocks", at/"authorized"))
+    program(at/"btlink", stub + 'case "$1:$2" in\nguard:*) exit "$(cat "%s" 2>/dev/null || echo 0)" ;;\n'
+            'host:*) : >"$3/up" ;;\nguest:4821) : >"$3/up"; : >"$3/ready-netplay" ;;\n*) : >"$3/refused" ;;\nesac\nexec sleep 30\n'
+            % (at/"verdict"))
     (at/"net/wlan0").mkdir(parents=True)
     env = {**os.environ, "BIRD_NETPLAY_DIR": str(run), "BIRD_NETWORK_FLAG": str(at/"flag"),
            "BIRD_NETWORK_PROGRAM": str(at/"network"), "BIRD_SYSTEMCTL_PROGRAM": str(at/"systemctl"),
            "BIRD_IWCTL_PROGRAM": str(at/"iwctl"), "BIRD_IP_PROGRAM": str(at/"ip"),
-           "BIRD_IW_PROGRAM": str(at/"iw"), "BIRD_RFKILL_PROGRAM": str(at/"rfkill"),
+           "BIRD_RFKILL_PROGRAM": str(at/"rfkill"),
            "BIRD_UDHCPD_PROGRAM": str(at/"udhcpd"), "BIRD_SYS_CLASS_NET": str(at/"net"),
            "BIRD_LINK_LOG": str(at/"log"), "BIRD_LINK_TRIES": "3",
            "BIRD_GAMBATTE_OPTIONS": str(at/"Gambatte.opt"),
            "BIRD_PSP_CONFIG": str(at/"ppsspp.ini"), "BIRD_LINK_GRACE": "0",
-           "BIRD_BTLINK_PROGRAM": str(at/"btlink"), "BIRD_BLUETOOTH_PROGRAM": str(at/"bluetooth"),
+           "BIRD_LINKD_PROGRAM": str(at/"btlink"), "BIRD_BLUETOOTH_PROGRAM": str(at/"bluetooth"),
            "BIRD_SYS_CLASS_BLUETOOTH": str(at/"bt"), "BIRD_LINK_BT_MARK": str(at/"bt-mark")}
 
     def link(*words):
@@ -59,8 +62,7 @@ def link_script(at):
     code, did = link("host", "4821")
     check(code == 0, f"host failed: {(at/'log').read_text()}")
     for line in ("systemctl start dbus.service iwd.service", "iwctl device wlan0 set-property Mode ap",
-                 "iwctl ap wlan0 start birdOS-link birdlink-4821", "ip addr add 10.42.42.1/24 dev wlan0",
-                 "iw dev wlan0 set power_save off"):
+                 "iwctl ap wlan0 start birdOS-link birdlink-4821", "ip addr add 10.42.42.1/24 dev wlan0"):
         check(line in did, f"host did not run: {line}\n{did}")
     check("NetworkManager" not in did, "the link started NetworkManager")
     check((at/"flag").exists(), "iwd needs the network request flag")
@@ -74,26 +76,23 @@ def link_script(at):
     check(code == 0 and "ip addr add 10.42.42.2/24 dev wlan0" in did, f"join: {did}")
     check(link("join", "48; rm")[0] == 2, "a code that is not four digits got through")
 
-    def guarded(knocks, authorized=False):
+    link("stop")
+    check(link("host", "4821")[0] == 0, "host")
+    server = int((run/"udhcpd.pid").read_text())
+    link("stop")
+    time.sleep(0.2)
+    check(not os.path.exists(f"/proc/{server}") or "Z" in open(f"/proc/{server}/stat").read().split()[2],
+          "the address server stayed after stop")
+
+    def guarded(verdict):
         link("stop")
-        (at/"knocks").write_text(" ".join(str(i) for i in range(knocks)))
-        (at/"authorized").unlink(missing_ok=True)
-        if authorized:
-            (at/"authorized").write_text("")
+        (at/"verdict").write_text(verdict)
         calls.write_text("")
         subprocess.run(["bash", LINK, "host", "4821"], env=env, check=True)
         time.sleep(0.5)
-        return (run/"locked").exists(), "ap wlan0 stop" in calls.read_text()
+        return "ap wlan0 stop" in calls.read_text()
 
-    check(guarded(4) == (False, False), "four tries closed the link")
-    check(guarded(5) == (True, True), "five wrong tries left the link open")
-    check(guarded(6, authorized=True) == (False, False), "closed on the handheld that got in")
-    guard = int((run/"guard.pid").read_text())
-    link("stop")
-    time.sleep(0.2)
-    check(not os.path.exists(f"/proc/{guard}") or "Z" in open(f"/proc/{guard}/stat").read().split()[2],
-          "the guard stayed after stop")
-    (at/"knocks").write_text("")
+    check(not guarded("0") and guarded("3"), "the guard's verdict and the access point")
 
     code, did = link("lan")
     check(code == 0 and "network start" in did and (run/"address").read_text() == "192.168.7.23\n", did)
@@ -127,8 +126,6 @@ def link_script(at):
     link("tidy")
     check("EnableWlan" not in ini.read_text(), "tidy left the settings")
 
-    program(at/"btlink", stub + 'case "$1:$2" in host:*) : >"$3/up" ;; guest:4821) : >"$3/up"; : >"$3/ready-netplay" ;;\n'
-            '*) : >"$3/refused" ;; esac\nexec sleep 30\n')
     program(at/"bluetooth", stub + 'case "$1" in on) mkdir -p "%s/hci0" ;; off) rm -rf "%s/hci0" ;; esac\n'
             % (at/"bt", at/"bt"))
     link("stop")
@@ -239,12 +236,62 @@ printf '%s\\n' "$RAD_APPEND" "${{RAD_NET[*]:-}}" "$BIRD_PROVIDER_SAVES" "$BIRD_P
           "the resume point was not kept")
 
 
+def guard(at):
+    """bird-linkd guard against a stand-in nl80211: it counts new stations on
+    our device and closes only if none of them finished the handshake."""
+    binary = at/"btlink"  # built by relay()
+
+    def attr(kind, value):
+        return struct.pack("=HH", 4 + len(value), kind) + value + bytes(-len(value) % 4)
+
+    def message(command, attributes, kind=0x20):
+        body = struct.pack("=BBH", command, 1, 0) + attributes
+        return struct.pack("=IHHII", 16 + len(body), kind, 0, 0, 0) + body
+
+    index = lambda n: attr(3, struct.pack("=I", n))
+    station = lambda authorized: message(19, attr(21, attr(17, struct.pack("=II", 2, 2 if authorized else 0))))
+    path = str(at/"nl")
+
+    def run(events, authorized):
+        folder = at/f"guard{len(events)}{authorized}"
+        folder.mkdir()
+        pathlib.Path(path).unlink(missing_ok=True)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as server:
+            server.bind(path)
+            server.listen()
+            server.settimeout(5)
+            process = subprocess.Popen([binary, "guard", "wlan0", folder],
+                                       env={**os.environ, "BIRD_GUARD_UNIX": path, "BIRD_LINK_GRACE": "0"})
+            end = server.accept()[0]
+            end.settimeout(2)
+            for event in events:
+                end.send(event)
+            try:
+                end.recv(4096)  # the question for the stations
+                end.send(station(authorized))
+                end.send(struct.pack("=IHHII", 16, 3, 0, 0, 0))
+                status = process.wait(5)
+            except OSError:
+                process.kill()
+                process.wait()
+                status = None
+            end.close()
+        return status, (folder/"locked").exists()
+
+    knock = message(19, index(1))
+    elsewhere = message(19, index(7))
+    gone = message(20, index(1))
+    check(run([knock] * 5, False) == (3, True), "five wrong tries did not close")
+    check(run([knock] * 5 + [elsewhere], True) == (0, False), "closed on the handheld that got in")
+    check(run([knock] * 4 + [elsewhere, gone, gone], False) == (None, False), "four tries closed")
+
+
 def relay(at):
-    """bird-btlink, with a Unix socket in place of the radio: a guest's game
+    """bird-linkd, with a Unix socket in place of the radio: a guest's game
     reaches the host's, both ways, and only with the right code."""
     binary = at/"btlink"
     subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
-                    "-fsanitize=address,undefined", "-o", binary, ROOT/"tools/system/bird-btlink.c"], check=True)
+                    "-fsanitize=address,undefined", "-o", binary, ROOT/"tools/system/bird-linkd.c"], check=True)
     base = 41000 + os.getpid() % 15000
     env = {**os.environ, "BIRD_BTLINK_UNIX": str(at/"radio"), "BIRD_BTLINK_GAME": f"{base},{base + 1}",
            "BIRD_BTLINK_LOCAL": f"{base + 2},{base + 3}"}
@@ -345,7 +392,7 @@ def screen(at):
         app = App([str(binary)], env={"BIRD_ROMS": f"{roms}/", "BIRD_RECENT": str(games),
                                      "BIRD_LINK": str(helper), "BIRD_REQUEST": str(request),
                                      "BIRD_NETPLAY_DIR": str(folder), "BIRD_LINK_PORT": str(port),
-                                     "BIRD_LINK_PEER": "127.0.0.1"})
+                                     "BIRD_LINK_PEER": "127.0.0.1", "BIRD_LINK_STEADY_MS": "600"})
         time.sleep(0.4)
         for press in presses:
             if callable(press):
@@ -424,15 +471,21 @@ def screen(at):
         server.settimeout(8)
 
         def answer():
-            text, who = server.recvfrom(64)
-            heard.append(text.decode())
-            server.sendto(b"BIRDLINK1 OK", who)
+            server.settimeout(8)
+            try:
+                while True:
+                    text, who = server.recvfrom(64)
+                    heard.append(text.decode())
+                    server.sendto(b"BIRDLINK1 OK", who)
+                    server.settimeout(1)
+            except OSError:
+                pass
 
         thread = threading.Thread(target=answer)
         thread.start()
         status, did, request = drive("a", "down", "down", "down", "down", "down", "a", "up", "a", lambda app: time.sleep(1))
         thread.join()
-    check(status == 23 and heard == ["BIRDLINK1 1000"], (status, heard, did))
+    check(status == 23 and set(heard) == {"BIRDLINK1 1000"} and len(heard) > 1, (status, heard, did))
     check(did[1:] == ["lan", "wait 127.0.0.1", f"session join netplay {roms}/FC/Old.nes 127.0.0.1"], did)
 
 
@@ -447,6 +500,7 @@ def main():
             print("skip - the screen needs Linux and clang")
             return
         relay(at)
+        guard(at)
         print("ok - the Bluetooth relay: code, guesses, the wait and a megabyte each way")
         screen(at)
         print("ok - host, join and back out from the screen")

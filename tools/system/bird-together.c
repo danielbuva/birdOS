@@ -22,6 +22,9 @@
 #define PATH_BYTES 1024
 #define GUESSES 5        /* wrong codes on a shared network before A is asked for */
 #define HELLO "BIRDLINK1 "
+/* On A and C, right after joining, packets were lost or took seconds for a
+ * while. The guest waits for this many answers in a row before its game. */
+#define STEADY 40
 /* The one line where the link is chosen. To be fitted to what two units measure. */
 #define LINK_NOTE "Bluetooth: more lag, worse with pad or headset"
 enum way { DIRECT, BLUE, SHARED };
@@ -231,7 +234,7 @@ static int hello_socket(bool listen_too)
 }
 
 /* Answers whoever asks. Returns the wrong codes heard so far. */
-static int hello_answer(int fd, const char *code, int wrong)
+static int hello_answer(int fd, const char *code, int wrong, int *right_ones)
 {
     char text[32];
     struct sockaddr_in from;
@@ -246,9 +249,43 @@ static int hello_answer(int fd, const char *code, int wrong)
         const char *answer = right ? HELLO "OK" : HELLO "NO";
         sendto(fd, answer, strlen(answer), 0, (struct sockaddr *)&from, length);
         wrong += !right;
+        *right_ones += right;
         length = sizeof(from);
     }
     return wrong;
+}
+
+/* Asks the host every 50 ms until STEADY answers came back in a row, or gives
+ * up after a while and lets the game try. False: B. */
+static bool steady(const char *code, const char *address)
+{
+    int fd = hello_socket(false);
+    if (fd < 0)
+        return true;
+    struct sockaddr_in there = {.sin_family = AF_INET,
+                                .sin_port = htons((uint16_t)atoi(env_or("BIRD_LINK_PORT", "55437")))};
+    inet_pton(AF_INET, env_or("BIRD_LINK_PEER", address), &there.sin_addr);
+    char ask[32], text[32];
+    snprintf(ask, sizeof(ask), HELLO "%s", code);
+    kit_page("JOIN");
+    kit_text_wrap(60, 160, 600, 3, KIT_TEXT, "Linked. Waiting for the link to settle...");
+    kit_help("B CANCEL");
+    kit_show();
+    bool on = true;
+    int64_t end = kit_now() + atoi(env_or("BIRD_LINK_STEADY_MS", "20000"));
+    for (int row = 0, silent = 0; on && row < STEADY && kit_now() < end;) {
+        sendto(fd, ask, strlen(ask), 0, (struct sockaddr *)&there, sizeof(there));
+        struct kit_event event = kit_wait_press(50);
+        on = event.type != KIT_QUIT && !(event.type == KIT_PRESS && event.code == KIT_B);
+        int heard = 0;
+        while (recv(fd, text, sizeof(text), 0) > 0)
+            heard++;
+        silent = heard ? 0 : silent + 1;
+        /* Four asks unanswered is 200 ms: start counting again. */
+        row = silent >= 4 ? 0 : row + (heard > 0);
+    }
+    close(fd);
+    return on;
 }
 
 /* The host's address, or false: not found, refused or B. */
@@ -294,14 +331,15 @@ enum waited { BACK, GO, CLOSED };
 /* The code on the screen, until A, B, or too many wrong tries. */
 static enum waited show_code(const struct game *g, const char *code, bool shared, int fd)
 {
-    int wrong = 0;
+    int wrong = 0, heard = 0;
+    bool told = false;
     kit_page("HOST");
     kit_text_center(100, 3, KIT_QUIET, "CODE");
     kit_text_center(135, 8, KIT_ACTIVE, code);
     int y = kit_text_wrap(60, 240, 600, 2, KIT_TEXT, shared
         ? "On the other handheld: Play > Together, the same game, Join on shared Wi-Fi, this code. "
-          "Then start yours. Use a Wi-Fi you trust."
-        : "On the other handheld: Play > Together, the same game, Join, this code. Then start yours.");
+          "Then press A here. Use a Wi-Fi you trust."
+        : "On the other handheld: Play > Together, the same game, Join, this code. Then press A here.");
     if (g->system->kind == ADHOC)
         kit_text_wrap(60, y + 12, 600, 2, KIT_QUIET, "In the game, open its ad hoc multiplayer.");
     kit_help("A START THE GAME   B CANCEL");
@@ -312,7 +350,11 @@ static enum waited show_code(const struct game *g, const char *code, bool shared
         if (event.type == KIT_PRESS && event.code == KIT_A)
             return GO;
         if (fd >= 0)
-            wrong = hello_answer(fd, code, wrong);
+            wrong = hello_answer(fd, code, wrong, &heard);
+        if (heard >= STEADY && !told) {
+            told = true;
+            kit_text_center(380, 2, KIT_ACTIVE, "The other handheld is linked.");
+        }
         if (wrong >= GUESSES || link_file("locked", NULL, 0))
             return CLOSED;
     }
@@ -345,7 +387,8 @@ static bool host(struct game *g, enum way way)
             kit_message("HOST", "The game could not be made ready. Open it once from Play.");
             return false;
         }
-        int fd = shared ? hello_socket(true) : -1;
+        /* Bluetooth carries in order by itself; the others are asked how they are. */
+        int fd = way == BLUE ? -1 : hello_socket(true);
         if (shared && fd < 0)
             return false;
         enum waited waited = show_code(g, code, shared, fd);
@@ -387,6 +430,8 @@ static bool join(struct game *g, enum way way)
     }
     /* A cable's client tries again by itself and ad hoc asks from the game;
      * netplay does neither. */
+    if (way != BLUE && !steady(code, address))
+        return false;
     /* Over Bluetooth both do: the other game must be there to carry to. */
     bool waited = true;
     if (way == BLUE)
