@@ -1371,12 +1371,21 @@ early_launcher_adoptable() {
 		printf 'bird ignored exited early pid=%s\n' "$pid"
 		return 1
 	fi
-	exe=$(readlink "/proc/$pid/exe" 2>/dev/null || :)
-	if [ "$exe" != /opt/bird/bird-launcher ] && \
-		[ "$exe" != '/opt/bird/bird-launcher (deleted)' ]; then
-		printf 'bird ignored stale early pid=%s exe=%s\n' "$pid" "$exe"
-		return 1
-	fi
+	# A program's own file is its first mapping, and the shell can read that itself.
+	# readlink would be the start's first use of coreutils, three times before the
+	# take-over, and has to come from the card. It decides when the mapping is unclear.
+	{ IFS= read -r exe <"/proc/$pid/maps"; } 2>/dev/null || exe=
+	case "$exe" in
+		*' /opt/bird/bird-launcher'|*' /opt/bird/bird-launcher (deleted)') ;;
+		*)
+			exe=$(readlink "/proc/$pid/exe" 2>/dev/null || :)
+			if [ "$exe" != /opt/bird/bird-launcher ] && \
+				[ "$exe" != '/opt/bird/bird-launcher (deleted)' ]; then
+				printf 'bird ignored stale early pid=%s exe=%s\n' "$pid" "$exe"
+				return 1
+			fi
+			;;
+	esac
 	# The process may have exited or execed between the stat and exe reads.
 	launcher_exited "$pid" && return 1
 	return 0

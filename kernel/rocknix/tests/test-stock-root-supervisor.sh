@@ -852,6 +852,40 @@ awk '/^port_notice\(\) \{/,/^}/; /^uptime_now\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP
 grep -Fq 'bird input tester result=%s class=%s uptime=' "$SUPERVISOR"
 grep -Fq 'wait_content_cleanup' "$SUPERVISOR"
 grep -Fq 'early_launcher_adoptable' "$SUPERVISOR"
+# The early menu is told by its own file, without starting a program while the
+# mapping is clear. Any other process is refused, and its name is logged.
+if [ -r /proc/self/maps ]; then
+	awk '/^launcher_exited\(\) \{/,/^}/ {print; next}
+		/^early_launcher_adoptable\(\) \{/,/^}/ {print; next}' "$SUPERVISOR" |
+		sed "s#/opt/bird/bird-launcher#$TMP/bird-menu#g" >"$TMP/adoptable.sh"
+	cp "$(command -v sleep)" "$TMP/bird-menu"
+	cp "$(command -v sleep)" "$TMP/other-menu"
+	(
+		. "$TMP/adoptable.sh"
+		PIDWAIT=/bin/sh
+		"$TMP/bird-menu" 60 & menu=$!
+		"$TMP/other-menu" 60 & other=$!
+		trap 'kill $menu $other 2>/dev/null' EXIT
+		# Wait until both have become the program they start.
+		for _ in $(seq 100); do
+			grep -q bird-menu "/proc/$menu/maps" && grep -q other-menu "/proc/$other/maps" && break
+			sleep 0.02
+		done
+		readlink() { echo used >>"$TMP/readlink-used"; command readlink "$@"; }
+		early_launcher_adoptable "$menu"
+		rm "$TMP/bird-menu"
+		early_launcher_adoptable "$menu"
+		[ ! -e "$TMP/readlink-used" ]
+		[ "$(early_launcher_adoptable "$other"; echo $?)" = "bird ignored stale early pid=$other exe=$TMP/other-menu
+1" ]
+		[ -e "$TMP/readlink-used" ]
+		kill "$menu"
+		wait "$menu" 2>/dev/null || :
+		! early_launcher_adoptable "$menu" >/dev/null
+	)
+else
+	printf '%s\n' 'skip - the early menu by its mapping (no /proc)'
+fi
 grep -Fq 'retire_early_launcher' "$SUPERVISOR"
 
 # Fast shutdown: backlight off first, the config checkpoint before the
