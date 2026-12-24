@@ -319,6 +319,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-hardware-battery-left",
+    "name": "Time left",
+    "root": "manage",
+    "depth": 2
+   },
+   {
     "id": "menu-manage-hardware-battery-limit",
     "name": "Charge limit",
     "root": "manage",
