@@ -11,6 +11,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__    /* host checks on a Mac */
+#define st_atim st_atimespec
+#define st_mtim st_mtimespec
+#endif
 
 struct bird_previous {
    int fd;
