@@ -163,6 +163,11 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
     case 64: got = write((int)a0, (const void *)a1, a2); return got < 0 ? failed() : got;
     case 67: got = pread((int)a0, (void *)a1, a2, a3); return got < 0 ? failed() : got;
     case 68: got = pwrite((int)a0, (const void *)a1, a2, a3); return got < 0 ? failed() : got;
+    case 44: { /* fstatfs: a made-up 64 GB card, 38.2 GB of it free */
+        unsigned long long *v = (void *)a1;
+        v[1] = 32768, v[2] = 1953125, v[3] = v[4] = 1165771;
+        return 0;
+    }
     case 82: return 0;
     case 35: return unlinkat((int)a0, film_path((const char *)a1, one, sizeof(one)), 0) ? failed() : 0;
     case 38: case 276:
