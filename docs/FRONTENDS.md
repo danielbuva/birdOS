@@ -170,6 +170,9 @@ the start file. **With our menu every byte that starts is the same as without th
 * **An update** installs as always, with its own menu selected. Then the new build's `themes.py` makes the archive for the same theme.
   If the theme asks for a contract the build doesn't have, or anything fails, the new build starts with our menu and says why.
   The theme stays installed. The number after `menu` goes up whenever [the contract](#what-a-frontend-must-do) changes for a menu.
+  A theme is a whole launcher, so it also has to be made from the build's [menu tree](../launcher/menu.tsv)
+  (`MENU_TREE` in `themes.py`, kept by `generate-launcher-menu.py`). After an update that changed the tree our menu
+  comes back until the theme is added again. An update does not bring newer themes yet.
 * **Going back to the older build and repairing** always end in our menu. So does **L2+R2** at the start, which asks "START WITH THE BIRDOS MENU?"
   first. That is the way out of a theme that hangs.
 * **A theme that was updated or removed** in the store, or deleted on a computer: the next time a menu starts, the supervisor sees that its program is
@@ -285,6 +288,29 @@ sh tools/look/check-default.sh origin/main           # the default programs are 
 # tools/NAME/trial-variants: lines "LABEL FLAG..." for more builds in the joint start-time trial
 sh tools/look/build.sh NAME /tmp/g -DLOOK_GUEST      # then tools/frontend/check.py, as under Adding one
 ```
+
+### A look's sounds
+
+A look can bring its own menu sounds as **data only**. The two programs that play ours play them
+([MENU](MENU.md#sounds-screensaver-and-clips)), only while the person has menu sounds on and only while that look's
+menu is the one on the screen. Put any of these in the package folder:
+
+| File in `sounds/` | Plays | The look sends it |
+| --- | --- | --- |
+| `move.wav`, `open.wav`, `back.wav`, `value.wav` | a move, A, B, a setting changed | nothing to do: the launcher's own presses. A look that handles a press itself calls `chime(CHIME_MOVE)` and so on |
+| `error.wav` | what the look calls an error | `chime('e')` |
+| `extra1.wav` to `extra4.wav` | the look's own | `chime('1')` to `chime('4')` |
+
+* **Format:** WAV, 48 kHz, 16-bit, mono PCM. `move` at most 150 ms, the others 400 ms, all together 128 KB of samples.
+  `app.py pack` refuses anything else. A sound louder than 8,192 (of 32,767) is turned down to it.
+* **A missing one is ours:** `value` falls back to our move, `error` to our back, an extra to our move. Music stays
+  as it is.
+* **How it gets there:** choosing the look writes `Bird/state/menu-sounds`
+  ([`themes.py`](../kernel/rocknix/provision/themes.py), layout in
+  [`bird-look-sounds.h`](../tools/system/bird-look-sounds.h)); going back to our menu removes it. The players use it only
+  when the menu's first-frame marker has the look's name, so our menu after a crash or L2+R2 sounds like ours.
+* **Cost:** none with sounds off, nothing in the start archive. With sounds on and a look chosen, `bird-click` reads up
+  to 128 KB more while the codec opens (not measured).
 
 ## What must stay open in the boot work
 
