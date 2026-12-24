@@ -92,6 +92,10 @@ sh tools/look/build.sh lifelist /tmp/ll             # both programs
 sh apps/lifelist/build.sh FOLDER                    # then pack it, as apps/xmbird/README.md shows
 ```
 
-**Not there yet:** menu sounds of its own, the colours of the in-game menu (a `look` file), the time of
+**Not there yet:** the colours of the in-game menu (a `look` file), the time of
 day (the date only, so nothing has to tick), accented letters in the menu's own translations (those
 words use the plain menu's letters).
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
