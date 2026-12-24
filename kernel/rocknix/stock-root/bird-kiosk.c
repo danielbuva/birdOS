@@ -15,7 +15,8 @@
 // the kernel queues the connection until the display runs.
 //
 // OSD: one datagram "<Label> <percent>" on the abstract unix socket
-// "@bird-kiosk-osd" shows a bar and label for OSD_TIMEOUT_MS.
+// "@bird-kiosk-osd" shows a bar and label for OSD_TIMEOUT_MS. "NEXT <title>"
+// and "STAY <title>" show that line alone (docs/GAME_SWITCH.md).
 //
 // Structure follows wlroots' tinywl example (CC0).
 
@@ -24,7 +25,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <pthread.h>
+#include <linux/input-event-codes.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdbool.h>
@@ -37,6 +38,7 @@
 #include <unistd.h>
 #include <wayland-server-core.h>
 #include <wlr/backend.h>
+#include <wlr/backend/multi.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_compositor.h>
@@ -55,6 +57,7 @@
 #include <wlr/xwayland.h>
 #include <xkbcommon/xkbcommon.h>
 
+#include "bird-kiosk-keys.h"
 #include "bird-kiosk-pace.h"
 
 #define PANEL_OUTPUT "DSI-1"
@@ -62,6 +65,7 @@
 #define READY_PATH "/run/bird/kiosk-ready"
 #define OSD_SOCKET_NAME "bird-kiosk-osd"
 #define OSD_TIMEOUT_MS 1200
+#define KEYBOARDS_MS 1000
 
 #define OSD_SCALE 3
 #define OSD_GLYPH_W 5
@@ -73,6 +77,7 @@ struct kiosk {
 	struct wl_display *display;
 	struct wl_event_loop *loop;
 	struct wlr_backend *backend;
+	struct wlr_session *session;
 	struct wlr_renderer *renderer;
 	struct wlr_allocator *allocator;
 	struct wlr_compositor *compositor;
@@ -101,6 +106,8 @@ struct kiosk {
 	struct wl_listener xwayland_ready;
 	struct wl_listener new_xwayland_surface;
 
+	struct wl_event_source *keyboards_timer;
+	bool window;	/* one has opened */
 	struct wl_event_source *osd_source;
 	struct wl_event_source *osd_timer;
 	int osd_fd;
@@ -158,7 +165,32 @@ struct kiosk_xsurface {
 	bool mapped_listeners;
 };
 
+/* From libinput.h and wlr/backend/libinput.h, which this file's own sysroot lacks. */
+struct libinput_device;
+struct wlr_backend *wlr_libinput_backend_create(struct wlr_session *session);
+bool wlr_input_device_is_libinput(struct wlr_input_device *device);
+struct libinput_device *wlr_libinput_get_device_handle(struct wlr_input_device *device);
+int libinput_device_keyboard_has_key(struct libinput_device *device, uint32_t code);
+
+/* Finding and opening the keyboards costs time that every program would wait
+ * for before its first picture. Pads don't come this way, programs read them
+ * from the kernel. So keyboards start once the first window is on the panel,
+ * or a second after the panel for a program that wants one before that. */
+static int keyboards_start(void *data) {
+	struct kiosk *kiosk = data;
+	if (!kiosk->keyboards_timer)
+		return 0;
+	wl_event_source_remove(kiosk->keyboards_timer);
+	kiosk->keyboards_timer = NULL;
+	struct wlr_backend *input = wlr_libinput_backend_create(kiosk->session);
+	if (!input || !wlr_multi_backend_add(kiosk->backend, input) ||
+			!wlr_backend_start(input))
+		wlr_log(WLR_ERROR, "bird-kiosk: no keyboards");
+	return 0;
+}
+
 static void focus_surface(struct kiosk *kiosk, struct wlr_surface *surface) {
+	kiosk->window = true;
 	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(kiosk->seat);
 	if (keyboard)
 		wlr_seat_keyboard_notify_enter(kiosk->seat, surface,
@@ -251,6 +283,8 @@ static void output_present(struct wl_listener *listener, void *data) {
 		output->refresh_ns = 0;
 	kiosk_pace_shown(&output->pace, output->last_present_ns,
 		output->refresh_ns);
+	if (output->kiosk->window && output->kiosk->keyboards_timer)
+		wl_event_source_timer_update(output->kiosk->keyboards_timer, 1);
 }
 
 static void output_request_state(struct wl_listener *listener, void *data) {
@@ -354,41 +388,34 @@ static void keyboard_destroy(struct wl_listener *listener, void *data) {
 	free(keyboard);
 }
 
-/* Compiling the fixed keymap takes about 17 ms on this device. Every keyboard
- * uses the same one, so compile it once, beside the display's own start. */
-static struct {
-	pthread_t thread;
-	bool started, finished;
-	struct xkb_keymap *map;
-} keymap;
+static struct xkb_keymap *keymaps[2];	/* the few keys, all of them */
 
-static void *keymap_compile(void *unused) {
-	(void)unused;
+static struct xkb_keymap *keymap_get(bool all) {
+	if (keymaps[all])
+		return keymaps[all];
 	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	if (context)
-		keymap.map = xkb_keymap_new_from_names(context, NULL,
-			XKB_KEYMAP_COMPILE_NO_FLAGS);
+		keymaps[all] = all ?
+			xkb_keymap_new_from_names(context, NULL,
+				XKB_KEYMAP_COMPILE_NO_FLAGS) :
+			xkb_keymap_new_from_string(context, few_keys,
+				XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
 	xkb_context_unref(context);
-	return NULL;
+	return keymaps[all];
 }
 
-static void keymap_start(void) {
-	/* Termination belongs to the display's event loop. */
-	sigset_t all, old;
-	sigfillset(&all);
-	pthread_sigmask(SIG_SETMASK, &all, &old);
-	keymap.started = pthread_create(&keymap.thread, NULL, keymap_compile,
-		NULL) == 0;
-	pthread_sigmask(SIG_SETMASK, &old, NULL);
-}
-
-static struct xkb_keymap *keymap_get(void) {
-	if (!keymap.finished) {
-		if (!keymap.started || pthread_join(keymap.thread, NULL) != 0)
-			keymap_compile(NULL);
-		keymap.finished = true;
-	}
-	return keymap.map;
+/* Does the keyboard have a key that the short keymap leaves out? */
+static bool needs_all(struct wlr_input_device *device) {
+	struct xkb_keymap *few = keymap_get(false);
+	if (!few || !wlr_input_device_is_libinput(device))
+		return true;
+	struct libinput_device *keys = wlr_libinput_get_device_handle(device);
+	/* An X keycode is the kernel's plus 8, up to 255. */
+	for (uint32_t key = KEY_ESC; key + 8 <= 255; key++)
+		if (libinput_device_keyboard_has_key(keys, key) == 1 &&
+				!xkb_keymap_key_get_name(few, key + 8))
+			return true;
+	return false;
 }
 
 static void new_input(struct wl_listener *listener, void *data) {
@@ -403,8 +430,9 @@ static void new_input(struct wl_listener *listener, void *data) {
 	keyboard->kiosk = kiosk;
 	keyboard->keyboard = wlr_keyboard_from_input_device(device);
 
-	if (keymap_get())
-		wlr_keyboard_set_keymap(keyboard->keyboard, keymap_get());
+	struct xkb_keymap *keymap = keymap_get(needs_all(device));
+	if (keymap)
+		wlr_keyboard_set_keymap(keyboard->keyboard, keymap);
 	wlr_keyboard_set_repeat_info(keyboard->keyboard, 25, 600);
 
 	keyboard->modifiers.notify = keyboard_modifiers;
@@ -639,7 +667,8 @@ static void xwayland_ready(struct wl_listener *listener, void *data) {
 
 /* ---- OSD ------------------------------------------------------------- */
 
-/* 5x7 glyphs for the only strings Bird sends: labels, digits, '%'. */
+/* 5x7 glyphs for the only strings Bird sends: labels, digits, '%', and the
+ * capitals of a game's name, which look as they do in the menu. */
 struct glyph {
 	char c;
 	unsigned char rows[OSD_GLYPH_H];
@@ -671,6 +700,41 @@ static const struct glyph glyphs[] = {
 	{'s', {0x00, 0x00, 0x0e, 0x10, 0x0e, 0x01, 0x1e}},
 	{'t', {0x08, 0x08, 0x1c, 0x08, 0x08, 0x09, 0x06}},
 	{'u', {0x00, 0x00, 0x11, 0x11, 0x11, 0x13, 0x0d}},
+	{'!', {0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04}},
+	{'&', {0x0c, 0x12, 0x14, 0x08, 0x15, 0x12, 0x0d}},
+	{'\'', {0x04, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00}},
+	{'(', {0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02}},
+	{')', {0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08}},
+	{',', {0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x08}},
+	{'-', {0x00, 0x00, 0x00, 0x1f, 0x00, 0x00, 0x00}},
+	{'.', {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04}},
+	{':', {0x00, 0x04, 0x00, 0x00, 0x04, 0x00, 0x00}},
+	{'?', {0x0e, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04}},
+	{'A', {0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11}},
+	{'C', {0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e}},
+	{'D', {0x1e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1e}},
+	{'E', {0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x1f}},
+	{'F', {0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x10}},
+	{'G', {0x0e, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0f}},
+	{'H', {0x11, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11}},
+	{'I', {0x0e, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e}},
+	{'J', {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0c}},
+	{'K', {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11}},
+	{'L', {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f}},
+	{'M', {0x11, 0x1b, 0x15, 0x15, 0x11, 0x11, 0x11}},
+	{'N', {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11}},
+	{'O', {0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e}},
+	{'P', {0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10}},
+	{'Q', {0x0e, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0d}},
+	{'R', {0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11}},
+	{'S', {0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e}},
+	{'T', {0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}},
+	{'U', {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e}},
+	{'W', {0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0a}},
+	{'X', {0x11, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x11}},
+	{'Y', {0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04}},
+	{'Z', {0x1f, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1f}},
+	{'+', {0x00, 0x04, 0x04, 0x1f, 0x04, 0x04, 0x00}},
 };
 
 static const struct glyph *find_glyph(char c) {
@@ -724,23 +788,26 @@ static int osd_timeout(void *data) {
 	return 0;
 }
 
+/* percent -1: a line of text without a bar. */
 static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
 	if (!kiosk->width || !kiosk->height)
 		return;
-	if (percent < 0)
-		percent = 0;
 	if (percent > 100)
 		percent = 100;
 	osd_hide(kiosk);
 
-	char text[32];
-	snprintf(text, sizeof(text), "%s %d%%", label, percent);
+	char text[64];
+	if (percent < 0) {
+		int fits = (kiosk->width - 4 * OSD_PAD) / ((OSD_GLYPH_W + 1) * OSD_SCALE);
+		snprintf(text, sizeof(text), "%.*s", fits > 0 ? fits : 0, label);
+	} else
+		snprintf(text, sizeof(text), "%s %d%%", label, percent);
 	int text_w = (int)strlen(text) * (OSD_GLYPH_W + 1) * OSD_SCALE;
 	int text_h = OSD_GLYPH_H * OSD_SCALE;
 	int panel_w = kiosk->width / 2;
 	if (panel_w < text_w + 2 * OSD_PAD)
 		panel_w = text_w + 2 * OSD_PAD;
-	int panel_h = OSD_PAD + text_h + OSD_PAD + OSD_BAR_H + OSD_PAD;
+	int panel_h = OSD_PAD + text_h + OSD_PAD + (percent < 0 ? 0 : OSD_BAR_H + OSD_PAD);
 	int panel_x = (kiosk->width - panel_w) / 2;
 	int panel_y = kiosk->height - panel_h - 24;
 
@@ -752,6 +819,9 @@ static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
 		wlr_scene_rect_create(tree, panel_w, panel_h, osd_panel_color);
 	(void)panel;
 	osd_draw_text(tree, text, (panel_w - text_w) / 2, OSD_PAD);
+	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
+	if (percent < 0)
+		return;
 	int bar_w = panel_w - 2 * OSD_PAD;
 	int bar_y = OSD_PAD + text_h + OSD_PAD;
 	struct wlr_scene_rect *track =
@@ -765,7 +835,6 @@ static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
 		if (fill)
 			wlr_scene_node_set_position(&fill->node, OSD_PAD, bar_y);
 	}
-	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
 }
 
 static int osd_readable(int fd, uint32_t mask, void *data) {
@@ -780,7 +849,11 @@ static int osd_readable(int fd, uint32_t mask, void *data) {
 		if (sscanf(buffer, "%15s %d", label, &percent) == 2 &&
 				(strcmp(label, "Volume") == 0 ||
 				 strcmp(label, "Brightness") == 0))
-			osd_show(kiosk, label, percent);
+			osd_show(kiosk, label, percent < 0 ? 0 : percent);
+		else if (strncmp(buffer, "NEXT ", 5) == 0 || strncmp(buffer, "STAY ", 5) == 0) {
+			buffer[strcspn(buffer, "\n")] = '\0';
+			osd_show(kiosk, buffer, -1);
+		}
 	}
 	return 0;
 }
@@ -834,13 +907,15 @@ int main(void) {
 	kiosk.commit_lead_ms =
 		kiosk_commit_lead_ms(getenv("BIRD_KIOSK_COMMIT_LEAD_MS"));
 	unlink(kiosk.ready_path);
-	keymap_start();
 
 	kiosk.display = wl_display_create();
 	if (!kiosk.display)
 		return 1;
 	kiosk.loop = wl_display_get_event_loop(kiosk.display);
-	kiosk.backend = wlr_backend_autocreate(kiosk.loop, NULL);
+	bool test = getenv("BIRD_KIOSK_TEST_OUTPUT");
+	if (!test)
+		setenv("WLR_BACKENDS", "drm", true); /* keyboards_start() adds libinput */
+	kiosk.backend = wlr_backend_autocreate(kiosk.loop, &kiosk.session);
 	if (!kiosk.backend)
 		return 1;
 	kiosk.renderer = wlr_renderer_autocreate(kiosk.backend);
@@ -910,6 +985,11 @@ int main(void) {
 	publish_ready(&kiosk);
 	if (!kiosk.ready_published)
 		wlr_log(WLR_ERROR, "bird-kiosk: panel %s missing", kiosk.panel_name);
+	if (!test && kiosk.session) {
+		kiosk.keyboards_timer = wl_event_loop_add_timer(kiosk.loop,
+			keyboards_start, &kiosk);
+		wl_event_source_timer_update(kiosk.keyboards_timer, KEYBOARDS_MS);
+	}
 
 	wl_display_run(kiosk.display);
 

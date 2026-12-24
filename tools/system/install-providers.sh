@@ -19,13 +19,12 @@ psp=$dest/config/ppsspp
 install -m755 ppsspp/build/PPSSPPSDL "$dest/bin/ppsspp"
 mkdir -p "$psp"
 cp -r ppsspp/build/assets "$psp/"
-cp -r "$board/ppsspp-sa/config/." "$psp/"
+cp -r "$board/ppsspp-sa/config/PSP" "$psp/"
 cp "$board"/ppsspp-sa/sources/H700/* "$psp/PSP/SYSTEM/"
 cp "$inputs/cheat.db" "$psp/PSP/Cheats/"
-rm "$psp/assets/gamecontrollerdb.txt"
-test -s "$psp/assets/NotoSansJP-Regular.ttf"
-ln -sf NotoSansJP-Regular.ttf "$psp/assets/Roboto-Condensed.ttf"
-ln -s /storage/.config/ppsspp/assets "$dest/bin/assets"
+# SDL reads birdOS's list of controllers. The debugger is a web page for a
+# computer's browser.
+rm -r "$psp"/assets/{gamecontrollerdb.txt,debugger}
 
 optional=()
 if [[ $1 == providers ]]; then
@@ -45,6 +44,7 @@ if [[ $1 == providers ]]; then
     cp box64/x64lib/* "$dest/share/box64/lib/"
     cp box64/build/box64 "$dest/bin/"
     cp box64/tests/box64-bash "$dest/bin/bash-x64"
+    bash /recipe/x86-libs.sh x86-64 "$dest/bin" "$dest/share/box64/lib"
     cp box64/system/box64.box64rc "$dest/config/"
     ln -s /storage/.config/box64.box64rc root/etc/box64.box64rc
     cp compat/box64/config/box64.conf root/etc/binfmt.d/

@@ -298,6 +298,8 @@ the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-spee
 the list, each game going on where it stopped, and Manage > Content > RECENT LIST sets how many
 show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). Since
 2026-12-23 it holds everything that is opened and has its own root. It is in build 17.
+[From one game straight to another](docs/GAME_SWITCH.md) without the menu, built 2026-12-24 (dani
+asked): host-tested and tried in a guest, off, in no build. Next: GS1 to GS8 on C.
 
 **[The menu's tree](docs/MENU.md), built 2026-12-23 (dani asked).** Nine roots, one file for
 every frontend, simple settings as rows instead of apps, home tiles a person can change, and

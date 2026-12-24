@@ -3,7 +3,7 @@ id	picture
 number	1
 version	1.0
 name	Picture
-about	Shape, size and sharpness of the picture for each system
+about	Shape and sharpness, frames and screen effects for games
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/picture

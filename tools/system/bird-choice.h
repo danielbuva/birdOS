@@ -1,0 +1,72 @@
+/* What a person chose for one game or one system: its emulator core and its
+ * power mode (docs/MENU.md, Emulator and power). The menu writes the file, one
+ * line each: address, a tab, the core or "-", a tab, the mode or "-". The
+ * address is the game's path or "system:" and its folder. A launch without
+ * the file costs one failed open. Part of bird-run.h. */
+#define PLAY_CHOICES DATA "/Bird/state/play-choices"
+
+/* The mode chosen for this game (bird-perf.h). */
+static const char *perf_override;
+
+/* The game's own line counts, then its system's, field by field. */
+static void read_choice(const char *path, const char *folder, char *core, char *mode)
+{
+    static char text[65536];
+    char system[96], *line, *next;
+    snprintf(system, sizeof(system), "system:%s", folder);
+    core[0] = mode[0] = 0;
+    char system_core[32] = "", system_mode[16] = "";
+    if (load(PLAY_CHOICES, text, sizeof(text)) <= 0)
+        return;
+    for (line = text; *line; line = next) {
+        next = line + strcspn(line, "\n");
+        if (*next)
+            *next++ = 0;
+        char *c = strchr(line, '\t'), *m;
+        if (!c)
+            continue;
+        *c++ = 0;
+        if (!(m = strchr(c, '\t')))
+            continue;
+        *m++ = 0;
+        bool game = !strcmp(line, path);
+        if (!game && strcmp(line, system))
+            continue;
+        if (strcmp(c, "-") && strlen(c) < 32)
+            strcpy(game ? core : system_core, c);
+        if (strcmp(m, "-") && strlen(m) < 16)
+            strcpy(game ? mode : system_mode, m);
+    }
+    if (!core[0])
+        strcpy(core, system_core);
+    if (!mode[0])
+        strcpy(mode, system_mode);
+}
+
+/* Another core has saves and states of its own, so it never reads what the
+ * first one wrote. That holds only for managed saves, and only an installed
+ * core is taken: otherwise the game starts as usual. */
+static void apply_choice(struct game *g)
+{
+    static char mode[16];
+    char core[32], text[64];
+    const char *folder = g->tuple->folder;
+    read_choice(g->path, folder, core, mode);
+    perf_override = mode[0] ? mode : NULL;
+    if (!core[0] || g->app != RETROARCH || !strcmp(core, g->tuple->core) ||
+        load(SAVE_PROFILE, text, sizeof(text)) < 0 || strcmp(text, "bird-saves-v1\n"))
+        return;
+    for (size_t i = 0; i < sizeof(other_tuples) / sizeof(*other_tuples); i++) {
+        const struct tuple *t = &other_tuples[i];
+        if (strcmp(t->folder, folder) || strcmp(t->core, core))
+            continue;
+#ifndef BIRD_SPLIT
+        char file[128];
+        snprintf(file, sizeof(file), PROVIDERS "%s_libretro.so", core);
+        if (!filled(file))
+            return;
+#endif
+        g->tuple = t;
+        return;
+    }
+}

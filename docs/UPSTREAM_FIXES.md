@@ -25,7 +25,7 @@ ROCKNIX's July copy was a snapshot, not a promise. Three different things happen
 
 | # | Fix | Fault in birdOS | Cost and risk | Check |
 | --- | --- | --- | --- | --- |
-| 1 | **PPSSPP without GPU waits**, nuubOS `libretro-ppsspp` [0001 to 0003](https://github.com/baf93/nuubOS/tree/7be237d/package/libretro/libretro-ppsspp) (PPSSPP's own licence) | Present in `afbc66a3`: draws without an index range (`GLQueueRunner.cpp:1218`), CPU copies allowed on Mali (`thin3d_gl.cpp:587`), push buffers that wait. They went from 18 to 35 fps in God of War from the index range alone | Less work a frame. 0003 needs its fence, or the GPU reads rewritten data. Take 0002, then 0001, then 0003, each measured. Rule out [fixed frame skip](https://github.com/danielbuva/birdOS/blob/dot/psp-rate/docs/PSP_FRAME_RATE.md) in WipEout first | B27 |
+| 1 | **PPSSPP without GPU waits**, found by nuubOS in `libretro-ppsspp` [0001 to 0003](https://github.com/baf93/nuubOS/tree/7be237d/package/libretro/libretro-ppsspp) (PPSSPP's own licence) | Present in 1.20.2: draws without an index range, CPU copies allowed on Mali, push buffers that wait | Taken with [PPSSPP 2.0.2](GAMING_STACK.md#wipeout-on-psp), which holds the first. It reaches full speed without the other two. In source, in no build | B27 |
 | 2 | **Card slow after one read error**, Linux [`dac0fab3a9`](https://github.com/torvalds/linux/commit/dac0fab3a9) | Present: `queue.c` clears only the retry count, so that request slot reads 512 bytes at a time until restart | One line, applies cleanly, no cost | B28 |
 | 3 | **Wi-Fi interrupt storm that locks the system**, [`a468dc9416`](https://github.com/torvalds/linux/commit/a468dc9416), seen on the RTL8821CS, our chip | Present: `rtw_sdio_handle_interrupt` never acknowledges the receive bit | Only with Wi-Fi on. Does not apply as is: needs [`07eb79021c`](https://github.com/torvalds/linux/commit/07eb79021c) first, and [`2fc87b00da`](https://github.com/torvalds/linux/commit/2fc87b00da) belongs with it. All three need fitting by hand | B29 |
 | 4 | **Wi-Fi power saving off while Wi-Fi is on** (ROCKNIX did this) | The kernel turns saving on by default. nuubOS measured 6 KB/s uploads and 380 ms round trips from it on this chip | Some battery, only while Wi-Fi is on. Not ROCKNIX's extra process: use iwd's own `PowerSaveDisable` driver quirk if our iwd 3.0 takes it, which is unchecked. nuubOS's [0108](https://github.com/baf93/nuubOS/blob/7be237d/patches/linux/h700/0108-wifi-rtw88-leave-lps-on-light-traffic-with-hysteresis.patch) is the fallback | B29 |
@@ -42,11 +42,10 @@ the single fixes first.
 
 - **Mesa copies on the GPU**, [`1a9bd6af`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/1a9bd6af) (MIT).
   24.0.9 does every `glCopyImageSubData` with the CPU and waits for the GPU
-  first. This is the cause under [mupen-blit.patch](../tools/system/mupen-blit.patch),
-  for every program. Backport the one change with its list of formats that must
-  not use it, not a new Mesa. [mesa-gpu-copy.patch](../tools/system/mesa-gpu-copy.patch), in no
-  build: on A it won nothing beyond the mapped buffers below in Soulcalibur, Super Mario 64 and
-  WipEout Pure. F-Zero X and Crazy Taxi are still to be measured.
+  first. It was behind the slow Super Mario 64 of the N64 core before ParaLLEl, and
+  holds for every program. [mesa-gpu-copy.patch](../tools/system/mesa-gpu-copy.patch) is the one change with its list of
+  formats that must not use it, in no build: on A it won nothing beyond the mapped buffers below in
+  Soulcalibur, Super Mario 64 and WipEout Pure. F-Zero X and Crazy Taxi are still to be measured.
 - **Mesa keeps buffers mapped**, nuubOS [Mesa 0004](https://github.com/baf93/nuubOS/blob/7be237d/patches/packages/mesa3d/25.0.6/0004-panfrost-keep-cached-BOs-mapped.patch).
   **Taken for build 19** as [mesa-mapped-bo.patch](../tools/system/mesa-mapped-bo.patch).
   24.0.9's `panfrost_bo_unreference` unmaps each time. A, build 17 with the driver
@@ -97,6 +96,7 @@ One core at a time.
 | Beetle PCE Fast | Faster tile cache and memory fixes |
 | Gambatte | Faster palettes. Its many December state changes are after ROCKNIX's version and overlap [ours](../tools/system/gambatte-state.patch): compare first |
 | Genesis Plus GX | Mega CD timing and checks on damaged states |
+| Stella | Version 8, due in December: about 10% less work for picture and sound, a game that jams the CPU no longer hangs the core, SaveKey and AtariVox saves, Star Raiders' keypad. Its states are new, so ours need a new number and [our sound block](../tools/system/stella-state.patch) a new version. Keep [our start](../tools/system/stella-start.patch): version 8 still plays all 61 pictures |
 | Beetle VB | Load leak, faster drawing and memory access (December, after ROCKNIX's version) |
 | Nestopia | Sound accuracy and state fixes |
 | NeoCD | Sound driver fixes and fewer environment look-ups |
@@ -130,6 +130,10 @@ The others have no gain worth a change. mGBA is newer here than in ROCKNIX.
 
 ## Already right
 
+- A Wi-Fi radio that misses its one scan at start: muOS power cycles it
+  ([31453974](https://github.com/MustardOS/internal/commit/31453974), Aleksei Reuk,
+  GPL-3, idea only). We [bind its controller again](WIFI.md#a-radio-that-didnt-answer-at-start),
+  on demand.
 - The PLL notifier order, the USB clock, the Wi-Fi retry, exFAT's rename checksum, and
   the atomic rumble callback.
 - LPDDR3 training: U-Boot's `5a24cc0` is in [our patch 0001](../kernel/uboot-fast/patches/0001-rocknix-dram_sun50i_h616.patch).

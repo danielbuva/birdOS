@@ -117,6 +117,12 @@ if [[ $selected = false ]]; then
     while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
 fi
 [[ $cmd != check ]] || exit 0
+# The x86 files that replace Box64's and Box86's own (x86.tsv).
+case $cmd in
+    fetch-providers|providers|fetch-armhf|apps-armhf)
+        mkdir -p x86
+        while read -r hash file url; do archive "$hash" "x86/$file" "$url"; done < <(grep -v '^#' "$here/x86.lock") ;;
+esac
 case $cmd in
     fetch-armhf|apps-armhf)
         while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources" ;;
@@ -126,7 +132,7 @@ case $cmd in
         while read -r hash file url; do
             if [[ $cmd == *native-apps ]]; then
                 case "$file" in
-                    ppsspp.tgz|openbor.tgz|oga.tgz|psp-*.tgz|cheat.db) ;;
+                    ppsspp-*|openbor.tgz|oga.tgz|cheat.db) ;;
                     *) continue ;;
                 esac
             fi
@@ -273,7 +279,7 @@ if [[ $cmd = system*-test ]]; then
                 sed -n "/I18n.cpp.o:/,+4p" build.ninja |
                     grep -E "^  (FLAGS|DEFINES|INCLUDES) =" | cut -d= -f2- >/tmp/flags
                 /work/root/host/bin/aarch64-linux-g++ @/tmp/flags /recipe/check-ppsspp.cpp \
-                    -o /tmp/probe -s -Llib -Wl,--start-group -lCommon -lnative -lcityhash \
+                    -o /tmp/probe -s -Llib -Wl,--start-group -lCommon -lcityhash \
                     -lxxhash -llibzip -lz -Wl,--end-group -ldl -lpthread
                 cat /tmp/probe' >"$guest/check-ppsspp"
     fi

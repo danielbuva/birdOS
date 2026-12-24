@@ -3599,8 +3599,11 @@ tuple_start = source.index("rocknix_tuple() {")
 tuple_end = source.index("\n}\n", tuple_start) + 3
 stat_start = source.index("load_runner_start_ticks() {")
 stat_end = source.index("\n}\n", stat_start) + 3
+choice_start = source.index("other_cores() {")
+choice_end = source.index("\n}\n", source.index("chosen_core() {")) + 3
 Path(sys.argv[2]).write_text(
-    source[start:end] + "\n" + source[tuple_start:tuple_end] + source[stat_start:stat_end])
+    source[start:end] + "\n" + source[tuple_start:tuple_end] + source[stat_start:stat_end]
+    + source[choice_start:choice_end])
 PY
 bash -n "$DISPLAY_FUNCTIONS"
 cat >"$TMP/display-path-test.sh" <<'EOF_TEST'
@@ -3656,6 +3659,34 @@ expect_path() {
 	fi
 }
 
+# The player's own core for a game or a system, only one the folder offers,
+# installed, and with saves kept per core.
+BIRD_RETROARCH_ROOT=$CASE_DIR/card
+mkdir -p "$BIRD_RETROARCH_ROOT/storage/bird-data/Bird/state" "$BIRD_RETROARCH_ROOT/usr/lib/libretro"
+CHOICES=$BIRD_RETROARCH_ROOT/storage/bird-data/Bird/state/play-choices
+printf 'x\n' >"$BIRD_RETROARCH_ROOT/usr/lib/libretro/mgba_libretro.so"
+expect_core() {
+	GOT=$(chosen_core "/storage/roms/$2" "$3")
+	[ "$GOT" = "$1" ] || { printf 'core %s for %s, expected %s\n' "$GOT" "$2" "$1" >&2; exit 1; }
+}
+printf 'system:GB\tmgba\t-\n/storage/roms/GB/Own Way.gb\tgambatte\t-\n/storage/roms/GB/Faster.gb\t-\tperformance' >"$CHOICES"
+expect_core gambatte 'GB/a.gb' gambatte # saves are not kept per core yet
+: >"$BIRD_RETROARCH_ROOT/storage/bird-data/Bird/state/save-profile"
+expect_core mgba 'GB/a.gb' gambatte
+BIRD_NETPLAY_DIR=$CASE_DIR/netplay
+mkdir -p "$BIRD_NETPLAY_DIR"
+: >"$BIRD_NETPLAY_DIR/args"
+expect_core gambatte 'GB/a.gb' gambatte # two handhelds use the same core
+rm -r "$BIRD_NETPLAY_DIR"
+unset BIRD_NETPLAY_DIR
+expect_core mgba 'GB/Faster.gb' gambatte
+expect_core gambatte 'GB/Own Way.gb' gambatte
+expect_core snes9x 'SNES/a.sfc' snes9x
+printf 'system:GB\tsnes9x\t-\nsystem:MD\tpicodrive\t-\n' >"$CHOICES"
+expect_core gambatte 'GB/a.gb' gambatte # not one the folder offers
+expect_core genesis_plus_gx 'MD/a.md' genesis_plus_gx # not on the card
+rm -r "$BIRD_RETROARCH_ROOT"
+unset BIRD_RETROARCH_ROOT
 expect_path kms content 1 /storage/roms/SNES/game.sfc
 expect_path kms content 2 /storage/roms/DREAMCAST/game.chd
 expect_path kms content 5 /storage/roms/GBA/game.gba

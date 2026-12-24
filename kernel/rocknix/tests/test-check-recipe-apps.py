@@ -47,9 +47,10 @@ def archive(path, members):
 PATCHES = """
 h700-pad bird-session bird-resume bird-publish bird-exit rewind bird-media
 bird-pair bird-start bird-handover bird-compress bird-load-box bird-refresh
-bird-pipewire bird-pace bird-exact bird-input bird-repeat bird-leave
+bird-pipewire bird-pace bird-exact bird-input bird-repeat bird-leave bird-arrive
+bird-lean bird-order
 """.split()
-HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input".split()
+HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input bird-arrive bird-udev bird-frame".split()
 
 with tempfile.TemporaryDirectory() as tmp:
     checkout = Path(tmp) / "checkout"
@@ -89,13 +90,19 @@ with tempfile.TemporaryDirectory() as tmp:
         previous = following
     for name in HEADERS:
         (recipe / (name + ".h")).write_text(name + " header fixture\n")
+    for name in ("start-order.awk", "retroarch-start.txt"):
+        (recipe / name).write_text(name + " fixture\n")
     # The achievements app keeps its patch and headers beside its own source.
     cheevos = checkout / "cheevos"
     (cheevos / "emulator").mkdir(parents=True)
-    following = previous.replace("stage=" + PATCHES[-1], "stage=achievements")
+    following = previous.replace("stage=bird-order", "stage=achievements")
     (cheevos / "emulator/retroarch.patch").write_text(diff("notes.txt", previous, following))
     (cheevos / "emulator/bird-cheevos.h").write_text("cheevos fixture\n")
     (cheevos / "store.h").write_text("store fixture\n")
+    previous = following
+    # Applied last, on top of the achievements patch.
+    following = previous.replace("stage=achievements", "stage=bird-frame")
+    (recipe / "bird-frame.patch").write_text(diff("notes.txt", previous, following))
     previous = following
     os.environ["CHEEVOS"] = str(cheevos)
     (contract / "bird-device-contract.h").write_text("contract fixture\n")
@@ -108,7 +115,7 @@ pad, settings, contract = map(Path, sys.argv[1:])
 assert pad.read_text() == 'pad fixture\\n'
 assert settings.read_text() == 'settings fixture\\n'
 assert contract.read_text() == 'contract fixture\\n'
-assert 'stage=achievements' in Path('notes.txt').read_text()
+assert 'stage=bird-frame' in Path('notes.txt').read_text()
 print('generated fixture')
 """)
 

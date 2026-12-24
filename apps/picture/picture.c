@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Shape, size and sharpness of the picture for each system (README.md).
- * It edits the lines of system.cfg that every game start already reads. */
+ * Shape, size and sharpness of the picture for each system, and a frame and a
+ * screen effect for all games, a system or one game (README.md). The first three
+ * are lines of system.cfg that every game start already reads. The other two are
+ * a file of their own that RetroArch reads (docs/PICTURE_FRAMES.md). */
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -8,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -37,8 +40,18 @@ static const struct { const char *folder, *name; } all[] = {
 #define ALL (int)(sizeof(all) / sizeof(*all))
 
 enum { SHAPE, STEPS, SOFT, SETTINGS };
+/* The rows of a system's page after those: the two looks, then one game. */
+enum { FRAME = SETTINGS, EFFECT, ONE_GAME, ROWS };
 static const char *const key[SETTINGS] = {"ratio", "integerscale", "smooth"};
-static const char *const title[SETTINGS] = {"SHAPE", "WHOLE STEPS", "SOFT EDGES"};
+static const char *const title[ROWS] = {"SHAPE", "WHOLE STEPS", "SOFT EDGES", "FRAME", "EFFECT", "ONE GAME"};
+/* As bird-frame.h reads them. */
+#define LOOKS 2
+static const struct look { const char *word, *label, *note; } looks[LOOKS][4] = {
+    {{"off", "OFF", "BLACK AROUND THE PICTURE"}, {"slate", "SLATE", "A DARK GREY FRAME"},
+     {"shell", "SHELL", "A FRAME IN THE MACHINE'S COLOUR"}, {"glow", "GLOW", "A SOFT LIGHT AROUND THE PICTURE"}},
+    {{"off", "OFF", "THE PICTURE AS IT IS"}, {"scanlines", "SCANLINES", "DARK LINES. USES WHOLE STEPS"},
+     {"grid", "LCD GRID", "A HANDHELD'S SCREEN. USES WHOLE STEPS"}, {NULL, NULL, NULL}},
+};
 /* What a row can say. The first is the usual one, whatever the file calls it. */
 static const struct choice { const char *label, *value, *note; } choice[SETTINGS][3] = {
     {{"ORIGINAL", NULL, "AS THE SYSTEM SHOWED IT"},
@@ -56,7 +69,12 @@ static char config[512], usual_config[512], folder_of[512];
 static struct text now, usual;
 static int shown[ALL], systems; /* those with games */
 static int open_row = -1;       /* row of the open system; 0: all of them */
-static struct kit_list list, page;
+static struct kit_list list, page, games_list, game_page;
+static char look_file[512];
+static struct text look;
+static char **games;            /* of the open system */
+static int game_count;
+static enum { SYSTEMS, PAGE, GAMES, GAME } at = SYSTEMS;
 
 static bool read_text(const char *path, struct text *text)
 {
@@ -221,6 +239,178 @@ out:
     return read_text(config, &now) && ok;
 }
 
+/* ---- Frame and effect ---- */
+
+/* "<frame> <effect> <scope>", "-" for what a wider line decides. */
+static const char *look_scope(const char *line, size_t length, char words[LOOKS][16])
+{
+    const char *end = line + length;
+    for (int i = 0; i < LOOKS; i++) {
+        const char *space = memchr(line, ' ', end - line);
+        if (!space || space - line >= 16)
+            return NULL;
+        snprintf(words[i], 16, "%.*s", (int)(space - line), line);
+        line = space + 1;
+    }
+    return line < end ? line : NULL;
+}
+
+/* -1: this scope says nothing about that half. */
+static int look_of(const char *scope, int half)
+{
+    for (const char *p = look.data; p && *p;) {
+        size_t length = strcspn(p, "\n");
+        char words[LOOKS][16];
+        const char *found = look_scope(p, length, words);
+        if (found && strlen(scope) == length - (found - p) && !strncmp(found, scope, strlen(scope))) {
+            for (int c = 0; c < 4 && looks[half][c].word; c++)
+                if (!strcmp(words[half], looks[half][c].word))
+                    return c;
+            return -1;
+        }
+        p += length + (p[length] == '\n');
+    }
+    return -1;
+}
+
+/* choice < 0: as the wider one. Every game's line goes when it says off twice. */
+static bool look_store(const char *scope, int half, int choice)
+{
+    int value[LOOKS] = {look_of(scope, 0), look_of(scope, 1)}, fd;
+    char temp[560], folder[560];
+    bool ok = true, keep;
+    if (half < LOOKS)
+        value[half] = choice;
+    else
+        value[0] = value[1] = -1;
+    keep = !strcmp(scope, "*") ? value[0] > 0 || value[1] > 0 : value[0] >= 0 || value[1] >= 0;
+    /* Nothing to say and nothing said: leave the file alone. */
+    if (!keep && look_of(scope, 0) < 0 && look_of(scope, 1) < 0)
+        return true;
+    snprintf(temp, sizeof(temp), "%s.%d", look_file, (int)getpid());
+    if ((fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644)) < 0)
+        return false;
+    for (const char *p = look.data; ok && p && *p;) {
+        size_t length = strcspn(p, "\n");
+        char words[LOOKS][16];
+        const char *found = look_scope(p, length, words);
+        if (!found || strlen(scope) != length - (found - p) || strncmp(found, scope, strlen(scope)))
+            ok = write_all(fd, p, length) && write_all(fd, "\n", 1);
+        p += length + (p[length] == '\n');
+    }
+    for (int i = 0; ok && keep && i < LOOKS; i++) {
+        const char *word = value[i] < 0 ? "-" : looks[i][value[i]].word;
+        ok = write_all(fd, word, strlen(word)) && write_all(fd, " ", 1);
+    }
+    if (ok && keep)
+        ok = write_all(fd, scope, strlen(scope)) && write_all(fd, "\n", 1);
+    ok = ok && !fsync(fd);
+    ok &= !close(fd);
+    if (!ok || rename(temp, look_file)) {
+        unlink(temp);
+        return false;
+    }
+    snprintf(folder, sizeof(folder), "%s", look_file);
+    *strrchr(folder, '/') = 0;
+    if ((fd = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) >= 0) {
+        fsync(fd);
+        close(fd);
+    }
+    return read_text(look_file, &look);
+}
+
+static const char *scope_of(int game)
+{
+    static char scope[600];
+    if (!open_row)
+        return "*";
+    if (game < 0)
+        return all[shown[open_row - 1]].folder;
+    snprintf(scope, sizeof(scope), "%s/%s", all[shown[open_row - 1]].folder, games[game]);
+    return scope;
+}
+
+/* What a row of a page says: the choice here, or whose it takes. */
+static const char *look_label(int game, int half)
+{
+    int c = look_of(scope_of(game), half);
+    if (c >= 0)
+        return looks[half][c].label;
+    return !open_row ? "OFF" : game < 0 ? "AS ALL" : "AS SYSTEM";
+}
+
+/* step through: as the wider one (not for all games), then the looks. */
+static const char *look_change(int game, int half, int step)
+{
+    int count = 0, lowest = open_row ? -1 : 0, c = look_of(scope_of(game), half);
+    while (count < 4 && looks[half][count].word)
+        count++;
+    if (c < lowest)
+        c = lowest;
+    c = (c - lowest + step + count - lowest) % (count - lowest) + lowest;
+    return look_store(scope_of(game), half, c) ? "" : "THE CARD COULD NOT BE WRITTEN";
+}
+
+static const char *look_note(int game, int half)
+{
+    int c = look_of(scope_of(game), half);
+    if (c >= 0)
+        return looks[half][c].note;
+    return !open_row ? looks[half][0].note : game < 0 ? "WHAT ALL SYSTEMS SAY" : "WHAT THE SYSTEM SAYS";
+}
+
+/* ---- The games of a system ---- */
+
+static bool ends(const char *name, const char *end)
+{
+    size_t n = strlen(name), e = strlen(end);
+    return n > e && !strcasecmp(name + n - e, end);
+}
+
+static int by_name(const void *a, const void *b)
+{
+    return strcasecmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* Files in the system's folder that can be a game. */
+static void read_games(void)
+{
+    static const char *const other[] = {".srm", ".sav", ".state", ".auto", ".png", ".jpg", ".txt",
+                                        ".xml", ".cfg", ".bak"};
+    char path[600];
+    bool cue = false;
+    struct dirent *e;
+    DIR *dir;
+    while (game_count)
+        free(games[--game_count]);
+    snprintf(path, sizeof(path), "%s/%s", folder_of, all[shown[open_row - 1]].folder);
+    if (!(dir = opendir(path)))
+        return;
+    while ((e = readdir(dir))) {
+        bool skip = e->d_name[0] == '.' || e->d_type == DT_DIR || strchr(e->d_name, '\n');
+        for (int i = 0; !skip && i < (int)(sizeof(other) / sizeof(*other)); i++)
+            skip = ends(e->d_name, other[i]);
+        char **more = skip ? NULL : realloc(games, (game_count + 1) * sizeof(*games));
+        if (!more)
+            continue;
+        games = more;
+        if ((games[game_count] = strdup(e->d_name)))
+            game_count++;
+        cue |= ends(e->d_name, ".cue");
+    }
+    closedir(dir);
+    /* A disc is its .cue, not its tracks. */
+    for (int i = 0; cue && i < game_count;)
+        if (ends(games[i], ".bin")) {
+            free(games[i]);
+            games[i] = games[--game_count];
+        } else {
+            i++;
+        }
+    if (game_count)
+        qsort(games, game_count, sizeof(*games), by_name);
+}
+
 static bool has_games(const char *folder)
 {
     char path[600];
@@ -250,6 +440,12 @@ static const char *list_value(void *data, int row)
     text[0] = 0;
     if (!row)
         return NULL;
+    for (int half = 0; half < LOOKS; half++) {
+        int c = look_of(all[shown[row - 1]].folder, half);
+        if (c >= 0)
+            snprintf(text + strlen(text), sizeof(text) - strlen(text), "%s%s", *text ? ", " : "",
+                     c ? looks[half][c].label : half ? "NO EFFECT" : "NO FRAME");
+    }
     for (int s = 0; s < SETTINGS; s++) {
         int c = chosen(row, s);
         if (c)
@@ -267,38 +463,92 @@ static const char *page_label(void *data, int row)
 
 static const char *page_value(void *data, int row)
 {
-    int c = chosen(open_row, row);
     (void)data;
+    if (row == ONE_GAME)
+        return NULL;
+    if (row >= SETTINGS)
+        return look_label(-1, row - SETTINGS);
+    int c = chosen(open_row, row);
     return c == MIXED ? "MIXED" : c == OTHER ? "OTHER" : choice[row][c].label;
 }
 
 static const char *note(void)
 {
+    if (page.selected == ONE_GAME)
+        return "A FRAME OR EFFECT FOR ONE GAME";
+    if (page.selected >= SETTINGS)
+        return look_note(-1, page.selected - SETTINGS);
     int c = chosen(open_row, page.selected);
     return c == MIXED ? "NOT THE SAME IN ALL SYSTEMS" : c == OTHER ? "SET BY HAND" : choice[page.selected][c].note;
 }
 
+static const char *game_label(void *data, int row)
+{
+    (void)data;
+    return games[row];
+}
+
+static const char *game_value(void *data, int row)
+{
+    static char text[40];
+    const char *scope = scope_of(row);
+    (void)data;
+    text[0] = 0;
+    for (int half = 0; half < LOOKS; half++) {
+        int c = look_of(scope, half);
+        if (c >= 0)
+            snprintf(text + strlen(text), sizeof(text) - strlen(text), "%s%s", *text ? ", " : "",
+                     c ? looks[half][c].label : half ? "NO EFFECT" : "NO FRAME");
+    }
+    return text;
+}
+
+static const char *one_label(void *data, int row)
+{
+    (void)data;
+    return title[FRAME + row];
+}
+
+static const char *one_value(void *data, int row)
+{
+    (void)data;
+    return look_label(games_list.selected, row);
+}
+
 static void draw(const char *failed)
 {
-    char head[40];
-    if (open_row < 0) {
+    char head[80];
+    if (at == SYSTEMS) {
         kit_page("GAME PICTURE");
         kit_list_draw(&list);
         kit_status(failed);
         kit_help("A OPEN  B BACK");
-        return;
+    } else if (at == PAGE) {
+        snprintf(head, sizeof(head), kit_word("PICTURE: %s"), list_label(NULL, open_row));
+        kit_page(head);
+        kit_list_draw(&page);
+        kit_status(*failed ? failed : note());
+        kit_help(page.selected == ONE_GAME ? "A OPEN  B BACK" : "A CHANGE  Y RESET  B BACK");
+    } else if (at == GAMES) {
+        snprintf(head, sizeof(head), kit_word("ONE GAME: %s"), list_label(NULL, open_row));
+        kit_page(head);
+        kit_list_draw(&games_list);
+        kit_status(failed);
+        kit_help("A OPEN  B BACK");
+    } else {
+        kit_page(games[games_list.selected]);
+        kit_list_draw(&game_page);
+        kit_status(*failed ? failed : look_note(games_list.selected, game_page.selected));
+        kit_help("A CHANGE  Y RESET  B BACK");
     }
-    snprintf(head, sizeof(head), "PICTURE: %s", list_label(NULL, open_row));
-    kit_page(head);
-    kit_list_draw(&page);
-    kit_status(*failed ? failed : note());
-    kit_help("A CHANGE  Y RESET  B BACK");
 }
 
 static const char *change(int step)
 {
     int s = page.selected, count = 0, value[SETTINGS] = {-1, -1, -1};
     bool which[SETTINGS] = {false, false, false};
+    if (step && s >= SETTINGS)
+        return look_change(-1, s - SETTINGS, step);
     if (step) {
         int c = chosen(open_row, s);
         while (count < 3 && choice[s][count].label)
@@ -309,7 +559,44 @@ static const char *change(int step)
     } else {
         which[SHAPE] = which[STEPS] = which[SOFT] = true;
     }
-    return store(open_row, which, value) ? "" : "THE CARD COULD NOT BE WRITTEN";
+    bool ok = store(open_row, which, value);
+    if (!step)
+        ok &= look_store(scope_of(-1), LOOKS, -1);
+    return ok ? "" : "THE CARD COULD NOT BE WRITTEN";
+}
+
+/* A press on a page or a list of the looks. False: leave the app. */
+static bool press(struct kit_event e)
+{
+    bool side = e.code == KIT_LEFT || e.code == KIT_RIGHT, act = side || e.code == KIT_A;
+    if (e.code == KIT_B) {
+        if (at == SYSTEMS)
+            return false;
+        at = at == GAME ? GAMES : at == GAMES ? PAGE : SYSTEMS;
+        draw("");
+    } else if (at == SYSTEMS && e.code == KIT_A) {
+        open_row = list.selected;
+        /* All systems have no games of their own. */
+        page = (struct kit_list){ .count = open_row ? ROWS : ONE_GAME, .label = page_label, .value = page_value };
+        at = PAGE;
+        draw("");
+    } else if (at == PAGE && page.selected == ONE_GAME && e.code == KIT_A) {
+        read_games();
+        games_list = (struct kit_list){ .count = game_count, .label = game_label, .value = game_value };
+        at = GAMES;
+        draw(game_count ? "" : "NO GAMES IN THIS FOLDER");
+    } else if (at == PAGE && page.selected != ONE_GAME && (act || e.code == KIT_Y)) {
+        draw(change(e.code == KIT_Y ? 0 : e.code == KIT_LEFT ? -1 : 1));
+    } else if (at == GAMES && e.code == KIT_A && game_count) {
+        game_page = (struct kit_list){ .count = LOOKS, .label = one_label, .value = one_value };
+        at = GAME;
+        draw("");
+    } else if (at == GAME && act) {
+        draw(look_change(games_list.selected, game_page.selected, e.code == KIT_LEFT ? -1 : 1));
+    } else if (at == GAME && e.code == KIT_Y) {
+        draw(look_store(scope_of(games_list.selected), LOOKS, -1) ? "" : "THE CARD COULD NOT BE WRITTEN");
+    }
+    return true;
 }
 
 int main(void)
@@ -318,7 +605,9 @@ int main(void)
     snprintf(folder_of, sizeof(folder_of), "%s", games ? games : "/storage/roms");
     snprintf(config, sizeof(config), "%s", cfg ? cfg : "/storage/.config/system/configs/system.cfg");
     snprintf(usual_config, sizeof(usual_config), "%s", first ? first : "/usr/config/system/configs/system.cfg");
-    if (!strchr(config, '/') || !kit_open(0))
+    const char *looks_at = getenv("BIRD_LOOK");
+    snprintf(look_file, sizeof(look_file), "%s", looks_at ? looks_at : "/storage/bird-data/Bird/state/picture-look");
+    if (!strchr(config, '/') || !strchr(look_file, '/') || !kit_open(0))
         return 1;
     for (int i = 0; i < ALL; i++)
         if (has_games(all[i].folder))
@@ -328,27 +617,20 @@ int main(void)
         kit_close();
         return 0;
     }
+    read_text(look_file, &look); /* none yet: nothing chosen */
     list = (struct kit_list){ .count = systems + 1, .label = list_label, .value = list_value };
-    page = (struct kit_list){ .count = SETTINGS, .label = page_label, .value = page_value };
     draw("");
     for (;;) {
         struct kit_event e = kit_wait_press(-1);
-        bool side = open_row >= 0 && (e.code == KIT_LEFT || e.code == KIT_RIGHT);
+        struct kit_list *here = at == SYSTEMS ? &list : at == PAGE ? &page : at == GAMES ? &games_list : &game_page;
+        bool side = (at == PAGE || at == GAME) && (e.code == KIT_LEFT || e.code == KIT_RIGHT);
         if (e.type == KIT_QUIT)
             break;
-        if (e.type == KIT_PRESS && e.code == KIT_B) {
-            if (open_row < 0)
+        if (e.type == KIT_PRESS && (side || e.code == KIT_B || e.code == KIT_A || e.code == KIT_Y)) {
+            if (!press(e))
                 break;
-            open_row = -1;
+        } else if (!side && kit_list_event(here, e) && (at == PAGE || at == GAME)) {
             draw("");
-        } else if (e.type == KIT_PRESS && open_row < 0 && e.code == KIT_A) {
-            open_row = list.selected;
-            page.selected = 0;
-            draw("");
-        } else if (e.type == KIT_PRESS && open_row >= 0 && (side || e.code == KIT_A || e.code == KIT_Y)) {
-            draw(change(e.code == KIT_Y ? 0 : e.code == KIT_LEFT ? -1 : 1));
-        } else if (!side && kit_list_event(open_row < 0 ? &list : &page, e) && open_row >= 0) {
-            kit_status(note());
         }
     }
     kit_close();

@@ -149,13 +149,13 @@ static void draw_help(void)
     int y = typing ? KEYS_Y - HELP_H : KIT_H - HELP_H;
     char text[96];
     if (back)
-        snprintf(text, sizeof(text), "%d LINES BACK   R2 DOWN   L2 UP   B TO THE END", back);
+        snprintf(text, sizeof(text), kit_word("%d LINES BACK   R2 DOWN   L2 UP   B TO THE END"), back);
     else if (control)
-        snprintf(text, sizeof(text), "CTRL AND ONE MORE KEY   L1 NO");
+        snprintf(text, sizeof(text), "%s", kit_word("CTRL AND ONE MORE KEY   L1 NO"));
     else if (typing)
-        snprintf(text, sizeof(text), "A TYPE  B DELETE  START ENTER  X LIST  Y SHIFT  SELECT HIDE");
+        snprintf(text, sizeof(text), "%s", kit_word("A TYPE  B DELETE  START ENTER  X LIST  Y SHIFT  SELECT HIDE"));
     else
-        snprintf(text, sizeof(text), "A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU LEAVE");
+        snprintf(text, sizeof(text), "%s", kit_word("A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU LEAVE"));
     kit_fill(0, y, KIT_W, HELP_H, KIT_PANEL);
     kit_text(8, y + 4, 2, back || control ? KIT_ACTIVE : KIT_QUIET, text);
 }

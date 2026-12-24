@@ -217,8 +217,8 @@ def compile_plan(plan):
         fixed_source |= groups["reader.sources"]
         if profile == "native":
             fixed_source |= {f for f in groups["providers.sources"] if f.rsplit("/",1)[-1] in
-                             {"ppsspp.tgz","openbor.tgz","oga.tgz","cheat.db"}
-                             or f.startswith("providers/psp-")}
+                             {"openbor.tgz","oga.tgz","cheat.db"}
+                             or f.startswith("providers/ppsspp-")}
         else:
             fixed_source |= groups["providers.sources"]
         if profile == "multilib":

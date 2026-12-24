@@ -271,6 +271,7 @@
     ],
     "license": "GPL-3.0-or-later; bundled notice scope requires candidate matching",
     "patches": [
+      "tools/system/gearsystem-start.patch",
       "tools/system/gearsystem-state.patch"
     ],
     "restriction": "none-recorded",
@@ -314,7 +315,9 @@
     ],
     "license": "MPL-2.0 for mGBA; separate third-party notice files",
     "patches": [
+      "tools/system/mgba-arrive.patch",
       "tools/system/mgba-bank.patch",
+      "tools/system/mgba-fast.patch",
       "tools/system/mgba-settle.patch"
     ],
     "restriction": "none-recorded",
@@ -323,39 +326,31 @@
   "core/mupen64plus_next.tgz": {
     "evidence": [
       "tools/system/cores.sh",
-      "core/mupen64plus_next.tgz:LICENSE, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
-      "core/mupen64plus_next.tgz:Makefile, sha256:273dc90cdcaab8e8e542a0dcbf79345d9321a83ce21dcaa8efcdcf37a3ac8bc7",
-      "core/mupen64plus_next.tgz:Makefile.common, sha256:e79f798a12bb0f8b4384a487388f523c56ba9e7d477700e4a6d8e5885095ffe7",
-      "core/mupen64plus_next.tgz:GLideN64/LICENSE, sha256:7cbdf16d66376d39046abb11a26e5f5823fb631bfc48d4309f5c227957e66d45",
-      "core/mupen64plus_next.tgz:GLideN64/licenses/GLSL-FXAA/LICENSE.md, sha256:91515553fda3d86e82454bab0eb876a2cb9a31c0dcb8be640870fed624e53697",
-      "core/mupen64plus_next.tgz:GLideN64/licenses/Glow/LICENSE, sha256:13a3b6d268be629a2a3f7078639e688c9bbc564c7f0c99063db3ad4952512f98",
-      "core/mupen64plus_next.tgz:GLideN64/licenses/gles2n64/LICENSE, sha256:9ccf26cfe845e0eb8bb58053e47366e7ab6b697ae010f7650978d4b71b7d1fc1",
-      "core/mupen64plus_next.tgz:GLideN64/licenses/readerwriterqueue/LICENSE.md, sha256:74aeda891b7216355084e184f4b908fc166862c12a80d20cda72c2d2a34f8ea8",
-      "core/mupen64plus_next.tgz:mupen64plus-core/LICENSES, sha256:9965cd2096de0bf94290b9004c27760c7e738202313b32137ba909686e3aa86a",
-      "core/mupen64plus_next.tgz:mupen64plus-core/doc/font-license, sha256:1b79efd3785d8825a2d7dffa3e9e534eab9562c7af99cd798dba31f048049a2e",
+      "core/mupen64plus_next.tgz:Makefile, sha256:f9bc134c9c84d519a0874502a8dd3676d4104fcd413f5362663c14fdfd3809ba",
+      "core/mupen64plus_next.tgz:Makefile.common, sha256:3c2398184245b92cc8b4f1ed9d3fe7d74fab432f10aa7283808438b72c166c2b",
+      "core/mupen64plus_next.tgz:mupen64plus-core/LICENSES, sha256:0a64350252a0b3e844449a8b9347707976add51726fa951b6035b1bf3f8c45a6",
       "core/mupen64plus_next.tgz:mupen64plus-rsp-hle/LICENSES, sha256:d159cdbd6f4401463d9ca83490f69a7624f69bb0070570497d2ef5463114ecc3",
       "core/mupen64plus_next.tgz:mupen64plus-rsp-cxd4/COPYING, sha256:a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
-      "core/mupen64plus_next.tgz:mupen64plus-rsp-paraLLEl/LICENSE, sha256:3dcbbf07bd9ebb0b6fd117826d5c3fd35bdbfd4b31bb9ebebb4e74aef6959b32",
-      "core/mupen64plus_next.tgz:mupen64plus-rsp-paraLLEl/LICENSE.MIT, sha256:98295fe4fb291c433b705d40710cd44aaa09e7944943afb8a4ec02e9a4f59289",
-      "core/mupen64plus_next.tgz:mupen64plus-rsp-paraLLEl/LICENSE.LESSER, sha256:a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
-      "core/mupen64plus_next.tgz:mupen64plus-rsp-paraLLEl/lightning/COPYING, sha256:fc82ca8b6fdb18d4e3e85cfd8ab58d1bcd3f1b29abe782895abd91d64763f8e7",
-      "core/mupen64plus_next.tgz:mupen64plus-rsp-paraLLEl/lightning/COPYING.LESSER, sha256:a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
-      "core/mupen64plus_next.tgz:mupen64plus-video-paraLLEl/parallel-rdp/LICENSE, sha256:29e3d9c8af52aa066b05be4ed348b2184052e99b793779c38baca2c6e00240c5",
-      "core/mupen64plus_next.tgz:mupen64plus-core/src/device/pif/bootrom_hle.c, sha256:800016709d4ad5ea6aa0c23938489b5cb63eab57aba50880c28dc2b78c71aaf4",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/package.mk, sha256:d0c5d7c40e0a8096f937c5ee38d0172687d667312666bf3503d7504c1615216c",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/000-platform.patch, sha256:3f63effe3dd3d668ea188812f96144e3f58258264398c464ec969a9894d5e316",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/001-fix-building-with-gcc15.patch, sha256:cb62104cf2e2cbe4fe790d03f022a9b047a1366379a6e98068bb33c98900f8b6",
-      "Core LICENSES identifies separate LGPL/GPL OGLFT, BSD, zlib and font terms. paraLLEl RSP warns of dual-licensed Lightning when statically linked; Makefile.common includes Lightning source under HAVE_PARALLEL_RSP, except DEBUG_JIT branch; H700 platform patch sets aarch64 dynarec without enabling parallel flags (defaults 0), actual link inventory remains to be verified. Recipe additionally inserts cstdint includes and applies build flags; include these inline changes. Combined licensing and retained optional source scope need review; no asset/ROM grant inferred."
+      "core/mupen64plus_next.tgz:gles2n64/src/COPYING, sha256:dad2806bb6eb87bff8e7a770fd8ca1d0323a3270c9fcf8c9f070e7c77f8fb2f1",
+      "core/mupen64plus_next.tgz:Graphics/rdp_coverage.c, sha256:f93371ed90b230447e18235ce285345ff6859ae74edc9b3ec5dcf988d7703c23",
+      "core/mupen64plus_next.tgz:mupen64plus-video-paraLLEl/parallel-rdp/parallel-rdp/rdp_worker.c, sha256:de3bffb4489ad80e4b76f614cceac6c125d7100d92d0d26a400aec001f1b8dfc",
+      "core/mupen64plus_next.tgz:mupen64plus-video-paraLLEl/parallel-rdp/parallel-rdp/temporal_upscaler.c, sha256:83742accb7d903412a41762691d37f31157bf09776293d2d2cdcce5a2fb79ccc",
+      "tools/a53/gaming-trial/PARALLEL.md",
+      "Debian copyright file of the predecessor, https://metadata.ftp-master.debian.org/changelogs/main/libr/libretro-mupen64plus/stable_copyright",
+      "The archive is ParaLLEl N64, installed under the name of the core before it. The recipe removes Angrylion (no license in the archive) and paraLLEl RSP before the build. Of paraLLEl RDP it compiles two MIT files that GLideN64 uses. GLideN64's folder names no license; the project itself is GPL-2.0. The Graphics folder, shared RDP and RSP code, names no license in any file; libretro labels the whole core GPLv2. Keep the archive, our patch and the removal together when offering source."
     ],
-    "license": "GPL-2.0 Mupen64Plus Core, GLideN64 and RSP HLE; cxd4 CC0, RSP paraLLEl MIT or LGPL-3.0, bundled GNU Lightning GPL-3.0 or LGPL-3.0, RDP MIT; other component notices and Bitstream font terms apply",
+    "license": "GPL-2.0-or-later Mupen64Plus Core, RSP HLE, Glide64 and Rice renderers; GLideN64 GPL-2.0; gles2n64 LGPL-3.0; cxd4 CC0; libretro parts MIT; combined GPL-3.0-or-later. Graphics folder without a notice",
     "patches": [
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/000-platform.patch",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/001-fix-building-with-gcc15.patch",
-      "tools/system/mupen-blit.patch",
-      "tools/system/mupen-repeat.patch"
+      "tools/system/parallel-angrylion.patch",
+      "tools/system/parallel-files.patch",
+      "tools/system/parallel-gamma.patch",
+      "tools/system/parallel-microcode.patch",
+      "tools/system/parallel-renderer.patch",
+      "tools/system/parallel-repeat.patch",
+      "tools/system/parallel-start.patch"
     ],
     "restriction": "redistribution-unconfirmed",
-    "sha256": "7f8e2b7bffad562de06eac26c1ccadb805155c5822ead7708d6075f863aae589"
+    "sha256": "fbc32797e66f54007784a93fa7f2972227f086f862edaa1203efd29a80eb55a6"
   },
   "core/neocd.tgz": {
     "evidence": [
@@ -399,7 +394,9 @@
     "patches": [
       "tools/system/core-options.sh: generate bird-options.h and rewrite option table",
       "tools/system/cores.sh: normalize NstApu.cpp CRLF",
-      "tools/system/nestopia-state.patch"
+      "tools/system/nestopia-state.patch",
+      "tools/system/nestopia-pixels.patch",
+      "tools/system/nestopia-start.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "3a017f0f62462c47d20949561f5f6e33cc98d49b9565be38f59b25873ad1db0e"
@@ -537,7 +534,8 @@
     ],
     "license": "GPL-2.0 PUAE, libchdr BSD-style and Zstd BSD/GPL alternative; embedded AROS replacement Kickstart and WHDLoad helper binaries/images need their own corresponding source and permission evidence",
     "patches": [
-      "tools/system/puae-refuse.patch"
+      "tools/system/puae-refuse.patch",
+      "tools/system/puae-load.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "bcb1a7007ba1d2f6e6f240aa60095de70adcd4ccfe9b994aab00c890ef348023"
@@ -553,7 +551,9 @@
     ],
     "license": "Snes9x non-commercial; JMA GPL/LGPL exception and filter licenses separate",
     "patches": [
-      "tools/system/snes9x-load.patch"
+      "tools/system/snes9x-load.patch",
+      "tools/system/snes9x-pixels.patch",
+      "tools/system/snes9x-start.patch"
     ],
     "restriction": "non-commercial",
     "sha256": "ff2a451eb6bff8c9ea7bf4fe4d1d9d6254cbc6e922c15c32ac1b8d1a9b6ec3f7"
@@ -570,7 +570,8 @@
     "license": "GPL-2.0 (License.txt, referenced by emulator source); separately bundled notices",
     "patches": [
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/stella-lr/patches/001-aarch64.patch",
-      "tools/system/stella-state.patch"
+      "tools/system/stella-state.patch",
+      "tools/system/stella-start.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "9401f12e95980e5912ea1c91f68c40bb04b7847d379b2ad52ff76e88ecb6e991"
@@ -807,7 +808,8 @@
     ],
     "license": "GPL-2.0 VICE plus separate reSID GPL-3.0, reSIDfp GPL-2.0, GTK novte LGPL notices; separately copyrighted Commodore system ROMs and C64DTV multi-owner ROMs; exact grant for ROMs not established",
     "patches": [
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/vice-lr/patches/001-revert-makefile.patch"
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/vice-lr/patches/001-revert-makefile.patch",
+      "tools/system/vice-load.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "bb2d86206c7890fe036be79ecbf75cb83051e01ecf6b5b140f4950c0e6304356"

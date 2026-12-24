@@ -107,7 +107,7 @@ days, large more. Sizes are estimates and leave out waiting for a person.
 | The configurator: packs from one build, start them on C, time them, the updater with a chosen set, parts on the release page, then turn the download on ([steps 3 to 7](CHOICES.md#order-to-build-it)) | Large |
 | A few themes. Adding and choosing one is on `main`, not on a handheld. The themes themselves wait for dani's pick of styles | Large |
 | Release build and public image: two release keys, the empty `release` file beside them, `image.py --signed` with the trust file. No image has been made with a release key | Medium |
-| Source offer, license texts and a credit for Exophase. The bundle command, the texts in the image, the viewer and the page links are on `main`, not in a build. Left: the x86 `bash` and libraries of Box64 and Box86 have no traced source, a run on a real build, and where the menu background came from ([where it stands](ALPHA_SOURCE_OFFER.md)) | Medium |
+| Source offer, license texts and a credit for Exophase. The bundle command, the texts in the image, the viewer and the page links are on `main`, not in a build. Left: a run on a real build, a port that uses Box on a handheld, and where the menu background came from ([where it stands](ALPHA_SOURCE_OFFER.md)) | Medium |
 | Host tests on GitHub are green again on `8637971a` (24 December). Some are still skipped there for missing packages | Small |
 | Every app and menu row testers can see has been used once on a handheld, or is hidden. With the app store off no app is visible. The [tester pass](TESTER_PASS.md) lists the menu rows a handheld still has to show | Medium |
 
@@ -185,6 +185,9 @@ the alpha waits for it. This is why:
 | Bad build | Write the older image again | Go back with L2 + R2, unless the new build stops too early for that |
 | Lost or leaked key | New image and a reinstall for everyone | A lost key is replaced by an update signed with the other. A leaked key can sign builds until each console has updated |
 | Fits | A few testers and a few builds | Frequent builds |
+
+A release build can also [fetch the file over Wi-Fi](ONE_BUILD_UPDATE.md#over-wi-fi) when the person asks
+for it. The first alpha's image has to carry that for the second to arrive this way. It has not run on a handheld.
 
 The updater must be in the image testers flash. The first image test on card A
 does not need it, because that tests the first start and filling the card.

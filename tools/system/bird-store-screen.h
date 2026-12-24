@@ -141,11 +141,11 @@ static const char *size_text(u64 bytes)
     static int turn;
     char *t = text[turn++ & 3];
     if (bytes >= 1000000000ull)
-        snprintf(t, 16, "%.1f GB", (double)bytes / 1e9);
+        snprintf(t, 16, kit_word("%.1f GB"), (double)bytes / 1e9);
     else if (bytes >= 10000000)
-        snprintf(t, 16, "%.0f MB", (double)bytes / 1e6);
+        snprintf(t, 16, kit_word("%.0f MB"), (double)bytes / 1e6);
     else
-        snprintf(t, 16, "%.1f MB", bytes < 100000 ? 0.1 : (double)bytes / 1e6);
+        snprintf(t, 16, kit_word("%.1f MB"), bytes < 100000 ? 0.1 : (double)bytes / 1e6);
     return t;
 }
 
@@ -194,7 +194,7 @@ static bool work_tick(const char *what, u64 done, u64 total)
         kit_text(50, 180, 3, KIT_TEXT, what);
         if (total) {
             kit_progress(224, part, 310);
-            snprintf(line, sizeof(line), "%s OF %s", size_text(done), size_text(total));
+            snprintf(line, sizeof(line), kit_word("%s OF %s"), size_text(done), size_text(total));
             kit_text(50, 260, 2, KIT_QUIET, line);
         }
         work.title = what;
@@ -509,7 +509,7 @@ static void draw_entry(const struct entry *e)
     y = kit_text_wrap(50, 84, 620, 3, KIT_TEXT, *e->about ? e->about : e->app.name) + 14;
 #define LINE(color, ...) (snprintf(line, sizeof(line), __VA_ARGS__), y = kit_text_wrap(50, y, 620, 2, color, line) + 6)
     if (e->installed && add)
-        LINE(KIT_GOOD, "NEW VERSION %s, YOU HAVE %s", e->app.version, e->version);
+        LINE(KIT_GOOD, kit_word("NEW VERSION %s, YOU HAVE %s"), e->app.version, e->version);
     else if (!e->problem || *e->app.version)
         LINE(KIT_QUIET, "VERSION %s", e->app.version);
     if (e->problem)
@@ -534,7 +534,7 @@ static void draw_entry(const struct entry *e)
     if (*e->license && y < 385)
         LINE(KIT_QUIET, "LICENSE %s", e->license);
 #undef LINE
-    snprintf(line, sizeof(line), "%s%s%sB BACK", e->problem || !enough(e) ? "" : !add && !e->incomplete ? "A OPEN   " :
+    snprintf(line, sizeof(line), kit_word("%s%s%sB BACK"), e->problem || !enough(e) ? "" : !add && !e->incomplete ? "A OPEN   " :
              add && !e->installed ? "A ADD   " : add ? "A UPDATE   " : "A FINISH   ",
              e->installed && !*e->file ? "X REMOVE   " : "", e->installed && e->choice && !*e->file ? "Y DOWNLOADS   " : "");
     kit_help(line);
@@ -559,7 +559,7 @@ static bool add_entry(struct entry e)
     say(&e, why);
     if (why || quit)
         return false;
-    snprintf(text, sizeof(text), "IT IS IN THE MENU UNDER %s.", place_text(e.place));
+    snprintf(text, sizeof(text), kit_word("IT IS IN THE MENU UNDER %s."), place_text(e.place));
     return !e.installed && kit_confirm(e.app.name, text, "OPEN IT", "BACK") && open_app(e.app.id);
 }
 
@@ -568,7 +568,7 @@ static bool remove_entry(const struct entry *e)
     static const char *const choices[] = { "KEEP ITS SETTINGS", "DELETE THEM TOO" };
     char title[40], path[256];
     int settings = 0;
-    snprintf(title, sizeof(title), "REMOVE %s?", e->app.name);
+    snprintf(title, sizeof(title), kit_word("REMOVE %s?"), e->app.name);
     if (!kit_confirm(title, "Files you made with it stay on the card.", "REMOVE", "KEEP IT"))
         return false;
     snprintf(path, sizeof(path), APP_HOMES "/%s", e->app.id);
@@ -642,7 +642,7 @@ static const char *row_value(void *data, int row)
     if (*e->file)
         return e->problem ? e->problem : "ADD FROM CARD";
     if (e->installed && e->offered)
-        snprintf(text, sizeof(text), "UPDATE %s", e->app.version);
+        snprintf(text, sizeof(text), kit_word("UPDATE %s"), e->app.version);
     else
         snprintf(text, sizeof(text), "%s", e->incomplete ? "NOT COMPLETE" : e->installed ? "INSTALLED" :
                  size_text(e->bytes + e->least));
@@ -653,7 +653,7 @@ static void draw_list(struct kit_list *list)
 {
     char line[64];
     kit_page("APP STORE");
-    snprintf(line, sizeof(line), "%s FREE", size_text(store_free()));
+    snprintf(line, sizeof(line), kit_word("%s FREE"), size_text(store_free()));
     kit_text_right(656, 33, 2, KIT_BAR_TEXT, net.joining || net.listing ? "LOOKING FOR NEW APPS" : line);
     list->count = entry_count;
     if (entry_count) {

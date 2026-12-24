@@ -60,6 +60,7 @@ static unsigned fake_ppoll_script_index;
 static long fake_syscall_trace[FAKE_SYSCALL_TRACE_MAX];
 static unsigned fake_syscall_trace_count;
 static long fake_ioctl_result;
+static u64 fake_held_keys[12];
 static unsigned fake_ioctl_calls;
 static long fake_write_result;
 static unsigned fake_file_writes;
@@ -198,6 +199,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     if (number == 29) {
         fake_ioctl_calls++;
+        if ((u64)a1 == EVIOCGKEY_HELD) {
+            memcpy((void *)a2, fake_held_keys, sizeof(fake_held_keys));
+            return 0;
+        }
         return fake_ioctl_result;
     }
     if (number == 82)
@@ -816,15 +821,42 @@ static int run_glyph_tests(void) {
             rectangle(x + 14 - 3, y + (4 - column) * 3, 3, 3, ink);
         }
     }
-    return check(glyph_hash == 0xf410e5106a8be6f4UL,
+    return check(glyph_hash == 0x8f56c8fbac1fc6daUL,
                  "launcher font pixels or blank fallback changed") &&
            check(!memcmp(fake_framebuffer, fake_framebuffer_reference, RG34XX_FB_BYTES),
                  "scaled or rotated glyph runs changed pixels");
 }
 
+/* Letters that came with a language file (docs/MENU.md, Languages). */
+static u32 lit_pixels(const char *text) {
+    u32 lit = 0U;
+    memset(fake_framebuffer, 0, RG34XX_FB_BYTES);
+    for (int x = 100; *text; x += 18) draw_character_scaled(x, 100, *text++, 3, 3, 1U);
+    for (u32 i = 0U; i < RG34XX_FB_BYTES; i += 4U) lit += fake_framebuffer[i] != 0;
+    return lit;
+}
+
+static int run_language_glyph_tests(void) {
+    /* One narrow glyph of one dot, one wide glyph of one dot. */
+    static const u8 table[1 + 8 + 24] = {1, 0, 0x10, [9] = 0x00, 0x08};
+    setup_test_framebuffer(1U, fake_framebuffer);
+    menu_glyphs = table;
+    menu_wide_glyphs = 1U;
+    int ok = check(lit_pixels("\x01") == 9U, "a narrow letter of the language");
+    ok &= check(lit_pixels("\x02\x80") == 4U, "a wide letter of the language");
+    ok &= check(!lit_pixels("\x80") && !lit_pixels("\x02"),
+                "half a wide letter drew something");
+    ok &= check(!lit_pixels("\x02\x81"), "a wide letter past the table");
+    u32 plain = lit_pixels(" A");
+    ok &= check(lit_pixels("\x02" "A") == plain, "a letter after half a wide one");
+    menu_glyphs = 0;
+    ok &= check(!lit_pixels("\x01\x02\x80"), "English draws nothing for other bytes");
+    return ok;
+}
+
 static int run_framebuffer_primitive_tests(void) {
     u32 expected;
-    int ok = run_glyph_tests();
+    int ok = run_glyph_tests() & run_language_glyph_tests();
 
     setup_test_framebuffer(1U, fake_framebuffer);
     ok &= check(framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888 &&
@@ -2748,20 +2780,20 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0x5c0c93f7c55cd8f8UL,
+    ok &= check_full_render_golden(0xa1f08a398ae2a6b0UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x7c23005b6b8d7e84UL,
+    ok &= check_full_render_golden(0x119e0f02eea1dae4UL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0x54901394b43028e4UL,
+    ok &= check_full_render_golden(0x954a4318d182a544UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
@@ -2904,6 +2936,287 @@ static int dirty_framebuffer_matches_full(u32 pages, const char *message) {
 
 /* The recent list: opened, moved in, filled in behind the menu and closed.
  * Every step must leave the same pixels as drawing the whole screen. */
+/* Search (bird-search.h): every letter filters, the best matches come first,
+ * and each step draws what a full redraw would. */
+static int search_press(u16 code) {
+    struct input_event event = {0};
+    event.type = EV_KEY;
+    event.code = code;
+    event.value = 1;
+    return handle_event(&event);
+}
+
+static void search_shot(const char *name) {
+    const char *folder = getenv("BIRD_SHOTS");
+    char path[512];
+    FILE *file;
+    if (!folder) return;
+    snprintf(path, sizeof(path), "%s/%s.raw", folder, name);
+    file = fopen(path, "wb");
+    if (!file) return;
+    fwrite(fake_framebuffer, 1, RG34XX_FB_BYTES, file);
+    fclose(file);
+}
+
+/* A press on a screen that is whole, checked against a full redraw. */
+static int search_step(u16 code, const char *message) {
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    search_press(code);
+    return dirty_framebuffer_matches_full(1U, message);
+}
+
+static int run_search_tests(void) {
+    int ok = 1;
+    u32 word_at;
+    const char *name;
+    setup_main_view();
+    setup_test_framebuffer(1U, fake_framebuffer);
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+    pending_replacement = PENDING_REPLACEMENT_NONE;
+    storage_ready = 0;
+    open_test_page(MENU_NODE_PLAY, MENU_NODE_PLAY_SEARCH);
+    ok &= check(selected_node() == MENU_NODE_PLAY_SEARCH,
+                "Search is not on the Play page");
+    (void)select_current();
+    ok &= check(view == VIEW_SEARCH && selection == SEARCH_KEYS && !search_count,
+                "Search did not open on its keyboard");
+    draw_screen();
+    search_shot("search-empty");
+
+    /* D-pad to a letter and type it. */
+    search_press(BTN_DPAD_RIGHT);
+    search_press(BTN_DPAD_DOWN);
+    ok &= check(search_key == 11U, "the keyboard did not move by rows and columns");
+    ok &= dirty_framebuffer_matches_full(1U, "moving on the keyboard differs");
+    search_press(BTN_DPAD_UP);
+    search_press(BTN_DPAD_LEFT);
+    search_key = 12U; /* M */
+    ok &= search_step(BTN_EAST, "typing a letter differs");
+    ok &= check(search_length == 1U && search_query[0] == 'M' &&
+                    selection == SEARCH_KEYS && search_count,
+                "A did not type the lit letter");
+    search_key = 0U;
+    search_press(BTN_EAST);
+    search_key = 17U; /* R */
+    search_press(BTN_EAST);
+    ok &= check(search_length == 3U && !memcmp(search_query, "MAR", 3U),
+                "the query is not what was typed");
+    for (u32 row = 0U; row < search_count; row++) {
+        char letters[96];
+        u8 starts[96];
+        u32 length;
+        name = catalog_entry_name(search_result[row]);
+        length = search_fold(name, letters, starts, sizeof(letters) - 1U);
+        letters[length] = 0;
+        ok &= check(strstr(letters, "MAR") != 0, "a result does not match");
+    }
+    /* Names that begin with it come before names that only hold it. */
+    for (word_at = 0U; word_at + 1U < search_count; word_at++)
+        ok &= check(search_rank(catalog_entry_name(search_result[word_at])) <=
+                        search_rank(catalog_entry_name(search_result[word_at + 1U])),
+                    "results are not ordered by how they match");
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    search_shot("search-typed");
+
+    /* Down from the last keys row is the first result; paging and back. */
+    search_key = SEARCH_KEY_SPACE;
+    ok &= search_step(BTN_DPAD_DOWN, "entering the results differs");
+    ok &= check(selection == 0U, "down from the keyboard is not the first result");
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    search_shot("search-results");
+    for (u32 step = 0U; step < 9U && step + 1U < search_count; step++) {
+        ok &= search_step(BTN_DPAD_DOWN, "moving in the results differs");
+    }
+    ok &= search_step(H700_BTN_TL, "paging the results differs");
+    ok &= search_step(BTN_SOUTH, "leaving the results differs");
+    ok &= check(selection == SEARCH_KEYS && view == VIEW_SEARCH,
+                "B in the results did not return to the keyboard");
+
+    /* A result is a game like any other: before storage it waits. */
+    search_press(BTN_DPAD_DOWN);
+    ok &= check(selection == 0U || selection == SEARCH_KEYS, "unexpected row");
+    selection = 0U;
+    ok &= search_step(BTN_EAST, "queueing from a result differs");
+    ok &= check(pending_launch.kind == PENDING_LAUNCH_GAME &&
+                    pending_launch.index == search_result[0],
+                "A on a result did not queue that game");
+    (void)search_press(BTN_EAST);
+    ok &= check(pending_launch.kind == PENDING_LAUNCH_NONE, "A did not cancel");
+
+    /* Coming back from a game keeps the query and the row. */
+    {
+        struct ui_resume_state resume;
+        u32 count = search_count;
+        u16 first = search_result[0];
+        capture_ui_resume_state(&resume);
+        view = VIEW_MENU;
+        search_length = 0U;
+        search_count = 0U;
+        selection = 0U;
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = (const char *)&resume;
+        fake_payload_bytes = sizeof(resume);
+        ok &= check(load_ui_resume() == 1 && view == VIEW_SEARCH &&
+                        selection == 0U && search_length == 3U &&
+                        search_count == count && search_result[0] == first,
+                    "the search did not come back");
+    }
+
+    /* The Menu button leads to Recent and back to the keyboard. */
+    selection = SEARCH_KEYS;
+    recent_loaded = 1;
+    recent_count = 1U;
+    recent_items[0] = 0U;
+    recent_limit = RECENT_DEFAULT;
+    draw_screen();
+    (void)search_press(BTN_MODE);
+    ok &= check(view == VIEW_RECENT, "Menu did not open Recent from Search");
+    (void)handle_back();
+    ok &= check(view == VIEW_SEARCH && selection == SEARCH_KEYS,
+                "closing Recent lost the search");
+    recent_count = 0U;
+    recent_loaded = 0;
+
+    /* B erases, and leaves once nothing is left. */
+    ok &= search_step(BTN_SOUTH, "erasing differs");
+    ok &= check(search_length == 2U, "B did not erase a letter");
+    search_press(BTN_SOUTH);
+    search_press(BTN_SOUTH);
+    ok &= check(!search_length && !search_count, "the query did not empty");
+    search_press(BTN_SOUTH);
+    ok &= check(view == VIEW_MENU && menu_page == MENU_NODE_PLAY &&
+                    selected_node() == MENU_NODE_PLAY_SEARCH,
+                "B on an empty search did not return to its row");
+    view = VIEW_SEARCH;
+    search_open();
+    search_key = 25U; /* Z */
+    for (u32 i = 0U; i < SEARCH_MAX + 2U; i++) search_type(search_key);
+    ok &= check(search_length == SEARCH_MAX && !search_count,
+                "a long query was not held to its limit");
+    draw_screen();
+    search_shot("search-none");
+    search_length = 0U;
+    search_count = 0U;
+    open_test_page(MENU_NODE_HOME, 0U);
+    return ok;
+}
+
+/* A press on the choices page, with the file as it is on the card. */
+static void choices_step(u16 code, const char *file) {
+    fake_payload = file;
+    fake_payload_bytes = (u64)strlen(file);
+    fake_payload_offset = 0U;
+    fake_write_capture_bytes = 0U;
+    memset(fake_write_capture, 0, FAKE_WRITE_CAPTURE_BYTES);
+    fake_capture_file_writes = 1;
+    search_press(code);
+    fake_capture_file_writes = 0;
+}
+
+static int run_choices_tests(void) {
+    int ok = 1;
+    u32 row = 0U, rows;
+    char line[256], file[512];
+    const char *usual, *other;
+    setup_main_view();
+    setup_test_framebuffer(1U, fake_framebuffer);
+    reset_fake_file(FAKE_FD, "", 0);
+    storage_ready = 1;
+    menu_lock = 0U;
+    view = VIEW_SYSTEMS;
+    rows = current_count();
+    for (selection = 0U; selection < rows; selection++) {
+        const struct play_system *system = choices_name(item_on_row(selection));
+        if (system && !system->arcade) break;
+    }
+    ok &= check(selection < rows, "no system here has a second emulator");
+    if (selection >= rows) return 0;
+    row = selection;
+    ok &= check(selected_note() == menu_word[WORD_OPTIONS_HINT],
+                "a system does not say what Start does");
+
+    draw_screen();
+    choices_step(BTN_START, "");
+    ok &= check(view == VIEW_CHOICES && selection == 0U && choices.emulators &&
+                    !choices.core && !choices.power,
+                "Start did not open the system's choices");
+    draw_screen();
+    search_shot("choices-system");
+    usual = choices.emulators->cores[0];
+    other = choices.emulators->cores[1];
+
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    choices_step(BTN_DPAD_RIGHT, "");
+    snprintf(line, sizeof(line), "%s\t%s\t-\n", choices.address, other);
+    ok &= check(choices.core == 1U && !strcmp(fake_write_capture, line),
+                "the other emulator was not saved");
+    ok &= check(strstr(fake_rename_new_path, "play-choices") != 0,
+                "the choice was not put in place");
+    ok &= dirty_framebuffer_matches_full(1U, "changing the emulator differs");
+
+    /* Back to the usual one with no power mode: the line goes. */
+    snprintf(file, sizeof(file), "x\t-\tsaver\n%s", line);
+    choices_step(BTN_DPAD_LEFT, file);
+    ok &= check(!choices.core && !strcmp(fake_write_capture, "x\t-\tsaver\n"),
+                "choosing the usual emulator left a line");
+    ok &= check(strcmp(usual, other), "both emulators are the same");
+
+    /* What is on the card is what the page shows. */
+    choices_step(BTN_SOUTH, "");
+    ok &= check(view == VIEW_SYSTEMS && selection == row,
+                "B did not return to the system");
+    snprintf(file, sizeof(file), "%s\t%s\tsaver\n", choices.address, other);
+    choices_step(BTN_START, file);
+    ok &= check(choices.core == 1U && choices.power == 3U,
+                "the saved choices were not read");
+    choices_step(BTN_DPAD_DOWN, file);
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    search_shot("choices-power");
+    choices_step(BTN_DPAD_LEFT, file);
+    snprintf(line, sizeof(line), "%s\t%s\tperformance\n", choices.address, other);
+    ok &= check(choices.power == 2U && !strcmp(fake_write_capture, line),
+                "the power mode was not saved");
+
+    /* A card that can't be written keeps what it had, and says so. */
+    fake_write_result = -EIO_LINUX;
+    choices_step(BTN_DPAD_RIGHT, file);
+    fake_write_result = 0;
+    ok &= check(choices.failed && choices.power == 2U &&
+                    selected_note() == menu_word[WORD_NOT_SAVED],
+                "a failed save was not said");
+    choices_step(BTN_SOUTH, "");
+
+    /* A game starts from "as its system". */
+    active_system = system_on_row(&catalog, row);
+    view = VIEW_GAMES;
+    selection = 0U;
+    choices_step(BTN_START, "");
+    ok &= check(view == VIEW_CHOICES && !choices.core &&
+                    choices_core_text() == menu_word[WORD_AS_SYSTEM],
+                "a game's choices did not open");
+    draw_screen();
+    search_shot("choices-game");
+    choices_step(BTN_DPAD_LEFT, "");
+    ok &= check(choices.core == choices.emulators->count,
+                "a game's emulators do not go round");
+    choices_step(BTN_SOUTH, "");
+    ok &= check(view == VIEW_GAMES && selection == 0U,
+                "B did not return to the game");
+
+    menu_lock = MENU_LOCK_KIOSK;
+    choices_step(BTN_START, "");
+    ok &= check(view == VIEW_GAMES, "a locked menu opened choices");
+    menu_lock = 0U;
+    storage_ready = 0;
+    open_test_page(MENU_NODE_HOME, 0U);
+    return ok;
+}
+
 static int run_recent_render_tests(void) {
     struct navigation_batch batch;
     int ok = 1;
@@ -4388,7 +4701,8 @@ static int run_card_menu_tests(void) {
 #define ROW(name) HIDDEN_BIT(MENU_NODE_##name)
     static char padded[4096];
     const u64 ports = ROW(PLAY_PORTS_PORTMASTER), saves = ROW(MANAGE_CONTENT_SAVES_IMPORT),
-              radios = ROW(MANAGE_NETWORK_WIFI) | ROW(MANAGE_NETWORK_BLUETOOTH);
+              radios = ROW(MANAGE_NETWORK_WIFI) | ROW(MANAGE_NETWORK_BLUETOOTH) |
+                       ROW(PLAY_TOGETHER);
     const struct { const char *choices; u64 hidden; } cards[] = {
         {"bird-choices 1\narcade\n-portmaster-runtime\n-save-import\n", ports | saves},
         {0, 0U},
@@ -4799,6 +5113,91 @@ static int run_place_favorite_tests(void) {
     return ok;
 }
 
+static int home_is(const u32 *node, u32 count) {
+    if (view != VIEW_MENU || menu_page || menu_row_count != count) return 0;
+    for (u32 i = 0U; i < count; i++)
+        if (menu_row[i] != node[i]) return 0;
+    return 1;
+}
+
+static void press_select(u64 shoulders) {
+    struct input_event event = {0};
+    event.type = EV_KEY;
+    event.value = 1;
+    event.code = BTN_SELECT;
+    memset(fake_held_keys, 0, sizeof(fake_held_keys));
+    fake_held_keys[H700_BTN_TL / 64] = shoulders << (H700_BTN_TL % 64);
+    reset_fake_file(FAKE_FD, "", 0);
+    (void)handle_event(&event);
+}
+
+/* Kid and kiosk mode (docs/MENU.md, Locking the menu). */
+static int run_menu_lock_tests(void) {
+    static const u32 kiosk[] = {MENU_NODE_PLAY, MENU_NODE_LISTEN, MENU_NODE_READ,
+                                MENU_NODE_WATCH, MENU_NODE_RECENT, MENU_NODE_QUIT};
+    static const u32 kids[] = {MENU_NODE_FAVORITES, MENU_NODE_QUIT};
+    struct navigation_batch batch;
+    struct ui_resume_state resume;
+    u64 hidden = menu_hidden;
+    int ok = 1;
+
+    setup_navigation_test(&batch, VIEW_MENU);
+    storage_ready = 1;
+    recent_loaded = 1;
+    recent_count = 0U;
+    recent_limit = RECENT_DEFAULT;
+    menu_lock = 0U;
+    lock_known = 1;
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+
+    press_select(7UL); /* three shoulders are not the chord */
+    ok &= check(!menu_lock && !fake_rename_calls, "a part of the chord locked the menu");
+    press_select(15UL);
+    ok &= check(menu_lock == MENU_LOCK_KIOSK && home_is(kiosk, 6U) &&
+                    fake_rename_calls == 1U && !strcmp(fake_rename_new_path, "lock"),
+                "the chord did not lock the menu as a kiosk and keep it");
+    capture_ui_resume_state(&resume);
+    ok &= check(resume.lock == MENU_LOCK_KIOSK, "the next menu would start unlocked");
+    ok &= check(node_is_hidden(MENU_NODE_PLAY_PORTS_PORTMASTER) &&
+                    node_is_hidden(MENU_NODE_MANAGE_NETWORK_WIFI) &&
+                    !node_is_hidden(MENU_NODE_PLAY_PORTS),
+                "a kiosk hides the wrong rows");
+    /* Recent can name what is locked. A does nothing, and Y is gone. */
+    view = VIEW_RECENT;
+    selection = 0U;
+    recent_items[0] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
+    recent_count = 1U;
+    ok &= check(select_current() == ACTION_NONE && !selected_action() &&
+                    !selected_can_be_favorite(),
+                "a locked row could still be opened or kept");
+    recent_count = 0U;
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    press_select(15UL);
+    ok &= check(!menu_lock && fake_unlink_calls == 1U &&
+                    !strcmp(fake_unlink_path, "lock"),
+                "the chord did not unlock");
+
+    /* The card says kids: on Home with two rows, and no list of recent things. */
+    reset_fake_file(FAKE_FD, "kids", 0);
+    apply_menu_lock();
+    refresh_menu(); /* as when the card arrives */
+    ok &= check(menu_lock == MENU_LOCK_KIDS && home_is(kids, 2U),
+                "kids did not get Favorites and Quit alone");
+    ok &= check(!toggle_recent() && view == VIEW_MENU, "kids reached Recent");
+    /* A favorite system whose way back was lost does not lead to all of them. */
+    view = VIEW_GAMES;
+    active_system = 0U;
+    selection = 0U;
+    favorite_exit = 0U;
+    (void)handle_back();
+    ok &= check(home_is(kids, 2U), "B from a game list left kids outside Home");
+
+    menu_lock = 0U;
+    menu_hidden = hidden;
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    return ok;
+}
+
 static int run_menu_tree_tests(void) {
     static const char *const home[MENU_TILES] = {
         "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "MANAGE", "QUIT"};
@@ -4811,6 +5210,7 @@ static int run_menu_tree_tests(void) {
         {MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS, MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT, ACTION_PROBLEM_REPORT, "20\n"},
         {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, ACTION_WIFI, "21\n"},
         {MENU_NODE_MANAGE_SYSTEM_INFORMATION, MENU_NODE_MANAGE_SYSTEM_INFORMATION_LICENSES, ACTION_LICENSES, "24\n"},
+        {MENU_NODE_PLAY, MENU_NODE_PLAY_TOGETHER, ACTION_TOGETHER, "25\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_SLEEP, ACTION_SLEEP, "22\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_RESTART, ACTION_REBOOT, "14\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_SHUTDOWN, ACTION_SHUTDOWN, "11\n"},
@@ -4900,6 +5300,7 @@ static int run_menu_tree_tests(void) {
     ok &= run_setting_row_tests();
     ok &= run_card_menu_tests();
     ok &= run_place_favorite_tests();
+    ok &= run_menu_lock_tests();
     open_test_page(MENU_NODE_HOME, 0U);
     return ok;
 }
@@ -6500,6 +6901,8 @@ int main(void) {
     ok &= run_selected_text_scroll_tests();
     ok &= run_dirty_region_render_tests();
     ok &= run_recent_render_tests();
+    ok &= run_search_tests();
+    ok &= run_choices_tests();
     ok &= run_pending_launch_ui_tests();
     ok &= run_navigation_batch_tests();
     ok &= run_resume_diagnostic_tests();

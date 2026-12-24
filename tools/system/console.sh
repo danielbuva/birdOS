@@ -262,10 +262,11 @@ install -m644 "$vendor"/emulators/libretro/{beetle-supafaust,flycast,parallel-n6
 install -Dm644 /inputs/hiscore.dat usr/config/retroarch/savefiles/mame/hi/hiscore.dat
 mkdir -p usr/config/{gptokeyb,SDL-GameControllerDB}
 tar -xOf /inputs/hotkey.tgz --wildcards '*/configs/default.gptk' >usr/config/gptokeyb/default.gptk
+# Every SDL program reads this list at its start and uses the lines for Linux: a third of it.
 {
     cat "$vendor/apps/gamecontrollerdb/config/gamecontrollerdb.txt"
     tar -xOf /inputs/controllers.tgz --wildcards '*/gamecontrollerdb.txt'
-} >usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
+} | grep -F platform:Linux >usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
 install -Dm644 "$vendor/multimedia/mpv/config/input.conf" usr/config/mpv/input.conf
 cp -a --no-preserve=ownership "$vendor/rocknix/config/system" usr/config/
 install -m644 "$ra/tmpfiles.d/retroarch-userdirs.conf" usr/lib/tmpfiles.d/
@@ -305,6 +306,7 @@ mkdir -p /tmp/scope
 scope_flags=()
 if [[ $2 == console-packs ]]; then scope_flags+=(-DBIRD_SPLIT); fi
 bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
+bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-others.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     "${scope_flags[@]}" -I/tmp/scope -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
@@ -316,6 +318,12 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# Play > Together (docs/NETPLAY.md). Idle until its row is opened.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+install -m755 /recipe/bird-link.sh usr/bin/bird-link
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
 # bird-init's table starts "pipewire -c bird.conf", the one audio process.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
@@ -370,7 +378,11 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
-alone -O2 -o usr/lib/systemd/systemd /recipe/bird-init.c
+# input_scan_time=1: a port with its own SDL finds the buttons although the
+# clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
+input_scan_time=0
+alone -O2 $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
+    -o usr/lib/systemd/systemd /recipe/bird-init.c
 for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
     rm -f "$link"
     ln -s ../lib/systemd/systemd "$link"
@@ -452,13 +464,18 @@ if [[ $2 != console && $2 != console-packs ]]; then
     for file in usr/bin/{ppsspp,OpenBOR,oga_controls}; do test -s "$file"; done
     test -x usr/lib/koreader/luajit && test -s usr/lib/koreader/reader.lua || exit 1
     python3 -B /recipe/languages.py "$(<"$vendor/languages")"
-    # First use still takes one cp. Hard links share file bodies in
-    # SquashFS. Point only translations at their existing immutable path.
-    cp -al usr/config/ppsspp usr/share/ppsspp-defaults
-    rm -r usr/share/ppsspp-defaults/assets/lang
-    ln -s /usr/config/ppsspp/assets/lang usr/share/ppsspp-defaults/assets/lang
+    # First use copies the settings. PPSSPP reads its assets from SYSTEM.
+    # Hard links share file bodies in SquashFS.
+    mkdir usr/share/ppsspp-defaults
+    cp -al usr/config/ppsspp/PSP usr/share/ppsspp-defaults/
     sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
     grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
+    # Pictures are skipped only when the game falls behind, FrameSkip of them at most, and the
+    # sound comes from PPSSPP 2's own mixer: 1.20 wrote its older one into every card's file.
+    sed -i -e 's/^\tif \[ "${ASKIP}" = "1" \]; then$/\tif [ "${ASKIP}" != "0" ]; then/' \
+        -e "/^  #Graphics Backend$/i\\\\tsed -i '/^AudioSyncMode =/c\\\\AudioSyncMode = 0' \${CONF_DIR}/\${PPSSPP_INI}\\n" usr/bin/start_ppsspp.sh
+    grep -Fq '"${ASKIP}" != "0"' usr/bin/start_ppsspp.sh
+    grep -Fq 'c\AudioSyncMode = 0' usr/bin/start_ppsspp.sh
 fi
 
 sh /recipe/prune.sh "$host/aarch64-birdos-linux-gnu-readelf"
@@ -522,6 +539,8 @@ mkdir -p usr/lib/bird
     python3 -B /recipe/start-blocks.py . </recipe/first-game.txt
     sed -nE 's|^ *\{ "([^"]+)", "[^"]*", "([^"]+)", "retroarch",.*|\1 /usr/lib/libretro/\2_libretro.so|p' /tmp/scope/content-tuples.h
 } >usr/lib/bird/first-game
+grep -q '^/usr/bin/retroarch 0-' usr/lib/bird/first-game
+grep -q '^PSP /usr/bin/ppsspp 0-' usr/lib/bird/first-game
 sed -nE 's|^([A-Za-z0-9_-]+ )?(/[^ ]*).*|\2|p' usr/lib/bird/first-game |
     while read -r file; do [[ -e .$file || -L .$file ]]; done
 sh /recipe/units.sh "$units"
