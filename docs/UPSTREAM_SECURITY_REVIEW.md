@@ -45,6 +45,16 @@ describe the pins of builds up to 20.
 | wlroots | [wlroots-class.patch](../tools/system/wlroots-class.patch), the one line of CVE-2026-121604, taken from wlroots 0.20.2 | Applies with zero fuzz to the pinned 0.19.3 archive |
 | FFmpeg 6.1.7 | In `buildroot.patch`, with Buildroot's patches 0001, 0005, 0006 and 0007 dropped: 6.1.7 has 0005 to 0007, and 0001 is for x86 only | Release signature of key FCF986EA…58D8, which also signed 6.1.5. The other two patches and [the decoder patch](VIDEO_DECODE.md) apply. [check-movie.c](../tools/system/check-movie.c) gives the same frame counts as with 6.1.5 (x86-64, its own build) |
 
+**Cross-built on an x86-64 Linux host** with the recipe's own preparation and
+defconfig (Buildroot's own cross compiler; not the native Docker build): the new
+glibc with our relocation patch, OpenSSL, OpenSSH, GnuTLS, Expat, zstd, curl,
+FFmpeg and wlroots with its patch all built for arm64, and Expat, OpenSSL, curl and
+FFmpeg for armhf. Against the old versions
+built the same way, the stripped libraries grow by 102 KB in all: libavcodec,
+libavfilter and libavformat 57 KB, the rest 4 to 12 KB each. sshd, curl and
+wlroots keep their size. Of the files read before applications are ready,
+libcrypto, libssl, zstd and Expat grow by 24 KB together.
+
 What could show up on a handheld:
 
 - **Start:** `system-boot-order.txt` names the new `libexpat.so.1.14.0` and
