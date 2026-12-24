@@ -34,7 +34,7 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
    GameMaker port, one other engine), at least ten presses each, median and range. Record
    them in GAMING_STACK. Phases 2 to 4 are judged against these numbers.
 3. Done: all three units report [panel 305201](BASELINE.md#panels), the original.
-4. **B5b, then B5.** A 120 Hz look with dani watching, then the screen rates.
+4. Done: B5b and B5, the 120 Hz and console rate looks, passed on A.
 5. **The next ordinary build:** P1, P3, P4, B6, B6c, and `bird-ready`'s real
    gain in [start-up](BASELINE.md). With the narrower device replay, compare with build 13:
    the same modules in `lsmod`, the same records for block, net, rfkill and usb, Tools >
@@ -83,8 +83,7 @@ Times are guesses.
 10. The device checks in [HDMI](HDMI.md): picture and sound at start with and without the TV, plugged in and pulled out during music.
 
 **Watching the screen on B, about 15 minutes**
-11. The console rates (B5, 2 minutes, any unit with build 17 or newer), 120 Hz for a minute (B5b), first light (P2)
-    and how films look (B17, item 4).
+11. First light (P2) and how films look (B17, item 4).
 
 **Watching and listening on A, about 10 minutes**
 11b. Press a button when the bar breaks, then hear or record the tones (A1).
@@ -206,15 +205,22 @@ Watch for these:
   **Ran on A, 2026-12-24 (isolated, build 18, n=1 each):** every number passed: 0 missed at 59.73, 60.10, 59.92, 59.83, 50.00 and
   49.70 Hz, switches 67 to 74 ms there and 50 to 54 back, mode restored. dani watched and saw no difference between
   any of them, 50.00 and 49.70 included. **B5 passed on A.**
-- **B5d Screen rates in games (after B5 passes; trial build with `panel_rates=1` in tools/system/kernel.sh):**
-  nothing here needs dani except the lid. No record becomes a default before this.
-  1. Start and leave a GBA game 20 times. With `echo 2 >/sys/module/drm/parameters/debug` around one of them, the
-     kernel log says "Retiming to 826 x 527 totals", then "813 x 533", with no "Disabling the CRTC" in between.
-  2. Time launch and return against the same build with `panel_rates=0` with `bird-bench.py`. The new totals are
-     written in the blank that already ends the mode switch, so expect no difference.
-  3. Back at 813 x 533 after a normal exit, the exit chord, a killed RetroArch, a killed RetroArch with
-     `/run/bird/quick-close` present, and the lid closed and opened during the game and at the menu.
-  4. A GBA, a SNES and a 50 Hz game, ten minutes each: the log line "Content mode" names the record, no sound
+- **B5d Screen rates in games (trial kernel from the build-20 tree with `panel_rates=1`, started from memory):**
+  nothing here needs dani except the lid, in step 4. `panel_rates` stays 0 in
+  [kernel.sh](../tools/system/kernel.sh) until this passes; then it becomes 1. The control is a kernel from the same
+  tree as it is (`panel_rates=0`), also from memory. Build 19 is no control: build 20 changes how RetroArch starts.
+  0. `cat /sys/bus/spi/devices/spi0.0/panel_id` prints 305201, the original panel. Any other: stop.
+  1. Menu on screen, `bird-dim off`: `/tmp/refresh-look --console >/tmp/refresh.json`, with B5's pass marks. Nobody
+     has to watch. This is the first run on a unit of the totals written from the interrupt.
+  2. Start and leave a GBA game 20 times. With `echo 2 >/sys/module/drm/parameters/debug` around one of them, the
+     kernel log says "Retiming to 826 x 527 totals", then "813 x 533", with no "Disabling the CRTC" in between. Then
+     `echo 0` to the same file.
+  3. Cost of the switch: GBA launch and return with `bird-bench.py`, trial against control, ABBA. The new totals are
+     written in the blank that already ends the mode set, so expect no difference.
+  4. After each of these the panel is back at 813 x 533: a normal exit, the exit chord, a killed RetroArch, a killed
+     RetroArch with `/run/bird/quick-close` present, and the lid closed and opened during the game and at the menu.
+     To read it, `echo 2` as above before the way out: the last "Retiming to" or mode line names it.
+  5. A GBA, a SNES and a 50 Hz game, ten minutes each: the log line "Content mode" names the record, no sound
      crackle, no late pictures in `play-trace`.
 - **B5b 120 Hz first look, needs dani watching:** one minute, then back to 60 Hz. B already advertises the 52 MHz mode, so this needs no trial build, only [refresh-look](../tools/a53/README.md#a-look-at-another-refresh-isolated-lab-only) over SSH with the menu on screen. Without arguments it shows 60 Hz for three seconds, 120 Hz for a minute and 60 Hz again. Any button stops it and brings 60 Hz back. It refuses a panel that isn't the original.
   1. dani watches for flicker, lines, wrong colors, a shifted picture, and how long the screen is dark at each switch. Any of these: press any button. At 120 Hz the upper white block should move clearly smoother than the lower one.
@@ -222,7 +228,7 @@ Watch for these:
   3. It is a look, not a change of default. The rest is the [physical screen gate](DISPLAY_REFRESH_PROPOSAL.md#needs-mac-physical-screen-gate).
   **Ran on A, 2026-12-24 (isolated, build 18, n=1): passed as a look.** 7,201 refreshes at 120.00 Hz, 0 missed, 8.33 ms (7.95 to
   8.72). The full mode switch took 413 ms there and 437 back. dani saw the upper block clearer than the lower one and named no fault.
-- **B5c 60 to 120 Hz with the screen on (same trial build):** the mode list has twelve extra 720 x 480 modes on the original panel, six of them at 52 MHz. `refresh-look --home 26000:826x527 --look 52000:826x527 --swaps 20 --seconds 3` switches 20 times. `switch_ms` stays near one refresh instead of about 250. The log says "Retiming to" and never "Disabling the CRTC". dani looks for a flash, a roll or a dark moment. Any of these: 120 Hz goes back to the full switch.
+- **B5c 60 to 120 Hz with the screen on (trial kernel, `panel_rates=2`):** the mode list has twelve extra 720 x 480 modes on the original panel, six of them at 52 MHz. `refresh-look --home 26000:826x527 --look 52000:826x527 --swaps 20 --seconds 3` switches 20 times. `switch_ms` stays near one refresh instead of about 250. The log says "Retiming to" and never "Disabling the CRTC". dani looks for a flash, a roll or a dark moment. Any of these: 120 Hz goes back to the full switch.
 - **P1 Panel ID only in setup (h700-panel-id.patch, default kernel):** the canonical kernel build ends with both display trees at their pinned hashes. On A, B and C the picture comes up as before, `cat /sys/bus/spi/devices/spi0.0/panel_id` prints 305201 with the screen on, and the start log has no "MIPI Display ID" line. Compare `bird-bench.py boot` with the baseline. Open the file twenty times during a game: no glitch. Setup does not use it yet ([PROVISIONING](PROVISIONING.md#which-panel-source-and-host-only)).
 - **P3 Built-in inputs without checks (default build):** the menu takes buttons at the first picture and its log says `input /dev/input/event4`. The same after leaving a game, and with a USB pad plugged in from the start. Lid closed and opened, volume and power keys in a game, buttons in a film, L2 and R2 at power-on. With the HDMI tree: a TV keeps standby away, and without one the lid still works. Every new kernel first passes `tools/cloud/check-boot-order.py`, because the numbers now stand alone.
 - **P4 Saves right after a rename (exfat-rename.patch, default kernel):** the patch applies with no fuzz and the canonical build ends. On B, save a state in a game whose state name is shorter than its temporary name by a [15-character step](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22), hold power until off within 5 seconds, put the card in the Mac and run `diskutil unmount` and `fsck_exfat -n` on BIRD-DATA: no file is reported. Do the same once on build 12 to see it fail. Until this kernel is on a unit, answer no when a repair tool offers to delete a file on its card: birdOS can still read it, and a clean shutdown puts it right.
