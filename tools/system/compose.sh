@@ -26,6 +26,12 @@ if [[ $1 = *armhf ]]; then
 else
     fingerprint+=$(sha256sum /recipe/sdl2-gamepad.patch)
 fi
+# The C library's half of kernel.sh's copy_ahead (docs/CORTEX_A53.md#copies-that-ask-early).
+# On, the base needs a fresh volume. Off, nothing here changes.
+libc_copy_ahead=0
+if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/glibc-copy.patch)
+fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
     bash /recipe/check-config.sh "$config" /base/root/.config
@@ -55,6 +61,9 @@ if [[ ! -f prepared ]]; then
     cp /recipe/wlroots-class.patch fresh/package/wlroots/0001-xwm-wm-class-bounds.patch
     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
     cp /recipe/systemd-syspath.patch fresh/package/systemd/0100-bird-syspath.patch
+    if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
+        cp /recipe/glibc-copy.patch fresh/package/glibc/0002-bird-copy-ahead.patch
+    fi
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.
         echo 'include /recipe/armhf.mk' >>fresh/Makefile

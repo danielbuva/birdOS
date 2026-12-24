@@ -1,0 +1,161 @@
+SPDX-License-Identifier: GPL-2.0-only
+birdOS: copy and clear memory faster on the Cortex-A53.
+
+The processor has too few lines on their way from memory by itself, so a long copy
+mostly waits. Copies from and to programs now ask for each line 512 bytes early, from
+1,152 bytes on. A page is asked for whole before it is copied, because RAM is faster when
+it isn't read and written by turns. A page is cleared with ordinary stores, as fast as
+DC ZVA, and more of it is still in the caches when the program then uses it.
+
+Nothing is asked for beyond what is copied. The numbers were picked by measurements on
+handheld B at 1416 MHz. See docs/CORTEX_A53.md#copies-that-ask-early.
+tools/system/check-copy.sh compares old and new: same bytes and same count of bytes left
+when a page of the program is missing, and nothing touched outside.
+
+--- a/arch/arm64/lib/clear_page.S
++++ b/arch/arm64/lib/clear_page.S
+@@ -28,25 +28,17 @@
+ 	ret
+ .Lno_mops:
+ #endif
+-	mrs	x1, dczid_el0
+-	tbnz	x1, #4, 2f	/* Branch if DC ZVA is prohibited */
+-	and	w1, w1, #0xf
+-	mov	x2, #4
+-	lsl	x1, x2, x1
+-
+-1:	dc	zva, x0
+-	add	x0, x0, x1
++	/*
++	 * A program uses a page right after it got it. These stores leave more
++	 * of it in the Cortex-A53's caches than DC ZVA, at the same speed.
++	 */
++1:	stp	xzr, xzr, [x0]
++	stp	xzr, xzr, [x0, #16]
++	stp	xzr, xzr, [x0, #32]
++	stp	xzr, xzr, [x0, #48]
++	add	x0, x0, #64
+ 	tst	x0, #(PAGE_SIZE - 1)
+ 	b.ne	1b
+-	ret
+-
+-2:	stnp	xzr, xzr, [x0]
+-	stnp	xzr, xzr, [x0, #16]
+-	stnp	xzr, xzr, [x0, #32]
+-	stnp	xzr, xzr, [x0, #48]
+-	add	x0, x0, #64
+-	tst	x0, #(PAGE_SIZE - 1)
+-	b.ne	2b
+ 	ret
+ SYM_FUNC_END(__pi_clear_page)
+ SYM_FUNC_ALIAS(clear_page, __pi_clear_page)
+--- a/arch/arm64/lib/copy_page.S
++++ b/arch/arm64/lib/copy_page.S
+@@ -31,51 +31,31 @@
+ 	ret
+ .Lno_mops:
+ #endif
++	/*
++	 * The Cortex-A53 has too few lines on their way from memory by itself,
++	 * and RAM is faster when it isn't read and written by turns. So ask for
++	 * the whole page first.
++	 */
++	add	x10, x1, #PAGE_SIZE
++1:	prfm	pldl1keep, [x1]
++	prfm	pldl1keep, [x1, #64]
++	add	x1, x1, #128
++	cmp	x1, x10
++	b.ne	1b
++	sub	x1, x1, #PAGE_SIZE
++2:
+ 	ldp	x2, x3, [x1]
+ 	ldp	x4, x5, [x1, #16]
+ 	ldp	x6, x7, [x1, #32]
+ 	ldp	x8, x9, [x1, #48]
+-	ldp	x10, x11, [x1, #64]
+-	ldp	x12, x13, [x1, #80]
+-	ldp	x14, x15, [x1, #96]
+-	ldp	x16, x17, [x1, #112]
+-
+-	add	x0, x0, #256
+-	add	x1, x1, #128
+-1:
+-	tst	x0, #(PAGE_SIZE - 1)
+-
+-	stnp	x2, x3, [x0, #-256]
+-	ldp	x2, x3, [x1]
+-	stnp	x4, x5, [x0, #16 - 256]
+-	ldp	x4, x5, [x1, #16]
+-	stnp	x6, x7, [x0, #32 - 256]
+-	ldp	x6, x7, [x1, #32]
+-	stnp	x8, x9, [x0, #48 - 256]
+-	ldp	x8, x9, [x1, #48]
+-	stnp	x10, x11, [x0, #64 - 256]
+-	ldp	x10, x11, [x1, #64]
+-	stnp	x12, x13, [x0, #80 - 256]
+-	ldp	x12, x13, [x1, #80]
+-	stnp	x14, x15, [x0, #96 - 256]
+-	ldp	x14, x15, [x1, #96]
+-	stnp	x16, x17, [x0, #112 - 256]
+-	ldp	x16, x17, [x1, #112]
+-
+-	add	x0, x0, #128
+-	add	x1, x1, #128
+-
+-	b.ne	1b
+-
+-	stnp	x2, x3, [x0, #-256]
+-	stnp	x4, x5, [x0, #16 - 256]
+-	stnp	x6, x7, [x0, #32 - 256]
+-	stnp	x8, x9, [x0, #48 - 256]
+-	stnp	x10, x11, [x0, #64 - 256]
+-	stnp	x12, x13, [x0, #80 - 256]
+-	stnp	x14, x15, [x0, #96 - 256]
+-	stnp	x16, x17, [x0, #112 - 256]
+-
++	add	x1, x1, #64
++	stp	x2, x3, [x0]
++	stp	x4, x5, [x0, #16]
++	stp	x6, x7, [x0, #32]
++	stp	x8, x9, [x0, #48]
++	add	x0, x0, #64
++	cmp	x1, x10
++	b.ne	2b
+ 	ret
+ SYM_FUNC_END(__pi_copy_page)
+ SYM_FUNC_ALIAS(copy_page, __pi_copy_page)
+--- a/arch/arm64/lib/copy_template.S
++++ b/arch/arm64/lib/copy_template.S
+@@ -166,6 +166,32 @@
+ 	ldp1	B_l, B_h, src, #16
+ 	ldp1	C_l, C_h, src, #16
+ 	ldp1	D_l, D_h, src, #16
++	/*
++	* The Cortex-A53 has too few lines on their way from memory by itself.
++	* Ask for each one 512 bytes early, and never past the end.
++	*/
++	cmp	count, #1024
++	b.lo	1f
++	sub	count, count, #512
++	mov	tmp1, #0
++3:	add	tmp2, src, tmp1
++	prfm	pldl1keep, [tmp2]
++	add	tmp1, tmp1, #64
++	cmp	tmp1, #512
++	b.lo	3b
++2:
++	prfm	pldl1keep, [src, #512]
++	stp1	A_l, A_h, dst, #16
++	ldp1	A_l, A_h, src, #16
++	stp1	B_l, B_h, dst, #16
++	ldp1	B_l, B_h, src, #16
++	stp1	C_l, C_h, dst, #16
++	ldp1	C_l, C_h, src, #16
++	stp1	D_l, D_h, dst, #16
++	ldp1	D_l, D_h, src, #16
++	subs	count, count, #64
++	b.ge	2b
++	add	count, count, #512
+ 1:
+ 	/*
+ 	* interlace the load of next 64 bytes data block with store of the last
