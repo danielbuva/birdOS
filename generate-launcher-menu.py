@@ -36,7 +36,7 @@ MAX_WORD = 12      # one of the words in the help line
 MAX_RESERVE = 11   # its row goes on with ": 999 MB"
 # The menu's letters are one byte each. Names never hold a small letter, so the
 # letters with a mark take those codes. The launcher's font has them in this order.
-ACCENTED = "ÁÀÂÃÉÊÍÓÔÕÚÑÇ"
+ACCENTED = "ÁÀÂÃÉÊÍÓÔÕÚÑÇÈÌÒÙÄÖÜËÎÏÛ"
 GLYPHS = re.compile(r"[A-Z0-9 !%&'()*,./:>?" + ACCENTED + "-]+")
 MARKS = {ord(c): chr(ord("a") + i) for i, c in enumerate(ACCENTED)}
 
@@ -386,9 +386,17 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
 def all_languages(order: list[Node], settings: dict[str, Setting],
                   words: dict[str, str]) -> dict[str, list[str]]:
     names = [value for _, value, _ in settings["language"].choices if value]
-    if sorted(names) != sorted(p.stem for p in TEXTS.glob("*.tsv")):
+    if not set(names) <= {p.stem for p in TEXTS.glob("*.tsv")}:
         raise SystemExit("each language needs a choice in menu.tsv and a file in launcher/menu-text")
-    return {n: translated(f"{n}.tsv", (TEXTS / f"{n}.tsv").read_text(), order, settings, words) for n in names}
+    def read(n: str) -> list[str]:
+        return translated(f"{n}.tsv", (TEXTS / f"{n}.tsv").read_text(), order, settings, words)
+
+    # A file without a choice in menu.tsv waits for someone who reads the
+    # language. It is checked like the others and goes into no build.
+    for path in TEXTS.glob("*.tsv"):
+        if path.stem not in names:
+            read(path.stem)
+    return {n: read(n) for n in names}
 
 
 def main() -> int:
