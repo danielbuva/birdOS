@@ -292,8 +292,7 @@
 
   <footer>
     <a href="https://github.com/danielbuva/birdOS">Source</a> ·
-    Built on <a href="https://rocknix.org">ROCKNIX</a> · <a href="https://github.com/danielbuva/birdOS/blob/main/LICENSING.md">GPL licensed</a> ·
-    <a href="credits.txt">Licenses and credits</a>
+    Built on <a href="https://rocknix.org">ROCKNIX</a> · <a href="https://github.com/danielbuva/birdOS/blob/main/LICENSING.md">GPL licensed</a>
   </footer>
 </main>
 
@@ -359,6 +358,7 @@
     how.append(el("a", { href: "https://github.com/" + REPO + "/blob/main/docs/INSTALL.md" }, "How to install it"));
     var source = el("p", { "class": "meta" });
     source.append(el("a", { href: RELEASES + "/tag/" + encodeURIComponent(d.release) }, "Source code of this version"),
+      " · ", el("a", { href: "credits.txt" }, "Licenses and credits"),
       " · DraStic, the Nintendo DS emulator, is by Exophase");
     body.replaceChildren(el("p", { "class": "version" }, name), how, source);
   }

@@ -38,6 +38,7 @@ jobs:
           print("release=" + (o["download"] or {}).get("release", ""))
           ' >> "$GITHUB_OUTPUT"
       - name: Add the credits the page links to
+        if: steps.offer.outputs.download == 'true'
         run: cp tools/system/credits.txt site/credits.txt
       - name: Add the default menu background
         if: steps.offer.outputs.background == 'true'

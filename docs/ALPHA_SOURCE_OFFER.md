@@ -58,8 +58,9 @@ fetched on a computer: 139 files, 2.6 MB, about 0.6 MB compressed.
 On the console: **Manage > System > Information > Licenses**. The viewer,
 `bird-licenses`, loads nothing until opened.
 
-The download page links the credits, and once a download is offered, the
-source of that version on the releases page and the DraStic credit. Uploading
+Once a download is offered, the page links the credits and the source of that
+version on the releases page, and names Exophase. Until then it shows none of
+the three. Uploading
 the bundle there is a step dani starts.
 
 ## Review of `assets.tgz`
