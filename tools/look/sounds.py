@@ -333,9 +333,22 @@ def bowerbird():
         error=(fm(260, 175, 100), 5600))
 
 
+def dipper():
+    """Water: a drop for a step, a swell as a panel comes out and as it sinks."""
+    wet = ((1, 1.0), (2.0, 0.12))
+    return dict(
+        move=(tone(45, 520, 1150, decay=16, partials=wet), 3400),
+        open=(mix((0, tone(170, 240, 620, attack=25, decay=80, partials=wet)),
+                  (110, tone(70, 820, 1500, decay=22, partials=wet))), 4600),
+        back=(mix((0, tone(180, 620, 210, attack=15, decay=75, partials=wet)),
+                  (130, tone(50, 430, 760, decay=16, partials=wet))), 4200),
+        value=(tone(35, 900, 1700, decay=11, partials=wet), 2800),
+        error=(mix((0, tone(90, 230, 150, decay=45)), (110, tone(130, 200, 120, decay=60))), 4800))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird)}
+                                 bowerbird, dipper)}
 
 
 def sounds(look):
