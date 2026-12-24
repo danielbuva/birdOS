@@ -386,6 +386,14 @@ for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
 done
 [ "$trng" = 0 ] || grep -qx CONFIG_CRYPTO_DEV_SUN8I_CE_TRNG=y .config
 [ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
+# Bug checkers are for the guest (tools/cloud/debug-kernel). Each of them slows
+# every start and every frame, so none may reach a kernel that ships.
+checkers='KASAN|KCSAN|KMSAN|UBSAN|KFENCE|LOCKDEP|PROVE_LOCKING|LOCK_STAT|DEBUG_ATOMIC_SLEEP|DEBUG_SPINLOCK'
+checkers+='|DEBUG_MUTEXES|DEBUG_LIST|DEBUG_SG|DEBUG_OBJECTS|DEBUG_PAGEALLOC|DEBUG_KMEMLEAK|DMA_API_DEBUG|SLUB_DEBUG_ON'
+if grep -E "^CONFIG_($checkers)=" .config >&2; then
+    echo "a bug checker is on in the release kernel" >&2
+    exit 1
+fi
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. Nothing ships it yet: setup has to choose it.
