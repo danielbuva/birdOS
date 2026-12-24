@@ -140,7 +140,7 @@ the counts: likely paths fall through, hot code sits together, hot loops are
 vectorized. No play data and no profile is kept in the repository. The build stops
 unless both play the cartridges alike, and two builds are byte for byte the same.
 
-Measured alone on A against the cores without it, one round, best of three runs,
+Measured alone on A against the cores without it, one round, median of three runs,
 million cycles. The output is the same (emulated):
 
 | Program | In the training | Before | After |
