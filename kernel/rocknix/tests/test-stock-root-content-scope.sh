@@ -1478,7 +1478,7 @@ source = Path(sys.argv[1]).read_text()
 parts = []
 for start_marker, end_marker in (
     ("owner_relation() {", "\nclaim_owner() {"),
-    ("stop_sway() {", "\nprepare_fmsx_bios() {"),
+    ("stop_sway() {", "\nbios_any() {"),  # bash from there on
     ("stop_portmaster_network() {", "\nprepare_portmaster_python_cache() {"),
 ):
     start = source.index(start_marker)
