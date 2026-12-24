@@ -49,7 +49,7 @@ starts each, within 0.2 ms). C's 27 ms came from an older kernel. In ms, and wha
 | Find and check the device tree, jump labels | 1.2 | 1.0 | 1.7 |
 | Memory blocks, paging | 0.7 | 0.7 | 0.9 |
 | Unpack the device tree | 3.1 | 2.6 | 3.8 |
-| Zones, records of the first 128 MB, memory for each core | 1.9 | 1.9 | 2.5 |
+| Zones, records of the first 128 MB, memory for each core | 2.0 | 2.0 | 2.5 |
 | Bounce buffer, records of reserved memory, free blocks, slab | **6.2** | **6.2** | 2.5 |
 | Scheduler, RCU, interrupts | 1.7 | 1.1 | 0.5 |
 | Clock | 0.9 | 0.4 | 0.3 |

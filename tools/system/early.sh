@@ -102,6 +102,14 @@ install -m755 /recipe/early-fsck.sh usr/sbin/fsck
 "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
     -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start \
     /recipe/early-fatseal.c -o usr/sbin/fsck.vfat
+# SYSTEM's folder lists in one read instead of about 30. Off until A has shown
+# what it gives: early_tables=1 here, and a call after the data mount in post-flash.sh.
+early_tables=0
+if [ "$early_tables" = 1 ]; then
+    "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
+        -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
+        /recipe/early-tables.c -o usr/sbin/bird-tables
+fi
 "${CROSS_COMPILE}strip" usr/lib/libc.so usr/sbin/{fsck.fat,fsck.vfat,blkid}
 for f in usr/lib/libc.so usr/bin/busybox usr/sbin/fsck.fat; do
     elf=$(readelf -W -l -d --dyn-syms "$f")
