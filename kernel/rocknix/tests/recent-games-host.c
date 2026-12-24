@@ -1187,7 +1187,7 @@ static void languages(void) {
         put("language", "es");
         f = find("es.birdlang", 0);
         if (damage == 0U) f->data[0] ^= 1;
-        else if (damage == 1U) f->size /= 2U;
+        else if (damage == 1U) f->size = 100U; /* cut inside the menu.s part */
         else f->name[0] = 0;
         restart();
         RUN(0, {6000, in_english}, {6001, at_language}, {6003, press_a}, {6004, in_brazil}, {6005, done});

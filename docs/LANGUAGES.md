@@ -44,7 +44,14 @@ follow is the emulator side's job.
   `python3 tools/menu-glyphs.py FONT.ttf` ([licence](../LICENSING.md)).
 - **A screen or an app:** write English. The [app kit](../apps/kit) translates every text it is given. A format goes
   through `kit_word("%u FILES")`. Translations are lines in `launcher/screen-text/<code>.tsv`; a missing one shows
-  English.
+  English. Names, units and codes that are the same everywhere are listed in `launcher/screen-text/same.txt`.
+
+## Before a release
+
+`python3 tools/words.py` names what each language still lacks and what would be cut off on a screen's help line. It
+reads the English out of the files listed in it, so a new app is one line there. `python3 tools/words.py --sheets
+FOLDER` writes one CSV for each language, for somebody who reads it and has never seen birdOS: where the text shows,
+the English, ours, and a column for a better wording.
 
 ## Adding a language
 
@@ -78,5 +85,7 @@ a saved position keeps the language it was made in.
 ## Not yet
 
 - Fetching and removing a language on the handheld, and the signature on a fetched file.
-- Translations of the screens and apps: the path is there, the files are empty.
+- Screen and app translations for the seven hidden languages. Spanish and Brazilian Portuguese have them, unread.
+- Texts a program puts together before drawing them (messages about a game that didn't start, the button test's live
+  lines, a few menu status lines) stay English.
 - Python apps, and the messages of the start and of rescue.
