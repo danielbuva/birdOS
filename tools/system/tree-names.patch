@@ -6,8 +6,8 @@ numbers of the header again and checked against them. Now the limit is worked ou
 once for a tag. Every tree, damaged ones too, gives the same answer.
 
 diff -Nru a/scripts/dtc/libfdt/fdt.c b/scripts/dtc/libfdt/fdt.c
---- a/scripts/dtc/libfdt/fdt.c	2026-12-24 02:57:42.746892236 +0000
-+++ b/scripts/dtc/libfdt/fdt.c	2026-12-24 02:57:42.748688824 +0000
+--- a/scripts/dtc/libfdt/fdt.c
++++ b/scripts/dtc/libfdt/fdt.c
 @@ -159,37 +159,53 @@
  	return fdt_offset_ptr_(fdt, offset);
  }

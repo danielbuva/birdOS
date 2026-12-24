@@ -6,8 +6,8 @@ which are switched on later: 0.7 million instructions each time. xxh64 finds the
 same accidents with a tenth of that. Nobody else sees the sum.
 
 diff -Nru a/drivers/of/Kconfig b/drivers/of/Kconfig
---- a/drivers/of/Kconfig	2026-12-24 02:57:42.777211580 +0000
-+++ b/drivers/of/Kconfig	2026-12-24 02:57:42.780722843 +0000
+--- a/drivers/of/Kconfig
++++ b/drivers/of/Kconfig
 @@ -66,6 +66,7 @@
  	select DTC
  	select LIBFDT
@@ -17,8 +17,8 @@ diff -Nru a/drivers/of/Kconfig b/drivers/of/Kconfig
  config OF_EARLY_FLATTREE
  	def_bool OF && !(SPARC || ALPHA || HEXAGON || M68K || PARISC || S390)
 diff -Nru a/drivers/of/fdt.c b/drivers/of/fdt.c
---- a/drivers/of/fdt.c	2026-12-24 02:57:42.768919698 +0000
-+++ b/drivers/of/fdt.c	2026-12-24 02:57:42.771233257 +0000
+--- a/drivers/of/fdt.c
++++ b/drivers/of/fdt.c
 @@ -9,7 +9,6 @@
  #define pr_fmt(fmt)	"OF: fdt: " fmt
  
