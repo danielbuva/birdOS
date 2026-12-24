@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""firmware/bird-uboot-flash.sh with the power cut in each of its writes.
+"""firmware/bird-uboot-flash.sh with the power cut, or a signal, in each of its writes.
 
 The card is a file and dd a stand-in that lands half a write and kills the
-script. Whatever is left must hold no first stage, or a whole loader file.
+script, or only signals it. After a cut, whatever is left must hold no first stage, or a whole loader file.
 """
 import os
 from pathlib import Path
@@ -21,6 +21,7 @@ n=$(($(cat "$COUNT") + 1)); echo $n >"$COUNT"
 [ $n = "$CUT" ] || exec {dd} "$@"
 for word; do case $word in count=*) sectors=${{word#count=}} ;; esac; done
 {dd} "$@" count=$((sectors / 2))
+[ -z "$SIGNAL" ] || {{ kill -$SIGNAL $PPID; exec {dd} "$@"; }}
 kill -9 $PPID
 """
 
@@ -49,12 +50,13 @@ def main():
         before = bytes(mbr) + old.ljust(AREA, b"\xa5") + b"\x5a" * 4096
         card = work / "card"
 
-        def run(cut):
-            card.write_bytes(before)
+        def run(cut, signal="", again=False):
             (work / "count").write_text("0")
-            (work / "backup").unlink(missing_ok=True)
+            if not again:
+                card.write_bytes(before)
+                (work / "backup").unlink(missing_ok=True)
             env = dict(os.environ, PATH=f"{work}/bin:{os.environ['PATH']}", CARD=str(card), CUT=str(cut),
-                       COUNT=str(work / "count"), BIRD_UBOOT_BACKUP=str(work / "backup"), TMPDIR=str(work))
+                       COUNT=str(work / "count"), SIGNAL=signal, BIRD_UBOOT_BACKUP=str(work / "backup"), TMPDIR=str(work))
             done = subprocess.run(["sh", str(work / "flash.sh"), "write", str(card), str(work / "new")],
                                   env=env, capture_output=True, text=True)
             after = card.read_bytes()
@@ -71,6 +73,14 @@ def main():
             assert done.returncode != 0
             whole = area.startswith(old) or area.startswith(new)
             assert whole or area[4:12] != b"eGON.BT0", f"cut {cut}: a first stage with half its images"
+            # Writing again ends it, and the backup is still the loader the card had.
+            if not whole:
+                done, area, _ = run(0, again=True)
+                assert done.returncode == 0 and area.startswith(new), done.stderr
+                assert "no new backup" in done.stdout and f"restore /dev/rdiskN {work}/backup" in done.stdout, done.stdout
+            for signal in ("INT", "HUP", "TERM"):
+                done, area, _ = run(cut, signal)
+                assert done.returncode == 0 and area.startswith(new), f"{signal} in write {cut}: {done.stderr}"
     print("ok - a power cut never leaves a first stage with half its images")
 
 
