@@ -1,0 +1,12 @@
+birdapp	1
+id	remote-access
+number	1
+version	1.0
+name	Remote access
+about	SSH and SFTP from a computer, with a new password each time
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/remote
+row	manage.network	REMOTE ACCESS
+needs	wifi
+library

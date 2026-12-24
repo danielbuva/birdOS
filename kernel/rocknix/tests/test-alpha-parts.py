@@ -54,7 +54,6 @@ with tempfile.TemporaryDirectory() as d:
     put(full, "usr/lib/libretro/fbneo_libretro.info")
     put(full, "usr/lib/python3.13/site.py")
     put(full, "usr/config/ppsspp/assets/lang/en_US.ini")
-    (full/"usr/share/ppsspp-defaults/lang").symlink_to("/usr/config/ppsspp/assets/lang")
     (full/"usr/share/box86/alias").symlink_to("payload")
     (full/"usr/lib/koreader/empty").mkdir(mode=0o750)
     (full/"usr/lib/koreader/hardlink").hardlink_to(full/"usr/lib/koreader/payload")

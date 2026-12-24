@@ -18,7 +18,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 PARTS = ("offline.py", "components.py", "layout.py", "handheld.py", "pack-mount.sh", "card_map.py",
-         "themes.py")
+         "themes.py", "wireless.py")
 sys.path.append(str(ROOT/"kernel/rocknix/provision"))  # On the device they sit beside this file.
 
 

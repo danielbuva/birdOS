@@ -284,6 +284,7 @@ static int print_owner(const char *path)
     if (!g.tuple)
         return 1;
     g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : !strcmp(g.tuple->program, "drastic") ? DS : PSP;
+    apply_choice(&g);
     int out = dup(1);
     if (out < 0 || dup2(2, 1) < 0 || !save_paths(&g) || !owned_saves(&g))
         return 1;

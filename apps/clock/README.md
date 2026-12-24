@@ -1,6 +1,6 @@
 # Clock
 
-Clock, alarms, timer and stopwatch in one app, with one row each for clock, stopwatch and timer under Tools.
+Clock, calendar, alarms, timer and stopwatch in one app, with one row each for clock, calendar, stopwatch and timer under Tools.
 State: **tested on a computer, on no handheld, in no build.** Uses the [app kit](../kit/README.md).
 
 ## What was there
@@ -20,6 +20,8 @@ the system's time-zone rules and audio library under it.
   for an alarm volume up means nine more minutes. Opening the lid stops it too.
 - **It can't ring when the handheld is off**, and the alarm page says so. Whatever was missed is shown on the clock's page.
 - Eight alarms, once or on chosen days, by the city's own time, across summer time and trips.
+- A calendar: one month, today marked. Left and right move a month, up and down a year, Y starts the week on Monday.
+  It holds no appointments.
 - A timer that keeps counting through a restart. A stopwatch with 99 laps that runs on after leaving.
 - Setting city, date and time, 12 or 24 hours. The clock chip gets the time in UTC, as before. The city counts for this
   app only, the rest of birdOS stays in UTC.

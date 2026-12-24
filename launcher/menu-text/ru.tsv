@@ -1,0 +1,179 @@
+# The menu in Russian: the English text, a tab, this language (docs/MENU.md, Languages).
+# An id and a colon before the English text is for one row or word only.
+#
+# Rows
+HOME	ГЛАВНАЯ
+PLAY	ИГРАТЬ
+LISTEN	СЛУШАТЬ
+READ	ЧИТАТЬ
+WATCH	СМОТРЕТЬ
+CREATE	ТВОРИТЬ
+TOOLS	СРЕДСТВА
+RECENT	НЕДАВНЕЕ
+MANAGE	УПРАВЛЕНИЕ
+QUIT	ВЫХОД
+FAVORITES	ИЗБРАННОЕ
+SYSTEMS	СИСТЕМЫ
+PORTS	ПОРТЫ
+ART	РИСОВАНИЕ
+MUSIC	МУЗЫКА
+WRITING	ТЕКСТЫ
+CONTENT	КОНТЕНТ
+SOFTWARE	ПРОГРАММЫ
+APPEARANCE	ВНЕШНИЙ ВИД
+HARDWARE	УСТРОЙСТВО
+NETWORK	СЕТЬ
+SYSTEM	СИСТЕМА
+SLEEP	СОН
+RESTART	ПЕРЕЗАПУСК
+SHUTDOWN	ВЫКЛЮЧИТЬ
+INSTALLED	УСТАНОВЛЕНО
+PORTMASTER	PORTMASTER
+SAVES	СОХРАНЕНИЯ
+RECENT LIST	ИСТОРИЯ
+UPDATES	ОБНОВЛЕНИЯ
+HOME TILES	БЛОКИ
+PICTURES	КАРТИНКИ
+START PICTURE	ФОТО ПРИ ПУСКЕ
+THEMES	ТЕМЫ
+DISPLAY	ЭКРАН
+INPUT TESTER	ТЕСТ КНОПОК
+BATTERY	БАТАРЕЯ
+WI-FI	WI-FI
+BLUETOOTH	BLUETOOTH
+LANGUAGE	ЯЗЫК
+INFORMATION	СВЕДЕНИЯ
+DIAGNOSTICS	ДИАГНОСТИКА
+IMPORT SAVES	ИМПОРТ
+TILE 1	БЛОК 1
+TILE 2	БЛОК 2
+TILE 3	БЛОК 3
+TILE 4	БЛОК 4
+TILE 5	БЛОК 5
+TILE 6	БЛОК 6
+TILE 7	БЛОК 7
+TILE 8	БЛОК 8
+TILE 9	БЛОК 9
+MENU DIMMING	ЗАТЕМНЕНИЕ
+CHARGE LIMIT	ЗАРЯД ДО
+PASSTHROUGH	ПИТАНИЕ USB
+RED LIGHT AT	КРАСНЫЙ С
+POWER	РЕЖИМ
+AUTO SLEEP	АВТОСОН
+OFF AFTER	АВТОВЫКЛ
+RESUME GAME	ПРОДОЛЖАТЬ
+STORAGE	ПАМЯТЬ
+CARD 2	SD 2
+RAM RESERVE	РЕЗЕРВ ОЗУ
+LICENSES	ЛИЦЕНЗИИ
+PROBLEM REPORT	ОТЧЕТ О СБОЕ
+#
+# The values of the settings
+9	9
+18	18
+36	36
+ON	ВКЛ
+OFF	ВЫКЛ
+BALANCED	БАЛАНС
+PERFORMANCE	МОЩНОСТЬ
+SAVER	ЭКОНОМ
+5 MIN	5 МИН
+10 MIN	10 МИН
+15 MIN	15 МИН
+30 MIN	30 МИН
+35%	35%
+40%	40%
+45%	45%
+50%	50%
+5%	5%
+10%	10%
+15%	15%
+20%	20%
+25%	25%
+30%	30%
+1 HOUR	1 Ч
+4 HOURS	4 Ч
+BESIDE	СБОКУ
+BEHIND	ФОНОМ
+IN ROWS	В РЯДАХ
+#
+# The line under the list
+THE LAST 9 THINGS YOU OPENED	ПОСЛЕДНИЕ 9 ОТКРЫТЫХ
+THE LAST 18 THINGS YOU OPENED	ПОСЛЕДНИЕ 18 ОТКРЫТЫХ
+THE LAST 36 THINGS YOU OPENED	ПОСЛЕДНИЕ 36 ОТКРЫТЫХ
+NO LIST, NO MENU BUTTON	БЕЗ СПИСКА И КНОПКИ MENU
+THE MENU DIMS AFTER A MINUTE	ТЕМНЕЕТ ЧЕРЕЗ МИНУТУ
+THE MENU STAYS LIT	МЕНЮ ВСЕГДА ЯРКОЕ
+FROM THE NEXT GAME	СО СЛЕДУЮЩЕЙ ИГРЫ
+FASTEST GRAPHICS, NEXT GAME	МАКС. ГРАФИКА, ПОТОМ
+LONGER BATTERY, NEXT GAME	ДОЛЬШЕ БАТАРЕЯ, ПОТОМ
+GREEN ABOVE IT, RED FROM IT	ВЫШЕ ЗЕЛЕНЫЙ, НИЖЕ КРАСНЫЙ
+THE MENU STAYS AWAKE	МЕНЮ НЕ ЗАСЫПАЕТ
+THE IDLE MENU SLEEPS, NO CABLE	СПИТ В ПРОСТОЕ БЕЗ КАБЕЛЯ
+ASLEEP, THEN SAVES AND IS OFF	СОН, ПОТОМ СОХРАНИТ И ВЫКЛ
+STARTS WHERE POWER OFF LEFT IT	ПРОДОЛЖАЕТ С ТОГО МЕСТА
+STARTS IN THE MENU	СТАРТ С МЕНЮ
+CHARGING STOPS HERE	ЗАРЯДКА ДО ЭТОГО УРОВНЯ
+ON RUNS FROM USB, NO CHARGING	ВКЛ: ОТ USB, БЕЗ ЗАРЯДА
+A GAME'S PICTURE, LIST AT LEFT	КАРТИНКА СПРАВА ОТ СПИСКА
+A GAME'S PICTURE BEHIND IT	КАРТИНКА ЗА СПИСКОМ
+SMALL, BESIDE EVERY NAME	МАЛЕНЬКАЯ У КАЖДОГО
+ONLY THE LIST	ТОЛЬКО СПИСОК
+SWAPS PLACES IF IT HAS A TILE	МЕНЯЕТ МЕСТАМИ
+#
+# What the menu says besides its rows
+LOADING	ЗАГРУЗКА
+SELECT	ВЫБОР
+CHANGE	СМЕНИТЬ
+OPEN	ОТКРЫТЬ
+word.play:PLAY	ПУСК
+CANCEL	ОТМЕНА
+BACK	НАЗАД
+PAGE	СТР
+FAV	ИЗБР
+DEL	УДАЛ
+REPLACE	ЗАМЕНИТЬ
+KEEP	ОСТАВИТЬ
+QUEUED	В ОЧЕРЕДИ
+PLAYER	ИГРОК
+PLAYERS	ИГРОКА
+NONE	НЕТ
+PUT IN A CARD WITH GAMES	ВСТАВЬТЕ КАРТУ С ИГРАМИ
+READING	ЧТЕНИЕ
+ITS GAMES APPEAR BY THEMSELVES	ИГРЫ ПОЯВЯТСЯ САМИ
+FILES	ФАЙЛОВ
+IN THE LISTS WITH CARD 1	В СПИСКАХ С КАРТОЙ 1
+SOME LEFT OUT, SEE REPORT.TXT	НЕ ВСЕ: СМ. REPORT.TXT
+SAME GAMES	ТЕ ЖЕ
+CARD 1 HAS THEM ALL	ВСЕ ЕСТЬ НА КАРТЕ 1
+NO GAMES	ПУСТО
+NEEDS FOLDERS LIKE SNES OR GBA	НУЖНЫ ПАПКИ SNES ИЛИ GBA
+UNREADABLE	НЕ ЧИТАЕТСЯ
+NEEDS EXFAT, FAT32 OR EXT4	НУЖЕН EXFAT, FAT32, EXT4
+DAMAGED	ПОВРЕЖДЕНА
+CHECK IT ON A COMPUTER	ПРОВЕРЬТЕ НА КОМПЬЮТЕРЕ
+TOO MANY	СЛИШКОМ
+TOO MANY GAMES FOR ONE LIST	СЛИШКОМ МНОГО ИГР
+KEEPS HEAVY GAMES SMOOTH	ТЯЖЕЛЫЕ ИГРЫ ПЛАВНЕЕ
+SETTING NOT SAVED	НЕ СОХРАНЕНО
+BATTERY SERVICE UNAVAILABLE	НЕТ ДАННЫХ О БАТАРЕЕ
+SEARCH	ПОИСК
+TYPE	ВВОД
+ERASE	СТЕР
+SPC	ПРОБЕЛ
+TYPE A NAME	ВВЕДИТЕ НАЗВАНИЕ
+NO GAMES FOUND	НИЧЕГО НЕ НАЙДЕНО
+LOCK MODE	БЛОКИРОВКА
+KIOSK	КИОСК
+KIDS	ДЕТИ
+HOLD L1 L2 R1 R2, SELECT LOCKS	L1 L2 R1 R2, SELECT: ЗАМОК
+EMULATOR	ЭМУЛЯТОР
+AS SYSTEM	КАК СИСТЕМА
+DEFAULT	ОБЫЧНОЕ
+ONLY ONE	ОДИН
+AS IN SETTINGS	КАК В НАСТРОЙКАХ
+AS ITS SYSTEM	КАК У СИСТЕМЫ
+EACH KEEPS ITS OWN SAVES	У КАЖДОГО СВОИ СОХРАНЕНИЯ
+SOME GAMES FAIL ON THE OTHER	НЕ ВСЕ ИГРЫ ПОЙДУТ
+START: EMULATOR, POWER	START: ЭМУЛЯТОР, ПИТАНИЕ
+TOGETHER	ВМЕСТЕ

@@ -126,6 +126,19 @@ class Clock(unittest.TestCase):
         self.assertGreater(self.next("Europe/Berlin", now, 2, 30), now, "02:30 doesn't exist that night")
         self.assertEqual(self.next("Asia/Kolkata", now, 17, 0), now + 1800)
 
+    def test_calendar_keeps_where_weeks_start(self):
+        app = App([str(self.build / "bin/clock"), "calendar"], env=self.env)
+        time.sleep(0.4)
+        first = app.pixels()
+        app.press("right")
+        self.assertNotEqual(app.pixels(), first, "the next month")
+        app.press("a")
+        self.assertEqual(app.pixels(), first, "today again")
+        app.press("y")
+        self.until(lambda: "week\t1" in self.saved(), 2)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+
     def test_timer_rings_on_screen(self):
         self.data("length\t1")
         app = App([str(self.build / "bin/clock"), "timer"], env=self.env)

@@ -1,0 +1,174 @@
+Start a game without summing it up three times.
+
+InitROM made a SHA-256, a CRC and a sum of the whole game at every start. The SHA-256 finds
+a game in the cheat list of the GTK, Qt and Windows programs. The CRC names it in a message
+and in recorded movies. The sum colors a text. libretro has none of these. On A a game of 6 MB
+started 220 ms later for it.
+
+The 12 MB for the cartridge were also cleared three times. Now the system hands them out
+zeroed, a page when it is used, so a game of 1 MB holds 1 MB and not 12.
+
+diff --git a/cheats.h b/cheats.h
+index 54dd088..4b9a6ab 100644
+--- a/cheats.h
++++ b/cheats.h
+@@ -87,7 +87,9 @@ void S9xDeleteCheatGroup(uint32_t index);
+ bool8 S9xLoadCheatFile(const std::string &filename);
+ bool8 S9xSaveCheatFile(const std::string &filename);
+ void S9xUpdateCheatsInMemory(void);
++#ifndef __LIBRETRO__	// needs ROMSHA256
+ int S9xImportCheatsFromDatabase(const std::string &filename);
++#endif
+ void S9xCheatsDisable(void);
+ void S9xCheatsEnable(void);
+ std::string S9xCheatValidate(const std::string &cheat);
+diff --git a/cheats2.cpp b/cheats2.cpp
+index 7d2080a..2f0db9a 100644
+--- a/cheats2.cpp
++++ b/cheats2.cpp
+@@ -758,6 +758,7 @@ void S9xCheatsEnable(void)
+     }
+ }
+ 
++#ifndef __LIBRETRO__
+ int S9xImportCheatsFromDatabase(const std::string &filename)
+ {
+     char sha256_txt[65];
+@@ -791,3 +792,4 @@ int S9xImportCheatsFromDatabase(const std::string &filename)
+ 
+     return -2; /* No codes */
+ }
++#endif
+diff --git a/memmap.cpp b/memmap.cpp
+index 50fc965..5846c48 100644
+--- a/memmap.cpp
++++ b/memmap.cpp
+@@ -931,8 +931,15 @@ bool8 CMemory::Init (void)
+ 		return (FALSE);
+     }
+ 
+-	ROMStorage.resize(MAX_ROM_SIZE + 0x200 + 0x8000);
+-	std::fill(ROMStorage.begin(), ROMStorage.end(), 0);
++	// The system gives this memory zeroed, a page when it is first used.
++	free(ROMStorage);
++	ROMStorage = (uint8 *) calloc(1, MAX_ROM_SIZE + 0x200 + 0x8000);
++	if (!ROMStorage)
++	{
++		Deinit();
++		return (FALSE);
++	}
++	ROMUnused = TRUE;
+ 	SRAMStorage.resize(SRAM_SIZE);
+ 	std::fill(SRAMStorage.begin(), SRAMStorage.end(), 0);
+ 	SRAM = &SRAMStorage[0];
+@@ -984,6 +991,8 @@ bool8 CMemory::Init (void)
+ void CMemory::Deinit (void)
+ {
+ 	ROM = NULL;
++	free(ROMStorage);
++	ROMStorage = NULL;
+ 
+ 	for (int t = 0; t < 7; t++)
+ 	{
+@@ -1314,7 +1323,10 @@ bool8 CMemory::LoadROMMem (const uint8 *source, uint32 sourceSize, const char* o
+ 
+     do
+     {
+-        memset(ROM,0, MAX_ROM_SIZE);
++        // retro_load_game passes a name. BS-X puts its BIOS here first and does not.
++        if (!ROMUnused || !optional_rom_filename)
++            memset(ROM,0, MAX_ROM_SIZE);
++        ROMUnused = FALSE;
+         memset(&Multi, 0,sizeof(Multi));
+         memcpy(ROM,source,sourceSize);
+     }
+@@ -1335,6 +1347,7 @@ bool8 CMemory::LoadROM (const char *filename)
+     do
+     {
+         memset(ROM,0, MAX_ROM_SIZE);
++        ROMUnused = FALSE;
+         memset(&Multi, 0,sizeof(Multi));
+         totalFileSize = FileLoader(ROM, filename, MAX_ROM_SIZE);
+ 
+@@ -1580,6 +1593,7 @@ bool8 CMemory::LoadMultiCartMem (const uint8 *sourceA, uint32 sourceASize,
+         return FALSE;
+ 
+     memset(ROM, 0, MAX_ROM_SIZE);
++    ROMUnused = FALSE;
+ 	memset(&Multi, 0, sizeof(Multi));
+ 
+     if(bios) {
+@@ -1614,6 +1628,7 @@ bool8 CMemory::LoadMultiCart (const char *cartA, const char *cartB)
+     S9xResetSaveTimer(FALSE); // reset oops timer here so that .oops file has rom name of previous rom
+ 
+     memset(ROM, 0, MAX_ROM_SIZE);
++    ROMUnused = FALSE;
+ 	memset(&Multi, 0, sizeof(Multi));
+ 
+ 	Settings.DisplayColor = BUILD_PIXEL(31, 31, 31);
+@@ -2323,6 +2338,14 @@ void CMemory::InitROM (void)
+ 			Map_LoROMMap();
+     }
+ 
++	// The sums over the whole game only color the text of other frontends, name
++	// the game in their message and find it in their cheat list. libretro has none
++	// of these, and on a Cortex-A53 they took 220 ms for a game of 6 MB.
++#ifdef __LIBRETRO__
++	bool8 isChecksumOK = TRUE;
++	ROMCRC32 = 0;
++	memset(ROMSHA256, 0, sizeof(ROMSHA256));
++#else
+ 	Checksum_Calculate();
+ 
+ 	bool8 isChecksumOK = (ROMChecksum + ROMComplementChecksum == 0xffff) &
+@@ -2352,6 +2375,7 @@ void CMemory::InitROM (void)
+ 		ROM[offset + 22] = BSMagic0;
+ 		ROM[offset + 23] = BSMagic1;
+ 	}
++#endif
+ 
+ 	// NTSC/PAL
+ 	if (Settings.ForceNTSC)
+@@ -3398,16 +3422,28 @@ std::string CMemory::GetMultilineROMInfo()
+     std::string utf8_romname = Memory.ROMName;
+     std::string tvstandard = Settings.PAL ? "PAL" : "NTSC";
+ 	std::string romid = Memory.ROMId;
++#ifdef __LIBRETRO__
++    (void) isChecksumOK;
++    std::string checksum = Settings.IsPatched == 3 ? "UPS patched"
++                           : Settings.IsPatched == 2 ? "BPS patched"
++                           : Settings.IsPatched == 1 ? "IPS patched"
++                                                     : "not summed";
++#else
+     std::string checksum = isChecksumOK              ? "Checksum OK"
+                            : Settings.IsPatched == 3 ? "UPS patched"
+                            : Settings.IsPatched == 2 ? "BPS patched"
+                            : Settings.IsPatched == 1 ? "IPS patched"
+                                                      : "Invalid Checksum";
++#endif
+ 
+     std::stringstream ss;
+     ss << "\"" << utf8_romname << "\" (" + tvstandard + ") version " << Memory.Revision() << "\n";
+     ss << Memory.KartContents() << ": " << Memory.MapType() << ": " << Memory.Size() << ", SRAM: " << Memory.StaticRAMSize() << "\n";
++#ifdef __LIBRETRO__
++    ss << "ID: " << romid << ", " << checksum;
++#else
+     ss << "ID: " << romid << ", CRC32: " << std::setfill('0') << std::setw(8) << std::setbase(16) << Memory.ROMCRC32 << ", " << checksum;
++#endif
+ 
+ 	return ss.str();
+ }
+diff --git a/memmap.h b/memmap.h
+index 712c21a..7ff5f90 100644
+--- a/memmap.h
++++ b/memmap.h
+@@ -58,7 +58,8 @@ struct CMemory
+ 	int32	HeaderCount;
+ 
+ 	uint8	RAM[0x20000];
+-	std::vector<uint8_t> ROMStorage;
++	uint8	*ROMStorage = NULL;
++	bool8	ROMUnused = FALSE;	// still all zero, no game was in it
+ 	uint8   *ROM;
+ 	std::vector<uint8_t> SRAMStorage;
+ 	uint8	*SRAM;

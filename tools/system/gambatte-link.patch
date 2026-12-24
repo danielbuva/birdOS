@@ -1,0 +1,95 @@
+diff --git a/libgambatte/libretro/net_serial.cpp b/libgambatte/libretro/net_serial.cpp
+index b19605b..0174ee9 100644
+--- a/libgambatte/libretro/net_serial.cpp
++++ b/libgambatte/libretro/net_serial.cpp
+@@ -12,7 +12,10 @@
+ #else
+ #include <sys/socket.h>
+ #include <sys/ioctl.h>
++#include <sys/time.h>
+ #include <netinet/in.h>
++#include <netinet/tcp.h>
++#include <time.h>
+ #include <netdb.h>
+ #endif
+ 
+@@ -61,19 +64,37 @@ void NetSerial::stop()
+ 	}
+ }
+ 
++// clock() counts the CPU time used, which a game that mostly waits for the
++// screen collects so slowly that the other side was never accepted.
++static clock_t wall_ms()
++{
++	struct timespec t;
++	clock_gettime(CLOCK_MONOTONIC, &t);
++	return (clock_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000);
++}
++
++// One byte each way at once, and no game stopped for ever by a lost link.
++static void prepare_link(int fd)
++{
++	const int on = 1;
++	struct timeval limit = { 2, 0 };
++	setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
++	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit));
++	setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof(limit));
++}
++
+ bool NetSerial::checkAndRestoreConnection(bool throttle)
+ {
+ 	if (is_stopped_) {
+ 		return false;
+ 	}
+ 	if (sockfd_ < 0 && throttle) {
+-		clock_t now = clock();
+-		// Only attempt to establish the connection every 5 seconds
+-		if (((now - lastConnectAttempt_) / CLOCKS_PER_SEC) < 5) {
++		// Only attempt to establish the connection every half second
++		if (wall_ms() - lastConnectAttempt_ < 500) {
+ 			return false;
+ 		}
+ 	}
+-	lastConnectAttempt_ = clock();
++	lastConnectAttempt_ = wall_ms();
+ 	if (is_server_) {
+ 		if (!startServerSocket()) {
+ 			return false;
+@@ -149,6 +170,7 @@ bool NetSerial::acceptClient()
+ 			gambatte_log(RETRO_LOG_ERROR, "Error on accept: %s\n", strerror(errno));
+ 			return false;
+ 		}
++		prepare_link(sockfd_);
+ 		gambatte_log(RETRO_LOG_INFO, "GameLink network server connected to client!\n");
+ 	}
+ 	return true;
+@@ -182,6 +204,7 @@ bool NetSerial::startClientSocket()
+ 			close(fd);
+ 			return false;
+ 		}
++		prepare_link(fd);
+ 		sockfd_ = fd;
+ 		gambatte_log(RETRO_LOG_INFO, "GameLink network client connected to server!\n");
+ 	}
+diff --git a/libgambatte/src/gambatte-memory.cpp b/libgambatte/src/gambatte-memory.cpp
+index e4c3435..e01db68 100644
+--- a/libgambatte/src/gambatte-memory.cpp
++++ b/libgambatte/src/gambatte-memory.cpp
+@@ -181,7 +181,7 @@ void Memory::updateSerial(unsigned long const cc) {
+ #ifdef HAVE_NETWORK
+ 			bool fire = ((ioamhram_[0x102] & 0x80) == 0x80);
+ 			ioamhram_[0x101] = ((ioamhram_[0x101] << serialCnt_) |
+-					    (serialize_value_ >> (8 - serialCnt_))) & 0xFF;
++					    (((serialize_value_ << (8 - serialCnt_)) & 0xFF) >> (8 - serialCnt_))) & 0xFF;
+ #else
+          ioamhram_[0x101] = (((ioamhram_[0x101] + 1) << serialCnt_) - 1) & 0xFF;
+ #endif
+@@ -199,7 +199,7 @@ void Memory::updateSerial(unsigned long const cc) {
+ #ifdef HAVE_NETWORK
+ 			                                    serialize_is_fastcgb_);
+ 			ioamhram_[0x101] = ((ioamhram_[0x101] << (serialCnt_ - targetCnt)) |
+-					    (serialize_value_ >> (8 - (serialCnt_ - targetCnt)))) & 0xFF;
++					    (((serialize_value_ << (8 - serialCnt_)) & 0xFF) >> (8 - (serialCnt_ - targetCnt)))) & 0xFF;
+ #else
+                                              ioamhram_[0x102] & isCgb() * 2);
+          ioamhram_[0x101] = (((ioamhram_[0x101] + 1) << (serialCnt_ - targetCnt)) - 1) & 0xFF;

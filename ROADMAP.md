@@ -39,6 +39,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **A menu that dims when idle** and lights up on the first press, with a
   setting to turn it off.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
+- **Search.** Find a game by name, typed with the buttons.
+- **Your emulator per system or game.** Press Start to choose the core and the power mode.
 - **The memory reserve in plain view.** The menu shows how much RAM is kept back
   so heavy games stay smooth.
 - **Built from source.** The system is built from pinned upstream sources
@@ -59,10 +61,15 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Smoother, quicker games.** Less delay between a button and the picture.
 - **Send games over Wi-Fi.** Open a page on your phone or computer, drop your
   files, and they land in the right folder. It never replaces a save without asking.
+- **Updates over Wi-Fi.** Look for a new version from the menu, and it downloads and installs. Only when you ask.
+- **Reach it from your computer.** Turn on Remote access for a terminal and all your files over SSH and SFTP,
+  with a new password each time. It is off the moment you leave the screen.
 - **The menu in Spanish and Brazilian Portuguese.**
 - **Games on a second SD card.** Put it in and its games join the menu, also a card from another
   system. Your saves stay on the first card.
 - **Better battery life** in the menu, in games and in standby.
+- **Play together.** Two handhelds link directly over Wi-Fi for two-player
+  games and the Game Boy link cable.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.
 
