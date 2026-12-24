@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""`bird-scope switch`, what Menu held and Select tapped starts, and the owner's
+word that the game left behind ended well (docs/GAME_SWITCH.md). Uses real
+cgroup2 groups, so it needs root on Linux with a writable cgroup2."""
+import os
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def skip(reason):
+    print(f"SKIP: {reason}")
+    sys.exit(77)
+
+
+CGROUP = next((p for p in map(Path, ("/sys/fs/cgroup", "/sys/fs/cgroup/unified"))
+               if (p / "cgroup.controllers").exists()), None)
+if sys.platform != "linux" or os.getuid() or not CGROUP:
+    skip("needs root on Linux and cgroup2")
+SLICE = CGROUP / "system.slice"
+MADE = not SLICE.exists()
+try:
+    SLICE.mkdir(exist_ok=True)
+except OSError as error:
+    skip(f"needs a writable cgroup2: {error}")
+from systemd_fixture import systemd_flags  # noqa: E402
+
+CC, CFLAGS, LIBS = systemd_flags()
+BOOT = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+SYN, KEY = 0, 1
+A, SELECT, START, MENU = 0x130, 0x13a, 0x13b, 0x13c
+
+# The pad is a pipe. It can't say which buttons are down, so this does, and
+# leaves a mark: from then on the program under test reads the presses.
+PROBE = r'''
+#include <stdarg.h>
+#define main scope_main
+#include "tools/system/bird-scope.c"
+#undef main
+int __real_ioctl(int, unsigned long, ...);
+int __wrap_ioctl(int fd, unsigned long request, ...)
+{
+    va_list more;
+    va_start(more, request);
+    void *to = va_arg(more, void *);
+    va_end(more);
+    if (request == EVIOCSMASK)
+        return 0;
+    if (_IOC_TYPE(request) != 'E')
+        return __real_ioctl(fd, request, to);
+    int held = open(BIRD_RUN "/held", O_RDONLY), done = creat(BIRD_RUN "/asked", 0600);
+    (void)!read(held, to, _IOC_SIZE(request));
+    close(held);
+    close(done);
+    return 0;
+}
+int main(int argc, char **argv)
+{
+    if (argc == 4 && !strcmp(argv[1], "confirm")) {
+        confirm_switch(argv[2], *argv[3] == '1');
+        return 0;
+    }
+    return scope_main(argc, argv);
+}
+'''
+
+with tempfile.TemporaryDirectory() as name:
+    tmp = Path(name)
+    run, data, roms = tmp / "run", tmp / "data", tmp / "roms"
+    state = data / "Bird/state"
+    for path in (run, state, data / "Bird/log", roms / "GB", roms / "SFC", roms / "ports", roms / "odd"):
+        path.mkdir(parents=True)
+    log = data / "Bird/log/content-exit-latest.log"
+    (tmp / "init.sock").touch()
+    (tmp / "governor").write_text("ondemand\n")
+    (tmp / "script").write_text("#!/bin/sh\nexit 7\n")
+    (tmp / "content-tuples.h").write_text(
+        '{"GB", "gb", "gambatte", "retroarch", "gambatte_p2", "gambatte_p2_s1"},\n'
+        '{"SFC", "snes", "snes9x", "retroarch", "snes9x", "snes9x"},\n'
+        '{"ports", "ports", "-", "bash", "-", "-"},\n')
+    (tmp / "probe.c").write_text(PROBE)
+    client = tmp / "bird-scope"
+    subprocess.run([CC, *CFLAGS, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
+                    f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f'-DROMS="{roms}/"',
+                    f'-DBIRD_INIT_SOCKET="{tmp}/init.sock"', f'-DCGROUP_SLICE="{SLICE}/"',
+                    f'-DGOVERNOR="{tmp}/governor"', f'-DEXIT_SCRIPT="{tmp}/script"', f'-DSWITCH_PAD="{tmp}/pad"', "-DSWITCH_SECONDS=2",
+                    "-Wl,--wrap=ioctl", f"-I{tmp}", f"-I{ROOT}", "-o", client, tmp / "probe.c", *LIBS], check=True)
+    os.mkfifo(tmp / "pad")
+    pad = os.open(tmp / "pad", os.O_RDWR | os.O_NONBLOCK)
+
+    gb, sfc, port = (roms / x for x in ("GB/Bird Quest (USA).gb", "SFC/Pok\u00e9 \u00d1and\u00fa \u65e5.sfc", "ports/Tower.sh"))
+    odd = roms / "odd/What.xyz"
+    for path in (gb, sfc, port, odd):
+        path.write_text("game")
+    recent = state / "recent.txt"
+    BASE = f"{odd}\n{port}\n{roms}/GB/Gone.gb\n{gb}\n{sfc}\n\n/storage/media/song.mp3\n{gb}\n"
+    requests = {
+        sfc: f"1\nsnes9x\nPOKE NANDU \n{sfc}\n",
+        port: f"3\n-\nTOWER\n{port}\n",
+    }
+
+    kiosk = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    kiosk.bind("\0bird-kiosk-osd")
+    kiosk.setblocking(False)
+    retroarch = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    retroarch.bind(("127.0.0.1", 55355))
+    retroarch.setblocking(False)
+
+    def said():
+        got = []
+        for s in (kiosk, retroarch):
+            while True:
+                try:
+                    got.append(s.recv(256).decode("ascii"))
+                except BlockingIOError:
+                    break
+        return got
+
+    token = f"{BOOT[:8]}-{os.getpid()}-1"
+    unit = f"bird-content-{BOOT[:8]}-{os.getpid()}-12345.scope"
+    group, record = SLICE / unit, run / "content-session.pid"
+    lease, wanted, following = run / f"content-runner-{token}.state", run / "switch-wanted", run / "switch-next"
+
+    def bits(*keys):
+        value = bytearray(96)
+        for key in keys:
+            value[key // 8] |= 1 << key % 8
+        return bytes(value)
+
+    def press(*events):
+        """The presses in this order. A number alone is a tap or a pause."""
+        for event in events:
+            if isinstance(event, float):
+                time.sleep(event)
+                continue
+            kind, code, value = event if len(event) == 3 else (KEY, *event)
+            os.write(pad, struct.pack("qqHHi", 0, 0, kind, code, value))
+
+    def chord(events, held=(MENU, SELECT), text=BASE, on_term="exit 0", version=3, before=lambda: None, target="retroarch"):
+        """A game is on; Menu is held and Select tapped; then these presses."""
+        for path in (log, wanted, following, run / "asked"):
+            path.unlink(missing_ok=True)
+        while True:  # what an earlier try left unread
+            try:
+                os.read(pad, 4096)
+            except BlockingIOError:
+                break
+        said()
+        recent.write_text(text)
+        (run / "held").write_bytes(bits(*held))
+        (run / "osd-target").write_text(target + "\n")
+        lease.write_text(f"version={version}\nsession_token={token}\n")
+        ready = tmp / "ready"
+        ready.unlink(missing_ok=True)
+        group.mkdir()
+        game = subprocess.Popen(["/bin/sh", "-c", f"trap '{on_term}' TERM; echo >{ready}; while :; do sleep .02; done"])
+        (group / "cgroup.procs").write_text(str(game.pid))
+        while not ready.exists():
+            time.sleep(.005)
+        inode = f"{group.stat().st_ino:016x}" * 2
+        record.write_text(f"version=2\nboundary=systemd-scope\nstate=active\nsession_token={token}\n"
+                          f"boot_id={BOOT}\nunit={unit}\ninvocation_id={inode}\ncontrol_group=/system.slice/{unit}\n")
+        before()
+        try:
+            client_run = subprocess.Popen([client, "switch"])
+            for _ in range(200):
+                if (run / "asked").exists() or client_run.poll() is not None:
+                    break
+                time.sleep(.005)
+            if client_run.poll() is None:
+                press(*events)
+            code = client_run.wait(20)
+            ended = game.poll() is not None
+        finally:
+            if game.poll() is None:
+                game.send_signal(signal.SIGKILL)
+            game.wait()
+            for _ in range(100):
+                try:
+                    group.rmdir()
+                    break
+                except OSError:
+                    time.sleep(.01)
+            record.unlink()
+            lease.unlink()
+        choice = wanted.read_text() if wanted.exists() else None
+        if choice is not None:
+            assert choice.startswith(inode + "\n"), choice
+            choice = choice[33:]
+        return code, ended, choice, said()
+
+    TAP = ((SELECT, 0), (SELECT, 1))
+    GO = (MENU, 0)
+    try:
+        # Tap, let go: the game before this one. Its name is plain capitals.
+        code, ended, choice, names = chord([(SELECT, 0), GO])
+        assert (code, ended, choice) == (0, True, requests[sfc]), (code, ended, choice)
+        assert names == ["SHOW_MSG NEXT: POKE NANDU"], names
+        assert "state=empty" in log.read_text() and (tmp / "governor").read_text().startswith("performance")
+
+        # Both buttons were up again before the program could look.
+        assert chord([], held=())[:3] == (0, True, requests[sfc])
+
+        # Another tap goes further back. What is no game, is gone or has nothing
+        # here that plays it is passed over, and the round ends where it began.
+        code, ended, choice, names = chord([*TAP, (SELECT, 0), GO], target="kiosk")
+        assert (code, ended, choice) == (0, True, requests[port]), (code, ended, choice)
+        assert names == ["NEXT POKE NANDU\n", "NEXT TOWER\n"], names
+        code, ended, choice, names = chord([*TAP, *TAP, GO], target="kiosk")
+        assert (code, ended, choice) == (0, False, None)
+        assert names == ["NEXT POKE NANDU\n", "NEXT TOWER\n", "STAY BIRD QUEST\n"], names
+        assert chord([*TAP, *TAP, *TAP, GO])[:3] == (0, True, requests[sfc])
+
+        # B, Start or lost events leave the game alone, and the text says so.
+        for stop in ((A, 1), (START, 1), (SYN, 3, 0)):
+            code, ended, choice, names = chord([*TAP, stop, GO])
+            assert (code, ended, choice) == (0, False, None) and names[-1] == "SHOW_MSG STAY: BIRD QUEST", (stop, names)
+        # A button held in play, or its release, says nothing.
+        assert chord([(A, 0), (A, 2), GO])[:3] == (0, True, requests[sfc])
+
+        # A choice of one game is still the last one. A hidden list has none.
+        for limit, answer in (("1\n", requests[sfc]), ("9\n", requests[sfc]), ("0\n", None), ("x\n", requests[sfc])):
+            (state / "recent-games").write_text(limit)
+            code, ended, choice, names = chord([GO])
+            assert (choice, ended) == (answer, bool(answer)), (limit, choice)
+            assert code == (0 if answer else 1) and bool(names) == bool(answer)
+        (state / "recent-games").unlink()
+        # Neither do kids, or a lock that nobody can read.
+        for lock, answer in (("kiosk", requests[sfc]), ("kids", None), ("", None), ("kids and more", None)):
+            (state / "lock").write_text(lock)
+            assert chord([GO])[1:3] == (bool(answer), answer), lock
+        (state / "lock").unlink()
+
+        # Whatever leaves a doubt about where we are: nothing happens.
+        for what, change in {
+            "Start is down too": {"held": (MENU, SELECT, START)},
+            "a song came last": {"text": BASE + "/storage/media/song.mp3\n"},
+            "nothing else was played": {"text": f"{gb}\n{gb}\n"},
+            "no list": {"text": ""},
+            "damaged list": {"text": BASE + "\0"},
+            "run by the script": {"version": 2},
+            "an app is open": {"before": (run / "app-open").touch},
+            "the other trial is on": {"before": (run / "quick-close").touch},
+            "still starting": {"before": lambda: record.write_text(record.read_text().replace("=active", "=starting"))},
+        }.items():
+            code, ended, choice, names = chord([GO], **change)
+            assert (code, ended, choice, names) == (1, False, None, []), (what, code, ended, choice, names)
+            for path in ("app-open", "quick-close"):
+                (run / path).unlink(missing_ok=True)
+
+        # A list longer than what the menu reads begins in the middle of a line.
+        assert chord([GO], text=f"{port}\n" * 400 + f"{sfc}\n{gb}\n")[2] == requests[sfc]
+
+        # A second one has nothing to do while the first is choosing.
+        two = []
+
+        def second():
+            two.append(subprocess.run([client, "switch"], timeout=9).returncode)
+        thread = threading.Timer(.2, second)
+        thread.start()
+        assert chord([.5, GO])[:3] == (0, True, requests[sfc]) and two == [1]
+
+        # Nobody lets go: the time runs out and the game stays.
+        begin = time.monotonic()
+        code, ended, choice, names = chord([])
+        assert (code, ended, choice) == (0, False, None) and 1.9 < time.monotonic() - begin < 9
+
+        # The owner's word. Only the game that was left, only after a good end,
+        # and only with its progress on the card or whole in its claim.
+        me = "a" * 32
+        claim = run / f"unsaved-{me}"
+        for what, first, invocation, ended, kept, answer in (
+                ("on the card", me, me, 1, None, True), ("whole", me, me, 1, ("job",), True),
+                ("cut short", me, me, 1, (), False), ("failed", me, me, 1, ("failed",), False),
+                ("ended badly", me, me, 0, ("job",), False), ("another game", "b" * 32, me, 1, None, False),
+                ("no name", me, "", 1, None, False)):
+            following.unlink(missing_ok=True)
+            wanted.write_text(f"{first}\n{requests[sfc]}")
+            if kept is not None:
+                claim.mkdir()
+                for file in kept:
+                    (claim / file).touch()
+            subprocess.run([client, "confirm", invocation, str(ended)], check=True, stdout=subprocess.DEVNULL)
+            assert not wanted.exists() and following.exists() == answer, what
+            assert not answer or following.read_text() == requests[sfc], what
+            if kept is not None:
+                for file in kept:
+                    (claim / file).unlink()
+                claim.rmdir()
+        following.unlink(missing_ok=True)
+        wanted.write_text(me)  # cut short
+        subprocess.run([client, "confirm", me, "1"], check=True, stdout=subprocess.DEVNULL)
+        assert not following.exists() and not wanted.exists()
+    finally:
+        if group.exists():
+            subprocess.run(["sh", "-c", f'kill -9 $(cat "{group}/cgroup.procs"); sleep .1; rmdir "{group}"'], check=False)
+        if MADE:
+            SLICE.rmdir()
+print("game switch tests: PASS")

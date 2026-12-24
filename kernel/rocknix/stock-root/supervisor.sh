@@ -334,14 +334,27 @@ play_limit_end() {
 # What installed apps do after a game, such as syncing saves (docs/APPS.md,
 # "on after-game"). Started once the next menu is up and stopped before
 # anything else runs. Standby stops it too (bird-standby.c).
+# After a switch there are several games, a line each, one after the other.
 AFTER_GAME=
 AFTER_PID=
+after_games() {
+	local address child=
+	trap 'kill "$child" 2>/dev/null; wait; exit 0' TERM
+	while IFS= read -r address; do
+		"$CONTENT_CLIENT" hook after-game "$address" </dev/null &
+		child=$!
+		wait "$child"
+	done <<<"$1"
+}
 after_game_start() {
 	local address=$AFTER_GAME
 	AFTER_GAME=
 	[ -n "$address" ] && [ -x "$CONTENT_CLIENT" ] || return 0
 	case "$APPS_TEXT" in *$'\tafter-game\t'*) ;; *) return 0 ;; esac
-	"$CONTENT_CLIENT" hook after-game "$address" </dev/null >/dev/null 2>&1 &
+	case "$address" in
+		*$'\n'*) after_games "$address" >/dev/null 2>&1 & ;;
+		*) "$CONTENT_CLIENT" hook after-game "$address" </dev/null >/dev/null 2>&1 & ;;
+	esac
 	AFTER_PID=$!
 }
 after_game_stop() {
@@ -463,8 +476,11 @@ transition_settle() {
 SESSION_RECORD=${BIRD_SESSION_PID:-/run/bird/content-session.pid}
 EXIT_PROGRAM=${BIRD_EXIT_PROGRAM:-/flash/bird/bird-fixed-control-exit.sh}
 GAME_REFUSED=${BIRD_GAME_REFUSED:-/run/bird/shutdown-refused-game}
+SWITCH_STOP=${BIRD_SWITCH_STOP:-/run/bird/switch-stop}
 close_game() {
 	local result
+	# No other game may follow one that ends from here on.
+	: >"$SWITCH_STOP" || :
 	[ -e "$SESSION_RECORD" ] || return 0
 	/usr/bin/timeout --signal=TERM --kill-after=1s 27s "$EXIT_PROGRAM"
 	result=$?
@@ -480,6 +496,7 @@ close_game() {
 	fi
 	: >"$GAME_REFUSED"
 	printf 'bird shutdown refused open game=%s\n' "$RUNNING_GROUP"
+	rm -f "$SWITCH_STOP"
 	tell_refused 'A GAME IS STILL OPEN' 'CHOOSE IT AGAIN TO GO ON ANYWAY.'
 	return 74
 }
@@ -781,7 +798,12 @@ run_content() {
 	# the session, such as a shutdown.
 	case "$result:$address" in
 		129:*|130:*|143:*) ;;
-		*:/storage/roms/*) AFTER_GAME=$address ;;
+		*:/storage/roms/*)
+			case $'\n'$AFTER_GAME$'\n' in
+				*$'\n'"$address"$'\n'*) ;;
+				*) AFTER_GAME=${AFTER_GAME:+$AFTER_GAME$'\n'}$address ;;
+			esac
+			;;
 	esac
 	classify_exit_status "$result"
 	printf 'bird content result=%s class=%s uptime=' \
@@ -793,6 +815,42 @@ run_content() {
 		129|130|143) ;;
 		*) port_notice "$port" "$started" ;;
 	esac
+	return "$result"
+}
+
+# From one game straight to the next (docs/GAME_SWITCH.md). The owner of a game
+# leaves the next request here, and only when that game ended well. Reading it
+# and emptying the file start no program. A menu of ours then opens on the row
+# of the game that was played last.
+SWITCH_NEXT=${BIRD_SWITCH_NEXT:-/run/bird/switch-next}
+RECENT_LOG=${BIRD_RECENT_LOG:-/storage/bird-data/Bird/state/recent.txt}
+SWITCHED=
+take_switch() {
+	local text= path=
+	IFS= read -r -d '' text <"$SWITCH_NEXT" || :
+	: >"$SWITCH_NEXT" || return 1
+	# A power off that was asked for from outside comes first.
+	[ ! -e "$SWITCH_STOP" ] || return 1
+	path=${text%$'\n'}
+	path=${path##*$'\n'}
+	case "$path" in /storage/roms/*) ;; *) return 1 ;; esac
+	printf '%s' "$text" >"$REQUEST" || return 1
+	# As the menu does at a start: one write, no sync.
+	{ printf '\n%s\n' "$path" >>"$RECENT_LOG"; } 2>/dev/null || :
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] || SWITCHED=$path
+	printf 'bird switch to=%s uptime=' "$path"
+	uptime_now
+}
+run_games() {
+	local result=0
+	# What a supervisor that died, or a refused power off, left behind.
+	[ ! -s "$SWITCH_NEXT" ] || : >"$SWITCH_NEXT"
+	[ ! -e "$SWITCH_STOP" ] || rm -f "$SWITCH_STOP"
+	run_content "$REQUEST" || result=$?
+	while [ -s "$SWITCH_NEXT" ] && take_switch; do
+		result=0
+		run_content "$REQUEST" || result=$?
+	done
 	return "$result"
 }
 
@@ -963,7 +1021,7 @@ dispatch_handoff_action() {
 	printf 'bird initramfs handoff action=%s uptime=' "$ACTION"
 	uptime_now
 	case "$ACTION" in
-		10) consume_handoff_action && run_content "$REQUEST" ;;
+		10) consume_handoff_action && run_games ;;
 		11) consume_handoff_action && request_poweroff ;;
 		12) consume_handoff_action && run_portmaster ;;
 		13) consume_handoff_action ;;
@@ -1404,8 +1462,9 @@ while :; do
 	# A launcher that left for a game has removed its own marker. A crash, the
 	# early launcher and the slot launcher leave one behind.
 	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"
-	"$LAUNCHER" &
+	"$LAUNCHER" ${SWITCHED:+"$SWITCHED"} &
 	LAUNCHER_PID=$!
+	SWITCHED=
 	if ! mark_healthy "$LAUNCHER_PID"; then
 		if launcher_exited "$LAUNCHER_PID"; then
 			reap_launcher "$LAUNCHER_PID"
@@ -1428,7 +1487,7 @@ while :; do
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
 	case "$RESULT" in
-		10) run_content "$REQUEST" ;;
+		10) run_games ;;
 		11) request_poweroff ;;
 		12) run_portmaster ;;
 		13)
