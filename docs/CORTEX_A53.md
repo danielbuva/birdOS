@@ -71,7 +71,7 @@ saves 3 cycles for each step, not a wrong guess.
 | [zstd's sequence decoder](#system-unpacks-faster), start-up blocks | 13.5 cycles a byte, 102 MB/s | 10.6, 130 MB/s | measured alone on A. In kernel.sh, off |
 | Gambatte, 720 frames of `Frame.gb`: sound resampler vectorized | 1,505 million cycles | 1,133 (25% fewer) | measured alone on A, same output. In [cores.sh](../tools/system/cores.sh) |
 | [Short paths in mGBA](#short-paths-in-mgba) | 4,385 | 3,793 (13.5% fewer) | measured alone on A, same output (emulated). In cores.sh, in no installed build |
-| [Shorter and ordered code from the Dreamcast translator](#shorter-code-from-the-dreamcast-translator) | | 32 to 69% fewer in the translated code | **estimated**, same output (emulated). On a branch until A has played real games with it |
+| [Shorter and ordered code from the Dreamcast translator](#shorter-code-from-the-dreamcast-translator) | | 29 to 69% fewer in eight kinds of work | measured alone on A, same output. On a branch until A has played real games with it |
 | [Five cores laid out for what runs](#cores-laid-out-for-what-runs) | | 5 to 12% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
 | The seven core runs and zstd with GCC's A53 rules corrected | | -1.2% to +0.8%, zstd 1% faster | measured alone on A. **Not worth it**: [below](#correcting-gccs-rules-does-not-pay) |
 | [Pixel loops](#pixel-loops-that-wait-for-their-own-index) of the Genesis, PC Engine, SNES and NES cores | | 2 to 19% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
@@ -218,20 +218,25 @@ A compiler has done this ordering for C code already, so
 [correcting its table brought nothing](#correcting-gccs-rules-does-not-pay). Translated
 code had never been ordered at all.
 
-A test program of our own with eight kinds of work, five emulated pictures, million
-cycles a picture, **estimated** with cycles.py. The order comes from the same rules as
-the estimate, so only A can confirm it:
+Measured alone on A, a test program of our own with eight kinds of work, million
+cycles a picture over five pictures, two rounds that agree within 0.3%. All three
+cores end with the same results, sound and size of the saved state:
 
-| Work | Before | Short | Short and ordered |
-| --- | ---: | ---: | ---: |
-| Copy memory | 305 | 166 | 95 (69% fewer) |
-| Multiply matrices | 119 | 105 | 63 (47%) |
-| Sort | 89 | 71 | 48 (46%) |
-| Unpack bytes | 87 | 66 | 47 (46%) |
-| Walk a list | 83 | 56 | 47 (43%) |
-| Distances between points | 96 | 80 | 56 (42%) |
-| Transform points | 393 | 353 | 229 (42%) |
-| Calls through pointers | 98 | 81 | 66 (32%) |
+| Work | Before | Short | Short and ordered | cycles.py had said |
+| --- | ---: | ---: | ---: | ---: |
+| Copy memory | 305.3 | 167.4 | 95.2 (69% fewer) | 95 |
+| Multiply matrices | 124.8 | 107.8 | 67.6 (46%) | 63 |
+| Unpack bytes | 83.9 | 65.7 | 48.5 (42%) | 47 |
+| Sort | 87.5 | 68.9 | 51.0 (42%) | 48 |
+| Transform points | 405.4 | 367.6 | 243.7 (40%) | 229 |
+| Walk a list | 80.6 | 56.8 | 48.4 (40%) | 47 |
+| Distances between points | 93.1 | 76.6 | 56.5 (39%) | 56 |
+| Calls through pointers | 90.8 | 78.0 | 64.1 (29%) | 66 |
+
+The order alone, with the same instructions, was never compared on its own: the last
+step also removes 6 to 14% of the instructions. The data of these programs mostly fits
+the caches. In a game part of the thread is not translated code and part waits for
+memory, so expect less. No game has been measured.
 
 [check-flycast-translator.py](../tools/cloud/check-flycast-translator.py) plays random
 programs in two cores: registers, memory, sound and the saved state are the same bit
