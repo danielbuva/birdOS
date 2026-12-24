@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/mount.h>
@@ -378,11 +379,20 @@ int main(int argc, char **argv)
     sleep(2);
     need(!overlay(), "the panel is gone");
     need(sound_open(), "sound is back");
+    /* What the start line of a sound service that died in the game does (bird-init.h). */
+    int service = open("/run/bird-player.sound", O_RDWR | O_CLOEXEC);
+    need(service >= 0 && flock(service, LOCK_EX | LOCK_NB) && errno == EWOULDBLOCK, "a sound service that starts again has to wait");
     say("BIRD_SOUND_AWAY");
     usleep(300000);
     text("/proc/asound/card0/pcm0p/sub0/status", log, sizeof(log));
     need(!strncmp(log, "closed", 6), "an alarm gets the sound");
-    sleep(1);
+    need(!flock(service, LOCK_EX | LOCK_NB), "and so does the sound service that waited");
+    sleep(7);
+    need(!sound_open(), "the game waits for the service in turn");
+    close(service);
+    for (int i = 0; i < 30 && !sound_open(); i++)
+        usleep(100000);
+    need(sound_open(), "then the game is heard again");
     stop(game, SIGTERM, "the exit chord ends it");
     need(wait_for(".state.auto"), "the place is kept");
 
