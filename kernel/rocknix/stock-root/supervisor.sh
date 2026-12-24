@@ -299,7 +299,7 @@ finish_saves() {
 		break
 	done
 	select_shutdown_mode && return 0
-	backlight_power 0
+	panel_wake
 	return 74
 }
 
@@ -310,7 +310,46 @@ backlight_power() {
 	printf '%s\n' "$1" >"$BACKLIGHT_POWER" 2>/dev/null || :
 }
 
+# The panel sleeps 120 ms before its power may go, and the kernel waits for that
+# last of all. Asked for at the press, the wait runs beside everything else.
+# Off until a unit has shown it: the file turns it on until the next start
+# (docs/POWER_OFF.md).
+PANEL_BLANK=${BIRD_PANEL_BLANK:-/sys/class/graphics/fb0/blank}
+PANEL_EARLY=${BIRD_PANEL_EARLY:-/run/bird/panel-early}
+PANEL_PID=
+panel_sleep() {
+	[ -e "$PANEL_EARLY" ] && [ -w "$PANEL_BLANK" ] || return 0
+	{ printf '4\n' >"$PANEL_BLANK"; } 2>/dev/null &
+	PANEL_PID=$!
+}
+# After a refusal: the picture first, then the light.
+panel_wake() {
+	if [ -n "$PANEL_PID" ]; then
+		wait "$PANEL_PID" || :
+		PANEL_PID=
+		{ printf '0\n' >"$PANEL_BLANK"; } 2>/dev/null || :
+	fi
+	backlight_power 0
+}
+
+# The usual case, settings the same as their copy, without starting a program.
+# Zero bytes, an empty file or any difference are the script's.
+CONFIG_SOURCE=${BIRD_CONFIG_SOURCE:-/storage/.config/system/configs/system.cfg}
+checkpoint_unchanged() {
+	local LC_ALL=C source= copy=
+	IFS= read -r -d '' source <"$CONFIG_SOURCE" && return 1
+	IFS= read -r -d '' copy <"$CONFIG_SOURCE.backup" && return 1
+	[ -n "$source" ] && [ "$source" = "$copy" ]
+} 2>/dev/null
+
 fast_checkpoint() {
+	if checkpoint_unchanged; then
+		{
+			uptime_now 'Bird fixed shutdown save start uptime='
+			uptime_now $'config stage=compare result=unchanged\nBird fixed shutdown save ready uptime='
+		} >>"$SHUTDOWN_LOG"
+		return 0
+	fi
 	# The script logs its own stages to the shutdown log. Its failure must not
 	# keep the device on: the previous checkpoint stays intact by design.
 	[ -x "$SAVE_CONFIG_PROGRAM" ] || return 0
@@ -318,16 +357,15 @@ fast_checkpoint() {
 		"$SAVE_CONFIG_PROGRAM" || :
 }
 
+# bird-init's own client gives up after two seconds each way.
 fast_poweroff_client() {
 	fast_checkpoint
-	/usr/bin/timeout --signal=TERM --kill-after=1s 3s \
-		systemctl --force poweroff
+	systemctl --force poweroff
 }
 
 fast_reboot_client() {
 	fast_checkpoint
-	/usr/bin/timeout --signal=TERM --kill-after=1s 3s \
-		systemctl --force reboot
+	systemctl --force reboot
 }
 
 # Transition boost (Stage 12): every launch and return runs at full CPU speed
@@ -356,6 +394,7 @@ request_reboot() {
 	uptime_now "bird reboot requested mode=$SHUTDOWN_MODE uptime="
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		backlight_power 4
+		panel_sleep
 		transition_boost
 	fi
 	settle_logs
@@ -372,7 +411,7 @@ request_reboot() {
 		uptime_now 'bird reboot dispatch ready uptime='
 		exit 0
 	fi
-	backlight_power 0
+	panel_wake
 	uptime_now "bird reboot dispatch failed result=$result; resuming launcher uptime="
 	return "$result"
 }
@@ -381,7 +420,7 @@ request_poweroff() {
 	local result
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
-	[ "$SHUTDOWN_MODE" = ordered ] || backlight_power 4
+	[ "$SHUTDOWN_MODE" = ordered ] || { backlight_power 4; panel_sleep; }
 	settle_logs
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
@@ -400,7 +439,7 @@ request_poweroff() {
 			>>"$SHUTDOWN_LOG"
 		exit 0
 	fi
-	backlight_power 0
+	panel_wake
 	uptime_now "Bird shutdown dispatch failed boot_id=$BOOT_ID exit=$result uptime=" \
 		>>"$SHUTDOWN_LOG"
 	uptime_now "bird shutdown dispatch failed result=$result; resuming launcher uptime="

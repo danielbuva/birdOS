@@ -1,0 +1,96 @@
+# From the press to off
+
+Every step of Quit > Shutdown, what it waits for, what was cut on 2026-12-24 and what is left. The end is a handheld
+that is really off with a card that is safe. The screen goes dark at the first step, which is all a person sees.
+Restart takes the same road up to the last row.
+
+The cuts are on `main` for the build after 19, on no unit. Times marked E are estimates, from source and from what
+programs cost to start on C. **Power off has never been timed to its real end.** One number exists: on C a restart
+took 265 ms from the request to the last USB reply (n=5), and USB ends before the panel and the power chip.
+
+## Every step
+
+| # | Step | Code | Waits for | Before | Now |
+| --- | --- | --- | --- | ---: | ---: |
+| 1 | Menu ends with 11 | launcher | Nothing | 1 ms E | same |
+| 2 | Refuse if a save is in doubt, light off | `request_poweroff` | Nothing. **The screen is dark** | 1 E | same |
+| 3 | Log line, governor, playtime note | same | One small write each | 2 E | same |
+| 4 | Saves still being written | `bird-scope save` | The writer and the card. Usually there are none | 0 | same |
+| 5 | Settings equal to their copy? | `bird-save-config.sh`: three programs | Reading two small files | 25 E | 1 E |
+| 6 | Ask PID 1 | `timeout`, then `systemctl` | Its answer | 18 E | 9 E |
+| 7 | TERM to everything, wait until all have ended | bird-init | The slowest program. `bird-powerstate` sets the charge limit for the time it is off here | that + 5 to 15 E | that |
+| 8 | Write everything out, mark the start as cleanly ended | `put_card_away` | The card | Not measured | same |
+| 9 | Unmount, read-only, empty the card's cache | same | The card | Not measured | same |
+| 10 | Kernel stops its devices | `device_shutdown` | **The panel's sleep, 120 ms + 1 ms**, then the card's power | 121 + the rest | 121, or about 0 with the trial |
+| 11 | Power chip cuts the power | `axp20x_power_off` | The chip | Not measured | same |
+
+In step 7, PID 1 read `/proc/*/stat` of every process, kernel threads too, and then slept 10 ms, until nobody was left. The
+last process to end is always a child of PID 1, so its SIGCHLD now ends the wait.
+
+Step 10 is the panel driver's `ENTER_SLEEP` and `msleep(120)`. The panel needs that time before its power goes. We
+don't shorten it.
+
+## What was cut
+
+1. **Wait for the last process, not for a clock** (step 7). TERM, up to 10 s, KILL, up to 5 s, as before. A program that
+   writes its save after TERM is waited for exactly as before.
+2. **Settings compared without a program** (step 5). bash compares the two files itself. A difference, a missing or empty
+   file or a zero byte starts the script as before. The log keeps its lines, so `bird-bench.py shutdown` reads it.
+3. **No `timeout` around `systemctl --force`** (step 6). The client now gives up by itself after 2 s for asking and 2 s for
+   the answer. That also holds for its other calls.
+4. **Off by default: the panel sleeps from the press** (step 10). The same 120 ms, beside steps 3 to 9 instead of after
+   them. The file `/run/bird/panel-early` turns it on until the next start. A refused or failed shutdown wakes the panel
+   before the light. It is off because no unit has blanked its panel this way.
+
+Together 35 to 50 ms E without the trial and up to 120 more with it.
+
+**Checked** in a guest with the real bird-init as PID 1 over exFAT, with the root and `/storage` as images on it
+([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py)): ten endings, among them 24 programs of which
+half are orphans, one that writes its save 400 ms after TERM and one that ignores TERM. Every save was whole at the
+next start and the volume was marked clean after every orderly ending. The host test covers the settings,
+the refusals and the panel. No unit has run it.
+
+## Ranked, what is left
+
+| Rank | Idea | Gain | Why not yet |
+| --- | --- | --- | --- |
+| 1 | Turn on the panel's early sleep | Up to 120 ms | Needs the trial below |
+| 2 | Start writing out while programs end, so step 8 finds little | Unknown | Measure step 8 first. The last sync stays in any case |
+| 3 | Fewer passes and flushes in step 9 | Unknown | Measure first. The order save, note, unmount must stay |
+| 4 | A program that ends slowly at TERM | Unknown | The marks show how long step 7 takes |
+
+Not worth it: skipping the unmount or the last flush, which is what makes the card safe, and the panel's 120 ms itself.
+
+A restart also loses about half a second to the chip's watchdog: the shortest it can be set to is 0.5 s
+(`sunxi_system_reset` in BL31). That is loader code and dani's decision.
+
+## Marks
+
+bird-init writes these lines to the kernel's log, below the console's level: `end everything`, `not all ended, kill` (only
+then), `all ended`, `saves on the card` and `card put away, on to the kernel`, each after `bird-init: off: `.
+
+**P1, a restart step by step** (needs the build after 19, A, no hands). The RAM log survives a restart, not a power off.
+
+```sh
+L=/storage/bird-data/Bird/log; rm -f $L/last-restart.txt; mkdir $L/last-restart.txt  # bird-crashlog now keeps the record
+echo 8 >/proc/sys/kernel/printk; echo Y >/sys/module/kernel/parameters/initcall_debug
+/flash/bird/supervisor.sh --request-reboot
+# after the next start
+mkdir -p /sys/fs/pstore; mountpoint -q /sys/fs/pstore || mount -t pstore pstore /sys/fs/pstore
+cp /sys/fs/pstore/console-ramoops-0 /tmp/ && grep -E 'bird-init: off|shutdown|reboot:' /tmp/console-ramoops-0
+rm /sys/fs/pstore/console-ramoops-0; rmdir /storage/bird-data/Bird/log/last-restart.txt
+```
+
+Five restarts, then five with `touch /run/bird/panel-early` before each. The gap around the display's `shutdown` line is
+the panel. On build 18 the same commands give
+step 10 but not the marks of steps 7 to 9.
+
+**P2, request to the last USB reply** (A or C, no hands): `bird-bench.py shutdown --action reboot --mode fast -n 10` on 19 and
+on the build after it. It reports the checkpoint and the hand-over to PID 1 too.
+
+**P3, power off to really off** (dani's hands): film the green light and the screen, or watch the current on a USB meter with
+the charger in, five times. Afterwards the card must show no new `bird-init-shutdown.log` entry.
+
+**P4, the panel wakes again** (with P1's file, A): make a shutdown fail with
+`mkdir /run/bird/unsaved-00000000000000000000000000000000; touch /run/bird/unsaved-00000000000000000000000000000000/job`, choose
+Shutdown, and the menu must come back lit and whole. Remove the folder afterwards.
