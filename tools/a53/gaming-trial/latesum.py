@@ -48,7 +48,8 @@ for game, arms in R.items():
         if most(a, 'p99') > max(17.0, most(base, 'p99')): why.append('p99 over a refresh')
         if sum(o['late'] for o in a) > sum(o['late'] for o in base)+1: why.append('more late pictures')
         if most(a, 'burst') > most(base, 'burst')+1: why.append('worse in the burst')
-        if dry(a) > dry(base) or gaps(a) > gaps(base)+2: why.append('sound')
+        if dry(a) > dry(base) or gaps(a) > gaps(base)*1.02+2:   # music that pauses counts as thousands of silent moments, a little different each time
+            why.append('sound')
         for o in a:
             if 'late' in arm or arm == 'both':
                 if not o['pace']: why.append('no late reading line in the log')

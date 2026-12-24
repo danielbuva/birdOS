@@ -226,6 +226,18 @@ Read again from the traces, two things in the trial itself were wrong:
   the wait was as long as planned: Gambatte handed over 13.9 ms after a flip instead of 1.9, the others 13.4 to 14.0 instead of 3.3 to 10.2.
   So a settled game should gain more than the table says. The script now lets a game settle for 26 s.
 
+**The short queue on C, the same day** (build 17, two starts each way, 40 presses a start). Press to picture:
+
+| Game | Three images, as installed | Two images | Two and late reading |
+| --- | --- | --- | --- |
+| V-Rally 3 (GBA) | 40.2, 42.8 | 26.8, 24.7 | 24.0, 23.5 |
+| Vagrant Story (PlayStation) | 38.0, 40.4 | 26.4, 26.1 | 25.8, 25.4 |
+
+13 to 16 ms sooner, with no late picture in play in any of the 12 starts. In the busy burst V-Rally 3 lost 4 or 5 pictures with two images and
+none with three. Its slowest frame takes 16.7 ms, so it has no room to spare. That is the case [the queue that shrinks](#the-queue-that-shrinks) is
+made for: it takes the third image back when it is needed. It isn't tried yet, because it needs a newer RetroArch. Late reading found no room in either game.
+Heavier games follow with the fixed short queue. Nothing is switched on for these cores.
+
 `latesum.py` now prints for each launch how long after a flip the next picture was handed over, and for every late picture when it was and
 whether the game or the kernel was slow. `late6` is late reading that never waits more than 6 ms.
 
