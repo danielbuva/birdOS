@@ -479,6 +479,7 @@ static void lb_find_photo(void) {
  * The pictures wait until applications are ready (docs/FRONTENDS.md). */
 static void lb_load(void) {
     if (!lb_from_cache) lb_from_cache = lb_read(LB_CACHE) ? 1 : -1;
+    if (!lock_known) return; /* nor, a moment longer, is the player */
     if (lb_from_card) {
         if (lb_apps_ready && lb_from_card == 1) lb_find_photo();
         return;
