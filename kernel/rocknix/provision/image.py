@@ -178,6 +178,11 @@ def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data):
     for source, target in zip(offline.BUILD_MEMBERS, offline.described(data, release)):
         shutil.copyfile(bundle/source, target)
     shutil.copyfile(seed, data/STORAGE)
+    if "packs" in desc:
+        # card_parts.py cuts the image at these two files and the page fills
+        # them in (docs/CHOICES.md). Blank, the card keeps every part.
+        for name, size in ((offline.CHOICES, 4096), ("Bird/state/home-tiles", 128)):
+            (data/name).write_bytes(b" "*(size-1) + b"\n")
     stage_source_loader(loader, loader_sha, work/"uboot.bin", start)
     if offline.installed_build(boot, data, public) != desc:
         raise ValueError("staged build differs from its signed description")
