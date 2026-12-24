@@ -1,213 +1,77 @@
 {
-  "providers/ppsspp.tgz": {
+  "providers/ppsspp-2.0.2.tar.xz": {
     "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/ppsspp.tgz:README.md, sha256:3b24ef0fa7e125a26642578af6f334806b6b29a96c82fa8c087340088c6af697",
-      "providers/ppsspp.tgz:Core/Core.cpp, sha256:7b679b87ba263c34290d63a50e9e4b77951172b755e76ba6bdca84f4e8437b1e",
-      "providers/ppsspp.tgz:LICENSE.TXT, sha256:ff265754cbb2e0d3b674f90a79ef5bbaa1f7f1075aec9f5e241524520e5049fa",
+      "tools/system/providers.sh: pinned PPSSPP release, which holds every submodule, and its recipe",
+      "providers/ppsspp-2.0.2.tar.xz:README.md, sha256:b9b8cf8442ab991a20506d90cdb4d43ef6b2112293129e0c21f986819a14fe3d",
+      "providers/ppsspp-2.0.2.tar.xz:LICENSE.TXT, sha256:ff265754cbb2e0d3b674f90a79ef5bbaa1f7f1075aec9f5e241524520e5049fa",
+      "providers/ppsspp-2.0.2.tar.xz:Core/Core.cpp, sha256:d0624553e24a5a7c26104c8ab959513913b2937920469b6b913d3ea633df9d22",
+      "providers/ppsspp-2.0.2.tar.xz:ext/OpenXR-SDK/LICENSE, sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "providers/ppsspp-2.0.2.tar.xz:ext/OpenXR-SDK/COPYING.adoc, sha256:56e17fd90cc5ff1d930db979bfbfcffeb7f311a57068f435e14e4f0548b3a4fc",
+      "providers/ppsspp-2.0.2.tar.xz:ext/SPIRV-Cross/LICENSE, sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "providers/ppsspp-2.0.2.tar.xz:ext/SPIRV-Cross/LICENSES/MIT.txt, sha256:8f25018489d6fe0dec34a352314c38dc146247b7de65735790f4398a92afa84b",
+      "providers/ppsspp-2.0.2.tar.xz:ext/SPIRV-Cross/LICENSES/CC-BY-4.0.txt, sha256:b89aeb7c2a164a0576786dd2a8b57f2fb628b23981f0a06bd77e2f99a9befa0f",
+      "providers/ppsspp-2.0.2.tar.xz:ext/aemu_postoffice/gpl-3.0.txt, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "providers/ppsspp-2.0.2.tar.xz:ext/aemu_postoffice/README.md, sha256:8230ed6bc633e4938d9d50cb59c99fc7b1c64ac16659eb903d959e81bf5074d8",
+      "providers/ppsspp-2.0.2.tar.xz:ext/armips/LICENSE.txt, sha256:791ff46884cdf62188f17cabf0f099b462e92ec68986033bab243b26573b7573",
+      "providers/ppsspp-2.0.2.tar.xz:ext/armips/ext/filesystem/LICENSE, sha256:1b265537c97cfb422ffb52492c96979943f54fab8746a6dd38d8329953d487cc",
+      "providers/ppsspp-2.0.2.tar.xz:ext/cityhash/COPYING, sha256:3ed00dd93c75655599456c83cba2f69c6824fd53f24fc24206ba27b65057709d",
+      "providers/ppsspp-2.0.2.tar.xz:ext/cpu_features/LICENSE, sha256:af272c1b4dd08dd61d43e001d3134119d03ca7a2b057a64f7355fdf27fbea3dd",
+      "providers/ppsspp-2.0.2.tar.xz:ext/freetype/LICENSE.TXT, sha256:bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b",
+      "providers/ppsspp-2.0.2.tar.xz:ext/freetype/docs/FTL.TXT, sha256:5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
+      "providers/ppsspp-2.0.2.tar.xz:ext/freetype/docs/GPLv2.TXT, sha256:c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18",
+      "providers/ppsspp-2.0.2.tar.xz:ext/gason/LICENSE, sha256:a9a5c0646d67d9cc2596fab2ee1cac35bdcd4057d9dea7745425bd3cfcab40f0",
+      "providers/ppsspp-2.0.2.tar.xz:ext/glslang/LICENSE.txt, sha256:adb783e734e906d1f46db5df29991dbde84bdb0ceab502ac2febb44fe3c2b5f4",
+      "providers/ppsspp-2.0.2.tar.xz:ext/libchdr/LICENSE.txt, sha256:e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
+      "providers/ppsspp-2.0.2.tar.xz:ext/libchdr/deps/lzma-26.02/LICENSE, sha256:06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
+      "providers/ppsspp-2.0.2.tar.xz:ext/libdeflate/COPYING, sha256:5d246dd2537307b80fed9ba5fdddf5d0fe7a8f023393a071182b9daed56b40fe",
+      "providers/ppsspp-2.0.2.tar.xz:ext/lua/lua.h, sha256:341014ee8b49570fc01c1fb2afc6a7decc853525636c74e7a6a9507a933aa62e",
+      "providers/ppsspp-2.0.2.tar.xz:ext/lua/README.md, sha256:87c2e15dbb8982507c14ee2682368d7ac2c68b43d64595fbb29661227b9ec560",
+      "providers/ppsspp-2.0.2.tar.xz:ext/miniupnp/LICENSE, sha256:7480ae23b082c05ad9823896163d78f3a96f1beadce51f29c96cf898545c27e5",
+      "providers/ppsspp-2.0.2.tar.xz:ext/naett-lib/LICENSE, sha256:48b79daf8988912a6c2dadffdbbba99f514817dddf11cebf3605a5f0dbfafa94",
+      "providers/ppsspp-2.0.2.tar.xz:ext/nanosvg/LICENSE.txt, sha256:e82bc3dd03400aecabe12201219ba14750dbc4b36faab58663a7a6068548d372",
+      "providers/ppsspp-2.0.2.tar.xz:ext/rapidjson/license.txt, sha256:a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32",
+      "providers/ppsspp-2.0.2.tar.xz:ext/rcheevos/LICENSE, sha256:bf820c034966a3b6be050bb85f94ec841a0b972bd5d477e362337d0574b5c219",
+      "providers/ppsspp-2.0.2.tar.xz:ext/snappy/COPYING, sha256:5221a36a801b981fbdfda7b87db64cff231a3b88223a066c325411b539df796f",
+      "providers/ppsspp-2.0.2.tar.xz:ext/zstd/LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+      "providers/ppsspp-2.0.2.tar.xz:ext/zstd/COPYING, sha256:f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+      "providers/ppsspp-2.0.2.tar.xz:assets/debugger/static/js/main.fe87e942.js.LICENSE.txt, sha256:9cc2775972449bbb33c699aed95a492eb54855299be5f698b9917d90c4817ddf",
+      "providers/ppsspp-2.0.2.tar.xz:assets/debugger/asset-manifest.json, sha256:e38019d11d729442d2ce4dd10c651565a0375be8b19e403b7d3bc595c5ddb6f6",
+      "PPSSPP CMakeLists.txt explicitly compiles selected aemu_postoffice client sources; verify combined-source terms",
+      "assets/debugger is built JavaScript without its source; tools/system/install-providers.sh leaves it out of SYSTEM",
+      "PPSSPP source uses rapidjson's headers, not bin/jsonchecker with its JSON license",
       "tools/system/install-providers.sh: stage build/assets, ROCKNIX config/H700 files and separate cheat.db"
     ],
-    "license": "GPL-2.0-or-later project; PSPSDK BSD-compatible and bundled component terms; assets separate",
+    "license": "GPL-2.0-or-later project; PSPSDK BSD-compatible. Components: MIT (armips, filesystem, rcheevos, naett, lua, gason, libdeflate, rapidjson, cityhash), BSD-3-Clause (miniupnp, libchdr, snappy, zstd OR GPL-2.0), Apache-2.0 (cpu_features, SPIRV-Cross, OpenXR-SDK), glslang's multiple notices, zlib-style (nanosvg), FTL OR GPL-2.0-or-later (freetype), GPL-3.0 text with aemu_postoffice; assets separate",
     "patches": [
-      "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/ppsspp-sa/patches/001-do-not-mute.patch",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/ppsspp-sa/patches/002-fullscreen-drm.patch (git apply --recount)",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/ppsspp-sa/patches/003-disable-mouse.patch",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/ppsspp-sa/patches/004-set-paths.patch",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/ppsspp-sa/patches/005-hide-unsupported-ui-items.patch",
       "tools/system/ppsspp.patch",
-      "tools/system/providers.sh: copy bird-save.h, bird-close.h and bird-psp*.h; normalize Git version and native-apps source prefix"
+      "apps/achievements/emulator/ppsspp.patch",
+      "tools/system/psp-boot.patch",
+      "tools/system/providers.sh: copy bird-save.h, bird-close.h, bird-psp*.h, bird-cheevos.h and bird-cheevos-store.h; normalize the native-apps source prefix; link by use with start-order.awk and psp-start.txt"
     ],
-    "restriction": "none-recorded",
-    "sha256": "8938e3e947292c9ff592c70b489d5b5827174065ff30a62e8587df6d8eb669ad"
-  },
-  "providers/psp-OpenXR-SDK.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-OpenXR-SDK.tgz:LICENSE, sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-      "providers/psp-OpenXR-SDK.tgz:COPYING.adoc, sha256:56e17fd90cc5ff1d930db979bfbfcffeb7f311a57068f435e14e4f0548b3a4fc",
-      "providers/psp-OpenXR-SDK.tgz:LICENSES/LicenseRef-Khronos-Free-Use-License-for-Software-and-Documentation.txt, sha256:631caf35cb7a21e2fa4e36617551d72566cc272619003857fe79b82399e8e8fa",
-      "providers/psp-OpenXR-SDK.tgz:LICENSES/LicenseRef-KhronosSpecCopyright-WithNormativeWording-v10.txt, sha256:35dea6a17ed48dfac1e6ad8491332af7acee340681ffc61a631ec9a1656476ad",
-      "providers/psp-OpenXR-SDK.tgz:LICENSES/LicenseRef-jsoncpp-public-domain.txt, sha256:c8da3722b796121a751f8ea76d9edcad976de2313b23345a895154b448744ee0",
-      "PPSSPP CMakeLists.txt includes SDK headers; SDK subdirectory contingent on OPENXR; no installed XR claim"
-    ],
-    "license": "Apache-2.0; separate specification, documentation and JsonCpp notices",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "f91007ec5cd5380184678cb282353a6b97b6ba2278ef4911e217472186a31762"
-  },
-  "providers/psp-SPIRV-Cross.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-SPIRV-Cross.tgz:LICENSE, sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-      "providers/psp-SPIRV-Cross.tgz:LICENSES/MIT.txt, sha256:8f25018489d6fe0dec34a352314c38dc146247b7de65735790f4398a92afa84b",
-      "providers/psp-SPIRV-Cross.tgz:LICENSES/CC-BY-4.0.txt, sha256:b89aeb7c2a164a0576786dd2a8b57f2fb628b23981f0a06bd77e2f99a9befa0f"
-    ],
-    "license": "Apache-2.0 code; separate MIT and CC-BY-4.0 notices",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "a7adf77b5680795302aee160309c6cb81b0da341d92bd7face01f9a156b65aeb"
-  },
-  "providers/psp-aemu_postoffice.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-aemu_postoffice.tgz:gpl-3.0.txt, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
-      "providers/psp-aemu_postoffice.tgz:README.md, sha256:60e2e22a08e2687bfb8aacd9d80e01e3fd28d5751ed537ae4ba197453553a036",
-      "PPSSPP CMakeLists.txt explicitly compiles selected client sources; verify combined-source terms"
-    ],
-    "license": "GPL-3.0 text included; exact attribution and scope of client code need confirmation",
-    "patches": [],
     "restriction": "unknown",
-    "sha256": "dd7b106365822bccac375bfb66b09785740a6f7aa23360440781098b4dc236a2"
+    "sha256": "e3d26045861453796908c3319fef7e2ffd55ebe8af269b8dfc903f1206849462"
   },
-  "providers/psp-armips.tgz": {
+  "providers/ppsspp-sdl3-3.4.18.tar.gz": {
     "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-armips.tgz:LICENSE.txt, sha256:791ff46884cdf62188f17cabf0f099b462e92ec68986033bab243b26573b7573"
+      "tools/system/providers.sh: static SDL3 for PPSSPP only, HIDAPI and tests off",
+      "providers/ppsspp-sdl3-3.4.18.tar.gz:LICENSE.txt, sha256:1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
+      "providers/ppsspp-sdl3-3.4.18.tar.gz:src/video/yuv2rgb/LICENSE, sha256:f7d74004cc75778cae46c5f0139f244d67c07ef64cf51937e8272352197dcb18"
     ],
-    "license": "MIT",
+    "license": "Zlib; bundled notices, BSD-3-Clause for yuv2rgb",
+    "patches": [
+      "tools/system/sdl3-mappings.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3"
+  },
+  "providers/ppsspp-sdl3-ttf-3.2.2.tar.gz": {
+    "evidence": [
+      "tools/system/providers.sh: static SDL3_ttf for PPSSPP only, with the SDK's FreeType",
+      "providers/ppsspp-sdl3-ttf-3.2.2.tar.gz:LICENSE.txt, sha256:7826eca0a0f7e591f38dd844e207a200aac81a59b20d8a30c3af8c6282af13e6"
+    ],
+    "license": "Zlib",
     "patches": [],
     "restriction": "none-recorded",
-    "sha256": "a520df5b673fc1649661f8506ddf35f62fb55e05d9f5a6c44b4d807b6aab3fbd"
-  },
-  "providers/psp-cpu_features.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-cpu_features.tgz:LICENSE, sha256:af272c1b4dd08dd61d43e001d3134119d03ca7a2b057a64f7355fdf27fbea3dd"
-    ],
-    "license": "Apache-2.0",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "60b2e0e7adfbf40f0c69fb77ad197440a8435532285a83b19f99b4f886cca67a"
-  },
-  "providers/psp-debugger.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-debugger.tgz:static/js/main.fe87e942.js.LICENSE.txt, sha256:9cc2775972449bbb33c699aed95a492eb54855299be5f698b9917d90c4817ddf",
-      "providers/psp-debugger.tgz:asset-manifest.json, sha256:e38019d11d729442d2ce4dd10c651565a0375be8b19e403b7d3bc595c5ddb6f6",
-      "PPSSPP CMakeLists.txt includes assets/debugger; verify actual installed assets and exact source of generated JS"
-    ],
-    "license": "Built JavaScript asset with third-party notices; original debugger source/license correspondence unresolved",
-    "patches": [],
-    "restriction": "unknown",
-    "sha256": "495db15fa9716d78c4958004df5a1487a94155694cceabd61fb40a2d0090fea3"
-  },
-  "providers/psp-filesystem.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-filesystem.tgz:LICENSE, sha256:1b265537c97cfb422ffb52492c96979943f54fab8746a6dd38d8329953d487cc"
-    ],
-    "license": "MIT",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "cc1c5439d29031477868bdea25b68b4210dc8ed018bb63a65e708afe405db4e1"
-  },
-  "providers/psp-freetype.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-freetype.tgz:LICENSE.TXT, sha256:bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b",
-      "providers/psp-freetype.tgz:docs/FTL.TXT, sha256:5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
-      "providers/psp-freetype.tgz:docs/GPLv2.TXT, sha256:c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18"
-    ],
-    "license": "FTL OR GPL-2.0-or-later; file-specific notices and selected-license decision",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "4a973f0bc38c32d56e8233c5f855c2487f2ba5a694e01e83e2c03783716cf691"
-  },
-  "providers/psp-glslang.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-glslang.tgz:LICENSE.txt, sha256:adb783e734e906d1f46db5df29991dbde84bdb0ceab502ac2febb44fe3c2b5f4"
-    ],
-    "license": "Multiple notices: BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0 and parser license exception",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "15941716c09bdb476e8eefcec24b8c8359e5e7bca3bfebe648b6a2206689c485"
-  },
-  "providers/psp-libchdr.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-libchdr.tgz:LICENSE.txt, sha256:e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
-      "providers/psp-libchdr.tgz:deps/lzma-24.05/LICENSE, sha256:06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
-      "providers/psp-libchdr.tgz:deps/zlib-1.3.1/LICENSE, sha256:845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
-      "providers/psp-libchdr.tgz:deps/zstd-1.5.6/LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
-      "providers/psp-libchdr.tgz:deps/zstd-1.5.6/COPYING, sha256:f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505"
-    ],
-    "license": "BSD-3-Clause-style root notice with separate bundled LZMA, zlib and zstd terms",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "169e3d2edf86d5501434301fa2505319ebd40aae83d4a5eedf05f6becbf13a3b"
-  },
-  "providers/psp-lua.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-lua.tgz:lua.h, sha256:341014ee8b49570fc01c1fb2afc6a7decc853525636c74e7a6a9507a933aa62e",
-      "providers/psp-lua.tgz:README.md, sha256:87c2e15dbb8982507c14ee2682368d7ac2c68b43d64595fbb29661227b9ec560"
-    ],
-    "license": "MIT",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "ee31027159979d7be564e19710e10339179992f6d663d38337e78340dd31987b"
-  },
-  "providers/psp-miniupnp.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-miniupnp.tgz:LICENSE, sha256:7480ae23b082c05ad9823896163d78f3a96f1beadce51f29c96cf898545c27e5"
-    ],
-    "license": "BSD-3-Clause root notice; retain component notices",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "a07a32b2db1f6c5f2823847d47ba6e326b08fbcfe78690801fda9c3aeddf25a3"
-  },
-  "providers/psp-naett.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-naett.tgz:LICENSE, sha256:48b79daf8988912a6c2dadffdbbba99f514817dddf11cebf3605a5f0dbfafa94"
-    ],
-    "license": "MIT",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "65b68d645290ecd7478747d52feebf73b390021137a10897cc2a692bf6446afe"
-  },
-  "providers/psp-nanosvg.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-nanosvg.tgz:LICENSE.txt, sha256:e82bc3dd03400aecabe12201219ba14750dbc4b36faab58663a7a6068548d372"
-    ],
-    "license": "Zlib-style license",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "0f5702795d506807c82a3d933827a3988cf4b9ffa6032cb67538de90791fc0a6"
-  },
-  "providers/psp-rapidjson.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-rapidjson.tgz:license.txt, sha256:a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32",
-      "PPSSPP source uses headers, not bin/jsonchecker; exact candidate reachability still to be checked"
-    ],
-    "license": "MIT; bundled components have separate terms, including JSON license for bin/jsonchecker",
-    "patches": [],
-    "restriction": "redistribution-limited",
-    "sha256": "896eb817fb2bc62a0a84ca65fac3e3c385b410e6dbf70d69c411e25776663e39"
-  },
-  "providers/psp-rcheevos.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-rcheevos.tgz:LICENSE, sha256:bf820c034966a3b6be050bb85f94ec841a0b972bd5d477e362337d0574b5c219"
-    ],
-    "license": "MIT",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "75ebe331c5ae0f80d736b11e76a46ad6c59e942c2c9a8c4f41236f3b41a741a5"
-  },
-  "providers/psp-zstd.tgz": {
-    "evidence": [
-      "tools/system/providers.sh: pinned PPSSPP inputs and recipe",
-      "providers/psp-zstd.tgz:LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
-      "providers/psp-zstd.tgz:COPYING, sha256:f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505"
-    ],
-    "license": "BSD-3-Clause OR GPL-2.0 under upstream choice; bundled notices",
-    "patches": [],
-    "restriction": "none-recorded",
-    "sha256": "4b0bd1f0cfb25e61b9103c35f27395530ff5b4c0d2513a00fd745849e85ea52c"
+    "sha256": "63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d"
   }
 }

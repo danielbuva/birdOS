@@ -132,7 +132,7 @@ It can narrow eligible signed updates, never authorize a payload.
 * Keep all resources, including extra legacy catalogs, or supply a sorted
   comma-separated UI language list with `en`. The catalog derives provider
   coverage and saved-only reader support from
-  [the language recipe](../tools/system/languages.py). The 52 choices
+  [the language recipe](../tools/system/languages.py). The 54 choices
   control availability in KOReader and PPSSPP, not preferred language,
   game locale, launcher labels, keyboards, fonts or user content. Re-enable
   resources by recomposing the read-only system, not by replacing profiles.

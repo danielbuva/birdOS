@@ -1,0 +1,26 @@
+Wait less for the Amiga's disk drive.
+
+The core can ask the frontend to run ahead while the drive works and no sound plays. The
+machine sees the same disk at the same speed, so nothing about a game changes. It was off
+by default and never set the speed it asks for. The project's later version sets it.
+
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -365,6 +365,8 @@
+    if (enabled && frontend_ff_enabled)
+       return;
+ 
++   ff_override.ratio          = -1;
++   ff_override.notification   = false;
+    ff_override.fastforward    = enabled;
+    ff_override.inhibit_toggle = enabled;
+    libretro_ff_enabled        = enabled;
+@@ -1103,7 +1105,7 @@
+             { "cd", "Compact discs only" },
+             { NULL, NULL },
+          },
+-         "disabled"
++         "enabled"
+       },
+       {
+          "puae_floppy_speed",
