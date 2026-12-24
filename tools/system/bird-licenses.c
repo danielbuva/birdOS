@@ -135,7 +135,7 @@ static void page(const char *title, const char *text, const long *start, int lin
         kit_text(50, TOP + row * 22, 2, KIT_TEXT, line);
     }
     int last = top + ROWS < lines ? top + ROWS : lines;
-    snprintf(where, sizeof(where), "%d OF %d", last, lines);
+    snprintf(where, sizeof(where), kit_word("%d OF %d"), last, lines);
     kit_status(where);
     kit_help("UP DOWN LINE   LEFT RIGHT PAGE   B BACK");
 }
