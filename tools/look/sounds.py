@@ -398,9 +398,24 @@ def tern():
                     (130, tone(30, 1568, decay=9))), 3600))
 
 
+def magpie():
+    """A magpie in a nest of bright things: wooden hops, chatter, and a glint."""
+    glint = ((1, 1.0), (2.76, 0.3), (5.4, 0.1))
+    def chak(seed, ms=28):
+        return mix((0, noise(ms, 900, 3800, seed=seed, decay=7)), (0, tone(ms, 620, 500, decay=9, partials=WOOD)))
+    return dict(
+        move=(chak(141), 3200),
+        open=(mix((0, chak(142)), (60, tone(180, 988, decay=60, partials=glint)), (120, tone(200, 1319, decay=75, partials=glint))), 4000),
+        back=(mix((0, tone(140, 1175, decay=45, partials=glint)), (55, chak(143)), (90, chak(144))), 3800),
+        value=(chak(145, 22), 2800),
+        error=(mix((0, chak(146, 60)), (110, chak(147, 90))), 4600),
+        extra2=(mix(*((at, tone(220, f, decay=80, partials=glint)) for at, f in ((0, 1319), (60, 1568), (120, 1976), (180, 2637)))), 4400))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern,
+                                 magpie)}
 
 
 def sounds(look):
