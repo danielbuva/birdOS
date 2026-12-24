@@ -821,7 +821,7 @@ installed one in memory, loads the same scene and takes it all back.
 | --- | --- | --- |
 | Everything of [Before build 20](#before-build-20) | On `main` | Its rows on C |
 | [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, dani's ears |
-| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, the rest with gln64 | 36 games on C, old against new |
+| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, the rest with gln64. **Harvest Moon 64 is black** in the core made for 20; its line in the list is on main | 36 games on C, old against new |
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
 | [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed, on C also seven games' positions and an own save both ways with 19's | Longer play, own saves of a second game |
 | [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 18 (A and B), not in the 17 on C | A disc change. The breaks after loading a position |

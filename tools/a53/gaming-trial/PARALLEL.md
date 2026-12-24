@@ -156,7 +156,18 @@ looked at). Speed, then how long the sound was silent in 82 s:
 "Right" means nothing wrong in the scenes seen, and the four weren't always at the same scene. A flat green block
 in Paper Mario with gln64 still wants a look. gln64 stays the renderer for every other game: it is the fastest and has the
 fewest holes. On x86 the numbers of the two games get Glide64's picture, another number gln64's, and a renderer that a
-person chose stays. **Owed on C:** both games with the finished core, and the rest of the 36.
+person chose stays. On C the finished core
+does the same by itself: Conker 100 % with short stretches of 74 to 92, Majora's Mask 100 %, both right, and both go on from their position.
+
+**Harvest Moon 64 joins them.** With gln64 it stays black at 9 %. Two games on C (2026-12-24, build 17, muted, 1416 MHz):
+
+| Game | gln64 | Glide64 | Rice | GLideN64 |
+| --- | --- | --- | --- | --- |
+| Harvest Moon 64 | 9 %, **black** | 100 %, 2.4 s, playable, **letters of the name page, hand and text box missing** | **graphics chip hung**, recovered by itself | 39 %, 33 s, complete |
+| Tsumi to Batsu | 100 %, none, spaces read as "U", strip at the edge in one scene, **menu background black** | 100 %, 9.0 s, menu background in wrong colours | 100 %, 0.1 s, menu background missing | 60 %, 28 s, complete |
+
+Tsumi to Batsu stays with gln64, because no renderer is both right and fast. Why gln64 is black in Harvest Moon and what Glide64 leaves
+out there isn't looked into. **Owed on C:** the rest of the 36.
 
 ## Licenses of what is compiled
 
