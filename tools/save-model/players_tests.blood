@@ -25,3 +25,16 @@ test "players: starts though not in place" { let p = two(0u8)
 test "players: a new supervisor does not look" { let p = two(0u8)
     p.again = false
     run_pair("not again", p, false) }
+test "players before 8af34d3c: a save waits and nobody is in place" { let p = two(0u8)
+    p.writer_looks = false
+    p.enter_locks = false
+    run_pair("before 8af34d3c", p, false) }
+test "players: the writer does not look" { let p = two(0u8)
+    p.writer_looks = false
+    run_pair("the writer does not look", p, false) }
+test "players: folders change under a writer" { let p = two(0u8)
+    p.enter_locks = false
+    run_pair("no lock", p, false) }
+test "players: the folders are taken from a stuck writer" { let p = two(0u8)
+    p.stuck_stays = false
+    run_pair("taken from a stuck writer", p, false) }

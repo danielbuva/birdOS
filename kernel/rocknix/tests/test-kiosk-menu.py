@@ -16,6 +16,14 @@ if platform.system() != "Linux" or not CC:
     print("SKIP: needs Linux and a compiler")
     sys.exit(77)
 
+SANITIZE = "-fsanitize=address,undefined"
+with tempfile.TemporaryDirectory() as tmp:
+    # A machine set up without libclang-rt-dev still runs the test, only without it.
+    if subprocess.run([CC, SANITIZE, "-x", "c", "-", "-o", f"{tmp}/probe"], input=b"int main(void) { return 0; }\n",
+                      stderr=subprocess.DEVNULL).returncode:
+        print("skip - address checks: this compiler has no sanitizer library")
+        SANITIZE = "-O1"
+
 # Says what the file "say" holds, one answer after each "go", and writes down what it hears.
 MENU = """#!/usr/bin/env python3
 import os, socket, time
@@ -53,7 +61,7 @@ with tempfile.TemporaryDirectory() as tmp:
     menu = tmp / "menu"
     menu.write_text(MENU)
     menu.chmod(0o755)
-    subprocess.run([CC, "-std=gnu11", "-O1", "-g", "-fsanitize=address,undefined", "-Wall", "-Wextra", "-Werror",
+    subprocess.run([CC, "-std=gnu11", "-O1", "-g", SANITIZE, "-Wall", "-Wextra", "-Werror",
                     "-Wno-unused-function", f'-DMENU_PROGRAM="{menu}"', '-DBIRD_PICK_PAGE="menu-pick"',
                     '-DBIRD_PICK_SWITCH="on"', f"-I{tmp}", f"-I{ROOT / 'apps/game-menu'}", f"-I{ROOT / 'tools/system'}",
                     "-o", tmp / "host", HERE / "kiosk-menu-host.c"], check=True)

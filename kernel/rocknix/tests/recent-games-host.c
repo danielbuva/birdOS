@@ -28,7 +28,7 @@ static void *shared_memory(size_t bytes) {
 
 #define LOG "recent.txt"
 #define CUT 77 /* exit status of a run that lost power */
-enum { FB = 10, PAD, SOCKET, LIGHT, RUN_DIRECTORY, DIRECTORY, GAME, FILES = 100 };
+enum { FB = 10, PAD, SOCKET, LIGHT, RUN_DIRECTORY, DIRECTORY, GAME, FILES = 100, COLLECTIONS_DIRECTORY };
 
 struct file {
     char name[40], data[65536];
@@ -118,6 +118,26 @@ static long wait_for_event(struct pollfd *polls, u64 count, const struct timespe
     return ready;
 }
 
+/* The collections folder lists the card's .txt files that are not the menu's
+ * own two logs. */
+static u32 listed_files;
+static long list_collections(u8 *out, u64 size) {
+    u64 used = 0;
+    for (; listed_files < 16; listed_files++) {
+        const char *name = card->file[listed_files].name;
+        size_t length = strlen(name), record = (19U + length + 1U + 7U) & ~7UL;
+        if (length <= 4 || strcmp(name + length - 4, ".txt") || !strcmp(name, "favorites.txt") ||
+            !strcmp(name, LOG))
+            continue;
+        if (used + record > size) break;
+        memset(out + used, 0, record);
+        out[used + 16] = (u8)record;
+        memcpy(out + used + 19, name, length);
+        used += record;
+    }
+    return (long)used;
+}
+
 static long open_card(const char *path, long flags, int in_run) {
     const char *name = base(path);
     struct file *f;
@@ -151,8 +171,10 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         if (!strcmp(path, "/storage") || !strcmp(base(path), "roms") ||
             !strcmp(path, BIRD_DEVICE_BACKLIGHT_DIRECTORY) || !strcmp(base(path), "bird-data") ||
             !strcmp(base(path), "state")) return DIRECTORY;
+        if (!strcmp(base(path), "collections")) { listed_files = 0; return COLLECTIONS_DIRECTORY; }
         if (strstr(path, "roms/") || strstr(path, "media/")) return GAME;
         return open_card(path, a2, a0 == RUN_DIRECTORY);
+    case 61: return list_collections((u8 *)a1, (u64)a2);
     case 35:
         f = find(base(path), 0);
         if (!f) return -ENOENT;
@@ -257,6 +279,7 @@ static void key(u16 code, s32 value) {
 }
 static void done(void) { _exit(0); }
 static void press_a(void) { key(BTN_EAST, 1); key(BTN_EAST, 0); }
+static void press_right(void) { key(BTN_DPAD_RIGHT, 1); key(BTN_DPAD_RIGHT, 0); }
 static void press_b(void) { key(BTN_SOUTH, 1); key(BTN_SOUTH, 0); }
 static void press_down(void) { key(BTN_DPAD_DOWN, 1); key(BTN_DPAD_DOWN, 0); }
 static void press_menu(void) { key(BTN_MODE, 1); key(BTN_MODE, 0); }
@@ -881,7 +904,7 @@ static void installed_apps(void) {
     snprintf(text + used, sizeof(text) - used, "end\t%u\n", lines);
     put(APPS, text);
     RUN(ACTION_OPEN_APP, {5000, rows_in_place}, {6000, at_tools}, {6001, on_clock}, {6002, press_y},
-        {6003, favorite_clock}, {6004, press_down}, {6005, on_timer}, {6006, press_a});
+        {6002, press_a}, {6003, favorite_clock}, {6004, press_down}, {6005, on_timer}, {6006, press_a});
     expect(holds("bird-launch-request", "clock/timer\n") && find("bird-launch-request", 0)->size == 12U,
            "the request does not say which app");
     expect(holds("favorites.txt", "app:clock\n") && holds(LOG, "app:clock/timer\n"), "not saved by address");
@@ -1140,8 +1163,152 @@ static void game_pictures(void) {
     printf("ok - a game's picture opens beside the list, and costs nothing without one\n");
 }
 
+static void shot(const char *name) {
+    const char *directory = getenv("BIRD_SHOTS");
+    char path[512];
+    FILE *out;
+    if (!directory) return;
+    snprintf(path, sizeof(path), "%s/%s.ppm", directory, name);
+    if (!(out = fopen(path, "wb"))) return;
+    fprintf(out, "P6 %u %u 255\n", (u32)RG34XX_FB_WIDTH, (u32)RG34XX_FB_HEIGHT);
+    for (u32 i = 0; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i++)
+        fputc(pixels[i] >> 16 & 255, out), fputc(pixels[i] >> 8 & 255, out), fputc(pixels[i] & 255, out);
+    fclose(out);
+}
+
+static void press_x(void) { key(BTN_WEST, 1); key(BTN_WEST, 0); }
+static void on_collections_row(void) {
+    (void)go_to_menu_page(MENU_NODE_PLAY, MENU_NODE_COLLECTIONS);
+    draw_interactive_screen();
+    expect(selected_node() == MENU_NODE_COLLECTIONS, "no Collections row in Play");
+    shot("play");
+    key(0x2ff, 1);
+}
+static void on_systems_row(void) {
+    (void)go_to_menu_page(MENU_NODE_PLAY, MENU_NODE_PLAY_SYSTEMS);
+    draw_interactive_screen();
+    key(0x2ff, 1);
+}
+static void in_names(void) {
+    expect(view == VIEW_COLLECTIONS && collection_count == 1U && !strcmp(collection_label[0], "RPG"),
+           "the names are not listed");
+    shot("collections");
+}
+static void in_rpg(void) {
+    expect(view == VIEW_COLLECTION && open_count == 2U && open_items[0] == games[1] &&
+               open_items[1] == games[2] && !selection, "the collection did not open");
+    shot("collection");
+}
+static void add_page_in_rpg(void) {
+    expect(view == VIEW_ADD && add_item == games[1] && add_members == 1U && !selection &&
+               add_rows() == 3U, "Y did not open Add to");
+    shot("add-to");
+}
+static void one_left(void) {
+    expect(view == VIEW_COLLECTION && open_count == 1U && open_items[0] == games[2],
+           "the game was not taken out");
+    shot("removed");
+}
+static void marked(void) {
+    expect(view == VIEW_COLLECTION && is_favorite(games[2]), "Y then A did not mark a favorite");
+}
+static void added(void) {
+    expect(view == VIEW_GAMES, "adding did not go back to the list");
+}
+static void on_new_row(void) {
+    expect(view == VIEW_ADD && selection == add_rows() - 1U, "not on New collection");
+    shot("add-to-new");
+}
+static void on_the_game(void) {
+    expect(view == VIEW_GAMES && selected_game() == games[3], "did not come back to the game");
+}
+static void still_named(void) { expect(view == VIEW_COLLECTIONS && !selection, "not back on the name"); }
+static void still_in_rpg(void) {
+    expect(view == VIEW_COLLECTION && selection == 1U && open_count == 2U,
+           "did not come back into the collection");
+}
+static u32 before_random;
+static void remember_row(void) { before_random = selection; }
+static void moved_at_random(void) {
+    expect(view == VIEW_GAMES && selection != before_random &&
+               selection < catalog_system_entry_count(active_system), "X picked no other game");
+    shot("random");
+}
+static void any_game(void) {
+    expect(view == VIEW_GAMES && selected_game() != ITEM_NONE, "X on Systems picked no game");
+}
+static void left_empty(void) {
+    expect(view == VIEW_MENU && menu_page == MENU_NODE_PLAY, "an emptied collection stayed open");
+}
+
+static void collections(void) {
+    char text[1024];
+    const char *a, *b;
+    scenario = "collections";
+    new_card();
+    a = catalog_entry_path(games[1]);
+    b = catalog_entry_path(games[2]);
+    snprintf(text, sizeof(text), "%s\n%s\n/storage/roms/GB/Gone.gb\n", a, b);
+    put("RPG.txt", text);
+    RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, in_names}, {6003, press_a}, {6004, in_rpg},
+        {6005, press_y}, {6006, add_page_in_rpg}, {6007, press_down}, {6008, press_a}, {6009, one_left},
+        {6010, press_y}, {6011, press_a}, {6012, marked}, {6013, press_b}, {6014, in_names},
+        {6015, press_b}, {6016, done});
+    snprintf(text, sizeof(text), "%s\n/storage/roms/GB/Gone.gb\n", b);
+    expect(holds("RPG.txt", text), "removing lost another line");
+    snprintf(text, sizeof(text), "%s\n", b);
+    expect(holds("favorites.txt", text), "the favorite was not saved");
+
+    restart();
+    start_row = 1;
+    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6003, press_a}, {6004, added}, {6005, done});
+    snprintf(text, sizeof(text), "%s\n/storage/roms/GB/Gone.gb\n%s\n", b, a);
+    expect(holds("RPG.txt", text), "a game was not added at the end");
+
+    start_row = 3;
+    RUN(ACTION_COLLECTIONS, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6003, press_down},
+        {6004, on_new_row}, {6005, press_a});
+    snprintf(text, sizeof(text), "new\n%s\n", catalog_entry_path(games[3]));
+    expect(holds("bird-launch-request", text), "the keyboard was not asked for a new one");
+    RUN(0, {5000, on_the_game}, {5001, done});
+
+    restart();
+    RUN(ACTION_COLLECTIONS, {6000, on_collections_row}, {6001, press_a}, {6002, press_y});
+    expect(holds("bird-launch-request", "edit\nRPG\n"), "the keyboard was not asked to edit");
+    RUN(0, {5000, still_named}, {5001, done});
+
+    scenario = "playing from a collection";
+    restart();
+    snprintf(text, sizeof(text), "%s\n%s\n", a, b);
+    put("RPG.txt", text);
+    RUN(ACTION_LAUNCH, {6000, on_collections_row}, {6001, press_a}, {6002, press_a}, {6003, press_down},
+        {6004, press_a});
+    RUN(0, {5000, still_in_rpg}, {5001, done});
+
+    scenario = "a random game";
+    restart();
+    start_row = 0;
+    RUN(0, {6000, at_game}, {6001, remember_row}, {6002, press_x}, {6003, moved_at_random}, {6004, done});
+    restart();
+    RUN(0, {6000, on_systems_row}, {6001, press_x}, {6002, any_game}, {6003, done});
+
+    scenario = "taking the last game out";
+    restart();
+    snprintf(text, sizeof(text), "%s\n", a);
+    put("RPG.txt", text);
+    RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, press_a}, {6003, press_y},
+        {6004, press_down}, {6005, press_a}, {6006, left_empty}, {6007, done});
+    expect(!find("RPG.txt", 0), "an empty collection was kept");
+    printf("ok - collections: open, add, remove, new, edit, play and a random game\n");
+}
+
 /* Sounds, the screensaver and clips (docs/MENU.md). */
 static void silent(void) { expect(!card->chimes[0] && !card->command[0], "a datagram without sounds"); }
+static void before_the_card(void) {
+    chime_known = 0;
+    chime('m');
+    expect(!strcmp(card->chimes, "m"), "a press before the card was not offered to bird-click");
+}
 static void heard_move(void) { expect(!strcmp(card->chimes, "hm"), "not the start and one move"); }
 static void heard_open_and_back(void) { expect(!strcmp(card->chimes, "hmsb"), "not select and back"); }
 static void heard_gone(void) { size_t n = strlen(card->chimes); expect(n && card->chimes[n - 1U] == 'g', "not told to stop"); }
@@ -1209,6 +1376,10 @@ static void extras(void) {
     scenario = "a silent menu";
     new_card();
     RUN(0, {6000, press_down}, {6001, press_a}, {6002, press_b}, {6003, silent}, {6004, done});
+
+    scenario = "a press before the card is read";
+    new_card();
+    RUN(0, {6000, before_the_card}, {6001, done});
 
     scenario = "clicks";
     new_card();
@@ -1291,13 +1462,13 @@ static void languages(void) {
     scenario = "languages";
     new_card();
     put_languages();
-    RUN(0, {6000, in_english}, {6001, at_language}, {6002, english_row}, {6003, press_a}, {6004, spanish_row},
+    RUN(0, {6000, in_english}, {6001, at_language}, {6002, english_row}, {6003, press_right}, {6004, spanish_row},
         {6005, in_spanish}, {6006, saved_spanish}, {6007, press_b}, {6008, in_spanish}, {6009, press_b}, {6010, in_spanish},
         {6011, at_dimming}, {6012, press_a}, {6013, spanish_off}, {6014, in_spanish}, {6015, done});
     /* After an app it is right from the first picture, without asking the card. */
     RUN(ACTION_INPUT_TESTER, {6000, at_tester}, {6001, press_a});
-    RUN(0, {0, in_spanish}, {6000, in_spanish}, {6001, no_language_read}, {6002, at_language}, {6003, press_a},
-        {6004, in_brazil}, {6005, press_a}, {6006, in_english}, {6007, english_row}, {6008, nothing_saved}, {6009, done});
+    RUN(0, {0, in_spanish}, {6000, in_spanish}, {6001, no_language_read}, {6002, at_language}, {6003, press_right},
+        {6004, in_brazil}, {6005, press_right}, {6006, in_english}, {6007, english_row}, {6008, nothing_saved}, {6009, done});
     RUN(ACTION_INPUT_TESTER, {6000, at_tester}, {6001, press_a});
     RUN(0, {0, in_english}, {6000, no_language_read}, {6001, done});
     /* A cold start draws first and asks the card behind the picture. */
@@ -1318,15 +1489,23 @@ static void languages(void) {
         else if (damage == 1U) f->size = 100U; /* cut inside the menu.s part */
         else f->name[0] = 0;
         restart();
-        RUN(0, {6000, in_english}, {6001, at_language}, {6003, press_a}, {6004, in_brazil}, {6005, done});
+        RUN(0, {6000, in_english}, {6001, at_language}, {6003, press_right}, {6004, in_brazil}, {6005, done});
     }
     /* With no file on the card there is only English. */
     f = find("language", 0);
     f->name[0] = 0;
     find("pt.birdlang", 0)->name[0] = 0;
     restart();
-    RUN(0, {6000, at_language}, {6001, press_a}, {6002, english_row}, {6003, in_english},
+    RUN(0, {6000, at_language}, {6001, press_right}, {6002, english_row}, {6003, in_english},
         {6004, nothing_saved}, {6005, done});
+    /* A opens the screen (bird-store languages); whatever it chose is read on
+     * the way back. */
+    put_languages();
+    restart();
+    RUN(ACTION_OPEN_APP, {6000, at_language}, {6001, press_a});
+    expect(holds("bird-launch-request", "languages\n"), "not the Language screen");
+    put("language", "pt");
+    RUN(0, {0, in_brazil}, {6000, in_brazil}, {6001, done});
     printf("ok - the menu changes its language at once, and an odd language file changes nothing\n");
 }
 
@@ -1345,6 +1524,7 @@ int main(void) {
     game_pictures();
     extras();
     languages();
+    collections();
     power_cuts();
     go_on_after_power_off();
     from_game_to_game();

@@ -259,7 +259,8 @@ card_work() {
 KEPT_SAVES=${BIRD_KEPT_SAVES:-/storage/bird-data/Bird/unsaved}
 KEPT_LIMIT=${BIRD_KEPT_LIMIT:-60}
 claim_settled() {
-	local id=$BOOT_ID-${1##*/unsaved-} file
+	local id=$BOOT_ID-${1##*/unsaved-} file who=${PLAYER_LOST:+-}
+	who=${who:-$PLAYER}
 	[ -d "$1" ] && [ ! -L "$1" ] || return 1
 	# The folder of a game that hangs. Its request was already refused and goes on.
 	claim_running "${1##*/unsaved-}" && return 0
@@ -273,7 +274,7 @@ claim_settled() {
 				{ [ -z "$4" ] || [ -e "$2/new-$3/player" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
 				mv "$2/new-$3" "$2/$3" && exit 0
 			rm -rf "$2/new-$3"
-			exit 1' keep "$1" "$KEPT_SAVES" "$id" "$PLAYER" || return 1
+			exit 1' keep "$1" "$KEPT_SAVES" "$id" "$who" || return 1
 		printf 'bird shutdown kept an unwritten save=%s\n' "$KEPT_SAVES/$id"
 		return 0
 	done
@@ -493,7 +494,9 @@ finish_saves() {
 	for job in "$CONTENT_STATE_DIR"/unsaved-*/job; do
 		[ ! -f "$job" ] || waiting=$((waiting + 1))
 	done
-	if [ "$waiting" -gt 0 ]; then
+	# With nobody's folders in place a save would go to the first person's. It is
+	# kept beside the saves instead (docs/PLAYERS.md).
+	if [ "$waiting" -gt 0 ] && [ -z "$PLAYER_LOST" ] && [ "$PLAYER" != - ]; then
 		# The writer gives up on a save after two tries of 45 s.
 		card_work "$((WRITE_LIMIT * waiting))" "$CONTENT_CLIENT" save
 		uptime_now 'bird background saves finished uptime='
@@ -1088,6 +1091,13 @@ run_wifi() {
 	return 0
 }
 
+# Play > Collections (docs/COLLECTIONS.md): the menu asks for a name, a new one
+# or another one, and this screen takes it.
+run_collection_name() {
+	"$INPUT_TESTER" --collection || printf 'bird collection screen failed; returning to launcher\n'
+	return 0
+}
+
 # Play > Together (docs/NETPLAY.md). The screen opens the link and leaves with
 # 23 to have its game started; the link and the radio go after the game.
 TOGETHER=${BIRD_TOGETHER:-/usr/bin/bird-together}
@@ -1133,7 +1143,7 @@ APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
 run_app() {
 	local address= result=0
 	IFS= read -r address 2>/dev/null <"$REQUEST" || :
-	# Manage > System > More languages is a screen of the store too.
+	# The screen behind Manage > System > Language is in the same program.
 	if [ "$address" = store ] || [ "$address" = languages ]; then
 		rm -f "$REQUEST"
 		if [ "$address" = store ]; then "$APP_STORE" || result=$?; else "$APP_STORE" languages || result=$?; fi
@@ -1197,7 +1207,9 @@ dispatch_handoff_action() {
 		23) consume_handoff_action && run_app ;;
 		24) consume_handoff_action && run_licenses ;;
 		25) consume_handoff_action && run_together ;;
+		26) consume_handoff_action && run_collection_name ;;
 		27) consume_handoff_action && run_players ;;
+		28) consume_handoff_action && run_theme picture ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1210,7 +1222,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|27) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1528,6 +1540,28 @@ start_app_hooks() {
 	) >/dev/null 2>&1 </dev/null &
 }
 
+# A start picture the person chose (themes.py picture). The start file holds it
+# for the first menu. The menu after a game takes its wallpaper from the build's
+# folder, so the chosen one goes over that. The selector says which one the
+# start shows, so both always agree. Behind the menu; a card that never chose a
+# picture or a theme pays one lookup.
+START_MENUS=${BIRD_START_MENUS:-/flash/bird-menu}
+START_SELECTOR=${BIRD_START_SELECTOR:-/flash/extlinux/extlinux.conf}
+START_WALL=${BIRD_START_WALL:-/flash/bird/launcher-base.xrgb}
+START_STATE=${BIRD_START_STATE:-/storage/bird-data/Bird/state}
+show_start_picture() {
+	[ -d "$START_MENUS" ] || return 0
+	(
+		trap - TERM HUP INT
+		selector= number=
+		{ IFS= read -r -d '' selector <"$START_SELECTOR"; } 2>/dev/null || :
+		case "$selector" in */bird-menu/*/start-picture-*) ;; *) exit 0 ;; esac
+		number=${selector##*/start-picture-}
+		number=${number%%.cpio.gz*}
+		exec mount --bind "$START_STATE/start-picture-$number.xrgb" "$START_WALL"
+	) </dev/null &
+}
+
 # The menu reads the catalogue as it starts, so this comes before it (0.54 s
 # on C) and only when something changed. An app says so with one file.
 LIBRARY_CHANGED=${BIRD_LIBRARY_CHANGED:-/run/bird/library-changed}
@@ -1559,6 +1593,7 @@ player_enter
 start_save_adoption
 start_library_index
 start_app_hooks
+show_start_picture
 
 if load_early_launcher; then
 	if accept_early_frame "$EARLY_LAUNCHER_PID"; then
@@ -1656,7 +1691,7 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
-	case "$RESULT" in 1[0-9]|2[0-57]) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-8]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
@@ -1679,7 +1714,9 @@ while :; do
 		23) run_app ;;
 		24) run_licenses ;;
 		25) run_together ;;
+		26) run_collection_name ;;
 		27) run_players ;;
+		28) run_theme picture ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

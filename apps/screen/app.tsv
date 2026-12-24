@@ -1,0 +1,11 @@
+birdapp	1
+id	screen
+number	1
+version	1.0
+name	Screen colours
+about	Night light, extra dim and colour styles, at no cost per frame
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/screen
+row	manage.hardware.display	SCREEN COLOURS
+on	waiting	on	bin/screen-apply

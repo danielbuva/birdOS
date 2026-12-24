@@ -188,6 +188,10 @@
    {
     "id": "favorites",
     "name": "Favorites"
+   },
+   {
+    "id": "collections",
+    "name": "Collections"
    }
   ],
   "tiles": [

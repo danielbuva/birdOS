@@ -1,6 +1,6 @@
 # The chip's own start-up: boot ROM and early memory set-up
 
-Study, 2026-12-24. **Nothing here is installed, and nothing ran on a handheld.** **R** is read or counted in the ROM's
+Study, 2026-12-24. **Nothing here is installed, and only the read-only `rom-facts.py` ran on a handheld (A).** **R** is read or counted in the ROM's
 code under [brom.py](../kernel/uboot-fast/check/brom.py), **M** measured on a unit earlier, **E** an estimate.
 
 The ROM is the [H616 non-secure dump in smaeul/sunxi-blobs](https://github.com/smaeul/sunxi-blobs/tree/master/sun50iw9p1/nbrom)
@@ -128,6 +128,11 @@ python3 -B rom-facts.py --dump /tmp/rom.bin      # kernel/uboot-fast/check/rom-f
 | `rom sha256` | Whether this study's ROM is A's. If not, run `brom.py` on the dump |
 | `rom_ocr`, `rom_rca` | Whether the words survive. RCA should equal the number after `mmc0:` |
 | `rom_record` | Which place the ROM booted from |
+
+**A's answers, 2026-12-24** (build 18, loader next-b, over SSH after a clean restart, n=1): `xo_ctrl` 083f10f7, so the ROM does not wait
+the 4 ms. ROM checksum a5b6de2a, **the ROM this study read**. `rom_record` 000088ff. OCR and RCA both read 0 under Linux, with the
+card at RCA 0001. By then that memory is cleared or no longer readable, so this neither confirms nor refutes the two
+addresses. Only the first stage itself can, by reading them before anything else.
 
 The words at `0x55198` could have been overwritten by the time Linux runs. A mismatch there doesn't kill the idea: the
 first stage would read them before anything else does.

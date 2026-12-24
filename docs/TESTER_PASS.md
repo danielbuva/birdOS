@@ -30,6 +30,7 @@ The app store is still off on `main`, so no app row shows there yet. The alpha s
 | Listen, Read, Watch | Listen emulated. Read and Watch: that they light up with files | Music, a book and a film each open (check 16) |
 | Create, Tools | Emulated: not on Home without an app, both there with one | Their apps, below |
 | Recent | Tests | B21 |
+| Play > Collections, "Add to" on Y, a random game on X | Tests | M9 |
 | Content > Import saves | Tests | B11: never run against a real old card |
 | Content > Recent list | Emulated | |
 | Storage > Card 2 | Emulated without a second card | A second card at all ([SECOND_CARD](SECOND_CARD.md)) |
@@ -41,7 +42,7 @@ The app store is still off on `main`, so no app row shows there yet. The alpha s
 | Sleep > Auto sleep, Off after, Resume game | Emulated | B37 |
 | Network > Wi-Fi | Emulated without a radio: says it could not look, B goes back | Joining (check 7). One join on one unit so far |
 | Network > Bluetooth | Tests | Nobody has paired a controller on a handheld |
-| System > Language | Row emulated. The guest had no translation files | M5. No native speaker has read Spanish or Portuguese |
+| System > Language | Row emulated. The guest had no translation files; its screen (A) is host-tested only | M5. No native speaker has read Spanish or Portuguese |
 | System > RAM reserve | Emulated | |
 | System > Problem report | Emulated screen, tests. Saved once on C | |
 | Quit > Sleep, Restart, Shutdown | Rows emulated | Each does it (checks 14 to 17) |

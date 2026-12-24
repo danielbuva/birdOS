@@ -191,7 +191,7 @@ latest build, then boot latency again.
 | --- | --- |
 | A | Build 18 (`52d1f6ba`) since 24 December, with 17 (`9d5b19a8`) beside it as the way back until dani says keep. The loader with [bird-boot](kernel/bird-boot/README.md) (`1c9d2aa6`), on trial |
 | C | Build 17 since 24 December, with 15 beside it as the way back until dani says keep. Loader `fe50103b` |
-| B | PaperPlane, the baseline to beat. birdOS goes on it only if dani says so |
+| B | Build 18 since 24 December, on a freshly written card (dani gave it to the optimizer). Loader `fe50103b`. PaperPlane was wiped, its [measurements](docs/PAPERPLANE_BOOT.md) stay the baseline |
 | Build 18 (`52d1f6ba`) | On A. Applications ready 470 ms, menu 131, storage 343, Linux time (measured, one ordinary start, n=1). From memory before, ten starts each: 490 against 620 with build 17. Its [power-cut check](docs/SOURCE_SYSTEM_HANDOFF.md) passed except Keep: remove 17 only over USB with `main`'s `bird-update.py accept`, after Keep and repair have run again |
 | Build 19 | On `main`, not built. A test candidate comes first |
 
@@ -200,6 +200,9 @@ latest build, then boot latency again.
 kernel start cuts and page records, the first game's files read ahead, saves written sooner after a game,
 an [exFAT fix](docs/ALPHA.md#what-blocks-each-release) for a save lost in a power cut, the charge limit while
 switched off, [games on a second card](docs/SECOND_CARD.md) and [added themes](docs/FRONTENDS.md).
+
+**For build 20**, host-tested and on no unit: [screen colours](apps/screen/README.md) and [battery history](apps/battery/README.md)
+(apps), and [a picture of one's own behind the menu](docs/START_PICTURE.md).
 
 **What is running:** start-up work ([BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work), with three cloud
 studies: Linux starting while the card still copies, apps ready sooner, and
@@ -270,10 +273,10 @@ before starting anything.
 - **120 Hz without turning the panel off.** 26 and 52 MHz can share one PLL rate with
   two dividers (156 MHz by 6 and by 3), and doubling the clock of each
   [console record](docs/DISPLAY_REFRESH_PROPOSAL.md#the-records) gives 119.457
-  and 100.003 Hz with the same totals. Built behind `panel_rates=1`
+  and 100.003 Hz with the same totals. Built behind `panel_rates=2`
   ([h700-reclock.patch](tools/system/h700-reclock.patch)), waits for a unit.
-  The 60 Hz console rates come first: the panel can be watched with them on any
-  unit with build 17 or newer, with no new build ([check B5](docs/HANDHELD_CHECKS.md)).
+  The 60 and 50 Hz console rates come first: A's panel took all six
+  ([check B5](docs/HANDHELD_CHECKS.md)), and games with them on are next (B5d).
 - **The first light.** The panel driver waits 120 ms after waking the panel and
   120 ms more before the backlight. The menu may be ready before anyone can see
   it. Mainline's driver for this panel waits only once, so

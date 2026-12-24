@@ -1085,26 +1085,41 @@ static void append_log(void)
 #ifndef CLIP
 #define CLIP "/usr/bin/bird-clip"
 #endif
+#define CLIP_STUCK BIRD_RUN "/clip-stuck" /* until a restart: no more clips */
 static pid_t clip_start(const struct game *g)
 {
-    if (access(STATE_DIR "/clips", F_OK) || (g->app && g->app != DS && g->app != PSP && g->app != PORT))
+    if (access(STATE_DIR "/clips", F_OK) || !access(CLIP_STUCK, F_OK) ||
+        (g->app && g->app != DS && g->app != PSP && g->app != PORT))
         return -1;
     return spawn((char *const[]){ CLIP, (char *)g->path, NULL });
 }
 
-/* It holds the display open. The menu's picture comes back when the last one
- * lets go of it, so nobody may go on before it has. */
-static void clip_stop(pid_t pid)
+static bool clip_gone(pid_t pid)
 {
-    if (pid <= 0)
-        return;
     for (int i = 0; i < 100; i++) {
         if (waitpid(pid, NULL, WNOHANG))
-            return;
+            return true;
         usleep(2000);
     }
+    return false;
+}
+
+/* It holds the display open, and the menu's picture comes back when the last
+ * one lets go of it. So this waits, 0.4 s at most: a process stuck in the
+ * encoder's driver doesn't even die from KILL, and neither the menu nor a power
+ * off may wait for that. It is left behind and nobody uses the encoder again. */
+static void clip_stop(pid_t pid)
+{
+    if (pid <= 0 || clip_gone(pid))
+        return;
     kill(pid, SIGKILL);
-    waitpid(pid, NULL, 0);
+    if (clip_gone(pid))
+        return;
+    int fd = open(CLIP_STUCK, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    if (fd >= 0)
+        close(fd);
+    unlink(BIRD_RUN "/clip/ring");
+    puts("Bird clip recorder stuck, off until a restart");
 }
 
 static int play(struct game *g, struct scope *s)
