@@ -325,13 +325,26 @@ class App:
         return dict(line.split("\t", 1) for line in got.stdout.splitlines() if "\t" in line)
 
     # -- the card
-    def card(self):
+    def people(self):
+        """Whose saves this way takes along. [None]: the first person's, where
+        they always were."""
+        return [None]
+
+    def cards(self):
+        return [self.card(person) for person in self.people()]
+
+    def finish(self, note=None):
+        """End what a stop or a power cut left half done."""
+        for card in self.cards():
+            card.finish()
+
+    def card(self, person=None):
         import import_os_saves as ios
         from sync_engine import Card
         if not (DATA/"Bird/state/saves-p2").exists():
             raise Trouble("birdOS is still bringing over saves from an older version. Try again in a minute.")
         routes = ios.read_routes(next(p for p in ROUTES if p.exists()))
-        return Card(DATA, routes, ios.load_index(), self.home, RUN, self.own)
+        return Card(DATA, routes, ios.load_index(), self.home, RUN, self.own, person=person)
 
     def store(self):
         raise NotImplementedError
@@ -364,6 +377,7 @@ class App:
 
     # -- one run
     def sync(self, titles=None):
+        from sync_engine import Result
         self.titles = titles
         self.settled()
         self.online()
@@ -372,13 +386,16 @@ class App:
             def told(action, n=0, all=0, name=""):
                 note(f"{self.WORDS[action]} {name}" if n else "Comparing", max(0, n - 1), all)
             self.before(note)
-            sync = self.sync_of(self.card())
-            result = sync.run(titles, told)
-            for item in result.asked[:20]:      # one short question each
-                try:
-                    sync.store.describe(item)
-                except (OSError, ValueError):
-                    pass
+            result = Result()
+            for card in self.cards():
+                sync = self.sync_of(card)
+                part = sync.run(titles, told)
+                for item in part.asked[:20]:    # one short question each
+                    try:
+                        sync.store.describe(item)
+                    except (OSError, ValueError):
+                        pass
+                result.add(part)
             result.note = self.after(note) or ""
             return result
         try:
@@ -386,7 +403,7 @@ class App:
         except Stopped:
             # Ending it is safe at any point. Tidy up now, so a game started
             # next finds one save and not half a change.
-            self.work(lambda note: self.card().finish())
+            self.work(self.finish)
             raise
         self.remember(last=int(time.time()), waiting=len(result.asked))
         if result.asked:
@@ -426,6 +443,8 @@ class App:
 
     # -- two saves, one place
     def conflicts(self, result):
+        def key(item):
+            return item.person, item.title
         waiting, at = result.asked, 0
         while waiting:
             rows = [(i.said, i.system) for i in waiting]
@@ -446,16 +465,18 @@ class App:
 
             def job(note):
                 self.before(note)
-                sync, done = self.sync_of(self.card()), []
+                syncs, done = {}, []
                 for n, item in enumerate(chosen, 1):
                     note(item.said, n, len(chosen))
                     try:
                         if mine and not item.here:
                             continue            # nothing here to keep
-                        sync.answer(item, mine)
-                        done.append((item.title, ""))
+                        if item.person not in syncs:
+                            syncs[item.person] = self.sync_of(self.card(item.person))
+                        syncs[item.person].answer(item, mine)
+                        done.append((key(item), ""))
                     except Exception as error:
-                        done.append((item.title, explain(error)))
+                        done.append((key(item), explain(error)))
                         if isinstance(error, OSError):
                             break
                 self.after(note)
@@ -465,12 +486,12 @@ class App:
             try:
                 done = dict(self.work(job))
             except Stopped:
-                self.work(lambda note: self.card().finish())
+                self.work(self.finish)
                 return
             for item in chosen:
-                if done.get(item.title) == "":
+                if done.get(key(item)) == "":
                     (result.sent if mine else result.fetched).append(item)
-            waiting[:] = [i for i in waiting if done.get(i.title) != ""]
+            waiting[:] = [i for i in waiting if done.get(key(i)) != ""]
             self.remember(waiting=len(waiting))
             trouble = [text for text in done.values() if text]
             if trouble:
@@ -491,9 +512,24 @@ class App:
     # -- what was replaced
     def older(self):
         """Every save a sync replaced can come back."""
+        people, at = self.work(lambda note: self.people()), 0
+        while (person := self.whose(people, at)) is not None:
+            self.older_of(*person)
+            if len(people) == 1:
+                return
+            at = people.index(*person)
+
+    def whose(self, people, at=0):
+        """(the person picked,), or None for back. No question for one."""
+        if len(people) == 1:
+            return (people[0],)
+        got = self.screen.list("WHOSE SAVES?", [(p.name, "") for p in people], at, "A OPEN   B BACK")
+        return (people[got[1]],) if got and got[0] == "row" else None
+
+    def older_of(self, person):
         at = 0
         while True:
-            names = self.work(lambda note: {t: card.called(t) for card in [self.card()] for t in card.kept_titles()})
+            names = self.work(lambda note: {t: card.called(t) for card in [self.card(person)] for t in card.kept_titles()})
             titles = list(names)
             if not titles:
                 self.screen.message("OLDER SAVES", "Nothing was replaced yet. When a sync replaces a save, the old one waits here.")
@@ -503,7 +539,7 @@ class App:
             if got is None:
                 return
             at, title = got[1], titles[got[1]]
-            copies = self.work(lambda note: self.card().copies(title))
+            copies = self.work(lambda note: self.card(person).copies(title))
             got = self.screen.list(names[title], [(day(when), "FROM HERE" if who == "here" else "FROM " + self.SERVER)
                                                       for _, when, who in copies], 0, "A USE THIS ONE   B BACK")
             if got is None or got[0] != "row":
@@ -512,7 +548,7 @@ class App:
             if self.screen.confirm(names[title], f"Go back to the save of {day(copies[got[1]][1])}? "
                                    "The one you have now is kept here too.", "GO BACK TO IT", "NO"):
                 self.settled()
-                self.work(lambda note: self.card().restore(title, name))
+                self.work(lambda note: self.card(person).restore(title, name))
                 self.screen.message(names[title], "Done. The next sync sends it on.")
 
     def worth(self, card, title):
@@ -671,7 +707,7 @@ def in_background(app, title=None):
     if not (running.state.get("token") and running.state.get("after") and (title is None or title.startswith(prefix))):
         return 0
     from import_os_saves import plain_title
-    from sync_engine import playing
+    from sync_engine import Result, playing
     with open(home/"lock", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -693,7 +729,10 @@ def in_background(app, title=None):
             try:
                 if running.join():
                     running.before(lambda *a: None)
-                    result = running.sync_of(card).run(running.titles)
+                    result = Result()
+                    # Somebody else may be playing by now, so it is looked for with everyone.
+                    for each in running.cards():
+                        result.add(running.sync_of(each).run(running.titles))
                     running.after(lambda *a: None)
                     if title is None:
                         running.remember(last=int(time.time()), waiting=len(result.asked))

@@ -83,11 +83,13 @@ def write_on_card(path, data, when):
 
 
 class Spare(Mirror):
-    """birdOS's folder on the card."""
+    """birdOS's folder on the card. Another player's part is in players/KEY."""
 
-    def __init__(self, top):
-        self.top = Path(top)/"birdOS"
-        self.id = read_state(self.top/"backup.json", {}).get("id")
+    def __init__(self, top, person=None):
+        self.root = self.top = Path(top)/"birdOS"
+        self.id = read_state(self.root/"backup.json", {}).get("id")
+        if person and person.folder:
+            self.top = self.root/"players"/person.key
         super().__init__(self.top/"saves", self.id)
         self.identity = f"spare|{self.id}"
         self.sums = read_state(self.top/"sums.json", {})
@@ -98,7 +100,7 @@ class Spare(Mirror):
         if not self.id:
             self.id = secrets.token_hex(8)
             self.identity = f"spare|{self.id}"
-            write_on_card(self.top/"backup.json", json.dumps({"id": self.id}).encode(), None)
+            write_on_card(self.root/"backup.json", json.dumps({"id": self.id}).encode(), None)
 
     def key(self, item):
         return f"{item.system}/{item.name}{item.suffix}"
@@ -168,9 +170,16 @@ def stale(mine, theirs):
             if n not in theirs or theirs[n][0] != size or abs(theirs[n][1] - when) > 2]
 
 
-def back_up_states(data, top, note, only=None):
+def state_places(top, person=None):
+    """Where one person's are: on birdOS's card, and in full on this one."""
+    folder = person.folder if person else ""
+    return (f"{folder}/States" if folder else "States"), Spare(top, person).top/"states"
+
+
+def back_up_states(data, top, note, only=None, person=None):
     """(copied, left out because the card is full)"""
-    here, there = data/"States", top/"birdOS/states"
+    here, there = state_places(top, person)
+    here = data/here
     mine = states(here, only)
     todo, done = stale(mine, states(there, only)), 0
     for n, name in enumerate(todo):
@@ -186,17 +195,18 @@ def back_up_states(data, top, note, only=None):
     return done, 0
 
 
-def missing_states(data, top):
-    mine = {n.casefold() for n in states(data/"States")}
-    return [n for n in states(top/"birdOS/states") if n.casefold() not in mine]
+def missing_states(data, top, person=None):
+    here, there = state_places(top, person)
+    mine = {n.casefold() for n in states(data/here)}
+    return [n for n in states(there) if n.casefold() not in mine]
 
 
-def bring_states(data, top, names, note):
+def bring_states(data, top, names, note, person=None):
     """Only those that aren't here. Never replaces one."""
-    done = 0
+    done, (here, there) = 0, state_places(top, person)
     for n, name in enumerate(names):
         note("Bringing back save states", n, len(names))
-        source, target = top/"birdOS/states"/name, ios.safe(data, f"States/{name}")
+        source, target = there/name, ios.safe(data, f"{here}/{name}")
         if not os.path.lexists(target):
             if shutil.disk_usage(data).free < source.stat().st_size + ROOM:
                 raise OSError(errno.ENOSPC, "full")
