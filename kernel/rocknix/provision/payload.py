@@ -16,6 +16,9 @@ RUNEMU_SHA = "9d654a46b310045788808700597e9c00d99ca5730ed0ca95e426e02c33fc30f5"
 sys.path.insert(0, str(ROCK))
 from storage_seed import digest, ENV, TREE
 
+# 1 opens the data partition beside the whole release check (two_lines.py). Has run on no handheld.
+TWO_LINES = 0
+
 
 def run(*cmd, **kwargs):
     subprocess.run(cmd, check=True, **kwargs)
@@ -264,6 +267,9 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         change(contract, "/dev/mmcblk0p5", "/birddata/" + STORAGE)
         change(hook, "MUOS/runtime/ROCKNIX-STORAGE", STORAGE, 2)
         change(mount, "MUOS/runtime/ROCKNIX-STORAGE", STORAGE)
+    if TWO_LINES and "SYSTEM" not in parts and "ROOTFS" not in parts:
+        import two_lines
+        two_lines.apply(hook, mount)
     private = work/"launcher"
     private.mkdir()
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.

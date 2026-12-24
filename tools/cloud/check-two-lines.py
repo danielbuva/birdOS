@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""The early start with the data partition opened beside the release check (two_lines.py).
+
+usage: check-two-lines.py [--only NAME,...] [--times N] [--keep DIR] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
+
+Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
+programs, release loader and hooks, once with today's post-flash.sh and once with
+both lines, on the same card. SYSTEM is a small stand-in whose PID 1 reports what it finds.
+Both have to arrive with the same mounts. A damaged release, and every step of
+the data partition that can fail, has to stop both with the same reason, with
+nothing left mounted and PID 1 never started. --times compares the marks
+of N starts each, with the emulated card's own speed. They show order and
+a rough gain, not the handheld's times.
+
+QEMU, IMAGE and DOSFSTOOLS are as for check-update-writes.py. DTB is the board's. BUSYBOX is a
+static AArch64 one. INIT_SCRIPTS is the folder of ROCKNIX's initramfs scripts at
+the pinned commit, with init and functions.
+"""
+import argparse
+import gzip
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+ROCK, STOCK = ROOT/"kernel/rocknix", ROOT/"kernel/rocknix/stock-root"
+sys.path.insert(0, str(ROCK/"provision"))
+sys.path.insert(0, str(ROCK))
+import two_lines
+from release_verify import RUNTIME_FILES
+sys.path.insert(0, str(ROOT/"tools/system"))
+import card as composed
+
+MIB, RELEASE = 1 << 20, "two-lines-test"
+BOOT_AT, BOOT_SIZE, DATA_SIZE = 16*MIB, 128*MIB, 112*MIB
+BUILDER, LOCAL = ROCK/"build-stock-root-early-initramfs.sh", ROCK/"build-bird-local-binary.sh"
+INIT_SHA = "3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48"
+STORAGE = "Bird/system/ROCKNIX-STORAGE"
+
+FILL = """#!/usr/bin/busybox sh
+/usr/bin/busybox --install -s /usr/bin
+export PATH=/usr/bin
+mount -t devtmpfs dev /dev; mount -t proc proc /proc
+i=0; until [ -b /dev/mmcblk0p2 ]; do i=$((i+1)); [ $i -lt 100 ] || poweroff -f; usleep 100000; done
+mkdir /data; mount -t exfat /dev/mmcblk0p2 /data && cp -r /fill/. /data/ && umount /data && echo FILLED >/dev/ttyS0
+sync; poweroff -f
+"""
+PID1 = """#!/usr/bin/busybox sh
+export PATH=/usr/bin:/usr/sbin
+exec >/dev/ttyS0 2>&1
+echo "PID1 $$"
+while read -r id parent dev root at options rest; do echo "MOUNT $at $root $options ${rest#* - }"; done </proc/self/mountinfo
+[ -f /storage/marker ] && [ -f /storage/roms/game ] && [ -f /storage/media/film ] && [ -f /run/bird-data/ROMS/game ] && echo FOLDERS
+echo written >/storage/bird-data/ROMS/new && echo written >/storage/new && echo WRITABLE
+cat /run/bird/boot-watchdog-disarmed
+sed 's/^/MENU /' /run/bird/initramfs-launcher.log
+ls -l /run/bird
+dmesg | grep -E 'bird-(init|handoff)|bird mount_storage|error|EXT4-fs|SQUASHFS|exfat' | sed 's/^/LOG /'
+echo END; sync; poweroff -f
+"""
+
+
+def run(*args, **more):
+    return subprocess.run([str(a) for a in args], check=True, **more)
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def put(root, name, body=b"", mode=0o644):
+    path = root/name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(body if isinstance(body, bytes) else body.encode())
+    path.chmod(mode)
+    return path
+
+
+def archive(tree):
+    names = run("find", ".", "-print0", cwd=tree, capture_output=True).stdout
+    cpio = run("cpio", "-0o", "-H", "newc", "--quiet", "--owner=0:0", cwd=tree, input=names, stdout=subprocess.PIPE).stdout
+    return gzip.compress(cpio, 1, mtime=0)
+
+
+class Bench:
+    def __init__(self, work, args):
+        self.work, self.args = work, args
+        self.early()
+        self.system()
+        (work/"storage").mkdir()
+        put(work/"storage", "marker")
+        with (work/"STORAGE").open("wb") as f:
+            f.truncate(64*MIB)
+        run("mkfs.ext4", "-q", "-O", "orphan_file", "-d", work/"storage", work/"STORAGE")
+
+    def early(self):
+        """The early archive: the builder's own /init and programs."""
+        root, scripts = self.work/"early", self.args.scripts
+        for name in "dev proc sys tmp flash sysroot storage run update etc usr/bin usr/sbin usr/lib opt/bird".split():
+            (root/name).mkdir(parents=True)
+        for name in ("bin", "sbin", "lib"):
+            (root/name).symlink_to("usr/"+name)
+        shutil.copy(self.args.busybox, root/"usr/bin/busybox")
+        (root/"usr/bin/busybox").chmod(0o755)
+        # Without links for all, like the real one: its shell starts them itself. This one needs them.
+        listed = run("qemu-aarch64", self.args.busybox, "--list", capture_output=True, text=True).stdout.split() \
+            if shutil.which("qemu-aarch64") else None
+        self.applets = listed or APPLETS
+        for name in self.applets:
+            if name != "busybox":
+                (root/"usr/bin"/name).symlink_to("busybox")
+        (root/"usr/bin/bash").unlink(missing_ok=True)
+        (root/"usr/bin/bash").symlink_to("busybox")
+        shutil.copy(scripts/"functions", root/"functions")
+        put(root, "device.init")
+        official = self.work/"init.official"
+        official.write_text((scripts/"init").read_text().replace("@DISTRONAME@", "ROCKNIX").replace("@KERNEL_NAME@", "KERNEL"))
+        if sha(official) != INIT_SHA:
+            raise SystemExit("INIT_SCRIPTS is not the pinned init")
+        text = BUILDER.read_text()
+        start, end = text.index("awk -v source_overlay="), text.index("# The native mount table is fixed")
+        recipe = "set -e\nfail() { echo \"$1\" >&2; exit 1; }\n" + text[start:end] + "mv \"$PAYLOAD/init.ordered\" \"$PAYLOAD/init\"\n"
+        (root/"etc").rmdir()
+        run("bash", "-c", recipe, env=dict(os.environ, PAYLOAD=str(root), OFFICIAL_INIT=str(official), SOURCE_OVERLAY="1"))
+        for name in ("bird-early.sh", "bird-overlay-base.sh", "bird-card-mode.sh", "bird-card-update.sh",
+                     "bird-card-apply.sh", "bird-release-loader.sh"):
+            put(root, name, (STOCK/name).read_text().replace("=v0.0.0-unbuilt", "="+RELEASE), 0o755)
+        (root/"init").chmod(0o755)
+        shutil.copy(ROOT/"launcher/bird-launcher.c", self.work)
+        self.programs = {}
+        for name in ("early-launcher", "bird-early-fifo", "bird-card-keys", "bird-sha256", "bird-release-verify-source", "bird-wait-tf1"):
+            out = root/"opt/bird"/{"early-launcher": "bird-launcher"}.get(name, name.replace("-source", ""))
+            run("sh", LOCAL, "--build", name, "--object", self.work/"o", "--output", out,
+                env=dict(os.environ, CLANG=shutil.which("clang"), LLD=shutil.which("ld.lld"),
+                         READELF=shutil.which("llvm-readelf") or shutil.which("readelf")), stdout=subprocess.DEVNULL)
+        flags = "-Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-pic -no-pie " \
+                "-static -nostdlib -Wl,--build-id=none,-z,noexecstack,-e,_start".split()
+        for source, name in (("early-blkid.c", "blkid"), ("early-fatseal.c", "fsck.vfat")):
+            run("aarch64-linux-gnu-gcc", *flags, ROOT/"tools/system"/source, "-o", root/"usr/sbin"/name)
+        dos = self.work/"dosfstools"
+        dos.mkdir()
+        run("tar", "-xf", self.args.dosfstools, "-C", dos, "--strip-components=1")
+        with (self.work/"dosfstools.log").open("wb") as log:
+            run("./configure", "--host=aarch64-linux-gnu", "--without-iconv", "CC=aarch64-linux-gnu-gcc",
+                "LDFLAGS=-static", cwd=dos, stdout=log, stderr=log)
+            run("make", "-C", "src", "-j4", "fsck.fat", cwd=dos, stdout=log, stderr=log)
+        shutil.copy(dos/"src/fsck.fat", root/"usr/sbin/fsck.fat")
+        shutil.copy(ROOT/"tools/system/early-fsck.sh", root/"usr/sbin/fsck")
+        for path in (root/"usr/sbin").iterdir():
+            path.chmod(0o755)
+        self.initrd = self.work/"initrd"
+        self.initrd.write_bytes(archive(root))
+
+    def system(self):
+        root = self.work/"system"
+        for name in "dev proc sys tmp flash storage run etc var usr/bin usr/sbin".split():
+            (root/name).mkdir(parents=True)
+        for name in ("bin", "sbin", "lib"):
+            (root/name).symlink_to("usr/"+name)
+        shutil.copy(self.work/"early/usr/bin/busybox", root/"usr/bin/busybox")
+        for name in self.applets:
+            if name != "busybox":
+                (root/"usr/bin"/name).symlink_to("busybox")
+        (root/"usr/lib/kernel-overlays/base/lib/modules/7.0.11").mkdir(parents=True)
+        put(root, "usr/sbin/kernel-overlays-setup", "#!/bin/sh\n", 0o755)
+        put(root, "usr/lib/systemd/systemd", PID1, 0o755)
+        run("mksquashfs", root, self.work/"SYSTEM", "-quiet", "-no-progress", "-comp", "gzip", "-all-root", stdout=subprocess.DEVNULL)
+
+    def card(self, name, both, change):
+        """One card with a complete release, then what the case damages."""
+        work = self.work/name
+        shutil.rmtree(work, ignore_errors=True)
+        boot, data = work/"boot", work/"fill/fill"
+        card = boot/"bird-releases"/RELEASE
+        bird = card/"bird"
+        bird.mkdir(parents=True)
+        for file in RUNTIME_FILES:
+            shutil.copy(STOCK/file, bird/file)
+        for file in ("bird-launcher", "bird-pidwait", "bird-fixed-controls", "bird-kiosk"):
+            shutil.copy(self.work/"early/opt/bird/bird-launcher", bird/file)
+        put(bird, "launcher-base.xrgb", bytes(852848))
+        put(bird, "bird-device-contract.tsv", "contract\n")
+        hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
+        for path in (hook, mount):
+            path.write_text((STOCK/path.name).read_text().replace("MUOS/runtime/ROCKNIX-STORAGE", STORAGE)
+                            .replace("/dev/mmcblk0p6", "/dev/mmcblk0p2"))
+        composed.bind_inputs(hook)
+        if both:
+            two_lines.apply(hook, mount)
+        zero = "0"*64
+        rows = ["schema\tbird-deploy-v1", f"release\t{RELEASE}", "target-mode-policy\tfat-capability",
+                "source-commit\t"+"0"*40+"\tclean",
+                "artifact\tdevice-contract\tbird/bird-device-contract.tsv\t"+sha(bird/"bird-device-contract.tsv"),
+                "artifact\tcatalog\tlauncher/catalog.generated.h\t"+zero]
+        rows += [f"input\t{x}\t644\t1\t{zero}\ttest" for x in sorted(composed.INPUT_PATHS)]
+        rows += [f"file\t{p.relative_to(card)}\t644\t{p.stat().st_size}\t{sha(p)}" for p in sorted(card.rglob("*")) if p.is_file()]
+        put(card, "deploy-manifest.tsv", "".join(r+"\n" for r in rows))
+        put(card, ".complete", sha(card/"deploy-manifest.tsv")+"\n")
+        (boot/"bird").mkdir()
+        put(boot, "SYSTEM")
+        put(boot, "mount-storage.sh")
+        put(data, "Bird/namespace-v1.tsv", "revision\tbird-canonical-namespace-v1\nstate\tcommitted\n")
+        put(data, "ROMS/game")
+        put(data, "MEDIA/film")
+        (data/"Bird/log").mkdir()
+        (data/"Bird/state").mkdir()  # The menu opens it.
+        for source, target in (("SYSTEM", f"Bird/runtime/{RELEASE}/ROCKNIX-SYSTEM"), ("STORAGE", STORAGE)):
+            (data/target).parent.mkdir(parents=True, exist_ok=True)
+            run("cp", "--sparse=always", self.work/source, data/target)
+        change(card, data)
+        image = work/"card"
+        with image.open("wb") as f:
+            f.truncate(BOOT_AT+BOOT_SIZE+DATA_SIZE)
+        run("sfdisk", "-q", image, input=f"label: dos\n{BOOT_AT//512},{BOOT_SIZE//512},c\n{(BOOT_AT+BOOT_SIZE)//512},{DATA_SIZE//512},7\n".encode())
+        run("mkfs.vfat", "-F", "32", "-n", "BIRD", "--offset", BOOT_AT//512, image, BOOT_SIZE//1024, stdout=subprocess.DEVNULL)
+        env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+        run("mcopy", "-s", "-i", f"{image}@@{BOOT_AT}", *sorted(boot.iterdir()), "::", env=env)
+        part = work/"part"
+        with part.open("wb") as f:
+            f.truncate(DATA_SIZE)
+        run("mkfs.exfat", "-q", part, stdout=subprocess.DEVNULL)
+        run("dd", f"if={part}", f"of={image}", "bs=1M", f"seek={(BOOT_AT+BOOT_SIZE)//MIB}", "conv=notrunc,sparse", "status=none")
+        part.unlink()
+        for folder in ("usr/bin", "dev", "proc"):
+            (work/"fill"/folder).mkdir(parents=True)
+        shutil.copy(self.work/"early/usr/bin/busybox", work/"fill/usr/bin/busybox")
+        put(work/"fill", "init", FILL, 0o755)
+        (work/"fill.gz").write_bytes(archive(work/"fill"))
+        if "FILLED" not in self.start(image, work/"fill.gz", 300):
+            raise SystemExit(f"{name}: could not fill the data partition")
+        shutil.rmtree(work/"fill")
+        return image
+
+    def start(self, image, initrd, limit, slow=False):
+        console = image.parent/"console"
+        console.unlink(missing_ok=True)
+        more = ["-icount", "shift=0"] if slow else []
+        command = [self.args.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-monitor", "none",
+                   "-serial", f"file:{console}", "-accel", "tcg,thread=single", *more, "-no-reboot",
+                   "-kernel", self.args.image, "-initrd", initrd, "-dtb", self.args.dtb, "-append",
+                   f"quiet boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release={RELEASE} panic=5 fbcon=map:1 "
+                   "vt.global_cursor_default=0 pty.legacy_count=0 8250.nr_uarts=2 console=ttyS0,115200",
+                   "-drive", f"if=sd,index=0,format=raw,file={image}"]
+        env = dict(os.environ, H700_PANEL=str(image.parent/"panel"), **({"H700_SLOW": "1"} if slow else {}))
+        done = subprocess.Popen([str(x) for x in command], env=env, stdout=subprocess.DEVNULL)
+        until = time.monotonic()+limit
+        while time.monotonic() < until and done.poll() is None:
+            time.sleep(0.5)
+            text = console.read_text(errors="replace") if console.exists() else ""
+            if re.search(r"^(END|FILLED)\r?$|reboot: ", text, re.M):
+                time.sleep(1)
+                break
+        done.kill()
+        done.wait()
+        return console.read_text(errors="replace").replace("\r", "") if console.exists() else ""
+
+    def left(self, image, name):
+        """A file /init left on BIRD, or nothing."""
+        done = subprocess.run(["mtype", "-i", f"{image}@@{BOOT_AT}", "::"+name], capture_output=True,
+                              env=dict(os.environ, MTOOLS_SKIP_CHECK="1"))
+        return done.stdout.decode(errors="replace")
+
+
+def flip(path):
+    body = bytearray(path.read_bytes())
+    body[len(body)//2] ^= 1
+    path.write_bytes(body)
+
+
+CASES = {  # What is damaged, and a word of the reason. None: it has to start.
+    "whole": (lambda card, data: None, None),
+    "damaged-file": (lambda card, data: flip(card/"bird/supervisor.sh"), "runtime checksum mismatch: bird/supervisor.sh"),
+    "damaged-mount-storage": (lambda card, data: flip(card/"mount-storage.sh"), "runtime checksum mismatch: mount-storage.sh"),
+    "missing-file": (lambda card, data: (card/"bird/supervisor.sh").unlink(), "missing runtime file: bird/supervisor.sh"),
+    "no-system": (lambda card, data: (data/f"Bird/runtime/{RELEASE}/ROCKNIX-SYSTEM").unlink(), "bird-system: Missing"),
+    "no-storage": (lambda card, data: (data/STORAGE).unlink(), "bird-storage: Missing"),
+    "damaged-namespace": (lambda card, data: put(data, "Bird/namespace-v1.tsv", "state\tcommitted\n"), "mount_storage failed closed"),
+    "no-games-folder": (lambda card, data: shutil.rmtree(data/"ROMS"), "mount_storage failed closed"),
+    "damaged-storage": (lambda card, data: put(data, STORAGE, bytes(MIB)), "storage-failed"),
+    "damaged-file-and-storage": (lambda card, data: (flip(card/"bird/supervisor.sh"), put(data, STORAGE, bytes(MIB))),
+                                 "runtime checksum mismatch: bird/supervisor.sh"),
+}
+
+
+def mounts(text):
+    """Mounts without what a second start may name in another way."""
+    return sorted(re.sub(r"/dev/loop\d+", "/dev/loop", x) for x in re.findall(r"^MOUNT (.*)$", text, re.M))
+
+
+def marks(text):
+    found = {}
+    for at, name in re.findall(r"^LOG \[ *([0-9.]+)\] bird-(?:init|handoff) (?:step|release|mark|data_line)=(\S+)", text, re.M):
+        found.setdefault(name, float(at)*1000)
+    return found
+
+
+# Used when qemu-aarch64 cannot list them.
+APPLETS = """[ ash awk basename blockdev cat chmod chroot clear cp cut date dd dirname dmesg echo env false find grep head
+kill ln losetup ls mkdir mknod mktemp modprobe mount mv poweroff printf ps readlink reboot rm rmdir sed setsid sh sha256sum sleep sort
+stat switch_root sync tail tee test touch tr true umount uname usleep vi wc""".split()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only")
+    parser.add_argument("--times", type=int, default=0)
+    parser.add_argument("--keep", type=Path)
+    for name in ("qemu", "image", "dtb", "busybox", "dosfstools", "scripts"):
+        parser.add_argument(name, type=lambda x: Path(x).resolve())
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="bird-two-lines.") as folder:
+        work = args.keep.resolve() if args.keep else Path(folder)
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir()
+        bench, failed = Bench(work, args), []
+        for name in args.only.split(",") if args.only else CASES:
+            change, reason = CASES[name]
+            seen = {}
+            for both in (False, True):
+                image = bench.card(f"{name}-{'both' if both else 'one'}", both, change)
+                text = bench.start(image, bench.initrd, 120)
+                notes = bench.left(image, "bird-loader-failure.txt") + bench.left(image, "bird-watchdog-failure.txt")
+                (image.parent/"notes").write_text(notes)
+                if reason is None:
+                    good = all(re.search(rf"{x}$", text, re.M) for x in ("PID1 1", "FOLDERS", "WRITABLE",
+                                                                          "storage-anchor-ready", "END"))
+                    seen[both] = mounts(text)
+                else:
+                    good = "PID1" not in text and reason in notes
+                    seen[both] = sorted(x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
+                if not good:
+                    failed.append(image.parent.name)
+                print(f"{'ok  ' if good else 'FAIL'} {image.parent.name}", flush=True)
+            if seen[False] != seen[True]:
+                print(f"FAIL {name}: not the same mounts\n  one   {seen[False]}\n  both  {seen[True]}")
+                failed.append(name)
+        if args.times:
+            table = {}
+            for both in (False, True):
+                image = bench.card(f"time-{'both' if both else 'one'}", both, lambda card, data: None)
+                runs = []
+                for _ in range(args.times):
+                    run("cp", "--sparse=always", image, image.with_name("run"))
+                    runs.append(marks(bench.start(image.with_name("run"), bench.initrd, 600, slow=True)))
+                table[both] = {k: statistics.median(r[k] for r in runs) for k in runs[0] if all(k in r for r in runs)}
+            print(f"{'mark, ms':24}{'one':>8}{'both':>8}")
+            for key in dict.fromkeys([*table[False], *table[True]]):
+                print(f"{key:24}" + "".join(f"{table[b][key]:8.1f}" if key in table[b] else "       -" for b in (False, True)))
+        print("PASS" if not failed else "FAILED: "+", ".join(failed))
+        sys.exit(bool(failed))
+
+
+if __name__ == "__main__":
+    main()
