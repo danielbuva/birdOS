@@ -42,7 +42,7 @@ def ease(t, swing):
 def mix(a, b, t):
     out = {k: a[k] + (b[k] - a[k]) * t for k in a if k != 'feather'}
     out['feather'] = tuple(x + (y - x) * t for x, y in zip(a['feather'], b['feather']))
-    for k in ('wing', 'open', 'gasp', 'eye', 'flat', 'smile'):
+    for k in ('open', 'gasp', 'eye', 'flat', 'smile'):
         out[k] = min(1, max(0, out[k]))
     out['up'] = max(0, out['up'])
     return out
@@ -54,8 +54,8 @@ def at_time(t):
         if t >= start - way:
             p = mix(p, goal, ease((t - start + way) / way, swing) if way else 1)
     p = dict(p)
-    if 1.1 < t < 2.35:  # the wave
-        p['wing'] = .72 + .28 * math.cos((t - 1.1) * 15)
+    if 1.1 < t < 2.35:  # a nod hello from side to side
+        p['lean'] += 4 * math.sin((t - 1.1) * 10)
     if 6.45 < t < 7.0:  # a sway from side to side
         p['lean'] += 4 * math.sin((t - 6.45) * 11)
     if t < 7.7 or t > 9.9:
