@@ -255,7 +255,24 @@ diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
 index 8b987cd..4c587e1 100644
 --- a/UI/EmuScreen.cpp
 +++ b/UI/EmuScreen.cpp
-@@ -395 +395,2 @@ void EmuScreen::bootComplete() {
+@@ -102,0 +103,6 @@ using namespace std::placeholders;
++#include <unistd.h>
++// A locked handheld has no pause menu (birdOS docs/MENU.md, Locking the menu).
++static bool BirdMenuLocked() {
++	return access("/storage/bird-data/Bird/state/lock", F_OK) == 0;
++}
++
+@@ -395 +401,2 @@ void EmuScreen::bootComplete() {
 -		AutoLoadSaveState();
 +		if (!SaveState::BirdResume())
 +			AutoLoadSaveState();
+@@ -564 +571 @@ void EmuScreen::sendMessage(UIMessage me
+-	if (message == UIMessage::REQUEST_GAME_PAUSE && screenManager()->topScreen() == this) {
++	if (message == UIMessage::REQUEST_GAME_PAUSE && screenManager()->topScreen() == this && !BirdMenuLocked()) {
+@@ -686 +693 @@ void EmuScreen::sendMessage(UIMessage me
+-				if (!equals(value, "first")) {
++				if (!equals(value, "first") && !BirdMenuLocked()) {
+@@ -1484 +1491,2 @@ void EmuScreen::update() {
+-		screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
++		if (!BirdMenuLocked())
++			screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));

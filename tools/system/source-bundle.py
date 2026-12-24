@@ -48,15 +48,13 @@ NOT_SOURCE = {
     "boot/rtl8821cs_fw.bin": "Realtek firmware: binary only, redistributed unmodified",
     "boot/rtw8821c_fw.bin": "Realtek firmware: binary only, redistributed unmodified",
 }
-# Programs shipped as they lie in a locked archive, built by someone else from
-# source nobody has identified (docs/ALPHA_SOURCE_OFFER.md).
-PREBUILT = {
-    "providers/box64.tgz": "the x86-64 bash and the GCC runtime libraries it ships have no traced source",
-    "box86.tgz": "the i386 bash and the GCC runtime libraries it ships have no traced source",
-}
 # Members of an upstream archive that must not be passed on. The archive is
 # repacked without them; the manifest names the original's digest.
-STRIP = {"patches.tgz": "/projects/ROCKNIX/packages/emulators/libretro/retroarch/sounds/"}
+# Box's repositories carry x86 programs without source; the image replaces them
+# (x86.tsv), and the bundle does not pass them on.
+BOX = r"/(tests/(box64-)?bash|x8[6]lib/lib(stdc\+\+|gcc_s)\.[^/]*|x64lib/lib(stdc\+\+|gcc_s)\.[^/]*)$"
+STRIP = {"patches.tgz": r"/projects/ROCKNIX/packages/emulators/libretro/retroarch/sounds/",
+         "providers/box64.tgz": BOX, "providers/box86.tgz": BOX, "box86.tgz": BOX}
 # Buildroot host packages whose code ends up on the card (libgcc, libstdc++).
 HOST_SHIPPED = ("gcc-final-",)
 # Legal-info folders in the build volumes, and the volume they come from.
@@ -98,7 +96,7 @@ def strip_members(source, dest, unwanted):
             gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=6) as packed, \
             tarfile.open(mode="w|", fileobj=packed, format=tarfile.PAX_FORMAT) as new:
         for member in old:
-            if unwanted in "/"+member.name and not member.isdir():
+            if re.search(unwanted, "/"+member.name) and not member.isdir():
                 removed += 1
                 continue
             new.addfile(member, old.extractfile(member) if member.isreg() else None)
@@ -195,11 +193,9 @@ def locked_inputs(bundle, recipe, inputs, caches, fetch):
                 smaller = Path(scratch)/"stripped"
                 count = strip_members(path, smaller, STRIP[key])
                 bundle.add("locked/"+key, smaller, label,
-                           f"{item['url']} (sha256 {item['sha256']}) without {count} files under {STRIP[key]}")
+                           f"{item['url']} (sha256 {item['sha256']}) without {count} files that have no source to offer")
         else:
             bundle.add("locked/"+key, path, label, item["url"])
-        if key in PREBUILT:
-            bundle.lack(key, PREBUILT[key])
 
 
 def legal_info(bundle, name, folder):

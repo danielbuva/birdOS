@@ -81,7 +81,19 @@ stays, and Shutdown, Restart and the sleep timer's power off refuse until the bu
 | Nothing, the usual case | The game's owner removes it once the game's group is empty, or whoever cleans up after a dead owner. The request also passes over it |
 | A state that is complete, with its `job` | Written to the card as always, before power off |
 | Anything else: a state or battery save the card refused, or one cut short by the kill | Copied whole to `Bird/unsaved/START-ID` on the data partition, then power off goes on. START is the start's first eight digits: an ID alone comes back in other starts. `0.path` names the save it belongs to. It never replaces one by itself, as nobody knows which is newer or whole |
-| The same, and the card won't take the copy | The screen says so and the menu returns. The next request goes on. Holding the button would lose the same |
+| The same, and the card won't take the copy | The screen names the saves and why, and the menu returns. The next request goes on. Holding the button would lose the same |
+
+**A card that no longer answers** (for build 20): no unwritten save holds the request up. A program stuck in the card's driver can't be
+killed, and `timeout` with TERM first waits for it for ever. `card_work` sends KILL to the whole group, itself included, so the request goes on without
+the stuck program: after 60 s for a copy and 100 s for each state still being written. It then leaves `/run/bird/shutdown-card-silent`. While that is
+there, a small file is written and synced first, with 5 s: a card that answers gets the full time again, one that doesn't is given up for this
+request. Tried on the host with a frozen ext4, whose writers can't be killed.
+
+This covers saves only. The request's own log, the previous start's logs, the settings and the playtime line go to the card without such a limit, as
+that would start another program for each in every power off (not timed). Normally they only reach memory, but a dead card can still stop one of them.
+
+**A game that hangs beside an older unwritten save** (for build 20): after the one refusal only the running game's own folder is passed over. Every other
+is copied, or named on the screen. A game that runs without a session record gets "a game is still open", not the message about the card.
 
 Until the power is off the RAM copy stays and the next start of that game resumes from it. The sleep timer still refuses for a folder
 with something in it, since nobody is there to be told: Shutdown from the menu then does the above. Host-tested, on no unit. What a crash itself
