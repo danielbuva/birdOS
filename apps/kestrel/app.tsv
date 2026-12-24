@@ -1,0 +1,11 @@
+birdapp	1
+id	kestrel
+number	1
+version	0.1
+name	Kestrel
+about	A film computer in thin glowing frames
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	KESTREL
+menu	1

@@ -437,26 +437,41 @@ memory runs a new kernel with the installed modules, and a module that doesn't f
 
 ## Rarely run parts for size
 
-`small_parts=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. The network protocols,
-packet filters and drivers that a start and a game hardly run are compiled with `-Os`. Sound's and sockets' own
-paths, memory, file systems, the card, the screen, the buttons and the device tree keep `-O2`, and so do modules
-such as Wi-Fi's. Cloud build with GCC 14 of main's configuration, zstd 19. The time is reading the file at 23.8 MB/s:
+`small_parts=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. Every start reads the whole
+kernel before the menu, so [one patch](../tools/system/small-parts.patch) builds what a start and a game hardly run with `-Os`:
+drivers, sound, network, file systems and a few parts a game never calls. The patch lists what keeps `-O2`: graphics, card, buttons, sound's data path,
+sockets, squashfs, exFAT, ext4, FAT, overlays and the files behind open, read, poll and pipes. Modules, the scheduler, memory and `lib/` are not touched.
 
-| Image | zstd bytes | Less | Estimate |
+Two more switches go with it, also off. `unused_calls_off=1` leaves out BPF_SYSCALL and io_uring. `only_a53=1` leaves out
+code for [newer processors](CORTEX_A53.md#a-kernel-for-this-processor-only). Counted on 2026-12-24 in the cloud with GCC 13.3 (the build uses 14.4), main's
+recipe and patches, packed with `branch.py` and zstd 19. Card time at 23.8 MB/s:
+
+| Kernel | Packed bytes | Less | Card time | Boot core to the first program |
+| --- | ---: | ---: | ---: | ---: |
+| As today | 5,564,316 | | | 37.8 million |
+| `small_parts=1` | 5,154,393 | 409,923 | **17 ms** | 37.6 |
+| and `unused_calls_off=1` and `only_a53=1` | 4,806,460 | 757,856 | **32 ms** | 36.5 |
+
+Every device keeps its number in three starts each. [play-calls.c](../tools/a53/play-calls.c) makes the calls a game makes and counts them in the emulator.
+Instructions for each call:
+
+| | Today | `small_parts` | All three |
 | --- | ---: | ---: | ---: |
-| As today | 5,952,831 | | |
-| `small_parts=1` | 5,775,484 | 177,347 | 7.4 ms |
-| with `net/core` as well | 5,723,010 | 229,821 | 9.6 ms |
-| with `net/core`, and without BPF_SYSCALL | 5,401,810 | 551,021 | 23 ms |
-| all of `net`, `sound` and `drivers` | 5,541,356 | 411,475 | 17 ms, but more instructions before the menu |
+| Button event | 4,612 | 4,763 | 4,524 |
+| Message to the compositor | 5,545 | 5,546 | 5,261 |
+| Wait for an event | 2,760 | 2,762 | 2,599 |
+| 48 KB from memory | 19,245 | 19,250 | 19,099 |
+| Buffer for the GPU | 107,169 | 107,558 | 103,857 |
+| Open a file on FAT | 4,357 | 4,551 | 4,325 |
+| Network packet | 7,935 | 8,859 | 8,507 |
 
-From `start_kernel` to the menu the emulator counts 51.35 million instructions with the switch and 51.42 without.
-`net/core` stays out because every network packet runs through it.
+So with all three only the network packet costs more, 7 percent. Everything else is even or lower.
 
-Leaving out BPF_SYSCALL is worth 321 KB, about 13 ms. Nothing in the repository calls `bpf()`, but SYSTEM's own
-programs still have to be searched for system call 280. Classic socket filters don't need it.
+**Who needs what is left out:** of the 887 arm64 programs in build 18's SYSTEM, only `ip` and systemd's shared library contain a `bpf()` call, and none contains
+io_uring's. systemd isn't PID 1 here and CGROUP_BPF is already out. Packet filters and seccomp filters (the browser's closed box) don't
+use the call and stay. **Not searched:** programs outside SYSTEM, which are ports with their own libraries, PortMaster and Tailscale. A program that asks for either gets "not available", as on an older Linux.
 
-Owed: the complete guest, then eight starts each way on A, and a file copy over Wi-Fi and over USB.
+Owed: the complete guest, then eight starts each way from memory on A, a game's frame times on C before and after, and a file copy over Wi-Fi and USB.
 
 ## Overlays without a write
 

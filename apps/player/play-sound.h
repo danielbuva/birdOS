@@ -33,14 +33,17 @@ static struct {
     bool paused, fresh;                 /* fresh: open, and silent until the next sound */
     /* conversion */
     double rate, position;              /* the core's rate as the display runs it; place between two samples */
-    float table[PHASES + 1][TAPS] __attribute__((aligned(16)));
-    float left[TAPS + SOUND_MOST], right[TAPS + SOUND_MOST];
     unsigned held;                      /* samples in left and right */
-    int16_t out[SOUND_MOST * 2], singles[1024];
     unsigned single;
     /* what a trial wants to know */
     uint64_t breaks, first_ns;
 } sound = { .fd = -1 };
+/* Out here they take no room in the file. */
+static struct {
+    float table[PHASES + 1][TAPS] __attribute__((aligned(16)));
+    float left[TAPS + SOUND_MOST], right[TAPS + SOUND_MOST];
+    int16_t out[SOUND_MOST * 2], singles[1024];
+} samples;
 
 /* RetroArch's "normal" sinc: 16 samples, Kaiser 5.5, cut at 0.825. */
 static double bessel(double x)
@@ -60,7 +63,7 @@ static void sound_table(void)
         for (int t = 0; t < TAPS; t++) {
             /* Sample t lies this far from the point asked for. */
             const double x = t - (TAPS / 2 - 1) - (double)p / PHASES, w = x / (TAPS / 2), a = M_PI * x * cut;
-            sound.table[p][t] = fabs(w) >= 1 ? 0 :
+            samples.table[p][t] = fabs(w) >= 1 ? 0 :
                 (float)(cut * (fabs(a) < 1e-9 ? 1 : sin(a) / a) * bessel(5.5 * sqrt(1 - w * w)) / whole);
         }
 }
@@ -84,23 +87,23 @@ static unsigned convert(double step)
         four l = {0}, r = {0};
         for (int t = 0; t < TAPS; t += 4) {
             four a, b, x, y;
-            memcpy(&a, sound.table[p] + t, 16);
-            memcpy(&b, sound.table[p + 1] + t, 16);
-            memcpy(&x, sound.left + at + t, 16);
-            memcpy(&y, sound.right + at + t, 16);
+            memcpy(&a, samples.table[p] + t, 16);
+            memcpy(&b, samples.table[p + 1] + t, 16);
+            memcpy(&x, samples.left + at + t, 16);
+            memcpy(&y, samples.right + at + t, 16);
             a += (b - a) * mix;
             l += a * x;
             r += a * y;
         }
-        sound.out[made * 2] = loud(l);
-        sound.out[made * 2 + 1] = loud(r);
+        samples.out[made * 2] = loud(l);
+        samples.out[made * 2 + 1] = loud(r);
         made++;
     }
     if (at > sound.held)
         at = sound.held;
     sound.held -= at;
-    memmove(sound.left, sound.left + at, sound.held * sizeof(float));
-    memmove(sound.right, sound.right + at, sound.held * sizeof(float));
+    memmove(samples.left, samples.left + at, sound.held * sizeof(float));
+    memmove(samples.right, samples.right + at, sound.held * sizeof(float));
     sound.position = place - at;
     return made;
 }
@@ -316,8 +319,8 @@ static size_t sound_batch(const int16_t *data, size_t frames)
         n = left < n ? (unsigned)left : n;
         n = n > SOUND_MOST * (sound.rate / SOUND_RATE) - 64 ? (unsigned)(SOUND_MOST * (sound.rate / SOUND_RATE) - 64) : n;
         for (unsigned i = 0; i < n; i++) {
-            sound.left[sound.held + i] = data[i * 2] * (1 / 32768.0f);
-            sound.right[sound.held + i] = data[i * 2 + 1] * (1 / 32768.0f);
+            samples.left[sound.held + i] = data[i * 2] * (1 / 32768.0f);
+            samples.right[sound.held + i] = data[i * 2 + 1] * (1 / 32768.0f);
         }
         sound.held += n;
         data += n * 2;
@@ -337,7 +340,7 @@ static size_t sound_batch(const int16_t *data, size_t frames)
         double room = SOUND_ROOM - (double)delay, off = (room - SOUND_ROOM / 2) / (SOUND_ROOM / 2);
         off = off > 1 ? 1 : off < -1 ? -1 : off;
         const unsigned made = convert(sound.rate / (SOUND_RATE * (1 + 0.005 * off)));
-        struct snd_xferi t = { .buf = sound.out, .frames = made };
+        struct snd_xferi t = { .buf = samples.out, .frames = made };
         /* Fast forward: what fits is heard, and nothing waits. */
         if (core.fast && t.frames > room)
             t.frames = room > 0 ? (snd_pcm_uframes_t)room : 0;
@@ -361,15 +364,15 @@ static size_t sound_batch(const int16_t *data, size_t frames)
 static void sound_flush(void)
 {
     if (sound.single)
-        sound_batch(sound.singles, sound.single / 2);
+        sound_batch(samples.singles, sound.single / 2);
     sound.single = 0;
 }
 
 static void sound_single(int16_t left, int16_t right)
 {
-    sound.singles[sound.single++] = left;
-    sound.singles[sound.single++] = right;
-    if (sound.single == sizeof(sound.singles) / sizeof(*sound.singles))
+    samples.singles[sound.single++] = left;
+    samples.singles[sound.single++] = right;
+    if (sound.single == sizeof(samples.singles) / sizeof(*samples.singles))
         sound_flush();
 }
 #endif
