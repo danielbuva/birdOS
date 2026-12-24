@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Pack a kernel as two Brotli halves for bird-boot's two cores (README.md, "Two halves on two cores").
+
+    pair.py BROTLI_TGZ IMAGE OUTPUT
+
+BROTLI_TGZ is the v1.1.0 archive that build.sh takes. Its encoder is built here
+without the word list, which bird-boot doesn't have. The halves get the same
+packed size, not the same Image size, so that both cores finish with the last
+byte. IMAGE has to be a kernel with held-core.patch. Takes about two minutes.
+"""
+from concurrent.futures import ThreadPoolExecutor
+import ctypes
+import hashlib
+import os
+from pathlib import Path
+import runpy
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ARCHIVE = 'e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff'
+MARK = struct.pack('<2I8s', 0x184d2a5b, 56, b'arm64-2\0')
+TURN = 1 << 16
+EVEN = 1 << 14          # packed bytes, 0.7 ms of the card
+
+
+def encoder(archive, work):
+    """Brotli's encoder as a function, with nothing found in the word list."""
+    if hashlib.sha256(Path(archive).read_bytes()).hexdigest() != ARCHIVE:
+        sys.exit(f'{archive}: not the v1.1.0 archive')
+    with tarfile.open(archive) as file:
+        file.extractall(work, filter='data')
+    source = work / 'brotli-1.1.0/c'
+    (work / 'none.c').write_text('''#include "enc/static_dict.h"
+BROTLI_BOOL BrotliFindAllStaticDictionaryMatches(const BrotliEncoderDictionary* d, const uint8_t* s,
+    size_t least, size_t most, uint32_t* m) { (void)d; (void)s; (void)least; (void)most; (void)m; return BROTLI_FALSE; }
+''')
+    files = [file for part in ('common', 'enc') for file in sorted((source / part).glob('*.c'))
+             if file.name != 'static_dict.c']
+    subprocess.run([os.environ.get('HOSTCC', 'cc'), '-O2', '-shared', '-fPIC', '-I', source, '-I', source / 'include',
+                    work / 'none.c', *files, '-lm', '-o', work / 'encoder.so'], check=True)
+    library = ctypes.CDLL(str(work / 'encoder.so'))
+
+    def pack(data):
+        room = ctypes.c_size_t(len(data) + (len(data) >> 8) + 1024)
+        out = ctypes.create_string_buffer(room.value)
+        if not library.BrotliEncoderCompress(11, 24, 0, ctypes.c_size_t(len(data)), data, ctypes.byref(room), out):
+            sys.exit('Brotli failed')
+        return out.raw[:room.value]
+    return pack
+
+
+def halves(pack, data):
+    """Where to cut so that both sides pack to the same size."""
+    low, high, share = 0, len(data), 0.46
+    with ThreadPoolExecutor(2) as pool:
+        for _ in range(8):
+            cut = min(max(int(low + (high - low) * share), low + 4), high - 4) & ~3
+            packed = list(pool.map(pack, (data[:cut], data[cut:])))
+            ahead = len(packed[0]) - len(packed[1])
+            if abs(ahead) <= EVEN:
+                break
+            if ahead > 0:
+                high = cut
+            else:
+                low = cut
+            # Half of what is ahead has to move, at this place's own ratio.
+            side = 0 if ahead > 0 else 1
+            size = cut if side == 0 else len(data) - cut
+            aim = cut - ahead / 2 * size / len(packed[side])
+            share = min(max((aim - low) / (high - low), 0.02), 0.98)
+    return cut, packed
+
+
+def turns(first, second):
+    even = min(len(first), len(second)) // TURN * TURN
+    both = [part[at:at + TURN] for at in range(0, even, TURN) for part in (first, second)]
+    return b''.join(both) + first[even:] + second[even:]
+
+
+def main(archive, image, output):
+    data = Path(image).read_bytes()
+    if b'bird,held-core\0' not in data:
+        sys.exit(f'{image}: has no held-core.patch, so it could not start its second core')
+    data = runpy.run_path(str(HERE / 'branch.py'))['change'](data, 1)
+    with tempfile.TemporaryDirectory() as work:
+        cut, packed = halves(encoder(archive, Path(work)), data)
+    head = MARK + struct.pack('<4I', len(data), cut, *map(len, packed))
+    sums = [xxh64(head + part) for part in packed]
+    result = head + struct.pack('<4Q', *sums, 0, 0) + turns(*packed)
+    Path(output).write_bytes(result)
+    print(f'{len(result)} bytes, halves {len(packed[0])} and {len(packed[1])}, cut at {cut} of {len(data)}')
+
+
+def xxh64(data):
+    m = (1 << 64) - 1
+    p1, p2, p3, p4, p5 = (0x9E3779B185EBCA87, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9,
+                          0x85EBCA77C2B2AE63, 0x27D4EB2F165667C5)
+
+    def turn(value, by):
+        return (value << by | value >> 64 - by) & m
+
+    def mix(lane, word):
+        return turn(lane + word * p2 & m, 31) * p1 & m
+    at, size = 0, len(data)
+    if size >= 32:
+        lanes = [p1 + p2 & m, p2, 0, -p1 & m]
+        whole = size // 32 * 32
+        for words in struct.iter_unpack('<4Q', data[:whole]):
+            lanes = [mix(lane, word) for lane, word in zip(lanes, words)]
+        at = whole
+        value = sum(map(turn, lanes, (1, 7, 12, 18))) & m
+        for lane in lanes:
+            value = ((value ^ mix(0, lane)) * p1 + p4) & m
+    else:
+        value = p5
+    value = value + size & m
+    while at + 8 <= size:
+        value = (turn(value ^ mix(0, int.from_bytes(data[at:at + 8], 'little')), 27) * p1 + p4) & m
+        at += 8
+    if at + 4 <= size:
+        value = (turn(value ^ int.from_bytes(data[at:at + 4], 'little') * p1 & m, 23) * p2 + p3) & m
+        at += 4
+    for byte in data[at:]:
+        value = turn(value ^ byte * p5 & m, 11) * p1 & m
+    value = (value ^ value >> 33) * p2 & m
+    value = (value ^ value >> 29) * p3 & m
+    return value ^ value >> 32
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])

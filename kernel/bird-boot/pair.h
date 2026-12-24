@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* A kernel file from pair.py: two Brotli halves of a branch.py Image. Off: only build.sh with BROTLI_TGZ has it. */
+#ifndef PAIR_H
+#define PAIR_H
+
+#include "boot.h"
+
+#define PAIR_TURN	0x10000UL
+struct pair_head {
+	u32 mark[4];
+	u32 image, split;		/* bytes of the Image, and of its first half */
+	u32 packed[2];
+	u64 hash[2];			/* xxh64 of what is above and of each packed half */
+	u64 nothing[2];
+};
+_Static_assert(sizeof(struct pair_head) == 64, "pair.py writes 64 bytes");
+
+/* Windows and tables. Free until Linux runs, between the packed kernel and this program. */
+#define PAIR_MEMORY		0x46000000UL
+#define PAIR_MEMORY_EACH	0x02000000UL
+
+/* The page the second core waits in, kept from Linux. tools/system/held-core.patch knows RELEASE. */
+#define PEN		(LEAVE + 0x1000)
+#define PEN_ROOM	0x1000UL
+
+#ifdef PAIR
+bool pair_known(const void *start);
+bool pair_begin(const struct pair_head *first, u64 from, u32 bytes, u64 room);
+bool pair_second_on(void);
+void pair_unpack(u64 there, u64 to_come);
+u64 pair_end(void);
+/* start.S */
+void second(void);
+void pen(void);
+extern char pen_end[];
+#define pen_code ((char *)pen)
+#else
+static inline bool pair_known(const void *start) { return false; }
+static inline bool pair_begin(const struct pair_head *first, u64 from, u32 bytes, u64 room) { return false; }
+static inline bool pair_second_on(void) { return false; }
+static inline void pair_unpack(u64 there, u64 to_come) { }
+static inline u64 pair_end(void) { return 0; }
+#endif
+#endif
