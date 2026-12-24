@@ -7,7 +7,8 @@ record.c runs the real code (bird-pair.h, bird-close.h, bird-handover.h,
 bird-resume.h, bird-save-queue.h) through random orders of starts, saves,
 closings, writers, kills and a full card. replay.blood has to allow every step
 and end each with the same files. The same logs then have to refute the model
-with one of its rules left out. Needs Linux, cc, zlib and Blood. Everything is
+with one of its rules left out. The game runs in RetroArch or the small player,
+and a second set of runs loads older slots (slots.blood). Needs Linux, cc, zlib and Blood. Everything is
 made in a temporary folder.
 """
 import argparse
@@ -45,10 +46,10 @@ def build(tmp):
 
 
 def record(job):
-    tmp, seed, steps = job
-    home = tmp / f"run-{seed}"
+    tmp, seed, steps, *mode = job
+    home = tmp / f"run-{seed}{''.join(mode)}"
     home.mkdir()
-    out = subprocess.run([tmp / "record", str(seed), str(steps), tmp / "small"], cwd=home, capture_output=True, text=True, timeout=120)
+    out = subprocess.run([tmp / "record", str(seed), str(steps), tmp / "small", *mode], cwd=home, capture_output=True, text=True, timeout=120)
     if out.returncode:
         raise SystemExit(f"record {seed}: {out.returncode}\n{out.stdout[-2000:]}\n{out.stderr}")
     shutil.rmtree(home)
@@ -67,17 +68,23 @@ def main():
         jobs = [(tmp, ask.seed + n, ask.steps) for n in range(ask.runs)]
         with concurrent.futures.ThreadPoolExecutor(4 * (os.cpu_count() or 1)) as pool:
             logs = list(pool.map(record, jobs))
-        out = ["namespace saves", "pub fn recorded(n: u32) -> str {"]
-        for n, log in enumerate(logs):
-            text = ''.join(chr(97 + int(x) // 16) + chr(97 + int(x) % 16) for x in log.split())
-            out.append(f'    if n == {n}u32 {{ return "{text}" }}')
-        out += ['    ""', "}"]
+            slots = list(pool.map(record, [(*job, "slots") for job in jobs]))
+        out = ["namespace saves"]
+        for name, many in ("recorded", logs), ("recorded_slots", slots):
+            out.append(f"pub fn {name}(n: u32) -> str {{")
+            for n, log in enumerate(many):
+                text = ''.join(chr(97 + int(x) // 16) + chr(97 + int(x) % 16) for x in log.split())
+                out.append(f'    if n == {n}u32 {{ return "{text}" }}')
+            out += ['    ""', "}"]
         out += [f'test "replay: the model allows what the code did" {{ assert refused({len(logs)}u32, 0u8, true) == 0u32 }}',
                 'test "replay: a rule less is noticed" {',
-                f"    for how: u8 in 1..10u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}"]
+                f"    for how: u8 in 1..10u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}",
+                f'test "replay: slots, the model allows what the code did" {{ assert slots_refused({len(slots)}u32, 0u8, true) == 0u32 }}',
+                'test "replay: slots, a rule less is noticed" {',
+                f"    for how: u8 in 1..5u8 {{ assert slots_refused({len(slots)}u32, how, false) != 0u32 }}", "}"]
         shutil.copytree(HERE, tmp / "model", ignore=shutil.ignore_patterns("*_tests.blood", "exfat-cut", "__pycache__"))
         (tmp / "model/logs.blood").write_text("\n".join(out) + "\n")
-        print(f"{len(logs)} logs, {sum(len(x.splitlines()) - 1 for x in logs)} events")
+        print(f"{len(logs)} logs, {sum(len(x.splitlines()) - 1 for x in logs)} events, and {sum(len(x.splitlines()) - 1 for x in slots)} with slots")
         subprocess.run(["blood", "pkg", "lock"], cwd=tmp / "model", check=True, capture_output=True)
         found = subprocess.run(["blood", "test", "-k", "replay", "--show-output", "--timeout=600"], cwd=tmp / "model",
                                capture_output=True, text=True)

@@ -142,3 +142,69 @@ pub fn refused(count: u32, how: u8, loud: bool) -> u32 {
     let _y = dbg("rules ${how}: ${n} of ${count} logs refused")
     n
 }
+
+// ---- Older slots (slots.blood) ----
+
+fn slot_act(what: u8) -> B {
+    if what == 0u8 { return B.Start }
+    if what == 1u8 { return B.Play }
+    if what == 2u8 { return B.Save }
+    if what == 3u8 { return B.Period }
+    if what == 4u8 { return B.Keep }
+    if what == 5u8 { return B.Load }
+    if what == 6u8 { return B.Undo }
+    if what == 7u8 { return B.Leave }
+    if what == 8u8 { return B.Kill }
+    if what == 9u8 { return B.Fill { full: false } }
+    if what == 10u8 { return B.Fill { full: true } }
+    B.NoLoad
+}
+
+fn slot_seen(m: Slots, l: L, log: Vec<u8>, at: u64) -> bool {
+    l.auto.is == (log[at + 1u64] != 0u8) && (!l.auto.is || (l.auto.ver == log[at + 2u64] && l.auto.bat == log[at + 3u64]))
+        && l.card == log[at + 4u64] && l.slot.is == (log[at + 5u64] != 0u8)
+        && (!l.slot.is || (l.slot.ver == log[at + 6u64] && (!m.inside || l.slot.bat == log[at + 7u64])))
+        && l.running == (log[at + 8u64] != 0u8)
+        && (!l.running || (l.live == log[at + 9u64] && l.bat == log[at + 10u64]))
+}
+
+pub fn slots_refused(count: u32, how: u8, loud: bool) -> u32 {
+    let n = 0u32
+    for i: u32 in 0..count {
+        let log = decode(recorded_slots(i))
+        let m = Slots { moves: 250u8, inside: log[0] != 0u8 }
+        if how == 1u8 { m.publish = false }
+        if how == 2u8 { m.hold = false }
+        if how == 3u8 { m.names = false }
+        if how == 4u8 { m.writes_first = true }
+        let l = slot_start()
+        let events = log.len() / 12u64
+        for k: u64 in 0..events {
+            let at = 1u64 + k * 12u64
+            let a = slot_act(log[at])
+            let all: Vec<B> = []
+            verify.Model.actions(m, l, mut all)
+            let ok = false
+            let next = l
+            for x: u64 in 0..all.len() {
+                if all[x] == a {
+                    if verify.Model.step(m, l, a) is Option.Some { value } {
+                        next = value
+                        ok = next.bad == 0u8 && slot_seen(m, next, log, at)
+                    }
+                }
+            }
+            if !ok {
+                n += 1u32
+                if loud && n <= 4u32 {
+                    let _x = dbg("slots log ${i} refused at event ${k}, inside ${m.inside}: ${verify.Named.action_name(m, a)}, auto ${log[at + 1u64]} ${log[at + 2u64]}/${log[at + 3u64]}, card ${log[at + 4u64]}, slot ${log[at + 6u64]}/${log[at + 7u64]}, game ${log[at + 8u64]} ${log[at + 9u64]}/${log[at + 10u64]} held ${log[at + 11u64]}")
+                    let _y = dbg("  model before: auto ${l.auto.is} ${l.auto.ver}/${l.auto.bat} old ${l.auto.old} held ${l.auto.held}, card ${l.card}, slot ${l.slot.ver}/${l.slot.bat}, game ${l.running} ${l.live}/${l.bat} held ${l.held}, full ${l.full}, bad ${next.bad}")
+                }
+                break
+            }
+            l = next
+        }
+    }
+    let _y = dbg("slots, rules ${how}: ${n} of ${count} logs refused")
+    n
+}
