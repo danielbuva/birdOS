@@ -58,6 +58,10 @@ struct retro_keybind {
    char *joykey_label, *joyaxis_label;
    bool valid;
 };
+enum { RETRO_LANGUAGE_FRENCH = 2, RETRO_LANGUAGE_SPANISH, RETRO_LANGUAGE_GERMAN,
+   RETRO_LANGUAGE_ITALIAN, RETRO_LANGUAGE_PORTUGUESE_BRAZIL = 7 };
+#define BIRD_LANGUAGE bird_test_language
+static char bird_test_language[64] = "/nonexistent";
 #define BIRD_LOCK bird_test_lock
 static char bird_test_lock[64] = "/nonexistent";
 #include "bird-session.h"
@@ -200,6 +204,32 @@ static void check_lock(void)
    assert(bird_hotkey_config(&cfg) && !cfg.n);
 }
 
+/* The menu's language, unless RetroArch has one of its own. */
+static void check_language(void)
+{
+   static const struct { const char *file, *before, *after; } tries[] = {
+      {"es\n", NULL, "3"}, {"pt", "0", "7"}, {"fr\n", "", "2"}, {"es\n", "4", "4"},
+      {"ja\n", NULL, NULL}, {"", NULL, NULL}, {"spanish\n", "0", "0"}
+   };
+   char name[] = "/tmp/bird-language-XXXXXX";
+   int fd = mkstemp(name);
+   assert(fd >= 0 && !close(fd));
+   strcpy(bird_test_language, name);
+   for (size_t i = 0; i < sizeof(tries) / sizeof(*tries); i++) {
+      config_file_t cfg = {0};
+      FILE *f = fopen(name, "w");
+      assert(f && fputs(tries[i].file, f) >= 0 && !fclose(f));
+      if (tries[i].before)
+         config_set_string(&cfg, "user_language", tries[i].before);
+      assert(bird_language(&cfg));
+      if (tries[i].after)
+         EXPECT("user_language", tries[i].after);
+      else
+         assert(!cfg.n);
+   }
+   assert(!unlink(name));
+}
+
 int main(int argc, char **argv)
 {
    config_file_t cfg = {0};
@@ -213,6 +243,7 @@ int main(int argc, char **argv)
    }
    check_hotkeys();
    check_lock();
+   check_language();
    assert(bird_session_apply(&cfg) && !cfg.n);
    assert(!setenv("BIRD_PROVIDER_DIR", "/verified", 1));
    assert(!bird_provider_settings(&cfg));
