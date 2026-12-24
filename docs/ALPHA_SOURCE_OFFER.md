@@ -41,8 +41,8 @@ A release build (`release.sh` with the empty `release` file beside the key)
 runs the command itself into `<out>/source` and prints `DO NOT PUBLISH` when
 it is incomplete.
 
-**It is incomplete today**, for one reason: the x86 programs that Box64 and
-Box86 ship ready-built ([below](#box64-and-box86)).
+With a real build's legal-info and library lists nothing is expected to be
+missing.
 
 ## Old port libraries
 
@@ -59,19 +59,38 @@ is 1.1.1c). Replacing them is work for after build 19.
 
 ## Box64 and Box86
 
-| Files | From |
-| --- | --- |
-| x86-64 and i386 `bash` 5.1.16 (GPL-3.0) | Packaged the way Ubuntu or Debian does; the exact build was not found in Ubuntu 22.04 |
-| x86-64 `libpng12` | Ubuntu 16.04 |
-| i386 `libstdc++.so.5` | Ubuntu |
-| `libssl`, `libcrypto` | Red Hat 6 builds, going by their compiler stamp |
-| mbedTLS | Debian 12 builds, going by their compiler stamp |
-| Other `libgcc_s`, `libstdc++`, `libunwind`, `libpng` | Not traced |
+Box64 and Box86 ship x86 programs ready-built in their repositories. The image
+now replaces the two kinds that need source, `bash` (GPL-3.0) and the GCC
+libraries, with files from Ubuntu packages ([x86.tsv](../tools/system/x86.tsv),
+[x86-libs.sh](../tools/system/x86-libs.sh)), whose sources are locked. The
+bundle repacks the two archives without the originals.
 
-`bash`, `libgcc_s` and `libstdc++` need source. The plan for after build 19 is
-to replace the two `bash` with Ubuntu 22.04's (`5.1-6ubuntu1.1`, source
-locked) and each untraced library the same way. It needs a test on a handheld
-with an x86 port.
+| File | x86-64 | i386 |
+| --- | --- | --- |
+| `bash` 5.1.16 | Ubuntu 22.04 | Ubuntu 22.04 |
+| `libstdc++.so.5` | 22.04 | 22.04 |
+| `libstdc++.so.6`, `libgcc_s.so.1` | 26.04 | 20.04 |
+
+22.04 does not fit the last row: on x86-64 it is older than what Box64 ships
+and drops `GLIBCXX_3.4.31` to `3.4.34`, and on i386 it calls four C library
+functions Box86 has no wrapper for. The chosen files keep every versioned
+symbol of the ones they replace and call nothing unwrapped, except that the
+x86-64 `libstdc++.so.5` has 17 template symbols fewer. These are checks of
+the files on a computer, not a run under Box64.
+
+OpenSSL, libpng, mbedTLS and libunwind stay as shipped. Their licenses need
+their text, not their source, and the image takes it from Ubuntu's sources.
+
+**Ports to try on C.** PortMaster's own list names two that run through Box:
+
+| Port | Runs through | Needs |
+| --- | --- | --- |
+| Deponia | Box64 | The bought Linux game files |
+| Airline Tycoon Deluxe | Box86 | The bought game files |
+
+Other ports may use Box without saying so. Without a bought game,
+`box64 /usr/bin/bash-x64 -c 'echo $BASH_VERSION'` and the same with `box86`
+and `bash-x86` show that the new shell and `libgcc_s` load.
 
 ## Apps
 
@@ -127,12 +146,14 @@ longer copies them, and the bundle repacks the archive without them.
 1. Build as usual. The `system` step must compile `bird-licenses` and must not
    print `license texts are missing`.
 2. Run the command above, with the apps, and read `MISSING.txt`. Expected:
-   `box64.tgz` and `box86.tgz` only.
+   nothing missing.
 3. On a handheld, open Manage > System > Information > Licenses and page
    through one long text.
 
-Some notice extraction is unverified: the reader archives for dkjson, lpeg,
-MuPDF, SQLite, GLib, Spore and tar were not fetched when this was written.
+Checked on 24 December on a computer: the command fetched every lock and app
+source (2.2 GB) except MuPDF's, tar's and WebKit's, whose sites were not
+reachable, and a notice was found in every fetched archive. The legal-info,
+the kernel configuration and the browser's library list come only from a build.
 
 ## Open question for dani
 

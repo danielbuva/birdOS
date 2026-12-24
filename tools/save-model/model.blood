@@ -6,9 +6,9 @@ namespace saves
 /// What /run/bird holds of one closed session. `st`: 0 nothing, 1 `job`, 2 `failed`,
 /// 3 a recovery copy (0.data without either), 4 superseded by a newer publication.
 /// `keep`: the state it replaces goes to a slot first.
-/// `ver` progress in the state, `bat` its battery.
+/// `ver` progress in the state, `bat` its battery. `id`: which game of this start left it, 0 unless `keeps`.
 @derive(Eq, Ord, Hash, Copy)
-pub struct Claim { pub st: u8, pub ver: u8, pub bat: u8, pub at: u8, pub keep: bool }
+pub struct Claim { pub st: u8, pub ver: u8, pub bat: u8, pub at: u8, pub keep: bool, pub id: u8 = 0u8 }
 
 @derive(Eq, Ord, Hash, Copy)
 pub struct S {
@@ -37,6 +37,12 @@ pub struct S {
     pub full: u8,
     /// Newest in-game save a closed session left behind.
     pub saved: u8,
+    /// With `keeps`: games since the start (3 is any later one), the progress that a power off copied to
+    /// Bird/unsaved for the first and the second, and whether the person was told that a copy failed.
+    pub games: u8,
+    pub kept1: u8,
+    pub kept2: u8,
+    pub told: bool,
     /// Set by the step that broke a promise, for `check`.
     pub bad: u8,
 }
@@ -97,6 +103,10 @@ pub struct Rules {
     /// The wait for an earlier state may give up. The closing state then stays in RAM (fe670bca).
     pub late: bool = false,
     pub late_kept: bool = false,
+    /// Power off copies what could not be written to the card, or says so and goes on when asked again (1be0e771).
+    pub keeps: bool = false,
+    /// The copy's name has the start in it. A game's number comes back after a start.
+    pub new_names: bool = true,
 }
 
 @derive(Copy)
@@ -106,7 +116,8 @@ pub fn empty() -> Claim { Claim { st: 0u8, ver: 0u8, bat: 0u8, at: 0u8, keep: fa
 
 pub fn start_state() -> S {
     S { file: false, fver: 0u8, fbat: 0u8, fold: 0u8, fat: 0u8, bat: 0u8, srm: false, slot: 0u8, a: empty(), b: empty(),
-        running: false, live: 0u8, livebat: 0u8, later: false, made: 0u8, tick: 1u8, full: 0u8, saved: 0u8, bad: 0u8 }
+        running: false, live: 0u8, livebat: 0u8, later: false, made: 0u8, tick: 1u8, full: 0u8, saved: 0u8,
+        games: 0u8, kept1: 0u8, kept2: 0u8, told: false, bad: 0u8 }
 }
 
 pub fn visible(m: M, s: S, c: Claim) -> bool {
@@ -165,7 +176,26 @@ pub fn begin(m: M, s: S) -> S {
 
 pub fn put_claim(s: S, c: Claim) -> S {
     let t = s
-    if t.a.st == 0u8 { t.a = c } else { t.b = c }
+    let own = c
+    own.id = s.games
+    t.told = false
+    if t.a.st == 0u8 { t.a = own } else { t.b = own }
+    t
+}
+
+/// supervisor.sh's claim_settled(). A copy that has its name already is not made again.
+pub fn keep_copy(m: M, s: S, c: Claim) -> S {
+    let t = s
+    if c.st != 2u8 && c.st != 3u8 { return t }
+    let there = if m.r.new_names { 0u8 } else if c.id == 1u8 { s.kept1 } else if c.id == 2u8 { s.kept2 } else { 0u8 }
+    if there != 0u8 {
+        if there != c.ver { t.bad = 6u8 }
+    } else if s.full != 0u8 {
+        if !s.told { t.bad = 6u8 }
+    } else if !m.r.new_names {
+        if c.id == 1u8 { t.kept1 = c.ver }
+        if c.id == 2u8 { t.kept2 = c.ver }
+    }
     t
 }
 
@@ -389,13 +419,14 @@ impl verify.Model<S, A> for M {
         }
         if m.r.battery_dies { out.push(A.BatteryDies) }
         let claims = s.a.st != 0u8 || s.b.st != 0u8
-        if !s.running && (!claims || !m.r.refuse_off) { out.push(A.PowerOff) }
+        if !s.running && (!claims || !m.r.refuse_off || (m.r.keeps && next_job(m, s) == 0u8)) { out.push(A.PowerOff) }
     }
 
     fn step(m: Self, s: S, a: A) -> Option<S> {
         let t = s
         match (a) {
-            A.Start => { t = begin(m, s) },
+            A.Start => { t = begin(m, s)
+                if m.r.keeps && s.games < 3u8 { t.games = s.games + 1u8 } },
             A.Play => { t.made = s.made + 1u8
                 t.live = s.made + 1u8 },
             A.InGameSave => { t.livebat = s.live
@@ -452,10 +483,22 @@ impl verify.Model<S, A> for M {
                 t.a = empty()
                 t.b = empty()
                 t.running = false
+                t.games = 0u8
+                t.told = false
                 // A save made in the game and left behind must be on the card by now.
                 if m.r.has_battery && s.bat < s.saved { t.bad = 4u8 } },
             A.PowerOff => {
-                if s.a.st != 0u8 || s.b.st != 0u8 { t.bad = 3u8 }
+                if m.r.keeps {
+                    t = keep_copy(m, keep_copy(m, s, s.a), s.b)
+                    // Refused once, with a word on the screen.
+                    if t.bad == 6u8 && s.full != 0u8 && !s.told {
+                        t = s
+                        t.told = true
+                        return Option.Some { value: renumber(t) }
+                    }
+                    t.games = 0u8
+                    t.told = false
+                } else if s.a.st != 0u8 || s.b.st != 0u8 { t.bad = 3u8 }
                 t.a = empty()
                 t.b = empty() },
         }
@@ -475,6 +518,9 @@ impl verify.Model<S, A> for M {
         }
         if s.bad == 5u8 {
             broken.push(verify.FailureId.invariant("dropped-state", verify.FailureKind.Custom("a game was left and its state is nowhere")))
+        }
+        if s.bad == 6u8 {
+            broken.push(verify.FailureId.invariant("not-kept", verify.FailureKind.Custom("switched off without a save, and nobody was told")))
         }
         if s.bad == 3u8 {
             broken.push(verify.FailureId.invariant("dropped", verify.FailureKind.Custom("switched off with a save only in RAM")))

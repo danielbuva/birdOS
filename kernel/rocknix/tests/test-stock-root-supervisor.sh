@@ -14,7 +14,7 @@ grep -Fq 'LAUNCHER=/flash/bird/bird-launcher' "$SUPERVISOR"
 # No process runs between a game and the menu to clear the frame marker, but
 # a stale one can never vouch for the next launcher.
 grep -A1 -Fx '	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"' "$SUPERVISOR" | \
-	grep -Fqx '	"$LAUNCHER" &'
+	grep -Fqx '	"$LAUNCHER" ${SWITCHED:+"$SWITCHED"} &'
 grep -Fq 'RUNNER=/flash/bird/run-content.sh' "$SUPERVISOR"
 grep -Fq 'INPUT_TESTER=/flash/bird/bird-input-tester' "$SUPERVISOR"
 grep -Fq 'PIDWAIT=/flash/bird/bird-pidwait' "$SUPERVISOR"
@@ -255,7 +255,7 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p' "$SUPERVISOR")"
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
 AFTER_GAME= AFTER_PID=
@@ -393,6 +393,81 @@ after_game_stop
 [ -z "$AFTER_PID" ]
 [ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/A Game.gb
 client hook stop after-game' ]
+# After a switch each game gets its turn, and a stop leaves none running.
+cat >"$TMP/after" <<'EOF'
+#!/bin/sh
+echo "client $*" >>"$CALLS"
+[ "$3" != /storage/roms/GB/Long.gb ] || exec sleep 30
+EOF
+: >"$CALLS"
+AFTER_GAME=$'/storage/roms/GB/A Game.gb\n/storage/roms/GB/Long.gb\n/storage/roms/GB/Never.gb'
+after_game_start
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+	! grep -q Long "$CALLS" || break
+	sleep 0.1
+done
+after_game_stop
+[ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/A Game.gb
+client hook after-game /storage/roms/GB/Long.gb
+client hook stop after-game' ]
+
+# From game to game (docs/GAME_SWITCH.md): what the owner left is started
+# without a menu, noted as opened, and the next menu learns the last one.
+cat >"$TMP/switching" <<'EOF'
+#!/bin/sh
+[ "$1" = run ] || exit 0
+sed -n 4p "$2" >>"$CALLS"
+[ ! -e "$CALLS.off" ] || : >"$SWITCH_STOP"
+[ ! -s "$CALLS.next" ] || { head -n 4 "$CALLS.next" >"$SWITCH_NEXT"; sed -i.bak 1,4d "$CALLS.next"; }
+rm -f "$2"
+exit "$(cat "$CALLS.status")"
+EOF
+chmod 0755 "$TMP/switching"
+CONTENT_CLIENT=$TMP/switching SWITCH_NEXT=$TMP/switch-next SWITCH_STOP=$TMP/switch-stop
+RECENT_LOG=$TMP/recent.txt LAUNCHER=$TMP/ours OUR_LAUNCHER=$TMP/ours
+export SWITCH_NEXT
+rm -f "$CALLS.lease" "$SWITCH_NEXT" "$SWITCH_STOP"
+switching() {
+	STATUS=0 SWITCHED= AFTER_GAME=
+	: >"$CALLS"
+	printf '\n/storage/roms/GB/One.gb\n' >"$RECENT_LOG"
+	printf '1\ngambatte\nONE\n/storage/roms/GB/One.gb\n' >"$REQUEST"
+	# shellcheck disable=SC2059
+	printf "$1" >"$CALLS.next"
+	run_games >"$TMP/switch.log" || STATUS=$?
+	PLAYED=$(tr '\n' ';' <"$CALLS") RECENT=$(tr '\n' ';' <"$RECENT_LOG")
+}
+echo 0 >"$CALLS.status"
+switching ''
+[ "$STATUS:$PLAYED:$SWITCHED" = '0:/storage/roms/GB/One.gb;:' ] && [ ! -e "$SWITCH_NEXT" ]
+[ "$RECENT" = ';/storage/roms/GB/One.gb;' ]
+switching '1\nsnes9x\nTWO %%s\n/storage/roms/SFC/Two $(x) %%s.sfc\n3\n-\nTHREE\n/storage/roms/ports/Three.sh\n'
+[ "$STATUS:$PLAYED" = '0:/storage/roms/GB/One.gb;/storage/roms/SFC/Two $(x) %s.sfc;/storage/roms/ports/Three.sh;' ]
+[ "$SWITCHED" = /storage/roms/ports/Three.sh ] && [ ! -s "$SWITCH_NEXT" ]
+[ "$RECENT" = ';/storage/roms/GB/One.gb;;/storage/roms/SFC/Two $(x) %s.sfc;;/storage/roms/ports/Three.sh;' ]
+[ "$AFTER_GAME" = $'/storage/roms/GB/One.gb\n/storage/roms/SFC/Two $(x) %s.sfc\n/storage/roms/ports/Three.sh' ]
+grep -q '^bird switch to=/storage/roms/ports/Three.sh uptime=' "$TMP/switch.log"
+# There and back: each game is synced once. The last status is the one kept.
+echo 3 >"$CALLS.status"
+switching '1\ng\nTWO\n/storage/roms/GB/Two.gb\n1\ng\nONE\n/storage/roms/GB/One.gb\n'
+[ "$STATUS:$PLAYED" = '3:/storage/roms/GB/One.gb;/storage/roms/GB/Two.gb;/storage/roms/GB/One.gb;' ]
+[ "$AFTER_GAME" = $'/storage/roms/GB/One.gb\n/storage/roms/GB/Two.gb' ]
+echo 0 >"$CALLS.status"
+# A power off asked for from outside, or a cut file: no game follows.
+: >"$CALLS.off"
+switching '1\ng\nTWO\n/storage/roms/GB/Two.gb\n'
+[ "$PLAYED:$SWITCHED" = '/storage/roms/GB/One.gb;:' ] && [ ! -s "$SWITCH_NEXT" ]
+rm "$CALLS.off"
+# That power off was refused, or an earlier supervisor left its choice behind.
+printf '1\ng\nOLD\n/storage/roms/GB/Old.gb\n' >"$SWITCH_NEXT"
+switching ''
+[ "$PLAYED:$SWITCHED" = '/storage/roms/GB/One.gb;:' ] && [ ! -e "$SWITCH_STOP" ]
+switching '1\ng\nTWO\n\n'
+[ "$PLAYED:$SWITCHED" = '/storage/roms/GB/One.gb;:' ] && [ ! -s "$SWITCH_NEXT" ]
+# A theme gets no argument that it doesn't know.
+LAUNCHER=$TMP/theme
+switching '1\ng\nTWO\n/storage/roms/GB/Two.gb\n'
+[ "$PLAYED:$SWITCHED" = '/storage/roms/GB/One.gb;/storage/roms/GB/Two.gb;:' ]
 rm "$APPS_LIST"
 CONTENT_CLIENT=$TMP/client
 # A crashed menu starts again. The third crash, each within a minute of the
@@ -557,7 +632,8 @@ unset -f request_reboot
 REQUEST=$APP_REQUEST
 unset -f timeout app
 
-grep -Fq '10) consume_handoff_action && run_content "$REQUEST" ;;' "$SUPERVISOR"
+grep -Fq '10) consume_handoff_action && run_games ;;' "$SUPERVISOR"
+grep -Fq '10) run_games ;;' "$SUPERVISOR"
 grep -Fq '11) consume_handoff_action && request_poweroff ;;' "$SUPERVISOR"
 grep -Fq '12) consume_handoff_action && run_portmaster ;;' "$SUPERVISOR"
 grep -Fq '14) consume_handoff_action && request_reboot ;;' "$SUPERVISOR"
@@ -687,8 +763,8 @@ awk '
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
-	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|SAVE_REFUSED)=/ {print; next}
-	/^(content_running|claim_settled|tell_refused)\(\) \{/,/^}/ {print; next}
+	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED)=/ {print; next}
+	/^(content_running|claim_running|claim_settled|claim_name|card_work|game_refused_once|tell_refused)\(\) \{/,/^}/ {print; next}
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
@@ -722,6 +798,7 @@ run_shutdown_case() (
 		BIRD_UPTIME_PATH="$TMP/uptime"
 	BOOT_ID=deadbeef
 	export BIRD_KEPT_SAVES="$TMP/kept" BIRD_SAVE_REFUSED="$TMP/refused-save"
+	export BIRD_CARD_SILENT="$TMP/silent" BIRD_CARD_SILENT_LIMIT="${BIRD_CARD_SILENT_LIMIT:-1}"
 	CONTENT_STATE_DIR=$TMP
 	SHUTDOWN_LOG=$TMP/shutdown.log
 	REQUEST_MODE= INPUT_TESTER=$TMP/tester
@@ -745,6 +822,7 @@ reset_shutdown_case() {
 cat >"$TMP/tester" <<'FAKE'
 #!/bin/sh
 printf 'notice bl_power=%s %s\n' "$(cat "$BIRD_TEST_BL_POWER")" "$2" >>"$BIRD_TEST_EVENTS"
+printf '%s\n' "$3" >"$BIRD_TEST_EVENTS.text"
 FAKE
 chmod +x "$TMP/tester"
 CLAIM=$TMP/unsaved-0123456789abcdef0123456789abcdef
@@ -755,20 +833,20 @@ systemctl --force ${action#request_}"
 	reset_shutdown_case
 	mkdir "$CLAIM"
 	run_shutdown_case "$action" >"$TMP/out"
-	[ "$(cat "$EVENTS")" = "$went" ] && [ ! -e "$TMP/kept" ]
+	[ "$(cat "$EVENTS")" = "$went" ] && [ ! -e "$TMP/kept" ] || exit 1
 	for part in 0.data .bird-save-Ab12Cd failed; do
 		reset_shutdown_case
 		rm -rf "$CLAIM" "$TMP/kept"; mkdir "$CLAIM"
 		printf 'progress' >"$CLAIM/$part"; printf '/a/b.state' >"$CLAIM/0.path"
 		run_shutdown_case "$action" >"$TMP/out"
-		[ "$(cat "$EVENTS")" = "$went" ] && diff -r "$CLAIM" "$KEPT"
-		[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ -e "$CLAIM/$part" ]
+		[ "$(cat "$EVENTS")" = "$went" ] && diff -r "$CLAIM" "$KEPT" || exit 1
+		[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ -e "$CLAIM/$part" ] || exit 1
 	done
 	# The same ID from another start is another game's.
 	reset_shutdown_case
 	mv "$KEPT" "$TMP/kept/0badcafe-${KEPT##*-}"; printf 'newer' >"$CLAIM/0.data"
 	run_shutdown_case "$action" >"$TMP/out"
-	[ "$(cat "$EVENTS")" = "$went" ] && [ "$(cat "$KEPT/0.data")" = newer ]
+	[ "$(cat "$EVENTS")" = "$went" ] && [ "$(cat "$KEPT/0.data")" = newer ] || exit 1
 	[ "$(cat "$TMP/kept/0badcafe-${KEPT##*-}/failed")" = progress ]
 	[ "$(ls -A "$TMP/kept" | wc -l)" -eq 2 ]
 	reset_shutdown_case
@@ -780,16 +858,65 @@ systemctl --force ${action#request_}"
 	grep -q 'pending save recovery' "$TMP/out"
 	: >"$EVENTS"
 	run_shutdown_case "$action" >"$TMP/out" 2>/dev/null
-	[ "$(cat "$EVENTS")" = "$went" ] && grep -q 'goes on without save' "$TMP/out"
+	[ "$(cat "$EVENTS")" = "$went" ] && grep -q 'goes on without save' "$TMP/out" || exit 1
 	rm -rf "$TMP"/refused-save-* "$TMP/kept" "$CLAIM"
-	# Never while a game still runs: the folder may be its.
+	# A game that still runs without a record refuses once, with the right word.
+	# Then its own folder is passed over, and another game's is kept.
 	mkdir -p "$TMP/groups/bird-content-deadbeef-1-2.scope" "$CLAIM"
 	printf 'populated 1\n' >"$TMP/groups/bird-content-deadbeef-1-2.scope/cgroup.events"
+	inode=$(stat -c %i "$TMP/groups/bird-content-deadbeef-1-2.scope")
+	own=$TMP/unsaved-$(printf '%016x%016x' "$inode" "$inode")
+	mkdir "$own"; : >"$own/0.data"; printf 'progress' >"$CLAIM/0.data"
 	reset_shutdown_case
 	status=0
 	run_shutdown_case "$action" >"$TMP/out" || status=$?
-	[ "$status" -eq 74 ] && ! grep -q systemctl "$EVENTS" || exit 1
-	rm -r "$TMP"/refused-save-* "$TMP/groups" "$CLAIM"
+	[ "$status" -eq 74 ] && [ "$(cat "$EVENTS")" = 'notice bl_power=0 A GAME IS STILL OPEN' ] || exit 1
+	: >"$EVENTS"
+	run_shutdown_case "$action" >"$TMP/out"
+	[ "$(cat "$EVENTS")" = "$went" ] && diff -r "$CLAIM" "$KEPT" || exit 1
+	[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ]
+	# The same with a card that takes nothing: the other game's save is named.
+	rm -r "$TMP/kept"; : >"$TMP/kept"
+	printf '/a/States/Zelda.state.auto' >"$CLAIM/0.path"
+	reset_shutdown_case
+	status=0
+	run_shutdown_case "$action" >"$TMP/out" 2>/dev/null || status=$?
+	[ "$status" -eq 74 ] && [ "$(sed -n 1p "$EVENTS.text")" = Zelda ] || exit 1
+	: >"$EVENTS"
+	run_shutdown_case "$action" >"$TMP/out" 2>/dev/null
+	[ "$(cat "$EVENTS")" = "$went" ]
+	rm -r "$TMP"/refused-* "$TMP/groups" "$own" "$TMP/kept"
+	# A card that doesn't answer: the wait ends, two saves are one refusal, and
+	# the next request goes on after a short wait. A card that answers again keeps both.
+	cat >"$FAKE_BIN/cp" <<'FAKE'
+#!/bin/sh
+exec sleep 30
+FAKE
+	chmod +x "$FAKE_BIN/cp"
+	cp "$FAKE_BIN/cp" "$FAKE_BIN/sync"
+	other=$TMP/unsaved-1123456789abcdef1123456789abcdef
+	cp -r "$CLAIM" "$other"; printf '/a/Mario 3.srm' >"$other/0.path"
+	reset_shutdown_case
+	status=0; SECONDS=0
+	BIRD_KEPT_LIMIT=1 run_shutdown_case "$action" >"$TMP/out" 2>/dev/null || status=$?
+	[ "$status" -eq 74 ] && [ "$SECONDS" -lt 10 ] || exit 1
+	[ "$(cat "$EVENTS")" = 'notice bl_power=0 A SAVE IS NOT ON THE CARD' ]
+	[ "$(sed -n 1,4p "$EVENTS.text")" = 'Zelda
+Mario 3
+
+THE CARD DOES NOT ANSWER.' ]
+	: >"$EVENTS"; SECONDS=0
+	run_shutdown_case "$action" >"$TMP/out" 2>/dev/null
+	[ "$(cat "$EVENTS")" = "$went" ] && [ "$SECONDS" -lt 10 ] || exit 1
+	# One that answers again but is slow gets the full time, not the short one.
+	rm "$FAKE_BIN/sync"
+	printf '#!/bin/sh\nsleep 2\nexec /bin/cp "$@"\n' >"$FAKE_BIN/cp"
+	reset_shutdown_case
+	run_shutdown_case "$action" >"$TMP/out"
+	rm "$FAKE_BIN/cp"
+	[ "$(ls -A "$TMP/kept" | wc -l)" -eq 2 ] && [ ! -e "$TMP/silent" ] || exit 1
+	[ "$(cat "$EVENTS")" = "$went" ] && [ ! -e "$TMP/.card-answers" ] || exit 1
+	rm -r "$TMP"/refused-* "$TMP/kept" "$CLAIM" "$other"
 done
 
 # A state still being written turns the screen off at once, then holds the
@@ -798,7 +925,8 @@ done
 cat >"$FAKE_BIN/writer" <<'FAKE'
 #!/bin/sh
 printf 'write %s bl_power=%s\n' "$1" "$(cat "$BIRD_TEST_BL_POWER")" >>"$BIRD_TEST_EVENTS"
-if [ "$BIRD_TEST_WRITE" = fails ]; then mv "$BIRD_TEST_CLAIM/job" "$BIRD_TEST_CLAIM/failed"
+if [ "$BIRD_TEST_WRITE" = hangs ]; then exec sleep 30
+elif [ "$BIRD_TEST_WRITE" = fails ]; then mv "$BIRD_TEST_CLAIM/job" "$BIRD_TEST_CLAIM/failed"
 else rm -r "$BIRD_TEST_CLAIM"; fi
 FAKE
 chmod +x "$FAKE_BIN/writer"
@@ -819,6 +947,24 @@ systemctl --force ${action#request_}" ]
 	[ "$status" -eq 74 ] && [ "$(cat "$EVENTS")" = 'write save bl_power=4
 notice bl_power=0 A SAVE IS NOT ON THE CARD' ] && [ "$(cat "$TMP/bl_power")" = 0 ] || exit 1
 	rm -r "$CLAIM" "$TMP"/refused-save-* "$TMP/kept"
+	# A writer stuck in the card: its state is still in RAM, so it is kept instead.
+	reset_shutdown_case
+	mkdir "$CLAIM"; : >"$CLAIM/job"; SECONDS=0
+	(BIRD_TEST_CLAIM=$CLAIM BIRD_TEST_WRITE=hangs CONTENT_CLIENT=$FAKE_BIN/writer
+	export BIRD_TEST_CLAIM BIRD_TEST_WRITE BIRD_WRITE_LIMIT=1 BIRD_CARD_SILENT_LIMIT=10
+	run_shutdown_case "$action") >/dev/null 2>&1
+	[ "$SECONDS" -lt 10 ] && diff -r "$CLAIM" "$KEPT" || exit 1
+	[ "$(sed -n '$p' "$EVENTS")" = "systemctl --force ${action#request_}" ]
+	rm -r "$CLAIM" "$TMP/kept"
+	# Every waiting save adds its own time.
+	reset_shutdown_case
+	printf '#!/bin/sh\nsleep 2.5\nrm -r "$BIRD_TEST_CLAIM" "$BIRD_TEST_CLAIM"-*\n' >"$FAKE_BIN/slow-writer"
+	chmod +x "$FAKE_BIN/slow-writer"
+	mkdir "$CLAIM" "$CLAIM-2" "$CLAIM-3" "$CLAIM-4"
+	: >"$CLAIM/job"; : >"$CLAIM-2/job"; : >"$CLAIM-3/job"; : >"$CLAIM-4/job"
+	(BIRD_TEST_CLAIM=$CLAIM CONTENT_CLIENT=$FAKE_BIN/slow-writer
+	export BIRD_TEST_CLAIM BIRD_WRITE_LIMIT=1; run_shutdown_case "$action") >/dev/null
+	[ ! -e "$TMP/silent" ] && [ ! -e "$TMP/kept" ] && [ ! -e "$CLAIM" ] || exit 1
 done
 reset_shutdown_case
 (run_shutdown_case request_poweroff) >/dev/null
@@ -863,12 +1009,12 @@ for action in request_reboot request_poweroff; do
 	(run_shutdown_case "$action"; wait) >/dev/null
 	wait
 	for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(cat "$TMP/blank")" != 4 ] || break; sleep 0.1; done
-	[ "$(cat "$TMP/blank")" = 4 ] && [ "$(cat "$TMP/bl_power")" = 4 ]
+	[ "$(cat "$TMP/blank")" = 4 ] && [ "$(cat "$TMP/bl_power")" = 4 ] || exit 1
 	reset_shutdown_case
 	: >"$TMP/panel-early"
 	status=0
 	BIRD_TEST_SYSTEMCTL_STATUS=5 run_shutdown_case "$action" >/dev/null || status=$?
-	[ "$status" -eq 5 ] && [ "$(cat "$TMP/blank")" = 0 ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+	[ "$status" -eq 5 ] && [ "$(cat "$TMP/blank")" = 0 ] && [ "$(cat "$TMP/bl_power")" = 0 ] || exit 1
 	reset_shutdown_case
 	: >"$TMP/panel-early"; : >"$TMP/ordered-shutdown"
 	(run_shutdown_case "$action") >/dev/null
@@ -970,7 +1116,7 @@ sed -n '/^\[ -d \/run\/bird \]/p' "$SUPERVISOR" | \
 	LOG_DIR=$TMP/shutdown-log-dir
 	mkdir() { printf 'mkdir\n' >>"$TMP/dir-events"; command mkdir "$@"; }
 	. "$TMP/ensure-dirs"
-	[ -d "$TMP/run" ] && [ -d "$LOG_DIR" ]
+	[ -d "$TMP/run" ] && [ -d "$LOG_DIR" ] || exit 1
 	. "$TMP/ensure-dirs"
 	[ "$(cat "$TMP/dir-events")" = mkdir ]
 )
@@ -1041,16 +1187,16 @@ logs bbbbbbbb whole open
 [ "$(cat "$TMP/logs/stock-root-supervisor.log")" = 'one dies
 one whole
 two whole' ]
-[ -e "$TMP/early.pid" ] && [ "$(cat "$TMP/logs/early-initramfs-latest.log")" = 'this menu' ]
+[ -e "$TMP/early.pid" ] && [ "$(cat "$TMP/logs/early-initramfs-latest.log")" = 'this menu' ] || exit 1
 [ "$(cat "$TMP/logs/stock-root-supervisor-aaaaaaaa.log" "$TMP/logs/early-initramfs-aaaaaaaa.log" \
 	"$TMP/logs/shutdown-aaaaaaaa.log")" = 'last boot
 last menu
 last end' ]
-[ -f "$TMP/logs/shutdown-latest.log" ] && [ ! -s "$TMP/logs/shutdown-latest.log" ]
+[ -f "$TMP/logs/shutdown-latest.log" ] && [ ! -s "$TMP/logs/shutdown-latest.log" ] || exit 1
 logs bbbbbbbb again ended
 [ "$(tail -n 2 "$TMP/logs/stock-root-supervisor.log")" = 'one again
 two again' ]
-[ ! -e "$TMP/early.pid" ] && [ ! -e "$TMP/logs/stock-root-supervisor-bbbbbbbb.log" ]
+[ ! -e "$TMP/early.pid" ] && [ ! -e "$TMP/logs/stock-root-supervisor-bbbbbbbb.log" ] || exit 1
 # Both ways a menu gets there, and before anything writes to those logs.
 grep -A2 -Fx '	EARLY_DUE=open' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 grep -B1 -Fx '	after_game_start' "$SUPERVISOR" | grep -Fqx '	settle_logs'
