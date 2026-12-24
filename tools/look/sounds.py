@@ -617,11 +617,21 @@ def robin():
         error=(mix((0, tone(80, 311, decay=30, partials=WOOD)), (110, tone(110, 262, decay=40, partials=WOOD))), 4800))
 
 
+def dunnock():
+    """As little as a row of squares: one dry tick, lower or higher."""
+    return dict(
+        move=(tone(16, 1400, decay=4), 2200),
+        open=(mix((0, tone(30, 900, decay=9)), (38, tone(34, 1800, decay=10))), 3000),
+        back=(mix((0, tone(30, 1800, decay=9)), (38, tone(34, 900, decay=10))), 2800),
+        value=(tone(16, 2100, decay=4), 2200),
+        error=(mix((0, tone(40, 300, decay=14)), (70, tone(50, 300, decay=18))), 4000))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
-                                 nightingale, goldcrest, robin, turnstone)}
+                                 nightingale, goldcrest, robin, turnstone, dunnock)}
 
 
 def sounds(look):
