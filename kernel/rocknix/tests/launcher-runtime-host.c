@@ -2748,7 +2748,7 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0x5c0c93f7c55cd8f8UL,
+    ok &= check_full_render_golden(0xd44ebe86467d260cUL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
@@ -2904,6 +2904,174 @@ static int dirty_framebuffer_matches_full(u32 pages, const char *message) {
 
 /* The recent list: opened, moved in, filled in behind the menu and closed.
  * Every step must leave the same pixels as drawing the whole screen. */
+/* Search (bird-search.h): every letter filters, the best matches come first,
+ * and each step draws what a full redraw would. */
+static int search_press(u16 code) {
+    struct input_event event = {0};
+    event.type = EV_KEY;
+    event.code = code;
+    event.value = 1;
+    return handle_event(&event);
+}
+
+static void search_shot(const char *name) {
+    const char *folder = getenv("BIRD_SHOTS");
+    char path[512];
+    FILE *file;
+    if (!folder) return;
+    snprintf(path, sizeof(path), "%s/%s.raw", folder, name);
+    file = fopen(path, "wb");
+    if (!file) return;
+    fwrite(fake_framebuffer, 1, RG34XX_FB_BYTES, file);
+    fclose(file);
+}
+
+/* A press on a screen that is whole, checked against a full redraw. */
+static int search_step(u16 code, const char *message) {
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    search_press(code);
+    return dirty_framebuffer_matches_full(1U, message);
+}
+
+static int run_search_tests(void) {
+    int ok = 1;
+    u32 word_at;
+    const char *name;
+    setup_main_view();
+    setup_test_framebuffer(1U, fake_framebuffer);
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+    pending_replacement = PENDING_REPLACEMENT_NONE;
+    storage_ready = 0;
+    open_test_page(MENU_NODE_PLAY, MENU_NODE_PLAY_SEARCH);
+    ok &= check(selected_node() == MENU_NODE_PLAY_SEARCH,
+                "Search is not on the Play page");
+    (void)select_current();
+    ok &= check(view == VIEW_SEARCH && selection == SEARCH_KEYS && !search_count,
+                "Search did not open on its keyboard");
+    draw_screen();
+    search_shot("search-empty");
+
+    /* D-pad to a letter and type it. */
+    search_press(BTN_DPAD_RIGHT);
+    search_press(BTN_DPAD_DOWN);
+    ok &= check(search_key == 11U, "the keyboard did not move by rows and columns");
+    ok &= dirty_framebuffer_matches_full(1U, "moving on the keyboard differs");
+    search_press(BTN_DPAD_UP);
+    search_press(BTN_DPAD_LEFT);
+    search_key = 12U; /* M */
+    ok &= search_step(BTN_EAST, "typing a letter differs");
+    ok &= check(search_length == 1U && search_query[0] == 'M' &&
+                    selection == SEARCH_KEYS && search_count,
+                "A did not type the lit letter");
+    search_key = 0U;
+    search_press(BTN_EAST);
+    search_key = 17U; /* R */
+    search_press(BTN_EAST);
+    ok &= check(search_length == 3U && !memcmp(search_query, "MAR", 3U),
+                "the query is not what was typed");
+    for (u32 row = 0U; row < search_count; row++) {
+        char letters[96];
+        u8 starts[96];
+        u32 length;
+        name = catalog_entry_name(search_result[row]);
+        length = search_fold(name, letters, starts, sizeof(letters) - 1U);
+        letters[length] = 0;
+        ok &= check(strstr(letters, "MAR") != 0, "a result does not match");
+    }
+    /* Names that begin with it come before names that only hold it. */
+    for (word_at = 0U; word_at + 1U < search_count; word_at++)
+        ok &= check(search_rank(catalog_entry_name(search_result[word_at])) <=
+                        search_rank(catalog_entry_name(search_result[word_at + 1U])),
+                    "results are not ordered by how they match");
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    search_shot("search-typed");
+
+    /* Down from the last keys row is the first result; paging and back. */
+    search_key = SEARCH_KEY_SPACE;
+    ok &= search_step(BTN_DPAD_DOWN, "entering the results differs");
+    ok &= check(selection == 0U, "down from the keyboard is not the first result");
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    search_shot("search-results");
+    for (u32 step = 0U; step < 9U && step + 1U < search_count; step++) {
+        ok &= search_step(BTN_DPAD_DOWN, "moving in the results differs");
+    }
+    ok &= search_step(H700_BTN_TL, "paging the results differs");
+    ok &= search_step(BTN_SOUTH, "leaving the results differs");
+    ok &= check(selection == SEARCH_KEYS && view == VIEW_SEARCH,
+                "B in the results did not return to the keyboard");
+
+    /* A result is a game like any other: before storage it waits. */
+    search_press(BTN_DPAD_DOWN);
+    ok &= check(selection == 0U || selection == SEARCH_KEYS, "unexpected row");
+    selection = 0U;
+    ok &= search_step(BTN_EAST, "queueing from a result differs");
+    ok &= check(pending_launch.kind == PENDING_LAUNCH_GAME &&
+                    pending_launch.index == search_result[0],
+                "A on a result did not queue that game");
+    (void)search_press(BTN_EAST);
+    ok &= check(pending_launch.kind == PENDING_LAUNCH_NONE, "A did not cancel");
+
+    /* Coming back from a game keeps the query and the row. */
+    {
+        struct ui_resume_state resume;
+        u32 count = search_count;
+        u16 first = search_result[0];
+        capture_ui_resume_state(&resume);
+        view = VIEW_MENU;
+        search_length = 0U;
+        search_count = 0U;
+        selection = 0U;
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = (const char *)&resume;
+        fake_payload_bytes = sizeof(resume);
+        ok &= check(load_ui_resume() == 1 && view == VIEW_SEARCH &&
+                        selection == 0U && search_length == 3U &&
+                        search_count == count && search_result[0] == first,
+                    "the search did not come back");
+    }
+
+    /* The Menu button leads to Recent and back to the keyboard. */
+    selection = SEARCH_KEYS;
+    recent_loaded = 1;
+    recent_count = 1U;
+    recent_items[0] = 0U;
+    recent_limit = RECENT_DEFAULT;
+    draw_screen();
+    (void)search_press(BTN_MODE);
+    ok &= check(view == VIEW_RECENT, "Menu did not open Recent from Search");
+    (void)handle_back();
+    ok &= check(view == VIEW_SEARCH && selection == SEARCH_KEYS,
+                "closing Recent lost the search");
+    recent_count = 0U;
+    recent_loaded = 0;
+
+    /* B erases, and leaves once nothing is left. */
+    ok &= search_step(BTN_SOUTH, "erasing differs");
+    ok &= check(search_length == 2U, "B did not erase a letter");
+    search_press(BTN_SOUTH);
+    search_press(BTN_SOUTH);
+    ok &= check(!search_length && !search_count, "the query did not empty");
+    search_press(BTN_SOUTH);
+    ok &= check(view == VIEW_MENU && menu_page == MENU_NODE_PLAY &&
+                    selected_node() == MENU_NODE_PLAY_SEARCH,
+                "B on an empty search did not return to its row");
+    view = VIEW_SEARCH;
+    search_open();
+    search_key = 25U; /* Z */
+    for (u32 i = 0U; i < SEARCH_MAX + 2U; i++) search_type(search_key);
+    ok &= check(search_length == SEARCH_MAX && !search_count,
+                "a long query was not held to its limit");
+    draw_screen();
+    search_shot("search-none");
+    search_length = 0U;
+    search_count = 0U;
+    open_test_page(MENU_NODE_HOME, 0U);
+    return ok;
+}
+
 static int run_recent_render_tests(void) {
     struct navigation_batch batch;
     int ok = 1;
@@ -6500,6 +6668,7 @@ int main(void) {
     ok &= run_selected_text_scroll_tests();
     ok &= run_dirty_region_render_tests();
     ok &= run_recent_render_tests();
+    ok &= run_search_tests();
     ok &= run_pending_launch_ui_tests();
     ok &= run_navigation_batch_tests();
     ok &= run_resume_diagnostic_tests();
