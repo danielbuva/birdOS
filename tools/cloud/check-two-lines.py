@@ -261,12 +261,17 @@ class Bench:
         done.wait()
         return console.read_text(errors="replace").replace("\r", "") if console.exists() else ""
 
-    def left(self, image, name):
-        """A file /init left on BIRD, or nothing."""
-        done = subprocess.run(["mtype", "-i", f"{image}@@{BOOT_AT}", "::"+name], capture_output=True,
+    def left(self, image):
+        """What a failed start wrote: the reason on BIRD, and the watchdog's record on either partition."""
+        done = subprocess.run(["mtype", "-i", f"{image}@@{BOOT_AT}", "::bird-loader-failure.txt"], capture_output=True,
                               env=dict(os.environ, MTOOLS_SKIP_CHECK="1"))
-        return done.stdout.decode(errors="replace")
-
+        body, records = image.read_bytes(), []
+        # On a fresh card the record is one piece.
+        for found in re.finditer(rb"schema=bird-early-storage-watchdog-v1\n", body):
+            end = body.find(b"capture=complete", found.start(), found.start()+MIB)
+            if end > 0:
+                records.append(body[found.start():end])
+        return (done.stdout + b"".join(records[-1:])).decode(errors="replace")
 
 def flip(path):
     body = bytearray(path.read_bytes())
@@ -283,7 +288,7 @@ CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "no-storage": (lambda card, data: (data/STORAGE).unlink(), "bird-storage: Missing"),
     "damaged-namespace": (lambda card, data: put(data, "Bird/namespace-v1.tsv", "state\tcommitted\n"), "mount_storage failed closed"),
     "no-games-folder": (lambda card, data: shutil.rmtree(data/"ROMS"), "mount_storage failed closed"),
-    "damaged-storage": (lambda card, data: put(data, STORAGE, bytes(MIB)), "storage-failed"),
+    "damaged-storage": (lambda card, data: put(data, STORAGE, bytes(MIB)), "reason=boot-step-failed"),
     "damaged-file-and-storage": (lambda card, data: (flip(card/"bird/supervisor.sh"), put(data, STORAGE, bytes(MIB))),
                                  "runtime checksum mismatch: bird/supervisor.sh"),
 }
@@ -326,7 +331,7 @@ def main():
             for both in (False, True):
                 image = bench.card(f"{name}-{'both' if both else 'one'}", both, change)
                 text = bench.start(image, bench.initrd, 120)
-                notes = bench.left(image, "bird-loader-failure.txt") + bench.left(image, "bird-watchdog-failure.txt")
+                notes = bench.left(image)
                 (image.parent/"notes").write_text(notes)
                 if reason is None:
                     good = all(re.search(rf"{x}$", text, re.M) for x in ("PID1 1", "FOLDERS", "WRITABLE",

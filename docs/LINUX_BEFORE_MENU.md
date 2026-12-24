@@ -19,7 +19,7 @@ A: use them to compare two variants, not as a forecast.
 | 1 | Don't search for the display clock | **10 ms** in every ordinary start (M: the difference exists; G: its cause) | Low | Dot, tried by the boot thread | Same PLL-DE and `de` rate and same picture after an ordinary restart. A start from memory cannot show the gain |
 | 2 | Don't wait for all page records | 10 to 15 ms (E) | High | Dot (step 6 in BOOT_STAGES) | Enough memory ready first, right totals afterwards, a large game and an unpack straight after start |
 | 3 | `fw_devlink=off` | about 8 ms (E) | Medium | Boot thread | `check-boot-order.py` as it is, HDMI, both panels, sleep order. One word on the command line, from memory |
-| 4 | Device tree without the parts this board switches off | 6 to 8 ms (E) | Low to medium | Boot thread, as a step of the build | Same device numbers, overlays and the rescue still work |
+| 4 | Device tree without the parts this board switches off. Written, off, on no handheld | about 3 ms (G, was 6 to 8 E) | Low to medium | Boot thread, as a step of the build | Same device numbers, overlays and the rescue still work |
 | 5 | Interrupts for pins only when a pin asks | about 5 ms (E) | Low to medium | Dot | Buttons, lid, card detect, power chip, wake from sleep |
 | 6 | Work without a regulator during the wait for the power chip | 4 to 5 ms (E) | Low to medium | Dot, in `boot-order.patch` | The barrier still holds for every real device driver |
 | 7 | Device-tree files in `/sys` after the menu | 2 to 4 ms after row 4 (E) | Medium | Dot | `of_node` links and every reader of `/sys/firmware/devicetree` |
@@ -121,6 +121,10 @@ before the clock runs 2.3 million fewer instructions (G). All device numbers
 stay. The audit's rule still holds: remove no node without its reason, so this
 list has to be made from the final tree of each panel, after the overlays, and
 the rescue's and bird-boot's edits must not look for a removed node.
+**Written on 2026-12-24, off** (`SMALL_TREE` in `card.py`): [small_tree.py](../tools/system/small_tree.py) runs on the finished tree and removes 24
+disabled parts that nothing refers to, 33 instead of 49 KB. Both panels and the HDMI-off tree give the same devices, numbers and messages, and all 26
+cases of `check-bird-boot.py` pass, the way back to U-Boot among them. On main's newer kernel it brings `/init` about 3 ms sooner, counted from the
+kernel's first instruction (medians 147.4 and 149.4, means 146.5 and 149.1, n=5 each), not the 8 of the study.
 
 **5. Pin interrupts.** The pin driver creates an interrupt for each of about
 288 possible pins, with descriptor, counters and a folder in `/sys`. About 20
