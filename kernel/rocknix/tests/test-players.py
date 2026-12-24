@@ -181,14 +181,17 @@ def program(card):
     check(card.enter() == 0, "it did not recover")
 
     # A save still on its way goes by the usual paths: its folders stay until it is there.
-    with open(card.top/"run/bird/save-queue.lock", "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        check(card.enter() == 0, "the same person waited")
-        card.put("Bird/state/player", "damaged")
-        late = subprocess.Popen(["chroot", card.top, "/usr/bin/bird-players", "enter"], stderr=subprocess.DEVNULL)
-        time.sleep(.3)
-        check(late.poll() is None and card.who() == "2\n" and card.covered(), "changed under a writer")
-    check(late.wait(5) == 1 and card.who() == "-\n" and not card.covered(), "it did not go on")
+    for name in ("save-queue.lock", "save-writer.lock"):
+        card.put("Bird/state/player", "2\n")
+        check(card.enter() == 0, "the way back")
+        with open(card.top/"run/bird"/name, "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            check(card.enter() == 0, "the same person waited")
+            card.put("Bird/state/player", "damaged")
+            late = subprocess.Popen(["chroot", card.top, "/usr/bin/bird-players", "enter"], stderr=subprocess.DEVNULL)
+            time.sleep(.3)
+            check(late.poll() is None and card.who() == "2\n" and card.covered(), "changed under a writer")
+        check(late.wait(5) == 1 and card.who() == "-\n" and not card.covered(), "it did not go on")
     (card.card/"Bird/state/player").unlink()
     check(card.enter() == 0, "the way back")
     shutil.rmtree(card.card/"Bird/players")
