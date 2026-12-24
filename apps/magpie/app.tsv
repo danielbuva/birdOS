@@ -1,0 +1,11 @@
+birdapp	1
+id	magpie
+number	1
+version	0.1
+name	Magpie
+about	An island to explore, for ages 8 to 10
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	MAGPIE
+menu	1

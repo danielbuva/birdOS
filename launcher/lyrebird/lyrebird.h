@@ -36,6 +36,11 @@
 #define LB_STATE "/storage/bird-data/Bird/state/lyrebird"
 #define LB_STATE_TEMP "/storage/bird-data/Bird/state/lyrebird.tmp"
 #endif
+/* The four choices alone, for the theme's start archive: themes.py copies them
+ * from the card into it as CHOICE_BUILT (apps/lyrebird/README.md). */
+#define LB_CHOICE "/storage/bird-data/Bird/state/theme-choice-lyrebird"
+#define LB_CHOICE_TEMP "/storage/bird-data/Bird/state/theme-choice-lyrebird.tmp"
+#define LB_CHOICE_BUILT "/opt/bird/theme/choice"
 /* The same text in memory, so that the menu after a game is the player's from
  * its first frame. */
 #define LB_CACHE "/run/bird/lyrebird"
@@ -467,11 +472,36 @@ static __attribute__((noinline, minsize)) void lb_write(const char *temp, const 
     if (store_setting(temp, path, text)) log_text("lyrebird_save result=failed\n");
 }
 
-/* Once the card is there the player is known, and their choices are read. The
- * pictures wait until applications are ready (docs/FRONTENDS.md). */
+/* Before the card is there: the choices from the copy in memory, and on a cold
+ * start from the start archive, where a value that is no choice is left out. */
+static __attribute__((noinline, minsize)) void lb_read_early(void) {
+    static const u8 limit[LB_SETTINGS] = {LB_LAYOUTS, LB_COLOURS, LB_PICTURES, 2U};
+    u8 *const value[LB_SETTINGS] = {&lb.layout, &lb.colour, &lb.picture, &lb.shade};
+    char text[10];
+    lb_from_cache = lb_read(LB_CACHE) ? 1 : -1;
+    if (lb_from_cache > 0) return;
+    long count = read_small_file(LB_CHOICE_BUILT, text, sizeof(text) - 1U);
+    for (u32 i = 0U; i < LB_SETTINGS && (long)i < count; i++)
+        if (text[i] >= '0' && text[i] < (char)('0' + limit[i])) *value[i] = (u8)(text[i] - '0');
+}
+
+static void lb_find_photo(void) {
+    long fd = fixed_open(LB_PHOTO, O_RDONLY | O_CLOEXEC);
+    lb_has_photo = fd >= 0;
+    if (fd >= 0) sys_close((int)fd);
+    lb_from_card = 2;
+}
+
+/* Once the card is there the player is known, and their choices are read at
+ * once: one short file, so that the default look shows as briefly as it can.
+ * The pictures wait until applications are ready (docs/FRONTENDS.md). */
 static void lb_load(void) {
-    if (!lb_from_cache) lb_from_cache = lb_read(LB_CACHE) ? 1 : -1;
-    if (!lb_apps_ready || lb_from_card) return;
+    if (!lb_from_cache) lb_read_early();
+    if (!lock_known) return; /* nor, a moment longer, is the player */
+    if (lb_from_card) {
+        if (lb_apps_ready && lb_from_card == 1) lb_find_photo();
+        return;
+    }
     lb_from_card = 1;
     if (lb_read(person_path(LB_STATE))) {
         lb_write(LB_CACHE_TEMP, LB_CACHE);
@@ -481,11 +511,7 @@ static void lb_load(void) {
         lb_dirty_back = 1;
         fixed_unlink(LB_CACHE);
     }
-    {
-        long fd = fixed_open(LB_PHOTO, O_RDONLY | O_CLOEXEC);
-        lb_has_photo = fd >= 0;
-        if (fd >= 0) sys_close((int)fd);
-    }
+    if (lb_apps_ready) lb_find_photo();
 }
 
 /* 1 once: applications have just become ready (or the wait is over). */
@@ -1116,7 +1142,7 @@ static int look_frame(void) {
         (void)lb_ready_now(now);
         lb_load();
     } else if (!lb_from_cache) {
-        lb_from_cache = lb_read(LB_CACHE) ? 1 : -1;
+        lb_read_early();
     }
     if (!lb_at_home()) lb_open = 0, lb_shelf = -1;
     lb_find_pins();
@@ -1152,7 +1178,7 @@ static int look_frame(void) {
 static int look_startup(void) {
     if (!look_screen()) return 0;
     if (input_fd < 0) {
-        lb_from_cache = lb_read(LB_CACHE) ? 1 : -1;
+        lb_read_early();
         lb_clip = lb_full;
         lb_draw_back();
         for (u32 i = 0U; i < LW * LH; i++) lb_frame[i] = lb_back[i];
@@ -1219,7 +1245,10 @@ static __attribute__((noinline, minsize)) void lb_close(void) {
     (void)look_frame();
     lb_write(person_path(LB_STATE_TEMP), person_path(LB_STATE));
     lb_write(LB_CACHE_TEMP, LB_CACHE);
-    lb_from_card = 1;
+    char choice[] = {(char)('0' + lb.layout), (char)('0' + lb.colour), (char)('0' + lb.picture),
+                     (char)('0' + lb.shade), '\n', 0};
+    if (store_setting(LB_CHOICE_TEMP, LB_CHOICE, choice)) log_text("lyrebird_save result=failed\n");
+    if (!lb_from_card) lb_from_card = 1;
 }
 
 /* A step among the roots, in the direction pressed. 1: it moved. */

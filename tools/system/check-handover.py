@@ -105,6 +105,67 @@ def asked_twice(game):
               "to RAM" if env else "to the card", flush=True)
 
 
+def closes_late(core, folder):
+    """The same core under the name of one that writes files while it closes.
+    Its state is copied beside that, before the record is known."""
+    data, name = core.read_bytes(), b"\0Gambatte\0"
+    assert data.count(name) == 1
+    late = folder / core.name
+    late.write_bytes(data.replace(name, b"\0fake-08\0\0"))
+    return late
+
+
+def clear():
+    for name in claims():
+        shutil.rmtree(RUN / name) if (RUN / name).is_dir() else (RUN / name).unlink()
+
+
+def killed_leaving(game):
+    """Kill the game at each file change in RAM on its way out. The next start
+    goes on from the whole new state, else from the battery that is on the card, or
+    from the earlier pair if the kill came before that."""
+    game.put({})
+    leave(game, env={})
+    first, one = game.files(), game.count()
+    game.root = RUN
+    n, held = 0, 0
+    while True:
+        n += 1
+        game.put(first)
+        owner = os.urandom(16).hex()
+        try:
+            game.run(owner=owner, env=HANDED, stop=n)
+        except AssertionError:
+            assert "succeeded" in game.log, game.log[-3000:]
+            break  # it ended before that change
+        claim = RUN / ("unsaved-" + owner)
+        if (claim / "job").exists():
+            state = (claim / "0.data").read_bytes()
+            write(game, claim)
+            assert plain(game.auto) == state, n
+            game.root = None
+            assert RESUMED in game.run(), n
+            game.root = RUN
+            clear()
+            continue
+        held += (claim / "0.data").exists()
+        assert not claim.exists() or not (claim / "0.data").exists() or \
+            (claim / "0.data").read_bytes().endswith(b"END \0\0\0\0"), n
+        game.root = None
+        saved = plain(game.srm) != battery(plain(game.auto))
+        copied = (claim / "0.data").exists()
+        log = game.run()
+        assert (RESUMED if copied or not saved else MIXED) in log and (COPY in log) == copied, (n, log[-3000:])
+        assert game.count()[0] > one[0], n
+        assert not copied or saved, n
+        game.root = RUN
+        clear()
+    clear()
+    game.root = None
+    assert n > 5 and held, (n, held)
+    print("PASS killed at each of", n - 1, "file changes on the way out", flush=True)
+
+
 def check(game, zipped):
     # Nobody to write it later: save before leaving, as ever.
     claim, log = leave(game, env={})
@@ -375,5 +436,13 @@ if __name__ == "__main__":
             game = Game(Path(tmp), command, Path(core), stop, False, zipped)
             check(game, zipped)
             check_film(game)
+            killed_leaving(game)
+        with tempfile.TemporaryDirectory(prefix="bird-late.") as tmp:
+            print("a core that closes late", flush=True)
+            folder = Path(tmp)
+            (folder / "core").mkdir()
+            game = Game(folder, command, closes_late(Path(core), folder / "core"), stop, False, zipped)
+            check(game, zipped)
+            killed_leaving(game)
         with tempfile.TemporaryDirectory(prefix="bird-twice.") as tmp:
             asked_twice(Game(Path(tmp), command, Path(core), stop, False, zipped))

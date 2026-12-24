@@ -7,7 +7,7 @@ const EVENT: u64 = 8u64
 const NOTHING: u8 = 16u8
 
 fn rules(how: u8) -> M {
-    let r: Rules = .{ hdmi: true, lower_at_off: true }
+    let r: Rules = .{ hdmi: true, tv_off_tells: true, lower_at_off: true }
     if how == 1u8 { r.no_lid_guard = true }
     // A guard less only allows more, which no log can refute: these two forbid what happened.
     if how == 2u8 { r.failed_off_sleeps = false }

@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/param.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -42,6 +43,7 @@ struct bird_record { uint8_t block[sizeof(struct bird_tail)]; size_t length; boo
 struct bird_image { uint32_t size, width, height, pitch, out_width, out_height, format, bgr24; };
 struct screenshot_task_state;
 static bool bird_keep_auto;
+static struct { const void *state; size_t size; uLong crc; int fd; } bird_early = { NULL, 0, 0, -1 };
 static bool bird_thumbnail_describe(struct screenshot_task_state *s, const char *p, struct bird_image *i)
 { (void)s; (void)p; (void)i; return false; }
 static bool bird_thumbnail_pack(struct screenshot_task_state *s, struct bird_image *i, int fd)
@@ -55,6 +57,10 @@ int bird_state_keep_copy(const char *path, int slot, const char *note)
    snprintf(to, sizeof(to), "%s%d", path, slot);
    return bird_save_copy(path, to, note) ? slot : -1;
 }
+/* A start's part, which check-commit.c tries. */
+int bird_state_keep(const char *path, int slot) { (void)path; (void)slot; return -1; }
+static int bird_state_slot(const char *path, const char *from, int slot, bool copy, const char *note)
+{ (void)path; (void)from; (void)slot; (void)copy; (void)note; return -1; }
 /* The test's states are whole already: "RASTATE" first, the tail last. */
 static bool bird_record_seal(const void *state, size_t *length, struct bird_record *record)
 {

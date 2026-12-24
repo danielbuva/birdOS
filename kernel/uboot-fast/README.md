@@ -144,7 +144,7 @@ up to three bits.
 selected; the first stage copies the ROM's two words about it before anything else, asks the card to
 confirm them and sets it up from there, without CMD0 or the power-up wait
 ([why and what it saves](../../docs/BOOT_ROM.md#keep-the-roms-card-session)). The linked check then
-runs [71 hand-overs](check/spl_session.py): the card as the ROM leaves it, every other state, and
+runs [74 hand-overs](check/spl_session.py): the card as the ROM leaves it, every other state, and
 each command of the new script failing in each way it can.
 
 ### Does the ROM's time follow the first stage's length?
@@ -206,8 +206,9 @@ Before a write on a unit:
 2. Run [strap.py](check/strap.py) and check that Linux's `vdd-dram` range is
    1.1 to 1.2 V. See [LPDDR3](../../docs/LPDDR3.md#before-writing-a-unit).
 3. Read the first 16 MiB twice, compare, and keep a copy on the Mac.
-4. Write only the pages that differ, the first stage last. Reread all 16 MiB
-   before restarting.
+4. Zero sector 16, then write what differs, read it back, and write sector 16 last. A power cut then
+   leaves no first stage with half written images ([why](../../tools/loader-model/README.md#writing-a-loader-file)).
+   Reread all 16 MiB before restarting.
 
 [bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) writes and restores
 the area on the device or on a card in the Mac's reader. It saves the current

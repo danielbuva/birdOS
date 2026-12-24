@@ -1,0 +1,82 @@
+1500 .
+100 p 01-home
+800 r
+400 r
+400 r
+700 r
+900 p 02-page-two
+500 r
+500 r
+500 r
+700 r
+600 a
+900 p 03-play
+400 d
+700 a
+900 p 04-systems
+400 d
+700 a
+1400 p 05-art
+500 d
+900 p 06-card
+500 d
+500 d
+700 d
+700 d
+700 d
+700 d
+700 d
+900 p 07-scrolled
+900 y
+1400 p 08-add-to
+700 b
+600 s
+1500 p 09-choices
+700 b
+700 b
+700 b
+700 b
+300 r
+300 r
+300 r
+300 r
+300 r
+300 r
+600 a
+1100 p 10-manage
+500 d
+500 d
+500 d
+500 a
+1100 p 11-appearance
+500 a
+1000 p 12-tiles
+700 r
+1400 p 13-value
+600 b
+600 b
+600 b
+300 r
+500 a
+1100 p 14-quit
+600 b
+350 l
+350 l
+350 l
+350 l
+350 l
+350 l
+700 p 15-home
+500 a
+700 p 16-play
+500 a
+700 p 17-search
+600 a
+900 p 18-typed
+500 r
+600 a
+900 p 19-typed
+600 b
+600 b
+600 b
+1500 .

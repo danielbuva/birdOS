@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Goldcrest as a look (launcher/bird-look.h). On Home the d-pad goes from box
+ * to box; inside one it keeps the menu's own meaning. */
+#define LOOK_NAME "goldcrest"
+#define LOOK_CODE "goldcrest/goldcrest.h"
+#define LOOK_OWNS_LEFT_RIGHT (view == VIEW_MENU && !menu_page)
+#define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
+#define LOOK_PICTURES 1
+#define LOOK_FILM_COST(wave) ((wave) ? gc_zoom(128) : gc_compose(gc_back[0]))

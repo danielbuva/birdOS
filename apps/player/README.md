@@ -33,6 +33,7 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
 - **The sound chip has one user at a time.** The player starts without waiting for PipeWire. Once that has set the volume,
   `bird-gain release` makes it let go, and the player opens the chip. The next program that plays gets it back. An alarm and
   a sleep tell the player to let go first (`BIRD_SOUND_AWAY`), or the alarm would be silent.
+  A sound service that starts again during a game waits until the player lets go (a lock on `/run/bird-player.sound`).
 - **ALL SETTINGS** in the in-game menu, and Menu + X, save this moment, start RetroArch and go on there.
 
 ## What it lacks

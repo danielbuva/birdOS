@@ -3,7 +3,10 @@
  * core and the card's free space are made up. Everything that saves, resumes
  * and writes is birdOS's own code: bird-pair.h, bird-close.h, bird-handover.h,
  * bird-resume.h and the queue of bird-save-queue.h.
- * usage: record SEED STEPS, in an empty folder. A line per event:
+ * Built a second time with -DSMALL the game runs in the small player: what stands
+ * around those files is then its own play-saves.h, not the few lines here that
+ * do as RetroArch does. The handheld takes either for each start.
+ * usage: record SEED STEPS SMALL-RECORD [slots], in an empty folder. A line per event:
  * what happened, then what is on the card, in RAM and in the game. */
 #include <assert.h>
 #include <dirent.h>
@@ -19,6 +22,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/mman.h>
+#include <sys/param.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -29,6 +33,8 @@
 /* The order of model.blood's actions (replay.blood, act()). */
 enum { START, PLAY, IN_GAME, LEAVE, LEAVE_SYNC, CRASH, WRITE_OK, WRITE_FAIL, FILL_0, FILL_1, FILL_2,
        BATTERY_DIES, POWER_OFF, INTERVAL, LEAVE_CUT, WRITE_CUT, SYNC_CUT, LEAVE_LATE, RETRY };
+/* Those of slots.blood (replay.blood, slot_act()). */
+enum { S_START = 100, S_PLAY, S_SAVE, S_PERIOD, S_KEEP, S_LOAD, S_UNDO, S_LEAVE, S_KILL, S_FREE, S_FULL, S_NO_LOAD };
 
 /* ---- The card: too full for a state (1) or for anything (2). A cut ends the
  * process at one of its steps, as a kill does. ---- */
@@ -79,12 +85,104 @@ static int sim_usleep(unsigned us)
 #define fsync sim_fsync
 #define usleep sim_usleep
 
-/* ---- What RetroArch gives them ---- */
-#define BIRD_SAVE_RAW
+#define PATH_MAX_LENGTH 4096
 #define BIRD_SAVE_RUN "run"
 #define BIRD_RUN "run"
-#define PATH_MAX_LENGTH 4096
+enum { RAM_SIZE = 512, STATE_SIZE = 4096 };
+static uint8_t ram[RAM_SIZE], machine[STATE_SIZE];   /* the cartridge and the console */
+static bool has_battery, ram_in_state;
+static char game[4096], battery_file[4096], slot_file[4096];
+
+/* Nothing that gets smaller when packed: a state must not fit where only a battery does.
+ * An unused cartridge is blank. */
+static void fill(uint8_t *to, size_t size, uint8_t mark)
+{
+   uint32_t x = mark * 2654435761u;
+   for (size_t i = 0; i < size; i++, x = x * 1664525 + 1013904223)
+      to[i] = mark || to == machine ? (uint8_t)(x >> 24) : 0;
+   to[0] = mark;
+}
+
+static void console_load(const uint8_t *body)
+{
+   memcpy(machine, body, STATE_SIZE);
+   if (has_battery && ram_in_state)
+      memcpy(ram, body + 1024, RAM_SIZE);
+}
+static void console_reset(void) { fill(machine, sizeof(machine), 0); }
+static void console_save(uint8_t *body)
+{
+   memcpy(body, machine, STATE_SIZE);
+   if (has_battery && ram_in_state)
+      memcpy(body + 1024, ram, RAM_SIZE);
+}
+
+#ifdef SMALL
+static bool play_talks;
+#include "play-saves.h"
+static void play_say(const char *text, unsigned ms) { (void)text; (void)ms; }
+static bool pad_rumble(unsigned port, enum retro_rumble_effect effect, uint16_t strength)
+{ (void)port; (void)effect; (void)strength; return false; }
+static size_t state_size(void) { return STATE_SIZE; }
+static bool state_save(void *to, size_t n) { console_save(to); return n == STATE_SIZE; }
+static bool state_load_core(const void *from, size_t n) { console_load(from); return n == STATE_SIZE; }
+static size_t memory_size(unsigned id) { return id || !has_battery ? 0 : RAM_SIZE; }
+static void *memory_data(unsigned id) { return id || !has_battery ? NULL : ram; }
+static void nothing_to_do(void) {}
+
+static void begin_game(void)
+{
+   static char content[4096], card[4096];
+   core.info.library_name = "Model";
+   core.info.library_version = "1";
+   core.serialize_size = state_size;
+   core.serialize = state_save;
+   core.unserialize = state_load_core;
+   core.get_memory_size = memory_size;
+   core.get_memory_data = memory_data;
+   core.reset = console_reset;
+   core.unload_game = core.deinit = nothing_to_do;
+   *strrchr(strcpy(card, game), '/') = 0;
+   snprintf(content, sizeof(content), "%.4000s/game.gb", card);
+   assert(bird_save_start() && saves_open(content, card, card));
+   battery_load();
+   fill(machine, sizeof(machine), ram[0]);      /* it goes on from its own save */
+   resume_begin();                              /* bird-play.c, warm_up() */
+   resume_join();
+   if (bird_resume_waiting())
+      bird_resume_apply();
+   bird_autosave_resume();
+}
+
+static void leave_game(bool sync)
+{
+   setenv("BIRD_SAVE_WRITER", sync ? "0" : "1", 1);
+   bird_save_closing();
+   saves_close(true);
+}
+static void interval(void) {}
+static void game_saved(void)
+{
+   battery.next = 0;
+   battery_step();
+   battery_join();
+}
+static void slot_keep(void) { slot_save(0); slot_finish(true); }
+static bool slot_open(bool undo)
+{
+   void *data = NULL;
+   int64_t size = 0;
+   if (undo)
+      return state_load(undo_load.data, undo_load.size, true);
+   assert(rzipstream_read_file(slot_file, &data, &size));
+   bool ok = state_load(data, size, false);
+   free(data);
+   return ok;
+}
+#else
+/* ---- What RetroArch gives them ---- */
 #define RETRO_VFS_FILE_ACCESS_READ 0
+#define RETRO_VFS_FILE_ACCESS_WRITE 1
 #define RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY 9
 #define RETRO_MEMORY_SAVE_RAM 0
 #define RARCH_PATH_CONTENT 0
@@ -98,10 +196,6 @@ static int sim_usleep(unsigned us)
 #define runloop_msg_queue_push(msg, ...) ((void)(msg))
 #define strlcat(to, from, n) strncat(to, from, (n) - strlen(to) - 1)
 
-enum { RAM_SIZE = 512, STATE_SIZE = 4096 };
-static uint8_t ram[RAM_SIZE], machine[STATE_SIZE];   /* the cartridge and the console */
-static bool has_battery, ram_in_state;
-
 typedef struct { void *data; size_t size; unsigned id; } retro_ctx_memory_info_t;
 struct ram_type { const char *path; int type; };
 struct retro_system_info { const char *library_name, *library_version; };
@@ -114,7 +208,6 @@ static settings_t options;
 static struct { const char *savefile_dir; unsigned flags; void *lib_handle; } runloop = { "", 1, NULL };
 struct string_list { size_t size; struct { char *data; struct { int i; } attr; } elems[1]; };
 static struct string_list files, *task_save_files = &files;
-static char game[4096], battery[4096];
 #define config_get_ptr() (&options)
 #define runloop_state_get_ptr() (&runloop)
 #define path_get(what) ""
@@ -126,38 +219,12 @@ static void core_get_system_info(struct retro_system_info *info)
 static bool core_get_memory(retro_ctx_memory_info_t *mem)
 { mem->data = mem->id ? NULL : ram; mem->size = mem->id ? 0 : RAM_SIZE; return true; }
 static bool content_get_memory(retro_ctx_memory_info_t *mem, struct ram_type *type, unsigned i)
-{ mem->id = 0; type->type = 0; type->path = battery; return i < files.size && core_get_memory(mem); }
-static void core_reset(void) { memset(machine, 0, sizeof(machine)); }
+{ mem->id = 0; type->type = 0; type->path = battery_file; return i < files.size && core_get_memory(mem); }
+#define core_reset console_reset
 
-static bool read_whole(const char *path, void **data, int64_t *length)
-{
-   struct stat st;
-   int fd = open(path, O_RDONLY);
-   *data = NULL;
-   if (fd < 0)
-      return false;
-   assert(!fstat(fd, &st) && (*data = malloc(st.st_size + 1)));
-   *length = read(fd, *data, st.st_size);
-   close(fd);
-   return *length == st.st_size;
-}
-#define rzipstream_read_file read_whole
-#define filestream_read_file read_whole
-
-typedef struct intfstream_internal { char path[PATH_MAX_LENGTH]; } intfstream_t;
-static intfstream_t *intfstream_open_rzip_file(const char *path, int mode)
-{
-   static intfstream_t stream;
-   (void)mode;
-   snprintf(stream.path, sizeof(stream.path), "%s", path);
-   return access(path, F_OK) ? NULL : &stream;
-}
-/* Any digest does: 64 digits that differ when the bytes do. */
-static void sha256_hash(char *out, const uint8_t *data, size_t size)
-{
-   uint32_t a = (uint32_t)crc32_z(0, data, size), b = (uint32_t)adler32_z(1, data, size);
-   snprintf(out, 65, "%08x%08x%08x%08x%08x%08x%08x%08x", a, b, a ^ b, a + b, ~a, ~b, a, b);
-}
+/* Packed files as RetroArch has them, from the small player: check-player.py compares the two. */
+#include "play-files.h"
+#include "play-sha256.h"
 
 #include "pair-api.h"
 #include "resume-api.h"
@@ -202,20 +269,8 @@ static pid_t spawn(char *const argv[])
    return pid;
 }
 #include "bird-save-queue.h"
-#undef write
-#undef rename
-#undef unlink
-#undef fsync
-#undef usleep
 
 /* ---- A state: progress and, in most games, the cartridge ---- */
-static void fill(uint8_t *to, size_t size, uint8_t mark)
-{
-   for (size_t i = 0; i < size; i++)
-      to[i] = mark ? (uint8_t)(mark * 7 + i * 13) : 0;
-   to[0] = mark;
-}
-
 struct state { char magic[8], tag[4]; uint32_t length; uint8_t body[STATE_SIZE]; char end[8]; };
 
 static void content_load_state_cb(retro_task_t *task, void *record, void *user, const char *error)
@@ -223,7 +278,7 @@ static void content_load_state_cb(retro_task_t *task, void *record, void *user, 
    load_task_data_t *data = record;
    const struct state *state = data->data;
    (void)task; (void)user; (void)error;
-   memcpy(machine, state->body, sizeof(machine));
+   console_load(state->body);
    bird_resume_reset();
    bird_resume_discard(data);
 }
@@ -234,9 +289,7 @@ static struct state *serialize(void)
    memcpy(s->magic, "RASTATE\1", 8);
    memcpy(s->tag, "MEM ", 4);
    s->length = STATE_SIZE;
-   memcpy(s->body, machine, STATE_SIZE);
-   if (has_battery && ram_in_state)
-      memcpy(s->body + 1024, ram, RAM_SIZE);
+   console_save(s->body);
    memcpy(s->end, "END \0\0\0", 8);
    return s;
 }
@@ -246,7 +299,7 @@ static bool look(const char *path, int *ver, int *bat)
 {
    void *data;
    int64_t n;
-   bool bad, there = read_whole(path, &data, &n);
+   bool bad, there = rzipstream_read_file(path, &data, &n);
    *ver = *bat = 0;
    if (there)
    {
@@ -270,7 +323,7 @@ static void begin_game(void)
    assert(bird_save_start());
    bird_pair_reset();
    fill(ram, sizeof(ram), 0);
-   if (has_battery && bird_ram_read(battery, &disk, &size))
+   if (has_battery && bird_ram_read(battery_file, &disk, &size))
    {
       if (size == RAM_SIZE)
          memcpy(ram, disk, size);
@@ -287,14 +340,12 @@ static void begin_game(void)
       pending_loads++;
       resume_task = &task;
       bird_resume = BIRD_RESUME_READING;
-      assert(read_whole(stream->path, &data->data, &n));
+      assert((data->data = intfstream_take(stream, &n)));
       data->size = data->bytes_read = (int)n;
       data->pair = bird_pair_new();
       bird_pair_check(data->pair, data->data, n);
       bird_resume_read(&task, data, NULL, NULL);
       bird_resume_apply();
-      /* A state that failed blocks saving over it. */
-      bird_resume_reset();
    }
 }
 
@@ -306,13 +357,19 @@ static void leave_game(bool sync)
    bool published, written;
    setenv("BIRD_SAVE_WRITER", sync ? "0" : "1", 1);
    bird_save_closing();
-   s = serialize();
+   /* A state that failed blocks saving over it. */
+   s = bird_resume == BIRD_RESUME_IDLE ? serialize() : NULL;
    assert((record = bird_record_capture()));
    bird_exit_owns_ram();
+   /* A core that writes files as it closes: copied beside that (bird-early.patch). */
+   if (s && ram_in_state)
+      bird_state_early(s, sizeof(*s));
    published = bird_record_publish(record, true);
-   written = published && bird_record_handover(game, s, sizeof(*s), record, false, NULL);
+   written = !s;
+   if (published && s)
+      written = bird_record_handover(game, s, sizeof(*s), record, true, NULL);
    if (!written)
-      written = bird_state_commit(game, s, sizeof(*s), record, false, true);
+      written = bird_state_commit(game, s, sizeof(*s), record, true, true);
    if (!published || !written)
       bird_save_failed();
    bird_save_finish();
@@ -323,29 +380,88 @@ static void interval(void)
 {
    struct state *s;
    struct bird_record *record;
-   if (bird_state_pending(game))
+   if (bird_resume != BIRD_RESUME_IDLE || bird_state_pending(game))
       return;
    s = serialize();
    if ((record = bird_record_capture()))
    {
       bird_record_publish(record, false);
-      bird_record_commit(game, s, sizeof(*s), record, false, false);
+      bird_record_commit(game, s, sizeof(*s), record, true, false);
    }
    bird_record_free(record);
    free(s);
 }
 
+/* save.c, autosave_thread(): from a start or a load on, only what the game changes. */
+static uint8_t looked[RAM_SIZE];
+static bool again;
+static void game_saved(void)
+{
+   if (!again && !memcmp(looked, ram, sizeof(ram)))
+      return;
+   memcpy(looked, ram, sizeof(ram));
+   again = !bird_ram_write(battery_file, ram, sizeof(ram), false, NULL);
+}
+static void writer_anew(void) { memcpy(looked, ram, sizeof(ram)); again = false; }
+
+static void slot_keep(void)
+{
+   struct state *s = serialize();
+   struct bird_save *save = bird_save_begin(slot_file, true);
+   assert(bird_save_end(save, bird_save_chunk(save, s, sizeof(*s)), NULL));
+   free(s);
+}
+/* tasks/task_save.c, bird_load_manual(). */
+static struct state *undo_load;
+static bool slot_open(bool undo)
+{
+   void *data = undo_load;
+   int64_t n = sizeof(*undo_load);
+   struct state *candidate = serialize();
+   struct bird_record *before = bird_slot_begin();
+   if (!before)
+   {
+      free(candidate);
+      writer_anew();
+      return false;
+   }
+   if (undo)
+      bird_slot_undo_battery();
+   else
+      assert(rzipstream_read_file(slot_file, &data, &n) && bird_slot_battery(data, n));
+   console_load(((struct state*)data)->body);
+   assert(bird_slot_hold());
+   free(data);
+   if (!undo)
+      free(undo_load);
+   undo_load = candidate;
+   bird_slot_end(before, true);
+   writer_anew();
+   return true;
+}
+#endif
+#undef write
+#undef rename
+#undef unlink
+#undef fsync
+#undef usleep
+
 static void play(int in, int out)
 {
-   uint8_t cmd[2], ack[3] = { 'k' };
+   uint8_t cmd[2], ack[4] = { 'k' };
    settling = out;
    go = in;
    begin_game();
-   for (;;)
+#ifndef SMALL
+   writer_anew();
+#endif
+   for (bool ok = true;;)
    {
       ack[1] = machine[0];
       ack[2] = ram[0];
-      assert(write(out, ack, 3) == 3);
+      ack[3] = (bird_held_count && bird_held[0].size && !memcmp(bird_held[0].data, ram, RAM_SIZE)) | (ok ? 0 : 2);
+      ok = true;
+      assert(write(out, ack, 4) == 4);
       if (read(in, cmd, 2) != 2)
          _exit(0);
       switch (cmd[0])
@@ -355,9 +471,13 @@ static void play(int in, int out)
             break;
          case IN_GAME:
             fill(ram, sizeof(ram), machine[0]);
-            bird_ram_write(battery, ram, sizeof(ram), false, NULL);
+            game_saved();
             break;
          case INTERVAL: interval(); break;
+         case S_SAVE: fill(machine, sizeof(machine), cmd[1]); fill(ram, sizeof(ram), cmd[1]); break;
+         case S_PERIOD: game_saved(); break;
+         case S_KEEP: slot_keep(); break;
+         case S_LOAD: case S_UNDO: ok = slot_open(cmd[0] == S_UNDO); break;
          case LEAVE_CUT: case SYNC_CUT: sim->cut = cmd[1]; leave_game(cmd[0] == SYNC_CUT); _exit(0);
          case LEAVE: case LEAVE_SYNC: case LEAVE_LATE:
             sim->stuck = cmd[0] == LEAVE_LATE;
@@ -368,9 +488,34 @@ static void play(int in, int out)
    }
 }
 
+static void share(int fd)
+{
+   sim = mmap(NULL, sizeof(*sim), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+   assert(sim != MAP_FAILED && getcwd(game, sizeof(game) - 40));
+   signal(SIGPIPE, SIG_IGN);
+   strcpy(battery_file, game);
+   strcat(game, "/card/game.state.auto");
+   strcat(battery_file, "/card/game.srm");
+   *strrchr(strcpy(slot_file, game), '.') = 0;
+}
+
+#ifdef SMALL
+int main(int argc, char **argv)     /* IN OUT SIM HAS-BATTERY RAM-IN-STATE */
+{
+   assert(argc == 6);
+   share(atoi(argv[3]));
+   has_battery = atoi(argv[4]);
+   ram_in_state = atoi(argv[5]);
+   play(atoi(argv[1]), atoi(argv[2]));
+}
+#else
+
 /* ---- The handheld ---- */
-static int live, livebat, to_game = -1, from_game = -1;
+static int live, livebat, liveheld, to_game = -1, from_game = -1;
 static pid_t running;
+static int shared;
+static const char *small_record;
+static bool in_small;
 
 struct claim { int st, ver, bat; struct timespec at; };
 
@@ -425,7 +570,7 @@ static int battery_now(void)
 {
    void *data;
    int64_t n;
-   int mark = read_whole(battery, &data, &n) && n == RAM_SIZE ? *(uint8_t*)data : 0;
+   int mark = rzipstream_read_file(battery_file, &data, &n) && n == RAM_SIZE ? *(uint8_t*)data : 0;
    free(data);
    return mark;
 }
@@ -470,15 +615,16 @@ static bool write_one(int cut)
 /* Until the game has done what it was told, or has ended. */
 static void wait_game(void)
 {
-   uint8_t ack[2];
+   uint8_t ack[3];
    char c;
    while (read(from_game, &c, 1) == 1)
    {
       if (c == 'k')
       {
-         assert(read(from_game, ack, 2) == 2);
+         assert(read(from_game, ack, 3) == 3);
          live = ack[0];
          livebat = ack[1];
+         liveheld = ack[2];
          return;
       }
       write_one(0);
@@ -497,18 +643,28 @@ static void tell(int what, int arg)
    wait_game();
 }
 
-static void start_game(int n)
+static void start_game(int n, bool small)
 {
    int in[2], out[2];
    char id[33];
    snprintf(id, sizeof(id), "%032x", n);
    setenv("INVOCATION_ID", id, 1);
+   in_small = small;
    assert(!pipe2(in, O_CLOEXEC) && !pipe2(out, O_CLOEXEC));
    fflush(stdout);
    if (!(running = fork()))
    {
       close(in[1]);
       close(out[0]);
+      if (small)
+      {
+         char a[12], b[12], c[12];
+         snprintf(a, sizeof(a), "%d", dup(in[0]));
+         snprintf(b, sizeof(b), "%d", dup(out[1]));
+         snprintf(c, sizeof(c), "%d", dup(shared));
+         execl(small_record, small_record, a, b, c, has_battery ? "1" : "0", ram_in_state ? "1" : "0", NULL);
+         _exit(99);
+      }
       play(in[0], out[1]);
    }
    close(in[0]);
@@ -525,29 +681,93 @@ static void clear(bool all)
    assert(!system(all ? "rm -rf run/*" : "find run -mindepth 1 -maxdepth 1 -name 'unsaved-*' -empty -delete"));
 }
 
+static void say_slots(int what)
+{
+   void *data = NULL;
+   int64_t n;
+   int ver, bat;
+   bool file = look(game, &ver, &bat), slot = rzipstream_read_file(slot_file, &data, &n);
+   printf("%d %d %d %d %d %d %d %d %d %d %d %d\n", what - S_START, file, ver, bat, battery_now(), slot,
+          slot ? ((struct state*)data)->body[0] : 0, slot && ram_in_state ? ((struct state*)data)->body[1024] : 0,
+          running > 0, running > 0 ? live : 0, running > 0 ? livebat : 0, running > 0 && (liveheld & 1));
+   free(data);
+}
+
+/* Older slots loaded and undone, in either player. Each state reaches the card, or the game was killed. */
+static void slots(unsigned seed, int steps)
+{
+   int made = 0, n = 0;
+   bool undo = false;
+   printf("%d\n", ram_in_state);
+   while (steps--)
+   {
+      int pick = rand_r(&seed) % 100, what;
+      usleep(2000);
+      if (!running)
+      {
+         undo = false;
+         start_game(++n, rand_r(&seed) % 2);
+         say_slots(S_START);
+         continue;
+      }
+      if (pick < 34 && made == 200)
+         break;
+      what = pick < 20 ? S_PLAY : pick < 34 ? S_SAVE : pick < 50 ? S_PERIOD : pick < 60 ? S_KEEP : pick < 72 ? S_LOAD : pick < 78 ? S_UNDO :
+             pick < 90 ? S_LEAVE : pick < 94 ? S_KILL : sim->full ? S_FREE : S_FULL;
+      if ((sim->full && (what == S_KEEP || what == S_LEAVE)) || (what == S_LOAD && access(slot_file, F_OK)) || (what == S_UNDO && !undo))
+         continue;
+      if (what == S_FREE || what == S_FULL)
+         sim->full = what == S_FULL ? 2 : 0;
+      else if (what == S_LEAVE)
+      {
+         tell(rand_r(&seed) % 2 ? LEAVE : LEAVE_SYNC, 0);
+         char id[33];
+         while (next_save(id))
+            assert(write_save(id));
+      }
+      else
+         tell(what == S_KILL ? CRASH : what == S_PLAY ? PLAY : what, what <= S_SAVE ? ++made : 0);
+      if (what == S_KILL)
+         clear(false);
+      if (what == S_LOAD || what == S_UNDO)
+      {
+         undo |= !(liveheld & 2);
+         what = liveheld & 2 ? S_NO_LOAD : what;
+      }
+      say_slots(what);
+   }
+}
+
 int main(int argc, char **argv)
 {
-   assert(argc == 3);
+   assert(argc == 4 || argc == 5);
+   small_record = argv[3];
    unsigned seed = (unsigned)atoi(argv[1]) * 2654435761u;
    int steps = atoi(argv[2]), made = 0, n = 0;
-   sim = mmap(NULL, sizeof(*sim), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
-   assert(sim != MAP_FAILED && !mkdir("run", 0700) && !mkdir("card", 0700) && getcwd(game, sizeof(game) - 40));
-   signal(SIGPIPE, SIG_IGN);
-   strcpy(battery, game);
-   strcat(game, "/card/game.state.auto");
-   strcat(battery, "/card/game.srm");
+   shared = memfd_create("sim", MFD_CLOEXEC);
+   assert(!ftruncate(shared, sizeof(*sim)) && !mkdir("run", 0700) && !mkdir("card", 0700));
+   share(shared);
    for (int i = 0; i < 9; i++)
       rand_r(&seed); /* near seeds start alike */
    has_battery = rand_r(&seed) % 4;
    ram_in_state = rand_r(&seed) % 2;
    int trouble = rand_r(&seed) % 3;
+   if (argc == 5)
+      has_battery = true;
    files.size = has_battery;
-   files.elems[0].data = battery;
+   files.elems[0].data = battery_file;
+   if (argc == 5)
+   {
+      slots(seed, steps);
+      if (running)
+         tell(CRASH, 0);
+      return 0;
+   }
    printf("%d\n", has_battery);
    while (steps--)
    {
       struct claim list[8];
-      char id[33];
+      char id[33], own[64];
       int count = claims(list), pick = rand_r(&seed) % 100;
       bool waiting = next_save(id);
       usleep(5000); /* the times of claims must differ */
@@ -590,7 +810,7 @@ int main(int argc, char **argv)
             say(POWER_OFF);
          else if (count < 2)
          {
-            start_game(++n);
+            start_game(++n, rand_r(&seed) % 2);
             say(START);
          }
          continue;
@@ -607,7 +827,7 @@ int main(int argc, char **argv)
          tell(IN_GAME, 0);
          say(IN_GAME);
       }
-      else if (pick < 64)
+      else if (pick < 64 && !in_small)
       {
          tell(INTERVAL, 0);
          say(INTERVAL);
@@ -626,11 +846,21 @@ int main(int argc, char **argv)
             what = LEAVE_SYNC;
          tell(what, 1 + rand_r(&seed) % 40);
          sim->cut = sim->stuck = 0;
+         snprintf(id, sizeof(id), "%032x", n);
+         snprintf(own, sizeof(own), "run/unsaved-%s", id);
+         bool over = in_small && what == LEAVE_SYNC && access(own, F_OK);
          clear(false);
          say(what);
+         /* ALL SETTINGS: everything is on the card, and RetroArch goes on in the same process. */
+         if (over && count < 2 && rand_r(&seed) % 2)
+         {
+            start_game(n, false);
+            say(START);
+         }
       }
    }
    if (running)
       tell(CRASH, 0);
    return 0;
 }
+#endif

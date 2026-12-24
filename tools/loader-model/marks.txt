@@ -2,7 +2,8 @@
 996e903d8074d719  kernel/uboot-fast/jump/patches/safe.patch
 6c491c669e633c95  kernel/bird-boot/boot.c:uboot
 53db3e93d86c5eeb  kernel/bird-boot/boot.c:load
-e264b40bd1ca0512  kernel/bird-boot/boot.c:boot
+6e411a9d492b7e63  kernel/bird-boot/boot.c:boot
 a13c0c6c9f882011  kernel/bird-boot/card.c:card_leave
 87533ab3653670fe  kernel/bird-boot/card.c:card_read_slowly
 b5d39b8b18661947  tools/system/late-archive.patch
+07cc88b1b3365b03  firmware/bird-uboot-flash.sh

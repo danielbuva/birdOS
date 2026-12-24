@@ -29,6 +29,7 @@ _Static_assert(sizeof(struct pl_picture) == 28U && sizeof(struct pl_font_entry) 
                sizeof(struct pl_place) == 40U && sizeof(struct pl_glyph) == 12U &&
                sizeof(struct pl_head) == 64U, "as pack.js writes it");
 
+#define PL_START_BYTES (512L << 10) /* no more in the start */
 static u32 pl_index[PL_INDEX_BYTES / 4U];
 static u8 pl_stored[PL_STORED_MAX];
 static u8 pl_font_room[PL_FONT_BYTES] __attribute__((aligned(4)));
@@ -276,7 +277,7 @@ static int pl_open(const char *path, int keep) {
     int ok;
     if (fd < 0) return 0;
     bytes = sys_lseek((int)fd, 0, 2);
-    if (bytes < 64 || bytes > (96L << 20)) {
+    if (bytes < 64 || bytes > (keep ? PL_START_BYTES : 96L << 20)) {
         sys_close((int)fd);
         return 0;
     }

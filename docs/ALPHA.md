@@ -116,7 +116,7 @@ going back (card A); the crash log; the image privacy sweep, once, on a test ima
 | --- | --- | --- | --- | --- | --- |
 | M1 | **Say what the alpha holds**, and freeze it. Each new menu row or feature also has to be tried or hidden (M5) | Not frozen: dani chose to keep adding for now (2026-12-24) | dani | A commit named as the alpha | Yes |
 | M2 | That commit builds as a whole and passes the complete start in the emulator | Build 19 does. Build 20 is not built | Replace startup with a birdOS supervisor | Every stage and guest start passes | No |
-| M3 | **No save lost to a power cut during an update or Keep**, also after a disk repair on a computer | Fixed on `main`. Builds 17 and 18 still have faults in Keep. Keep and repair of build 18 with `main`'s updater are still to be rerun | Design updates and recovery for one build | The power-cut check of the alpha build itself, with no `FAIL`, keep included | No |
+| M3 | **No save lost to a power cut during an update or Keep**, also after a disk repair on a computer | Fixed on `main`. Builds 17 and 18 still have faults in Keep. With `main`'s updater Keep of build 18 passes, and repair fails at [one cut, on its own log](SOURCE_SYSTEM_HANDOFF.md). That log is changed on `main`, in no build yet | Design updates and recovery for one build | The power-cut check of the alpha build itself, with no `FAIL`, keep included | No |
 | M4 | **No save lost to a power cut in play or on leaving a game** (exFAT rename, late writes) | Fixed on `main` and in build 19. On no unit | Replace startup with a birdOS supervisor | The alpha's kernel on A: save and return to the menu, timed | No |
 | M5 | **Everything a tester can see was used once on a handheld, or is hidden** | Since the [tester pass](TESTER_PASS.md): new systems, collections, search, players, kid mode, the in-game menu, sounds, filters, network play, remote access and more, none seen by a person | Try every app like a tester, then each feature's thread | [TESTER_PASS](TESTER_PASS.md) and [HANDHELD_CHECKS](HANDHELD_CHECKS.md) | Partly: looking, listening, buttons |
 | M6 | No open security fault that lets someone on the network or a download reach a tester's console | [Reviewed](SECURITY.md), fixes in build 20 | Check birdOS's security before release | Open row 1 of the review closed | No |
@@ -143,7 +143,7 @@ M15 to M17 are there because dani asked for them, not because a tester could be 
 | Join Wi-Fi and pair a controller on a handheld | One Wi-Fi join, no pad ([checks 8 and 9](HANDHELD_CHECKS.md#what-needs-a-person)) |
 | macOS and Windows with the card: the BIRD drive, their disk checkers | Not tried |
 | Confirm the alpha still ships loader `fe50103b` | A runs the faster `next-b`. A loader never changes by update, so testers would keep the one in the image |
-| HDMI stays hidden until tried | [Device checks](HDMI.md#device-checks) not run |
+| HDMI stays hidden until tried | [Device checks](HDMI.md#on-a-handheld) not run |
 | Box64 and Box86 with the replaced x86 files | Checked as files only |
 | Ask for DraStic permission | Not sent. The alpha does not wait for the answer |
 

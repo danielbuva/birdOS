@@ -92,6 +92,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Zoom in a game**, with buttons to move the picture.
 - **Time left on the battery**, in the menu and in a game, learned from how you play. And a history of the battery.
 - **A picture of your own** behind the menu from the start: the screen of a photo, or plain black.
+  If you like, the menu takes its colors from the photo, and the text stays easy to read.
 
 ## Not planned
 
