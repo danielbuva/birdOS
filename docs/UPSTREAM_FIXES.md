@@ -130,6 +130,10 @@ The others have no gain worth a change. mGBA is newer here than in ROCKNIX.
 
 ## Already right
 
+- A Wi-Fi radio that misses its one scan at start: muOS power cycles it
+  ([31453974](https://github.com/MustardOS/internal/commit/31453974), Aleksei Reuk,
+  GPL-3, idea only). We [bind its controller again](WIFI.md#a-radio-that-didnt-answer-at-start),
+  on demand.
 - The PLL notifier order, the USB clock, the Wi-Fi retry, exFAT's rename checksum, and
   the atomic rumble callback.
 - LPDDR3 training: U-Boot's `5a24cc0` is in [our patch 0001](../kernel/uboot-fast/patches/0001-rocknix-dram_sun50i_h616.patch).

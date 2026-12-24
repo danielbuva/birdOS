@@ -131,7 +131,7 @@ static void online_trouble(const char *title, int status)
 }
 
 /* The code to scan on the left, what to do on the right. */
-static void online_draw(const char *title, const char *host, const char *code, bool open, const char *text)
+__attribute__((unused)) static void online_draw(const char *title, const char *host, const char *code, bool open, const char *text)
 {
     char link[96], shown[16];
     snprintf(link, sizeof(link), "http://%s/#%s", host, code);

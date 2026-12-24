@@ -114,7 +114,8 @@ about 70 E.
 
 **Left, in order:**
 
-1. **What an arcade game does with 160 ms more** (282 against 121 ms). Nobody has traced it. It is the largest open number.
+1. **What an arcade game does with 160 ms more** (282 against 121 ms). Partly explained, [below](#an-arcade-games-160-ms-more).
+   The largest open number.
 2. **Sound, 15 ms.** Let it close beside the display.
 3. **Step 5 and 7 as one flip**: flip to the menu's picture instead of setting the mode, when the mode is the same. One refresh
    less at most. After the trial.
@@ -122,6 +123,30 @@ about 70 E.
    when the card is busy. It would let two games' logs overtake each other, so it needs a sign that it is worth it.
 5. **Wake on the cgroup event** in `wait_change` instead of looking every 20 ms. Not on the menu's path.
 6. **Start the menu before the game has gone.** It needs a second owner of the panel and input. Not now.
+
+## An arcade game's 160 ms more
+
+Traced in source and in the real RetroArch with all patches on an x86 host, without display and sound, 2026-12-24. Milliseconds from
+TERM to the end of the process, median of 8 exits (range). Not a device result.
+
+| Game | Core of build 17 | Core that builds no list of names |
+| --- | --- | --- |
+| Game Boy (Gambatte) | 3.3 (2.2 to 5.0) | |
+| CPS2, Street Fighter Alpha 3 | 12.1 (11.9 to 14.3) | 7.1 (5.9 to 8.2) |
+| CPS1, Street Fighter II | 11.5 (10.6 to 13.1) | 5.3 (4.7 to 6.1) |
+| Neo Geo, Metal Slug | 12.7 (11.1 to 13.4) | 7.4 (6.4 to 8.9) |
+
+- **The names of 24,858 games** are over half of the difference. FBNeo allocates them one by one at start. On leaving it frees them one by one
+  (2.5 ms) and the C library then joins the pieces (2.7 ms). `fbneo-start.patch` (d252fe53, on the gaming branch, in no build) never
+  allocates them. The freeing alone is 12 million instructions and 99,000 cache misses in a simulated 512 KB cache, so the handheld pays
+  many times the host's figure. How many is not known.
+- **The rest that the host sees** is small: freeing the game's memory, writing its settings and high scores, unloading the core, one checksum.
+  FBNeo writes files while it closes, so all of it runs in turn, where a Game Boy game's save runs beside the closing.
+- **What the host can't see** is the display. Gambatte draws without a video thread and with 2 pictures, FBNeo with the thread and 3
+  (`bird_short_queue`). Closing then waits for more refreshes of 16.7 ms.
+- **Not it:** the screen's mode (the same 60 Hz for both), synchronous writes on exFAT (one a mount), copying the state (0.1 ms).
+
+**The measurement that settles it** is step 10 of [Needs C](#needs-c).
 
 ## Where RetroArch spends its exit
 
@@ -302,3 +327,18 @@ measure what is left first.
    game, 60 Hz and one at 50. `provider` should come 30 to 50 ms sooner. The menu's picture must be whole after every one, with no
    flash of black. Then a DraStic and a PSP game after such an exit, and a game ended with
    `kill -9` of RetroArch: the menu must come back each time. Then it can be on for everyone.
+   Leave `/run/bird/game-switch` away meanwhile: the [switch](GAME_SWITCH.md) does nothing beside it.
+10. **An arcade game's 160 ms**, with build 17 and one named Neo Geo or CPS game. Ten exits each with
+    `bird-return-latency.py -n 10 --auto-exit 8`, in the order A B C D D C B A, five at a time. Compare the median of `provider` and `menu`.
+
+    | Run | Game | Core | Override in the game's own file |
+    | --- | --- | --- | --- |
+    | A | arcade | installed | none |
+    | B | arcade | FBNeo with `fbneo-start.patch` | none |
+    | C | arcade | installed | `video_threaded = "false"`, `video_max_swapchain_images = "2"` |
+    | D | Game Boy | installed | `video_threaded = "true"`, `video_max_swapchain_images = "3"` |
+
+    A minus B is the names. A minus C is the video thread and the longer queue, and D minus an ordinary Game Boy exit (121 ms) should
+    show the same amount. What A keeps over 121 ms after both is still unexplained, and only then is a sample by function needed.
+    A large A minus C does not by itself allow the short queue in play: FBNeo has to pass its
+    own [test](GAMING_STACK.md#retroarch-frame-queue-on-b) first.

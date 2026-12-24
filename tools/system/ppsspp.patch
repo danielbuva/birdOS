@@ -1077,7 +1077,20 @@ the PSP's dialogs, and RAM that was just mapped is not cleared again.
  
 --- a/UI/EmuScreen.cpp
 +++ b/UI/EmuScreen.cpp
-@@ -492,7 +492,7 @@ void EmuScreen::bootComplete() {
+@@ -21,6 +21,12 @@
+ 
+ using namespace std::placeholders;
+ 
++#include <unistd.h>
++// A locked handheld has no pause menu (birdOS docs/MENU.md, Locking the menu).
++static bool BirdMenuLocked() {
++	return access("/storage/bird-data/Bird/state/lock", F_OK) == 0;
++}
++
+ #include "Common/System/NativeApp.h"
+ #include "Common/Render/TextureAtlas.h"
+ #include "Common/GPU/OpenGL/GLFeatures.h"
+@@ -492,7 +498,7 @@ void EmuScreen::bootComplete() {
  		});
  	} else if (!Achievements::HardcoreModeActive() && !bootIsReset_) {
  		// Don't auto-load savestates in hardcore mode.
@@ -1086,6 +1099,26 @@ the PSP's dialogs, and RAM that was just mapped is not cleared again.
  	}
  	if (!stateLoadStarted) {
  		SetAutomationReady();
+@@ -657,7 +663,8 @@ void EmuScreen::sendMessage(UIMessage message, const char *value) {
+ 	// External commands, like from the Windows UI.
+ 	// This happens on the main thread.
+ 	if (message == UIMessage::REQUEST_GAME_PAUSE && screenManager()->topScreen() == this) {
+-		screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
++		if (!BirdMenuLocked())
++			screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
+ 	} else if (message == UIMessage::REQUEST_GAME_STOP && value && !strcmp(value, "confirm")) {
+ 		// From a menu or shortcut (like Ctrl+W): ask the way the pause screen's Exit does.
+ 		if (!bootPending_) {
+@@ -1749,7 +1756,8 @@ void EmuScreen::update() {
+ 
+ 	if (pauseTrigger_) {
+ 		pauseTrigger_ = false;
+-		screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
++		if (!BirdMenuLocked())
++			screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
+ 	}
+ 
+ 	if (!PSP_IsInited())
 --- a/UI/NativeApp.cpp
 +++ b/UI/NativeApp.cpp
 @@ -700,7 +700,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO

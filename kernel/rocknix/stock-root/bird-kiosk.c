@@ -15,7 +15,8 @@
 // the kernel queues the connection until the display runs.
 //
 // OSD: one datagram "<Label> <percent>" on the abstract unix socket
-// "@bird-kiosk-osd" shows a bar and label for OSD_TIMEOUT_MS.
+// "@bird-kiosk-osd" shows a bar and label for OSD_TIMEOUT_MS. "NEXT <title>"
+// and "STAY <title>" show that line alone (docs/GAME_SWITCH.md).
 //
 // Structure follows wlroots' tinywl example (CC0).
 
@@ -666,7 +667,8 @@ static void xwayland_ready(struct wl_listener *listener, void *data) {
 
 /* ---- OSD ------------------------------------------------------------- */
 
-/* 5x7 glyphs for the only strings Bird sends: labels, digits, '%'. */
+/* 5x7 glyphs for the only strings Bird sends: labels, digits, '%', and the
+ * capitals of a game's name, which look as they do in the menu. */
 struct glyph {
 	char c;
 	unsigned char rows[OSD_GLYPH_H];
@@ -698,6 +700,41 @@ static const struct glyph glyphs[] = {
 	{'s', {0x00, 0x00, 0x0e, 0x10, 0x0e, 0x01, 0x1e}},
 	{'t', {0x08, 0x08, 0x1c, 0x08, 0x08, 0x09, 0x06}},
 	{'u', {0x00, 0x00, 0x11, 0x11, 0x11, 0x13, 0x0d}},
+	{'!', {0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04}},
+	{'&', {0x0c, 0x12, 0x14, 0x08, 0x15, 0x12, 0x0d}},
+	{'\'', {0x04, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00}},
+	{'(', {0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02}},
+	{')', {0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08}},
+	{',', {0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x08}},
+	{'-', {0x00, 0x00, 0x00, 0x1f, 0x00, 0x00, 0x00}},
+	{'.', {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04}},
+	{':', {0x00, 0x04, 0x00, 0x00, 0x04, 0x00, 0x00}},
+	{'?', {0x0e, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04}},
+	{'A', {0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11}},
+	{'C', {0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e}},
+	{'D', {0x1e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1e}},
+	{'E', {0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x1f}},
+	{'F', {0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x10}},
+	{'G', {0x0e, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0f}},
+	{'H', {0x11, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11}},
+	{'I', {0x0e, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e}},
+	{'J', {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0c}},
+	{'K', {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11}},
+	{'L', {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f}},
+	{'M', {0x11, 0x1b, 0x15, 0x15, 0x11, 0x11, 0x11}},
+	{'N', {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11}},
+	{'O', {0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e}},
+	{'P', {0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10}},
+	{'Q', {0x0e, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0d}},
+	{'R', {0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11}},
+	{'S', {0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e}},
+	{'T', {0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}},
+	{'U', {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e}},
+	{'W', {0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0a}},
+	{'X', {0x11, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x11}},
+	{'Y', {0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04}},
+	{'Z', {0x1f, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1f}},
+	{'+', {0x00, 0x04, 0x04, 0x1f, 0x04, 0x04, 0x00}},
 };
 
 static const struct glyph *find_glyph(char c) {
@@ -751,23 +788,26 @@ static int osd_timeout(void *data) {
 	return 0;
 }
 
+/* percent -1: a line of text without a bar. */
 static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
 	if (!kiosk->width || !kiosk->height)
 		return;
-	if (percent < 0)
-		percent = 0;
 	if (percent > 100)
 		percent = 100;
 	osd_hide(kiosk);
 
-	char text[32];
-	snprintf(text, sizeof(text), "%s %d%%", label, percent);
+	char text[64];
+	if (percent < 0) {
+		int fits = (kiosk->width - 4 * OSD_PAD) / ((OSD_GLYPH_W + 1) * OSD_SCALE);
+		snprintf(text, sizeof(text), "%.*s", fits > 0 ? fits : 0, label);
+	} else
+		snprintf(text, sizeof(text), "%s %d%%", label, percent);
 	int text_w = (int)strlen(text) * (OSD_GLYPH_W + 1) * OSD_SCALE;
 	int text_h = OSD_GLYPH_H * OSD_SCALE;
 	int panel_w = kiosk->width / 2;
 	if (panel_w < text_w + 2 * OSD_PAD)
 		panel_w = text_w + 2 * OSD_PAD;
-	int panel_h = OSD_PAD + text_h + OSD_PAD + OSD_BAR_H + OSD_PAD;
+	int panel_h = OSD_PAD + text_h + OSD_PAD + (percent < 0 ? 0 : OSD_BAR_H + OSD_PAD);
 	int panel_x = (kiosk->width - panel_w) / 2;
 	int panel_y = kiosk->height - panel_h - 24;
 
@@ -779,6 +819,9 @@ static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
 		wlr_scene_rect_create(tree, panel_w, panel_h, osd_panel_color);
 	(void)panel;
 	osd_draw_text(tree, text, (panel_w - text_w) / 2, OSD_PAD);
+	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
+	if (percent < 0)
+		return;
 	int bar_w = panel_w - 2 * OSD_PAD;
 	int bar_y = OSD_PAD + text_h + OSD_PAD;
 	struct wlr_scene_rect *track =
@@ -792,7 +835,6 @@ static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
 		if (fill)
 			wlr_scene_node_set_position(&fill->node, OSD_PAD, bar_y);
 	}
-	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
 }
 
 static int osd_readable(int fd, uint32_t mask, void *data) {
@@ -807,7 +849,11 @@ static int osd_readable(int fd, uint32_t mask, void *data) {
 		if (sscanf(buffer, "%15s %d", label, &percent) == 2 &&
 				(strcmp(label, "Volume") == 0 ||
 				 strcmp(label, "Brightness") == 0))
-			osd_show(kiosk, label, percent);
+			osd_show(kiosk, label, percent < 0 ? 0 : percent);
+		else if (strncmp(buffer, "NEXT ", 5) == 0 || strncmp(buffer, "STAY ", 5) == 0) {
+			buffer[strcspn(buffer, "\n")] = '\0';
+			osd_show(kiosk, buffer, -1);
+		}
 	}
 	return 0;
 }

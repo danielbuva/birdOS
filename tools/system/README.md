@@ -1340,7 +1340,8 @@ review. A digest establishes identity only.
   runtimes. The separate /work/providers/reader tree reproduces the selected
   KOReader port import, including HarbourMaster's signature line. Never copy
   this over books or installed settings.
-* Box64's guest bash and x64lib files and 38 of the original 48 legacy
+* Box64's and Box86's guest bash and GCC libraries come from Ubuntu
+  packages (x86.tsv, x86-libs.sh); 38 of the original 48 legacy
   port libraries still use upstream binaries from the compatibility
   inputs. SDL comes from the source build.
 * Box86 also stages an i386 bash and five guest libraries from its pinned

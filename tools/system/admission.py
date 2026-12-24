@@ -72,7 +72,8 @@ def graph(providers):
                             sources={name: sha((HERE / name).read_bytes()) for name in (
                                 "sources", "reader.sources", "providers.sources", "languages.py", "reader-catalogs.lua",
                                 "reader.sh", "reader.patch", "install-providers.sh", "apps.sh", "console.sh",
-                                "cores.sh", "image.sh", "admission.py")}))
+                                "cores.sh", "image.sh", "admission.py",
+                                "x86-libs.sh", "x86.tsv", "x86.lock")}))
 
 
 def check_languages(root, files, spec):

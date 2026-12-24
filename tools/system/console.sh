@@ -371,7 +371,11 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
-alone -O2 -o usr/lib/systemd/systemd /recipe/bird-init.c
+# input_scan_time=1: a port with its own SDL finds the buttons although the
+# clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
+input_scan_time=0
+alone -O2 $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
+    -o usr/lib/systemd/systemd /recipe/bird-init.c
 for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
     rm -f "$link"
     ln -s ../lib/systemd/systemd "$link"

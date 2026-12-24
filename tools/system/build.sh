@@ -117,6 +117,12 @@ if [[ $selected = false ]]; then
     while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
 fi
 [[ $cmd != check ]] || exit 0
+# The x86 files that replace Box64's and Box86's own (x86.tsv).
+case $cmd in
+    fetch-providers|providers|fetch-armhf|apps-armhf)
+        mkdir -p x86
+        while read -r hash file url; do archive "$hash" "x86/$file" "$url"; done < <(grep -v '^#' "$here/x86.lock") ;;
+esac
 case $cmd in
     fetch-armhf|apps-armhf)
         while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources" ;;

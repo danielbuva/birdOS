@@ -99,7 +99,7 @@ struct game {
     const struct tuple *tuple;
     char name[512], path[4096], provider[130];
     char saves[4096], states[4096], directory[128];
-    char boot[37], token[40], unit[64], lease[96], log[128];
+    char boot[37], token[40], unit[64], lease[96], log[128], invocation[33];
     int kind, signals, kiosk_fd;
     pid_t kiosk;
     enum { RETROARCH, PSP, DS, PORT, PLAYER_APP, READER, PACKAGE } app;
@@ -1070,6 +1070,7 @@ static int play(struct game *g, struct scope *s)
         goto out;
     }
     printf("Bird managed application scope=%s invocation=%s\n", g->unit, hex);
+    snprintf(g->invocation, sizeof(g->invocation), "%.32s", hex);
     /* Clear a persisted mute and reapply the saved volume. RetroArch opens
      * audio later than this takes, and a failure never refuses a game. */
     pid_t volume = -1;
@@ -1246,6 +1247,8 @@ static int own_signals(void)
     return sigprocmask(SIG_BLOCK, &set, NULL) ? -1 : signalfd(-1, &set, SFD_CLOEXEC | SFD_NONBLOCK);
 }
 
+#include "bird-switch.h"
+
 static int run_package(const char *id, const char *word, const char *path);
 static int run_game(const char *request)
 {
@@ -1307,6 +1310,9 @@ static int run_game(const char *request)
         return DECLINED;
     }
     stage("cleanup-start");
+    /* A frontend that saves ends with 0. The others end however TERM ends
+     * them, and only one that had to be killed counts as a failure. */
+    confirm_switch(g.invocation, !stopped && (g.app && g.app != PSP ? result != 137 : !result));
     start_saves(true);
     unlink(OSD);
     kiosk_stop(&g);
