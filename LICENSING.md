@@ -20,6 +20,10 @@ that carry no other license notice. It is `GPL-2.0-or-later`.
   `GPL-2.0-only`, BSD or MIT.
 - A patch to another project is under that project's license, not this one.
   So is code copied or derived from another project, for its copied parts.
+- The 12 by 12 characters in `launcher/menu-text/glyphs.txt` were cut from
+  Fusion Pixel, a font by TakWolf and others, under the
+  [SIL Open Font License 1.1](LICENSES/OFL-1.1.txt). A language file built from
+  them carries that license for those characters.
 - The cartridge art in `themes/cart-original/art/` is described in its
   [NOTICE](themes/cart-original/art/NOTICE.md).
 - Third-party files kept here, such as the headers and libraries in

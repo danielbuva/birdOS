@@ -174,7 +174,7 @@ static void simulate(const char *label, int native, void (*steps)(int),
     memset(timers, 0, sizeof(timers));
     clock_ns = timer_count = stopped = queued = led_writes = polls = 0;
     discharging = capacity = -1;
-    low_state = flash_phase = saved_green = saved_red = leds_owed = 0;
+    low_state = 0;
     restore_owed = 1;
     refused = 0;
     charge = (struct charger){ .settings = {80, 0}, .enabled = -1, .last_capacity = -1,
@@ -247,42 +247,43 @@ static void sleep_worker(int on) {
         drop(STANDBY_STATE);
     }
 }
+static int red(void) { return is(RED_LED, "1") && is(GREEN_LED, "0"); }
+static int green(void) { return is(RED_LED, "0") && is(GREEN_LED, "1"); }
+
+/* 30% is under the default 35: red at the start, and nothing written after. */
 static void awake(int t) {
-    if (t == 401) assert(is(RED_LED, "1") && is(GREEN_LED, "0"));
-    if (t == 440) { assert(is(RED_LED, "0") && is(GREEN_LED, "1")); finish(); }
+    if (t == 2) { assert(red()); led_writes = 0; }
+    if (t == 2000) { assert(red() && !led_writes); finish(); }
 }
-/* Close the lid during a flash, sleep for ten minutes, then open it. */
-static int woke;
-static void flash_then_sleep(int t) {
-    if (t == 403) { assert(is(RED_LED, "1")); sleep_worker(1); led_writes = 0; }
-    if (t > 415 && t < 6403) assert(is(RED_LED, "0") && is(GREEN_LED, "0"));
-    if (t == 6402) { woke = polls; assert(woke <= 25); }
-    if (t == 6403) { sleep_worker(0); assert(is(RED_LED, "1")); }
-    if (t == 6820) { assert(is(RED_LED, "0") && is(GREEN_LED, "1")); finish(); }
+/* The level falls while awake: red from 35, green again only from 37. */
+static void healthy(void) { unplugged(); put(BATTERY_CAPACITY, "36\n"); }
+static void crossing(int t) {
+    if (t == 2) assert(green());
+    if (t == 3) put(BATTERY_CAPACITY, "35\n");
+    if (t == 420) { assert(red()); put(BATTERY_CAPACITY, "36\n"); }
+    if (t == 840) { assert(red()); put(BATTERY_CAPACITY, "37\n"); }
+    if (t == 1260) { assert(green()); finish(); }
 }
-/* The charger arrives during that sleep and cancels the warning. */
-static void flash_sleep_charge(int t) {
-    if (t == 403) sleep_worker(1);
-    if (t == 1000) {
+/* The menu's choice, and an odd file. */
+static void chosen(void) { unplugged(); put(LOW_LIGHT_PATH, "20\n"); }
+static void stays_green(int t) { if (t == 500) { assert(green()); finish(); } }
+static void odd(void) { unplugged(); put(LOW_LIGHT_PATH, "x\n"); }
+static void stays_red(int t) { if (t == 500) { assert(red()); finish(); } }
+/* The cable doesn't turn it green. The level does. */
+static void charging(int t) {
+    if (t == 100) {
         put(ONLINE, "1\n"); put(STATUS, "Charging\n");
         event("axp20x-usb", "1");
     }
-    if (t > 415 && t < 3000) assert(is(RED_LED, "0") && is(GREEN_LED, "0"));
-    if (t == 3000) sleep_worker(0);
-    if (t == 3420) {
-        assert(is(RED_LED, "0") && is(GREEN_LED, "1"));
-        led_writes = polls = 0;
-    }
-    if (t == 9000) { assert(!led_writes); finish(); }
+    if (t == 600) { assert(red()); put(BATTERY_CAPACITY, "60\n"); }
+    if (t == 900) { assert(green()); finish(); }
 }
-/* The charger arrives while awake, in the middle of a flash. */
-static void flash_charge(int t) {
-    if (t == 403) {
-        put(ONLINE, "1\n"); put(STATUS, "Charging\n");
-        event("axp20x-usb", "1");
-    }
-    if (t == 410) { assert(is(RED_LED, "0") && is(GREEN_LED, "1")); led_writes = 0; }
-    if (t == 3000) { assert(!led_writes); finish(); }
+/* Standby keeps them dark and puts back what it found. */
+static void asleep(int t) {
+    if (t == 2) { sleep_worker(1); led_writes = 0; put(BATTERY_CAPACITY, "60\n"); }
+    if (t > 2 && t < 6000) assert(is(RED_LED, "0") && is(GREEN_LED, "0"));
+    if (t == 6000) { assert(!led_writes); sleep_worker(0); assert(red()); }
+    if (t == 6420) { assert(green()); finish(); }
 }
 
 /* Start-up and launches own the policy, before and after the contract. */
@@ -335,12 +336,13 @@ int main(int argc, char **argv) {
         {"late detection", 1, late_detection, 0},
         {"later reduction", 1, reduction, 0},
         {"no configured host", 1, no_host, 0},
-        {"flash awake", 1, awake, unplugged},
-        {"flash then standby", 1, flash_then_sleep, unplugged},
-        {"reference worker, flash then standby", 0, flash_then_sleep, unplugged},
-        {"charger during standby", 1, flash_sleep_charge, unplugged},
-        {"reference worker, charger during standby", 0, flash_sleep_charge, unplugged},
-        {"charger during flash", 1, flash_charge, unplugged},
+        {"red below the default", 1, awake, unplugged},
+        {"crossing the level", 1, crossing, healthy},
+        {"the menu's level", 1, stays_green, chosen},
+        {"an odd level file", 1, stays_red, odd},
+        {"charging while red", 1, charging, unplugged},
+        {"standby", 1, asleep, unplugged},
+        {"reference worker, standby", 0, asleep, unplugged},
         {"first start leaves the policy alone", 1, keeps_governor, first_start},
         {"restart leaves the policy alone", 1, keeps_governor, restarted},
     };

@@ -4,10 +4,26 @@ birdOS's own step between BL31 and Linux, for the RG34XX-SP only. It is
 meant to take U-Boot proper's place at `0x4a000000`. U-Boot stays behind it
 on the card and starts whenever bird-boot meets something it does not know.
 
-**State: experiment.** It starts Linux on the
-[emulated board](../../tools/cloud/README.md#boot-order-guest). It started
-A from memory once, on 2026-12-23. A loader file with it can be built and passes
-the emulated checks. It is on no card, and that needs dani's yes for the exact file.
+**State: on A for trial**, since 2026-12-24, in the loader file `1c9d2aa6` built from `5939d035` ([below](#on-a)).
+B, C and new cards keep `fe50103b`. Every other card and every other file needs dani's typed yes.
+What came after `5939d035` has only run on the [emulated board](../../tools/cloud/README.md#boot-order-guest).
+
+### On A
+
+2026-12-24, build 18, written over USB and read back before and after the starts. No failed service, no crash
+record, every shutdown finished cleanly, and dani saw nothing new on the screen. Linux's start is on the loader's counter, the rest is kernel time.
+
+| | Linux starts | Menu | Applications |
+| --- | ---: | ---: | ---: |
+| Restart with Loader 2 (n=10, build 15; 459.5 with build 18, n=1) | 461.5 ms (461.2 to 461.6) | | |
+| Restart (n=8 after a dropped first) | 368.8 ms (368.8 to 368.9) | 130 (128 to 131) | 480 (470 to 480) |
+| Switched on, Loader 2 (n=1, build 15) | 479.5 ms | | |
+| Switched on after a real power-off (n=3) | 387.1 to 391.5 ms | 130 to 131 | 480 to 490 |
+
+So Linux starts 91 to 93 ms sooner, and the menu is usable about 499 ms after the counter's start on a restart (a sum).
+bird-boot started Linux every time. The first stage's shorter wait for the power chip (5 µs, not 2 ms) and its
+check that a read reached RAM also ran on a unit for the first time. The way back is Loader 2: over USB while A
+starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot from the card.
 
 ## What it does
 
@@ -31,7 +47,7 @@ the emulated checks. It is on no card, and that needs dani's yes for the exact f
 
 ## Leaving while the archive still arrives
 
-**Experiment, off, on no unit. The next loader file (`next-b`) is built from `5939d035` and doesn't have it.** The card's
+**Experiment, off, on no unit. The loader file on A is built from `5939d035` and does not have it.** The card's
 controller needs no processor once it has its list. So bird-boot can start the early archive's read, finish the kernel
 beside it and jump. The archive's 35 ms then pass while Linux starts, which looks at it only 60 ms in. The idea
 comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-across-the-jump).

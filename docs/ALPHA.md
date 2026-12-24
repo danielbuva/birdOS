@@ -103,12 +103,13 @@ days, large more. Sizes are estimates and leave out waiting for a person.
 | **A power cut while a save is replaced can leave no save of that name**, and in build 17 and 18 still can. [Fixed on `main`](../tools/cloud/README.md#exfat-replace-check) in the exFAT driver, for the build after 18. Left: that build's kernel, and the time of a save on A | Small |
 | **An update on a card with a write cache** could store its steps out of order. [Fixed on `main`](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes), for the build after 18. A's and C's cards have no such cache | Small |
 | Build 17 (`9d5b19a8`): signed, and its power-cut check passed. On A since 24 December, kept. On C since 24 December, not kept yet. It finishes a cut Keep on the console, but **don't run Keep with it**. Build 16 does not go on A | Small |
+| Build 18 (`52d1f6ba`): signed, on A since 24 December with 17 beside it. Its power-cut check passed except Keep, so **don't run Keep with it** | Keep and repair again with `main`'s updater, then dani's keep |
 | The configurator: packs from one build, start them on C, time them, the updater with a chosen set, parts on the release page, then turn the download on ([steps 3 to 7](CHOICES.md#order-to-build-it)) | Large |
 | A few themes. Adding and choosing one is on `main`, not on a handheld. The themes themselves wait for dani's pick of styles | Large |
 | Release build and public image: two release keys, the empty `release` file beside them, `image.py --signed` with the trust file. No image has been made with a release key | Medium |
-| Source offer, license texts and a credit for Exophase in the image and the download. One archive (`assets.tgz`) is unreviewed and no command makes the complete bundle yet ([plan](ALPHA_SOURCE_OFFER.md)) | Medium to large |
+| Source offer, license texts and a credit for Exophase. The bundle command, the texts in the image, the viewer and the page links are on `main`, not in a build. Left: a run on a real build, a port that uses Box on a handheld, and where the menu background came from ([where it stands](ALPHA_SOURCE_OFFER.md)) | Medium |
 | Host tests on GitHub are green again on `8637971a` (24 December). Some are still skipped there for missing packages | Small |
-| Every app and menu row testers can see has been used once on a handheld, or is hidden. Most new apps have never run on one | Medium to large |
+| Every app and menu row testers can see has been used once on a handheld, or is hidden. With the app store off no app is visible. The [tester pass](TESTER_PASS.md) lists the menu rows a handheld still has to show | Medium |
 
 **Unknown until the test is run**
 
@@ -184,6 +185,9 @@ the alpha waits for it. This is why:
 | Bad build | Write the older image again | Go back with L2 + R2, unless the new build stops too early for that |
 | Lost or leaked key | New image and a reinstall for everyone | A lost key is replaced by an update signed with the other. A leaked key can sign builds until each console has updated |
 | Fits | A few testers and a few builds | Frequent builds |
+
+A release build can also [fetch the file over Wi-Fi](ONE_BUILD_UPDATE.md#over-wi-fi) when the person asks
+for it. The first alpha's image has to carry that for the second to arrive this way. It has not run on a handheld.
 
 The updater must be in the image testers flash. The first image test on card A
 does not need it, because that tests the first start and filling the card.

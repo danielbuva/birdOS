@@ -749,37 +749,38 @@ static const char *card_stuck(int which)
     return why;
 }
 
-/* User processes left, after reaping orphans. Kernel threads are pid 2
- * and its children. */
-static int remaining_processes(void)
+/* Reap until nobody is left, for at most ms. Every process descends from PID 1
+ * and an orphan becomes its child, so no child left means no process left. The
+ * last one to end is always a child, whose SIGCHLD ends the wait at once. */
+static bool all_ended(int ms)
 {
-    while (waitpid(-1, NULL, WNOHANG) > 0)
-        ;
-    int left = 0;
-    DIR *d = opendir("/proc");
-    struct dirent *e;
-    while (d && (e = readdir(d))) {
-        int pid = atoi(e->d_name);
-        if (pid <= 2)
-            continue;
-        char path[64], stat[512];
-        snprintf(path, sizeof path, "/proc/%d/stat", pid);
-        int fd = open(path, O_RDONLY | O_CLOEXEC);
-        if (fd < 0)
-            continue;
-        ssize_t n = read(fd, stat, sizeof stat - 1);
-        close(fd);
-        if (n <= 0)
-            continue;
-        stat[n] = 0;
-        char *end = strrchr(stat, ')'), state;
-        int ppid;
-        if (end && sscanf(end + 1, " %c %d", &state, &ppid) == 2 && ppid != 0 && ppid != 2 && state != 'Z')
-            left++;
+    long long end = now() + ms * MS, left;
+    sigset_t child;
+    sigemptyset(&child);
+    sigaddset(&child, SIGCHLD);
+    for (;;) {
+        pid_t pid;
+        while ((pid = waitpid(-1, NULL, WNOHANG | __WALL)) > 0)
+            ;
+        if (pid < 0 && errno == ECHILD)
+            return true;
+        if ((left = end - now()) <= 0 || card_stuck(FIRST_CARD))
+            return false;
+        if (left > 100 * MS)
+            left = 100 * MS;  /* look at the card again */
+        struct timespec wait = { .tv_nsec = left };
+        sigtimedwait(&child, NULL, &wait);
     }
-    if (d)
-        closedir(d);
-    return left;
+}
+
+/* Each step of the way out with the kernel's own time (docs/POWER_OFF.md).
+ * Below the console's level, so it costs one write to memory. */
+static void off_mark(const char *step)
+{
+    char line[96];
+    snprintf(line, sizeof line, "<6>bird-init: off: %s\n", step);
+    if (pid1)
+        write_file("/dev/kmsg", line);
 }
 
 /* An app's package, a port's runtime and a pack lie on the data partition and
@@ -894,7 +895,11 @@ static void sync_mounts(const struct mnt *m, int n)
     }
 }
 
-#define SHUTDOWN_TERM_MS 10000
+/* What bird-scope gives a live save: 20 s, then one to leave. An ordinary end
+ * waits only for the last process. */
+#ifndef SHUTDOWN_TERM_MS
+#define SHUTDOWN_TERM_MS 21000
+#endif
 #define SHUTDOWN_KILL_MS 5000
 
 static void sync_device(const char *dev)
@@ -911,6 +916,7 @@ static void put_card_away(void)
 {
     static struct mnt m[64];
     sync_mounts(m, writable_mounts(m, 64, false));
+    off_mark("saves on the card");
     /* Only now is every save on the card. What follows writes the note. */
     note_clean();
     /* Unmount writable mounts last-mounted first and detach loop devices
@@ -1029,18 +1035,20 @@ static void finish_shutdown(void)
     }
     /* As systemd-shutdown: TERM and CONT, then wait for every process to
      * exit (a game may be writing its save) before KILL. */
+    off_mark("end everything");
     kill(-1, SIGTERM);
     kill(-1, SIGCONT);
-    for (int ms = 0; ms < SHUTDOWN_TERM_MS && remaining_processes() && !card_stuck(FIRST_CARD); ms += 10)
-        usleep(10000);
+    if (!all_ended(SHUTDOWN_TERM_MS))
+        off_mark("not all ended, kill");
     kill(-1, SIGKILL);
-    for (int ms = 0; ms < SHUTDOWN_KILL_MS && remaining_processes() && !card_stuck(FIRST_CARD); ms += 10)
-        usleep(10000);
+    all_ended(SHUTDOWN_KILL_MS);
+    off_mark("all ended");
 
     /* The saves' card first: a stuck second one can't hold them up. */
     bool done = wait_for_card(put_card_away, FIRST_CARD);
     if (second_card_mounted())
         done &= wait_for_card(put_second_card_away, SECOND_CARD);
+    off_mark("card put away, on to the kernel");
     if (done)
         reboot(shutdown_how);  /* The usual end. */
     /* The kernel's own way out also stops the card first and may never return.
@@ -1229,6 +1237,20 @@ static void static_nodes(void)
     }
 }
 
+/* A program with its own SDL and no libudev looks for controllers only when
+ * the change time of /dev/input is not 0, in seconds. The kernel makes our
+ * buttons in the first second, so a clock that starts at 1970 (flat clock
+ * battery) leaves it at 0 and that program finds no buttons. Any other time
+ * will do. Seen in BaseOS (MIT, Prashant Vaibhav), docs/BASEOS_BOOT.md. */
+#ifdef INPUT_SCAN_TIME
+static void input_scan_time(const char *path)
+{
+    static const struct timespec one[2] = { { 1, 0 }, { 1, 0 } };
+    if (utimensat(AT_FDCWD, path, one, 0))
+        say("time of %s: %s", path, strerror(errno));
+}
+#endif
+
 static void early_mounts(void)
 {
     static const struct { const char *what, *where, *type, *opts; unsigned long flags; } m[] = {
@@ -1255,6 +1277,9 @@ static void early_mounts(void)
         if (symlink(fd_links[k][0], fd_links[k][1]) && errno != EEXIST)
             say("link %s: %s", fd_links[k][1], strerror(errno));
     static_nodes();
+#ifdef INPUT_SCAN_TIME
+    input_scan_time("/dev/input");
+#endif
     /* Loopback up, as systemd does; the kernel adds 127.0.0.1 and ::1.
      * RetroArch's command port and local sockets depend on it. */
     struct ifreq ifr = { .ifr_name = "lo" };
@@ -1561,7 +1586,8 @@ static int inspect(int argc, char **argv)
     struct sockaddr_un self = { .sun_family = AF_UNIX };
     struct timeval tv = { .tv_sec = 2 };
     if (fd < 0 || bind(fd, (struct sockaddr *)&self, sizeof(sa_family_t)) ||
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv)) {
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) ||
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv)) {
         perror("bird-init socket");
         return 1;
     }
@@ -1669,7 +1695,8 @@ static int client(int argc, char **argv)
     struct sockaddr_un self = { .sun_family = AF_UNIX };
     struct timeval tv = { .tv_sec = 2 };
     if (fd < 0 || bind(fd, (struct sockaddr *)&self, sizeof(sa_family_t)) ||
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv)) {
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) ||
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv)) {
         perror("bird-init socket");
         return 1;
     }
@@ -1882,7 +1909,8 @@ static int client_run(int argc, char **argv)
     struct sockaddr_un self = { .sun_family = AF_UNIX }, a = { 0 };
     struct timeval tv = { .tv_sec = 2 };
     if (fd < 0 || bind(fd, (struct sockaddr *)&self, sizeof(sa_family_t)) ||
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv)) {
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) ||
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv)) {
         perror("bird-init socket");
         return 1;
     }

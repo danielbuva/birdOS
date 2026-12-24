@@ -114,6 +114,12 @@ class Screen(unittest.TestCase):
 
     def test_frame_fits_the_panel(self):
         self.assertEqual(len(screen.frame(["X"*60]*12)), 720*480*4)
+        # A long message is broken at spaces, not cut off.
+        long = "installed files differ from their signed description: repair the build first"
+        shown = screen.wrapped([long])
+        self.assertEqual(" ".join(shown), long)
+        self.assertTrue(all(len(line) <= 40 for line in shown))
+        self.assertEqual(screen.wrapped(["A"*90, ""]), ["A"*40, "A"*40, "A"*10, ""])
 
 
 if __name__ == "__main__":

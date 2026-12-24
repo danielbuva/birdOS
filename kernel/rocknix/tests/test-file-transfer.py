@@ -12,6 +12,10 @@ import sys
 import tempfile
 import time
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "apps/kit"))
+from try_app import App  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[3]
 CC = os.environ.get("CC", "clang")
 FLAGS = ["-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}/tools/phone", f"-I{ROOT}/apps/kit"]
@@ -144,10 +148,21 @@ def main():
         program = temporary / "transfer"
         compile_(source, program, *KIT, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DTRANSFER_UNSAVED="{temporary}/unsaved-*"')
 
+        without_phone(temporary, source)
         door(program, card)
         files(program, card, unsaved)
         cuts(temporary, card)
     print(f"file transfer: ok ({passed} checks)")
+
+
+def without_phone(temporary, source):
+    """A build without bird-phone says so. It once said "Connecting to Wi-Fi..." for ever."""
+    program = temporary / "alone"
+    compile_(source, program, *KIT, f'-DBIRD_PHONE="{temporary}/no-such-program"')
+    app = App([str(program)])
+    time.sleep(0.5)
+    app.press("a")
+    check("without bird-phone, A closes the message and the app", app.end() == 0)
 
 
 def door(program, card):

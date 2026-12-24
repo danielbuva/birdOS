@@ -220,13 +220,66 @@ and a death at every write.
 emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 before
 2026-12-23) and Ubuntu's Python rather than ours.
 
+### Over Wi-Fi
+
+*Written 2026-12-24, [wireless.py](../kernel/rocknix/provision/wireless.py). In no build and on no handheld.
+Nothing is published, so there is nothing to fetch yet.*
+
+It does what a person otherwise does with a computer: put the signed `.birdupdate` file on the card.
+Everything after that is the path above, unchanged.
+
+| Step | What happens |
+| --- | --- |
+| Ask | **Manage > Software > Updates**, when the card holds no newer file: "Look for a new version?". Until A is pressed nothing uses the network. There is no check in the background and no setting for one |
+| Look | Wi-Fi comes on through [bird-phone](TRANSFER.md#wi-fi-for-a-job). One small file, `update/newest` on the release page, holds the newest build's signed description, and where its update file is and how long. The signature is checked with the running build's keys first |
+| Offer | Version, commit and size. Battery and free space for the whole update are checked before the download, not after |
+| Download | To `Bird/update/` on BIRD-DATA. B stops for now. A lost connection or a stop goes on later where it was |
+| Install | Wi-Fi goes off, and the update's own installer takes over as for a copied file. It doesn't ask a second time, and restarts into the new version. Then "Keep this new version?" as always |
+
+- **Only a release build looks.** `finalize_layout(release_build=True)` writes the address into `update/newest` of the
+  build. A development build has no such file, and its screen is the old one.
+- **Start-up is untouched.** The code is read when Updates is opened. Outside `bird/`, so no start hashes it.
+- **What the page can do.** Nothing that a signed file couldn't. A changed page can hide an update or make a download fail. The
+  length has to fit the signed list of files, so it can't fill the card either. curl takes `https` only, and says `birdOS` to the server
+  and nothing about the console.
+- **Power cuts.** The whole length is marked used on the card before the first byte, as for unpacking. Every 16 MB
+  the bytes are flushed and then a note of 13 bytes is overwritten in place. The next try goes on from the note, never from the file's length.
+- **A closed lid** only darkens the screen until the install is done, through the lock of [the apps](APPS.md#hooks).
+- **A damaged file** goes, so that the next look fetches it again. Files of older builds go the next time Updates is opened.
+- **Free space:** the file and two unpacked copies, about 1 GB for today's 313 MB, as for a copied file.
+
+**To publish one:** `release.sh` with the release keys also writes `OUT/newest`. It goes into the GitHub release beside the
+`.birdupdate` file. When `offer.download` names that release, the
+[page workflow](../.github/workflows/pages.yml) checks the address and puts it on the page. Until then a console finds nothing
+and says that there is no newer version. Taking a bad release back means naming the one before it.
+
+[test-wireless.py](../kernel/rocknix/tests/test-wireless.py) runs it with a real curl against a pretend page: broken and slow
+connections, wrong keys and lies about length and address, B at every wait, a program end at every step. The power-cut check is case `wifi-install` in
+[check-update-writes.py](../tools/cloud/check-update-writes.py). Passed 2026-12-24 with small builds in the emulated console: 65,025
+cuts from the first byte of the download to the end of the install, 619 different cards, no file on blocks marked free, and pressing
+A again got every card tried to the new build with all 120 saves made in between.
+
+**Owed on a handheld.** No release is needed: serve `newest` and the update file of a signed build from a computer on the same
+network, lay a changed copy of `wireless.py` over the unit's own until its next start, and open Updates in the menu:
+
+```sh
+f=/flash/bird-releases/RELEASE/update/wireless.py  # Over SSH.
+{ cat $f; echo 'PROTO = "=http"'; echo 'def place(card): return "http://COMPUTER:8000/newest"'; } >/run/wireless.py
+mount --bind /run/wireless.py $f
+```
+
+- **UW1** A 313 MB update from A to the restart, beside the same file copied by hand. Also how fast it comes, against `curl` alone.
+- **UW2** B during the download, then again: it goes on. The radio is off after B and before the install.
+- **UW3** The lid closed during the download: it ends in the new version. Out of range and back: it goes on.
+- **UW4** A wrong clock and the first start of Wi-Fi after power-on: `https` works once the clock is set.
+
 ### Supported loaders
 
 `LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) lists the loaders
-a card may hold: `fe50103b`, which new cards get, `3b970cbb` (Loader 2, on A since
+a card may hold: `fe50103b`, which new cards get, `3b970cbb` (Loader 2, on A from
 2026-12-23), `3fa22401`
 ([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), A's way back), and on `main` since 2026-12-23 `1c9d2aa6`
-(`next-b` with [bird-boot](../kernel/bird-boot/README.md), on no card). A build is signed for
+(`next-b` with [bird-boot](../kernel/bird-boot/README.md), on A since 2026-12-24). A build is signed for
 all of them. An install or repair needs the exact bytes of one, and a build signed for
 that one. Nothing in the updater writes a loader.
 

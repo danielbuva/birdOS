@@ -6,6 +6,7 @@
 #
 # id	label	kind	target	part	recent
 play	PLAY	page
+play.search	SEARCH	list	search
 play.systems	SYSTEMS	list	systems
 play.ports	PORTS	page
 play.ports.installed	INSTALLED	list	ports
@@ -65,6 +66,7 @@ manage.hardware.battery	BATTERY	page
 manage.hardware.battery.limit	CHARGE LIMIT	setting	charge-limit
 manage.hardware.battery.passthrough	PASSTHROUGH	setting	passthrough
 manage.hardware.battery.power	POWER	setting	power-mode
+manage.hardware.battery.light	RED LIGHT AT	setting	low-light
 manage.hardware.sleep	SLEEP	page
 manage.hardware.sleep.auto	AUTO SLEEP	setting	auto-sleep
 manage.hardware.sleep.off	OFF AFTER	setting	off-after
@@ -75,8 +77,10 @@ manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
+manage.system.lock	LOCK MODE	setting	lock-mode
 manage.system.information	INFORMATION	page
 manage.system.information.reserve	RAM RESERVE	info	reserve
+manage.system.information.licenses	LICENSES	open	licenses
 manage.system.diagnostics	DIAGNOSTICS	page
 manage.system.diagnostics.report	PROBLEM REPORT	open	problem-report
 manage.system.benchmarks	BENCHMARKS	later
@@ -113,9 +117,21 @@ off-after	word	4 HOURS	240	ASLEEP, THEN SAVES AND IS OFF
 off-after	word	5 MIN	5	ASLEEP, THEN SAVES AND IS OFF
 resume-game	word	ON		STARTS WHERE POWER OFF LEFT IT
 resume-game	word	OFF	off	STARTS IN THE MENU
+lock-mode	word	KIOSK		HOLD L1 L2 R1 R2, SELECT LOCKS
+lock-mode	word	KIDS	kids	HOLD L1 L2 R1 R2, SELECT LOCKS
 language	word	ENGLISH		THE MENU'S OWN WORDS
 language	word	ESPAÑOL	es	EL MENÚ EN ESPAÑOL
 language	word	BRASIL	pt	MENU EM PORTUGUÊS DO BRASIL
+low-light	word	35%		GREEN ABOVE IT, RED FROM IT
+low-light	word	40%	40	GREEN ABOVE IT, RED FROM IT
+low-light	word	45%	45	GREEN ABOVE IT, RED FROM IT
+low-light	word	50%	50	GREEN ABOVE IT, RED FROM IT
+low-light	word	5%	5	GREEN ABOVE IT, RED FROM IT
+low-light	word	10%	10	GREEN ABOVE IT, RED FROM IT
+low-light	word	15%	15	GREEN ABOVE IT, RED FROM IT
+low-light	word	20%	20	GREEN ABOVE IT, RED FROM IT
+low-light	word	25%	25	GREEN ABOVE IT, RED FROM IT
+low-light	word	30%	30	GREEN ABOVE IT, RED FROM IT
 charge-limit	battery	-	-	CHARGING STOPS HERE
 passthrough	battery	-	-	ON RUNS FROM USB, NO CHARGING
 pictures	word	BESIDE		A GAME'S PICTURE, LIST AT LEFT
@@ -145,6 +161,11 @@ back	BACK
 page	PAGE
 favorite	FAV
 unfavorite	DEL
+type	TYPE
+erase	ERASE
+space	SPC
+search-hint	TYPE A NAME
+no-match	NO GAMES FOUND
 replace	REPLACE
 keep	KEEP
 queued	QUEUED

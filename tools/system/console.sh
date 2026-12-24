@@ -298,7 +298,6 @@ for key, data in (("stock", source), ("policy", guard(source)), ("native", guard
         raise SystemExit(f"unreviewed standby input: {key}")
 PY_CHECK
 mkdir -p usr/share/libretro
-cp -a --no-preserve=ownership "$ra/sounds" usr/share/libretro/
 cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
 # Scope ownership is common to every provider. Keep the client next to
 # the exact systemd ABI, outside the early launcher and selectable packs.
@@ -371,7 +370,11 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
-alone -O2 -o usr/lib/systemd/systemd /recipe/bird-init.c
+# input_scan_time=1: a port with its own SDL finds the buttons although the
+# clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
+input_scan_time=0
+alone -O2 $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
+    -o usr/lib/systemd/systemd /recipe/bird-init.c
 for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
     rm -f "$link"
     ln -s ../lib/systemd/systemd "$link"
@@ -391,6 +394,21 @@ check_session() {
 }
 check_session usr/bin/retroarch
 bash /recipe/assets.sh "$vendor"
+# The notices of what this image carries, one file a part, for Manage > System >
+# Information > Licenses. Read by nothing else.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-licenses /recipe/bird-licenses.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+notices=(--tree "Buildroot=/work/root/legal-info/licenses" --tree "birdOS apps stage=/work/apps/licenses")
+case $2 in
+    console-native|console-full|console-multilib)
+        notices+=(--require-all --tree "Buildroot extensions=/work/root/extension-legal-info/licenses") ;;
+esac
+case $2 in console-full|console-multilib) notices+=(--tree "port libraries=/work/port-libs/licenses") ;; esac
+[[ $2 != console-multilib ]] || notices+=(--tree "Buildroot (32-bit)=/armhf/root/legal-info/licenses")
+/usr/bin/python3 -B /recipe/licenses.py usr/share/bird-licenses --inputs /inputs "${notices[@]}" \
+    --front /recipe/credits.txt --front /own/LICENSING.md --front /own/LICENSE
 for core in /work/cores/core-*; do cp -a --no-preserve=ownership "$core/usr/." usr/; done
 test "$(find usr/lib/libretro -name '*_libretro.so' | wc -l)" = "$(awk '$4=="."{n++} END{print n}' /recipe/cores.lock)"
 for file in usr/bin/{retroarch,mpv,bird-kiosk,evtest,nm-online,iwctl,pactl,wpctl} \

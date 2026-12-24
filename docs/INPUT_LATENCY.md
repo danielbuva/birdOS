@@ -47,6 +47,19 @@ which is 72 scans of four axes, or 13.8 ms. The shortest poll interval, 3 ms,
 scans every two ticks. A movement reached evdev in 4.93 ms instead of 8.53
 (guest medians, n=200).
 
+**While a stick is held out it can be read twice as often** ([h700-sticks-between.patch](../tools/system/h700-sticks-between.patch),
+guest, in no build). Poll work can't run on every tick, so a timer adds one scan half way between two polls. It runs only
+while a stick is out of its dead zone: at rest, in the menu, with polls slowed or paused, nothing more happens. The guest now counts instructions,
+which takes the host's stalls out of the times, so these are lower than the ones above:
+
+| A held stick moves (n=200) | Scans | Median | p95 | Worst |
+| --- | --- | --- | --- | --- |
+| Today | every 6.67 ms | 3.15 ms | 6.14 | 6.59 |
+| With the patch | every 3.33 ms | 1.53 ms | 3.07 | 3.23 |
+
+Lock checking, 50 closes with a stick held and a pause in mid-scan passed. The cost is up to 1,200 ADC interrupts a second instead of
+600 while a stick is held. It lands with the next kernel that is built for a trial, not alone.
+
 This doubles the ADC interrupts, also in the menu, which does not use the
 sticks. The launch owner can win that back without touching games: write
 `0` to the pad's sysfs `poll` in the menu and `3` at launch, and restore on

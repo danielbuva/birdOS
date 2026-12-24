@@ -1,5 +1,5 @@
 diff --git a/drivers/gpu/drm/sun4i/sun4i_crtc.c b/drivers/gpu/drm/sun4i/sun4i_crtc.c
-index 6fc8d21ae..60b932148 100644
+index 9989870..f10189b 100644
 --- a/drivers/gpu/drm/sun4i/sun4i_crtc.c
 +++ b/drivers/gpu/drm/sun4i/sun4i_crtc.c
 @@ -68,10 +68,16 @@ static int sun4i_crtc_atomic_check(struct drm_crtc *crtc,
@@ -20,41 +20,50 @@ index 6fc8d21ae..60b932148 100644
  					   &crtc_state->adjusted_mode))
  			crtc_state->mode_changed = false;
  	}
-@@ -109,6 +115,7 @@ static void sun4i_crtc_atomic_flush(struct drm_crtc *crtc,
+@@ -109,6 +115,9 @@ static void sun4i_crtc_atomic_flush(struct drm_crtc *crtc,
  	struct drm_pending_vblank_event *event = crtc->state->event;
  	struct drm_crtc_state *old_state = drm_atomic_get_old_crtc_state(state,
  									 crtc);
 +	const struct drm_display_mode *was = &old_state->adjusted_mode;
- 	unsigned int tries = 4;
- 	bool late;
++	unsigned int tries = 4;
++	bool late;
  
-@@ -122,15 +129,18 @@ static void sun4i_crtc_atomic_flush(struct drm_crtc *crtc,
+ 	/*
+ 	 * birdOS: a retime from atomic_check. The interrupt handler writes
+@@ -123,7 +132,27 @@ static void sun4i_crtc_atomic_flush(struct drm_crtc *crtc,
+ 		DRM_DEBUG_DRIVER("Retiming to %d x %d totals\n",
+ 				 crtc->state->adjusted_mode.crtc_htotal,
  				 crtc->state->adjusted_mode.crtc_vtotal);
- 		/*
- 		 * The counter may already be past a shorter total when this
--		 * thread wakes late, so take the next blank instead. The
--		 * shortest record leaves about 0.8 ms from the interrupt.
-+		 * thread wakes late, so take the next blank instead. Use
-+		 * three eighths of the running mode's front porch at most:
-+		 * 0.38 ms at 60 Hz, half that at 120 Hz.
- 		 */
- 		do {
- 			ktime_t blank;
- 
- 			drm_crtc_wait_one_vblank(crtc);
- 			drm_crtc_vblank_count_and_time(crtc, &blank);
--			late = ktime_us_delta(ktime_get(), blank) > 300;
-+			late = ktime_us_delta(ktime_get(), blank) >
-+			       (was->vsync_start - was->vdisplay) *
-+			       was->htotal * 375 / was->clock;
- 		} while (late && --tries);
- 		sun4i_tcon0_retime(scrtc->tcon, &crtc->state->adjusted_mode);
- 	}
+-		if (drm_crtc_vblank_get(crtc) == 0) {
++		if (was->clock != crtc->state->adjusted_mode.clock) {
++			/*
++			 * The clock framework sleeps, so a new divider cannot
++			 * come from the interrupt. Wait for the blank here and
++			 * use three eighths of the running mode's front porch
++			 * at most: 0.38 ms at 60 Hz, half that at 120 Hz.
++			 */
++			do {
++				ktime_t blank;
++
++				drm_crtc_wait_one_vblank(crtc);
++				drm_crtc_vblank_count_and_time(crtc, &blank);
++				late = ktime_us_delta(ktime_get(), blank) >
++				       (was->vsync_start - was->vdisplay) *
++				       was->htotal * 375 / was->clock;
++			} while (late && --tries);
++			sun4i_tcon0_reclock(scrtc->tcon,
++					    &crtc->state->adjusted_mode);
++			sun4i_tcon0_retime(scrtc->tcon,
++					   &crtc->state->adjusted_mode);
++		} else if (drm_crtc_vblank_get(crtc) == 0) {
+ 			spin_lock_irq(&crtc->dev->event_lock);
+ 			scrtc->retime_mode = crtc->state->adjusted_mode;
+ 			scrtc->retime = true;
 diff --git a/drivers/gpu/drm/sun4i/sun4i_tcon.c b/drivers/gpu/drm/sun4i/sun4i_tcon.c
-index 8856808f8..bf64d5d8e 100644
+index 2e99e9a..1a98e38 100644
 --- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
 +++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c
-@@ -502,6 +502,33 @@ static void sun4i_tcon0_mode_set_lvds(struct sun4i_tcon *tcon,
+@@ -502,6 +502,41 @@ static void sun4i_tcon0_mode_set_lvds(struct sun4i_tcon *tcon,
  	regmap_write(tcon->regs, SUN4I_TCON0_IO_TRI_REG, 0xe0000000);
  }
  
@@ -85,10 +94,18 @@ index 8856808f8..bf64d5d8e 100644
 +	       BIRD_DCLK_PARENT_KHZ * 1000UL;
 +}
 +
++/* The parent keeps its rate, so this writes one divider. */
++void sun4i_tcon0_reclock(struct sun4i_tcon *tcon,
++			 const struct drm_display_mode *mode)
++{
++	tcon->dclk_min_div = sun4i_tcon0_shared_div(mode->clock);
++	clk_set_rate(tcon->dclk, mode->clock * 1000UL);
++}
++
  static void sun4i_tcon0_mode_set_rgb(struct sun4i_tcon *tcon,
  				     const struct drm_encoder *encoder,
  				     const struct drm_display_mode *mode)
-@@ -514,7 +541,8 @@ static void sun4i_tcon0_mode_set_rgb(struct sun4i_tcon *tcon,
+@@ -514,7 +549,8 @@ static void sun4i_tcon0_mode_set_rgb(struct sun4i_tcon *tcon,
  
  	WARN_ON(!tcon->quirks->has_channel_0);
  
@@ -98,29 +115,19 @@ index 8856808f8..bf64d5d8e 100644
  	tcon->dclk_max_div = 127;
  	clk_set_rate(tcon->dclk, mode->crtc_clock * 1000);
  
-@@ -770,6 +798,11 @@ bool sun4i_tcon0_can_retime(const struct drm_encoder *encoder,
- void sun4i_tcon0_retime(struct sun4i_tcon *tcon,
- 			const struct drm_display_mode *mode)
- {
-+	/* The parent keeps its rate, so this writes one divider. */
-+	if (clk_get_rate(tcon->dclk) != mode->clock * 1000UL) {
-+		tcon->dclk_min_div = sun4i_tcon0_shared_div(mode->clock);
-+		clk_set_rate(tcon->dclk, mode->clock * 1000UL);
-+	}
- 	regmap_update_bits(tcon->regs, SUN4I_TCON0_CTL_REG,
- 			   SUN4I_TCON0_CTL_CLK_DELAY_MASK,
- 			   SUN4I_TCON0_CTL_CLK_DELAY(sun4i_tcon_get_clk_delay(mode, 0)));
 diff --git a/drivers/gpu/drm/sun4i/sun4i_tcon.h b/drivers/gpu/drm/sun4i/sun4i_tcon.h
-index 8c789e437..836099663 100644
+index 8c789e4..16f0b6c 100644
 --- a/drivers/gpu/drm/sun4i/sun4i_tcon.h
 +++ b/drivers/gpu/drm/sun4i/sun4i_tcon.h
-@@ -304,6 +304,9 @@ void sun4i_tcon_set_status(struct sun4i_tcon *crtc,
+@@ -304,6 +304,11 @@ void sun4i_tcon_set_status(struct sun4i_tcon *crtc,
  bool sun4i_tcon0_can_retime(const struct drm_encoder *encoder,
  			    const struct drm_display_mode *old,
  			    const struct drm_display_mode *new);
 +bool sun4i_tcon0_can_reclock(struct sun4i_tcon *tcon,
 +			     const struct drm_display_mode *old,
 +			     const struct drm_display_mode *new);
++void sun4i_tcon0_reclock(struct sun4i_tcon *tcon,
++			 const struct drm_display_mode *mode);
  void sun4i_tcon0_retime(struct sun4i_tcon *tcon,
  			const struct drm_display_mode *mode);
  

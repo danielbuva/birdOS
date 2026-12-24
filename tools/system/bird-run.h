@@ -54,7 +54,9 @@
 #define PORT_PROVIDER PORTS "PortMaster/.bird-release-complete"
 #define PORTS_READY BIRD_RUN "/ports-ready"
 #define PORT_CACHE BIRD_RUN "/portmaster-pycache"
+#ifndef GOVERNOR
 #define GOVERNOR "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
+#endif
 /* Mesa parses 64 KB of per-application workarounds several times while a
  * context starts. None of them names these programs. */
 #define NO_WORKAROUNDS "DRIRC_CONFIGDIR=/dev/null"
@@ -94,7 +96,7 @@ struct game {
     const struct tuple *tuple;
     char name[512], path[4096], provider[130];
     char saves[4096], states[4096], directory[128];
-    char boot[37], token[40], unit[64], lease[96], log[128];
+    char boot[37], token[40], unit[64], lease[96], log[128], invocation[33];
     int kind, signals, kiosk_fd;
     pid_t kiosk;
     enum { RETROARCH, PSP, DS, PORT, PLAYER_APP, READER, PACKAGE } app;
@@ -794,6 +796,17 @@ static void forget(const char *unit)
     session_unlock(lock);
 }
 
+/* RetroArch takes this folder at its start and gives it back as it closes. One
+ * that crashed or was killed can't, and would hold up every power off. Nothing
+ * is lost here: a folder with anything in it stays. Its game has gone. */
+static void drop_claim(const char *id)
+{
+    char path[96];
+    snprintf(path, sizeof(path), BIRD_RUN "/unsaved-%.32s", id);
+    if (!rmdir(path))
+        printf("Bird game left no save behind id=%.32s\n", id);
+}
+
 static int group_file(const char *unit, const char *file)
 {
     struct stat st;
@@ -1051,6 +1064,7 @@ static int play(struct game *g, struct scope *s)
         goto out;
     }
     printf("Bird managed application scope=%s invocation=%s\n", g->unit, hex);
+    snprintf(g->invocation, sizeof(g->invocation), "%.32s", hex);
     /* Clear a persisted mute and reapply the saved volume. RetroArch opens
      * audio later than this takes, and a failure never refuses a game. */
     pid_t volume = -1;
@@ -1099,10 +1113,16 @@ static int play(struct game *g, struct scope *s)
         stop_scope(g->unit, hex);
     if (!stopped && (stopped = wait_empty(g, events)))
         stop_scope(g->unit, hex);
+    /* Nothing is left to show. The compositor closes beside the paperwork;
+     * kiosk_stop waits for it. */
+    if (g->kiosk > 0)
+        kill(g->kiosk, SIGTERM);
     if (stopped)
         result = stopped;
     else if (!shown)
         result = 1;
+    /* Before the record goes: standby and power off look for it next. */
+    drop_claim(hex);
     forget(g->unit);
 out:
     if (events >= 0)
@@ -1111,6 +1131,26 @@ out:
         close(pid_fd);
     free(group);
     return result;
+}
+
+/* The last one to close the display makes the kernel set the menu's picture up
+ * again, and that waits for a refresh. Held open here, a game that ended well
+ * leaves the wait to the process that writes its saves behind the menu. Off
+ * unless the file is there, as RetroArch's own part (bird-leave.patch). */
+#ifndef DISPLAY_CARD
+#define DISPLAY_CARD "/dev/dri/card1"
+#endif
+static int hold_display(void)
+{
+    if (access(BIRD_RUN "/quick-close", F_OK))
+        return -1;
+    int fd = open(DISPLAY_CARD, O_RDWR | O_CLOEXEC);
+    /* The first to open it owns it. That has to be the game. */
+    if (fd >= 0 && ioctl(fd, _IO('d', 0x1f) /* DRM_IOCTL_DROP_MASTER */)) {
+        close(fd);
+        fd = -1;
+    }
+    return fd;
 }
 
 static int session(struct game *g, struct scope *s, const char *request)
@@ -1201,6 +1241,8 @@ static int own_signals(void)
     return sigprocmask(SIG_BLOCK, &set, NULL) ? -1 : signalfd(-1, &set, SFD_CLOEXEC | SFD_NONBLOCK);
 }
 
+#include "bird-switch.h"
+
 static int run_package(const char *id, const char *word, const char *path);
 static int run_game(const char *request)
 {
@@ -1243,8 +1285,12 @@ static int run_game(const char *request)
     stage("guard-ready");
     printf("session_mode=content\nkind=%d core=%s name=%s host=%s content=%s\n",
            g.kind, g.tuple->core, g.name, g.path, g.path);
+    int display = g.app ? -1 : hold_display();
     int result = session(&g, &s, request);
     bird_perf_end();
+    /* One that failed may have left its own picture up. */
+    if (display >= 0 && result)
+        close(display);
     sd_bus_flush_close_unref(s.bus);
     int stopped = interrupted(&g, 0);
     if (stopped) {
@@ -1258,6 +1304,9 @@ static int run_game(const char *request)
         return DECLINED;
     }
     stage("cleanup-start");
+    /* A frontend that saves ends with 0. The others end however TERM ends
+     * them, and only one that had to be killed counts as a failure. */
+    confirm_switch(g.invocation, !stopped && (g.app && g.app != PSP ? result != 137 : !result));
     start_saves(true);
     unlink(OSD);
     kiosk_stop(&g);
@@ -1437,6 +1486,7 @@ static int recover(void)
         if (running) {
             snprintf(id, sizeof(id), "%s", l.invocation);
             stop_scope(l.unit, id);
+            drop_claim(id);
             forget(l.unit);
         } else {
             /* The owner may have died between asking for the scope and
@@ -1454,9 +1504,15 @@ static int recover(void)
                     if (strncmp(g->d_name, prefix, strlen(prefix)) || !scope_name(g->d_name) ||
                         !native_path(g->d_name, NULL, path, sizeof(path)))
                         continue;
+                    struct stat st;
+                    bool seen = !stat(path, &st), gone;
                     native_signal(&dead, SIGKILL);
-                    for (int t = 0; t < 200 && rmdir(path) && errno == EBUSY; t++)
+                    for (int t = 0; !(gone = !rmdir(path)) && errno == EBUSY && t < 200; t++)
                         usleep(10000);
+                    snprintf(id, sizeof(id), "%016llx%016llx", (unsigned long long)st.st_ino,
+                             (unsigned long long)st.st_ino);
+                    if (seen && gone)
+                        drop_claim(id);
                 }
                 if (slice)
                     closedir(slice);

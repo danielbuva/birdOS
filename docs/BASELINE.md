@@ -9,7 +9,7 @@ difference real.
 **Later builds are faster.** Build 15: [its times](BOOT_STAGES.md#what-build-15-brought). Build 18, started
 from memory on A on 2026-12-24 against build 17, medians of ten starts, Linux time (measured): usable menu
 128 ms against 130, storage ready 353 against 427, applications ready 490 against 620. These are trial
-starts, not an installed build.
+starts. Installed on A, one ordinary start: 131, 343 and 470 ms (n=1).
 
 | Area | What | Build 12 | Before |
 | --- | --- | ---: | ---: |

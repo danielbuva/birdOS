@@ -4,7 +4,7 @@ What runs between Select+Start in a game and a usable menu, what was cut on
 2026-12-21, and what other owners could cut next. Written from source and
 host tests. The changes are **installed since build 12**, where a Game Boy game
 reaches the menu 111 ms after the exit helper starts ([baseline](BASELINE.md)).
-The proposed hooks are not built.
+A second round, 2026-12-24, is on `main` for the build after 19: [counted and cut again](#counted-again-2026-12-24).
 
 ## The path today
 
@@ -62,28 +62,91 @@ The launch side has no equivalent waste left in `supervisor.sh`: the menu's
 exit leads straight to `bird-scope run`. What remains is inside the owner and
 the frontend.
 
-## Proposed hooks
+## Counted again, 2026-12-24
 
-For the supervisor owner, in `bird-scope.c` and `bird-run.h`. In order of
-expected value:
+From the chord to a usable menu, a Game Boy game, 121 ms on A (build 17, from the helper's start). E is an estimate, B is the
+trace [below](#where-retroarch-spends-its-exit).
 
-1. **Stop the compositor before the paperwork.** `play()` waits for the group
-   to empty, removes the record and copies the application log to the card.
-   Only then does `run_game()` signal the kiosk. Signal it as soon as the
-   group is empty and wait for it where it is waited for now, so both overlap.
-2. **`bird-scope exit`.** One command that reads the active record, stops that
-   scope and removes the record, started directly by `bird-fixed-controls`.
-   It removes the shell, which is now most of the helper's own time. It must
-   set the governor, keep exit codes 0, 1 and 2, and leave pending records to
-   the script. The controls change is one path and one fallback.
-3. **Finish logs after the menu.** The session log is copied to
-   `stock-root-content-latest.log` before the lease goes. The median is about
-   1 ms, but the card may be busy with the save just written. A detached
-   child could copy it once the lease is gone.
-4. **Wake on the cgroup event.** Under bird-init `wait_change` sleeps 20 ms
-   between looks. Polling `cgroup.events` for `POLLPRI`, as `wait_empty`
-   already does, ends the wait at once. This helps standby power-off, not the
-   menu, which no longer waits for the helper.
+| # | Step | Waits for | Before | Now | With the trial |
+| --- | --- | --- | ---: | ---: | ---: |
+| 1 | Chord to a program: controls fork and exec | Nothing | 2 E | same | same |
+| 2 | Shell reads the record, starts `bird-scope stop` | Two programs to load | 10 to 14 E | 5 E | 5 E |
+| 3 | RetroArch copies its state, the core closes | The core. Battery save first | About 15 | same | same |
+| 4 | Sound closes | The sound process | 15 B | same | same |
+| 5 | Wait for the last flip | A refresh | up to 17 | same | same |
+| 6 | Take away its pictures | A refresh | 17 B | same | 0 |
+| 7 | Put the menu's picture back | A refresh | 16 B | same | 16 |
+| 8 | Free the GPU's memory | The GPU driver | 20 B | same | Left to step 10 |
+| 9 | Close the display. The last one to close it makes the kernel set the menu's picture up again | A refresh | 14 B | same | 0, waited for behind the menu |
+| 10 | Process ends | Memory | 9 B | same | 9 and part of 8 |
+| 11 | Owner: record, logs, compositor of kiosk games | The compositor | 1, more for kiosk games | Overlaps | same |
+| 12 | Supervisor, then the launcher's first frame | Nothing | 13 | same | same |
+
+**Built, on:**
+
+1. **No shell between the chord and the signal.** The controls start `bird-scope exit`. It reads the active record, raises the
+   governor, stops that one scope as before and writes the log last. A record still being published, one of another
+   start or one whose owner died goes to the script, which stays. `test-exit-chord.py` runs both ways on real cgroups.
+2. **The compositor closes beside the paperwork.** A kiosk game's owner signals it once the game's group is empty and
+   waits for it where it did before.
+
+**Built, off, for a trial on C:** the file `/run/bird/quick-close` turns both on until the next start.
+
+3. **RetroArch puts the menu's picture back first and then just ends** ([bird-leave.patch](../tools/system/bird-leave.patch)).
+   Steps 6 and 8 go: with another picture on the screen the kernel frees the old ones without a wait. The core has closed and the saves have
+   been handed over or written exactly as before, and only the final exit takes this way.
+4. **The owner keeps the display open**, so RetroArch's end is not the last close (step 9). The process that writes the
+   saves closes it behind the menu. After a game that failed the owner closes it at once, so the kernel restores the
+   picture as today.
+
+The two in an arm64 guest, Linux 6.8 with a virtual 60 Hz display, a small program making RetroArch's calls, two runs of 12
+exits each, mean from the last flip to the end of the process:
+
+| | Pictures away | Menu's picture back | To the process's end | All |
+| --- | ---: | ---: | ---: | ---: |
+| Today | 10 to 11 ms | 16 | 25 | 50 to 52 |
+| Restore first (3) | 0 | 11 | 25 | 36 |
+| Restore first, display held open (3 and 4) | 0 | 11 | 10 | 21 |
+
+The menu's picture was back every time. The guest shows the waits for a refresh, not the GPU's 20 ms or A53 times, and neither
+part has run inside the real RetroArch: the changed file compiles, no more. If C agrees, 121 ms becomes
+about 70 E.
+
+**Left, in order:**
+
+1. **What an arcade game does with 160 ms more** (282 against 121 ms). Partly explained, [below](#an-arcade-games-160-ms-more).
+   The largest open number.
+2. **Sound, 15 ms.** Let it close beside the display.
+3. **Step 5 and 7 as one flip**: flip to the menu's picture instead of setting the mode, when the mode is the same. One refresh
+   less at most. After the trial.
+4. **Copy logs after the menu.** `append_log` and `stock-root-content-latest.log` come before the lease goes. About 1 ms, more only
+   when the card is busy. It would let two games' logs overtake each other, so it needs a sign that it is worth it.
+5. **Wake on the cgroup event** in `wait_change` instead of looking every 20 ms. Not on the menu's path.
+6. **Start the menu before the game has gone.** It needs a second owner of the panel and input. Not now.
+
+## An arcade game's 160 ms more
+
+Traced in source and in the real RetroArch with all patches on an x86 host, without display and sound, 2026-12-24. Milliseconds from
+TERM to the end of the process, median of 8 exits (range). Not a device result.
+
+| Game | Core of build 17 | Core that builds no list of names |
+| --- | --- | --- |
+| Game Boy (Gambatte) | 3.3 (2.2 to 5.0) | |
+| CPS2, Street Fighter Alpha 3 | 12.1 (11.9 to 14.3) | 7.1 (5.9 to 8.2) |
+| CPS1, Street Fighter II | 11.5 (10.6 to 13.1) | 5.3 (4.7 to 6.1) |
+| Neo Geo, Metal Slug | 12.7 (11.1 to 13.4) | 7.4 (6.4 to 8.9) |
+
+- **The names of 24,858 games** are over half of the difference. FBNeo allocates them one by one at start. On leaving it frees them one by one
+  (2.5 ms) and the C library then joins the pieces (2.7 ms). `fbneo-start.patch` (d252fe53, on the gaming branch, in no build) never
+  allocates them. The freeing alone is 12 million instructions and 99,000 cache misses in a simulated 512 KB cache, so the handheld pays
+  many times the host's figure. How many is not known.
+- **The rest that the host sees** is small: freeing the game's memory, writing its settings and high scores, unloading the core, one checksum.
+  FBNeo writes files while it closes, so all of it runs in turn, where a Game Boy game's save runs beside the closing.
+- **What the host can't see** is the display. Gambatte draws without a video thread and with 2 pictures, FBNeo with the thread and 3
+  (`bird_short_queue`). Closing then waits for more refreshes of 16.7 ms.
+- **Not it:** the screen's mode (the same 60 Hz for both), synchronous writes on exFAT (one a mount), copying the state (0.1 ms).
+
+**The measurement that settles it** is step 10 of [Needs C](#needs-c).
 
 ## Where RetroArch spends its exit
 
@@ -258,3 +321,24 @@ measure what is left first.
    record must be gone.
 7. Read `content-exit-latest.log` after each. It must hold the request, the
    signal and `state=empty`.
+8. The build after 19, against 19: step 1's ten runs again. The gap from the chord to `provider` shows the shell's end.
+   The probe uses `bird-scope exit` when the build has it.
+9. The same build with and without `touch /run/bird/quick-close`, alternating, ten exits each: a Game Boy, an N64 and an arcade
+   game, 60 Hz and one at 50. `provider` should come 30 to 50 ms sooner. The menu's picture must be whole after every one, with no
+   flash of black. Then a DraStic and a PSP game after such an exit, and a game ended with
+   `kill -9` of RetroArch: the menu must come back each time. Then it can be on for everyone.
+   Leave `/run/bird/game-switch` away meanwhile: the [switch](GAME_SWITCH.md) does nothing beside it.
+10. **An arcade game's 160 ms**, with build 17 and one named Neo Geo or CPS game. Ten exits each with
+    `bird-return-latency.py -n 10 --auto-exit 8`, in the order A B C D D C B A, five at a time. Compare the median of `provider` and `menu`.
+
+    | Run | Game | Core | Override in the game's own file |
+    | --- | --- | --- | --- |
+    | A | arcade | installed | none |
+    | B | arcade | FBNeo with `fbneo-start.patch` | none |
+    | C | arcade | installed | `video_threaded = "false"`, `video_max_swapchain_images = "2"` |
+    | D | Game Boy | installed | `video_threaded = "true"`, `video_max_swapchain_images = "3"` |
+
+    A minus B is the names. A minus C is the video thread and the longer queue, and D minus an ordinary Game Boy exit (121 ms) should
+    show the same amount. What A keeps over 121 ms after both is still unexplained, and only then is a sample by function needed.
+    A large A minus C does not by itself allow the short queue in play: FBNeo has to pass its
+    own [test](GAMING_STACK.md#retroarch-frame-queue-on-b) first.

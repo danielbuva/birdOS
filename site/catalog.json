@@ -298,6 +298,12 @@
     "depth": 2
    },
    {
+    "id": "menu-manage-hardware-battery-light",
+    "name": "Red light at",
+    "root": "manage",
+    "depth": 2
+   },
+   {
     "id": "menu-manage-hardware-sleep",
     "name": "Sleep",
     "root": "manage",
@@ -342,6 +348,12 @@
    {
     "id": "menu-manage-system-information-reserve",
     "name": "RAM reserve",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-system-information-licenses",
+    "name": "Licenses",
     "root": "manage",
     "depth": 2
    },

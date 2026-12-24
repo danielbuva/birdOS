@@ -21,6 +21,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   the same row.
 - **Your own Home.** Change any of the nine tiles, and mark games, songs,
   albums, systems and apps as favorites with one button.
+- **Kid and kiosk mode.** One button combination locks the menu: play only, or
+  only the games you picked.
 - **Recent.** What you opened last, newest first. Press Menu from anywhere.
 - **Switch off in the middle of a game.** Hold Power for a second. The next start goes
   on where you were.
@@ -57,6 +59,9 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Smoother, quicker games.** Less delay between a button and the picture.
 - **Send games over Wi-Fi.** Open a page on your phone or computer, drop your
   files, and they land in the right folder. It never replaces a save without asking.
+- **Updates over Wi-Fi.** Look for a new version from the menu, and it downloads and installs. Only when you ask.
+- **Reach it from your computer.** Turn on Remote access for a terminal and all your files over SSH and SFTP,
+  with a new password each time. It is off the moment you leave the screen.
 - **The menu in Spanish and Brazilian Portuguese.**
 - **Games on a second SD card.** Put it in and its games join the menu, also a card from another
   system. Your saves stay on the first card.

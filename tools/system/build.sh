@@ -117,6 +117,12 @@ if [[ $selected = false ]]; then
     while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
 fi
 [[ $cmd != check ]] || exit 0
+# The x86 files that replace Box64's and Box86's own (x86.tsv).
+case $cmd in
+    fetch-providers|providers|fetch-armhf|apps-armhf)
+        mkdir -p x86
+        while read -r hash file url; do archive "$hash" "x86/$file" "$url"; done < <(grep -v '^#' "$here/x86.lock") ;;
+esac
 case $cmd in
     fetch-armhf|apps-armhf)
         while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources" ;;
@@ -132,6 +138,16 @@ case $cmd in
             fi
             archive "$hash" "providers/$file" "$url"
         done <"$here/$list.sources"
+        # The license texts of the old port libraries (compat.tsv). Their
+        # full sources are fetched by source-bundle.py.
+        if [[ $list == providers && $cmd != *native-apps ]]; then
+            mkdir -p providers/compat
+            while read -r hash file url; do
+                case "$file" in
+                    *.debian.tar.*|*.diff.gz|libogg_*.tar.gz|libxml2-*) archive "$hash" "providers/compat/$file" "$url" ;;
+                esac
+            done < <(grep -v '^#' "$here/compat.lock")
+        fi
         if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
 esac
 case "$cmd" in
@@ -402,6 +418,7 @@ docker run --platform linux/arm64 --rm --pull never --network "$network" --init 
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" \
     -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
+    -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     -v "$repo/tools/a53/bluez-probe.c:/tools/a53/bluez-probe.c:ro" \
     -v "$repo/tools/a53/core-probe.c:/tools/a53/core-probe.c:ro" \
