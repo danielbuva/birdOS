@@ -66,19 +66,19 @@ static void date_text(char *out, size_t size, long long when)
         return;
     }
     int date = date_of(when, NULL);
-    snprintf(out, size, "%d %s %d", date % 100, month_names[date / 100 % 100 - 1], date / 10000);
+    snprintf(out, size, "%d %s %d", date % 100, kit_word(month_names[date / 100 % 100 - 1]), date / 10000);
 }
 
 static void period_text(char *out, size_t size, int start, enum by by)
 {
     static const char *const days[] = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
-    const char *month = month_names[start / 100 % 100 - 1];
+    const char *month = kit_word(month_names[start / 100 % 100 - 1]);
     if (by == BY_MONTH)
         snprintf(out, size, "%s %d", month, start / 10000);
     else if (by == BY_WEEK)
         snprintf(out, size, kit_word("WEEK OF %d %s %d"), start % 100, month, start / 10000);
     else
-        snprintf(out, size, "%s %d %s %d", days[day_tm(day_number(start)).tm_wday], start % 100,
+        snprintf(out, size, "%s %d %s %d", kit_word(days[day_tm(day_number(start)).tm_wday]), start % 100,
                  month, start / 10000);
 }
 

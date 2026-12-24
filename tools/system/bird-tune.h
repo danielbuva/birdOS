@@ -64,12 +64,13 @@ static inline int tune_sample(struct tune *t)
 }
 
 /* A press: one short note, or two for select (up) and back (down). */
-struct click { uint32_t at, length, phase; uint8_t first, second; };
+struct click { uint32_t at, length, phase; uint8_t first, second; const int16_t *data; };
 
 static inline void click_start(struct click *c, char what)
 {
     c->at = 0;
     c->phase = 0;
+    c->data = 0;
     if (what == 's')
         c->first = 84, c->second = 91, c->length = TUNE_RATE * 70U / 1000U;
     else if (what == 'b')
@@ -83,6 +84,10 @@ static inline int click_sample(struct click *c)
     int level;
     if (c->at >= c->length)
         return 0;
+    if (c->data) { /* a look's (bird-look-sounds.h), never louder than 8192 */
+        level = c->data[c->at++];
+        return level > 8192 ? 8192 : level < -8192 ? -8192 : level;
+    }
     level = c->at < 48U ? (int)c->at * 4200 / 48
                         : (int)((uint64_t)(c->length - c->at) * 4200U / (c->length - 48U));
     c->phase += tune_step_of(c->at < c->length / 2U ? c->first : c->second);

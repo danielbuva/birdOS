@@ -29,8 +29,7 @@ Different on purpose: nine blades instead of four, so blades far from the open o
 the right half of a short menu shows the lit row; a long lit name takes two small lines instead
 of running by.
 
-**Not there:** menu sounds of its own (a theme can't bring a sound program; the menu's own sounds
-work), game clips, the in-game menu's colours (a `look` file), accented letters in the smooth font
+**Not there:** game clips, the in-game menu's colours (a `look` file), accented letters in the smooth font
 (Spanish and Portuguese use the plain menu's letters, and their tabs have no names).
 
 ## The two ways to start
@@ -77,3 +76,7 @@ python3 -B tools/look/demo.py bladebird /tmp/out        # film the real menu, in
 sh apps/bladebird/build.sh FOLDER                       # then, where the keys are:
 python3 tools/apps/app.py pack FOLDER APPS_KEY bladebird-1.birdapp BUILD_KEY
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

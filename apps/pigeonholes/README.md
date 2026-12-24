@@ -26,8 +26,7 @@ whose colours change from game to game. A game's picture takes the scene's place
 one. The chosen scene plays for 10 seconds after the last press. Search, "Add to" and a game's
 emulator and power have their own screens in the same look.
 
-**Not there:** sounds of its own (a theme can't bring a sound program; the menu's own sounds
-play), game clips, pictures in rows or behind, accented letters in Spanish and Portuguese.
+**Not there:** game clips, pictures in rows or behind, accented letters in Spanish and Portuguese.
 
 ## Two ways, to measure
 
@@ -82,3 +81,7 @@ sh tools/look/build.sh pigeonholes /tmp/pgg -DLOOK_GUEST
 
 `-DLOOK_ANIMATE_AFTER_APPS` also holds every movement until applications are ready
 ([the shared switch](../../docs/FRONTENDS.md#adding-a-look)).
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

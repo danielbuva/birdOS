@@ -42,7 +42,7 @@ tearing are not measured.** A press also composes the whole screen anew (two 1.4
 Built with `-DLOOK_ANIMATE_AFTER_APPS` they stand in their shape until applications are ready, so that both can be
 measured on a handheld.
 
-**Not there:** a clock, menu sounds, game clips, pictures in rows or behind, colours for the in-game menu, and
+**Not there:** a clock, game clips, pictures in rows or behind, colours for the in-game menu, and
 accented letters in the smooth font (those words use the plain menu's letters).
 
 ## Files
@@ -57,3 +57,7 @@ sh apps/roost/build.sh FOLDER                        # then sign where the keys 
 sh tools/look/build.sh roost /tmp/g -DLOOK_GUEST -DROOST_REST_MS=1000U
 tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 uaa=22 uaua=11
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

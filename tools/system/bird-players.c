@@ -618,7 +618,7 @@ static int add(void)
     }
     for (int i = people_count; i-- && n < 8;)
         if (people[i].kind == REMOVED) {
-            snprintf(back[n], sizeof(back[n]), "%s AGAIN", people[i].name);
+            snprintf(back[n], sizeof(back[n]), kit_word("%s AGAIN"), people[i].name);
             was[n] = &people[i];
             choices[n] = back[n];
             n++;
