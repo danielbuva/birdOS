@@ -91,6 +91,7 @@ cards as `vmu0/`; keep a copy on the host.
 | `quiet.sh COMMAND...` | Runs a test muted, and puts mute, volume, governor and its limit back afterwards |
 | `starts.py OUT N LABEL=SYSTEM/FILE=CORE...`, then `startsum.py FILE...` on the host | How long a game takes to start: the first of its system, a new game, the same again. Session, picture, sound, and leaving it |
 | `firsts.py`, read by `firstsum.py` | A game's start from the A button in the menu, program, core, first picture, sound: warm, speaker asleep, out of memory, only packed, right after a restart, or loaded ahead by `preload` |
+| `randread.py ROUNDS FILE BIRD_READY LIST` | Whether other card reads stay quick while `bird-ready unpack` runs: random 4 KiB reads alone, beside it at idle priority and at normal priority |
 | `exits.py OUT N OLD NEW GAME GAME`, then `exitsum.py` on the host; `bye.py SCOPE GAME GAP` | Two bird-scope programs by turns: way out, the next game right after it, when the save and the card's sync end. bye.py: a clean restart right after a game |
 | `pspmarks.py OUT N OLD ASSETS NEW ASSETS SYSTEM GAME...` | Where a PSP start goes: two PPSSPP programs by turns, both in memory, with a fresh and a used settings folder; process, EGL, GPU, first buffer, first picture, sound |
 | `pspagain.py OUT N GAME...` | Starts of a PSP game in a row: whether each takes bird-scope's direct way, and the settings lines it looks at after each |
