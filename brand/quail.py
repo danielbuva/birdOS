@@ -15,7 +15,7 @@ change of palette and nothing else, so every pose exists in every set.
 import os
 import sys
 
-from build import HERE, INK, path, stroke, svg
+from drawing import HERE, INK, path, stroke, svg
 
 LINE = 7
 DEEP = '#5A1420'  # the inside of an open mouth
@@ -72,7 +72,7 @@ POSES = {
     'excited': pose(feather='spring', wide=.97, tall=1.04, up=26, open=1),
     'sleepy': pose(feather='droop', wide=1.07, tall=.9, lean=3, eye=0),
     'unimpressed': pose(feather='flat', flat=1, look=-1, lean=-4),
-    'startled': pose(feather='bang', wide=.95, tall=1.06, up=8, gasp=1, size=1.3),
+    'startled': pose(feather='bang', wide=.95, tall=1.06, up=8, gasp=1, size=1.5),
 }
 
 
@@ -122,6 +122,8 @@ def eyes(p):
             out += stroke(f'M{x - 7} {y}Q{x} {y + 8} {x + 7} {y}', INK, 6)
         else:
             out += oval(x, y, 5.6 * p['size'], 7 * p['size'] * p['eye'], INK)
+            if p['size'] > 1.2:  # only a startled eye shines
+                out += oval(x + 2.6, y - 4, 2.6, 3.2, '#FFFFFF')
     return out
 
 

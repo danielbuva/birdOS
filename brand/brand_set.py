@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Everything made from the orange quail: python3 brand_set.py writes svg/set-*.svg. Needs fonttools and Inter."""
+"""Everything made from the orange quail: python3 brand_set.py writes svg/. Needs fonttools and Inter."""
 import os
 
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 
-from build import CREAM, HERE, INK, at, letters, path, stroke, svg
+from drawing import CREAM, HERE, INK, at, letters, path, stroke, svg
 from quail import FRONT_VIEW, GROUND, LINE, MAIN, POSES, REST, SETS, SIDE, TURNED, feet, outline, oval, quail, shadow, shape
 
 ORANGE = MAIN['body']
@@ -185,6 +185,18 @@ def files():
     return out
 
 
+def page_logo():
+    """The name logo for the release page: one file that follows a light or a dark page by itself."""
+    body, width = word('#010101')
+    body = body.replace('fill="#010101"', 'class="name"').replace('stroke="#010101"', 'class="line"')
+    back = edged()[:-len(quail())]
+    style = ('<style>.name{fill:%s}.line{stroke:%s}.edge{display:none}@media(prefers-color-scheme:dark)'
+             '{.name{fill:%s}.line{stroke:%s}.edge{display:inline}}</style>' % (INK, INK, CREAM, CREAM))
+    wide = round(232 + width) + 12
+    return svg(wide, 232, style + f'<g class="edge">{back}</g>' + quail() + at(232, GROUND + 9, 1, body),
+               box=f'-6 -14 {wide} 232')
+
+
 # The sky and the ground behind each recolored icon.
 ICON_GROUNDS = {
     'lilac': ('#FFEFC2', '#F6D88A'), 'butter': ('#CFE0FA', '#9CC0F2'), 'blueberry': ('#FFD9C9', '#FFB79D'), 'rose': ('#CDEBDD', '#9AD3B7'),
@@ -192,7 +204,12 @@ ICON_GROUNDS = {
     'mochi': ('#FFC9B4', '#FF9F7D'),
 }
 
+SITE = os.path.join(HERE, '..', 'site')
+
 if __name__ == '__main__':
+    for name, body in (('logo', page_logo()), ('icon', app_icon())):
+        with open(os.path.join(SITE, f'{name}.svg'), 'w') as f:
+            f.write(body)
     for name, body in files().items():
-        with open(os.path.join(HERE, 'svg', f'set-{name}.svg'), 'w') as f:
+        with open(os.path.join(HERE, 'svg', f'{name}.svg'), 'w') as f:
             f.write(body)

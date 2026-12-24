@@ -37,9 +37,10 @@ preview and writes them to `bird-theme/theme.tsv` as `menu-colors`. No build rea
 
 ## What it costs a start
 
-Nothing, by construction. The picture is not a new step: it replaces the menu's
-own picture inside the start archive, and the archive is never larger than the
-build's, neither as a whole nor in the piece that holds the picture. A photo gets fewer colours, then 2x2 or 4x4 blocks, until it fits
+No more than any start through build 20. The picture is not a new step: it replaces the menu's
+own picture inside the start archive, and packed it may take 376,000 bytes (`PICTURE_ROOM`), which is what our
+own picture took until then. The quail that replaced it takes 15,491, so a start with our own picture reads
+360 KB less, about 16 ms at the 21.8 MB/s of the loader (calculated, not timed on a handheld). A photo gets fewer colours, then 2x2 or 4x4 blocks, until it fits
 (`PLAINER` in [themes.py](../kernel/rocknix/provision/themes.py)). A detailed
 photo can look coarse for that reason. The lines of text at the foot stay
 readable because that strip is darkened.
@@ -83,3 +84,5 @@ With a picture chosen:
 - **SP4** Hold the rescue buttons: the birdOS picture is back.
 - **SP5** Choose a photo with its colors: the menu has them from the first picture, also after a game, and the text is
   easy to read.
+- **SP6** The quail behind the menu (build after 20): clear of the text, no smaller birds cut off, colors as on the
+  computer. Eight starts against build 20: the usable menu should come about 16 ms sooner.

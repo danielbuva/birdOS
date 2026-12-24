@@ -91,7 +91,7 @@ class Chooser(unittest.TestCase):
             self.requests.append(path)
             if path == "catalog.json":
                 return route.fulfill(json=self.catalog)
-            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png", "menu-colors.js") or path.startswith("looks/"):
+            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png", "logo.svg", "icon.svg", "menu-colors.js") or path.startswith("looks/"):
                 return route.fulfill(path=SITE / path)
             if path == "default-background.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
@@ -534,7 +534,9 @@ class Chooser(unittest.TestCase):
             self.upload(old)
             expect(self.page.locator("#plan-status")).to_contain_text("Couldn't open this file")
             self.page.evaluate("document.getElementById('plan-status').textContent = ''")
-        self.assertEqual(set(self.requests), {"index.html", "plans.js", "compose.js", "catalog.json", "menu.png"})
+        # The tab's icon is asked for only by some browsers, and some of the time.
+        self.assertEqual(set(self.requests) - {"icon.svg"},
+                         {"index.html", "plans.js", "compose.js", "catalog.json", "menu.png", "logo.svg"})
 
     def card(self, varied=False):
         """A made-up build: base, a cluster the page edits, and one part per choice."""
