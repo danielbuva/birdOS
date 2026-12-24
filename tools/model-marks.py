@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Which Blood models describe code that has changed since?
+
+usage: model-marks.py               list the changed pieces of each model
+       model-marks.py --mark MODEL  the model now follows the code: note it
+
+The models are written by hand. Each names the code it describes, below, and
+its marks.txt holds a hash of every piece. A change there means: read it, put
+it into the model, run the model and its replay, then --mark it. A side check
+like the models: nothing in birdOS builds with it.
+"""
+import hashlib
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/start-model"))
+import gen  # noqa: E402
+
+SYSTEM, PROVISION = "tools/system/", "kernel/rocknix/provision/"
+CONTROLS = "kernel/rocknix/stock-root/bird-fixed-controls.c"
+# file: kind of piece, names. f C function, p Python function, h heading of a page, a the whole file.
+MODELS = {
+    "tools/save-model": {
+        SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_record_capture bird_record_publish bird_state_slot
+            bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded"""),
+        SYSTEM + "bird-close.h": ("f", "bird_save_start bird_claim_supersede bird_save_finish bird_rescue"),
+        SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover
+            bird_job_run bird_write_save"""),
+        SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
+        SYSTEM + "bird-save-queue.h": ("f", "next_save write_save drain_saves"),
+        SYSTEM + "bird-handover.patch": ("a", ""),
+        "tools/system/check-claims-psp.cpp": ("a", ""),
+    },
+    "tools/power-model": {
+        SYSTEM + "bird-standby.c": ("f", """hdmi waking held stay_awake stay_on protected saves_complete poweroff standby
+            restore resume main"""),
+        SYSTEM + "bird-deep.h": ("f", "deep_allowed deep_unwatched deep_sleep"),
+        CONTROLS: ("f", """run_suspend queue_power_suspend queue_lid_suspend handle_power process_power_hold handle_lid
+            process_resume_transition process_boot_lid"""),
+        "launcher/bird-powerstate.c": ("f", """charger_control update_charger lower_charge_voltage restore_charge_voltage
+            charge_stop charge_tick"""),
+    },
+    "tools/update-model": {
+        PROVISION + "offline.py": ("p", """half_deleted sync_volume erase drop put_over exchange tidy tidy_themes ready clear
+            publish retire installed_build publish_description select_build install_build accept_build revert_build
+            repair_build"""),
+        PROVISION + "handheld.py": ("p", "settle offer clear_strays apply run"),
+        "bird-update.py": ("p", "receive device"),
+        "launcher/bird-rescue.c": ("a", ""),
+    },
+    "tools/kernel-split/model": {
+        "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
+    },
+}
+
+
+def piece(path, kind, name):
+    if kind in "fa":
+        return gen.piece(f"{path}:{name}", kind)
+    body = gen.text(path)
+    if kind == "p":
+        found = re.search(rf"^def {name}\(.*?(?=^[^\s#)]|\Z)", body, re.M | re.S)
+    else:
+        found = re.search(rf"^(#+) {re.escape(name)}\n.*?(?=^#{{1,2}} |\Z)", body, re.M | re.S)
+    if not found:
+        raise SystemExit(f"{path}: {name}")
+    return found[0]
+
+
+def marks(model):
+    """Hash of every piece. None: it is no longer there."""
+    out = {}
+    for path, (kind, names) in MODELS[model].items():
+        for name in (names.split() or [""]) if isinstance(names, str) else names:
+            try:
+                out[f"{path}:{name}".rstrip(":")] = hashlib.sha256(piece(path, kind, name).encode()).hexdigest()[:16]
+            except (SystemExit, FileNotFoundError):
+                out[f"{path}:{name}".rstrip(":")] = "gone"
+    return out
+
+
+def main():
+    if sys.argv[1:2] == ["--mark"] and len(sys.argv) == 3:
+        model = sys.argv[2].rstrip("/")
+        if model == "tools/start-model":
+            sys.exit("use gen.py, then gen.py --marks")
+        now = marks(model)
+        if gone := [k for k, v in now.items() if v == "gone"]:
+            sys.exit("not found: " + ", ".join(gone))
+        (ROOT / model / "marks.txt").write_text("".join(f"{v}  {k}\n" for k, v in now.items()))
+        return 0
+    if sys.argv[1:]:
+        sys.exit(__doc__)
+    stale = 0
+    for model in MODELS:
+        old = dict(reversed(line.split("  ", 1)) for line in (ROOT / model / "marks.txt").read_text().splitlines())
+        for k, v in marks(model).items():
+            if old.get(k) != v:
+                print(f"{model}: changed: {k}{' (gone)' if v == 'gone' else ''}")
+                stale = 1
+    sys.argv[1:] = ["--check"]
+    print("tools/start-model:", "changed" if (start := gen.main()) else "current")
+    return stale or start
+
+
+if __name__ == "__main__":
+    sys.exit(main())
