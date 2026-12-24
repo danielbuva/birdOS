@@ -40,7 +40,7 @@ if subprocess.run([*UNSHARE, "--pid", "--fork", "true"], capture_output=True).re
 from systemd_fixture import systemd_flags  # noqa: E402
 
 CC, CFLAGS, LIBS = systemd_flags()
-PROGRAMS = ("bash", "sh", "flock", "timeout", "sleep", "mkdir", "cat", "rm", "cp")
+PROGRAMS = ("bash", "sh", "flock", "timeout", "sleep", "mkdir", "cat", "rm", "cp", "mv", "sync")
 
 TABLE = r'''
 #define ARGV(...) ((const char *const[]){ __VA_ARGS__, NULL })
@@ -106,10 +106,14 @@ int main(void)
         if (write(fd, "0", 1) != 1) perror(path);
         signal(SIGTERM, strcmp(kind, "deaf") ? term : SIG_IGN);
         sigprocmask(SIG_UNBLOCK, &set, NULL);
+        /* As RetroArch: its claim, given back only after a save. */
+        snprintf(path, sizeof path, "/run/bird/unsaved-%s%s", id, id);
+        mkdir(path, 0700);
         put("/run/game", "up\n");
         while (!terms) pause();
         for (int i = 0; i < 100; i++) usleep(10000);
         put("/storage/save", "whole\n");
+        rmdir(path);
         _exit(0);
     }
     while (game && access("/run/game", F_OK)) usleep(1000);

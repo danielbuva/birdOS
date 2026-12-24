@@ -687,7 +687,8 @@ awk '
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
-	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS)=/ {print; next}
+	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|SAVE_REFUSED)=/ {print; next}
+	/^(content_running|claim_settled|tell_refused)\(\) \{/,/^}/ {print; next}
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
@@ -717,11 +718,13 @@ run_shutdown_case() (
 		BIRD_CPU_GOVERNOR_PATH="$TMP/governor" \
 		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" \
 		BIRD_SESSION_PID="$TMP/session.pid" BIRD_EXIT_PROGRAM="$TMP/exit-game" \
-		BIRD_CONTENT_GROUPS="$TMP/groups" \
+		BIRD_CONTENT_GROUPS="$TMP/groups" BIRD_GAME_REFUSED="$TMP/refused-game" \
 		BIRD_UPTIME_PATH="$TMP/uptime"
 	BOOT_ID=deadbeef
+	export BIRD_KEPT_SAVES="$TMP/kept" BIRD_SAVE_REFUSED="$TMP/refused-save"
 	CONTENT_STATE_DIR=$TMP
 	SHUTDOWN_LOG=$TMP/shutdown.log
+	REQUEST_MODE= INPUT_TESTER=$TMP/tester
 	# shellcheck source=/dev/null
 	. "$SHUTDOWN_FUNCTIONS"
 	settle_logs() { :; }
@@ -736,18 +739,62 @@ reset_shutdown_case() {
 	printf 'untouched\n' >"$TMP/blank"
 }
 
-reset_shutdown_case
-mkdir "$TMP/unsaved-0123456789abcdef0123456789abcdef"
+# What a game that has gone left behind. An empty folder is nothing. Anything in it
+# is copied to the card first, once, whole. If the card won't take it the request is
+# refused with a word, and the next one goes on.
+cat >"$TMP/tester" <<'FAKE'
+#!/bin/sh
+printf 'notice bl_power=%s %s\n' "$(cat "$BIRD_TEST_BL_POWER")" "$2" >>"$BIRD_TEST_EVENTS"
+FAKE
+chmod +x "$TMP/tester"
+CLAIM=$TMP/unsaved-0123456789abcdef0123456789abcdef
+KEPT=$TMP/kept/deadbeef-0123456789abcdef0123456789abcdef
 for action in request_reboot request_poweroff; do
+	went="save bl_power=4
+systemctl --force ${action#request_}"
+	reset_shutdown_case
+	mkdir "$CLAIM"
+	run_shutdown_case "$action" >"$TMP/out"
+	[ "$(cat "$EVENTS")" = "$went" ] && [ ! -e "$TMP/kept" ]
+	for part in 0.data .bird-save-Ab12Cd failed; do
+		reset_shutdown_case
+		rm -rf "$CLAIM" "$TMP/kept"; mkdir "$CLAIM"
+		printf 'progress' >"$CLAIM/$part"; printf '/a/b.state' >"$CLAIM/0.path"
+		run_shutdown_case "$action" >"$TMP/out"
+		[ "$(cat "$EVENTS")" = "$went" ] && diff -r "$CLAIM" "$KEPT"
+		[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ -e "$CLAIM/$part" ]
+	done
+	# The same ID from another start is another game's.
+	reset_shutdown_case
+	mv "$KEPT" "$TMP/kept/0badcafe-${KEPT##*-}"; printf 'newer' >"$CLAIM/0.data"
+	run_shutdown_case "$action" >"$TMP/out"
+	[ "$(cat "$EVENTS")" = "$went" ] && [ "$(cat "$KEPT/0.data")" = newer ]
+	[ "$(cat "$TMP/kept/0badcafe-${KEPT##*-}/failed")" = progress ]
+	[ "$(ls -A "$TMP/kept" | wc -l)" -eq 2 ]
+	reset_shutdown_case
+	rm -rf "$TMP/kept"; : >"$TMP/kept"
+	status=0
+	run_shutdown_case "$action" >"$TMP/out" 2>/dev/null || status=$?
+	[ "$status" -eq 74 ] && [ "$(cat "$TMP/bl_power")" = 0 ] || exit 1
+	[ "$(cat "$EVENTS")" = 'notice bl_power=0 A SAVE IS NOT ON THE CARD' ]
+	grep -q 'pending save recovery' "$TMP/out"
+	: >"$EVENTS"
+	run_shutdown_case "$action" >"$TMP/out" 2>/dev/null
+	[ "$(cat "$EVENTS")" = "$went" ] && grep -q 'goes on without save' "$TMP/out"
+	rm -rf "$TMP"/refused-save-* "$TMP/kept" "$CLAIM"
+	# Never while a game still runs: the folder may be its.
+	mkdir -p "$TMP/groups/bird-content-deadbeef-1-2.scope" "$CLAIM"
+	printf 'populated 1\n' >"$TMP/groups/bird-content-deadbeef-1-2.scope/cgroup.events"
+	reset_shutdown_case
 	status=0
 	run_shutdown_case "$action" >"$TMP/out" || status=$?
-	[ "$status" -eq 74 ] && [ ! -s "$EVENTS" ] && [ "$(cat "$TMP/bl_power")" = 0 ] || exit 1
-	grep -q 'pending save recovery' "$TMP/out"
+	[ "$status" -eq 74 ] && ! grep -q systemctl "$EVENTS" || exit 1
+	rm -r "$TMP"/refused-save-* "$TMP/groups" "$CLAIM"
 done
 
 # A state still being written turns the screen off at once, then holds the
-# power on until its writer is done. A failed one lights the panel again.
-CLAIM=$TMP/unsaved-0123456789abcdef0123456789abcdef
+# power on until its writer is done. A failed one that can't be kept lights the
+# panel again.
 cat >"$FAKE_BIN/writer" <<'FAKE'
 #!/bin/sh
 printf 'write %s bl_power=%s\n' "$1" "$(cat "$BIRD_TEST_BL_POWER")" >>"$BIRD_TEST_EVENTS"
@@ -755,7 +802,6 @@ if [ "$BIRD_TEST_WRITE" = fails ]; then mv "$BIRD_TEST_CLAIM/job" "$BIRD_TEST_CL
 else rm -r "$BIRD_TEST_CLAIM"; fi
 FAKE
 chmod +x "$FAKE_BIN/writer"
-: >"$CLAIM/job"
 for action in request_reboot request_poweroff; do
 	reset_shutdown_case
 	mkdir -p "$CLAIM"; : >"$CLAIM/job"
@@ -767,11 +813,12 @@ systemctl --force ${action#request_}" ]
 	reset_shutdown_case
 	mkdir "$CLAIM"; : >"$CLAIM/job"
 	status=0
+	: >"$TMP/kept"
 	(BIRD_TEST_CLAIM=$CLAIM BIRD_TEST_WRITE=fails CONTENT_CLIENT=$FAKE_BIN/writer
-	export BIRD_TEST_CLAIM BIRD_TEST_WRITE; run_shutdown_case "$action") >/dev/null || status=$?
-	[ "$status" -eq 74 ] && [ "$(cat "$EVENTS")" = 'write save bl_power=4' ] &&
-		[ "$(cat "$TMP/bl_power")" = 0 ] || exit 1
-	rm -r "$CLAIM"
+	export BIRD_TEST_CLAIM BIRD_TEST_WRITE; run_shutdown_case "$action") >/dev/null 2>&1 || status=$?
+	[ "$status" -eq 74 ] && [ "$(cat "$EVENTS")" = 'write save bl_power=4
+notice bl_power=0 A SAVE IS NOT ON THE CARD' ] && [ "$(cat "$TMP/bl_power")" = 0 ] || exit 1
+	rm -r "$CLAIM" "$TMP"/refused-save-* "$TMP/kept"
 done
 reset_shutdown_case
 (run_shutdown_case request_poweroff) >/dev/null
@@ -829,7 +876,7 @@ for action in request_reboot request_poweroff; do
 done
 
 # A game still open is ended first, as its exit buttons do, and its save is waited
-# for like any other. One that may still run refuses. A record left behind does not.
+# for like any other. One that may still run refuses, the first time. A record left behind does not.
 cat >"$TMP/exit-game" <<'FAKE'
 #!/bin/sh
 printf 'exit bl_power=%s\n' "$(cat "$BIRD_TEST_BL_POWER")" >>"$BIRD_TEST_EVENTS"
@@ -848,7 +895,8 @@ for action in request_reboot request_poweroff; do
 write save bl_power=4
 save bl_power=4
 systemctl --force ${action#request_}" ]
-	for case in 0:1:0 1:1:0 2:0:0 2:1:74; do
+	rm -f "$TMP/refused-game"
+	for case in 0:1:0 2:0:0 2:1:74 2:1:0 1:1:0; do
 		IFS=: read -r result populated expected <<<"$case"
 		printf 'populated %s\nfrozen 0\n' "$populated" >"$GAME_GROUP/cgroup.events"
 		reset_shutdown_case
@@ -858,7 +906,8 @@ systemctl --force ${action#request_}" ]
 		if [ "$expected" -eq 0 ]; then
 			grep -Fqx "systemctl --force ${action#request_}" "$EVENTS"
 		else
-			[ "$(cat "$EVENTS")" = 'exit bl_power=0' ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+			[ "$(cat "$EVENTS")" = 'exit bl_power=0
+notice bl_power=0 A GAME IS STILL OPEN' ] && [ "$(cat "$TMP/bl_power")" = 0 ]
 		fi
 	done
 	rm "$GAME_GROUP/cgroup.events"

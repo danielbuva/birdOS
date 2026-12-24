@@ -193,13 +193,81 @@ SAVE_CONFIG_PROGRAM=${BIRD_SAVE_CONFIG_PROGRAM:-/flash/bird/bird-save-config.sh}
 BACKLIGHT_POWER=${BIRD_BACKLIGHT_POWER:-/sys/class/backlight/backlight/bl_power}
 SHUTDOWN_MODE=
 
+# Whether a program still runs in a game's or an app's group.
+CONTENT_GROUPS=${BIRD_CONTENT_GROUPS:-/sys/fs/cgroup/system.slice}
+RUNNING_GROUP=
+content_running() {
+	local group key value
+	for group in "$CONTENT_GROUPS"/bird-content-*.scope/cgroup.events; do
+		while read -r key value; do
+			[ "$key:$value" = populated:1 ] || continue
+			RUNNING_GROUP=$group
+			return 0
+		done 2>/dev/null <"$group"
+	done
+	return 1
+}
+
+# What a game that has gone left in /run/bird/unsaved-ID holds up a power off, as
+# RAM is the only place that has it. An empty folder is a game that crashed or was
+# killed before it wrote anything. Anything else is copied to the card, under its
+# own name and never over a save, whole or not at all. The ID is the number of the
+# game's group, which comes back in other starts, so the start is in the name too.
+KEPT_SAVES=${BIRD_KEPT_SAVES:-/storage/bird-data/Bird/unsaved}
+claim_settled() {
+	local id=$BOOT_ID-${1##*/unsaved-} file
+	[ -d "$1" ] && [ ! -L "$1" ] || return 1
+	if content_running; then
+		# This request was already refused for it and goes on.
+		[ -e "$GAME_REFUSED" ]
+		return
+	fi
+	for file in "$1"/* "$1"/.[!.]*; do
+		[ -e "$file" ] || continue
+		[ ! -d "$KEPT_SAVES/$id" ] || return 0
+		rm -rf "$KEPT_SAVES/new-$id"
+		mkdir -p "$KEPT_SAVES" &&
+			/usr/bin/timeout --signal=TERM --kill-after=1s 60s \
+				cp -r "$1" "$KEPT_SAVES/new-$id" &&
+			/usr/bin/timeout --signal=TERM --kill-after=1s 60s sync &&
+			mv "$KEPT_SAVES/new-$id" "$KEPT_SAVES/$id" || {
+			rm -rf "$KEPT_SAVES/new-$id"
+			return 1
+		}
+		printf 'bird shutdown kept an unwritten save=%s\n' "$KEPT_SAVES/$id"
+		return 0
+	done
+	return 0
+}
+
+# The menu is not up while a request runs, and a refusal must say why. The next
+# request then goes on: otherwise only holding the power button would switch the
+# handheld off, which loses the same.
+SAVE_REFUSED=${BIRD_SAVE_REFUSED:-/run/bird/shutdown-refused-save}
+tell_refused() {
+	panel_wake
+	[ -n "$REQUEST_MODE" ] ||
+		/usr/bin/timeout 60s "$INPUT_TESTER" --notice "$1" "$2" || :
+}
+
 select_shutdown_mode() {
 	local pending
 	for pending in "$CONTENT_STATE_DIR"/unsaved-*; do
 		if [ "${1:-}" = writing ] && [ -f "$pending/job" ]; then
 			continue
 		elif [ -e "$pending" ] || [ -L "$pending" ]; then
+			claim_settled "$pending" && continue
+			if [ -e "$SAVE_REFUSED-${pending##*/unsaved-}" ]; then
+				printf 'bird shutdown goes on without save=%s\n' "$pending"
+				continue
+			fi
+			: >"$SAVE_REFUSED-${pending##*/unsaved-}"
 			printf 'bird shutdown refused pending save recovery=%s\n' "$pending"
+			tell_refused 'A SAVE IS NOT ON THE CARD' \
+				'THE CARD MAY BE FULL. MAKE ROOM.
+
+CHOOSE IT AGAIN TO GO ON
+WITHOUT THIS SAVE.'
 			return 74
 		fi
 	done
@@ -298,9 +366,7 @@ finish_saves() {
 		uptime_now 'bird background saves finished uptime='
 		break
 	done
-	select_shutdown_mode && return 0
-	panel_wake
-	return 74
+	select_shutdown_mode
 }
 
 backlight_power() {
@@ -392,27 +458,30 @@ transition_settle() {
 # TERM would reach it and its owner, which sends its own, and a second one ends
 # RetroArch in the middle of its save (docs/POWER_OFF.md). The menu has no game
 # open, so this costs it one look. Only a game that is there and got no clear
-# answer refuses, never a record that was left behind.
+# answer refuses, never a record that was left behind, and only once per start:
+# otherwise nothing but holding the power button would help.
 SESSION_RECORD=${BIRD_SESSION_PID:-/run/bird/content-session.pid}
 EXIT_PROGRAM=${BIRD_EXIT_PROGRAM:-/flash/bird/bird-fixed-control-exit.sh}
-CONTENT_GROUPS=${BIRD_CONTENT_GROUPS:-/sys/fs/cgroup/system.slice}
+GAME_REFUSED=${BIRD_GAME_REFUSED:-/run/bird/shutdown-refused-game}
 close_game() {
-	local result group key value
+	local result
 	[ -e "$SESSION_RECORD" ] || return 0
 	/usr/bin/timeout --signal=TERM --kill-after=1s 27s "$EXIT_PROGRAM"
 	result=$?
 	uptime_now "bird shutdown closed the open game result=$result uptime="
-	# 0: it has gone. 1: killed, and only a card that does not answer holds it,
-	# which PID 1 has its own limits for.
+	# 1: killed, and only a card that does not answer holds it. PID 1 has its own
+	# limits for that, and refusing would save nothing.
+	[ "$result" -ne 1 ] || : >"$GAME_REFUSED"
 	case "$result" in 0|1) return 0 ;; esac
-	for group in "$CONTENT_GROUPS"/bird-content-*.scope/cgroup.events; do
-		while read -r key value; do
-			[ "$key:$value" = populated:1 ] || continue
-			printf 'bird shutdown refused open game=%s\n' "$group"
-			return 74
-		done 2>/dev/null <"$group"
-	done
-	return 0
+	content_running || return 0
+	if [ -e "$GAME_REFUSED" ]; then
+		printf 'bird shutdown goes on, refused once open game=%s\n' "$RUNNING_GROUP"
+		return 0
+	fi
+	: >"$GAME_REFUSED"
+	printf 'bird shutdown refused open game=%s\n' "$RUNNING_GROUP"
+	tell_refused 'A GAME IS STILL OPEN' 'CHOOSE IT AGAIN TO GO ON ANYWAY.'
+	return 74
 }
 
 request_reboot() {

@@ -2,7 +2,7 @@
 11173425ad0295b1  tools/system/bird-pair.h:bird_ram_write
 33c188f345df8b96  tools/system/bird-pair.h:bird_record_capture
 9774dcabcc83648c  tools/system/bird-pair.h:bird_record_publish
-4c87c2ef0a139ac3  tools/system/bird-pair.h:bird_state_slot
+f8acb4e9329806e3  tools/system/bird-pair.h:bird_state_slot
 25112353023de3ce  tools/system/bird-pair.h:bird_keep_slot
 cd2c5aad214f5729  tools/system/bird-pair.h:bird_record_commit
 bf2703764daad2e7  tools/system/bird-pair.h:bird_pair_check
@@ -15,7 +15,7 @@ e010dea89d865402  tools/system/bird-handover.h:bird_claim_find
 f67afd608b78c7cd  tools/system/bird-handover.h:bird_state_settle
 db71cd270aa14344  tools/system/bird-handover.h:bird_state_open
 05f769f213f490be  tools/system/bird-handover.h:bird_record_handover
-f10dd4fca4c08770  tools/system/bird-handover.h:bird_job_run
+7009d99f1f1467ad  tools/system/bird-handover.h:bird_job_run
 24f2ea7525ab8ab3  tools/system/bird-handover.h:bird_write_save
 4ef07f18cc7a35a9  tools/system/bird-resume.h:bird_resume_keep
 bf47c4b00886b2b6  tools/system/bird-resume.h:bird_resume_apply
@@ -23,4 +23,12 @@ bf47c4b00886b2b6  tools/system/bird-resume.h:bird_resume_apply
 8db92ecc1c977afc  tools/system/bird-save-queue.h:write_save
 f6b3d14783be8849  tools/system/bird-save-queue.h:drain_saves
 c395784fc780002f  tools/system/bird-handover.patch
+9c936ded74cf019f  tools/system/bird-run.h:drop_claim
+04e6d26f64c1ceba  tools/system/bird-run.h:recover
+65bf69cdc68b6769  kernel/rocknix/stock-root/supervisor.sh:claim_settled
+8a3447e3038fbfe7  kernel/rocknix/stock-root/supervisor.sh:select_shutdown_mode
+493467801480a7a5  kernel/rocknix/stock-root/supervisor.sh:finish_saves
+f133b42f7e64d468  kernel/rocknix/stock-root/supervisor.sh:close_game
+3f2a6b31dea7c5bf  kernel/rocknix/stock-root/supervisor.sh:request_reboot
+71021ba3a2923a21  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
 3e6524c4811f693e  tools/system/check-claims-psp.cpp

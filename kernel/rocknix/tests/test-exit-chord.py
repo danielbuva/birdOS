@@ -53,6 +53,7 @@ with tempfile.TemporaryDirectory() as name:
     subprocess.run([CC, *CFLAGS, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f'-DBIRD_INIT_SOCKET="{tmp}/init.sock"',
                     f'-DCGROUP_SLICE="{SLICE}/"', f'-DGOVERNOR="{tmp}/governor"', f'-DEXIT_SCRIPT="{script}"',
+                    f'-DSAVE_VOLUMES="{tmp}/run"',
                     f"-I{tmp}", "-o", client, ROOT / "tools/system/bird-scope.c", *LIBS], check=True)
     record = run / "content-session.pid"
     unit = f"bird-content-{BOOT[:8]}-{os.getpid()}-12345.scope"
@@ -134,11 +135,47 @@ with tempfile.TemporaryDirectory() as name:
             "(?<=invocation_id=).*", ("0" * 15 + "1") * 2, t))
         assert alive and "action=term" not in log.read_text(), code
         record.unlink()
+        # The game's owner died. Its game is ended, on record or not, and with it goes
+        # the folder RetroArch could not give back, unless something is in it.
+        for recorded in (True, False):
+            for left in (False, True):
+                group.mkdir()
+                game = subprocess.Popen(["/bin/sh", "-c", "while :; do sleep .02; done"])
+                (group / "cgroup.procs").write_text(str(game.pid))
+                inode = f"{group.stat().st_ino:016x}"
+                token = f"{BOOT[:8]}-{os.getpid()}-1"
+                if recorded:
+                    record.write_text(
+                        f"version=2\nboundary=systemd-scope\nstate=active\nsession_token={token}\nboot_id={BOOT}\n"
+                        f"unit={unit}\ninvocation_id={inode * 2}\ncontrol_group=/system.slice/{unit}\n")
+                lease = run / f"content-runner-{token}.state"
+                lease.write_text(f"version=3\nsession_token={token}\n")
+                claim = run / f"unsaved-{inode * 2}"
+                claim.mkdir()
+                if left:
+                    (claim / "0.data").write_text("state")
+                recovering = subprocess.Popen([client, "recover"], stdout=subprocess.DEVNULL)
+                game.wait(10)
+                recovering.wait(10)
+                assert not lease.exists() and not record.exists() and not group.exists(), (recorded, left)
+                assert claim.exists() == left, (recorded, left)
+                if left:
+                    (claim / "0.data").unlink()
+                    claim.rmdir()
         # No game at all.
         assert subprocess.run([client, "exit"], timeout=20).returncode == 7
     finally:
         if group.exists():
             subprocess.run(["sh", "-c", f'kill -9 $(cat "{group}/cgroup.procs"); sleep .1; rmdir "{group}"'], check=False)
+        # What recovered the game also syncs the card, a second later.
+        saves = SLICE / "bird-save.scope"
+        for _ in range(500):
+            if not MADE or not saves.exists():
+                break
+            try:
+                saves.rmdir()
+            except OSError:
+                time.sleep(.02)
         if MADE:
             SLICE.rmdir()
 print("exit chord tests: PASS")
