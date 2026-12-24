@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 POWER = "/sys/class/power_supply"
 PANEL = "/sys/class/backlight/backlight"
-TV = "/sys/class/drm/card1-HDMI-A-1/status"
+TV = "/sys/module/bird_tv/parameters/picture"
 FILES = {PANEL+"/brightness": "50", PANEL+"/max_brightness": "100", PANEL+"/bl_power": "0",
          "/sys/class/leds/green:power/brightness": "1", "/sys/class/leds/red:status/brightness": "0",
          POWER+"/axp20x-usb/online": "0", POWER+"/battery/status": "Discharging", POWER+"/battery/capacity": "50",
@@ -192,6 +192,8 @@ def life(unit, dice, steps, log):
             elif what in (TV_ON, TV_OFF):
                 tv = what == TV_ON
                 unit.put(TV, "connected" if tv else "disconnected")
+                if not tv and unit.there("/run/lid-closed.flag"):       # bird-dev's picture_moved
+                    unit.dispatch("lid", "still")
             elif what == START:
                 unit.put("/run/bird/content-session.pid", "1")
             elif what == QUIT:

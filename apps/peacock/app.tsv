@@ -1,0 +1,11 @@
+birdapp	1
+id	peacock
+number	1
+version	0.1
+name	Peacock
+about	One level at a time, in very large cards of art
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	PEACOCK
+menu	1

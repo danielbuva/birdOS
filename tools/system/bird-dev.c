@@ -402,6 +402,27 @@ static void second_card(void)
     run(settle);
 }
 
+/* A TV was unplugged (docs/HDMI.md). A lid that was shut while the TV had the
+ * picture did nothing then, and nobody would ask again: the panel would shine
+ * behind it. Say that it is still shut. Standby looks at the TV itself and
+ * stays with the sleep for as long as it lasts, so it runs on its own. */
+static void picture_moved(void)
+{
+    static char program[512];
+    static char *const close_lid[] = { program, "lid", "still", NULL };
+    char flag[512];
+    at(flag, sizeof flag, "/run/lid-closed.flag", NULL);
+    if (access(flag, F_OK)) return;
+    at(program, sizeof program, "/flash/bird/bird-suspend.sh", NULL);
+    pid_t pid = fork();
+    if (pid == 0) {
+        setsid();
+        if (fork() == 0) execv(program, close_lid);
+        _exit(0);
+    }
+    while (pid > 0 && waitpid(pid, NULL, 0) < 0 && errno == EINTR) { }
+}
+
 /* Quiet time, not counting battery reports, before udevd stops. */
 #ifndef QUIET_MS
 #define QUIET_MS 30000
@@ -474,6 +495,9 @@ static int watch(void)
         if (!strcmp(subsystem, "backlight") && !strncmp(buf, "change@", 7)) continue;
         /* No rule does anything for a card. Its driver is built in. */
         if (!strcmp(subsystem, "bdi")) continue;
+        if (!strcmp(subsystem, "drm") && !strncmp(buf, "change@", 7) &&
+            !*uevent_value(buf, (size_t)n, "SYNTH_UUID"))
+            picture_moved();
         if (strstr(buf, SECOND_SLOT)) {
             /* The coldplug's replay carries SYNTH_UUID and is no news. */
             if (!strcmp(uevent_value(buf, (size_t)n, "DEVTYPE"), "disk") && strncmp(buf, "change@", 7) &&

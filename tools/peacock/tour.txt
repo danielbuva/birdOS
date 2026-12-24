@@ -1,0 +1,58 @@
+1500 p 01-play
+700 r
+700 r
+700 r
+700 l
+500 l
+500 l
+900 a
+900 p 03-play-page
+600 r
+900 a
+900 p 05-systems
+700 r
+900 p 06-gba-card
+700 a
+900 p 07-first-game
+900 r
+900 r
+900 p 09-games
+300 r
+100 r
+100 r
+100 r
+100 r
+900 p 10-after-quick-presses
+700 b
+700 l
+700 a
+900 p 13-no-art-games
+700 r
+700 r
+700 b
+700 r
+700 r
+700 r
+700 a
+900 p 14-mixed
+700 r
+900 p 15-mixed-none
+700 y
+900 p 11-add-to
+600 b
+700 b
+700 b
+700 b
+900 p 16-home
+600 l
+600 l
+600 a
+900 p 17-manage
+500 r
+500 r
+900 p 19-x
+600 r
+900 p 19-y
+600 r
+900 p 19-z
+1500 .

@@ -30,12 +30,18 @@ panel_light=0
 # and the light 20 ms after the picture on the original panel, not 120. Filmed on A
 # from memory, 2026-12-24 (docs/KERNEL_SPECIALIZATION.md#first-light). For the build after 18.
 panel_early=1
+# The HDMI, CEC and HDMI sound drivers as modules, not in the file every start reads
+# (docs/HDMI.md#the-drivers-leave-the-image). Off until A has started with it.
+hdmi_modules=0
+# The panel's picture on a TV: the bird-tv module and the sound driver HDMI needs
+# (docs/HDMI.md). Needs hdmi_modules. Off until someone has seen it on a TV.
+tv_out=0
 prepare_only=0
 case $# in
     0) ;;
-    6)
+    6|7)
         [[ $1 == --prepare-only && $2 == /* && $3 == /* &&
-           $4 =~ ^[012]$ && $5 =~ ^[01]$ && $6 =~ ^[01]$ ]] || exit 2
+           $4 =~ ^[012]$ && $5 =~ ^[01]$ && $6 =~ ^[01]$ && ${7:-0} =~ ^[01]$ ]] || exit 2
         # tools/cloud/check-recipe.py verifies the immutable cache first.
         prepare_only=1
         inputs=$2
@@ -43,6 +49,7 @@ case $# in
         panel_rates=$4
         panel_light=$5
         panel_early=$6
+        tv_out=${7:-0} hdmi_modules=${7:-0}
         recipe=$(cd "$(dirname "$0")" && pwd -P)
         integration=$recipe/../../kernel/rocknix
         contract=$recipe/../../launcher
@@ -51,6 +58,7 @@ case $# in
         ;;
     *) exit 2 ;;
 esac
+[ "$tv_out" = 0 ] || [ "$hdmi_modules" = 1 ]
 out=$work/boot/linux
 tree=$work/boot/kernel
 mkdir -p "$work/boot"
@@ -306,8 +314,10 @@ sha256sum -c - <<EOF
 $original_sha  $original
 3ecd82f153a07ce86097a6cf3326484b235a9d6c5556e5ad56299a490096d3c2  $revised
 EOF
+# After every other display patch: it adds to the same files.
+[ "$tv_out" = 0 ] || recipe_patch "$recipe/h700-tv.patch" -p1 --fuzz=0
 if [ "$prepare_only" = 1 ]; then
-    echo "Kernel source preparation passed (panel_rates=$panel_rates panel_light=$panel_light panel_early=$panel_early)"
+    echo "Kernel source preparation passed (panel_rates=$panel_rates panel_light=$panel_light panel_early=$panel_early tv_out=$tv_out)"
     exit 0
 fi
 # Layout trial: all early userspace goes into the external archive.
@@ -394,6 +404,17 @@ trng=1
 if [ "$trng" = 1 ]; then
     for option in CRYPTO_DEV_SUN8I_CE CRYPTO_DEV_SUN8I_CE_TRNG; do scripts/config --enable "$option"; done
 fi
+# No start needs them: the panel's tree switches HDMI off, and only bird-tv turns it on.
+if [ "$hdmi_modules" = 1 ]; then
+    absent+=' CEC_GPIO CEC_CORE DRM_DW_HDMI_AHB_AUDIO DRM_DW_HDMI_GP_AUDIO'
+    for option in CEC_GPIO DRM_DW_HDMI_AHB_AUDIO DRM_DW_HDMI_GP_AUDIO; do scripts/config --disable "$option"; done
+    for option in DRM_SUN8I_DW_HDMI DRM_DW_HDMI DRM_DW_HDMI_I2S_AUDIO SND_SOC_HDMI_CODEC; do
+        scripts/config --module "$option"
+    done
+fi
+if [ "$tv_out" = 1 ]; then
+    for option in DRM_SUN4I_BIRD_TV SND_SUN50I_H616_AHUB_HDMI SND_SIMPLE_CARD; do scripts/config --module "$option"; done
+fi
 # Three-level page tables, one step less on a deep TLB miss and two pages less
 # for each process. Off until B has played on it
 # (docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
@@ -432,6 +453,14 @@ for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
     ! grep -q "^CONFIG_$option=" .config || { echo "$option is still enabled" >&2; exit 1; }
 done
 [ "$trng" = 0 ] || grep -qx CONFIG_CRYPTO_DEV_SUN8I_CE_TRNG=y .config
+if [ "$hdmi_modules" = 1 ]; then
+    for option in DRM_DISPLAY_HELPER DRM_SUN8I_DW_HDMI DRM_DW_HDMI DRM_DW_HDMI_I2S_AUDIO SND_SOC_HDMI_CODEC; do
+        grep -qx "CONFIG_$option=m" .config
+    done
+fi
+if [ "$tv_out" = 1 ]; then
+    for option in DRM_SUN4I_BIRD_TV SND_SUN50I_H616_AHUB_HDMI SND_SIMPLE_CARD; do grep -qx "CONFIG_$option=m" .config; done
+fi
 [ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
 # Bug checkers are for the guest (tools/cloud/debug-kernel). Each of them slows
 # every start and every frame, so none may reach a kernel that ships.

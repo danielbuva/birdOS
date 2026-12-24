@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Raven as a look (launcher/bird-look.h). */
+#define LOOK_NAME "raven"
+#define LOOK_CODE "raven/raven.h"
+#define LOOK_PICTURES 1
+#define LOOK_MOVES 1 /* Home is three floors of three rooms */
+#define LOOK_FILM_COST(wave) ((wave) ? rv_tick_frame() : (rv_forget(), (void)look_frame()))

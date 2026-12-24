@@ -37,6 +37,8 @@ def play(game, song, *extra):
 
 
 def check(game):
+    claims = lambda: {p.name for p in Path("/run/bird").iterdir() if p.name.startswith(("unsaved-", "saving-"))}
+    others = claims()  # check-handover.py leaves some of its own
     game.rom = Path("/storage/roms/GB/Pair (USA) [!].gb")
     game.rom.parent.mkdir(parents=True, exist_ok=True)
     game.rom.write_bytes(pairs["cartridge"]())
@@ -68,7 +70,7 @@ def check(game):
         assert awake == works and ("can't be played" in log) != works, log[-2000:]
         assert song.read_bytes() == data
     assert game.files() == before
-    assert not [p for p in Path("/run/bird").iterdir() if p.name.startswith(("unsaved-", "saving-"))]
+    assert claims() == others
     print("PASS songs kept, played, refused, and no save touched", flush=True)
 
 
