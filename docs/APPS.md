@@ -89,7 +89,7 @@ installs into `$1`. Wrappers and our own files stay in `apps/<id>/`.
 | `needs wifi` | The store says so. The app turns it on [for its own job](#wi-fi), and it is off again after the app |
 | `needs part NAME` | An [optional part](CHOICES.md) of birdOS, mounted first |
 | `folder PATH` | A folder of the person's under `MEDIA/` or `ROMS/`, made if missing. For example `folder CREATE/Kerf` is `MEDIA/CREATE/Kerf`. Inside `CREATE`, `LISTEN`, `READ`, `WATCH` or `ROMS`, or `PHOTOS`, which no media page lists |
-| `opens PATH` | Files below this media folder, one of the app's own, open in the app instead of the plain player, from every page, Recent and Favorites. The file's full path, such as `/storage/media/LISTEN/Radio/name.m3u`, is then the first argument. If two apps claim a folder, the first in the alphabet gets it |
+| `opens PATH` | Files below this media folder, one of the app's own, open in the app instead of the plain player, from every page, Recent and Favorites. The file's full path, such as `/storage/media/LISTEN/Radio/name.m3u`, is then the first argument. If two apps claim a folder, the first in the alphabet gets it. A music player with a folder of its own in Listen may claim all of `LISTEN` ([Warbler Deck](../apps/warbler/README.md)) |
 | `library` | The app can add games or media. When it did, it makes the file named by `BIRD_CHANGED` (`: >"$BIRD_CHANGED"`), and the lists are read again before the menu comes back. That costs about half a second, so don't make it when nothing changed |
 | `get GROUP LABEL FILE SIZE SHA256 URL` | A big download that isn't in the package. [Extra files](#extra-files) |
 | `job WORD`, `pick TEXT` | For [several apps that do the same](#ours-or-from-upstream): what they have in common, and in up to 60 characters when to take this one |
@@ -271,7 +271,10 @@ than birdOS.
 
 **Decided (dani, 2026-12-23):** a separate **apps key**, with a spare, whose public halves are carried in the signed
 build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it. Until then
-the real key is made, shortly before the first app release and only when dani says so, everything uses throwaway test keys, and no build trusts any.
+the real key is made, shortly before the first app release and only when dani says so, everything uses test keys.
+
+**Decided (dani, 2026-12-24):** builds for our own units, from build 20 on, trust one **test apps key**. It lies beside the test
+signing key (`apps.pem`, `apps.pub`), its private half only on the Mac. `release.sh` refuses it in a build for other people.
 
 ## The store
 

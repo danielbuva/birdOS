@@ -64,6 +64,11 @@ if [ "${1:-}" = link ]; then
     "$here/bird-linkd" guest 4821 /run/guest >/run/guest.log 2>&1 & guest=$!
     ok "guest finds the host and gets in" until_ok 400 test -e /run/guest/up
     echo "     after $(($(ms) - t)) ms"
+    ok "the host hears that the guest is in" until_ok 100 test -e /run/host/linked
+    named() { dbus-send --system --print-reply --dest=org.bluez /org/bluez/hci1 \
+        org.freedesktop.DBus.Properties.Get string:org.bluez.Adapter1 string:Name | grep -q birdOS-link; }
+    sleep 1
+    ok "and takes its own name back" no named
     ls /run/host /run/guest
     head -c 200000 /dev/urandom >/run/sent
     # The sender stays open: the relay ends a connection when the game does.

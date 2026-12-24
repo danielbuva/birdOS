@@ -437,6 +437,8 @@ Settings are under Manage > Appearance.
    0 and with headphones plugged in: early clicks follow both.
 10. **MS10** Apps ready with clicks on against off, 8 starts each: no more than 10 ms later. With clicks off, no
     `bird-click` was started (no `/run/bird-click`).
+11. **MS11** A look with its own sounds chosen, sounds on: **dani listens:** its sounds in its menu, from the first press
+    after a restart, and ours again after going back to the birdOS menu.
 
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.

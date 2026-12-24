@@ -11,7 +11,7 @@ trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/xmbird/build.sh" "$TMP/theme"
 grep -q xmbird "$TMP/theme/early/menu"
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
-python3 -B "$ROOT/tools/xmbird/demo.py" "$TMP/out" >"$TMP/log"
+python3 -B "$ROOT/tools/look/demo.py" xmbird "$TMP/out" >"$TMP/log"
 grep -q 'menu left\|frame .* 12-recent' "$TMP/log"
 [ -s "$TMP/out/06-add-to.png" ]
 echo "xmbird: ok"

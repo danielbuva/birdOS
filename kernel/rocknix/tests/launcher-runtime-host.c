@@ -2817,14 +2817,14 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0xa016191f2d50f030UL,
+    ok &= check_full_render_golden(0x8529f3a212b20520UL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0x9a0cadc984032dd0UL,
+    ok &= check_full_render_golden(0x962b0fa9201f2f40UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
@@ -2832,7 +2832,7 @@ static int run_full_render_golden_tests(void) {
     set_favorite(0U, 1);
     favorites_loaded = 1;
     selected_status = "ROM STORAGE READY";
-    ok &= check_full_render_golden(0x959b380e55ab0bc8UL,
+    ok &= check_full_render_golden(0x460af3c5104e6fd0UL,
                                    "Phase 9 Games pixels changed");
 
     setup_full_render_golden();
@@ -2847,13 +2847,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(1U, 1);
     favorites_loaded = 1;
     selected_status = "FAVORITES READY";
-    ok &= check_full_render_golden(0xd5148a22b6c6d3d0UL,
+    ok &= check_full_render_golden(0x57acf708ee4a5098UL,
                                    "Phase 9 Favorites pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_CATEGORIES;
     selected_status = "AUDIO CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x414d567c6c1675e4UL,
+    ok &= check_full_render_golden(0xbb0e4d82ead57994UL,
                                    "Phase 9 media-category pixels changed");
 
     setup_full_render_golden();
@@ -2867,13 +2867,13 @@ static int run_full_render_golden_tests(void) {
                         CATALOG_READ_CATEGORY_FIRST) ==
                         CATALOG_LAUNCH_KOREADER,
                 "embedded Read catalog did not retain five KOReader entries");
-    ok &= check_full_render_golden(0x06019b4a03745a2cUL,
+    ok &= check_full_render_golden(0x40c566a6c9dafadcUL,
                                    "Phase 9 Read-category pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_ENTRIES;
     selected_status = "MEDIA STORAGE READY";
-    ok &= check_full_render_golden(0x2c03070062d877d8UL,
+    ok &= check_full_render_golden(0x8cae6ec3aaff7608UL,
                                    "Phase 9 media-entry pixels changed");
 
     setup_full_render_golden();
@@ -5320,6 +5320,38 @@ static int run_menu_lock_tests(void) {
     return ok;
 }
 
+/* A longer language must not push the button hints past the footer: what is
+ * drawn there is never cleared again. */
+static int run_help_width_tests(void) {
+    static const int word[] = {WORD_PLAY, WORD_OPEN, WORD_ADD_TO, WORD_RANDOM, WORD_PAGE, WORD_BACK};
+    static const char *const spanish[] = {"INICIAR", "ABRIR", "AGREGAR A", "AZAR", "PASAR", "VOLVER"};
+    const char *english[6];
+    struct launcher_palette palette;
+    struct navigation_batch batch;
+    u32 outside = 0U;
+    int ok = 1;
+
+    setup_navigation_test(&batch, VIEW_SYSTEMS);
+    storage_ready = 1;
+    ok &= check(view_has_pages() && selected_can_be_favorite() && random_scope() != RANDOM_NONE,
+                "the widest button hints are not the ones tested");
+    for (u32 i = 0U; i < 6U; i++) {
+        english[i] = menu_word[word[i]];
+        menu_word[word[i]] = spanish[i];
+    }
+    setup_test_framebuffer(1U, fake_framebuffer);
+    load_launcher_palette(&palette);
+    memset(fake_framebuffer, 0, RG34XX_FB_BYTES);
+    draw_help(&palette);
+    for (u32 y = 0U; y < 480U; y++)
+        for (u32 x = 0U; x < 720U; x++)
+            if (x < MENU_FOOTER_X || x >= MENU_FOOTER_X + MENU_TOP_BAR_WIDTH)
+                outside += fake_framebuffer[y * RG34XX_FB_STRIDE + x * 4U] != 0;
+    ok &= check(!outside, "Spanish button hints run past the footer");
+    for (u32 i = 0U; i < 6U; i++) menu_word[word[i]] = english[i];
+    return ok;
+}
+
 static int run_menu_tree_tests(void) {
     static const char *const home[MENU_TILES] = {
         "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "MANAGE", "QUIT"};
@@ -7050,6 +7082,7 @@ int main(void) {
     ok &= run_navigation_batch_tests();
     ok &= run_resume_diagnostic_tests();
     ok &= run_menu_tree_tests();
+    ok &= run_help_width_tests();
     ok &= run_back_and_handoff_tests();
     ok &= run_storage_handoff_tests();
     ok &= run_event_driven_input_discovery_tests();

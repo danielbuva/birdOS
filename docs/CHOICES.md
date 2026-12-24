@@ -348,9 +348,11 @@ written from the code and have **not been run**.
    parts SYSTEM yet, so C is its first start.
 3. **C, step 5.** Install that update on C. Time the first and second launch of a PSP
    game, a book and an arcade game, and the memory held, against the full build.
-4. **Mac, step 6.** Make the image from the same bundle with
-   [`image.py --signed`](CARD_LAB.md#image-from-a-signed-build), cut it with
-   [card_parts.py](../kernel/rocknix/provision/card_parts.py), join it on the page
+4. **Mac, step 6.** For the menu looks, first build and sign the themes, with the private apps key of the
+   build's `apps.pub` and the build's key:
+   `python3 -B tools/apps/card-themes.py "$OUT/themes" APPS_KEY "$KEYS/key.pem"`. Make the image from the same
+   bundle with [`image.py --signed`](CARD_LAB.md#image-from-a-signed-build) `--apps "$OUT/themes"`, cut it with
+   [card_parts.py](../kernel/rocknix/provision/card_parts.py) (its APPS_DIRECTORY is `Bird/apps`), join it on the page
    with a few sets and write those to card A.
 5. **dani.** Turn the download on: `download` in
    [options.json](../configurator/options.json).

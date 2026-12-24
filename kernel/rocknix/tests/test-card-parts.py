@@ -34,7 +34,7 @@ for tool in ("node", "mksquashfs", "openssl", "clang", "mformat", "fsck.fat", "f
         skip(f"{tool} missing")
 
 import card_parts  # noqa: E402
-from image import assemble_files, empty_data  # noqa: E402
+from image import assemble_files, empty_data, put_apps  # noqa: E402
 from layout import geometry  # noqa: E402
 
 RELEASE = "v0.1.0-alpha.1-i0000000"
@@ -126,7 +126,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
     subprocess.run(["openssl", "genrsa", "-out", work/"key", "2048"], check=True, stderr=subprocess.DEVNULL)
-    (data/APPS).mkdir(parents=True)
+    (work/"packages").mkdir()
     for app in ("clock", "radio"):
         source = work/app
         (source/"LICENSES").mkdir(parents=True)
@@ -138,8 +138,31 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
         (source/"app.tsv").write_text(
             f"birdapp\t1\nid\t{app}\nnumber\t3\nversion\t1.3\nname\t{app.title()}\nabout\tTest\nlicense\tMIT\n"
             f"source\thttps://example.org/\nstart\tscreen\tbin/x\nrow\ttools\t{app.upper()}\non\tstart\tflag\tbin/x\n")
-        tool.pack(source, work/"key", data/APPS/f"{app}-3.birdapp")
-    (data/APPS/"installed.tsv").write_bytes(b" "*8191 + b"\n")
+        tool.pack(source, work/"key", work/"packages"/f"{app}-3.birdapp")
+    # And a theme, as the release builds and signs it.
+    subprocess.run(["openssl", "genrsa", "-out", work/"build-key", "2048"], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run([sys.executable, "-B", ROOT/"tools/apps/card-themes.py", work/"themes",
+                    work/"key", work/"build-key", "xmbird"], check=True, stdout=subprocess.DEVNULL)
+    shutil.copy(work/"themes/xmbird-1.birdapp", work/"packages")
+    public = work/"apps.pub"
+    subprocess.run(["openssl", "rsa", "-in", work/"key", "-pubout", "-out", public], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "rsa", "-in", work/"build-key", "-pubout", "-out", work/"build.pub"],
+                   check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "genrsa", "-out", work/"third-key", "2048"], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "rsa", "-in", work/"third-key", "-pubout", "-out", work/"other.pub"],
+                   check=True, stderr=subprocess.DEVNULL)
+    try:
+        put_apps(work/"packages", work/"other.pub", work/"build.pub", data)
+        raise AssertionError("a package of another key went in")
+    except ValueError:
+        pass
+    try:
+        put_apps(work/"packages", public, work/"other.pub", data)
+        raise AssertionError("a theme of another build key went in")
+    except ValueError:
+        pass
+    shutil.rmtree(data/APPS)
+    put_apps(work/"packages", public, work/"build.pub", data)
     (data/LANGUAGES).mkdir(parents=True)
     for code in ("es", "pt"):
         (data/LANGUAGES/f"{code}.birdlang").write_bytes(b"BIRDMENU " + code.encode()*400)
@@ -150,7 +173,8 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     card_parts.CHUNK = 2 << 20  # make several parts of one pack
     plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES, APPS, LANGUAGES, LANGUAGE)
     assert set(plan["languages"]) == {"es", "pt"}
-    assert set(plan["packs"]) == set(bodies) and set(plan["apps"]) == {"clock", "radio"}
+    assert set(plan["packs"]) == set(bodies) and set(plan["apps"]) == {"clock", "radio", "xmbird"}
+    assert plan["apps"]["xmbird"]["menu"] == "1" and "menu" not in plan["apps"]["clock"]
     assert sum(p["raw"] for p in plan["parts"]) == (work/"full.img").stat().st_size
     (work/"run.js").write_text((ROOT/"site/compose.js").read_text() + NODE)
 
@@ -168,7 +192,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
         return work/"chosen.img"
 
     everything = files(work/"full.img")
-    blank = compose(bodies, apps=("clock", "radio"), lang="es,pt")
+    blank = compose(bodies, apps=("clock", "radio", "xmbird"), lang="es,pt")
     assert {k: v for k, v in files(blank).items() if k != APPS + "/installed.tsv"} == {
         k: v for k, v in everything.items() if k != APPS + "/installed.tsv"}
     room, length = plan["list"]

@@ -91,7 +91,7 @@ class Themes(console.Handheld):
         folder = self.root/f"copies/{name}-{number}"
         shutil.rmtree(folder, ignore_errors=True)
         shutil.copytree(source, folder)
-        text = t.listing(name, number, early, contract)
+        text = t.listing(name, number, early, t.contract(contract))
         (folder/"early.tsv").write_bytes(text)
         (folder/"early.sig").write_bytes(A.signature(text, key or self.key))
         self.folders[name] = folder
@@ -156,6 +156,36 @@ class Themes(console.Handheld):
         t.leave(self.flash, self.data, "v1", self.root/"run")
         self.assertEqual(u.inventory(self.flash), before)
         self.assertFalse((self.flash/u.THEMES).exists())
+
+    def test_a_looks_own_sounds(self):
+        def wav(values, rate=48000):
+            data = struct.pack(f"<{len(values)}h", *values)
+            form = struct.pack("<HHIIHH", 1, 1, rate, rate*2, 2, 16)
+            return (b"RIFF" + struct.pack("<I", 36+len(data)) + b"WAVEfmt " + struct.pack("<I", 16) + form
+                    + b"data" + struct.pack("<I", len(data)) + data)
+
+        kept = self.data/t.STATE/t.SOUND_FILE
+        (self.data/t.STATE).mkdir(parents=True, exist_ok=True)
+        self.theme(files={"sounds/move.wav": wav([100, -32768]), "sounds/extra2.wav": wav([7]*3)})
+        self.use()
+        content = kept.read_bytes()
+        magic, name, *counts = struct.unpack("<8s24s9I", content[:68])
+        self.assertEqual((magic, name.rstrip(b"\0"), counts), (b"BSOUNDS1", b"plain", [2, 0, 0, 0, 0, 0, 3, 0, 0]))
+        self.assertEqual(struct.unpack("<5h", content[68:]), (25, -8192, 7, 7, 7))  # capped, all by the same amount
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.assertFalse(kept.exists())
+        # Sounds that don't fit the rules never stop a look: ours play.
+        for bad in ({"sounds/move.wav": wav([1]*7201)}, {"sounds/open.wav": wav([1], 44100)},
+                    {"sounds/open.wav": b"RIFF"}, {"sounds/boom.wav": wav([1])}):
+            folder = self.theme("other", 7, files=bad)
+            with self.assertRaises(ValueError):
+                t.sound_bank(folder, "other")
+            self.use("other")
+            self.assertEqual(self.started(), ("other", "7"))
+            self.assertFalse(kept.exists())
+            shutil.rmtree(self.root/"home/other-7")
+        with self.assertRaisesRegex(A.Bad, "too long"):
+            A.look_early(self.theme("third", 1, files={"sounds/back.wav": wav([1]*19201)}), {"id": "third"})
 
     def test_from_one_theme_to_another(self):
         self.theme()

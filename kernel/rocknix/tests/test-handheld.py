@@ -195,6 +195,23 @@ class Handheld(built.BuildFixture):
         self.copy("v0", 0, 0)
         self.refused("THIS CARD IS UP TO DATE")
 
+    def test_a_strange_zip_does_not_hide_a_good_update(self):
+        self.copy("v2", 2, 1)
+        plain = io.BytesIO()
+        with zipfile.ZipFile(plain, "w") as archive:
+            for name in ("build.json", "build.sig"):
+                archive.writestr(name, b"x"*64)
+        central = plain.getvalue().index(b"PK\1\2")
+        # Encrypted, unknown, not really packed in three ways, from a later ZIP.
+        for i, (field, value) in enumerate(((8, 1), (10, 77), (10, 8), (10, 12), (10, 14), (6, 250))):
+            raw = bytearray(plain.getvalue())
+            struct.pack_into("<H", raw, central + field, value)
+            struct.pack_into("<H", raw, field - 2, value)
+            put(self.data, f"a{i}"+h.SUFFIX, bytes(raw))
+            with self.assertRaises((ValueError, OSError, EOFError, zipfile.BadZipFile)):
+                h.read_update(self.data/f"a{i}{h.SUFFIX}", self.trusted)
+        self.assertEqual(h.newest(self.card())[0][0], 2)
+
     def test_newest_file_wins_and_a_skipped_build_is_refused(self):
         self.copy("v2", 2, 1)
         self.copy("v3", 3, 2)

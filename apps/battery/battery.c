@@ -123,7 +123,7 @@ static void draw_now(void)
     line(210, "LEFT IN THE MENU AND APPS", text);
     if (history.asleep.seconds >= 3600) {
         int lost = history.asleep.percent < 0 ? 0 : history.asleep.percent;
-        snprintf(text, sizeof(text), "%d%% IN %ld H", lost, history.asleep.seconds / 3600);
+        snprintf(text, sizeof(text), kit_word("%d%% IN %ld H"), lost, history.asleep.seconds / 3600);
     } else {
         snprintf(text, sizeof(text), "NOT ENOUGH USE YET");
     }
