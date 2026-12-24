@@ -93,23 +93,75 @@ static bool write_save(char *id)
     return waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status);
 }
 
-/* What the card refused goes into the queue once more, under the lock. One
- * whose later state got there is `superseded` and must never be written. */
+static bool claim_name(const char *entry)
+{
+    return !strncmp(entry, "unsaved-", 8) && strlen(entry + 8) == 32 &&
+           strspn(entry + 8, "0123456789abcdef") == 32;
+}
+
+static bool claim_part(const char *entry, const char *part, struct stat *st)
+{
+    char path[128];
+    snprintf(path, sizeof(path), BIRD_RUN "/%.40s/%s", entry, part);
+    return !lstat(path, st);
+}
+
+/* Which save a claim is for, 0 when it does not say. */
+static ssize_t claim_target(const char *entry, char target[PATH_MAX])
+{
+    char path[128];
+    snprintf(path, sizeof(path), BIRD_RUN "/%.40s/0.path", entry);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    ssize_t n = fd < 0 ? 0 : read(fd, target, PATH_MAX);
+    if (fd >= 0)
+        close(fd);
+    return n < 0 ? 0 : n;
+}
+
+/* Is there no later state for the same save? One in RAM counts whatever became
+ * of it, with the date bird_claim_find() gives it: a game that was killed may
+ * have written it to the card without marking this one. */
+static bool newest_claim(const char *entry, const struct timespec *date)
+{
+    char target[PATH_MAX], other[PATH_MAX];
+    ssize_t length = claim_target(entry, target);
+    bool newest = length > 0;
+    DIR *dir = opendir(BIRD_RUN);
+    struct dirent *e;
+    while (newest && dir && (e = readdir(dir))) {
+        struct stat st;
+        if (!claim_name(e->d_name) || !strcmp(e->d_name, entry) || claim_target(e->d_name, other) != length ||
+            memcmp(other, target, length))
+            continue;
+        if (!claim_part(e->d_name, "job", &st) &&
+            (claim_part(e->d_name, "superseded", &st) ||
+             (!claim_part(e->d_name, "failed", &st) && !claim_part(e->d_name, "0.data", &st))))
+            continue;
+        newest = st.st_mtim.tv_sec < date->tv_sec ||
+                 (st.st_mtim.tv_sec == date->tv_sec && st.st_mtim.tv_nsec < date->tv_nsec);
+    }
+    if (!dir)
+        return false;
+    closedir(dir);
+    return newest;
+}
+
+/* What the card refused goes into the queue once more, under the lock, with
+ * its date. Never an older state over a later one: writing the newest marks
+ * the others `superseded` (tools/save-model/README.md). */
 static void requeue_failed(void)
 {
     DIR *dir = opendir(BIRD_RUN);
     struct dirent *e;
     while (dir && (e = readdir(dir))) {
-        char job[128], failed[128], old[128];
-        const char *name = e->d_name + 8;
-        if (strncmp(e->d_name, "unsaved-", 8) || strlen(name) != 32 || strspn(name, "0123456789abcdef") != 32)
+        char job[128], failed[128];
+        struct stat st, date;
+        if (!claim_name(e->d_name) || claim_part(e->d_name, "job", &st) || claim_part(e->d_name, "superseded", &st) ||
+            !claim_part(e->d_name, "failed", &date) || !newest_claim(e->d_name, &date.st_mtim))
             continue;
-        snprintf(job, sizeof(job), BIRD_RUN "/unsaved-%.32s/job", name);
-        snprintf(failed, sizeof(failed), BIRD_RUN "/unsaved-%.32s/failed", name);
-        snprintf(old, sizeof(old), BIRD_RUN "/unsaved-%.32s/superseded", name);
-        /* Its date stays, so the older of two is still written first. */
-        if (access(old, F_OK) && errno == ENOENT && access(job, F_OK) && errno == ENOENT)
-            (void)!rename(failed, job);
+        snprintf(job, sizeof(job), BIRD_RUN "/%.40s/job", e->d_name);
+        snprintf(failed, sizeof(failed), BIRD_RUN "/%.40s/failed", e->d_name);
+        (void)!rename(failed, job);
     }
     if (dir)
         closedir(dir);

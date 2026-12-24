@@ -66,6 +66,7 @@ An ID is up to 16 of `a-z0-9`: a number, or `guest`. A C program reads its lists
 1. **Nobody changes while a save is only in RAM.** Such a save is known by its path, so the next game
    at that path would take it, or write it into someone else's folder. The screen writes it first, also one
    the card refused before (`bird-scope save-again`), and refuses while the card is full. Make room and choose again.
+   Only the latest state of a game is tried again: an older one could replace a later one that a killed game left on the card.
    A refused save whose later one is on the card (`superseded`) is only kept for rescue: it gets its owner's ID
    in a file `player` and holds nobody up. With nobody's folders in place nothing is written at all.
 2. **The choice is written last.** A power cut in between leaves the player from before.

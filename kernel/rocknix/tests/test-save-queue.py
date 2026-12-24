@@ -89,6 +89,8 @@ with tempfile.TemporaryDirectory() as tmp:
     # Asked for again, once there is room: what the card refused, oldest first. One
     # that a later save has replaced stays as it is. An ordinary run tries none.
     refused = [claim(number, "full") for number in (13, 12, 14)]
+    for path in refused:
+        (path / "0.path").write_text(f"/a/{path.name}.state")
     save(74)
     assert calls() == [13, 12, 14]
     (refused[1] / "superseded").touch()
@@ -103,6 +105,29 @@ with tempfile.TemporaryDirectory() as tmp:
     assert calls() == [14, 13]
     assert (refused[1] / "0.data").read_text() == "state" and not refused[0].exists() and not refused[2].exists()
     shutil.rmtree(refused[1])
+
+    # Several of one game: only the latest may go back, whatever became of it. A game
+    # that was killed can have put its state on the card and left only 0.data here.
+    def dated(number, part, date, target="/a/Game.state"):
+        path = run / f"unsaved-{number:032x}"
+        path.mkdir()
+        (path / "0.path").write_text(target)
+        for name in {"0.data", part}:
+            (path / name).write_text("ok")
+            os.utime(path / name, (date, date))
+        return path
+    old, new = dated(15, "failed", 1000), dated(16, "0.data", 2000)
+    dated(17, "failed", 3000, "/a/Game 2.state")
+    save(0, "save-again")
+    assert calls() == [17] and (old / "failed").exists()
+    (new / "superseded").touch()
+    save(0, "save-again")
+    assert calls() == [15]
+    shutil.rmtree(new)
+    old, new = dated(18, "failed", 1000), dated(15, "failed", 2000)
+    save(0, "save-again")
+    assert calls() == [15] and (old / "failed").exists()
+    shutil.rmtree(old)
 
     # A second caller waits for the running writer and does not repeat it.
     claim(10, "slow"), claim(11, "slow")
