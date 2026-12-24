@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Nuthatch as a look (launcher/bird-look.h). On Home the d-pad goes from
+ * compartment to compartment; on the shelves it keeps the menu's own meaning. */
+#define LOOK_NAME "nuthatch"
+#define LOOK_CODE "nuthatch/nuthatch.h"
+#define LOOK_OWNS_LEFT_RIGHT (view == VIEW_MENU && !menu_page)
+#define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
+#define LOOK_PICTURES 1
+#define LOOK_FILM_COST(wave) ((wave) ? (nh_at.way = 1, nh_at.from = nh_cell(0), nh_at.to = nh_crumb(0), nh_drop(128)) : nh_compose(nh_page))

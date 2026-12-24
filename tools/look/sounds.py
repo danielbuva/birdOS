@@ -651,6 +651,31 @@ def finch():
         value=(mix((0, chirp(55, 2500, 3300, 0.08, 45))), 2400),
         error=(mix((0, tone(90, 392, decay=35, partials=china)), (120, tone(130, 349, decay=50, partials=china))), 4400))
 
+def weaver():
+    """A drawing office: a pencil's tick, compasses swung open and shut, a
+    stamp, and the weaver bird's dry chatter."""
+    return dict(
+        move=(mix((0, noise(14, 2600, 7200, seed=201, attack=1, decay=4)), (0, tone(12, 2100, decay=3))), 2400),
+        open=(mix((0, noise(150, 900, 2200, end=6000, seed=202, swell=True)), (140, tone(40, 1320, decay=10))), 3400),
+        back=(mix((0, noise(130, 900, 6000, end=1800, seed=203, swell=True)), (120, tone(40, 880, decay=10))), 3200),
+        value=(mix((0, noise(10, 2000, 6000, seed=204, attack=1, decay=3)), (28, noise(10, 2400, 7000, seed=205, attack=1, decay=3))), 2600),
+        error=(mix((0, tone(60, 196, decay=18)), (0, noise(20, 200, 900, seed=206, decay=8))), 4600),
+        extra1=(mix(*((i * 34, tone(22, 3100 + 220 * (i % 2), 2600, decay=7)) for i in range(5))), 1500))
+
+
+def nuthatch():
+    """A vending machine: a key's beep, a packet's thud into the tray, the coil,
+    and the nuthatch's own two-note call."""
+    return dict(
+        move=(tone(28, 1568, decay=9, wave="triangle"), 2000),
+        open=(mix((0, tone(36, 1175, wave="triangle", decay=14)), (60, noise(70, 120, 700, seed=211, attack=1, decay=18)),
+                  (60, tone(70, 130, 90, decay=22))), 4600),
+        back=(mix(*((i * 22, noise(14, 1100 + 260 * i, 3800 + 260 * i, seed=212 + i, decay=5)) for i in range(5))), 3000),
+        value=(mix((0, tone(26, 2093, decay=8, wave="triangle")), (40, tone(26, 2637, decay=8, wave="triangle"))), 2000),
+        error=(mix((0, tone(80, 220, wave="square", decay=60)), (110, tone(100, 196, wave="square", decay=70))), 2200),
+        extra1=(mix((0, tone(60, 2350, 2500, decay=30)), (85, tone(60, 2350, 2500, decay=30))), 1500))
+
+
 def goldcrest():
     """Wooden boxes, one in another: a knock, a lid off, a lid on, and the
     very high thin call of the smallest bird."""
@@ -932,7 +957,7 @@ LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonho
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
                                  shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, goshawk, waxbill, courser,
-                                 peacock)}
+                                 peacock, weaver, nuthatch)}
 
 
 def sounds(look):
