@@ -4,7 +4,7 @@ namespace loader
 test "the loader on A" { starts("the loader on A", .{ session: false }, false) }
 test "the card session as written" { starts("the card session as written", .{ asks_count: false }, true) }
 test "the session asks the count" { starts("the session asks the count", .{}, false) }
-test "the late archive as written" { starts("the late archive as written", .{ archive_late: true }, true) }
+test "the late archive, U-Boot while it arrives" { starts("the late archive, U-Boot while it arrives", .{ archive_late: true }, true) }
 test "the late archive, restarts when odd" { starts("the late archive, restarts when odd", .{ archive_late: true, restarts_sending: true }, false) }
 test "a session that hangs" { starts("a session that hangs", .{ hangs: true }, true) }
 test "a session that hangs, counted" { starts("a session that hangs, counted", .{ hangs: true, counts_session: true }, false) }
@@ -22,3 +22,18 @@ test "two cores, not off before U-Boot" { cores("two cores, not off before U-Boo
 test "two cores, not off before Linux" { cores("two cores, not off before Linux", .{ off_before_linux: false }, true) }
 test "two cores, its result unread" { cores("two cores, its result unread", .{ asks_result: false }, true) }
 test "two cores, bytes not there yet" { cores("two cores, bytes not there yet", .{ waits_for_bytes: false }, true) }
+
+// Writing a loader file, the power cut anywhere.
+test "write, bird-uboot-flash.sh as it was" { writes("in the file's order", .{ clears: false, two: false, other_uboot: false, must_start: false, must_fall_back: false }, true) }
+test "write, the first stage last" { writes("first stage last", .{ clears: false, stage_last: true, two: false, other_uboot: false, must_start: false, must_fall_back: false }, true) }
+test "write, header zeroed first" { writes("header zeroed first", .{ two: false, must_start: false, must_fall_back: false }, false) }
+test "write, header zeroed first, always starts" { writes("one copy always starts", .{ two: false, must_fall_back: false }, true) }
+test "write, two copies" { writes("two copies", .{}, false) }
+test "write, two copies, it ends" { writes("it ends", .{ says_done: true }, true) }
+test "write, two copies, header not zeroed" { writes("header not zeroed", .{ clears: false }, true) }
+test "write, two copies, U-Boot in its old place" { writes("U-Boot in its old place", .{ other_uboot: false }, true) }
+test "write, two copies, sectors tear" { writes("sectors tear", .{ whole_sectors: false }, true) }
+test "write, the first time on A" { writes("first time on A", .{ under: 1u8, must_fall_back: false }, false) }
+test "write, the first time on A, U-Boot too" { writes("first time on A, U-Boot too", .{ under: 1u8 }, true) }
+test "write, the first time over fe50103b" { writes("first time over fe50103b", .{ under: 2u8, must_start: false, must_fall_back: false }, false) }
+test "write, the first time over fe50103b, always starts" { writes("over fe50103b, always starts", .{ under: 2u8, must_fall_back: false }, true) }

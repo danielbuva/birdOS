@@ -20,6 +20,7 @@ Our archive and the build's folder are never written. Exit 10 asks for a restart
 import gzip
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -211,6 +212,102 @@ def keep_sounds(data, work, folder=None, theme=None):
         print(f"bird theme: its sounds: {error}", flush=True)
 
 
+# ---- the menu's colours from a picture ----
+# The launcher's palette, in the order of struct launcher_palette, with its own
+# values. A picture changes the hue and how strong it is. How light each colour
+# is stays ours, so text stands out on any picture and for any colour vision.
+# Integers only: site/menu-colors.js does the same sums and must give the same
+# colours (the test compares). "Light" here is from squared values.
+MAGIC = b"BCOLORS1"
+# (name, lightness as a grey of this value, how much colour of 256, which hue)
+ROLES = (("background", 20, 150, 0), ("panel", 228, 70, 0), ("menu_panel", 30, 150, 0),
+         ("menu_shadow", 12, 120, 0), ("selected", 228, 200, 1), ("primary", 228, 40, 0),
+         ("muted", 180, 110, 0), ("inert", 112, 90, 0), ("sidebar", 228, 200, 1),
+         ("ink", 30, 150, 0), ("charging", None, 0, 0), ("well", 44, 150, 0))
+CHARGING = 0x588968  # Green means charging on every picture.
+TRAILER = len(MAGIC) + 4*len(ROLES)
+BINS = 24  # of the colour circle
+
+
+def light(rgb):
+    return 2126*rgb[0]*rgb[0] + 7152*rgb[1]*rgb[1] + 722*rgb[2]*rgb[2]
+
+
+def root(n):
+    r = math.isqrt(n)
+    return r + (n - r*r > r)
+
+
+def at_light(rgb, target):
+    """The colour made darker, or mixed with white, until it is this light."""
+    now = light(rgb)
+    if now >= target:
+        return tuple(root(c*c*target // now) for c in rgb)
+    return tuple(root(c*c + (65025 - c*c)*(target - now) // (650250000 - now)) for c in rgb)
+
+
+def hues(rgb):
+    """[(main colour, strength), (second colour, strength)] of a 720x480 picture.
+    A colour is at full saturation; strength is 0 to 256. Every 4th pixel of
+    every 4th row is enough."""
+    width, height = SCREEN
+    u.require(len(rgb) == width*height*3, "the picture is damaged")
+    bins = [[0]*5 for _ in range(BINS)]  # weight, count, r, g, b
+    seen = 0
+    for y in range(0, height, 4):
+        for at in range(y*width*3, (y+1)*width*3, 12):
+            r, g, b = rgb[at], rgb[at+1], rgb[at+2]
+            most, least = max(r, g, b), min(r, g, b)
+            chroma = most - least
+            seen += 1
+            if chroma < 24 or most < 40:
+                continue
+            if most == r:
+                hue = ((g - b)*256 + 1536*chroma) // chroma % 1536
+            elif most == g:
+                hue = ((b - r)*256 + 512*chroma) // chroma
+            else:
+                hue = ((r - g)*256 + 1024*chroma) // chroma
+            found = bins[hue // 64]
+            for n, value in enumerate((chroma, 1, r*chroma, g*chroma, b*chroma)):
+                found[n] += value
+    grey = ((128, 128, 128), 0)
+    if sum(b[0] for b in bins) < seen*6:  # Next to no colour in it.
+        return [grey, grey]
+    score = [bins[i-1][0] + 2*bins[i][0] + bins[(i+1) % BINS][0] for i in range(BINS)]
+
+    def colour(i):
+        weight, count, r, g, b = (sum(bins[(i+d) % BINS][n] for d in (-1, 0, 1)) for n in range(5))
+        mean = (r // weight, g // weight, b // weight)
+        low, high = min(mean), max(mean)
+        pure = tuple((c - low)*255 // (high - low) for c in mean) if high > low else (128, 128, 128)
+        return pure, min(256, weight // count * 3)
+
+    main = score.index(max(score))
+    far = [i for i in range(BINS) if min((i - main) % BINS, (main - i) % BINS) >= 5
+           and score[i] >= max(1, score[main] // 5)]
+    second = max(far, key=lambda i: (score[i], -i)) if far else main
+    return [colour(main), colour(second)]
+
+
+def menu_colors(rgb):
+    """The finished palette, 0x00RRGGBB in ROLES' order."""
+    found, out = hues(rgb), []
+    for _, grey, saturation, which in ROLES:
+        if grey is None:
+            out.append(CHARGING)
+            continue
+        pure, strength = found[which]
+        mix = saturation*strength // 256
+        r, g, b = at_light(tuple((128*(256 - mix) + c*mix) // 256 for c in pure), light((grey,)*3))
+        out.append(r << 16 | g << 8 | b)
+    return out
+
+
+def trailer(colors):
+    return MAGIC + struct.pack(f"<{len(ROLES)}I", *colors)
+
+
 # ---- a picture behind our menu ----
 def plainer(rgb, levels, block):
     """The picture with fewer colours and, past that, square blocks of pixels."""
@@ -230,15 +327,17 @@ def plainer(rgb, levels, block):
     return out
 
 
-def wallpaper(rgb):
+def wallpaper(rgb, colors=None):
     """The file our menu reads: the visible parts of the screen, B G R and a
-    spare byte, each row an even number of pixels."""
+    spare byte, each row an even number of pixels. With colours of its own the
+    menu's follow, and the strip with the help line is darkened twice as far:
+    its quieter text then stands out on a white picture too."""
     width, height = SCREEN
     u.require(len(rgb) == width*height*3, "the picture is damaged")
     xrgb = bytearray(width*height*4)
     xrgb[0::4], xrgb[1::4], xrgb[2::4] = rgb[2::3], rgb[1::3], rgb[0::3]
     x, y, w, h = FOOTER
-    half = bytes(v >> 1 for v in range(256))
+    half = bytes(v >> (2 if colors else 1) for v in range(256))
     for row in range(y, y+h):
         at = (row*width + x)*4
         xrgb[at:at+w*4] = xrgb[at:at+w*4].translate(half)
@@ -247,12 +346,14 @@ def wallpaper(rgb):
         for row in range(y, y+h):
             at = (row*width + x)*4
             out += xrgb[at:at+w*4] + bytes((w & 1)*4)
-    return bytes(out)
+    return bytes(out) + (trailer(colors) if colors else b"")
 
 
 def with_picture(archive, base):
     """The signed archive with another wallpaper, everything else as it was."""
-    u.require(len(base) == BASE_BYTES, "the picture is damaged")
+    u.require(len(base) == BASE_BYTES or
+              (len(base) == BASE_BYTES + TRAILER and base[BASE_BYTES:][:len(MAGIC)] == MAGIC),
+              "the picture is damaged")
     out, found = [], 0
     for stored, body in pieces(archive):
         listed = list(entries(body))
@@ -271,11 +372,11 @@ def fits(archive, content):
         len(new) <= len(old) for (old, _), (new, _) in zip(pieces(archive), pieces(content)))
 
 
-def fitted(archive, rgb):
+def fitted(archive, rgb, colors=None):
     """(wallpaper, start archive) for a picture, never larger than ours, so a
     start takes no longer than with our own."""
     for levels, block in PLAINER:
-        base = wallpaper(plainer(rgb, levels, block))
+        base = wallpaper(plainer(rgb, levels, block), colors)
         content = with_picture(archive, base)
         if fits(archive, content):
             return base, content
@@ -464,13 +565,24 @@ def choose_picture(card, desc_boot):
                                "A  USE IT", "B  NEXT"):
                 continue
             return lambda: card.change(back_to_ours, card.running, card.work)
-        base, content = fitted(signed_archive, rgb)
-        if now == (PICTURE, number_of(base)):
+        photo = name == "YOUR PHOTO"
+        # What is on the screen already is not offered. A photo still is, for
+        # its colours.
+        if not photo and now == (PICTURE, number_of(fitted(signed_archive, rgb)[0])):
             continue
         note = "THE CHOSEN MENU THEME IS LEFT" if now and now[0] != PICTURE else "THE HANDHELD RESTARTS"
         hint = () if staged.is_file() else ("YOUR OWN: OPEN ONE IN PHOTOS, PRESS SELECT",)
         if not console.ask(f"START WITH {name}?", "", note, *hint, "", "A  USE IT", "B  NEXT"):
             continue
+        # Off unless asked for, and only a photo has colours to give. They come
+        # from the photo as it is, not from the plainer one the start shows.
+        colors = None
+        if photo and console.ask("COLOR THE MENU FROM IT TOO?", "",
+                                                "A  YES", "B  NO, KEEP BIRDOS COLORS"):
+            colors = menu_colors(rgb)
+        base, content = fitted(signed_archive, rgb, colors)
+        if now == (PICTURE, number_of(base)):
+            break
 
         def take(base=base):
             number = keep_picture(card.data, base, card.work)

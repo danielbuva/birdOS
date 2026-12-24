@@ -1,0 +1,1668 @@
+birdOS: the panel's picture and the sound on a TV over HDMI (docs/HDMI.md).
+
+A module, bird-tv, that nothing loads before applications are ready. While a TV
+is attached the display engine feeds the TV's timing controller instead of the
+panel's, so whoever draws goes on unchanged. The built-in part only lets the
+picture's blanks come from another controller. The HDMI sound path is nuubOS's
+minimal audio hub driver (github.com/baf93/nuubOS at 7be237d, patches/linux/h700/
+0004 and 0021, GPL-2.0-or-later) with the clock words our speaker already uses.
+Off in kernel.sh (tv_out) until it has been seen on a handheld with a TV.
+Applies to Linux 7.0.11 after every other display patch.
+--- a/drivers/gpu/drm/sun4i/Kconfig
++++ b/drivers/gpu/drm/sun4i/Kconfig
+@@ -69,6 +69,15 @@ config DRM_SUN8I_DW_HDMI
+ 	  have a Display Engine 2.0 contain this controller. If M is
+ 	  selected the module will be called sun8i_dw_hdmi.
+ 
++config DRM_SUN4I_BIRD_TV
++	tristate "birdOS: the panel's picture on a TV over HDMI (H700)"
++	depends on DRM_SUN4I && DRM_SUN8I_DW_HDMI && DRM_SUN8I_TCON_TOP
++	depends on OF_OVERLAY && BACKLIGHT_CLASS_DEVICE && m
++	help
++	  When a TV is attached, the display engine that draws the panel's
++	  picture feeds the HDMI output instead. Built as a module it is
++	  loaded after the start and changes nothing until then.
++
+ config DRM_SUN8I_MIXER
+ 	tristate "Support for Allwinner Display Engine 2.0 Mixer"
+ 	default DRM_SUN4I
+--- a/drivers/gpu/drm/sun4i/Makefile
++++ b/drivers/gpu/drm/sun4i/Makefile
+@@ -39,3 +39,6 @@ obj-$(CONFIG_DRM_SUN8I_DW_HDMI)	+= sun8i-drm-hdmi.o
+ obj-$(CONFIG_DRM_SUN8I_MIXER)	+= sun8i-mixer.o
+ obj-$(CONFIG_DRM_SUN8I_TCON_TOP) += sun8i_tcon_top.o
+ obj-$(CONFIG_DRM_SUN50I_PLANES)	+= sun50i_planes.o
++
++bird-tv-y			+= bird_tv.o bird_tv_picture.dtbo.o bird_tv_sound.dtbo.o
++obj-$(CONFIG_DRM_SUN4I_BIRD_TV)	+= bird-tv.o
+--- a/drivers/gpu/drm/sun4i/sun4i_crtc.c
++++ b/drivers/gpu/drm/sun4i/sun4i_crtc.c
+@@ -217,7 +217,7 @@ static int sun4i_crtc_enable_vblank(struct drm_crtc *crtc)
+ 
+ 	DRM_DEBUG_DRIVER("Enabling VBLANK on crtc %p\n", crtc);
+ 
+-	sun4i_tcon_enable_vblank(scrtc->tcon, true);
++	sun4i_tcon_enable_vblank(scrtc->pace, true);
+ 
+ 	return 0;
+ }
+@@ -228,9 +228,31 @@ static void sun4i_crtc_disable_vblank(struct drm_crtc *crtc)
+ 
+ 	DRM_DEBUG_DRIVER("Disabling VBLANK on crtc %p\n", crtc);
+ 
+-	sun4i_tcon_enable_vblank(scrtc->tcon, false);
++	sun4i_tcon_enable_vblank(scrtc->pace, false);
+ }
+ 
++/*
++ * birdOS: take the picture's blanks from another timing controller, or from
++ * our own again. Whoever waits for a blank gets the next one of the new source.
++ */
++void sun4i_crtc_set_pace(struct sun4i_crtc *scrtc, struct sun4i_tcon *tcon)
++{
++	struct drm_crtc *crtc = &scrtc->crtc;
++	struct sun4i_tcon *old;
++	unsigned long flags;
++
++	/* The core turns the interrupt on and off under this lock. */
++	spin_lock_irqsave(&crtc->dev->vbl_lock, flags);
++	old = scrtc->pace;
++	scrtc->pace = tcon ?: scrtc->tcon;
++	if (old != scrtc->pace && drm_crtc_vblank_crtc(crtc)->enabled) {
++		sun4i_tcon_enable_vblank(scrtc->pace, true);
++		sun4i_tcon_enable_vblank(old, false);
++	}
++	spin_unlock_irqrestore(&crtc->dev->vbl_lock, flags);
++}
++EXPORT_SYMBOL_GPL(sun4i_crtc_set_pace);
++
+ static const struct drm_crtc_funcs sun4i_crtc_funcs = {
+ 	.atomic_destroy_state	= drm_atomic_helper_crtc_destroy_state,
+ 	.atomic_duplicate_state	= drm_atomic_helper_crtc_duplicate_state,
+@@ -256,6 +278,7 @@ struct sun4i_crtc *sun4i_crtc_init(struct drm_device *drm,
+ 		return ERR_PTR(-ENOMEM);
+ 	scrtc->engine = engine;
+ 	scrtc->tcon = tcon;
++	scrtc->pace = tcon;
+ 
+ 	/* Create our layers */
+ 	planes = sunxi_engine_layers_init(drm, engine);
+--- a/drivers/gpu/drm/sun4i/sun4i_crtc.h
++++ b/drivers/gpu/drm/sun4i/sun4i_crtc.h
+@@ -19,6 +19,8 @@ struct sun4i_crtc {
+ 
+ 	struct sunxi_engine		*engine;
+ 	struct sun4i_tcon		*tcon;
++	/* birdOS: whose blanks pace the picture. The TV's while it shows it. */
++	struct sun4i_tcon		*pace;
+ };
+ 
+ static inline struct sun4i_crtc *drm_crtc_to_sun4i_crtc(struct drm_crtc *crtc)
+@@ -29,5 +31,6 @@ static inline struct sun4i_crtc *drm_crtc_to_sun4i_crtc(struct drm_crtc *crtc)
+ struct sun4i_crtc *sun4i_crtc_init(struct drm_device *drm,
+ 				   struct sunxi_engine *engine,
+ 				   struct sun4i_tcon *tcon);
++void sun4i_crtc_set_pace(struct sun4i_crtc *scrtc, struct sun4i_tcon *tcon);
+ 
+ #endif /* _SUN4I_CRTC_H_ */
+--- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
++++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c
+@@ -222,6 +222,7 @@ void sun4i_tcon_set_status(struct sun4i_tcon *tcon,
+ 
+ 	sun4i_tcon_channel_set_status(tcon, channel, enabled);
+ }
++EXPORT_SYMBOL_GPL(sun4i_tcon_set_status);
+ 
+ void sun4i_tcon_enable_vblank(struct sun4i_tcon *tcon, bool enable)
+ {
+@@ -266,6 +267,10 @@ static void sun4i_tcon_set_mux(struct sun4i_tcon *tcon, int channel,
+ {
+ 	int ret = -ENOTSUPP;
+ 
++	/* birdOS: the picture is on the TV. A new panel mode leaves it there. */
++	if (tcon->crtc && tcon->crtc->pace != tcon)
++		return;
++
+ 	if (tcon->quirks->set_mux)
+ 		ret = tcon->quirks->set_mux(tcon, encoder);
+ 
+@@ -815,7 +820,7 @@ static void sun4i_tcon_finish_page_flip(struct drm_device *dev,
+ 	spin_unlock_irqrestore(&dev->event_lock, flags);
+ }
+ 
+-static irqreturn_t sun4i_tcon_handler(int irq, void *private)
++irqreturn_t sun4i_tcon_handler(int irq, void *private)
+ {
+ 	struct sun4i_tcon *tcon = private;
+ 	struct drm_device *drm = tcon->drm;
+@@ -847,6 +852,7 @@ static irqreturn_t sun4i_tcon_handler(int irq, void *private)
+ 
+ 	return IRQ_HANDLED;
+ }
++EXPORT_SYMBOL_GPL(sun4i_tcon_handler);
+ 
+ static int sun4i_tcon_init_clocks(struct device *dev,
+ 				  struct sun4i_tcon *tcon)
+--- a/drivers/gpu/drm/sun4i/sun4i_tcon.h
++++ b/drivers/gpu/drm/sun4i/sun4i_tcon.h
+@@ -13,6 +13,7 @@
+ #include <drm/drm_crtc.h>
+ 
+ #include <linux/kernel.h>
++#include <linux/irqreturn.h>
+ #include <linux/list.h>
+ #include <linux/mod_devicetable.h>
+ #include <linux/reset.h>
+@@ -293,6 +294,7 @@ struct sun4i_tcon {
+ struct drm_bridge *sun4i_tcon_find_bridge(struct device_node *node);
+ struct drm_panel *sun4i_tcon_find_panel(struct device_node *node);
+ 
++irqreturn_t sun4i_tcon_handler(int irq, void *private);
+ void sun4i_tcon_enable_vblank(struct sun4i_tcon *tcon, bool enable);
+ void sun4i_tcon_mode_set(struct sun4i_tcon *tcon,
+ 			 const struct drm_encoder *encoder,
+--- /dev/null
++++ b/drivers/gpu/drm/sun4i/bird_tv.c
+@@ -0,0 +1,717 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * birdOS: the panel's picture on a TV (docs/HDMI.md).
++ *
++ * The H700's first display engine draws the panel's picture. While a TV is
++ * attached this module points that engine at the TV's timing controller, and
++ * the picture's blanks come from there too. Whoever draws, be it the menu, a
++ * game or a film, goes on as before and never learns of it: no second
++ * picture, no copy, no tearing, and a game survives plugging and unplugging.
++ *
++ * The panel's own DRM device is not touched. The HDMI encoder, driven by the
++ * kernel's own dw-hdmi code, hangs on a small DRM device of this module that
++ * nobody can open. Nothing here runs before the module is loaded, and
++ * without a cable it only waits for the plug's interrupt.
++ */
++#include <linux/backlight.h>
++#include <linux/clk.h>
++#include <linux/component.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_address.h>
++#include <linux/of_clk.h>
++#include <linux/of_graph.h>
++#include <linux/of_irq.h>
++#include <linux/of_platform.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++#include <linux/reset.h>
++
++#include <drm/drm_atomic.h>
++#include <drm/drm_atomic_helper.h>
++#include <drm/drm_atomic_uapi.h>
++#include <drm/drm_bridge.h>
++#include <drm/drm_drv.h>
++#include <drm/drm_edid.h>
++#include <drm/drm_fourcc.h>
++#include <drm/drm_gem.h>
++#include <drm/drm_ioctl.h>
++#include <drm/drm_managed.h>
++#include <drm/drm_modeset_helper_vtables.h>
++#include <drm/drm_of.h>
++#include <drm/drm_print.h>
++#include <drm/drm_probe_helper.h>
++#include <drm/drm_sysfs.h>
++#include <drm/drm_vblank.h>
++
++#include "sun4i_crtc.h"
++#include "sun4i_tcon.h"
++#include "sun8i_tcon_top.h"
++
++/* The mixers and timing controllers as TCON TOP counts them. */
++#define PANEL_MIXER	0
++#define OTHER_MIXER	1
++#define TCON_LCD0	0
++#define TCON_TV0	2
++
++/* A TV may drop the plug line for 100 ms only to have its data read again. */
++#define UNPLUG_MS	150
++/* While a TV is attached: has it gone, or woken from standby? */
++#define LOOK_MS		2000
++
++#define RATE		27000000
++/*
++ * The encoder's clock is a whole part of a video PLL, 0 or 2, and never moves
++ * one by itself. 0 is the panel's, with nothing near 27 MHz. Nobody uses 2.
++ */
++#define CCU_PLL_VIDEO2	13
++#define PLL_RATE	(4 * RATE)
++
++extern u8 __dtbo_bird_tv_picture_begin[], __dtbo_bird_tv_picture_end[];
++extern u8 __dtbo_bird_tv_sound_begin[], __dtbo_bird_tv_sound_end[];
++
++/*
++ * 720x480 is the panel's own size, and every TV takes it at 60 Hz. Its two
++ * shapes both miss the panel's 3:2: 4:3 draws it 11% too narrow, 16:9 18% too
++ * wide. A TV set to show 4:3 as it is comes closest.
++ */
++static bool wide;
++module_param(wide, bool, 0644);
++MODULE_PARM_DESC(wide, "Tell the TV the picture is 16:9, from the next plug on");
++
++/* What the audio session and standby read (tools/system/bird-audio.h). */
++static bool picture, sound;
++
++static int get_state(char *buffer, const struct kernel_param *kp)
++{
++	return sysfs_emit(buffer, "%s\n", *(bool *)kp->arg ? "connected" : "disconnected");
++}
++
++static const struct kernel_param_ops state_ops = { .get = get_state };
++module_param_cb(picture, &state_ops, &picture, 0444);
++module_param_cb(sound, &state_ops, &sound, 0444);
++
++struct bird_tv {
++	struct drm_device	drm;
++	struct drm_crtc		crtc;
++	struct drm_connector	*connector;
++	struct delayed_work	look;
++
++	struct sun4i_tcon	tcon;		/* the TV's timing controller */
++	struct sun4i_crtc	*panel;
++	struct device		*top;
++	struct backlight_device	*backlight;
++	struct clk		*tmds, *tmds_pll;
++
++	bool			on, gone, edid, sound_added;
++};
++
++static inline struct bird_tv *to_bird_tv(struct drm_device *drm)
++{
++	return container_of(drm, struct bird_tv, drm);
++}
++
++/* The panel goes on being driven, dark. Whatever sets its level is kept. */
++static void panel_light(struct bird_tv *tv, bool on)
++{
++	struct backlight_device *light = tv->backlight;
++
++	if (!light)
++		return;
++	mutex_lock(&light->ops_lock);
++	if (on)
++		light->props.state &= ~BL_CORE_SUSPENDED;
++	else
++		light->props.state |= BL_CORE_SUSPENDED;
++	mutex_unlock(&light->ops_lock);
++	backlight_update_status(light);
++}
++
++/*
++ * The second engine draws nothing here, but it is wired to the TV's
++ * controller after a start. Two engines never share one.
++ */
++static void feed_tv(struct bird_tv *tv)
++{
++	sun8i_tcon_top_de_config(tv->top, OTHER_MIXER, TCON_LCD0);
++	sun8i_tcon_top_de_config(tv->top, PANEL_MIXER, TCON_TV0);
++}
++
++static void feed_panel(struct bird_tv *tv)
++{
++	sun8i_tcon_top_de_config(tv->top, PANEL_MIXER, TCON_LCD0);
++	sun8i_tcon_top_de_config(tv->top, OTHER_MIXER, TCON_TV0);
++}
++
++static struct drm_encoder *tv_encoder(struct bird_tv *tv)
++{
++	struct drm_encoder *encoder;
++
++	drm_for_each_encoder(encoder, &tv->drm)
++		return encoder;
++	return NULL;
++}
++
++static void tv_mode_set_nofb(struct drm_crtc *crtc)
++{
++	struct bird_tv *tv = to_bird_tv(crtc->dev);
++
++	sun4i_tcon_mode_set(&tv->tcon, tv_encoder(tv), &crtc->state->adjusted_mode);
++	sun8i_tcon_top_set_hdmi_src(tv->top, TCON_TV0);
++}
++
++static void tv_atomic_enable(struct drm_crtc *crtc, struct drm_atomic_state *state)
++{
++	struct bird_tv *tv = to_bird_tv(crtc->dev);
++
++	panel_light(tv, false);
++	/* As at a mode set: the engine is moved before its new controller runs. */
++	feed_tv(tv);
++	sun4i_tcon_set_status(&tv->tcon, tv_encoder(tv), true);
++	sun4i_crtc_set_pace(tv->panel, &tv->tcon);
++}
++
++static void tv_atomic_disable(struct drm_crtc *crtc, struct drm_atomic_state *state)
++{
++	struct bird_tv *tv = to_bird_tv(crtc->dev);
++
++	sun4i_crtc_set_pace(tv->panel, NULL);
++	sun4i_tcon_set_status(&tv->tcon, tv_encoder(tv), false);
++	feed_panel(tv);
++	panel_light(tv, true);
++}
++
++static const struct drm_crtc_helper_funcs tv_crtc_helpers = {
++	.mode_set_nofb	= tv_mode_set_nofb,
++	.atomic_enable	= tv_atomic_enable,
++	.atomic_disable	= tv_atomic_disable,
++};
++
++static const struct drm_crtc_funcs tv_crtc_funcs = {
++	.reset			= drm_atomic_helper_crtc_reset,
++	.atomic_duplicate_state	= drm_atomic_helper_crtc_duplicate_state,
++	.atomic_destroy_state	= drm_atomic_helper_crtc_destroy_state,
++	.set_config		= drm_atomic_helper_set_config,
++	.page_flip		= drm_atomic_helper_page_flip,
++};
++
++/* DRM wants a plane on every CRTC. The real ones belong to the panel's. */
++static void tv_plane_update(struct drm_plane *plane, struct drm_atomic_state *state)
++{
++}
++
++static const struct drm_plane_helper_funcs tv_plane_helpers = {
++	.atomic_update	= tv_plane_update,
++};
++
++static const struct drm_plane_funcs tv_plane_funcs = {
++	.update_plane		= drm_atomic_helper_update_plane,
++	.disable_plane		= drm_atomic_helper_disable_plane,
++	.reset			= drm_atomic_helper_plane_reset,
++	.atomic_duplicate_state	= drm_atomic_helper_plane_duplicate_state,
++	.atomic_destroy_state	= drm_atomic_helper_plane_destroy_state,
++};
++
++static const u32 tv_formats[] = { DRM_FORMAT_XRGB8888 };
++
++static const struct drm_mode_config_funcs tv_mode_config = {
++	.atomic_check	= drm_atomic_helper_check,
++	.atomic_commit	= drm_atomic_helper_commit,
++};
++
++/* The HDMI output with MODE, or off without one. */
++static int tv_commit(struct bird_tv *tv, const struct drm_display_mode *mode)
++{
++	struct drm_modeset_acquire_ctx ctx;
++	struct drm_connector_state *connector;
++	struct drm_crtc_state *crtc;
++	struct drm_atomic_state *state;
++	int ret;
++
++	state = drm_atomic_state_alloc(&tv->drm);
++	if (!state)
++		return -ENOMEM;
++	drm_modeset_acquire_init(&ctx, 0);
++	state->acquire_ctx = &ctx;
++retry:
++	crtc = drm_atomic_get_crtc_state(state, &tv->crtc);
++	ret = PTR_ERR_OR_ZERO(crtc);
++	if (ret)
++		goto done;
++	connector = drm_atomic_get_connector_state(state, tv->connector);
++	ret = PTR_ERR_OR_ZERO(connector);
++	if (ret)
++		goto done;
++	ret = drm_atomic_set_mode_for_crtc(crtc, mode);
++	if (ret)
++		goto done;
++	crtc->active = mode;
++	/* Also with the same mode: the TV may have told us what it is only now. */
++	crtc->mode_changed = true;
++	ret = drm_atomic_set_crtc_for_connector(connector, mode ? &tv->crtc : NULL);
++	if (!ret)
++		ret = drm_atomic_commit(state);
++done:
++	if (ret == -EDEADLK) {
++		drm_atomic_state_clear(state);
++		ret = drm_modeset_backoff(&ctx);
++		if (!ret)
++			goto retry;
++	}
++	drm_atomic_state_put(state);
++	drm_modeset_drop_locks(&ctx);
++	drm_modeset_acquire_fini(&ctx);
++	return ret;
++}
++
++/*
++ * The panel, the TV's controller and the HDMI encoder can share a video PLL.
++ * Hold the panel's while the TV's clocks look for one, so that the panel never
++ * leaves its rate. Then hold the TV's, so that a new panel mode can't move them.
++ */
++static int hold_clocks(struct bird_tv *tv)
++{
++	struct clk *panel = tv->panel->tcon->sclk0;
++	int ret;
++
++	ret = clk_rate_exclusive_get(panel);
++	if (ret)
++		return ret;
++	ret = clk_set_rate_exclusive(tv->tcon.sclk1, RATE);
++	if (ret)
++		goto done;
++	ret = clk_set_rate(tv->tmds_pll, PLL_RATE);
++	if (!ret)
++		ret = clk_set_parent(tv->tmds, tv->tmds_pll);
++	if (!ret)
++		ret = clk_set_rate_exclusive(tv->tmds, RATE);
++	if (ret)
++		clk_rate_exclusive_put(tv->tcon.sclk1);
++done:
++	clk_rate_exclusive_put(panel);
++	if (!ret && (clk_get_rate(tv->tcon.sclk1) != RATE || clk_get_rate(tv->tmds) != RATE))
++		drm_warn(&tv->drm, "TV clocks run at %lu and %lu Hz\n",
++			 clk_get_rate(tv->tcon.sclk1), clk_get_rate(tv->tmds));
++	return ret;
++}
++
++static void release_clocks(struct bird_tv *tv)
++{
++	clk_rate_exclusive_put(tv->tmds);
++	clk_rate_exclusive_put(tv->tcon.sclk1);
++}
++
++static void add_sound(struct bird_tv *tv)
++{
++	int id, ret;
++
++	tv->sound_added = true;
++	/* Now, not when the module is loaded: without a TV they take no memory. */
++	request_module("dw-hdmi-i2s-audio");
++	request_module("sun50i-h616-ahub");
++	request_module("snd-soc-simple-card");
++	ret = of_overlay_fdt_apply(__dtbo_bird_tv_sound_begin,
++				   __dtbo_bird_tv_sound_end - __dtbo_bird_tv_sound_begin, &id, NULL);
++	if (ret)
++		drm_err(&tv->drm, "no HDMI sound: %d\n", ret);
++}
++
++static int tv_on(struct bird_tv *tv)
++{
++	struct drm_display_mode *mode;
++	int ret;
++
++	if (!tv->on) {
++		ret = hold_clocks(tv);
++		if (ret)
++			return ret;
++	}
++	mode = drm_display_mode_from_cea_vic(&tv->drm, wide ? 3 : 2);
++	ret = mode ? tv_commit(tv, mode) : -ENOMEM;
++	drm_mode_destroy(&tv->drm, mode);
++	if (ret) {
++		if (!tv->on)
++			release_clocks(tv);
++		return ret;
++	}
++	tv->on = true;
++	return 0;
++}
++
++static void tv_off(struct bird_tv *tv)
++{
++	int ret = tv_commit(tv, NULL);
++
++	if (ret) {
++		drm_err(&tv->drm, "the picture stays on HDMI: %d\n", ret);
++		return;
++	}
++	release_clocks(tv);
++	tv->on = false;
++}
++
++static void tell(struct bird_tv *tv)
++{
++	bool heard = tv->on && tv->edid && tv->connector->display_info.has_audio;
++
++	if (heard && !tv->sound_added)
++		add_sound(tv);
++	if (picture == tv->on && sound == heard)
++		return;
++	WRITE_ONCE(picture, tv->on);
++	WRITE_ONCE(sound, heard);
++	drm_info(&tv->drm, "picture on the %s, HDMI sound %s\n", tv->on ? "TV" : "panel",
++		 heard ? "on" : "off");
++	drm_sysfs_connector_hotplug_event(tv->connector);
++}
++
++static void tv_look(struct work_struct *work)
++{
++	struct bird_tv *tv = container_of(to_delayed_work(work), struct bird_tv, look);
++	struct drm_mode_config *config = &tv->drm.mode_config;
++	struct drm_connector *connector = tv->connector;
++	bool attached;
++	int ret;
++
++	mutex_lock(&config->mutex);
++	attached = drm_helper_probe_detect(connector, NULL, false) == connector_status_connected;
++	if (attached && !tv->edid) {
++		/* A TV in standby is there but says nothing until it wakes. */
++		connector->funcs->fill_modes(connector, config->max_width, config->max_height);
++		tv->edid = connector->edid_blob_ptr;
++		ret = !tv->on || tv->edid;
++	} else {
++		ret = attached && !tv->on;
++	}
++	mutex_unlock(&config->mutex);
++
++	if (!attached) {
++		if (tv->on && !tv->gone) {
++			tv->gone = true;
++			schedule_delayed_work(&tv->look, msecs_to_jiffies(UNPLUG_MS));
++			return;
++		}
++		if (tv->on)
++			tv_off(tv);
++		tv->edid = false;
++		tell(tv);
++		/* A picture that would not leave is asked again. */
++		if (tv->on)
++			schedule_delayed_work(&tv->look, msecs_to_jiffies(LOOK_MS));
++		return;
++	}
++	tv->gone = false;
++	if (ret) {
++		ret = tv_on(tv);
++		if (ret)
++			drm_err(&tv->drm, "no picture on HDMI: %d\n", ret);
++	} else {
++		/* A panel mode set that crossed the plug has pointed the engine back. */
++		feed_tv(tv);
++	}
++	tell(tv);
++	schedule_delayed_work(&tv->look, msecs_to_jiffies(LOOK_MS));
++}
++
++static void tv_plug(void *data, enum drm_connector_status status)
++{
++	struct bird_tv *tv = data;
++
++	mod_delayed_work(system_wq, &tv->look, 0);
++}
++
++static int tv_open(struct drm_device *drm, struct drm_file *file)
++{
++	return -EBUSY;
++}
++
++DEFINE_DRM_GEM_FOPS(tv_fops);
++
++static const struct drm_driver tv_driver = {
++	.driver_features	= DRIVER_MODESET | DRIVER_ATOMIC,
++	.open			= tv_open,
++	.fops			= &tv_fops,
++	.name			= "bird-tv",
++	.desc			= "birdOS TV output",
++	.major			= 1,
++};
++
++static const struct regmap_config tv_regmap = {
++	.reg_bits	= 32,
++	.val_bits	= 32,
++	.reg_stride	= 4,
++	.max_register	= 0x800,
++};
++
++static const struct sun4i_tcon_quirks tv_quirks = {
++	.has_channel_1	 = true,
++	.polarity_in_ch0 = true,
++	.hdmi_pad	 = true,
++};
++
++static void put_clock(void *clk)
++{
++	clk_put(clk);
++}
++
++static void put_reset(void *reset)
++{
++	reset_control_put(reset);
++}
++
++static struct clk *node_clock(struct device *dev, struct device_node *np, const char *name)
++{
++	struct clk *clk = of_clk_get_by_name(np, name);
++	int ret;
++
++	if (IS_ERR(clk))
++		return clk;
++	ret = devm_add_action_or_reset(dev, put_clock, clk);
++	return ret ? ERR_PTR(ret) : clk;
++}
++
++static struct clk *pll_clock(struct device *dev)
++{
++	struct of_phandle_args args = { .args_count = 1, .args = { CCU_PLL_VIDEO2 } };
++	struct clk *clk;
++	int ret;
++
++	args.np = of_find_compatible_node(NULL, NULL, "allwinner,sun50i-h616-ccu");
++	clk = of_clk_get_from_provider(&args);
++	of_node_put(args.np);
++	if (IS_ERR(clk))
++		return clk;
++	ret = devm_add_action_or_reset(dev, put_clock, clk);
++	return ret ? ERR_PTR(ret) : clk;
++}
++
++static void stop_controller(void *data)
++{
++	struct sun4i_tcon *tcon = data;
++
++	clk_disable_unprepare(tcon->clk);
++	reset_control_assert(tcon->lcd_rst);
++}
++
++/* The TV's timing controller. Its node stays disabled: sun4i-drm never binds it. */
++static int tv_controller(struct bird_tv *tv, struct device *dev, struct device_node *np)
++{
++	struct sun4i_tcon *tcon = &tv->tcon;
++	void __iomem *regs;
++	int irq, ret;
++
++	tcon->dev = dev;
++	tcon->drm = tv->panel->crtc.dev;
++	tcon->crtc = tv->panel;
++	tcon->quirks = &tv_quirks;
++	tcon->lcd_rst = of_reset_control_get_exclusive(np, "lcd");
++	if (IS_ERR(tcon->lcd_rst))
++		return PTR_ERR(tcon->lcd_rst);
++	ret = devm_add_action_or_reset(dev, put_reset, tcon->lcd_rst);
++	if (ret)
++		return ret;
++	tcon->clk = node_clock(dev, np, "ahb");
++	if (IS_ERR(tcon->clk))
++		return PTR_ERR(tcon->clk);
++	tcon->sclk1 = node_clock(dev, np, "tcon-ch1");
++	if (IS_ERR(tcon->sclk1))
++		return PTR_ERR(tcon->sclk1);
++	regs = devm_of_iomap(dev, np, 0, NULL);
++	if (IS_ERR(regs))
++		return PTR_ERR(regs);
++	tcon->regs = devm_regmap_init_mmio(dev, regs, &tv_regmap);
++	if (IS_ERR(tcon->regs))
++		return PTR_ERR(tcon->regs);
++
++	ret = reset_control_reset(tcon->lcd_rst);
++	if (ret)
++		return ret;
++	ret = clk_prepare_enable(tcon->clk);
++	if (ret)
++		return ret;
++	ret = devm_add_action_or_reset(dev, stop_controller, tcon);
++	if (ret)
++		return ret;
++	/* As sun4i_tcon_init_regmap(), and the pad the H616 needs for HDMI. */
++	regmap_write(tcon->regs, SUN4I_TCON_GCTL_REG, SUN4I_TCON_GCTL_PAD_SEL);
++	regmap_write(tcon->regs, SUN4I_TCON_GINT0_REG, 0);
++	regmap_write(tcon->regs, SUN4I_TCON_GINT1_REG, 0);
++	regmap_write(tcon->regs, SUN4I_TCON0_IO_TRI_REG, ~0);
++	regmap_write(tcon->regs, SUN4I_TCON1_IO_TRI_REG, ~0);
++
++	irq = of_irq_get(np, 0);
++	if (irq <= 0)
++		return irq ?: -ENXIO;
++	return devm_request_irq(dev, irq, sun4i_tcon_handler, 0, "bird-tv", tcon);
++}
++
++static void put_device_action(void *dev)
++{
++	put_device(dev);
++}
++
++static struct device *node_device(struct device *dev, const char *compatible)
++{
++	struct device_node *np = of_find_compatible_node(NULL, NULL, compatible);
++	struct platform_device *found = np ? of_find_device_by_node(np) : NULL;
++	int ret;
++
++	of_node_put(np);
++	if (!found)
++		return ERR_PTR(-ENODEV);
++	ret = devm_add_action_or_reset(dev, put_device_action, &found->dev);
++	return ret ? ERR_PTR(ret) : &found->dev;
++}
++
++static int tv_bind(struct device *dev)
++{
++	struct device_node *controller __free(device_node) =
++		of_find_compatible_node(NULL, NULL, "allwinner,sun50i-h616-tcon-tv");
++	struct device_node *encoder __free(device_node) =
++		of_find_compatible_node(NULL, NULL, "allwinner,sun50i-h616-dw-hdmi");
++	struct drm_connector_list_iter list;
++	struct drm_connector *connector;
++	struct drm_bridge *bridge;
++	struct drm_plane *plane;
++	struct drm_device *drm, *panel;
++	struct device *engine;
++	struct bird_tv *tv;
++	int ret;
++
++	engine = node_device(dev, "allwinner,sun50i-h616-display-engine");
++	if (IS_ERR(engine))
++		return PTR_ERR(engine);
++	panel = dev_get_drvdata(engine);
++	if (!panel || !controller || !encoder)
++		return -ENODEV;
++
++	tv = devm_drm_dev_alloc(dev, &tv_driver, struct bird_tv, drm);
++	if (IS_ERR(tv))
++		return PTR_ERR(tv);
++	drm = &tv->drm;
++	INIT_DELAYED_WORK(&tv->look, tv_look);
++	tv->panel = drm_crtc_to_sun4i_crtc(drm_crtc_from_index(panel, 0));
++	tv->backlight = backlight_device_get_by_type(BACKLIGHT_RAW);
++	tv->top = node_device(dev, "allwinner,sun50i-h6-tcon-top");
++	if (IS_ERR(tv->top))
++		return PTR_ERR(tv->top);
++	tv->tmds = node_clock(dev, encoder, "tmds");
++	if (IS_ERR(tv->tmds))
++		return PTR_ERR(tv->tmds);
++	tv->tmds_pll = pll_clock(dev);
++	if (IS_ERR(tv->tmds_pll))
++		return PTR_ERR(tv->tmds_pll);
++	ret = tv_controller(tv, dev, controller);
++	if (ret)
++		return ret;
++
++	ret = drmm_mode_config_init(drm);
++	if (ret)
++		return ret;
++	drm->mode_config.max_width = drm->mode_config.max_height = 4096;
++	drm->mode_config.funcs = &tv_mode_config;
++	plane = __drmm_universal_plane_alloc(drm, sizeof(*plane), 0, 1, &tv_plane_funcs, tv_formats,
++					     ARRAY_SIZE(tv_formats), NULL, DRM_PLANE_TYPE_PRIMARY, NULL);
++	if (IS_ERR(plane))
++		return PTR_ERR(plane);
++	drm_plane_helper_add(plane, &tv_plane_helpers);
++	ret = drmm_crtc_init_with_planes(drm, &tv->crtc, plane, NULL, &tv_crtc_funcs, NULL);
++	if (ret)
++		return ret;
++	drm_crtc_helper_add(&tv->crtc, &tv_crtc_helpers);
++	/* The encoder looks for the CRTC behind the controller's output. */
++	tv->crtc.port = of_graph_get_port_by_id(controller, 1);
++	of_node_put(tv->crtc.port);
++
++	ret = component_bind_all(dev, drm);
++	if (ret)
++		return ret;
++	drm_connector_list_iter_begin(drm, &list);
++	drm_for_each_connector_iter(connector, &list)
++		tv->connector = connector;
++	drm_connector_list_iter_end(&list);
++	bridge = of_drm_find_bridge(encoder);
++	if (!tv->connector || !tv_encoder(tv) || !bridge) {
++		ret = -ENODEV;
++		goto unbind;
++	}
++	drm_mode_config_reset(drm);
++	drm_kms_helper_poll_init(drm);
++	ret = drm_dev_register(drm, 0);
++	if (ret)
++		goto poll;
++	drm_bridge_hpd_enable(bridge, tv_plug, tv);
++	schedule_delayed_work(&tv->look, 0);
++	return 0;
++
++poll:
++	drm_kms_helper_poll_fini(drm);
++unbind:
++	component_unbind_all(dev, drm);
++	return ret;
++}
++
++/* Only a power off ends it, see bird_tv_init(). */
++static void tv_unbind(struct device *dev)
++{
++}
++
++static const struct component_master_ops tv_master = {
++	.bind	= tv_bind,
++	.unbind	= tv_unbind,
++};
++
++static int bird_tv_probe(struct platform_device *pdev)
++{
++	struct device_node *np = of_find_compatible_node(NULL, NULL, "allwinner,sun50i-h616-dw-hdmi");
++	struct component_match *match = NULL;
++
++	if (!np)
++		return -ENODEV;
++	drm_of_component_match_add(&pdev->dev, &match, component_compare_of, np);
++	of_node_put(np);
++	return component_master_add_with_match(&pdev->dev, &tv_master, match);
++}
++
++static struct platform_driver bird_tv_platform = {
++	.probe	= bird_tv_probe,
++	.driver	= { .name = "bird-tv", .suppress_bind_attrs = true },
++};
++
++/* There is no exit: the tree and the panel's pace refer to this module. */
++static int __init bird_tv_init(void)
++{
++	struct platform_device *pdev;
++	int id, ret;
++
++	ret = platform_driver_register(&bird_tv_platform);
++	if (ret)
++		return ret;
++	pdev = platform_device_register_simple("bird-tv", PLATFORM_DEVID_NONE, NULL, 0);
++	if (IS_ERR(pdev)) {
++		platform_driver_unregister(&bird_tv_platform);
++		return PTR_ERR(pdev);
++	}
++	ret = of_overlay_fdt_apply(__dtbo_bird_tv_picture_begin,
++				   __dtbo_bird_tv_picture_end - __dtbo_bird_tv_picture_begin, &id, NULL);
++	if (ret) {
++		platform_device_unregister(pdev);
++		platform_driver_unregister(&bird_tv_platform);
++	}
++	return ret;
++}
++module_init(bird_tv_init);
++
++/*
++ * The device replay after applications are ready loads this for the display
++ * engine, which every start has. A card without the part has no such file.
++ */
++static const struct of_device_id bird_tv_of_match[] = {
++	{ .compatible = "allwinner,sun50i-h616-display-engine" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, bird_tv_of_match);
++MODULE_SOFTDEP("pre: sun8i-drm-hdmi");
++MODULE_DESCRIPTION("birdOS TV output for the Allwinner H700");
++MODULE_LICENSE("GPL");
+--- /dev/null
++++ b/drivers/gpu/drm/sun4i/bird_tv_picture.dtso
+@@ -0,0 +1,12 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/* birdOS: switch on the HDMI output that the panel's tree leaves off. */
++/dts-v1/;
++/plugin/;
++
++&hdmi_phy {
++	status = "okay";
++};
++
++&hdmi {
++	status = "okay";
++};
+--- /dev/null
++++ b/drivers/gpu/drm/sun4i/bird_tv_sound.dtso
+@@ -0,0 +1,45 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * birdOS: sound over HDMI, added when the first TV that takes sound arrives.
++ * After nuubOS's H700 trees (github.com/baf93/nuubOS).
++ */
++/dts-v1/;
++/plugin/;
++
++#include <dt-bindings/clock/sun50i-h616-ccu.h>
++#include <dt-bindings/reset/sun50i-h616-ccu.h>
++
++&{/soc} {
++	#address-cells = <1>;
++	#size-cells = <1>;
++
++	bird_ahub: audio-hub@5097000 {
++		compatible = "allwinner,sun50i-h616-ahub-hdmi";
++		reg = <0x05097000 0x1000>;
++		#sound-dai-cells = <0>;
++		resets = <&ccu RST_BUS_AUDIO_HUB>;
++		/* 20 is pll-audio-4x, which has no name in the bindings. */
++		clocks = <&ccu 20>, <&ccu CLK_AUDIO_HUB>, <&ccu CLK_BUS_AUDIO_HUB>;
++		clock-names = "pll", "mod", "bus";
++		dmas = <&dma 4>;
++		dma-names = "tx";
++	};
++};
++
++&{/} {
++	sound-hdmi {
++		compatible = "simple-audio-card";
++		simple-audio-card,name = "HDMI";
++		simple-audio-card,format = "i2s";
++		simple-audio-card,bitclock-master = <&bird_hdmi_cpu>;
++		simple-audio-card,frame-master = <&bird_hdmi_cpu>;
++
++		bird_hdmi_cpu: simple-audio-card,cpu {
++			sound-dai = <&bird_ahub>;
++		};
++
++		simple-audio-card,codec {
++			sound-dai = <&hdmi>;
++		};
++	};
++};
+--- /dev/null
++++ b/sound/soc/sunxi/sun50i-h616-ahub.c
+@@ -0,0 +1,696 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Minimal Allwinner H616/H700 AHUB HDMI playback driver
++ *
++ * Derived from Allwinner Technology Co., Ltd. AHUB driver
++ * Copyright (C) 2021-2025 Allwinner Technology Co., Ltd.
++ *
++ * Minimal playback-only implementation by the nuubOS project
++ * (github.com/baf93/nuubOS, patches/linux/h700/0004), which plays on other
++ * H700 handhelds. birdOS changes only the clock rates, see AHUB_PLL_RATE.
++ */
++
++#include <linux/bitops.h>
++#include <linux/clk.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++#include <linux/regmap.h>
++#include <linux/reset.h>
++
++#include <sound/dmaengine_pcm.h>
++#include <sound/pcm_params.h>
++#include <sound/soc.h>
++
++/*
++ * The one path in use:
++ *
++ *   DMA request 4
++ *       ↓
++ *   AHUB APBIF1
++ *       ↓
++ *   AHUB TDM/I2S1 TX0
++ *       ↓
++ *   HDMI
++ *
++ * PCM format:
++ *   48000 Hz / 2ch / S16_LE
++ */
++
++/*
++ * The speaker codec runs from the same PLL, and at 48 kHz both need it at
++ * 98.304 MHz. ccu-sun50i-h616.c lists the PLL's fractional settings by the
++ * rate before its fixed divider of two, but looks them up by the rate after
++ * it, so it calls this very setting 49.152 MHz. sun4i-codec asks for that and
++ * is right on the wire. Ask for the same words: the PLL then never moves under
++ * the speaker. If the table is ever corrected, both have to change.
++ */
++#define AHUB_PLL_RATE            49152000
++#define AHUB_MOD_RATE            (AHUB_PLL_RATE / 4)
++
++#define H616_AHUB_APBIF          1
++#define H616_AHUB_TDM            1
++#define H616_AHUB_TX_PIN         0
++
++/* Global AHUB registers */
++#define SUNXI_AHUB_RST                           0x008
++#define SUNXI_AHUB_GAT                           0x00c
++
++/* APBIF */
++#define SUNXI_AHUB_APBIF_TX_CTL(n)               (0x010 + ((n) * 0x30))
++#define SUNXI_AHUB_APBIF_TX_IRQ_CTL(n)           (0x014 + ((n) * 0x30))
++#define SUNXI_AHUB_APBIF_TX_IRQ_STA(n)           (0x018 + ((n) * 0x30))
++#define SUNXI_AHUB_APBIF_TXFIFO_CTL(n)           (0x020 + ((n) * 0x30))
++#define SUNXI_AHUB_APBIF_TXFIFO(n)               (0x030 + ((n) * 0x30))
++#define SUNXI_AHUB_APBIF_TXFIFO_CNT(n)           (0x034 + ((n) * 0x30))
++
++/* I2S/TDM */
++#define SUNXI_AHUB_I2S_CTL(n)                    (0x200 + ((n) << 8))
++#define SUNXI_AHUB_I2S_FMT0(n)                   (0x204 + ((n) << 8))
++#define SUNXI_AHUB_I2S_FMT1(n)                   (0x208 + ((n) << 8))
++#define SUNXI_AHUB_I2S_CLKD(n)                   (0x20c + ((n) << 8))
++#define SUNXI_AHUB_I2S_RXCONT(n)                 (0x220 + ((n) << 8))
++#define SUNXI_AHUB_I2S_CHCFG(n)                  (0x224 + ((n) << 8))
++#define SUNXI_AHUB_I2S_OUT_SLOT(n, m)            \
++	(0x230 + ((n) << 8) + ((m) << 4))
++#define SUNXI_AHUB_I2S_OUT_CHMAP0(n, m)          \
++	(0x234 + ((n) << 8) + ((m) << 4))
++#define SUNXI_AHUB_I2S_OUT_CHMAP1(n, m)          \
++	(0x238 + ((n) << 8) + ((m) << 4))
++
++/* AHUB reset / gate */
++#define APBIF_TXDIF0_RST                         31
++#define APBIF_TXDIF0_GAT                         31
++#define I2S0_RST                                 23
++#define I2S0_GAT                                 23
++
++/* APBIF TX_CTL */
++#define APBIF_TX_WS                              16
++#define APBIF_TX_CHAN_NUM                        8
++#define APBIF_TX_START                           4
++
++/* APBIF IRQ */
++#define APBIF_TX_DRQ                             3
++#define APBIF_TX_OV_PEND                         2
++#define APBIF_TX_EM_PEND                         0
++
++/* APBIF FIFO */
++#define APBIF_TX_FTX                             12
++#define APBIF_TX_LEVEL                           4
++#define APBIF_TX_TXIM                            0
++
++/* I2S CTL */
++#define I2S_CTL_CLK_OUT                          18
++#define I2S_CTL_SDO0_EN                          8
++#define I2S_CTL_OUT_MUTE                         6
++#define I2S_CTL_MODE                             4
++#define I2S_CTL_TXEN                             2
++#define I2S_CTL_GEN                              0
++
++/* I2S FMT0 */
++#define I2S_FMT0_LRCK_WIDTH                      30
++#define I2S_FMT0_LRCK_POLARITY                   19
++#define I2S_FMT0_LRCK_PERIOD                     8
++#define I2S_FMT0_BCLK_POLARITY                   7
++#define I2S_FMT0_SR                              4
++#define I2S_FMT0_SW                              0
++
++/* I2S CLKD */
++#define I2S_CLKD_BCLKDIV                         4
++
++/* I2S RX routing */
++#define I2S_RX_APBIF_TXDIF1                      30
++
++/* I2S channel config */
++#define I2S_CHCFG_TX_CHANNUM                     0
++
++/* I2S output slot */
++#define I2S_OUT_OFFSET                           20
++#define I2S_OUT_SLOT_NUM                         16
++#define I2S_OUT_SLOT_EN                          0
++
++struct h616_ahub {
++	struct device *dev;
++	struct regmap *regmap;
++	struct clk *pll;
++	struct clk *mod_clk;
++	struct clk *bus_clk;
++	struct reset_control *rst;
++	struct snd_dmaengine_dai_dma_data playback_dma;
++};
++
++static const struct regmap_config h616_ahub_regmap_config = {
++	.reg_bits = 32,
++	.reg_stride = 4,
++	.val_bits = 32,
++	.max_register = 0x5ff,
++};
++
++static void h616_ahub_enable_path(struct h616_ahub *ahub)
++{
++	const unsigned int apb = H616_AHUB_APBIF;
++	const unsigned int tdm = H616_AHUB_TDM;
++
++	/* Enable TDM/I2S1 block. */
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_RST,
++			   BIT(I2S0_RST - tdm),
++			   BIT(I2S0_RST - tdm));
++
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_GAT,
++			   BIT(I2S0_GAT - tdm),
++			   BIT(I2S0_GAT - tdm));
++
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_I2S_CTL(tdm),
++			   BIT(I2S_CTL_GEN),
++			   BIT(I2S_CTL_GEN));
++
++	/*
++	 * I2S format:
++	 *   standard I2S
++	 *   one-bit offset
++	 *   NB_NF
++	 *   AHUB provides BCLK/LRCK
++	 */
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_I2S_CTL(tdm),
++			   0x3 << I2S_CTL_MODE,
++			   0x1 << I2S_CTL_MODE);
++
++	regmap_update_bits(ahub->regmap,
++			   SUNXI_AHUB_I2S_OUT_SLOT(tdm, H616_AHUB_TX_PIN),
++			   0x3 << I2S_OUT_OFFSET,
++			   0x1 << I2S_OUT_OFFSET);
++
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_I2S_FMT0(tdm),
++			   BIT(I2S_FMT0_LRCK_POLARITY) |
++			   BIT(I2S_FMT0_BCLK_POLARITY),
++			   0);
++
++	/*
++	 * H616/H700 HDMI I2S requires AHUB to drive BCLK/LRCK.
++	 */
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_I2S_CTL(tdm),
++			   BIT(I2S_CTL_CLK_OUT),
++			   BIT(I2S_CTL_CLK_OUT));
++
++	/*
++	 * 2 slots × 32 bit.
++	 * For I2S the vendor driver halves slots before calculating
++	 * LRCK_PERIOD, giving 32 BCLK per LRCK half-period.
++	 */
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_I2S_FMT0(tdm),
++			   0x7 << I2S_FMT0_SW,
++			   0x7 << I2S_FMT0_SW);
++
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_I2S_FMT0(tdm),
++			   0x3ff << I2S_FMT0_LRCK_PERIOD,
++			   31 << I2S_FMT0_LRCK_PERIOD);
++
++	/* BCLK = 24.576 MHz / 8 = 3.072 MHz. */
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_I2S_CLKD(tdm),
++			   0xf << I2S_CLKD_BCLKDIV,
++			   5 << I2S_CLKD_BCLKDIV);
++
++	/* TX channel mapping. */
++	regmap_write(ahub->regmap,
++		     SUNXI_AHUB_I2S_OUT_CHMAP0(tdm, H616_AHUB_TX_PIN),
++		     0x76543210);
++	regmap_write(ahub->regmap,
++		     SUNXI_AHUB_I2S_OUT_CHMAP1(tdm, H616_AHUB_TX_PIN),
++		     0xfedcba98);
++
++	/*
++	 * MSB first, zero padding, linear PCM.
++	 */
++	regmap_write(ahub->regmap, SUNXI_AHUB_I2S_FMT1(tdm), 0x30);
++
++	/* APBIF1 → TDM1. */
++	regmap_write(ahub->regmap, SUNXI_AHUB_I2S_RXCONT(tdm),
++		     BIT(I2S_RX_APBIF_TXDIF1));
++
++	/* Conservative FIFO trigger copied from known-working path. */
++	regmap_update_bits(ahub->regmap,
++			   SUNXI_AHUB_APBIF_TXFIFO_CTL(apb),
++			   0x3f << APBIF_TX_LEVEL,
++			   0x20 << APBIF_TX_LEVEL);
++}
++
++static int h616_ahub_runtime_resume(struct device *dev)
++{
++	struct h616_ahub *ahub = dev_get_drvdata(dev);
++	int ret;
++
++	ret = clk_prepare_enable(ahub->pll);
++	if (ret)
++		return ret;
++
++	ret = clk_prepare_enable(ahub->bus_clk);
++	if (ret)
++		goto err_pll;
++
++	ret = clk_prepare_enable(ahub->mod_clk);
++	if (ret)
++		goto err_bus;
++
++	h616_ahub_enable_path(ahub);
++
++	return 0;
++
++err_bus:
++	clk_disable_unprepare(ahub->bus_clk);
++err_pll:
++	clk_disable_unprepare(ahub->pll);
++	return ret;
++}
++
++static int h616_ahub_runtime_suspend(struct device *dev)
++{
++	struct h616_ahub *ahub = dev_get_drvdata(dev);
++
++	clk_disable_unprepare(ahub->mod_clk);
++	clk_disable_unprepare(ahub->bus_clk);
++	clk_disable_unprepare(ahub->pll);
++
++	return 0;
++}
++
++static const struct dev_pm_ops h616_ahub_pm_ops = {
++	RUNTIME_PM_OPS(h616_ahub_runtime_suspend,
++		       h616_ahub_runtime_resume, NULL)
++};
++
++static int h616_ahub_startup(struct snd_pcm_substream *substream,
++			     struct snd_soc_dai *dai)
++{
++	struct h616_ahub *ahub = snd_soc_dai_get_drvdata(dai);
++	const unsigned int apb = H616_AHUB_APBIF;
++	int ret;
++
++	ret = pm_runtime_resume_and_get(ahub->dev);
++	if (ret < 0)
++		return ret;
++
++	/* Enable APBIF1 TX interface. */
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_RST,
++			   BIT(APBIF_TXDIF0_RST - apb),
++			   BIT(APBIF_TXDIF0_RST - apb));
++
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_GAT,
++			   BIT(APBIF_TXDIF0_GAT - apb),
++			   BIT(APBIF_TXDIF0_GAT - apb));
++
++	return 0;
++}
++
++static void h616_ahub_shutdown(struct snd_pcm_substream *substream,
++			       struct snd_soc_dai *dai)
++{
++	struct h616_ahub *ahub = snd_soc_dai_get_drvdata(dai);
++	const unsigned int apb = H616_AHUB_APBIF;
++
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_RST,
++			   BIT(APBIF_TXDIF0_RST - apb), 0);
++
++	regmap_update_bits(ahub->regmap, SUNXI_AHUB_GAT,
++			   BIT(APBIF_TXDIF0_GAT - apb), 0);
++
++	pm_runtime_mark_last_busy(ahub->dev);
++	pm_runtime_put_autosuspend(ahub->dev);
++}
++
++static int h616_ahub_hw_params(struct snd_pcm_substream *substream,
++			       struct snd_pcm_hw_params *params,
++			       struct snd_soc_dai *dai)
++{
++	struct h616_ahub *ahub = snd_soc_dai_get_drvdata(dai);
++	const unsigned int apb = H616_AHUB_APBIF;
++	const unsigned int tdm = H616_AHUB_TDM;
++
++	if (params_rate(params) != 48000 ||
++	    params_channels(params) != 2 ||
++	    params_format(params) != SNDRV_PCM_FORMAT_S16_LE)
++		return -EINVAL;
++
++	ahub->playback_dma.addr_width = DMA_SLAVE_BUSWIDTH_2_BYTES;
++
++	/* APBIF: S16_LE / stereo. */
++	regmap_update_bits(ahub->regmap,
++			   SUNXI_AHUB_APBIF_TX_CTL(apb),
++			   0x7 << APBIF_TX_WS,
++			   0x3 << APBIF_TX_WS);
++
++	regmap_update_bits(ahub->regmap,
++			   SUNXI_AHUB_APBIF_TXFIFO_CTL(apb),
++			   BIT(APBIF_TX_TXIM),
++			   BIT(APBIF_TX_TXIM));
++
++	regmap_update_bits(ahub->regmap,
++			   SUNXI_AHUB_APBIF_TX_CTL(apb),
++			   0xf << APBIF_TX_CHAN_NUM,
++			   1 << APBIF_TX_CHAN_NUM);
++
++	/* TDM sample resolution = 16 bit. */
++	regmap_update_bits(ahub->regmap,
++			   SUNXI_AHUB_I2S_FMT0(tdm),
++			   0x7 << I2S_FMT0_SR,
++			   0x3 << I2S_FMT0_SR);
++
++	regmap_update_bits(ahub->regmap,
++			   SUNXI_AHUB_I2S_CHCFG(tdm),
++			   0xf << I2S_CHCFG_TX_CHANNUM,
++			   1 << I2S_CHCFG_TX_CHANNUM);
++
++	regmap_update_bits(ahub->regmap,
++			   SUNXI_AHUB_I2S_OUT_SLOT(tdm,
++						  H616_AHUB_TX_PIN),
++			   0xf << I2S_OUT_SLOT_NUM,
++			   1 << I2S_OUT_SLOT_NUM);
++
++	regmap_update_bits(ahub->regmap,
++			   SUNXI_AHUB_I2S_OUT_SLOT(tdm,
++						  H616_AHUB_TX_PIN),
++			   0xffff << I2S_OUT_SLOT_EN,
++			   0x0003 << I2S_OUT_SLOT_EN);
++
++	return 0;
++}
++
++static int h616_ahub_prepare(struct snd_pcm_substream *substream,
++			     struct snd_soc_dai *dai)
++{
++	struct h616_ahub *ahub = snd_soc_dai_get_drvdata(dai);
++	const unsigned int apb = H616_AHUB_APBIF;
++
++	regmap_update_bits(ahub->regmap,
++			   SUNXI_AHUB_APBIF_TXFIFO_CTL(apb),
++			   BIT(APBIF_TX_FTX),
++			   BIT(APBIF_TX_FTX));
++
++	regmap_write(ahub->regmap,
++		     SUNXI_AHUB_APBIF_TX_IRQ_STA(apb),
++		     BIT(APBIF_TX_OV_PEND) |
++		     BIT(APBIF_TX_EM_PEND));
++
++	regmap_write(ahub->regmap,
++		     SUNXI_AHUB_APBIF_TXFIFO_CNT(apb), 0);
++
++	return 0;
++}
++
++static int h616_ahub_trigger(struct snd_pcm_substream *substream,
++			     int cmd,
++			     struct snd_soc_dai *dai)
++{
++	struct h616_ahub *ahub = snd_soc_dai_get_drvdata(dai);
++	const unsigned int apb = H616_AHUB_APBIF;
++	const unsigned int tdm = H616_AHUB_TDM;
++	bool enable;
++
++	switch (cmd) {
++	case SNDRV_PCM_TRIGGER_START:
++	case SNDRV_PCM_TRIGGER_RESUME:
++	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
++		enable = true;
++		break;
++
++	case SNDRV_PCM_TRIGGER_STOP:
++	case SNDRV_PCM_TRIGGER_SUSPEND:
++	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
++		enable = false;
++		break;
++
++	default:
++		return -EINVAL;
++	}
++
++	if (enable) {
++		regmap_update_bits(ahub->regmap,
++				   SUNXI_AHUB_I2S_CTL(tdm),
++				   BIT(I2S_CTL_SDO0_EN +
++				       H616_AHUB_TX_PIN),
++				   BIT(I2S_CTL_SDO0_EN +
++				       H616_AHUB_TX_PIN));
++
++		regmap_update_bits(ahub->regmap,
++				   SUNXI_AHUB_I2S_CTL(tdm),
++				   BIT(I2S_CTL_TXEN),
++				   BIT(I2S_CTL_TXEN));
++
++		regmap_update_bits(ahub->regmap,
++				   SUNXI_AHUB_I2S_CTL(tdm),
++				   BIT(I2S_CTL_OUT_MUTE), 0);
++
++		regmap_update_bits(ahub->regmap,
++				   SUNXI_AHUB_APBIF_TX_CTL(apb),
++				   BIT(APBIF_TX_START),
++				   BIT(APBIF_TX_START));
++
++		regmap_update_bits(ahub->regmap,
++				   SUNXI_AHUB_APBIF_TX_IRQ_CTL(apb),
++				   BIT(APBIF_TX_DRQ),
++				   BIT(APBIF_TX_DRQ));
++	} else {
++		regmap_update_bits(ahub->regmap,
++				   SUNXI_AHUB_I2S_CTL(tdm),
++				   BIT(I2S_CTL_OUT_MUTE),
++				   BIT(I2S_CTL_OUT_MUTE));
++
++		regmap_update_bits(ahub->regmap,
++				   SUNXI_AHUB_I2S_CTL(tdm),
++				   BIT(I2S_CTL_TXEN), 0);
++
++		regmap_update_bits(ahub->regmap,
++				   SUNXI_AHUB_I2S_CTL(tdm),
++				   BIT(I2S_CTL_SDO0_EN +
++				       H616_AHUB_TX_PIN), 0);
++
++		regmap_update_bits(ahub->regmap,
++				   SUNXI_AHUB_APBIF_TX_CTL(apb),
++				   BIT(APBIF_TX_START), 0);
++
++		regmap_update_bits(ahub->regmap,
++				   SUNXI_AHUB_APBIF_TX_IRQ_CTL(apb),
++				   BIT(APBIF_TX_DRQ), 0);
++	}
++
++	return 0;
++}
++
++/*
++ * simple-audio-card will request I2S format.  For the initial prototype
++ * the actual hardware mode is fixed above, so only reject incompatible
++ * formats and otherwise keep the path deliberately simple.
++ */
++static int h616_ahub_set_fmt(struct snd_soc_dai *dai, unsigned int fmt)
++{
++	if ((fmt & SND_SOC_DAIFMT_FORMAT_MASK) != SND_SOC_DAIFMT_I2S)
++		return -EINVAL;
++
++	return 0;
++}
++
++static int h616_ahub_dai_probe(struct snd_soc_dai *dai)
++{
++	struct h616_ahub *ahub = snd_soc_dai_get_drvdata(dai);
++
++	snd_soc_dai_init_dma_data(dai, &ahub->playback_dma, NULL);
++
++	return 0;
++}
++
++static const struct snd_soc_dai_ops h616_ahub_dai_ops = {
++	.probe          = h616_ahub_dai_probe,
++	.startup        = h616_ahub_startup,
++	.shutdown       = h616_ahub_shutdown,
++	.hw_params      = h616_ahub_hw_params,
++	.prepare        = h616_ahub_prepare,
++	.trigger        = h616_ahub_trigger,
++	.set_fmt        = h616_ahub_set_fmt,
++};
++
++static struct snd_soc_dai_driver h616_ahub_dai = {
++	.name = "h616-ahub-hdmi",
++	.playback = {
++		.stream_name    = "HDMI Playback",
++		.channels_min   = 2,
++		.channels_max   = 2,
++		.rates          = SNDRV_PCM_RATE_48000,
++		.formats        = SNDRV_PCM_FMTBIT_S16_LE,
++	},
++	.ops = &h616_ahub_dai_ops,
++};
++
++static const struct snd_soc_component_driver h616_ahub_component = {
++	.name = "h616-ahub",
++};
++
++static int h616_ahub_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct h616_ahub *ahub;
++	void __iomem *base;
++	struct resource *res;
++	int ret;
++
++	ahub = devm_kzalloc(dev, sizeof(*ahub), GFP_KERNEL);
++	if (!ahub)
++		return -ENOMEM;
++
++	ahub->dev = dev;
++	platform_set_drvdata(pdev, ahub);
++
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	base = devm_ioremap_resource(dev, res);
++	if (IS_ERR(base))
++		return PTR_ERR(base);
++
++	ahub->regmap = devm_regmap_init_mmio(dev, base,
++					     &h616_ahub_regmap_config);
++	if (IS_ERR(ahub->regmap))
++		return PTR_ERR(ahub->regmap);
++
++	ahub->rst = devm_reset_control_get_exclusive(dev, NULL);
++	if (IS_ERR(ahub->rst))
++		return dev_err_probe(dev, PTR_ERR(ahub->rst),
++				     "failed to get AHUB reset\n");
++
++	ahub->pll = devm_clk_get(dev, "pll");
++	if (IS_ERR(ahub->pll))
++		return dev_err_probe(dev, PTR_ERR(ahub->pll),
++				     "failed to get the PLL\n");
++
++	ahub->mod_clk = devm_clk_get(dev, "mod");
++	if (IS_ERR(ahub->mod_clk))
++		return dev_err_probe(dev, PTR_ERR(ahub->mod_clk),
++				     "failed to get module clock\n");
++
++	ahub->bus_clk = devm_clk_get(dev, "bus");
++	if (IS_ERR(ahub->bus_clk))
++		return dev_err_probe(dev, PTR_ERR(ahub->bus_clk),
++				     "failed to get bus clock\n");
++
++	ret = reset_control_deassert(ahub->rst);
++	if (ret)
++		return dev_err_probe(dev, ret,
++				     "failed to deassert AHUB reset\n");
++
++	/*
++	 * The 48 kHz clock tree on the wire:
++	 *
++	 * pll-audio-4x  98.304 MHz
++	 *       ↓ /4
++	 * audio-hub     24.576 MHz
++	 *       ↓ /8
++	 * BCLK           3.072 MHz
++	 *       ↓ /64
++	 * LRCLK         48 kHz
++	 */
++	ret = clk_set_rate(ahub->pll, AHUB_PLL_RATE);
++	if (ret)
++		goto err_reset;
++
++	ret = clk_set_parent(ahub->mod_clk, ahub->pll);
++	if (ret)
++		goto err_reset;
++
++	ret = clk_set_rate(ahub->mod_clk, AHUB_MOD_RATE);
++	if (ret)
++		goto err_reset;
++
++	ret = clk_prepare_enable(ahub->pll);
++	if (ret)
++		goto err_reset;
++
++	ret = clk_prepare_enable(ahub->bus_clk);
++	if (ret)
++		goto err_pll;
++
++	ret = clk_prepare_enable(ahub->mod_clk);
++	if (ret)
++		goto err_bus;
++
++	/*
++	 * APBIF1 FIFO address:
++	 *   0x05097000 + 0x60 = 0x05097060
++	 */
++	ahub->playback_dma.addr =
++		res->start + SUNXI_AHUB_APBIF_TXFIFO(H616_AHUB_APBIF);
++	ahub->playback_dma.maxburst = 8;
++	ahub->playback_dma.addr_width = DMA_SLAVE_BUSWIDTH_2_BYTES;
++
++	h616_ahub_enable_path(ahub);
++
++	ret = devm_snd_soc_register_component(dev,
++					       &h616_ahub_component,
++					       &h616_ahub_dai, 1);
++	if (ret)
++		goto err_mod;
++
++	ret = devm_snd_dmaengine_pcm_register(dev, NULL, 0);
++	if (ret)
++		goto err_mod;
++
++	ret = pm_runtime_set_active(dev);
++	if (ret)
++		goto err_mod;
++
++	pm_runtime_set_autosuspend_delay(dev, 500);
++	pm_runtime_use_autosuspend(dev);
++	pm_runtime_enable(dev);
++
++	ret = pm_request_autosuspend(dev);
++	if (ret < 0) {
++		pm_runtime_disable(dev);
++		pm_runtime_dont_use_autosuspend(dev);
++		goto err_mod;
++	}
++
++	dev_info(dev,
++		 "minimal HDMI AHUB ready: APBIF1/DMA4 -> TDM1/TX0\n");
++
++	return 0;
++
++err_mod:
++	clk_disable_unprepare(ahub->mod_clk);
++err_bus:
++	clk_disable_unprepare(ahub->bus_clk);
++err_pll:
++	clk_disable_unprepare(ahub->pll);
++err_reset:
++	reset_control_assert(ahub->rst);
++	return ret;
++}
++
++static void h616_ahub_remove(struct platform_device *pdev)
++{
++	struct h616_ahub *ahub = platform_get_drvdata(pdev);
++
++	pm_runtime_disable(&pdev->dev);
++	pm_runtime_dont_use_autosuspend(&pdev->dev);
++
++	if (!pm_runtime_status_suspended(&pdev->dev))
++		h616_ahub_runtime_suspend(&pdev->dev);
++
++	reset_control_assert(ahub->rst);
++}
++
++static const struct of_device_id h616_ahub_of_match[] = {
++	{ .compatible = "allwinner,sun50i-h616-ahub-hdmi" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, h616_ahub_of_match);
++
++static struct platform_driver h616_ahub_driver = {
++	.probe  = h616_ahub_probe,
++	.remove = h616_ahub_remove,
++	.driver = {
++		.name = "sun50i-h616-ahub-hdmi",
++		.of_match_table = h616_ahub_of_match,
++		.pm = pm_ptr(&h616_ahub_pm_ops),
++	},
++};
++module_platform_driver(h616_ahub_driver);
++
++MODULE_AUTHOR("Allwinner Technology Co., Ltd.; nuubOS contributors");
++MODULE_DESCRIPTION("Minimal Allwinner H616/H700 AHUB HDMI audio driver");
++MODULE_LICENSE("GPL");
+--- a/sound/soc/sunxi/Kconfig
++++ b/sound/soc/sunxi/Kconfig
+@@ -67,4 +67,13 @@
+ 	tristate
+ 	select REGMAP
+ 
++config SND_SUN50I_H616_AHUB_HDMI
++	tristate "Allwinner H616/H700 audio hub, for HDMI playback only"
++	depends on OF && COMMON_CLK
++	select REGMAP_MMIO
++	select SND_SOC_GENERIC_DMAENGINE_PCM
++	help
++	  Plays 48 kHz stereo S16_LE through APBIF1 and TDM1 into the
++	  DesignWare HDMI controller.
++
+ endmenu
+--- a/sound/soc/sunxi/Makefile
++++ b/sound/soc/sunxi/Makefile
+@@ -7,3 +7,4 @@
+ obj-$(CONFIG_SND_SUN8I_CODEC) += sun8i-codec.o
+ obj-$(CONFIG_SND_SUN8I_ADDA_PR_REGMAP) += sun8i-adda-pr-regmap.o
+ obj-$(CONFIG_SND_SUN50I_DMIC) += sun50i-dmic.o
++obj-$(CONFIG_SND_SUN50I_H616_AHUB_HDMI) += sun50i-h616-ahub.o

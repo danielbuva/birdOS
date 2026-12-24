@@ -11,6 +11,8 @@ long paths, 1 KiB clusters, U-Boot in the loader area. A small program stands
 in for the first stage and leaves the card selected; BL31 is not in it.
 Checks who started Linux, how often the watchdog had to help, and that the
 panel arrives awake. No time printed here is a speed.
+With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, and
+kernels of two halves for two cores (pair.py) are tested as well.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
 import gzip
@@ -177,7 +179,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-') + 'gcc'
-        source = '#include <sys/mman.h>\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    printf("supply=%02x\\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));\n    property("spl", T "chosen/bird,spl-ticks");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    int n = klog')
+        source = '#include <sys/mman.h>\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    printf("supply=%02x\\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));\n    property("spl", T "chosen/bird,spl-ticks");\n    property("held", T "chosen/bird,held-core");\n    property("cores", "/sys/devices/system/cpu/online");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    int n = klog')
         (work / 'init.c').write_text(source)
         run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
         (work / 'filler').write_bytes(random.Random(1).randbytes(3 << 20))
@@ -245,6 +247,26 @@ def main():
             ('no kernel', {'KERNEL': None}, {}, None, 2),
             ('a selector in another form, U-Boot damaged', {'selector': b'x\n'}, {'uboot': True}, None, 2),
         )
+        if os.environ.get('BROTLI_TGZ'):
+            run(sys.executable, '-B', BOOT / 'pair.py', os.environ['BROTLI_TGZ'], image, work / 'pair')
+            pair = (work / 'pair').read_bytes()
+
+            def spoiled(at):
+                data = bytearray(pair)
+                data[at] ^= 1
+                return {'KERNEL': bytes(data)}
+            middle = len(pair) // (128 << 10) // 2 * (128 << 10) + 64    # a turn of the first half begins here
+            two = {'KERNEL': pair}
+            cases += (
+                ('two halves', two, {'held': True}, ours, 0),
+                ('two halves in pieces', two, {'held': True, 'scattered': True}, ours, 0),
+                ('two halves, and Linux waits for the archive', {**late, **two}, {'held': True, 'count': ran, 'late': True}, ours, 0),
+                # U-Boot can't read such a kernel, so nothing starts.
+                ('the first half damaged', spoiled(middle + 1000), {}, None, 2),
+                ('the second half damaged', spoiled(middle + 65536 + 1000), {}, None, 2),
+                ('sizes of the halves damaged', spoiled(24), {}, None, 2),
+                ('the cut damaged', spoiled(21), {}, None, 2),
+            )
         only = os.environ.get('ONLY')
         for name, change, options, who, restarts in cases:
             if only and not re.search(only, name):
@@ -270,13 +292,15 @@ def main():
             text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost,
                               options.get('deaf'), 90 if who else 100, options.get('lab'))
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'supply')}
+                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'supply', 'held', 'cores')}
             bad = []
             started = None if '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
                 bad.append(f'started by {started}')
             if said.count('watchdog') != restarts:
                 bad.append(f'{said.count("watchdog")} restarts')
+            if who and (bool(found['held']) != bool(options.get('held')) or found['cores'] != b'0-3\n'):
+                bad.append('the second core')
             if options.get('scattered') and pieces < 3:
                 bad.append('not in pieces')
             status = re.search(r'panel-mipi.*woke (-?\d+) ms.*power mode (\w+) \(0\), self-test (\w+)', text)

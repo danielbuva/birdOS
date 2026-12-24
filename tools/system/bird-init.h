@@ -154,10 +154,13 @@ static const struct service services[] = {
      * first plays on a dummy output until the speaker appears. */
     { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts bird-dev",
       .argv = ARGV("/usr/bin/busybox", "sh", "-c",
-                   /* bird-click, with menu clicks on, already holds it. */
+                   /* bird-click, with menu clicks on, already holds it. So does the small
+                    * player (apps/player/play-sound.h) if this service died in its game:
+                    * then aplay comes after its lock. */
                    "h=; [ ! -f /run/bird-click.pid ] || read h </run/bird-click.pid; "
                    "[ -n \"$h\" ] && kill -0 $h 2>/dev/null || { "
-                   "aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null & h=$!; }; "
+                   "l=; [ ! -e /run/bird-player.sound ] || l='flock /run/bird-player.sound'; "
+                   "$l aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null & h=$!; }; "
                    "export BIRD_CODEC_JOB=$h; "
                    "exec /usr/bin/pipewire -c bird.conf"),
       .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV,
@@ -197,6 +200,13 @@ static const struct service services[] = {
       .after = "userconfig bird-dev rocknix-automount seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/usr/bin/bird-ready", "start") },
+    /* A game chosen before the shell (essway) is there (bird-first.h). Off until
+     * it is measured on a unit: only a card with this file starts it. It stands
+     * below bird-ready, which then never waits for the look at that file. */
+    { .name = "bird-first-game", .kind = ONESHOT, .after = "rocknix-automount seatd", .ignore_failure = true,
+      /* Shorter than essway's, whose shell waits for a stuck one to be killed. */
+      .if_exists = "/storage/bird-data/Bird/dev/first-game", .stop_ms = 18000,
+      .argv = ARGV("/usr/bin/bird-scope", "first") },
     /* A game may start now, and would wait at about 200 places for the card
      * and the unpacking. Bring RetroArch, its libraries and the driver into
      * memory first (docs/SD_CARD.md). The other devices can wait a second.

@@ -1,0 +1,653 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Cardinal: the menu as a flight of big cards standing one behind the other
+ * (apps/cardinal/README.md). The chosen card is in front; Down walks past it to
+ * the next, Up brings it back, A flies a new set in from far away. A red bird
+ * sits on the front card and hops when it changes. Nothing wakes at rest.
+ *
+ * A card is drawn flat, once, and put on the screen with a little turn, column
+ * heights falling to the right; only screen lines that differ from the last
+ * frame are written. Built only as a look; part of bird-launcher.c. All drawing
+ * is our own; the letters and icons are xmbird's generated tables, the helpers
+ * fantail's draw.h. */
+
+#define INK_PAPER 0x221a26U
+#define INK_TEXT 0xfbf4ecU
+#define INK_SOFT 0xc3b3bfU
+#define INK_BACK 0x140f18U
+#include "../fantail/draw.h"
+
+#define CW 408               /* a card, flat */
+#define CH 264
+#define CBAND 46             /* the strip with its name, seen on the cards behind */
+#define CFX 290.0f           /* the front card: the middle of its foot */
+#define CFY 406.0f
+#define CVX 820.0f           /* where the flight goes to */
+#define CVY (-84.0f)
+#define CDEEP 4              /* cards behind the front one */
+#define CSLOTS 8
+#define CHORIZON 292
+#define CTILT 0.055f         /* how much shorter the right edge is */
+#ifndef CMOVE_MS
+#define CMOVE_MS 140U        /* 0: every press cuts */
+#endif
+#ifndef COPEN_MS
+#define COPEN_MS 180U
+#endif
+#define CFRAME_MS 16U
+#define CCREAM 0xfffaf0U
+
+struct cd_slot {
+    u64 key;
+    u32 age;
+    u32 px[CW * CH];         /* 0: clear */
+};
+static struct cd_slot cd_slot[CSLOTS];
+static u32 cd_back[2][INK_SW * INK_FOOT] __attribute__((aligned(16)));
+static union {
+    u32 sheet[INK_W * 384];
+    u32 art[288 * 272];      /* the game's picture at its own size */
+} cd_scratch;
+static u32 cd_frame;
+static u32 cd_pictured;      /* the list whose games have shown a picture */
+
+static struct {
+    int shown, flip;
+    u32 view, page, place, level, chosen, count;
+    int off, fade;           /* in 1/256 of a card, and of the set's arrival */
+    int from_off, from_fade;
+    u64 started, next, foot;
+} cd_at;
+
+/* ---- one card, flat ---- */
+
+struct cd_face {
+    const char *name, *value, *sub;
+    u32 hue, item, number, muted, star, chevrons, front, art, inner;
+};
+
+static void cd_round(u32 *px, int r) {
+    for (int y = 0; y < CH; y++) {
+        int d = y < r ? r - y : CH - 1 - y < r ? y - (CH - 1 - r) : 0;
+        int in = 0;
+        while (d && (r - in) * (r - in) + d * d > r * r + r) in++;
+        for (int x = 0; x < CW; x++)
+            px[y * CW + x] = x < in || x >= CW - in ? 0U : px[y * CW + x] | 0xff000000U;
+    }
+}
+
+/* A letter or two, three times their size: the cover of a game without one. */
+static void cd_initials(int cx, int cy, const char *name, u32 tone) {
+    const struct xmb_glyph *glyph[2];
+    u32 n = 0U;
+    int width = 0, start = 1;
+    if (ink_coded(name)) {
+        ink_icon(cx, cy, XI_GAME, 84, tone);
+        return;
+    }
+    while (*name && n < 2U) {
+        const char *at = name;
+        u32 code = ink_utf8(&name);
+        if (code == ' ' || code == '-' || code == '(') {
+            start = 1;
+            continue;
+        }
+        if (start) {
+            glyph[n] = ink_next_glyph(&ink_big, &at);
+            width += glyph[n++]->advance * 3;
+        }
+        start = 0;
+    }
+    int pen = cx - width / 2, top = cy - ink_big.ascent * 3 * 55 / 100 - 6;
+    for (u32 i = 0U; i < n; i++) {
+        const struct xmb_glyph *g = glyph[i];
+        ink_mask(pen + g->left * 3, top + g->top * 3, ink_big.bits + g->at, g->width, g->height,
+                 g->width * 3, g->height * 3, tone, 256U);
+        pen += g->advance * 3;
+    }
+}
+
+/* The picture the launcher has read, shrunk into the card's art window. */
+static void cd_picture(int x, int y, int w, int h) {
+    int wide = (int)picture_width, high = (int)picture_height;
+    art_draw(cd_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
+    if (wide > w) high = high * w / wide, wide = w;
+    if (high > h) wide = wide * h / high, high = h;
+    if (wide < 1 || high < 1) return;
+    int px = x + (w - wide) / 2, py = y + (h - high) / 2;
+    u32 sx = (picture_width << 16) / (u32)wide, sy = (picture_height << 16) / (u32)high;
+    for (int row = 0; row < high; row++) {
+        u32 up = (u32)row * sy >> 16, down = up + (up + 1U < picture_height);
+        for (int at = 0; at < wide; at++) {
+            u32 u = (u32)at * sx >> 16, next = u + (u + 1U < picture_width);
+            const u32 *a = cd_scratch.art + up * picture_width, *b = cd_scratch.art + down * picture_width;
+            ink_to[(py + row) * ink_w + px + at] =
+                ink_mix(ink_mix(a[u], a[next], 128U), ink_mix(b[u], b[next], 128U), 128U);
+        }
+    }
+}
+
+/* What opens from a page or a list, on the right of its card. */
+static void cd_inside(const struct cd_face *f, int x, int w) {
+    u32 item = f->item;
+    char words[96], small[32];
+    u32 count = 0U, muted = 0U;
+    u8 behind[MENU_ROWS_MAX];
+    const struct menu_node *node = 0;
+    if (item >= ITEM_NODE && item < ITEM_SYSTEM) node = &menu_node[item & ITEM_INDEX];
+    if (node && node->kind == MENU_KIND_PAGE) {
+        count = menu_page_rows(item & ITEM_INDEX, behind, &muted);
+        for (u32 i = 0U; i < count && i < 5U; i++) {
+            int y = CBAND + 32 + (int)i * 36;
+            ink_disc((float)x + 6.0f, (float)y, 4.0f, f->hue);
+            (void)ink_text(&ink_mid, x + 20, y,
+                           ink_title(menu_node[behind[i]].label, words, sizeof(words)), 0x3a2c36U, w - 20);
+        }
+    } else if (node && node->kind == MENU_KIND_LIST && node->target != MENU_LIST_SEARCH &&
+               list_known(node->target)) {
+        u32 n = append_number(small, 0U, list_count(node->target));
+        small[n] = 0;
+        ink_disc((float)(x + w / 2), (float)(CBAND + 108), 34.0f, ink_mix(CCREAM, f->hue, 60U));
+        (void)ink_text(&ink_big, x + (w - ink_width(&ink_big, small)) / 2, CBAND + 108, small,
+                       0x3a2c36U, w);
+    } else if (item < ITEM_MEDIA) {
+        const char *system = ink_system(catalog_system_name(catalog_entry_system(item)), words,
+                                        sizeof(words));
+        (void)ink_text(ink_width(&ink_mid, system) > w ? &ink_small : &ink_mid, x, CBAND + 44, system,
+                       0x3a2c36U, w);
+        /* The whole name, on two lines if it takes them. */
+        const char *at = f->name;
+        if (ink_width(&ink_big, f->name) <= CW - 60) at = "";
+        for (int line = 0; line < 3 && *at; line++) {
+            char part[64];
+            u32 n = 0U, cut = 0U;
+            while (at[n] && n + 1U < sizeof(part)) {
+                part[n] = at[n], n++, part[n] = 0;
+                if (ink_width(&ink_small, part) > w) break;
+                if (at[n] == ' ') cut = n;
+            }
+            if (at[n] && cut && line < 2) n = cut;
+            part[n] = 0;
+            (void)ink_text(&ink_small, x, CBAND + 86 + line * 24, part, 0x6e5c68U, w);
+            at += n;
+            while (*at == ' ') at++;
+        }
+    } else if (node && node->kind == MENU_KIND_INFO && f->value) {
+        (void)ink_text(&ink_mid, x, CBAND + 110, f->value, 0x3a2c36U, w);
+    }
+}
+
+static struct cd_slot *cd_card(const struct cd_face *f) {
+    struct cd_slot *old = &cd_slot[0];
+    u32 facts[9] = {f->hue, f->item, f->number, f->muted, f->star, f->chevrons, f->front, f->art, f->inner};
+    u64 key = ink_hash(1469598103934665603UL, facts, sizeof(facts));
+    key = ink_hash_text(ink_hash_text(ink_hash_text(key, f->name), f->value), f->sub) | 1U;
+    for (u32 i = 0U; i < CSLOTS; i++) {
+        if (cd_slot[i].key == key) {
+            cd_slot[i].age = cd_frame;
+            return &cd_slot[i];
+        }
+        if (cd_slot[i].age < old->age) old = &cd_slot[i];
+    }
+    old->key = key, old->age = cd_frame;
+    u32 hue = f->muted ? ink_mix(f->hue, 0x8a8088U, 190U) : f->hue;
+    ink_into(old->px, CW, CH);
+    /* Cream paper under a band of its colour. */
+    for (int y = 0; y < CH; y++)
+        ink_fill(0, y, CW, y + 1, y < CBAND ? ink_mix(hue, 0xffffffU, (u32)(CBAND - y) * 46U / CBAND)
+                                            : ink_mix(CCREAM, hue, (u32)(y - CBAND) * 40U / (CH - CBAND)),
+                 256U);
+    ink_fill(0, CBAND, CW, CBAND + 3, ink_mix(hue, 0U, 60U), 256U);
+    /* The band: number, name, and what it is set to. */
+    int x = 16, right = CW - 14;
+    if (f->value) {
+        int width = ink_width(&ink_mid, f->value);
+        if (width > 160) width = 160;
+        if (f->chevrons) {
+            (void)ink_text(&ink_mid, right - 14, CBAND / 2, ">", CCREAM, 16);
+            (void)ink_text(&ink_mid, right - 34 - width, CBAND / 2, "<", CCREAM, 16);
+            right -= 20;
+        }
+        (void)ink_text(&ink_mid, right - width, CBAND / 2, f->value, CCREAM, width + 4);
+        right -= width + (f->chevrons ? 24 : 14);
+    }
+    int end = ink_text(&ink_big, x, CBAND / 2, f->name, CCREAM, right - x - (f->star ? 28 : 0));
+    if (f->star) ink_icon(end + 18, CBAND / 2, XI_STAR, 22, 0xffe27aU);
+    /* The window on the left: a picture, a made cover, or a sign. */
+    int wx = 14, wy = CBAND + 16, ww = 188, wh = CH - CBAND - 30;
+    u32 seed = 0U;
+    for (const char *at = f->name; *at; at++) seed = seed * 31U + (u8)*at;
+    int game = f->item < ITEM_MEDIA;
+    if (f->art == 1U) {
+        ink_box(wx, wy, wx + ww, wy + wh, 12, ink_mix(hue, 0U, 150U));
+        cd_picture(wx + 4, wy + 4, ww - 8, wh - 8);
+    } else if (f->art == 2U) { /* its picture is on the way */
+        ink_box(wx, wy, wx + ww, wy + wh, 12, ink_mix(CCREAM, hue, 50U));
+    } else {
+        u32 ground = game ? ink_mix(hue, (seed & 1U) ? 0x2a1630U : 0xffd9a0U, 50U + (seed >> 3) % 90U) : hue;
+        ink_box(wx, wy, wx + ww, wy + wh, 12, ground);
+        /* Feathers: slanted bars, placed by the name. */
+        ink_top = wy, ink_end = wy + wh;
+        for (int i = 0; i < 3; i++) {
+            float at = (float)(wx + 30 + (int)((seed >> (i * 5)) % 130U));
+            ink_segment(at, (float)(wy + wh + 10), at + 60.0f, (float)(wy + wh - 70 - i * 34),
+                        9.0f, ink_mix(ground, CCREAM, 34U + (u32)i * 16U));
+        }
+        ink_top = 0, ink_end = CH;
+        if (game) cd_initials(wx + ww / 2, wy + wh / 2, f->name, CCREAM);
+        else ink_icon(wx + ww / 2, wy + wh / 2, ink_item_icon(f->item), 96, CCREAM);
+    }
+    cd_inside(f, wx + ww + 18, CW - wx - ww - 30);
+    cd_round(old->px, 18);
+    return old;
+}
+
+/* ---- the card of a row ---- */
+
+static struct cd_slot *cd_row(u32 row, u32 hue, int front, int home) {
+    char small[96], value_words[64];
+    struct cd_face f = {0};
+    u32 item = item_on_row(row);
+    const char *name = item_name(item), *value = 0;
+    if (!name) return 0;
+    f.muted = view == VIEW_MENU && row_is_muted(row);
+    value = ink_row_value(item, &name);
+    f.star = !value && view != VIEW_FAVORITES && is_item_favorite(item);
+    if (item >= ITEM_NODE && item < ITEM_SYSTEM) name = ink_title(name, small, sizeof(small));
+    else if (item < ITEM_SYSTEM || item >= ITEM_CATEGORY) name = ink_name(name, small, sizeof(small));
+    else name = ink_system(name, small, sizeof(small));
+    f.name = name;
+    f.value = value ? ink_title(value, value_words, sizeof(value_words)) : 0;
+    f.hue = home ? ink_hue(item & ITEM_INDEX) : hue;
+    f.item = item;
+    f.front = (u32)front;
+    f.chevrons = front && value && view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING;
+    if (front && item < ITEM_MEDIA && view_takes_pictures()) {
+        u32 list = view << 16 | (view == VIEW_GAMES ? active_system + 1U : 0U);
+        if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U)
+            f.art = 1U, cd_pictured = list, f.number = (u32)picture_item + 1U;
+        else if (picture_item != item && cd_pictured == list)
+            f.art = 2U;
+    }
+    /* What the card shows of the place behind it can change under the same name. */
+    if (item >= ITEM_NODE && item < ITEM_SYSTEM) {
+        const struct menu_node *node = &menu_node[item & ITEM_INDEX];
+        if (node->kind == MENU_KIND_PAGE) {
+            u8 behind[MENU_ROWS_MAX];
+            u32 muted = 0U, n = menu_page_rows(item & ITEM_INDEX, behind, &muted);
+            f.inner = (u32)ink_hash(n, behind, n) | 1U;
+        } else if (node->kind == MENU_KIND_LIST && node->target != MENU_LIST_SEARCH &&
+                   list_known(node->target)) {
+            f.inner = list_count(node->target) + 1U;
+        }
+    }
+    return cd_card(&f);
+}
+
+/* ---- the room ---- */
+
+static void cd_room(u32 hue) {
+    u32 sky_top = ink_mix(0x17101fU, hue, 36U), sky_low = ink_mix(0x2b1c33U, hue, 120U);
+    u32 floor = ink_mix(0x100b14U, hue, 26U);
+    for (int y = 0; y < INK_FOOT; y++) {
+        u32 tone = y < CHORIZON ? ink_mix(sky_top, sky_low, (u32)y * 256U / CHORIZON)
+                                : ink_mix(sky_low, floor, y < CHORIZON + 40 ? (u32)(y - CHORIZON) * 256U / 40U : 256U);
+        u64 two = (u64)tone << 32 | tone;
+        u64 *out = (u64 *)(ink_to + y * INK_SW);
+        for (int i = 0; i < INK_SW / 2; i++) out[i] = two;
+    }
+    /* Boards of the floor, running to the far end. */
+    u32 line = ink_mix(floor, CCREAM, 20U);
+    for (int y = CHORIZON + 8; y < INK_FOOT; y++) {
+        int depth = y - CHORIZON;
+        u32 share = depth < 60 ? (u32)depth * 256U / 60U : 256U;
+        for (int i = -8; i <= 8; i++) {
+            int x = 560 + i * depth * 9 / 10;
+            if (x >= 0 && x < INK_SW - 1)
+                ink_to[y * INK_SW + x] = ink_mix(ink_to[y * INK_SW + x], line, share);
+        }
+    }
+}
+
+/* A card on the screen: `s` its size, its foot's middle at (cx, foot), `dim`
+ * of the way into the haze and `see` of 256 see-through. rough: one sample a pixel, for a moving frame.
+ * mirror: the few lines under it in the floor. */
+struct cd_hole { int x0, x1, y0, y1; }; /* what a nearer card will cover */
+
+static void cd_stand(const struct cd_slot *slot, float cx, float foot, float s, u32 dim, u32 haze,
+                     u32 see, int rough, int mirror, const struct cd_hole *hole) {
+    float wide = (float)CW * s * 0.965f;
+    float left = cx - wide * 0.5f;
+    float tall = (float)CH * s;
+    int x0 = (int)left, x1 = (int)(left + wide);
+    static int top16[INK_SW], step[INK_SW], column[INK_SW];
+    int from = x0 < 0 ? 0 : x0, till = x1 > INK_SW ? INK_SW : x1;
+    if (from >= till || tall < 2.0f) return;
+    float inv = 1.0f / wide;
+    for (int x = from; x < till; x++) {
+        float t = ((float)x + 0.5f - left) * inv; /* 0..1 across the screen */
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+        float near = 1.0f - CTILT * t;            /* the height there, against the left edge */
+        float u = t * (1.0f - CTILT) / near;      /* and the card's own place, in perspective */
+        float high = tall * near;
+        float middle = foot - tall * 0.5f;
+        column[x] = (int)(u * (float)(CW - 1) * 65536.0f);
+        top16[x] = (int)((middle - high * 0.5f) * 65536.0f);
+        step[x] = (int)((float)CH / high * 65536.0f);
+    }
+    int y0 = (int)(foot - tall) - 1, y1 = (int)foot + 1;
+    if (mirror) y0 = (int)foot + 3, y1 = y0 + 34;
+    if (y0 < 0) y0 = 0;
+    if (y1 > INK_FOOT) y1 = INK_FOOT;
+    for (int y = y0; y < y1; y++) {
+        int at = y;
+        u32 share = 256U - see;
+        if (mirror) {
+            int down = y - ((int)foot + 3);
+            at = (int)foot - 6 - down;
+            share = share * (u32)(34 - down) / 110U;
+        }
+        int y16 = (at << 16) + 32768;
+        u32 *out = ink_to + y * INK_SW;
+        /* The row, but for the piece a nearer card covers. */
+        int skip = hole && y >= hole->y0 && y < hole->y1;
+        for (int x = from; x < till; x++) {
+            if (skip && x >= hole->x0 && x < hole->x1) {
+                x = hole->x1 - 1;
+                continue;
+            }
+            int d = y16 - top16[x];
+            if (d < 0) continue;
+            u32 v = (u32)(((u64)(u32)d * (u32)step[x]) >> 16);
+            if (v >= (u32)CH << 16) continue;
+            u32 u = (u32)column[x], p;
+            /* Mixed only where a name is read on a card further back. */
+            if (rough || mirror || s == 1.0f || v >= (u32)CBAND << 16) {
+                p = slot->px[(v >> 16) * CW + ((u + 32768U) >> 16)];
+                if (!p) continue;
+            } else {
+                u32 iv = v >> 16, iu = u >> 16;
+                const u32 *a = slot->px + iv * CW + iu;
+                u32 right = iu + 1U < CW, down = iv + 1U < CH ? CW : 0U;
+                u32 fu = (u >> 8) & 255U, fv = (v >> 8) & 255U;
+                if (!a[0] || !a[right] || !a[down] || !a[down + right]) {
+                    p = a[0];
+                    if (!p) continue;
+                } else {
+                    p = ink_mix(ink_mix(a[0] & 0xffffffU, a[right] & 0xffffffU, fu),
+                                ink_mix(a[down] & 0xffffffU, a[down + right] & 0xffffffU, fu), fv);
+                }
+            }
+            p &= 0xffffffU;
+            if (dim) p = ink_mix(p, haze, dim);
+            out[x] = share >= 256U ? p : ink_mix(out[x], p, share);
+        }
+    }
+}
+
+/* Where a card at depth d stands: 0 the front, 1 the one behind it, below 0 on
+ * its way past the person. */
+static void cd_place(float d, float *cx, float *foot, float *s, u32 *dim, u32 *see) {
+    if (d < 0.0f) {
+        float t = -d;
+        *s = 1.0f + 0.34f * t;
+        *cx = CFX - 330.0f * t;
+        *foot = CFY + 96.0f * t;
+        *dim = 0U;
+        *see = (u32)(256.0f * t);
+        return;
+    }
+    float k = 1.0f / (1.0f + 0.215f * d);
+    *s = k;
+    *cx = CVX + (CFX - CVX) * k;
+    *foot = CVY + (CFY - CVY) * k;
+    float f = d * 34.0f;
+    *dim = f >= 200.0f ? 200U : (u32)f;
+    *see = 0U;
+}
+
+/* The bird: a red cardinal, standing at (x, y). lift: its hop. */
+static void cd_bird(float x, float y, int lift) {
+    y -= (float)lift;
+    ink_segment(x - 4.0f, y - 2.0f, x - 4.0f, y + (float)lift * 0.0f + 2.0f, 1.2f, 0xe39a52U);
+    ink_segment(x + 4.0f, y - 2.0f, x + 4.0f, y + 2.0f, 1.2f, 0xe39a52U);
+    ink_segment(x + 8.0f, y - 10.0f, x + 24.0f, y - 2.0f, 4.0f, 0xa81f2aU); /* tail */
+    ink_segment(x - 2.0f, y - 14.0f, x + 7.0f, y - 11.0f, 11.0f, 0xd7303aU);
+    ink_disc(x - 8.0f, y - 25.0f, 9.0f, 0xe23a40U);
+    ink_segment(x - 8.0f, y - 33.0f, x + 1.0f, y - 40.0f, 2.6f, 0xe23a40U); /* crest */
+    ink_segment(x - 5.0f, y - 31.0f, x + 1.0f, y - 40.0f, 1.8f, 0xe23a40U);
+    ink_segment(x - 14.0f, y - 24.0f, x - 10.0f, y - 22.0f, 4.0f, 0x2a1418U); /* mask */
+    ink_segment(x - 18.0f, y - 23.0f, x - 15.0f, y - 22.0f, 2.4f, 0xf2a23aU); /* beak */
+    ink_disc(x - 10.0f, y - 27.0f, 1.8f, 0xfff4e8U);
+    ink_segment(x + 1.0f, y - 14.0f, x + 10.0f, y - 8.0f, 4.0f, 0xb8252fU); /* wing */
+}
+
+/* off: how far the flight still is from its place, in 1/256 of a card.
+ * arrive: how much of a new set has arrived, 256: all. */
+static void cd_flight(u32 hue, int home, int off, int arrive) {
+    u32 count = current_count();
+    u32 haze = ink_mix(0x2b1c33U, hue, 120U); /* the sky's colour low down */
+    int rough = off != 0 || arrive != 256;
+    if (!count) return;
+    int deep = count > (u32)CDEEP ? CDEEP : (int)count - 1;
+    /* From the furthest to the nearest. */
+    for (int k = deep + 1; k >= -1; k--) {
+        float d = (float)k + (float)off / 256.0f;
+        float cx, foot, s;
+        u32 dim, see, row;
+        if (d <= -0.999f || d >= (float)deep + 0.999f) continue;
+        if (count == 1U && k) continue;
+        row = (selection + count * 2U + (u32)(int)k) % count;
+        u32 *screen = ink_to;
+        struct cd_slot *slot = cd_row(row, hue, k == 0, home);
+        ink_into(screen, INK_SW, INK_FOOT); /* a card drawn anew leaves the helpers on it */
+        if (!slot) continue;
+        cd_place(d, &cx, &foot, &s, &dim, &see);
+        /* The far end of the line fades in and out. */
+        if (d > (float)deep) {
+            u32 more = (u32)((d - (float)deep) * 256.0f);
+            see = more > 256U ? 256U : more;
+        }
+        see += (256U - see) * (u32)(256 - arrive) / 256U;
+        if (see >= 250U) continue;
+        /* The card one nearer, if it is solid, hides most of this one. */
+        struct cd_hole hole, *hidden = 0;
+        float near = (float)(k - 1) + (float)off / 256.0f;
+        if (arrive == 256 && near >= 0.0f && (count > 1U || k == 1)) {
+            float nx, nf, ns;
+            u32 nd, nsee;
+            cd_place(near, &nx, &nf, &ns, &nd, &nsee);
+            float half = (float)CW * ns * 0.965f * 0.5f, tall = (float)CH * ns;
+            float edge = 20.0f * ns, tilt = tall * CTILT * 0.5f + 1.0f;
+            hole.x0 = (int)(nx - half + edge) + 1, hole.x1 = (int)(nx + half - edge);
+            hole.y0 = (int)(nf - tall + tilt) + 1, hole.y1 = (int)(nf - tilt);
+            if (hole.x0 < 0) hole.x0 = 0;
+            hidden = &hole;
+        }
+        if (k == 0 && !off && arrive == 256) cd_stand(slot, cx, foot, s, dim, haze, see, 0, 1, 0);
+        cd_stand(slot, cx, foot, s, dim, haze, see, rough, 0, hidden);
+    }
+}
+
+static void cd_header(u32 root, u32 level, u32 hue) {
+    char words[96], crumb[64];
+    u32 count = current_count(), length;
+    (void)ink_status(INK_SW - 16, 24, INK_TEXT);
+    if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH) return;
+    if (!level) {
+        (void)ink_text(&ink_big, 18, 30, "birdOS", INK_TEXT, 200);
+    } else {
+        if (level > 1U) {
+            const char *s = ink_title(menu_node[root].label, crumb, sizeof(crumb));
+            ink_box(18, 8, 30, 20, 3, hue);
+            (void)ink_text(&ink_small, 38, 14, s, INK_SOFT, 220);
+        }
+        (void)ink_text(&ink_big, 18, level > 1U ? 42 : 30, ink_place(root, words, sizeof(words)),
+                       INK_TEXT, 260);
+    }
+    if (count > 1U) {
+        length = append_number(words, 0U, selection + 1U);
+        words[length++] = ' ', words[length++] = '/', words[length++] = ' ';
+        length = append_number(words, length, count);
+        words[length] = 0;
+        (void)ink_text(&ink_small, 18, level > 1U ? 74 : 62, words, INK_SOFT, 120);
+    }
+}
+
+/* The screen above the hints, into the buffer the screen does not hold. */
+static void cd_compose(int off, int arrive) {
+    u32 *to = cd_back[!cd_at.flip];
+    u32 root, level, hue;
+    ink_where(&root, &level);
+    hue = !level && current_count() ? ink_hue(item_on_row(selection) & ITEM_INDEX)
+          : root ? ink_hue(root) : 0xd7303aU;
+    cd_frame++;
+    ink_into(to, INK_SW, INK_FOOT);
+    cd_room(hue);
+    if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH) {
+        ink_sheet(cd_scratch.sheet, 384, hue);
+        ink_into(to, INK_SW, INK_FOOT);
+        ink_box((INK_SW - INK_W) / 2 - 4, 44, (INK_SW + INK_W) / 2 + 4, INK_FOOT, 10, hue);
+        for (int y = 0; y < 384; y++)
+            for (int x = 0; x < INK_W; x++)
+                to[(52 + y) * INK_SW + (INK_SW - INK_W) / 2 + x] = cd_scratch.sheet[y * INK_W + x];
+    } else {
+        cd_flight(hue, !level, off, arrive);
+        ink_into(to, INK_SW, INK_FOOT);
+        if (current_count() && arrive == 256) {
+            /* On the front card's far corner: up and down as it changes. */
+            int t = off < 0 ? -off : off;
+            if (t > 256) t = 256;
+            cd_bird(CFX + 172.0f, CFY - (float)CH + CH * CTILT * 0.5f * 0.92f + 1.0f,
+                    t * (256 - t) / 640);
+        }
+        if (!current_count() && view != VIEW_MENU) {
+            char words[48];
+            (void)ink_text(&ink_mid, 120, 240, ink_note(menu_word[WORD_LOADING], words, sizeof(words)),
+                           INK_SOFT, 300);
+        }
+        const char *note = selected_note();
+        if (note) {
+            char words[96];
+            const char *shown = ink_note(note, words, sizeof(words));
+            int width = ink_width(&ink_small, shown);
+            if (width > 320) width = 320;
+            ink_box(INK_SW - width - 30, INK_FOOT - 34, INK_SW - 8, INK_FOOT - 6, 9, INK_BACK);
+            (void)ink_text(&ink_small, INK_SW - width - 19, INK_FOOT - 20, shown, INK_TEXT, 320);
+        }
+    }
+    cd_header(root, level, hue);
+}
+
+static void cd_frame_at(u64 now) {
+    int shown = cd_at.shown, off = 0, arrive = 256;
+#ifdef CARDINAL_ALWAYS_WHOLE /* for the test: the same pictures, drawn anew */
+    for (u32 i = 0U; i < CSLOTS; i++) cd_slot[i].key = 0U;
+    shown = 0;
+#endif
+    u32 ms = cd_at.from_fade < 256 ? COPEN_MS : CMOVE_MS;
+    if (cd_at.started && now < cd_at.started + ms) {
+        u32 t = (u32)(now - cd_at.started);
+        off = ink_ease(cd_at.from_off, 0, t, ms);
+        arrive = ink_ease(cd_at.from_fade, 256, t, ms);
+    } else {
+        cd_at.started = 0U;
+    }
+    cd_at.off = off, cd_at.fade = arrive;
+    cd_compose(off, arrive);
+    ink_present(cd_back[!cd_at.flip], cd_back[cd_at.flip], shown);
+    cd_at.flip = !cd_at.flip;
+}
+
+static int look_frame(void) {
+    u32 root, level, place, count;
+    u64 now = boot_ms();
+    int may, same;
+    if (!look_screen()) return 0;
+    ink_read_clock();
+    ink_where(&root, &level);
+    place = view == VIEW_GAMES ? active_system
+            : view == VIEW_MEDIA_ENTRIES ? active_media_category : 0U;
+    count = current_count();
+    may = cd_at.shown && look_may_animate() && !saver && !menu_dim_level;
+    same = cd_at.shown && view == cd_at.view && menu_page == cd_at.page && place == cd_at.place &&
+           count == cd_at.count;
+    if (same) {
+        int by = (int)selection - (int)cd_at.chosen;
+        /* The short way round: from the last to the first is one step on. */
+        if (count > 2U && by > (int)count / 2) by -= (int)count;
+        if (count > 2U && by < -(int)count / 2) by += (int)count;
+        if (by) {
+            if (may && by <= 8 && by >= -8) {
+                by = by > 0 ? 1 : -1;
+                cd_at.from_off = cd_at.off + by * 256;
+                if (cd_at.from_off > 256) cd_at.from_off = 256;
+                if (cd_at.from_off < -256) cd_at.from_off = -256;
+                cd_at.from_fade = 256;
+                /* One step already, so the first frame shows the press. */
+                cd_at.started = now - CFRAME_MS;
+            } else {
+                cd_at.started = 0U;
+            }
+        }
+    } else {
+        int sheet = view == VIEW_ADD || cd_at.view == VIEW_ADD || view == VIEW_CHOICES ||
+                    cd_at.view == VIEW_CHOICES || view == VIEW_SEARCH;
+        /* Deeper: the set comes from far off. Back: from beside the person. */
+        cd_at.from_off = level >= cd_at.level ? 384 : -200;
+        cd_at.from_fade = 64;
+        cd_at.started = may && !sheet ? now - CFRAME_MS : 0U;
+    }
+    cd_at.view = view, cd_at.page = menu_page, cd_at.place = place, cd_at.level = level;
+    cd_at.chosen = selection, cd_at.count = count;
+    cd_frame_at(now);
+    ink_show_foot(&cd_at.foot, cd_at.shown, level);
+    cd_at.shown = 1;
+    cd_at.next = now + CFRAME_MS;
+    pending_render_invalid = 0U;
+    displayed_charging_state = charging_state;
+    displayed_battery_percent = battery_percent;
+    return 1;
+}
+
+/* Before anything can be chosen: the room and one bare card. */
+static int look_startup(void) {
+    if (!look_screen()) return 0;
+    if (input_fd >= 0) return 1;
+    ink_into(cd_back[1], INK_SW, INK_FOOT);
+    cd_room(ink_hue(MENU_NODE_PLAY));
+    ink_box((int)CFX - 197, (int)CFY - CH, (int)CFX + 197, (int)CFY, 18, CCREAM);
+    ink_box((int)CFX - 197, (int)CFY - CH, (int)CFX + 197, (int)CFY - CH + CBAND, 18,
+            ink_hue(MENU_NODE_PLAY));
+    cd_bird(CFX + 172.0f, CFY - (float)CH + 7.0f, 0);
+    ink_show(cd_back[1], 0, INK_FOOT);
+    pending_render_invalid = 0U;
+    framebuffer_barrier();
+    return 1;
+}
+
+static void look_input(void) {}
+
+static int look_press(u32 code, int *redraw) {
+    (void)code;
+    *redraw = 0;
+    return 0;
+}
+
+static u64 look_poll_timeout(u64 timeout_ms) {
+    u64 now = boot_ms(), wait;
+    timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (!cd_at.started || saver || menu_dim_level) return timeout_ms;
+    wait = cd_at.next > now ? cd_at.next - now : 0U;
+    return wait < timeout_ms ? wait : timeout_ms;
+}
+
+static void look_service(void) {
+    u64 now = boot_ms();
+    int unused = 0;
+    (void)look_hold_over(now); /* nothing moves by itself */
+    if (!cd_at.started || saver || menu_dim_level || now < cd_at.next) return;
+    cd_at.next = now + CFRAME_MS;
+    (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
+    cd_frame_at(now);
+}
