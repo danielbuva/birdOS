@@ -75,7 +75,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   games and the Game Boy link cable.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.
-- **Night light and screen colours**, applied by the screen hardware so a game loses nothing.
+- **Night light, screen colours and colour-blind filters**, applied by the screen hardware so a game loses nothing.
 - **Battery history** and an estimate of the time left.
 - **A picture of your own** behind the menu from the start: the screen of a photo, or plain black.
 

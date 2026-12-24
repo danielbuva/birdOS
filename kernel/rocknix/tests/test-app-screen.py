@@ -98,6 +98,16 @@ class Screen(unittest.TestCase):
         self.assertGreater(sum(m[3:6]), sum(m[0:3]))
         self.assertLessEqual(sum(m[3:6]), 103)  # 40 percent of white
 
+    def test_colour_blind_moves_colours_and_keeps_grey(self):
+        for choice in (1, 2, 3):
+            (self.home / "screen").write_text(f"vision={choice}\n")
+            subprocess.run([self.apply], env=self.env, check=True, timeout=5)
+            m = self.matrix()
+            self.assertEqual(self.words(0x100, 1), (0x80000000,))
+            self.assertNotEqual(m, [256, 0, 0, 0, 256, 0, 0, 0, 256])
+            for row in range(3):
+                self.assertAlmostEqual(sum(m[row * 3:row * 3 + 3]), 256, delta=1)
+
     def test_night_hours_stay_and_wait(self):
         (self.home / "screen").write_text("night=2\nwhen=1\n")
         waiting = subprocess.Popen([self.apply], env=self.env)

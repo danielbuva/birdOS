@@ -28,14 +28,15 @@
 #define EVENING_FROM 21
 #define EVENING_UNTIL 7
 
-enum { NIGHT, WHEN, STYLE, DIM, SETTINGS };
-static const char *const setting_key[SETTINGS] = {"night", "when", "style", "dim"};
-static const char *const setting_title[SETTINGS] = {"NIGHT LIGHT", "NIGHT HOURS", "COLOURS", "EXTRA DIM"};
-static const int setting_count[SETTINGS] = {4, 2, 6, 3};
+enum { NIGHT, WHEN, STYLE, VISION, DIM, SETTINGS };
+static const char *const setting_key[SETTINGS] = {"night", "when", "style", "vision", "dim"};
+static const char *const setting_title[SETTINGS] = {"NIGHT LIGHT", "NIGHT HOURS", "COLOURS", "COLOUR BLIND", "EXTRA DIM"};
+static const int setting_count[SETTINGS] = {4, 2, 6, 4, 3};
 static const char *const setting_label[SETTINGS][6] = {
     {"OFF", "LOW", "MEDIUM", "HIGH"},
     {"ALWAYS", "21 TO 7"},
     {"NORMAL", "VIVID", "SOFT", "GREY", "AMBER", "GREEN"},
+    {"OFF", "RED WEAK", "GREEN WEAK", "BLUE WEAK"},
     {"OFF", "DIM", "DIMMEST"},
 };
 
@@ -47,12 +48,22 @@ static const int style_tone[6][3] = {
     {1000, 1000, 1000}, {1000, 1000, 1000}, {1000, 1000, 1000}, {1000, 1000, 1000},
     {1000, 720, 180}, {620, 1000, 420}};
 static const int dim_gain[3] = {1000, 650, 400};
+/* For eyes that tell red, green or blue apart badly: what they would lose is
+ * moved into the colours they keep (Machado 2009 for what is lost, the usual
+ * "daltonize" shares for where it goes). Each row adds up to one, so white and
+ * grey stay as they are. */
+static const int vision_matrix[4][3][3] = {
+    {{1000, 0, 0}, {0, 1000, 0}, {0, 0, 1000}},
+    {{1000, 0, 0}, {479, 477, 44}, {597, -689, 1092}},
+    {{1000, 0, 0}, {163, 725, 112}, {455, -645, 1190}},
+    {{741, -407, 666}, {75, 585, 340}, {0, 0, 1000}},
+};
 
 struct screen { int value[SETTINGS]; };
 
 static inline bool screen_plain(const struct screen *s)
 {
-    return !s->value[NIGHT] && !s->value[STYLE] && !s->value[DIM];
+    return !s->value[NIGHT] && !s->value[STYLE] && !s->value[VISION] && !s->value[DIM];
 }
 
 /* The nine factors, in units of 1/256, row by row: what of R, G and B each
@@ -65,9 +76,17 @@ static inline void screen_matrix(const struct screen *s, bool evening, int m[9])
     for (int row = 0; row < 3; row++) {
         long gain = (long)night_tone[night][row] * style_tone[style][row] / 1000 *
                     dim_gain[s->value[DIM]] / 1000;
+        long tone[3];
+        for (int k = 0; k < 3; k++) {
+            long mix = (long)luma[k] * (1000 - saturation) + (row == k ? 1000L * saturation : 0);
+            tone[k] = mix * gain / 1000;
+        }
+        /* The colour-blind shift first, then the look and the night on top. */
         for (int col = 0; col < 3; col++) {
-            long mix = (long)luma[col] * (1000 - saturation) + (row == col ? 1000L * saturation : 0);
-            long v = mix * gain / 1000 * CEU_ONE;
+            long v = 0;
+            for (int k = 0; k < 3; k++)
+                v += tone[k] * vision_matrix[s->value[VISION]][k][col] / 1000;
+            v *= CEU_ONE;
             m[row * 3 + col] = (int)((v + (v < 0 ? -500000 : 500000)) / 1000000);
         }
     }
