@@ -254,6 +254,7 @@
       <li>Saves are written completely or not at all, and survive a power cut.</li>
       <li>Find a game by name, typed with the buttons.</li>
       <li>Update by copying one file to the card. Games, saves and settings stay.</li>
+      <li id="get-looks" hidden>Other looks for the menu, if you want them. <a href="#themes">See them</a>.</li>
     </ul>
     <p><button type="button" class="linkish" id="which-games">Which games does it play?</button></p>
     <p class="meta">No games are included.
@@ -687,7 +688,7 @@
   }
   // What the address says now, and whether the page has finished arriving.
   var shownHash = "", ready = false;
-  var ANCHOR = /^#(folders|q-[a-z]+|top|get|converter|make|install|help|summary)$/;
+  var ANCHOR = /^#(folders|q-[a-z]+|top|get|converter|make|install|help|summary|themes)$/;
   function choosePreset(id) {
     presetId = id;
     selected = new Set(catalog.presets.find(function (p) { return p.id === id; }).options);
@@ -986,7 +987,7 @@
     b.addEventListener("click", function () {
       var card = b.parentNode, open = card.classList.contains("big");
       closeLooks();
-      if (open) return;
+      if (open) { card.scrollIntoView({ block: "nearest" }); return; }
       card.classList.add("big");
       b.setAttribute("aria-expanded", "true");
       tag.textContent = "Close";
@@ -1032,7 +1033,7 @@
   }
   function renderLooks() {
     var all = appsOffered(), box = $("theme-list"), ids = lookIds();
-    $("themes").hidden = !ids.length || view() !== "fresh";
+    $("themes").hidden = $("get-looks").hidden = !ids.length || view() !== "fresh";
     if (!ids.length) return;
     if (!box.childElementCount) {
       var ours = el("div", { "class": "lookcard", "data-look": "" });
@@ -1420,8 +1421,9 @@
     Object.keys(all).forEach(function (id) {
       var theme = !!all[id].menu;
       out.push({ name: all[id].name,
-        check: true, words: all[id].about + " " + (theme ? (lookOf(id).about || "") + " " + (lookOf(id).like || "") + " " : "") + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + (theme ? " theme menu look skin launcher xmb cross custom theme different look change menu psp menu ps3 bird design customize" : ""),
-        where: (theme ? "Menu look" + (untriedLook(id) ? ", untested" : "") : "App") + (chosenApps.has(id) ? ", picked" : ", not picked"),
+        check: true, words: all[id].about + " " + (theme ? (lookOf(id).about || "") + " " + (lookOf(id).like || "") + " " + (lookOf(id).moves === true ? "moving moves animated animation motion " : lookOf(id).moves === false ? "still " : "") : "") + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + "",
+        where: (theme ? "Menu look" + (untriedLook(id) ? ", untested" : "") : "App") + (chosenApps.has(id) ? ", picked" : ", not picked") +
+          (theme && lookOf(id).about ? ". " + lookOf(id).about : ""),
         fold: theme ? "themes" : "apps", at: '#' + (theme ? "theme" : "app") + '-list input[value="' + id + '"]' });
     });
     if (offer.parts.menu) catalog.menu.rows.forEach(function (r) {
@@ -1451,7 +1453,9 @@
       return starts(x.name, q) || starts(x.words || "", q) || one.length > 3 && starts(x.words || "", one) ||
         parts.length > 1 && parts.every(function (w) { return starts(all, w); });
     }
-    var hits = things().filter(matches)
+    // A word for looks in general finds the section, not every look by name.
+    var general = /^(themes?|looks?|skins?|menus?|menulooks?|menuthemes?|menuskins?|menustyles?|styles?|launcher|frontend|interface|appearance)$/.test(parts.join(""));
+    var hits = things().filter(function (x) { return !(general && x.fold === "themes" && x.check) && matches(x); })
       .sort(function (a, b) { return !starts(a.name, q) - !starts(b.name, q); });
     function show(x) {
       $(x.fold).open = true;
