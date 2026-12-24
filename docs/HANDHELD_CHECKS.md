@@ -140,7 +140,8 @@ Watch for these:
 
 **The build after 20** also needs fresh volumes, `bird-source-2025.02.21` and its
 `-armhf` pair: the [upstream security fixes](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20)
-change Buildroot and FFmpeg, and no Docker build of them has run yet.
+change Buildroot, FFmpeg and two kernel files, and no Docker build of them has run
+yet.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
