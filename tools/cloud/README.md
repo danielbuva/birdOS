@@ -374,7 +374,8 @@ rank two kernels. They are not device latency.
 
 For the quicker pieces of Linux's start (`start_code` in kernel.sh) a second script compares
 memory, `/sys` and events. RECORDS_IMAGE is the new kernel's tree built once more with
-[page-records-check.patch](page-records-check.patch), and checks every page record:
+[page-records-check.patch](page-records-check.patch), or
+[early-records-check.patch](early-records-check.patch) if it has `early_records=1`, and checks every page record:
 
 ```sh
 python3 tools/cloud/check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IMAGE]

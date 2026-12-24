@@ -273,7 +273,8 @@ unless it says measured.
 - **`fw_devlink=off`, about 8 ms.** One word on the command line, tried on A from memory in build 18's slot, after 18's own eight
   starts. It goes in only if the device numbers and HDMI stay the same, and suspend order and unused supplies have been looked at.
 - **A device tree without disabled nodes and `__symbols__`, about 3 ms in the emulator** instead of the 6 to 8 estimated. Written, off. On A after `next-b`, because `bird-boot`'s edits and the overlays use the tree.
-- **Pin interrupts on demand and work in the wait for the power chip, about 5 ms each.** Dot, after the kernel split's step 2.
+- **Four cuts, 10 to 15 ms together**: tree files on another core, the power chip first, less memory set-up, and not waiting for the page records.
+  [Written, off](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), checked in the emulator. Each needs its own starts from memory on A, `records_beside` last.
 - [Page records written once](LINUX_BEFORE_MENU.md#row-2-write-them-once), about 12 ms with no risk of a missing record. The A53 optimizer thread writes it.
 
 **Looked at and left: Linux keeps the card session `bird-boot` already has.** [Codex's study](https://github.com/danielbuva/birdOS/blob/codex/card-handover/docs/CARD_HANDOVER.md)

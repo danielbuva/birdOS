@@ -224,6 +224,17 @@ if [ "$links_off" = 1 ]; then
 fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
+# Four cuts between the jump and the menu that wait for their first starts on A
+# (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). Each can be tried alone.
+# The last two need page_records.
+tree_files_late=0
+power_chip_first=0
+early_records=0
+records_beside=0
+[ "$tree_files_late" = 0 ] || recipe_patch "$recipe/tree-files-late.patch" -p1 --fuzz=0
+[ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
+[ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
+[ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.

@@ -62,6 +62,7 @@ struct service {
     int restart_ms;
     bool restart_backs_off;     /* doubles the pause each time, up to 30 s; a minute up resets it */
     int stop_ms;                /* SIGTERM to SIGKILL */
+    int wait_ms;                /* ONESHOT: what comes after it waits no longer, it may go on */
     int nice;
     bool idle_io;               /* card reads wait for everyone else's */
     bool on_demand;             /* only from the control socket */
@@ -211,7 +212,7 @@ static bool settled(int i)
 {
     enum state s = run[i].state;
     return s == DONE || s == FAILED || s == SKIPPED || s == STOPPED ||
-           (s == RUNNING && SVC(i).kind == SIMPLE && run[i].ready) ||
+           (s == RUNNING && run[i].ready) ||
            (s == WAITING && SVC(i).on_demand && !run[i].requested);
 }
 
@@ -348,6 +349,12 @@ static bool awaiting_ready(size_t i)
     return run[i].state == RUNNING && SVC(i).kind == SIMPLE && !run[i].ready;
 }
 
+/* A read of the card that never comes back can't be killed either. */
+static bool awaiting_end(size_t i)
+{
+    return run[i].state == RUNNING && SVC(i).kind == ONESHOT && SVC(i).wait_ms && !run[i].ready;
+}
+
 static void start(int i)
 {
     const struct service *s = &SVC(i);
@@ -384,6 +391,9 @@ static void start(int i)
         run[i].ready = run[i].started;
     else if (s->kind == SIMPLE) {
         run[i].deadline = run[i].started + READY_POLL_MS * MS;
+        arm_timer();
+    } else if (s->wait_ms) {
+        run[i].deadline = run[i].started + s->wait_ms * MS;
         arm_timer();
     }
     say("%s start pid %d", s->name, run[i].pid);
@@ -544,7 +554,8 @@ static void arm_timer(void)
 {
     long long next = 0;
     for (size_t i = 0; i < N; i++)
-        if ((run[i].state == RESTARTING || run[i].state == STOPPING || awaiting_ready(i)) &&
+        if ((run[i].state == RESTARTING || run[i].state == STOPPING || awaiting_ready(i) ||
+             awaiting_end(i)) &&
             (!next || run[i].deadline < next))
             next = run[i].deadline;
     if (shutting_down) {
@@ -590,6 +601,10 @@ static void timer(void)
             } else {
                 run[i].deadline = t + READY_POLL_MS * MS;
             }
+        } else if (awaiting_end(i)) {
+            run[i].ready = t;
+            say("%s still runs after %d ms, the rest goes on", SVC(i).name, SVC(i).wait_ms);
+            schedule();
         } else if (run[i].state == STOPPING) {
             say("%s did not stop, killing", SVC(i).name);
             kill_group((int)i, SIGKILL);

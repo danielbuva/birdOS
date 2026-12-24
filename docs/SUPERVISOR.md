@@ -208,9 +208,12 @@ Four changes on `main` since 2026-12-24, in no build yet:
   save. Only then the second one, if it is mounted. **The 30 s are a cautious guess.**
   [card-pause.py](../tools/system/card-pause.py) measures the longest pause of a card on a
   handheld, only by reading; its head says how.
-- **The menu's supervisor starts again** 1 s after a crash, once `bird-scope recover` is
+- **The menu's supervisor starts again** 1 s after it ended for any reason but a stop or a power off, once `bird-scope recover` is
   done, and also starts when `rocknix-automount` failed. If it keeps crashing the pause doubles, up to 30 s; a
   minute without a crash resets it. If it hangs, nothing notices.
+- **A one-off step that hangs** (`wait_ms`): what comes after it goes on once the limit is over. The step
+  is left running, since a process stuck in a card read can't be killed. Set for the read-ahead (4 s),
+  the last game's files and a user's own hardware rules (10 s each).
 - **`systemctl restart` ends the old one first.** It used to start a second menu supervisor beside
   the first.
 

@@ -1,6 +1,6 @@
 # What Linux has to do before the menu
 
-Study, 2026-12-23. **Row 1 is on main since, for build 18**, and has run on no handheld. Nothing else here is built or installed. It takes the time from
+Study, 2026-12-23. The [list](#ranked-list) says what is on, written or only an idea since. It takes the time from
 the jump into Linux to the usable menu and asks of each piece of work: does the
 first usable picture need it, can its result be made at build time or taken
 over from the loader, can it move, can it go? It leaves out what
@@ -19,10 +19,12 @@ A: use them to compare two variants, not as a forecast.
 | 1 | Don't search for the display clock | **10 ms** in every ordinary start (M: the difference exists; G: its cause) | Low | Dot, tried by the boot thread | Same PLL-DE and `de` rate and same picture after an ordinary restart. A start from memory cannot show the gain |
 | 2 | Write the page records once, in order, on one core. Still wait for all of them. **On for the build after 18** (`page_records=1`) | **12 ms**, measured on A | Low | A53 optimizer thread | [Below](#row-2-write-them-once). From memory on A, 2026-12-24, 6 starts each, alternating, build 17's userland: menu 118.5 against 130.5 ms, picture 104 against 115, storage 410.5 against 424.5, applications 605 against 620, `/init` 112.7 against 124.6. Same memory total. One of the six was slow to storage (444) and applications (650), as the control sometimes is. Every record compared byte for byte in the emulator |
 | 3 | `fw_devlink=off`. **On for the build after 18** (`links_off=1`) | **4 ms**, measured on A | Medium | Boot thread | From memory on A, 2026-12-24, 5 starts each, alternating, build 15's userland: menu 124 (123 to 125) against 128 (127 to 131), picture 109 against 113, storage 425 against 429. Same device numbers, names and regulator users. New: `Couldn't request ID GPIO` from the USB driver at 59 ms. Harmless: the pin controller isn't there yet, the driver gives up, prints even that as an error (`phy-sun4i-usb.c`), and is tried again once it is. Owed: sleep order, HDMI, cable pulled and put back, build 17's userland |
-| 4 | Device tree without the parts this board switches off. Written, off, on no handheld | about 3 ms (G, was 6 to 8 E) | Low to medium | Boot thread, as a step of the build | Same device numbers, overlays and the rescue still work |
+| 4 | Device tree without the parts this board switches off. Written, off, on no handheld | about 2 ms (E), 1.8 million instructions beside rows 6 to 8 (G) | Low to medium | Boot thread, as a step of the build | Same device numbers, overlays and the rescue still work. Checked again on 2026-12-24 with rows 6 to 9 on: both panels keep their numbers and messages |
 | 5 | No files in `/sys/kernel/irq`, which nobody reads. **On for the build after 18** (`interrupt_files_off=1`) | about 5 ms (E, 5.1 of 124 million instructions) | Low | A53 optimizer thread | Dot's branch `dot/pinctrl-irq-review` (interrupts for pins only when a pin asks) is correct and saves the same 5.0 million, both together 6.1. It touches pin code, so it isn't merged |
-| 6 | The wait for the power chip | up to 5 ms (E) | Open | Boot thread | Filling it with other work is **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms. What would help is a power chip that answers sooner, or a pin controller that doesn't need it |
-| 7 | Device-tree files in `/sys` after the menu | 2 to 4 ms after row 4 (E) | Medium | Dot | `of_node` links and every reader of `/sys/firmware/devicetree` |
+| 6 | The power chip starts first. **Written, off** (`power_chip_first=1`) | up to 5 ms (E) | Medium: driver order | Boot thread, on A | [Below](#four-cuts-that-wait-for-a). Filling the wait with other work stays **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms |
+| 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off** (`tree_files_late=1`) | 4 to 5 ms (E), less with row 4 | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
+| 8 | Less memory set-up before the clock. **Written, off** (`early_records=1`) | 2 to 3 ms (E) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
+| 9 | Go on while the page records are written. **Written, off** (`records_beside=1`) | 3 to 5 ms (E) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -146,6 +148,38 @@ the new one: 2,256 blocks of 1,024, no difference, and one wrong record put in o
 interrupts (rows 5 and 7). **Not touched:** until the random numbers are ready each request for one makes a new key, about 4 million instructions. A seed from
 the loader would end that, but it is a question of trust, not of speed.
 
+## Four cuts that wait for A
+
+Written on 2026-12-24, **off**, in no build and on no handheld. One switch each in [kernel.sh](../tools/system/kernel.sh). All of it is work after
+the jump, so it still counts after the [kernel split](KERNEL_SPLIT.md). Instructions are counted on one emulated core (G), gains on A are estimates (E).
+
+| Switch | Before | Now | Counted |
+|---|---|---|---:|
+| `tree_files_late` | About 1,900 files of the device tree are made one by one before any driver, in case something looks for one or adds a property | The folders come first, because devices link to them. Another core makes the files beside the later initcalls. `/init` waits for the last one, so no program sees a difference | 4.3 of that step's 5.6 million leave the boot core |
+| `power_chip_first` | The power chip is found in tree order, on a slow bus, and the boot core waits for its regulators before the pin controller | Its bus and what the bus needs come before the other devices. The chip answers on another core while those are made. The wait stays as a guard | The wait falls from 2.7 to 0 ms, with the emulated bus |
+| `early_records` | 128 MB of page records are made one by one, those of reserved memory too, and the bounce buffer is cleared twice | 64 MB, the rest by the quicker walk. Records of reserved memory above that are copies of the first in each block. Cleared once | 9.7 to 7.7 million before the clock |
+| `records_beside` | The boot core waits for the records of all memory before the first device | It goes on and waits at the first subsys initcall | Nothing saved, 6 million run beside |
+
+The gains don't add up: together 10 to 15 ms (E). The walk fills the memory's bandwidth alone, so what runs beside it gets slower.
+With the wait for the chip gone, `packet_numbers` pays as well, about 2 ms (E).
+
+**Checked in the emulator:** same numbers for all devices at three bus speeds, same `/sys` and events, same memory in five layouts, every page record
+compared with the old way (up to 51,000 copies for reserved memory), same zone limits. 42 starts in a row without a warning. Three starts
+without clearing RAM in between, using and checking 1.7 GB each time. The complete early start with a whole release, and stopping for the right reason with
+each of ten damaged ones. `late_archive` and `packet_numbers` on beside them. `fs.file-max` and `vm.user_reserve_kbytes` differ by about 1%, because
+they come from the free memory of that moment.
+
+**Why `records_beside` is the risky one.** Three things could go wrong, and each has an answer in the patch:
+
+- **Memory runs out during the walk,** when no zone can grow. At least 32 MB have to be free before it starts. The initcalls up to the wait take under 2 MB.
+  Passed with the walk slowed to 0.9 s, 28 MB taken in the middle of it and most of the first 64 MB reserved.
+- **A freed block looks at a neighbour whose record isn't written yet,** and finds what the last start left in RAM. Only the DMA pool is freed that early,
+  so it now begins and ends at whole 4 MB blocks.
+- **Something reads a zone's size too early.** Only the watermarks do, and they are set again after the wait.
+
+**What only A can show:** the gains, and for `power_chip_first` the real bus, sleep and wake. The bus now sleeps after the devices that use it, which is the safer order,
+but no one has tried it. Try each alone from memory with `early_marks=1` in two starts, `records_beside` last.
+
 ## The rows
 
 **1. The display clock.** From the panel's message to the first display part
@@ -209,13 +243,13 @@ saves some hundred KB (E). Linux's interrupt numbers change; our tools read
 `/proc/interrupts` by name.
 
 **6. The wait for the power chip.** The boot core waits about 5 ms on a
-400 kHz bus so that no driver starts without its regulator. squashfs, fuse,
-crypto, bsg, conntrack, IPv6, packet sockets and the certificates use no
-regulator and take about 5.7 ms later on. They can run in the wait.
+400 kHz bus so that no driver starts without its regulator. Other work in the
+wait was tried and gives nothing. [The chip now starts first](#four-cuts-that-wait-for-a) instead.
 
 **7. Files for the tree.** Nothing before the menu reads
 `/sys/firmware/devicetree`. The folders have to exist early because devices
-link to them. The property files don't.
+link to them. The property files don't. All our readers are programs, so they
+come after `/init`.
 
 **Trials together:** rows 1, 3 and 4 add up in the emulator: `/init` at 176.0
 as it is, 151.0 with rows 1 and 3, 146.6 with all three (G).

@@ -1,0 +1,87 @@
+Linux 7.0.11. The device tree's files in /sys, about 1,900 of them, were made
+one by one before any driver, because something might look for one or add a
+property. Nothing in the kernel opens them and no program runs before /init, so
+another core makes them beside the later initcalls. The folders still come
+first: devices link to them. /init waits until every file is there.
+docs/LINUX_BEFORE_MENU.md, row 7.
+--- a/drivers/of/kobj.c
++++ b/drivers/of/kobj.c
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0
++#include <linux/async.h>
+ #include <linux/of.h>
+ #include <linux/slab.h>
+ 
+@@ -60,6 +61,13 @@
+ 	return name;
+ }
+ 
++/*
++ * birdOS: only the tree's folders are made at the start, because devices link to
++ * them. The files in them come on another core beside the later initcalls, and
++ * all are there before /init. Changed under of_mutex.
++ */
++static bool of_files;
++
+ int __of_add_property_sysfs(struct device_node *np, struct property *pp)
+ {
+ 	int rc;
+@@ -70,7 +78,7 @@
+ 	if (!IS_ENABLED(CONFIG_SYSFS))
+ 		return 0;
+ 
+-	if (!of_kset || !of_node_is_attached(np))
++	if (!of_kset || !of_files || !of_node_is_attached(np))
+ 		return 0;
+ 
+ 	sysfs_bin_attr_init(&pp->attr);
+@@ -86,7 +94,8 @@
+ 
+ void __of_sysfs_remove_bin_file(struct device_node *np, const struct property *prop)
+ {
+-	if (!IS_ENABLED(CONFIG_SYSFS))
++	/* No name: of_make_files() has not been here yet. */
++	if (!IS_ENABLED(CONFIG_SYSFS) || !prop->attr.attr.name)
+ 		return;
+ 
+ 	sysfs_remove_bin_file(&np->kobj, &prop->attr);
+@@ -163,3 +172,39 @@
+ 
+ 	of_node_put(np);
+ }
++
++static ASYNC_DOMAIN_EXCLUSIVE(of_files_domain);
++
++static void __init of_make_files(void *unused, async_cookie_t cookie)
++{
++	struct device_node *np;
++	struct property *pp;
++
++	/* From here on a property that is added brings its own file. */
++	mutex_lock(&of_mutex);
++	of_files = true;
++	mutex_unlock(&of_mutex);
++
++	for_each_of_allnodes(np) {
++		mutex_lock(&of_mutex);
++		for_each_property_of_node(np, pp)
++			if (!pp->attr.attr.name)
++				__of_add_property_sysfs(np, pp);
++		mutex_unlock(&of_mutex);
++	}
++}
++
++static int __init of_files_start(void)
++{
++	async_schedule_domain(of_make_files, NULL, &of_files_domain);
++	return 0;
++}
++fs_initcall_sync(of_files_start);
++
++/* Before /init, and before of_make_files() itself is freed. */
++static int __init of_files_done(void)
++{
++	async_synchronize_full_domain(&of_files_domain);
++	return 0;
++}
++late_initcall_sync(of_files_done);

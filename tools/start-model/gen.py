@@ -38,6 +38,7 @@ COPIED = {
     "tools/system/bird-run.h:contracts": "f", "tools/system/bird-run.h:wait_contract": "f",
     "tools/system/bird-run.h:wait_views": "f", "tools/system/bird-run.h:session": "f",
     f"{INIT}:card_stuck": "f", f"{INIT}:arm_timer": "f",
+    f"{INIT}:awaiting_end": "f", f"{INIT}:reap": "f",
     "kernel/rocknix/stock-root/run-content.sh:wait_application_contract": "s",
     "kernel/rocknix/stock-root/run-content.sh:ensure_content_services": "s",
     "tools/system/bird-run.h:needs_audio": "f", "tools/system/bird-run.h:audio_ready": "f",
@@ -97,6 +98,7 @@ def table():
             after=(field("after") or "").split(), requires=(field("requires") or "").split(),
             on_demand=".on_demand = true" in e, ignore=".ignore_failure = true" in e,
             probed=".ready_path" in e or ".ready_bus" in e,
+            limit=".wait_ms" in e,
             restart=field("restart", r"(\w+)") or "NEVER"))
     return out
 
@@ -150,6 +152,7 @@ def emit():
     for label, value in (("SIMPLE_SET", flag(lambda s: s["simple"])),
                          ("ON_DEMAND_SET", flag(lambda s: s["on_demand"])),
                          ("IGNORE_SET", flag(lambda s: s["ignore"])),
+                         ("LIMIT_SET", flag(lambda s: s["limit"])),
                          ("PROBED_SET", flag(lambda s: s["probed"])),
                          ("ON_FAILURE_SET", flag(lambda s: s["restart"] == "ON_FAILURE")),
                          ("ALWAYS_SET", flag(lambda s: s["restart"] == "ALWAYS")),
