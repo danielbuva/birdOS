@@ -346,13 +346,13 @@ Watch for these:
 
 - **B41 The radio's controller can be bound again (any unit but B, a build with `bird-network.sh chip`, over USB):** the [recovery](WIFI.md#a-radio-that-didnt-answer-at-start) for a radio missed at start has not run on the real controller. With Wi-Fi closed and Bluetooth off: `echo 4021000.mmc >/sys/bus/platform/drivers/sunxi-mmc/unbind`, then the same name into `bind`. `dmesg` shows a new SDIO card at address 0001 on `mmc2`, `rtw88` loads, and Manage > Network > Wi-Fi lists networks. Then Bluetooth on finds devices.
 - **B42 The early first game (build 20 or later, A or C):** a game chosen before the menu's shell is there starts beside it
-  ([row 9](APPS_READY_PATH.md#what-could-change-ranked)). Build 20's shell takes over at 550 ms, applications are ready at 375. Off without
+  ([row 9](APPS_READY_PATH.md#what-could-change-ranked)). With build 19 and build 20's two start switches, A's shell takes over at 550 ms and applications are ready at 375. Off without
   the file `Bird/dev/first-game` on BIRD-DATA, and removing it takes it back. Use a card where nobody but the owner plays, no app takes part in
   games (Playtime), and the first entry of Recent is a Game Boy game from the first card. Any of these leaves the game to the shell, as today.
 
   **Part 1, times, needs no hands (starts from memory, USB, nothing installed).** Build [early-press](../tools/bench/early-press.c) with the
   compiler line of `bird-warm` in `early.sh`, put it into the trial's early archive, and add as last line of the trial's `mount-storage.sh`:
-  `/usr/sbin/early-press /dev/input/event4 330 316 370 305 &`. That is Menu, which opens Recent, then A. Complete guest first. On the
+  `/usr/sbin/early-press /dev/input/event4 330 316 370 305 &`. That is Menu, which opens Recent, then A. Complete guest first, both arms, with a power cut in the early game and a press that comes too early. On A it belongs to the first trial of build 20 from memory, after the plain starts. On the
   handheld eight starts without the file and eight with it, the first of each not counted. Per start:
   1. `dmesg` has `early-press code=305 at_us=`, and `/run/bird/initramfs-launcher.log` has `launch_request boot_ms=` right after it. No such
      line means that Recent was not there yet: press A later, the same for both arms.
