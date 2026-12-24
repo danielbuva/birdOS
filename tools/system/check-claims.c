@@ -55,6 +55,10 @@ int bird_state_keep_copy(const char *path, int slot, const char *note)
    snprintf(to, sizeof(to), "%s%d", path, slot);
    return bird_save_copy(path, to, note) ? slot : -1;
 }
+/* A start's part, which check-commit.c tries. */
+int bird_state_keep(const char *path, int slot) { (void)path; (void)slot; return -1; }
+static int bird_state_slot(const char *path, const char *from, int slot, bool copy, const char *note)
+{ (void)path; (void)from; (void)slot; (void)copy; (void)note; return -1; }
 /* The test's states are whole already: "RASTATE" first, the tail last. */
 static bool bird_record_seal(const void *state, size_t *length, struct bird_record *record)
 {

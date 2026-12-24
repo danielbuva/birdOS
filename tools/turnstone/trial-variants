@@ -1,0 +1,2 @@
+# The joint start-time trial (tools/look/trial.py): the city jumps, no ride.
+still -DTURNSTONE_MOTION=0
