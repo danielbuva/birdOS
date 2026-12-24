@@ -1058,9 +1058,17 @@ def main():
                 f.write(STORED)
             guest.archive()
         if options.new:
-            # The updater is NEW's own, as on a handheld. Its card has no loader.
-            with (guest.root/"link/tool/handheld.py").open("a") as f:
-                f.write(f"\n\ndef check_loader(disk):\n    return {described['loaders'][0]!r}\n")
+            # The updater is NEW's own, as on a handheld. Its card has no loader. A Keep that
+            # was cut is done again as over USB, with the files of this checkout.
+            usb = guest.root/"link/old"
+            usb.mkdir()
+            for name in update_guest.bird_update.PARTS:
+                shutil.copy(update_guest.ROOT/"kernel/rocknix/provision"/name, usb/name)
+            for name in ("bird-update.py", "catalog.json", "key.pub"):
+                shutil.copy(guest.root/"link/tool"/name, usb/name)
+            for tool in (guest.root/"link/tool", usb):
+                with (tool/"handheld.py").open("a") as f:
+                    f.write(f"\n\ndef check_loader(disk):\n    return {described['loaders'][0]!r}\n")
             guest.archive()
         rescuer = rescue_guest.Guest(work/"rescue", kernel, busybox, modules, public)
         if options.since:
@@ -1184,6 +1192,8 @@ def main():
         again_with = {**{name: (["install"], installed) for name in AGAIN if "install" in name},
                       "keep": (["accept"], kept), "keep-old": (["accept"], intact),
                       "old-keep": (["accept"], intact)}  # The way out for a card that is stuck: bird-update.py from here.
+        if options.new:
+            again_with["keep"] = ["old-accept"], kept
         if made:
             def themed(name, source, theme, apps=("plain-1", "other-7")):
                 """A tree with a theme chosen, and its files."""
