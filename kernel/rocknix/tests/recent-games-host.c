@@ -1173,7 +1173,7 @@ static void languages(void) {
     RUN(ACTION_INPUT_TESTER, {6000, at_tester}, {6001, press_a});
     RUN(0, {0, in_english}, {6000, no_language_read}, {6001, done});
     /* A cold start draws first and asks the card behind the picture. */
-    put("language", "pt");
+    put("language", "pt     \n");
     restart();
     RUN(0, {0, in_english}, {6000, in_brazil}, {6001, done});
     restart();

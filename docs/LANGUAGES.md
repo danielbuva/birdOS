@@ -30,6 +30,13 @@ languages' files.
   English, and the screens find theirs by the English. A text that changed or is new shows in English until the file
   is replaced. No old text can stand beside a new one.
 
+`Bird/state/language` holds the chosen code, such as `es`; absent or all spaces is English. The configurator
+fills a fixed-size file in the image, so trailing spaces don't count.
+
+**Use in games** (the row under Language, on by default): a game whose console has a language setting of its own
+follows. `Bird/state/game-language` holds `off` when it is switched off and is absent when on. Which systems
+follow is the emulator side's job.
+
 ## Adding a text
 
 - **A menu row or a word of the menu:** a line in every file of [launcher/menu-text](../launcher/menu-text), or the
