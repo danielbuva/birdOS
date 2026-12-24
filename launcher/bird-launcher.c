@@ -713,6 +713,7 @@ static void restart_chime(void);
 static void clip_stop(void);
 static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
+#define MENU_SEARCH_IN_PANEL 1
 #include "bird-menu-tree.h"
 
 /* The page of the tree on screen (docs/MENU.md). Its rows are the nodes that
