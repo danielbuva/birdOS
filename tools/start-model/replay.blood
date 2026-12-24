@@ -54,7 +54,7 @@ fn take(m: M, n: Node, a: A, mut to: Vec<Node>) {
 }
 
 /// Everything that can have happened without a line in the log.
-fn unseen(m: M, from: Vec<Node>, code: u16, i: u8) -> Vec<Node> {
+fn unseen(m: M, from: Vec<Node>, code: u16, i: u8, soon: u64) -> Vec<Node> {
     let all: Vec<Node> = []
     for k: u64 in 0..from.len() { keep(mut all, from[k]) }
     let at = 0u64
@@ -65,7 +65,7 @@ fn unseen(m: M, from: Vec<Node>, code: u16, i: u8) -> Vec<Node> {
         if !idle(n) { continue }
         for j: u8 in 0..N {
             if has(probed_set() | bit(ESSWAY), j) && has(n.s.running, j) { take(m, n, A.Serve { i: j }, mut all) }
-            if code <= 2u16 && has(on_demand_set(), j) && (j == i || has(requires_of(j), i)) {
+            if (code <= 2u16 && has(on_demand_set(), j) && (j == i || has(requires_of(j), i))) || has(soon, j) {
                 take(m, n, A.Ask { i: j }, mut all)
             }
         }
@@ -85,7 +85,16 @@ pub fn follow(r: R, log: Vec<u16>) -> u64 {
         let code = log[at] / 256u16
         let i = (log[at] % 256u16).to_u8()
         let b = bit(i)
-        let all = unseen(m, now, code, i)
+        // Asked for while it still had to wait, a service starts with the others once this one ended.
+        let soon = 0u64
+        if code >= 3u16 && code <= 5u16 {
+            let x = at + 1u64
+            while x < log.len() && log[x] / 256u16 <= 2u16 {
+                soon = soon | (bit((log[x] % 256u16).to_u8()) & on_demand_set())
+                x += 1u64
+            }
+        }
+        let all = unseen(m, now, code, i, soon)
         let next: Vec<Node> = []
         for k: u64 in 0..all.len() {
             let n = all[k]

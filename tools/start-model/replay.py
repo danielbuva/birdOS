@@ -103,6 +103,9 @@ def record(job):
         asked.append(subprocess.Popen(["./systemctl", verb, rnd.choice(demand)], env=env, cwd=root,
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     time.sleep(max(0, end - time.monotonic()))
+    # A signal before it handles them ends it, which can't happen to PID 1.
+    while init.poll() is None and not (root / "run/bird/log/init").exists():
+        time.sleep(0.01)
     if init.poll() is None:
         init.send_signal(rnd.choice((signal.SIGPWR, signal.SIGTERM)))
     init.wait(90)
