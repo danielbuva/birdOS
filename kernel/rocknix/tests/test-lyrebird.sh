@@ -28,4 +28,13 @@ cmp "$TMP/out.md5" "$TMP/whole.md5" || { echo "a rectangle left something behind
 printf '2200 .\n700 r\n300 r\n700 a\n1500 .\n' >"$TMP/open.txt"
 python3 -B "$ROOT/tools/look/demo.py" lyrebird "$TMP/open" "$TMP/open.txt" >"$TMP/log-open"
 grep -q "launch_request .*Pebble Quest" "$TMP/log-open" || { echo "a favorite did not open"; exit 1; }
+# A cold start takes the choices in the theme's start archive for the very first
+# picture, and leaves out values that are no choice.
+printf '2200 .\n' >"$TMP/first.txt"
+for choice in none:'' built:2201 odd:9x; do
+	LYREBIRD_BUILT_CHOICE=${choice#*:} python3 -B "$ROOT/tools/look/demo.py" lyrebird "$TMP/${choice%:*}" "$TMP/first.txt" >/dev/null
+	ffmpeg -loglevel error -i "$TMP/${choice%:*}/lyrebird.mp4" -frames:v 1 "$TMP/${choice%:*}.png"
+done
+cmp -s "$TMP/none.png" "$TMP/built.png" && { echo "the archive's choices were not in the first picture"; exit 1; }
+cmp "$TMP/none.png" "$TMP/odd.png" || { echo "an odd value changed the look"; exit 1; }
 echo "lyrebird: ok"

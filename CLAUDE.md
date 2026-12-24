@@ -35,17 +35,28 @@ only what the task needs:
 | Linnet, the pressed-flower journal theme: plants, page turn, game cards, cost | [linnet](apps/linnet/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
 | ES-DE and Batocera themes converted ahead of time: what is kept and lost, speed, safety, licenses | [ES_THEMES](docs/ES_THEMES.md) |
+| Turnstone, the view from an evening train: a stop for each press, its cost, credit | [turnstone](apps/turnstone/README.md) |
 | tern, the endless strip theme: buttons, what a scrolling frame costs, why the panel is not panned | [tern](apps/tern/README.md) |
+| Nightingale, the night sky theme: constellations that draw themselves, tonight's moon, its cost | [nightingale](apps/nightingale/README.md) |
 | Halcyon, the floating island theme: how it moves, its cost, credit | [halcyon](apps/halcyon/README.md) |
+| Kingfisher, the glass aquarium theme: a grid of tiles, what moves, what is kept drawn, its cost | [kingfisher](apps/kingfisher/README.md) |
 | Treecreeper, the bonsai theme in text characters: it grows as the person plays, its cost | [treecreeper](apps/treecreeper/README.md) |
+| Hummingbird, the charm bracelet theme: charms that swing and settle, cost | [hummingbird](apps/hummingbird/README.md) |
 | Owlet, the rainy window theme with an owl: what moves, its rest, the clock, its cost | [owlet](apps/owlet/README.md) |
+| Roller, the pinball table theme: bumpers, lamps, the dot display, its cost | [roller](apps/roller/README.md) |
+| Goldcrest, boxes inside boxes: the zoom, what a box shows, its cost | [goldcrest](apps/goldcrest/README.md) |
 | Fantail, the fan of paint swatches: how it swings, its cost | [fantail](apps/fantail/README.md) |
+| Finch, the café theme in soft colours: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
 | Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |
+| Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
+| Duckling, the menu for ages 2 to 4: only while locked, friends instead of names, what was found about small children | [duckling](apps/duckling/README.md) |
+| Shrike, the action anime theme: slanted slashes, the Morevna figures and their licence, its cost | [shrike](apps/shrike/README.md) |
 | Kestrel, the film computer theme: frames that draw in, real readouts, its cost | [kestrel](apps/kestrel/README.md) |
 | Lorikeet, one strong colour for each console: box art, a details page, its movement and cost | [lorikeet](apps/lorikeet/README.md) |
 | Bowerbird, the early-1990s desktop theme: icons, windows, outlines, its cost | [bowerbird](apps/bowerbird/README.md) |
 | Swift, the sticker wall theme (ages 11 to 13): the wall, made-up covers, its cost | [swift](apps/swift/README.md) |
 | Tanager, the bright icon grid theme with widgets: buttons, how it moves, its cost, credit | [tanager](apps/tanager/README.md) |
+| Magpie, the island map theme for ages 8 to 10: things to find, stamps for games without art, its cost | [magpie](apps/magpie/README.md) |
 | birdcube, the glass cube theme: buttons, cost, live drawing against pictures, legal points | [birdcube](apps/birdcube/README.md) |
 | Dipper, the liquid border theme: tiles and panels that swell out of the screen's edge, cost | [Dipper](apps/dipper/README.md) |
 | Lyrebird, a theme the player makes their own: photo, colour, layout, favorites up front | [lyrebird](apps/lyrebird/README.md) |
@@ -53,7 +64,7 @@ only what the task needs:
 | Violetear, the violet tile theme: the tiles that divide anew, its cost | [violetear](apps/violetear/README.md) |
 | Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
-| A picture of one's own behind the menu at start | [START_PICTURE](docs/START_PICTURE.md) |
+| A picture of one's own behind the menu at start, and the menu's colors from it | [START_PICTURE](docs/START_PICTURE.md) |
 | The menu inside a game (Menu button), and how a frontend themes our own screens | [GAME_MENU](docs/GAME_MENU.md) |
 | Performance display over a game, and notes pinned to a game | [PERFORMANCE_DISPLAY](docs/PERFORMANCE_DISPLAY.md), [notes](apps/notes/README.md) |
 | The last two minutes as a short film after a week away; a tune kept from a game into Listen (both off) | [LAST_TIME](docs/LAST_TIME.md), [KEEP_SONG](docs/KEEP_SONG.md) |

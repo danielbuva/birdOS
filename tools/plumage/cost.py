@@ -18,6 +18,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 # Home, then along the systems at one a second, then a list of games.
 WALK = "1500 .\n" + "900 r\n" * 4 + "900 l\n" * 4 + "900 a\n500 d\n900 a\n" + "900 r\n" * 5 + "900 a\n" + "700 d\n" * 3 + "900 .\n"
+LIST = sum(int(line.split()[0]) for line in WALK.splitlines()[:-4]) + 500  # later than this only the list moves
 
 
 def one(pack, program):
@@ -35,11 +36,19 @@ def one(pack, program):
         if run.returncode:
             sys.exit(run.stderr[-2000:])
         frames = []
-        for file in tmp.glob("cg*"):
+        for file in sorted(tmp.glob("cg*"), key=lambda f: int(f.suffix[1:] or 1e9)):  # the last one has no number
             for line in file.read_text().splitlines():
                 if line.startswith(("summary:", "totals:")) and int(line.split()[1]):
                     frames.append(int(line.split()[1]))
                     break
+        said = [line.split() for line in run.stderr.splitlines()]
+        times = [int(w[2]) for w in said if w[:2] == ["m", "frame"]]
+        drawn = [int(w[2]) for w in said if w[:2] == ["m", "drawn"]]
+        if not len(frames) == len(times) == len(drawn):
+            sys.exit(f"{pack.name}: {len(frames)} frames counted, {len(times)} said")
+        # A frame in which nothing moved by a whole pixel draws nothing and is left out.
+        moves = [n for n, ms, area in zip(frames, times, drawn) if ms > times[0] + LIST and area]
+        frames = [n for n, area in zip(frames, drawn) if area]
         late = 0  # frames shown before all their pictures were in
         for line in run.stderr.splitlines():
             words = line.split()
@@ -48,7 +57,7 @@ def one(pack, program):
     start = (pack / "start.bird").read_bytes()
     step = json.loads((pack / "report.json").read_text())["step"]
     return {"theme": pack.name, "start": len(gzip.compress(start, 9, mtime=0)), "card": (pack / "theme.bird").stat().st_size,
-            "frame": statistics.median(frames), "worst": max(frames), "frames": len(frames),
+            "frame": statistics.median(frames), "worst": max(frames), "list": statistics.median(moves or [0]), "frames": len(frames),
             "move": step["usual"][0], "most": step["most"][0], "late": late}
 
 
@@ -62,9 +71,9 @@ def main():
         with ThreadPoolExecutor(4) as pool:
             rows = list(pool.map(lambda p: one(p, f"{tmp}/film"), packs))
     print(f"program {program / 1024:.0f} KB packed")
-    print("| Theme | Start (program and pack) | On the card | One frame, usual / most | Read for the next system, usual / most | Frames before a picture was in |\n|---|---:|---:|---:|---:|---:|")
+    print("| Theme | Start (program and pack) | On the card | One frame, usual / most | A move in a list | Read for the next system, usual / most | Frames before a picture was in |\n|---|---:|---:|---:|---:|---:|---:|")
     for r in rows:
-        print(f"| {r['theme']} | {(program + r['start']) / 1024:.0f} KB | {r['card'] / 1e6:.1f} MB | {r['frame'] / 1e6:.1f} / {r['worst'] / 1e6:.1f} M | "
+        print(f"| {r['theme']} | {(program + r['start']) / 1024:.0f} KB | {r['card'] / 1e6:.1f} MB | {r['frame'] / 1e6:.1f} / {r['worst'] / 1e6:.1f} M | {r['list'] / 1e6:.1f} M | "
               f"{r['move'] / 1024:.0f} / {r['most'] / 1024:.0f} KB | {r['late']} of {r['frames']} |")
 
 

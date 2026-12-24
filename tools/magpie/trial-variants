@@ -1,0 +1,3 @@
+# Builds of Magpie for the joint start-time trial besides the plain one and
+# -DLOOK_ANIMATE_AFTER_APPS (tools/look/trial.py).
+still -DMAGPIE_MOTION=0
