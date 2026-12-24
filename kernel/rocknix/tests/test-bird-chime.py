@@ -6,6 +6,7 @@ import os
 import pathlib
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -117,6 +118,21 @@ with tempfile.TemporaryDirectory() as temporary:
         tell("m")
         settled(1, "after standby")
         settled(0, "no press for a while", seconds=12)
+        chime.kill()
+        chime.wait()
+
+        # A look's own sound, while its menu says it is the one up; else ours.
+        chime = start("clicks")
+        flat = ([9000] * 24 + [-9000] * 24) * 50
+        (state / "menu-sounds").write_bytes(struct.pack("<8s24s9I", b"BSOUNDS1", b"plain", len(flat), *[0] * 8)
+                                            + struct.pack(f"<{len(flat)}h", *flat))
+        for marker, theirs in (("plain\n", True), ("", False)):
+            (run / "bird-first-frame-ready").write_text(marker)
+            tell("h")
+            peak = loudest(2.0, lambda: tell("m"))
+            assert (7900 < peak <= 8192) == theirs, f"marker {marker!r}: peak {peak}"
+            tell("g")
+            settled(0, "a game starts")
         chime.kill()
         chime.wait()
 

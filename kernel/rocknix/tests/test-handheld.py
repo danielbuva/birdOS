@@ -159,6 +159,18 @@ class Handheld(built.BuildFixture):
     def test_a_newer_file_after_only_a_signature(self):
         self.half_a_description("build.json")
 
+    def test_the_same_file_after_a_cut_deletion(self):
+        """Gone back, then the power went while the newer build was being deleted."""
+        update = self.copy("v2", 2, 1)
+        kept = update.read_bytes()
+        self.press(True)
+        self.press(False, True)
+        (self.flash/"bird-releases/v2/KERNEL").unlink()
+        update.write_bytes(kept)
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v2"), shown)
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
+
     def test_cancel_changes_nothing(self):
         self.copy("v2", 2, 1)
         before = u.inventory(self.flash), u.inventory(self.data)
@@ -190,8 +202,9 @@ class Handheld(built.BuildFixture):
             for name in ("build.json", "build.sig"):
                 archive.writestr(name, b"x"*64)
         central = plain.getvalue().index(b"PK\1\2")
-        for i, (field, value) in enumerate(((8, 1), (10, 77), (10, 8), (10, 12), (10, 14))):
-            raw = bytearray(plain.getvalue())   # encrypted, unknown, not really packed in three ways
+        # Encrypted, unknown, not really packed in three ways, from a later ZIP.
+        for i, (field, value) in enumerate(((8, 1), (10, 77), (10, 8), (10, 12), (10, 14), (6, 250))):
+            raw = bytearray(plain.getvalue())
             struct.pack_into("<H", raw, central + field, value)
             struct.pack_into("<H", raw, field - 2, value)
             put(self.data, f"a{i}"+h.SUFFIX, bytes(raw))

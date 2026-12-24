@@ -248,7 +248,7 @@ static void jot_category(int direction) {
     jot_memory[root] = (u16)keep;
     reset_selected_text_scroll();
     (void)go_to_menu_page(MENU_NODE_HOME, row[at]);
-    chime(CHIME_MOVE);
+    chime('1'); /* the look's sideways sound */
 }
 
 /* Left, right and B where the launcher's own list would do something else.

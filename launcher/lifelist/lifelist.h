@@ -589,7 +589,7 @@ static void ll_turn_to(int direction) {
     ll_memory[root] = (u16)(view == VIEW_MENU && !menu_page ? 0U : selection);
     reset_selected_text_scroll();
     (void)go_to_menu_page(MENU_NODE_HOME, row[at]);
-    chime(CHIME_MOVE);
+    chime('1'); /* the look's sideways sound */
 }
 
 /* A list by name, where Left and Right go from letter to letter. */
