@@ -1,0 +1,100 @@
+--- a/arch/arm64/kernel/entry-common.c
++++ b/arch/arm64/kernel/entry-common.c
+@@ -427,10 +427,22 @@
+ 	exit_to_kernel_mode(regs, state);
+ }
+ 
++/* Emulator-only entry feasibility check. Never suppress an ordinary abort or
++ * return from this artificial missing-instruction condition.
++ */
++extern void bird_entry_probe_target(void);
++extern asmlinkage void __noreturn bird_entry_probe_halt(void);
++
+ asmlinkage void noinstr el1h_64_sync_handler(struct pt_regs *regs)
+ {
+ 	unsigned long esr = read_sysreg(esr_el1);
+ 
++	if (ESR_ELx_EC(esr) == ESR_ELx_EC_IABT_CUR &&
++	    (esr & ESR_ELx_FSC_TYPE) == ESR_ELx_FSC_FAULT &&
++	    regs->pc == (unsigned long)bird_entry_probe_target &&
++	    read_sysreg(far_el1) == regs->pc)
++		bird_entry_probe_halt();
++
+ 	switch (ESR_ELx_EC(esr)) {
+ 	case ESR_ELx_EC_DABT_CUR:
+ 	case ESR_ELx_EC_IABT_CUR:
+--- a/arch/arm64/kernel/entry.S
++++ b/arch/arm64/kernel/entry.S
+@@ -1098,3 +1098,55 @@
+ SYM_CODE_END(__sdei_handler_abort)
+ NOKPROBE(__sdei_handler_abort)
+ #endif /* CONFIG_ARM_SDE_INTERFACE */
++
++/*
++ * Negative, non-returning emulator diagnostic only. No unpack, mapping,
++ * publication or ordinary fault suppression. Four fixed test CPUs.
++ */
++.pushsection ".entry.text", "ax"
++SYM_FUNC_START(bird_entry_probe_halt)
++	msr	daifset, #0xf
++	mrs	x0, mpidr_el1
++	and	x0, x0, #0xff
++	cmp	x0, #3
++	b.hi	bird_entry_probe_failed
++	adr_l	x1, bird_entry_probe_stacks
++	add	x1, x1, x0, lsl #12
++	add	x1, x1, #4096
++	mov	sp, x1
++	mov	x2, sp
++	cmp	x1, x2
++	b.ne	bird_entry_probe_failed
++	mrs	x2, daif
++	tbz	x2, #7, bird_entry_probe_failed
++	mov	x2, #0x51
++	str	x2, [sp, #-16]!
++	ldr	x3, [sp]
++	cmp	x2, x3
++	b.ne	bird_entry_probe_failed
++.global bird_entry_probe_marker
++bird_entry_probe_marker:
++	nop
++1:	wfe
++	b	1b
++.global bird_entry_probe_failed
++bird_entry_probe_failed:
++2:	wfe
++	b	2b
++SYM_FUNC_END(bird_entry_probe_halt)
++.popsection
++
++.pushsection ".text.bird_entry_probe_target", "ax"
++/* Direct-call-only synthetic target: no alternative records. */
++.global bird_entry_probe_target
++.type bird_entry_probe_target, %function
++bird_entry_probe_target:
++	ret
++.size bird_entry_probe_target, .-bird_entry_probe_target
++.popsection
++
++.pushsection ".bss.bird_entry_probe_stacks", "aw", %nobits
++.balign 4096
++bird_entry_probe_stacks:
++	.skip 4*4096
++.popsection
+--- a/arch/arm64/mm/mmu.c
++++ b/arch/arm64/mm/mmu.c
+@@ -1519,6 +1519,14 @@
+ 			BUG_ON(!bird_translation_absent(addr) ||
+ 			       !bird_linear_rw_nx((unsigned long)lm_alias((void *)addr)));
+ 		pr_info("bird split A: high absent, linear late RW NX\n");
++		/* Only a disposable guest with the exact test target inside the
++		 * linked hole should take this artificial miss. Never return.
++		 */
++		extern void bird_entry_probe_target(void);
++		BUG_ON((unsigned long)bird_entry_probe_target < (unsigned long)bird_late ||
++		       (unsigned long)bird_entry_probe_target >= (unsigned long)bird_late_end);
++		bird_entry_probe_target();
++		BUG();
+ 	}
+ 
+ 	memblock_allow_resize();
