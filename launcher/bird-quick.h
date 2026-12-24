@@ -262,6 +262,10 @@ static __attribute__((noinline, minsize)) int quick_open(void) {
 #ifdef LOOK_NO_KID_PANEL
     if (menu_lock == MENU_LOCK_KIDS) return 0;
 #endif
+#ifdef LOOK_GUEST /* an emulated screen, for tools/frontend/check.py */
+    if (fb_fix.line_length == RG34XX_FB_STRIDE && fb_var.bits_per_pixel == 32U)
+        framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
+#endif
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888)
         return 0;
     if (view == VIEW_ADD) close_add();
