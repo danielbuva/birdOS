@@ -46,7 +46,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
 - **Search.** Find a game by name, typed with the buttons.
-- **Your emulator per system or game.** Press Start to choose the core and the power mode.
+- **Your emulator per system or game.** Press Start to choose the core and the power mode. The save in the game comes along where both can read it.
 - **The memory reserve in plain view.** The menu shows how much RAM is kept back
   so heavy games stay smooth.
 - **Built from source.** The system is built from pinned upstream sources

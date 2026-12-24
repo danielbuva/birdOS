@@ -359,6 +359,11 @@ install -m755 /recipe/bird-link.sh usr/bin/bird-link
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# A game starts with another emulator than last time (docs/SAVE_CARRY.md).
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/apps/player -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-carry /recipe/bird-carry.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lz
 # PDF, EPUB and picture guides: bird-page, a program of its own, from the MuPDF
 # source the reader stage already pins (apps/guide). The download stays out.
 # BIRD_GUIDE_PAGES=0 leaves it out, should this step fail: text guides still work.

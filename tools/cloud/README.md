@@ -638,3 +638,10 @@ ones that stumble. It counts how often the sound runs dry and how much of it is 
 `no-gpu.c` and `start-list.py` record the functions of a RetroArch start on Panfrost, without
 a GPU, for the layout of both programs:
 [Programs laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
+
+## Carrying a save to another emulator
+
+`save-carry/check.py CORES [WORD]` takes a folder with this computer's builds of gambatte, mgba, gearsystem, genesis_plus_gx and
+picodrive, made from [cores.sh](../system/cores.sh)'s sources and patches. Self-made cartridges fill their save memory with a numbered pattern, the
+real `bird-carry` brings it over, and the other core checks it, there and back ([SAVE_CARRY](../../docs/SAVE_CARRY.md)). Under a minute.
+Needs `z80asm` and `binutils-m68k-linux-gnu`. WORD picks cases by name. Run it when one of these cores or its save patches change.

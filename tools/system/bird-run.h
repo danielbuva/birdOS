@@ -849,6 +849,7 @@ static pid_t spawn(char *const args[])
 #include "bird-perf.h"
 #include "bird-app-run.h"
 #include "bird-owner.h"
+#include "bird-carry.h"
 
 /* Use the same client as the exit control, with its save grace, its
  * standby lock and its proof of absence. Uncertainty is never an exit. */
@@ -1350,8 +1351,13 @@ static int session(struct game *g, struct scope *s, const char *request)
     stage("provider-start");
     /* What follows the core's own folder is the title. */
     saves_quiet();
-    result = (g->app || adopted(g->tuple, g->saves + sizeof(DATA "/Saves/") + strlen(g->tuple->saves))) &&
-             owned_saves(g) && (g->app || (folders(g->saves) && folders(g->states))) ? play(g, s) : 1;
+    size_t owner = sizeof(DATA "/Saves/") + strlen(g->tuple->saves);
+    if ((!g->app && !adopted(g->tuple, g->saves + owner)) || !owned_saves(g))
+        result = 1;
+    else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path))
+        result = TOLD;
+    else
+        result = g->app || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
     stage("provider-returned");
     append_log();
     /* The game is over. Its own status must not start it again. */

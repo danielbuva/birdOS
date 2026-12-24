@@ -114,6 +114,8 @@ save, then leaves `Bird/state/saves-p2`. For each game:
   was wrong and then corrected can't put the old save back over newer play.
 - Games no longer in the library are brought over too.
 
+`Saves/.cores/TITLE` names the core that ran a game last, once somebody [switched its emulator](SAVE_CARRY.md).
+
 A game chosen before that pass ends first brings over its own files. After
 it, a launch pays one name lookup beside the save profile. If the copy fails,
 for example on a full card, the game does not start without its save. The log

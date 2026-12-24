@@ -1,9 +1,10 @@
 # Carrying a save to another emulator
 
-**State, 2026-12-24: a design, for review. No code yet, nothing installed.** For the build after 20.
+**State, 2026-12-24: written and tested on a computer, in no build, on no handheld.** For the build after 20.
+Code: [bird-carry.c](../tools/system/bird-carry.c), its [screen](../tools/system/bird-carry-screen.h) and the [check before it](../tools/system/bird-carry.h).
 
 Each emulator keeps its own saves (`Saves/CORE_p2/TITLE/`). After a switch under **Emulator and power** ([MENU](MENU.md#emulator-and-power))
-a game looks as if it starts over. birdOS will offer to bring the in-game save along where both emulators can read it, and say so
+a game looks as if it starts over. birdOS offers to bring the in-game save along where both emulators can read it, and say so
 where they can't. Saved positions never come along, and the screen says that too.
 
 ## What can be carried
@@ -15,7 +16,7 @@ and no handheld was part of it.
 | System | Pair | Same file? | Result |
 | --- | --- | --- | --- |
 | GB, GBC | gambatte, mgba | Yes, plain cartridges | MBC1, MBC3, MBC5 (with rumble) and HuC1, 2 KB to 128 KB: both ways |
-| | | No, MBC2 | Both ways once translated: gambatte has a nibble a byte, mGBA two. **mGBA crashes with our MBC2 cartridge**, see below |
+| | | No, MBC2 | Both ways once translated: gambatte has a nibble a byte, mGBA two. Needs our mGBA fix, see below |
 | | | No, the clock | Both ways once translated. Copied as it is, gambatte freezes |
 | | | Not tried | MBC6, MBC7, HuC3, TAMA5, MMM01, camera: can't |
 | MD | genesis_plus_gx, picodrive | No | genesis_plus_gx cuts FF off the end and picodrive starts from 00. Filled up with FF: both ways, 512 bytes to 64 KB, with and without a save header, ROMs over 2 MB, Sonic 3 & Knuckles |
@@ -36,7 +37,7 @@ At the **start** of a game whose emulator is another one than last time, not on 
 - No game runs, the player's folders are in place, a second card's game has its final title, and older builds' saves were brought over.
 - A power cut between choosing and playing loses no question. The menu's program, 8 bytes under its limit, stays as it is.
 
-`Saves/.cores/TITLE` names the core that last ran the game. It is written only once a game has run with another than the usual one.
+`Saves/.cores/TITLE` names the core that ran the game last. It is written when a game is about to run with another than the usual one.
 **Everyone else pays one failed lookup a start.** It lies in `Saves`, so every player has their own.
 Without that note (choices made before this build) the question comes only if the new emulator has no save.
 
@@ -53,11 +54,15 @@ Order in `bird-scope`, after `adopted()` and `owned_saves()`, before the game's 
 
 Nothing, if the old emulator has no save (all 00, all FF, or an empty Sega CD memory counts as none) or both already hold the same.
 
-- **Only the old emulator has a save:** "THIS GAME NOW USES MGBA", the save's date, "Saved positions stay with Gambatte."
-  Rows: BRING THE SAVE ALONG, START WITHOUT IT.
-- **Both have one, and they differ:** "WHICH SAVE DO YOU WANT?" Two rows with emulator and date, the one played last is lit.
-  "The other one is kept."
-- **Can't:** "MGBA CAN'T READ THIS SAVE. It stays with Gambatte and is there when you switch back." A starts, B goes back.
+- **Only the old emulator has a save:** BRING YOUR SAVE ALONG? The rows are BRING IT ALONG with the save's date, and START WITHOUT IT.
+- **Both have one, and they differ:** WHICH SAVE DO YOU WANT? Two rows with emulator and date, the one played last is lit.
+  "The one you don't pick is kept."
+- **Can't:** THE SAVE STAYS BEHIND. "Your save was made with Gambatte, and mGBA can't use it. It stays there, and comes back when you
+  switch back." Rows: START THE GAME, BACK TO THE MENU.
+- **The newest save is only in a saved position:** ONE STEP FIRST, see [below](#safety).
+
+Each says that saved positions stay with the emulator that made them, and names the backup cartridge if there is one. The words are in
+[LANGUAGES](LANGUAGES.md)' files for Spanish and Portuguese.
 
 B always returns to the menu and changes nothing, so the question comes again. Dates are shown and never decide.
 
@@ -69,32 +74,45 @@ B always returns to the menu and changes nothing, so the question comes again. D
 - Each new file is complete under a staging name, `fsync`ed, and takes its name by a rename that replaces.
 - **Battery first, then the clock, then the note.** Without the note the next start looks again. If the battery already
   matches, it only finishes what is missing and does not ask.
-- **A save still on its way:** any waiting `/run/bird/unsaved-*` is written first (`bird-scope save-again`, "SAVING THE LAST GAME").
-  If the card refuses it, the game does not start and the screen says why. Otherwise an older save could be carried.
+- **A save that only RAM has:** a waiting `/run/bird/unsaved-*` whose `.path` names this game and one of the two emulators is written
+  first (`bird-scope save-again`, "SAVING THE LAST GAME"). One marked `superseded` and other games' don't count. If the card refuses the old
+  emulator's, the screen says ONE STEP FIRST. If it refuses the new one's, the game starts, because only that emulator can take it, and the question waits.
+- **The newest save only in the old emulator's resume point:** the card took the point and refused the battery, so the point names the battery
+  file on the card as older than its own (`bird-pair.h`). The next start with that emulator puts it right. Until then nothing is
+  carried: "switch back, start the game once, leave it, and switch again."
 - **Sync and backup:** `save-adopt.lock` is held from the last look to the last rename, not while asking. Both saves are
   read again under it. If either changed, it asks again. Sync already refuses beside a session.
-- **Full card:** nothing is replaced, staging is removed, the screen says so and offers to start without the save or go back.
+- **Full card:** nothing is replaced, staging is removed, the screen says so and goes back to the menu.
 - **Resume points:** RetroArch moves one that does not belong to the battery file to a slot, so the carried save counts
   ([bird-pair.h](../tools/system/bird-pair.h)). genesis_plus_gx's `.brm` files are unknown to it, and an old resume point would
-  put the old memory back. So for Sega CD `bird-carry` moves it to a free slot first.
-- **Sega CD's region:** if the game already has a `.brm`, the newest is the one in use. Without one all three are
-  written, because the region is only known once the game runs. On the way back the newest counts.
+  put the old memory back. So for Sega CD `bird-carry` copies it to a free slot, `fsync`s file and folder, removes it, and only then replaces the memory.
+- **Sega CD's region** is only known once the game runs, so all three `.brm` are written. On the way back the one that differs
+  from two equal ones was played since, whatever its date says. If all differ the newest counts.
 - **A clock** that would lie in the future is left out, and the game sets a new one.
+- **What travels:** sync, backup and RomM go through the folders of known cores, so `Saves/.cores` stays on its card. The converter
+  copies `Saves` whole to another birdOS card, with it.
 - Not touched: ports, PSP, DS and all systems with one emulator.
 
-## Checks before it goes on main
+## Known limits
 
-- The round trips again, with `bird-carry` doing the work instead of the test's own code. They become a repeatable check in `tools/cloud`.
-- A stop after every write, rename and `fsync`, then a second run. Always true: the old emulator's file has its old bytes, and the new
-  one's name holds the old save or the new one, never nothing. What lost is on the card.
-- Host tests for the note, B, players, a second card's title, netplay, a full card, a save still in RAM, and the script's path.
-- A model in [tools/save-model](../tools/save-model/README.md), with its owner.
-- On a handheld: one Game Boy game there and back, time of a normal start before and after.
+- After going back to an older build, which knows no note, the note goes stale. If the game changes its emulator there, a later switch
+  may not ask. Both saves are still in their folders.
+- If `bird-carry` can't run at all, the game starts as before, with a line in the log. The question comes at the next start.
+
+## What was checked, all on a computer
+
+- [test-save-carry.py](../kernel/rocknix/tests/test-save-carry.py), a host test: every decision above, and a cut before every write, rename,
+  removal, folder and `fsync`, then the same with a card full from there on, 300 in all, each followed by a second start. Always
+  true: the old emulator's files have their old bytes, the new one's name holds its old save or the carried one, what lost is on the card,
+  and the second start finishes. A cut here stops the program. Writes that reach the card in another order are not part of it.
+- [tools/cloud/save-carry](../tools/cloud/README.md#carrying-a-save-to-another-emulator): the real cores with `bird-carry` between them. 104 of 104 went there and back.
+- A normal start does one failed lookup more. Its time was not measured.
+- On a handheld: [SC1 to SC3](HANDHELD_CHECKS.md).
 
 ## Two faults found on the way
 
 - **mGBA crashes with our MBC2 test cartridge** (header `0x05` or `0x06`), upstream's code at our revision too. By its code every such game is affected.
   `GBMBCSwitchSramBank` returns early because the save is smaller than one bank, and `sramBank` stays NULL.
-  A two-line fix passed the round trip. Until a build has it, MBC2 counts as "can't" towards mGBA.
+  [mgba-mbc2.patch](../tools/system/mgba-mbc2.patch) fixes it, passed the round trip and leaves states as they were.
 - **gambatte freezes in a game with a clock if the saved time lies in the future**, as after a handheld's own clock went back.
   Seen with a file one hour ahead: still frozen after ten seconds. Not fixed. It needs no emulator switch.
