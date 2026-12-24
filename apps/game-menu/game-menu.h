@@ -130,13 +130,13 @@ static void menu_age(char *text, size_t size, const char *before, time_t when)
     if (s < 0)
         snprintf(text, size, "%s", before);
     else if (s < 60)
-        snprintf(text, size, "%s JUST NOW", before);
+        snprintf(text, size, kit_word("%s JUST NOW"), before);
     else if (s < 3600)
-        snprintf(text, size, "%s %lld MIN AGO", before, s / 60);
+        snprintf(text, size, kit_word("%s %lld MIN AGO"), before, s / 60);
     else if (s < 86400)
-        snprintf(text, size, "%s %lld H AGO", before, s / 3600);
+        snprintf(text, size, kit_word("%s %lld H AGO"), before, s / 3600);
     else
-        snprintf(text, size, "%s %lld %s AGO", before, s / 86400, s < 172800 ? "DAY" : "DAYS");
+        snprintf(text, size, kit_word("%s %lld %s AGO"), before, s / 86400, kit_word(s < 172800 ? "DAY" : "DAYS"));
 }
 
 /* One answer, split at its tab. False: the menu is gone. */

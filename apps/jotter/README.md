@@ -50,3 +50,7 @@ The panel is lit from behind, so dark pixels save nothing by themselves, and a p
 nothing either. What can save is a lower backlight, fewer redraws and less work. Jotter does
 less work than an animated look and as little waiting as the plain menu. Whether its bright
 page reads well at a lower backlight, and what that would save, **has not been measured**.
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
