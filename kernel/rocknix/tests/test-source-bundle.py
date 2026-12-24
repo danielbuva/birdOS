@@ -117,6 +117,16 @@ class SourceBundle(Repo):
         again = self.make("again")
         self.assertEqual(sorted(made.rows), sorted(again.rows))
 
+    def test_an_app_made_from_ubuntu_libraries_needs_their_list(self):
+        app = self.repo/"apps/web"
+        app.mkdir(parents=True)
+        (app/"sysroot.sh").write_text("DAY=20260101T000000Z\n")
+        (app/"app.tsv").write_text("birdapp\t1\n")
+        for args in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.org",
+                                     "-c", "commit.gpgsign=false", "commit", "-qm", "app"]):
+            subprocess.run(["git", "-C", str(self.repo), *args], check=True, stdout=subprocess.DEVNULL)
+        self.assertIn("web/Ubuntu sources", "\n".join(self.make(apps=["web"]).missing))
+
     def test_what_is_absent_is_named(self):
         (self.inputs/"engine.tgz").write_bytes(b"changed")
         (self.legal/"sources/zlib-1/zlib.tar").unlink()
@@ -127,8 +137,51 @@ class SourceBundle(Repo):
         self.assertIn("INCOMPLETE", (self.temp/"out/README.md").read_text())
         self.assertTrue(made.missing)
 
-    def test_libraries_without_source_are_missing(self):
-        self.assertIn("providers/compat.tar.gz", bundle.UNSOURCED)
+    def compat(self, listed, source=b"source"):
+        """A prebuilt library archive beside the source compat.tsv names for it."""
+        sha = tgz(self.inputs/bundle.COMPAT, {"libx.so.1": b"binary", "libSDL2-2.0.so.0": b"left out"})
+        (self.recipe/"providers.sources").write_text(
+            f"{sha} compat.tar.gz https://example.org/compat.tar.gz\n")
+        (self.recipe/"compat.tsv").write_text(
+            f"libx.so.1\t{hashlib.sha256(listed).hexdigest()}\tlibx1\t1.0-1\tx\t1.0-1\n")
+        (self.inputs/"providers/compat").mkdir(exist_ok=True)
+        (self.inputs/"providers/compat/x_1.0.orig.tar.gz").write_bytes(source)
+        (self.recipe/"compat.lock").write_text(
+            f"{hashlib.sha256(b'source').hexdigest()} x_1.0.orig.tar.gz https://example.org/x_1.0.orig.tar.gz\n")
+        # The bundle reads the recipe of a commit, not the working tree.
+        for args in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.org",
+                                     "-c", "commit.gpgsign=false", "commit", "-qm", "compat"]):
+            subprocess.run(["git", "-C", str(self.repo), *args], check=True, stdout=subprocess.DEVNULL)
+        return self.make()
+
+    def test_prebuilt_libraries_travel_with_their_source(self):
+        made = self.compat(b"binary")
+        self.assertFalse([m for m in made.missing if "compat" in m])
+        self.assertTrue((self.temp/"out/locked/providers/compat/x_1.0.orig.tar.gz").is_file())
+        self.assertFalse((self.temp/"out/locked/providers/compat.tar.gz").exists())
+
+    def test_a_library_nobody_traced_is_missing(self):
+        made = self.compat(b"another binary", b"changed")
+        text = "\n".join(made.missing)
+        self.assertIn("compat/libx.so.1", text)
+        self.assertIn("compat/x_1.0.orig.tar.gz", text)
+
+    def test_every_traced_library_has_locked_source_and_a_notice(self):
+        libraries, sources = locked.compat(SYSTEM)
+        self.assertGreater(len(libraries), 40)
+        for row in libraries:
+            files = locked.compat_files(sources, row["source"], row["version"])
+            self.assertTrue([n for n in files if ".orig." not in n and not n.endswith(".dsc")], row)
+
+
+class Apps(unittest.TestCase):
+    def test_go_modules_follow_go_mod(self):
+        mod = ("module x\nrequire a.org/b v1.2.0\nrequire (\n\tc.org/d v1.0.0 // indirect\n)\n"
+               "replace a.org/b v1.1.0 => e.org/f v1.1.1\nreplace c.org/d => ./local\n")
+        sums = "a.org/b v1.2.0 h1:aaa=\na.org/b v1.2.0/go.mod h1:bbb=\n"
+        # A replacement of another version does not apply, and a local folder
+        # is already part of the program's own source.
+        self.assertEqual(list(bundle.go_modules(mod, sums)), [("a.org/b", "v1.2.0", "h1:aaa=")])
 
 
 class Notices(Repo):

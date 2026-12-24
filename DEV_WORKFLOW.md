@@ -486,6 +486,9 @@ The raw bounds stay in the JSON.
 
 ### Recovering a failed game save
 
+From the build after 19 on, a power off copies such a folder to `Bird/unsaved/START-ID` on BIRD-DATA first
+([POWER_OFF](docs/POWER_OFF.md#after-a-game-that-crashed)), so look there too after a restart.
+
 On the independent system, status 74 or a refused ordinary shutdown
 can mean a [foreground save](tools/system/README.md#foreground-save-completion)
 did not finish. Keep power connected and return to an idle menu. Select
