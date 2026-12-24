@@ -48,6 +48,7 @@ only what the task needs:
 | Owlet, the rainy window theme with an owl: what moves, its rest, the clock, its cost | [owlet](apps/owlet/README.md) |
 | Roller, the pinball table theme: bumpers, lamps, the dot display, its cost | [roller](apps/roller/README.md) |
 | Goldcrest, boxes inside boxes: the zoom, what a box shows, its cost | [goldcrest](apps/goldcrest/README.md) |
+| Waxwing, the menu inside a lava lamp: how the wax moves, its cost, credit | [waxwing](apps/waxwing/README.md) |
 | Fantail, the fan of paint swatches: how it swings, its cost | [fantail](apps/fantail/README.md) |
 | Cardinal, big cards one behind the other: how the flight moves, its cost, credit | [cardinal](apps/cardinal/README.md) |
 | Finch, the café theme in soft colours: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
