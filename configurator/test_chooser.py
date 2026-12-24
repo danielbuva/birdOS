@@ -967,6 +967,16 @@ class Chooser(unittest.TestCase):
         self.page.locator("#bring-back").click()
         expect(self.option("books")).not_to_be_checked()
 
+    def test_a_link_for_standard_says_so(self):
+        self.offer.update(self.public)
+        self.open("#p=ultra-minimal")
+        self.page.evaluate("location.hash = '#p=standard'")
+        expect(self.option("books")).to_be_checked()
+        expect(self.page.locator("#linked-text")).to_contain_text("Standard")
+        expect(self.page.locator("#linked-text")).to_contain_text("replaced")
+        self.page.locator("#bring-back").click()
+        expect(self.option("books")).not_to_be_checked()
+
     def test_find_and_undo(self):
         self.offer.update(self.public)
         self.open()

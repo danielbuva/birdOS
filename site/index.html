@@ -1371,14 +1371,14 @@
       }));
       langs = new Set((q.get("lang") ? q.get("lang").split(",") : []).filter(function (c) { return tongues().includes(c); }));
       startIn = langs.has(q.get("start")) ? q.get("start") : "";
+      var came = !!location.hash; // render() drops the hash of untouched Standard
       presetId = p;
       selected = new Set(preset.options);
       add.forEach(function (i) { closureAdd(i); });
       del.forEach(function (i) { closureRemove(i); });
       render();
       if (left) $("status").textContent = "Left out choices that aren't available yet.";
-      var from = $("picked").childElementCount;
-      $("linked").hidden = !location.hash || !(from || presetId !== "standard") || view() !== "fresh";
+      $("linked").hidden = !came || view() !== "fresh";
       $("linked-owner").hidden = !offer.download;
       if (cant()) $("status").textContent = cant();
       $("linked-text").textContent = "Your choices from the link are loaded: " + $("sum-detail").textContent.replace(" · preview", "") + "." +
@@ -2302,7 +2302,9 @@
   $("share-done").addEventListener("click", share);
   $("send-step").addEventListener("click", share);
   // Feedback links: GitHub issue forms prefill fields by id from the query string.
-  function shareURL() { return location.origin + location.pathname + location.hash; }
+  // Untouched Standard has no hash here; a copied link says it anyway, or a browser with
+  // other choices would open those instead.
+  function shareURL() { return location.origin + location.pathname + (location.hash || "#p=standard"); }
   function feedbackUrl(template) {
     var q = new URLSearchParams({ template: template, config: shareURL() });
     if (offer && offer.download && template !== "theme-request.yml" && template !== "feedback.yml") q.set("release", offer.version);
