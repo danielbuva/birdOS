@@ -261,7 +261,7 @@ retroarch_direct() {
 	RAD_CACHE=$RAD_ROOT/storage/.cache/bird-retroarch
 	RAD_OUTPUT=$RAD_ROOT/var/log/exec.log
 
-	case "$RAD_CORE" in freej2me*|easyrpg*) return 64 ;; esac
+	case "$RAD_CORE" in freej2me*) return 64 ;; esac
 	case "$RAD_PLATFORM" in atomiswave) return 64 ;; esac
 	case "$RAD_ROM" in *.sh) return 64 ;; esac
 	[ -r "$RAD_SYSTEM_CFG" ] && [ -r "$RAD_CONFIG" ] || return 64
@@ -2244,6 +2244,7 @@ rocknix_tuple() {
 		/storage/roms/DOOM/*)       printf '%s %s %s\n' doom retroarch prboom ;;
 		/storage/roms/DOS/*)        printf '%s %s %s\n' pc retroarch dosbox_pure ;;
 		/storage/roms/DREAMCAST/*)  printf '%s %s %s\n' dreamcast retroarch flycast2021 ;;
+		/storage/roms/EASYRPG/*)    printf '%s %s %s\n' easyrpg retroarch easyrpg ;;
 		/storage/roms/FBNEO/*)      printf '%s %s %s\n' fbneo retroarch fbneo ;;
 		/storage/roms/FC/*)         printf '%s %s %s\n' famicom retroarch nestopia ;;
 		/storage/roms/GB/*)         printf '%s %s %s\n' gb retroarch gambatte ;;

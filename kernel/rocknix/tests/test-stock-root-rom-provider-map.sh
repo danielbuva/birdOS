@@ -78,6 +78,7 @@ ATARI800	atari800 retroarch atari800
 ATARIST	atarist retroarch hatari
 CAVESTORY	cavestory retroarch nxengine
 SCUMMVM	scummvm retroarch scummvm
+EASYRPG	easyrpg retroarch easyrpg
 CHANNELF	channelf retroarch freechaf
 CHIP8	chip8 retroarch jaxe
 DOOM	doom retroarch prboom

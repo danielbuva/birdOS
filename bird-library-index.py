@@ -90,6 +90,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "C64": ("commodore 64", "commodore64"),
     "CAVESTORY": ("cave story",),
     "SCUMMVM": ("scumm",),
+    "EASYRPG": ("rpg maker", "rpgmaker"),
     "CHANNELF": ("channel f", "fairchild"),
     "CHIP8": ("chip-8", "chip 8", "chai", "schip"),
     "COLECO": ("colecovision",),
@@ -180,7 +181,7 @@ def unique_extension_routes(
 ROUTE_ONLY = {
     # A loose Game Boy game belongs in GB.
     "SGB": (".sgb",), "SUPERGRAFX": (".sgx",), "QUAKE": (), "CAVESTORY": (),
-    "SEGAPICO": (), "ATARI800": (".atr", ".xex", ".xfd", ".atx"),
+    "SEGAPICO": (), "EASYRPG": (".easyrpg",), "ATARI800": (".atr", ".xex", ".xfd", ".atx"),
     "X68000": (".xdf", ".hdf", ".2hd"), "ATARIST": (".msa", ".stx"),
 }
 ROM_ROUTES = unique_extension_routes(

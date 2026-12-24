@@ -216,6 +216,7 @@ and exit to menu.
 | ARDUBOY, CHIP8, WASM4, UZEBOX, VIRCON32 | Arduboy, CHIP-8, WASM-4, Uzebox, Vircon32 | arduous, jaxe, wasm4, uzem, vircon32 | none |
 | MEGADUCK, SUPERGRAFX, SEGAPICO, ATARI800, ZX81 | Mega Duck, SuperGrafx, Sega Pico, Atari 8-bit, ZX81 | sameduck, beetle_supergrafx, genesis_plus_gx, atari800, 81 | none |
 | DOOM, QUAKE, CAVESTORY | the three games' own engines, with the game's files | prboom, tyrquake, nxengine | none |
+| EASYRPG | RPG Maker 2000 and 2003 games | easyrpg | none |
 | SCUMMVM | point-and-click adventures (computers group), its own part that a card can leave out | scummvm | none |
 | ATARIST, X68000, ODYSSEY2, CHANNELF | Atari ST, Sharp X68000, Odyssey 2, Channel F | hatari, px68k, o2em, freechaf | tos.img, keropi/iplrom.dat and cgrom.dat, o2rom.bin, sl31253.bin and sl31254.bin |
 
@@ -242,6 +243,12 @@ ScummVM is much the largest core: 136 MB, and 89 MB of engine data, about 130 MB
 the cloud, gzip). That is why it is a part of its own, off in every preset. It cross-compiles and loads under
 emulation; no game was started with it.
 
+EasyRPG is one `.zip` or `.easyrpg` per game, about 5 MB packed with the libraries built into it. A game
+that needs the RPG Maker runtime files looks for them in `bios/rtp/2000` and `bios/rtp/2003`; nothing is
+downloaded. Its saves go to the save folder, one folder per game (`easyrpg-saves.patch`). It is built
+without ICU, so text in Japanese or another non-Latin encoding shows wrong. It ran EasyRPG's own test game
+on a computer, not on a handheld.
+
 Not added: Thomson (the theodore core carries Thomson's ROMs, and no permission
 for them was found).
 
@@ -261,9 +268,6 @@ PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
   e718324). Reported results on the RG34XX-SP: a handful of light games at
   35 to 60 fps, most at 10 to 25 fps, some at 0 to 5 fps in busy scenes. Not
   shippable, and not a good experience on this chip.
-* **EasyRPG.** 6 MB. Launch the core directly with `RPG2K_RTP_PATH` and
-  `RPG2K3_RTP_PATH` set to card folders, so nothing downloads. One `.zip` or
-  `.easyrpg` per game. Never fall back to `runemu.sh`. Never run on a device.
 * **3DO, Jaguar, PC-FX, other computers.** In the SYSTEM, but slow on the H700
   (3DO, Jaguar) or niche. Easy to add the same way if wanted.
 

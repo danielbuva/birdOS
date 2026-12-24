@@ -136,6 +136,8 @@ cores_prepare_source() {
             rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
+        # Saves go with every other core's, not beside the game among the ROMs.
+        easyrpg) recipe_patch "$recipe/easyrpg-saves.patch" -p1 --fuzz=0 ;;
         # The engine data is in the system, not on the card. Upstream's Makefile would
         # also clone its two dependencies, which the lock file already unpacked.
         scummvm)
@@ -283,6 +285,35 @@ train() {
     build "-fprofile-use=$counts -fprofile-partial-training -Wno-missing-profile"
     play "$@" | cmp "$counts.first" -
 }
+# What EasyRPG needs and the system doesn't have, built into the core. The rest
+# (pixman, expat, PNG, zlib, FreeType, libsndfile) is the system's own.
+easyrpg_libraries() {
+    local deps=$PWD/deps/install toolchain=/work/root/host/share/buildroot/toolchainfile.cmake
+    mkdir -p "$deps/include" "$deps/lib"
+    # The toolchain file only looks in the system root: add ours after it.
+    printf 'list(APPEND CMAKE_FIND_ROOT_PATH "%s")\n' "$deps" >deps/find.cmake
+    dep() { # name source options...
+        local name=$1 source=$2
+        shift 2
+        cmake -S "$source" -B "deps/build-$name" -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/deps/find.cmake" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_TESTING=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$deps" \
+            -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$deps" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "$@"
+        cmake --build "deps/build-$name" -j4
+        cmake --install "deps/build-$name"
+    }
+    dep fmt deps/fmt -DFMT_TEST=OFF -DFMT_DOC=OFF
+    dep ogg deps/ogg
+    dep vorbis deps/vorbis
+    dep samplerate deps/libsamplerate -DLIBSAMPLERATE_EXAMPLES=OFF
+    dep mpg123 deps/mpg123/ports/cmake -DBUILD_PROGRAMS=OFF -DBUILD_LIBOUT123=OFF
+    # inih has no CMake project. CFLAGS are split into words on purpose.
+    "$CC" $CFLAGS -fPIC -c deps/inih/ini.c -o deps/inih/ini.o
+    "$AR" rcs "$deps/lib/libinih.a" deps/inih/ini.o
+    cp deps/inih/ini.h "$deps/include/"
+    # Without ICU: a game's text in another encoding than Latin shows wrong.
+    dep lcf deps/liblcf -DLIBLCF_WITH_ICU=OFF -DLIBLCF_UPDATE_MIMEDB=OFF
+}
 one() (
     core=$1
     target="$base/core-${core//_/-}"
@@ -361,6 +392,14 @@ one() (
         yabasanshiro)
             export CFLAGS="$CFLAGS -Wno-implicit-function-declaration"
             args=(-C yabause/src/libretro FORCE_GLES=1 platform=rockpro64 HAVE_NEON=0) ;;
+        easyrpg)
+            easyrpg_libraries
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_PROJECT_INCLUDE="$PWD/deps/find.cmake" -DCMAKE_PREFIX_PATH="$PWD/deps/install" \
+                -DCMAKE_BUILD_TYPE=Release -DPLAYER_TARGET_PLATFORM=libretro -DBUILD_SHARED_LIBS=ON \
+                -DPLAYER_AUDIO_RESAMPLER=samplerate \
+                -DPLAYER_WITH_{HARFBUZZ,LHASA,NLOHMANN_JSON,OPUS,WILDMIDI,FLUIDSYNTH,FLUIDLITE,XMP}=OFF
+            args=(-C build) ;;
         arduous)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5

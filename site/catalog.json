@@ -796,6 +796,20 @@
    "requires": []
   },
   {
+   "id": "sys-easyrpg",
+   "group": "computers",
+   "name": "Rpg Maker",
+   "desc": "EasyRPG Player, for RPG Maker 2000 and 2003 games: one .zip or .easyrpg per game.",
+   "packs": [
+    "core-easyrpg"
+   ],
+   "folder": "EASYRPG",
+   "core": "easyrpg",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
    "id": "sys-fbneo",
    "group": "arcade",
    "name": "FinalBurn Neo",
@@ -1735,6 +1749,10 @@
    "bytes": 2765492,
    "download_bytes": 1531904
   },
+  "core-easyrpg": {
+   "bytes": 11310000,
+   "download_bytes": 4880000
+  },
   "core-fake08": {
    "bytes": 740509,
    "download_bytes": 397312
@@ -2088,6 +2106,7 @@
     "sys-doom",
     "sys-dos",
     "sys-dreamcast",
+    "sys-easyrpg",
     "sys-fbneo",
     "sys-fc",
     "sys-gb",
