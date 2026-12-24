@@ -67,9 +67,8 @@ static void own_address(int fd)
  * "Host is down" seven times. Ask to be reachable, then show the state. */
 static void visible(void)
 {
-    int status = mgmt_visible(0, 1);
+    int status = mgmt_show(0, NULL);
     printf("visible status=%d\n", status);
-    usleep(500000);
     int hci = socket(BLUETOOTH, SOCK_RAW, 1);
     if (hci >= 0) {
         own_address(hci);
