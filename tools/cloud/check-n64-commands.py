@@ -202,6 +202,39 @@ def moved(scene):
         scene.want(round(100 + x), round(40 + y), 32, 32, color, f"the shape moved by {x} and {y}")
 
 
+def aside(scene, shown=False):
+    """A small picture beside the screen, as games draw a shadow or a mirror, in the midst of the large one."""
+    small, high = scene.keep(bytes(32 * 32 * 2)), 2 << 19
+    if not shown:
+        scene.shape(100, 40, 32, 32, RED)
+        scene.want(100, 40, 32, 32, RED, "a shape from before the small picture")
+    cmd = scene.cmd
+    cmd(0xE7000000)
+    cmd(0xFF000000 | high | 31, small)
+    cmd(0xED000000, 32 * 4 << 12 | 32 * 4)
+    cmd(0xEF000000 | 3 << 20)
+    for color, first, last in (((0, 0, 0), 0, 31), (GREEN, 8, 23)):
+        cmd(0xF7000000, sprites.texel(color) << 16 | sprites.texel(color))
+        cmd(0xF6000000 | last * 4 << 12 | last * 4, first * 4 << 12 | first * 4)
+        cmd(0xE7000000)
+    cmd(0xFF000000 | high | scene.at.WIDTH - 1, scene.at.FB)
+    cmd(0xED000000, 1280 << 12 | 960)
+    scene.pixels(SHADE)
+    scene.shape(150, 40, 32, 32, BLUE)
+    scene.want(0, 0, 32, 32, BACK, "the place where the small picture would lie on the screen")
+    scene.want(150, 40, 32, 32, BLUE, "a shape from after it")
+    if shown:
+        scene.pixels(TEXTURE)
+        scene.paint(small, 32, 32, 0xFFFF, 0xFFFF)
+        scene.shape(200, 100, 32, 32, RED, inside=(32, 32))
+        scene.want(208, 108, 16, 16, GREEN, "the small picture as a texture")
+
+
+def shown(scene):
+    """The same as a texture on a shape: so a shadow gets onto the ground."""
+    aside(scene, True)
+
+
 def forced(scene):
     """A matrix used in place of the two multiplied, and back to those."""
     other = scene.matrix(48, 0)
@@ -331,6 +364,8 @@ SCENES = {
     "a list by distance, Zelda": (by_distance, {"name": named(b"F3DZEX.NoN  fifo 2.06H")}),
     "numbers of a matrix": (moved, {}),
     "a matrix forced": (forced, {}),
+    "a small picture beside the screen": (aside, {}),
+    "a small picture as a texture": (shown, {}),
     "matrices multiplied by command": (multiplied, {"name": named(b"F3DEX.NoN   fifo 2.04H")}),
     "both sides hidden": (both_sides, {}),
     "a texture, wider and higher": (textured, {}),
@@ -362,7 +397,9 @@ def main():
                 draw(scene)
                 cartridge = f"{temporary}/scene.z64"
                 at.cartridge(cartridge, False, "BIRD COMMANDS", areas=scene.finish())
-                frame = at.run(host, core, cartridge, temporary, "opengl", renderer)
+                # GLideN64 as it is when nobody chose otherwise
+                frame = at.run(host, core, cartridge, temporary, "opengl", renderer,
+                               options=["parallel-n64-gliden64-EnableFBEmulation=True"])
                 if word.pictures:
                     microcodes.save(frame, word.pictures / f"{renderer}-{name.replace(' ', '-').replace(',', '')}.png")
                 bad = sprites.compare(frame, scene.wanted)
