@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Cockatoo as a look (launcher/bird-look.h): the menu for a child of five to
+ * seven who is just learning to read (apps/cockatoo/README.md). */
+#define LOOK_NAME "cockatoo"
+#define LOOK_CODE "cockatoo/cockatoo.h"
+#define LOOK_PICTURES 2
+#define LOOK_MOVES 1 /* only listens: tricks on the shoulder buttons */
+#define LOOK_FILM_COST(wave) ((void)(wave), ckt_redraw())
