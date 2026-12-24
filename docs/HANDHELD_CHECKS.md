@@ -41,7 +41,7 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
    Wi-Fi and Bluetooth open, a pad plugged in before power-on works, `/sys/fs/pstore` is filled. It needs no trial build, only override files.
 6. **Trial files beside that build,** each swapped alone, on B: the Saturn core (B18),
    the PlayStation core (B13), the kiosk (B14, then B15).
-7. **Trial builds,** one change each: first light (P2), screen rates (B5, B5c), games
+7. **Trial builds,** one change each: first light (P2), screen rates (B5d, B5c), games
    without the GPU (B6b), films on the decoder (B17).
 8. **B12** can run on build 12 at any time, and again after 5.
 
@@ -83,7 +83,8 @@ Times are guesses.
 10. The device checks in [HDMI](HDMI.md): picture and sound at start with and without the TV, plugged in and pulled out during music.
 
 **Watching the screen on B, about 15 minutes**
-11. 120 Hz for a minute (B5b), later the matched rates (B5), first light (P2) and how films look (B17, item 4).
+11. The console rates (B5, 2 minutes, any unit with build 17 or newer), 120 Hz for a minute (B5b), first light (P2)
+    and how films look (B17, item 4).
 
 **Watching and listening on A, about 10 minutes**
 11b. Press a button when the bar breaks, then hear or record the tones (A1).
@@ -172,6 +173,8 @@ Watch for these:
   5. Behind: how long from rest to a changed screen, and is B out of the list as fast as with Pictures off? In rows: a step and a page turn against off.
   6. Start with and without `launcher/bird-pictures.h` in the early menu: about 0.35 ms is expected.
 - **M6 Chevrons around values:** Manage > Content, Battery and Home tiles show `<` and `>` around each value, clear at arm's length, also on the longest row in each language.
+- **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game.
+- **M8 Search:** [the rules](MENU.md#search). Play > Search: type a few letters quickly and watch that every press shows at once, with the whole library. Play a result and leave the game: the same letters and row are back. Menu from the keyboard and back. Do the letters read well at arm's length?
 - **M5 Languages:** [the rules](MENU.md#languages).
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
@@ -180,12 +183,34 @@ Watch for these:
 - **B2b Rows of parts left out:** with a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, PORTMASTER and IMPORT SAVES are gone, and so is the page Saves. Still right on the first frame after a game.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
 - **B4 Heat (f7158aa):** both trips bind on B, and the 60 °C step [slows nothing](GAMING_STACK.md#hardware-facts-that-shape-policy). Left: thirty minutes of a heavy game with the clock logged. Under 70 °C it stays at 1416 MHz; above, it drops and comes back.
-- **B5 Screen rates (separate trial build, `panel_rates=1` in tools/system/kernel.sh):** a person must watch the panel, one panel version at a time. No record becomes a default before this.
-  1. Boot with `drm.debug=0x02` (these are driver messages; 0x04 hides them). Start and leave a GBA game. The kernel log says "Retiming to 826 x 527 totals", then "813 x 533" on the way out, with no "Disabling the CRTC" in between.
-  2. No dark, torn or rolled frame at either switch. Repeat 20 times, also with four busy loops, because a late write is the risk.
-  3. Time launch and return against the default build with `bird-bench.py`. The switch waits for one screen refresh, so expect up to about 17 ms and no 250 ms gap.
-  4. Back at 60 Hz (813 x 533) after a normal exit, the exit chord, a killed RetroArch, and the lid closed and opened during the game and at the menu.
-  5. Then SNES (824 x 525) and a 50 Hz game (828 x 628), the largest changes. Ten minutes each: steady refresh, no crackle, no edge artefacts. Our kernel has no debugfs, so there is no `clk_summary`: check the pixel clock from the measured refresh and the totals.
+- **B5 Screen rates, the look (no build, no install, about 2 minutes, needs dani watching):** the installed
+  kernel of build 17 and newer already retimes with the panel on, and
+  [refresh-look](../tools/a53/README.md#a-look-at-another-refresh-isolated-lab-only) `--console` asks it for each
+  console's rate without the rates being in the panel's file. Nothing is written to the card. Original panel only;
+  it refuses any other. A revised (v2) panel needs its own look before it gets records.
+  1. **Whoever has the unit** (C has build 17, A has 18): copy `refresh-look`, built as in the README, to `/tmp`
+     over USB. Check charge (20% or more). Menu on screen, no game or app. `bird-dim off`.
+  2. **dani** picks the unit up and watches the screen. Then run `/tmp/refresh-look --console >/tmp/refresh.json`.
+     It takes about 70 seconds: 60.00 for 3 s, then for each rate 8 s of it and 3 s of 60.00 again. The large number
+     is the rate being shown, without its point: 6000, 5973, 6010, 5992, 5983, 5000, 4970. A white block moves
+     across.
+  3. **What to look for:** a dark, rolled or torn moment when the number changes; while it stays, flicker (most
+     likely at 5000 and 4970), lines or shimmer, changed colors, or a missing edge of the thin white frame. **To
+     stop, press any button** (not power): 60 Hz comes back at once, and the number that was up is the finding. If
+     the screen stays wrong, hold power until off and start again. Nothing persists.
+  4. **Whoever has the unit** then reads `/tmp/refresh.json` and runs `bird-dim on`. Passed: `"end":"done"`,
+     `"restored":true`, every stay `"missed":0`, `ms.p50` within 0.05 of 1000 / `hz` (16.74, 16.64, 16.69, 16.71,
+     20.00, 20.12, so the panel really took the totals) and `switch_ms` under 100 (a full mode switch is over 200).
+- **B5d Screen rates in games (after B5 passes; trial build with `panel_rates=1` in tools/system/kernel.sh):**
+  nothing here needs dani except the lid. No record becomes a default before this.
+  1. Start and leave a GBA game 20 times. With `echo 2 >/sys/module/drm/parameters/debug` around one of them, the
+     kernel log says "Retiming to 826 x 527 totals", then "813 x 533", with no "Disabling the CRTC" in between.
+  2. Time launch and return against the same build with `panel_rates=0` with `bird-bench.py`. The new totals are
+     written in the blank that already ends the mode switch, so expect no difference.
+  3. Back at 813 x 533 after a normal exit, the exit chord, a killed RetroArch, a killed RetroArch with
+     `/run/bird/quick-close` present, and the lid closed and opened during the game and at the menu.
+  4. A GBA, a SNES and a 50 Hz game, ten minutes each: the log line "Content mode" names the record, no sound
+     crackle, no late pictures in `play-trace`.
 - **B5b 120 Hz first look, needs dani watching:** one minute, then back to 60 Hz. B already advertises the 52 MHz mode, so this needs no trial build, only [refresh-look](../tools/a53/README.md#a-look-at-another-refresh-isolated-lab-only) over SSH with the menu on screen. Without arguments it shows 60 Hz for three seconds, 120 Hz for a minute and 60 Hz again. Any button stops it and brings 60 Hz back. It refuses a panel that isn't the original.
   1. dani watches for flicker, lines, wrong colors, a shifted picture, and how long the screen is dark at each switch. Any of these: press any button. At 120 Hz the upper white block should move clearly smoother than the lower one.
   2. Vblank intervals are about 8.33 ms during the minute and 16.67 ms after it. The menu comes back and takes buttons.
@@ -299,6 +324,8 @@ Watch for these:
 
 - **B40 The power light (build 19 or later, A, needs eyes):** Manage > Hardware > Battery > RED LIGHT AT shows 35%. Above that charge the light is steady green. Choose 50% with the battery under it: red at once, green again at a choice under the charge. With the cable in it follows the same rule. Sleep and wake: dark asleep, the right colour within 40 s. Note whether green and red are ever lit together. With a loader built after 2026-12-24: green from the moment it lights, never red, on a charged unit.
 
+- **B41 The radio's controller can be bound again (any unit but B, a build with `bird-network.sh chip`, over USB):** the [recovery](WIFI.md#a-radio-that-didnt-answer-at-start) for a radio missed at start has not run on the real controller. With Wi-Fi closed and Bluetooth off: `echo 4021000.mmc >/sys/bus/platform/drivers/sunxi-mmc/unbind`, then the same name into `bind`. `dmesg` shows a new SDIO card at address 0001 on `mmc2`, `rtw88` loads, and Manage > Network > Wi-Fi lists networks. Then Bluetooth on finds devices.
+
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.
 
@@ -308,6 +335,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Leaving a game | [RETURN_PATH](RETURN_PATH.md#needs-c) | Installed. Game Boy timed, DraStic, ports and the rare cases not |
 | Power off, step by step (P1 to P5, the build after 19; P1, P2 and P4 on A and P5 on C without hands, P5 before a build with the changed RetroArch is signed, P3 with dani) | [POWER_OFF](POWER_OFF.md#marks) | Emulator and host test, on no unit |
 | Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
+| From game to game without the menu (GS1 to GS8, C, the first build with it) | [GAME_SWITCH](GAME_SWITCH.md#on-c) | Host test and emulator, off, in no build |
 | SD card and first reads | [SD_CARD](SD_CARD.md#needs-c) | Installed |
 | Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
 | Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#the-one-session-with-dani), dimming [by hand](IDLE_POWER.md#dimming-by-hand) | Installed |
@@ -321,6 +349,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
+| New x86 bash and libraries under Box64 and Box86 (build 20): run both shells, and Deponia or Airline Tycoon if bought | [ALPHA_SOURCE_OFFER](ALPHA_SOURCE_OFFER.md#box64-and-box86) | Checked as files only |
 | Licenses screen (in no build): Manage > System > Information > Licenses, page one long text, B back | [ALPHA_SOURCE_OFFER](ALPHA_SOURCE_OFFER.md#to-run-on-the-mac) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |
@@ -330,6 +359,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | PSP games go on where they were left, and close sooner (PR1 to PR4) | [RECENT_GAMES](RECENT_GAMES.md#psp-games-go-on-too) | Tested with the whole PPSSPP on a computer, in build 17, not run |
 | Super Game Boy and Watara Supervision (in build 17): a game in `ROMS/SGB` shows its border with straight edges, `ROMS/SUPERVISION` starts, sounds and saves, and a game in `ROMS/GB` still loads its old state | [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#two-more-systems) | Tried on a computer, in build 17, not run |
 | Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
+| Bezels and screen filters (F1 to F7, needs the next RetroArch and the app) | [PICTURE_FRAMES](PICTURE_FRAMES.md#on-a-handheld) | Host-tested, on no unit |
 | Shortcuts app (P1, P2, needs the same build) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |
 | Power off after an app was used: no new `Bird/log/bird-init-shutdown.log` entry, and as quick as before. The menu comes back after its supervisor is killed (for build 19) | [SUPERVISOR](SUPERVISOR.md) | Emulator and host test, on no unit |
@@ -341,8 +371,25 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | SunVox app | [apps/sunvox](../apps/sunvox/README.md#owed-on-a-handheld) | Built, on no unit |
 | Moonlight: delay part by part, Wi-Fi, buttons, sound (M1 to M9; the decoder needs a kernel with it) | [MOONLIGHT](MOONLIGHT.md#on-a-handheld) | Tested in an emulated machine against a real PC program, on no unit |
 | Themes: start time with none, one, several and one chosen, and the way back (TH1 to TH7, not in build 17) | [FRONTENDS](FRONTENDS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
+| Menu sounds, music, screensaver and clips (MS1 to MS7, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
+
+### Menu sounds, screensaver and clips
+
+Settings are under Manage > Appearance.
+
+1. **MS1** All off: start and menu times as before, and no `bird-chime` process.
+2. **MS2** Clicks: **dani listens.** Is the click pleasant, is it too loud, does it lag behind the press, is there a
+   pop from the amplifier? Try the speaker and headphones.
+3. **MS3** Music: **dani listens** to our own tune, then puts songs in `Bird/music` and listens again. Volume keys work.
+4. **MS4** With Both on, start a game: the music stops at once, the game's sound is as before, and music returns in
+   the menu. Close the lid: silence. Time a game start against MS1.
+5. **MS5** Screensaver on: leave the menu a minute, then five. It shows, then dims, and the first press only ends it.
+   With auto sleep on, it still sleeps at its usual time.
+6. **MS6** Game clips on, then open the scraper with a video on the card (S7). Rest on that game: the clip starts
+   after a second. Hold down through the list: scrolling is as fast as without clips.
+7. **MS7** An hour on battery with music in the menu, and one without, to see what it costs.
 
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.

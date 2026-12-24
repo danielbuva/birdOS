@@ -421,6 +421,7 @@ portmaster-runtime, which waits for task 44.
 | bird-dev | ? | PID 1 at start, then resident | ours | Writes the built-in devices' records, runs udevd only around device events |
 | bird-scope | ? | Supervisor, each launch, save and return | ours | Owns a game's processes |
 | bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
+| bird-chime | ? | Supervisor, only with menu sounds chosen | ours | Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music` |
 | bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
 | bird-playlimit | ? | supervisor.sh, only with the playtime app and a limit set | ours | Screen limits |

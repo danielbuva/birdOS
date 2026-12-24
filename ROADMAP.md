@@ -21,6 +21,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   the same row.
 - **Your own Home.** Change any of the nine tiles, and mark games, songs,
   albums, systems and apps as favorites with one button.
+- **Kid and kiosk mode.** One button combination locks the menu: play only, or
+  only the games you picked.
 - **Recent.** What you opened last, newest first. Press Menu from anywhere.
 - **Switch off in the middle of a game.** Hold Power for a second. The next start goes
   on where you were.
@@ -36,6 +38,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   settings stay.
 - **A menu that dims when idle** and lights up on the first press, with a
   setting to turn it off.
+- **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
 - **The memory reserve in plain view.** The menu shows how much RAM is kept back
   so heavy games stay smooth.

@@ -34,7 +34,7 @@ The interface exists. It is spread over the launcher, `bird-early.sh` and `super
 
 | Moment | Contract today | Early kind | Later kind |
 | --- | --- | --- | --- |
-| Start | No arguments. `/dev/fb0` (720x480 XRGB8888) and the pad's event node exist | Static, no libraries, GPU, sound, network or card | Runs from SYSTEM or a part |
+| Start | No arguments ([after a switch between games](GAME_SWITCH.md) ours alone gets the last one's path). `/dev/fb0` (720x480 XRGB8888) and the pad's event node exist | Static, no libraries, GPU, sound, network or card | Runs from SYSTEM or a part |
 | Usable | Create `/run/bird/bird-first-frame-ready` after input is open and the first frame is complete. A menu that isn't ours writes its name into it, one line of `a-z`, `0-9` and `-` | yes | yes, within 20 s |
 | Card ready | Wait on the pipe `bird-storage-ready`, open the folders under `/storage`, write `bird-storage-anchor-ready` within 0.5 s. **From that answer on `/storage` moves, soon after the root does, and every path stops working for this process.** Only folders it holds open stay good, `/run/bird` too | yes | already mounted |
 | Library | Read `library.catalog` ([format](LIBRARY_INDEX.md)) | yes | yes, or an export of it. No scan of its own |

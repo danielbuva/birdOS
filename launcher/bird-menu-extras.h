@@ -77,7 +77,8 @@ static __attribute__((noinline, minsize)) void draw_saver(void) {
     fb = saver_display;
     rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, 0U);
     picture_width = 0U;
-    if (pictures_installed && storage_ready && catalog.entry_count)
+    /* Kids see the name only: a random game could be any on the card. */
+    if (pictures_installed && storage_ready && catalog.entry_count && menu_lock != MENU_LOCK_KIDS)
         for (u32 i = 0U; i < SAVER_TRIES && !picture_width; i++)
             read_picture(saver_random(catalog.entry_count));
     if (picture_width) {

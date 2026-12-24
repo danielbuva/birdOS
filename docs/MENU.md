@@ -81,6 +81,20 @@ stays there as a plan; the app that fills it brings the real row.
   The lines stay in the person's files and count again after a reinstall.
 - **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 32 rows and 8 KB.
 
+## Search
+
+Host-tested, on no unit ([M8](HANDHELD_CHECKS.md)). **Play > Search** finds games by name. The screen holds what was typed, four results and a keyboard of letters and
+digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
+
+- **Matching:** every word typed must be somewhere in the name. Signs are left out, so PACMAN finds PAC-MAN. Names that begin with the first
+  word come first, then names with a word that does, then the rest, each in library order. 18 letters at most.
+- **Keyboard:** the D-pad moves, A types, B erases, and leaves once nothing is typed. Up from the top row and Down from the bottom row go to the results.
+- **Results:** Up and Down move, L1 and R1 turn pages, A plays, Y marks a favorite, B goes back to the letters. The system of the lit game stands above the help line.
+- **After a game** the same search and the same row are there again. The Menu button leads to Recent and back.
+- **Cost:** nothing until the screen is opened. A letter reads every name once: under a millisecond for a few thousand games (estimate, not measured on a unit).
+  The program grows by the code and 200 KB of untouched memory. No index, no file.
+- The slot menu and `tools/frontend/plain.c` have no Search row.
+
 ## Game pictures
 
 Host-tested, on no unit (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
@@ -109,6 +123,31 @@ For all of them:
 - **The files** are the scraper's, read with [bird-art.h](../apps/scraper/bird-art.h) and drawn as they are
   beside the list: at most 288 by 272. A larger one counts as none. So does a system whose table is over 512 KB (16,000 games).
 - **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
+
+## Sounds, screensaver and clips
+
+Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS7).
+
+| Row | Choices | File in `Bird/state` |
+| --- | --- | --- |
+| Menu sound | Off, Clicks, Music, Both | `menu-sound` |
+| Screensaver | Off, On | `screensaver` |
+| Game clips (only with the scraper) | Off, On | `game-clips` |
+
+**Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
+datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
+skips the service. It starts after applications are ready, and lets go of the sound device when a game starts, in
+standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
+our own tune when there are none. The tune and the clicks are made by the program from numbers
+(`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
+
+**Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) or
+"BIRDOS", at a new place every 10 seconds. The first press only ends it. The screen still dims, 5 minutes after the
+last press instead of 1, and auto sleep counts from the same moment as before. A locked Kids menu shows the name only.
+
+**Clips:** when the highlight has rested a second on a game with its picture beside the list, the clip takes the
+picture's place and repeats. Any press stops it, so nothing is read or drawn while a person scrolls. The menu decodes
+no video: it draws frames the [scraper](SCRAPER.md#clips) made earlier.
 
 ## Settings are rows, not apps
 
@@ -231,9 +270,37 @@ the screens outside the menu: Wi-Fi, Bluetooth, the input tester, updates, messa
   a word in the help line, which has no room for it.
 - **To add a language:** its file, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the launcher's font.
   The console build writes the files with `generate-launcher-menu.py --languages`.
+- **Hidden until a reader has checked it** (dani): a file without a line in `menu.tsv` is checked like the others and goes into no build.
+  French, German and Italian wait this way. Our translations, nobody who reads them has seen them. To release one, add its line.
 - **A file of another build** changes nothing: it carries the identity of the English texts. The menu then stays as it was and says that the setting was not saved.
 - **Chinese is not possible this way.** Its characters don't fit five by seven dots, so it needs a second way to draw text and a font.
-- Both translations are ours and no native speaker has read them.
+- Spanish and Portuguese are ours too and no native speaker has read them.
+
+## Locking the menu
+
+Kid and kiosk mode (dani, 2026-12-24). Host-tested, on no unit (M7).
+
+**Hold L1, L2, R1 and R2 and press Select**, anywhere in the menu, to lock it. The same buttons unlock it. There is
+no code, so none can be forgotten. **Manage > System > Lock mode** says which of the two the buttons turn on:
+
+| | Kiosk (the usual one) | Kids |
+| --- | --- | --- |
+| Home | Play, Listen, Read, Watch, Recent, Quit | Favorites, Quit |
+| Can play | Everything | What a grown-up made a favorite, and what is inside it |
+| Recent and the Menu button | Yes | No |
+| Manage, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
+| Y (favorite) | Off | Off |
+
+So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. [Search](#search) is not there in Kids, and a favorite of it does nothing.
+
+- **The mode in force** is one word, `kids` or `kiosk`, in `Bird/state/lock`. No file means unlocked. Anything else in it
+  locks as a kiosk, so a damaged file doesn't open the settings. It survives a restart. Deleting the file on a computer unlocks too.
+- **Other programs** that must not run while locked (a switcher, remote access) look for that file.
+- **Cost:** a cold start reads that file once, when the card is there, before anything queued can start. A return from a game reads
+  nothing: the mode travels in the return record. Nothing is added before the first picture, so for the moment until the card is
+  there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Manage can be changed in that time.
+- **Not locked yet:** RetroArch's own menu inside a game, where settings and save states can be changed, and the menus of PSP,
+  DS and ports. A theme that isn't our menu doesn't know the chord. The themes are under Manage, so a locked menu can't switch to one.
 
 ## For another frontend
 
@@ -246,7 +313,8 @@ a page on this card and holds the rules of point 1. Read the `.tsv` when it isn'
 3. The files of the settings.
 4. The rows of installed apps, with their rules.
 5. The language, with `read_menu_language()` in the tree's header. The letters with a mark are small letters in the texts.
-6. Exit status as the action. Node numbers hold within one build only: keep them in `/run`,
+6. [The lock](#locking-the-menu): `menu_lock = read_menu_lock()` once the card is there, before anything can start.
+7. Exit status as the action. Node numbers hold within one build only: keep them in `/run`,
    never on the card.
 
 The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the tree yet.
