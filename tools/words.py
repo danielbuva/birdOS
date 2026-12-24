@@ -19,7 +19,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 # The files that put words on the screen, and what a person calls that screen.
 SCREENS = {
-    "apps/achievements/screen.c": "Achievements", "apps/browser/browse.c": "Web browser",
+    "apps/achievements/screen.c": "Achievements", "apps/battery/battery.c": "Battery",
+    "apps/screen/screen.c": "Screen colours", "apps/screen/colour.h": "Screen colours",
+    "apps/battery/history.h": "Battery", "apps/browser/browse.c": "Web browser",
     "apps/browser/starter.c": "Web browser", "apps/calculator/calculator.c": "Calculator",
     "apps/clock/clock.c": "Clock", "apps/clock/clock-data.c": "Clock", "apps/clock/ring.c": "Alarm",
     "apps/file-transfer/transfer.c": "File sharing", "apps/files/files.c": "Files",
@@ -64,7 +66,7 @@ def is_text(value: str, marks: str) -> bool:
     bare = re.sub(marks, "", value)
     if "\\n" in value or re.match(r"Bird |Accepted |Failed password|Server listening", bare):
         return False
-    if re.match(r"[A-Z][A-Za-z'-]*[,:]? [A-Za-z0-9]", bare) and re.search("[a-z]", bare):
+    if re.match(r"[A-Z][A-Za-z'-]*([.,:?]? [A-Za-z0-9]|\.\.\.$)", bare) and re.search("[a-z]", bare):
         return not re.search(r"[_\\{}]|=%", value)
     return (len(re.findall("[A-Z]", bare)) >= 2 and not re.search(r"[a-z_\\=<{}\[\]#]|^[-/>]|/$|\.ROM$", bare)
             and bare not in ("XX:XX:XX:XX:XX:XX", "0123456789ABCDEF", "KILL", "HUP", "CONT", "USR1", "USR2", "SIG", "PATH"))

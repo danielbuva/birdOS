@@ -1,0 +1,76 @@
+1500 .
+100 p 01-home
+3000 r
+800 r
+800 d
+800 l
+800 u
+800 l
+1500 p 02-grid
+700 a
+1500 p 03-play
+600 d
+600 a
+1500 p 04-systems
+600 a
+1800 p 05-games
+600 d
+600 d
+600 d
+1500 p 06-moved
+700 y
+1500 p 07-add-to
+600 b
+600 b
+600 b
+600 b
+900 d
+600 r
+600 r
+900 p 08-manage-tile
+600 a
+1200 p 09-manage
+500 d
+400 d
+400 d
+500 a
+1200 p 10-appearance
+500 d
+300 d
+300 d
+400 d
+600 a
+1200 p 11-value-changed
+700 b
+600 b
+900 l
+600 l
+600 u
+600 a
+600 d
+500 a
+900 a
+2500 p 12-picture
+600 u
+4500 p 13-long-name
+2500 p 14-long-name-walked
+600 b
+600 b
+600 u
+500 a
+700 d
+200 r
+200 r
+200 r
+200 r
+200 r
+400 a
+500 u
+200 l
+400 a
+1500 p 15-search
+600 b
+500 b
+500 b
+500 b
+5000 p 16-home-again

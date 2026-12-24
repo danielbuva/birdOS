@@ -24,7 +24,7 @@ One colour for each month, darker at night, the date and the Clock app's time an
 battery, the setting's value at the right, a game's picture at the lower right. Search, "Add
 to" and a game's emulator and power have their own screens in the same look.
 
-**Not there yet:** menu sounds of its own (the theme can't bring a sound program), game clips,
+**Not there yet:** menu sounds of its own ([it can bring them](../../docs/FRONTENDS.md#a-looks-sounds), none made yet), game clips,
 pictures in rows or behind, the colours of the in-game menu (a `look` file), accented letters in
 Spanish and Portuguese (those words use the plain menu's letters).
 
@@ -49,10 +49,10 @@ would start it about 13 ms sooner (estimate, not counting what drawing costs).
 
 **Start times** (A or B, no hands, the card untouched): [`tools/look/trial.py`](../../tools/look/trial.py) starts our
 menu, xmbird and xmbird with the wave after applications ready from memory, eight times each in turns, and writes
-the medians. It needs a build made from the same source as these programs.
+a table of the medians, memory among them. It needs a build made from the same source as these programs.
 
 ```sh
-BIRDJUMP_KO=... python3 -B tools/look/trial.py xmbird BOOT PAYLOAD OUT      # BOOT and PAYLOAD as for trial.py
+BIRDJUMP_KO=... python3 -B tools/look/trial.py BOOT PAYLOAD OUT xmbird      # without a name: every look
 ```
 
 **Onto a handheld** as a theme, once a build holds an apps key (`apps.pub` beside the build's key,

@@ -3,27 +3,42 @@ RG34XX-SP legacy SPL only, after card-waits. The ROM leaves its card
 selected (transfer state, 4 lines, default speed) with its OCR at
 0x55198 and RCA at 0x551a4. Ask the card to confirm that, take it to
 standby and set it up from there, without CMD0 or the power-up wait.
-Any other answer runs today's setup.
+Any other answer runs today's setup. What it found, and how far it got,
+stay in SRAM at 0x200a0 (include/bird_card_note.h) for bird-boot.
 
 diff --git a/arch/arm/mach-sunxi/board.c b/arch/arm/mach-sunxi/board.c
-index 432b1c10..e5f5cf33 100644
+index 432b1c10..3bfc0206 100644
 --- a/arch/arm/mach-sunxi/board.c
 +++ b/arch/arm/mach-sunxi/board.c
-@@ -471,6 +471,12 @@ u32 spl_mmc_boot_mode(struct mmc *mmc, const u32 boot_device)
+@@ -9,6 +9,7 @@
+  * Some init for sunxi platform.
+  */
+ 
++#include <bird_card_note.h>
+ #include <cpu_func.h>
+ #include <init.h>
+ #include <log.h>
+@@ -471,6 +472,18 @@ u32 spl_mmc_boot_mode(struct mmc *mmc, const u32 boot_device)
  
  void board_init_f(ulong dummy)
  {
-+	extern u32 bird_rom_word[2];
-+
-+	/* card-session: what the ROM knows of its card, before anything */
-+	bird_rom_word[0] = readl((void *)0x55198);
-+	bird_rom_word[1] = readl((void *)0x551a4);
++	/* card-session: what the ROM knows of its card, and the 24 MHz
++	 * counter readings left on its stack, before anything can touch them.
++	 * The rest of the note is the zeros the ROM loaded.
++	 */
++	BIRD_CARD_NOTE->ocr = readl((void *)0x55198);
++	BIRD_CARD_NOTE->rca = readl((void *)0x551a4);
++	BIRD_CARD_NOTE->rom_tick[0] = readl((void *)0x54e14);	/* card identified */
++	BIRD_CARD_NOTE->rom_tick[1] = readl((void *)0x54ea4);	/* four lines set */
++	BIRD_CARD_NOTE->rom_tick[2] = readl((void *)0x54fec);	/* header read */
++	BIRD_CARD_NOTE->rom_tick[3] = readl((void *)0x5505c);	/* first stage read */
++	BIRD_CARD_NOTE->magic = BIRD_CARD_MAGIC;
 +
  	sunxi_sram_init();
  
  	/* Enable non-secure access to some peripherals */
 diff --git a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
-index 17d45a6e..c3d67aab 100644
+index 17d45a6e..691522fb 100644
 --- a/drivers/mmc/mmc.c
 +++ b/drivers/mmc/mmc.c
 @@ -28,6 +28,8 @@
@@ -35,7 +50,7 @@ index 17d45a6e..c3d67aab 100644
  
  #if !defined(CONFIG_XPL_BUILD) || CONFIG_IS_ENABLED(DM_MMC)
  #error "card-waits is for the legacy SPL only"
-@@ -38,6 +40,14 @@
+@@ -38,6 +40,13 @@
   */
  bool bird_full_waits;
  
@@ -45,12 +60,11 @@ index 17d45a6e..c3d67aab 100644
 + * bird_session: this setup is going on from what the ROM left.
 + */
 +bool bird_session;
-+u32 bird_rom_word[2] __section(".data");
 +
  static void bird_wait(uint us)
  {
  	udelay(bird_full_waits ? us : 50);
-@@ -2580,6 +2590,10 @@ static int mmc_startup(struct mmc *mmc)
+@@ -2580,6 +2589,10 @@ static int mmc_startup(struct mmc *mmc)
  		MMC_CMD_ALL_SEND_CID; /* cmd not supported in spi */
  	cmd.resp_type = MMC_RSP_R2;
  	cmd.cmdarg = 0;
@@ -61,7 +75,7 @@ index 17d45a6e..c3d67aab 100644
  
  	err = mmc_send_cmd_quirks(mmc, &cmd, NULL, MMC_QUIRK_RETRY_SEND_CID, 4);
  	if (err)
-@@ -2592,7 +2606,7 @@ static int mmc_startup(struct mmc *mmc)
+@@ -2592,7 +2605,7 @@ static int mmc_startup(struct mmc *mmc)
  	 * For SD cards, get the Relative Address.
  	 * This also puts the cards into Standby State
  	 */
@@ -70,7 +84,7 @@ index 17d45a6e..c3d67aab 100644
  		cmd.cmdidx = SD_CMD_SEND_RELATIVE_ADDR;
  		cmd.cmdarg = mmc->rca << 16;
  		cmd.resp_type = MMC_RSP_R6;
-@@ -2620,6 +2634,9 @@ static int mmc_startup(struct mmc *mmc)
+@@ -2620,6 +2633,9 @@ static int mmc_startup(struct mmc *mmc)
  	mmc->csd[1] = cmd.response[1];
  	mmc->csd[2] = cmd.response[2];
  	mmc->csd[3] = cmd.response[3];
@@ -80,7 +94,7 @@ index 17d45a6e..c3d67aab 100644
  
  	if (mmc->version == MMC_VERSION_UNKNOWN) {
  		int version = (cmd.response[0] >> 26) & 0xf;
-@@ -2886,6 +2903,50 @@ static void mmc_set_initial_state(struct mmc *mmc)
+@@ -2886,6 +2902,57 @@ static void mmc_set_initial_state(struct mmc *mmc)
  	mmc_set_clock(mmc, 0, MMC_CLK_ENABLE);
  }
  
@@ -89,27 +103,26 @@ index 17d45a6e..c3d67aab 100644
 + */
 +static bool bird_claims(void)
 +{
++	/* One try only: the words are not believed a second time. */
++	if (BIRD_CARD_NOTE->outcome != BIRD_CARD_UNASKED)
++		return false;
++	BIRD_CARD_NOTE->outcome = BIRD_CARD_UNCLAIMED;
 +	/* booted from this card, which is ready and block addressed */
-+	return (bird_rom_word[1] & 0xffff) &&
-+	       (bird_rom_word[0] & (OCR_BUSY | OCR_HCS)) == (OCR_BUSY | OCR_HCS) &&
++	return (BIRD_CARD_NOTE->rca & 0xffff) &&
++	       (BIRD_CARD_NOTE->ocr & (OCR_BUSY | OCR_HCS)) == (OCR_BUSY | OCR_HCS) &&
 +	       sunxi_get_boot_device() == BOOT_DEVICE_MMC1;
-+}
-+
-+/* One try only: the words are not believed a second time. */
-+static void bird_drop_session(void)
-+{
-+	bird_session = false;
-+	bird_rom_word[1] = 0;
 +}
 +
 +static bool bird_adopt(struct mmc *mmc)
 +{
 +	struct mmc_cmd cmd;
 +
++	BIRD_CARD_NOTE->outcome = BIRD_CARD_CLOCK;
 +	if (mmc_set_clock(mmc, 25000000, MMC_CLK_ENABLE))
 +		return false;
-+	mmc->rca = bird_rom_word[1] & 0xffff;
-+	mmc->ocr = bird_rom_word[0];
++	BIRD_CARD_NOTE->outcome = BIRD_CARD_STATUS;
++	mmc->rca = BIRD_CARD_NOTE->rca & 0xffff;
++	mmc->ocr = BIRD_CARD_NOTE->ocr;
 +	mmc->high_capacity = 1;
 +	mmc->version = SD_VERSION_2;
 +
@@ -117,21 +130,29 @@ index 17d45a6e..c3d67aab 100644
 +	cmd.resp_type = MMC_RSP_R1;
 +	cmd.cmdarg = mmc->rca << 16;
 +	/* transfer state, ready for data, unlocked, no error bit */
-+	if (mmc_send_cmd(mmc, &cmd, NULL) ||
-+	    (cmd.response[0] & 0xfff99f08) != 0x900 ||
-+	    sd_select_bus_width(mmc, 1))
++	if (mmc_send_cmd(mmc, &cmd, NULL))
 +		return false;
++	BIRD_CARD_NOTE->status = cmd.response[0];
++	if ((cmd.response[0] & 0xfff99f08) != 0x900)
++		return false;
++	BIRD_CARD_NOTE->outcome = BIRD_CARD_LINES;
++	if (sd_select_bus_width(mmc, 1))
++		return false;
++	BIRD_CARD_NOTE->outcome = BIRD_CARD_DESELECT;
 +
 +	cmd.cmdidx = MMC_CMD_SELECT_CARD;
 +	cmd.resp_type = MMC_RSP_NONE;
 +	cmd.cmdarg = 0;
-+	return !mmc_send_cmd(mmc, &cmd, NULL);
++	if (mmc_send_cmd(mmc, &cmd, NULL))
++		return false;
++	BIRD_CARD_NOTE->outcome = BIRD_CARD_SETUP;
++	return true;
 +}
 +
  static int mmc_power_on(struct mmc *mmc)
  {
  #if CONFIG_IS_ENABLED(DM_MMC) && CONFIG_IS_ENABLED(DM_REGULATOR)
-@@ -3009,6 +3070,14 @@ int mmc_get_op_cond(struct mmc *mmc, bool quiet)
+@@ -3009,6 +3076,14 @@ int mmc_get_op_cond(struct mmc *mmc, bool quiet)
  retry:
  	mmc_set_initial_state(mmc);
  
@@ -139,34 +160,38 @@ index 17d45a6e..c3d67aab 100644
 +		bird_session = true;
 +		if (bird_adopt(mmc))
 +			return 0;
-+		bird_drop_session();
++		bird_session = false;
 +		goto retry;
 +	}
 +
  	mmc_send_init_stream(mmc);
  
  	/* Reset the Card */
-@@ -3161,7 +3230,9 @@ retry:
+@@ -3161,7 +3236,11 @@ retry:
  	if (!err)
  		err = mmc_complete_init(mmc);
  	if (!bird_full_waits) {
 -		bird_full_waits = true;
 +		/* A refused session is followed by today's first, short try. */
 +		bird_full_waits = !bird_session || !err;
-+		bird_drop_session();
++		if (bird_session && !err)
++			BIRD_CARD_NOTE->outcome = BIRD_CARD_TAKEN;
++		bird_session = false;
  		if (err) {
  			mmc->has_init = 0;
  			mmc->init_in_progress = 0;
 diff --git a/drivers/mmc/mmc_private.h b/drivers/mmc/mmc_private.h
-index 357d0368..8f5ca428 100644
+index 357d0368..8121ee4d 100644
 --- a/drivers/mmc/mmc_private.h
 +++ b/drivers/mmc/mmc_private.h
-@@ -13,6 +13,8 @@
+@@ -11,8 +11,10 @@
+ #define _MMC_PRIVATE_H_
+ 
  #include <mmc.h>
++#include <bird_card_note.h>
  
  extern bool bird_full_waits;
 +extern bool bird_session;
-+extern u32 bird_rom_word[2];
  
  int mmc_send_status(struct mmc *mmc, unsigned int *status);
  int mmc_poll_for_busy(struct mmc *mmc, int timeout);
@@ -185,3 +210,32 @@ index 72e2f94f..31fb9503 100644
  	return now - start > limit || (bird_pio && now - bird_failed >= 5000);
  }
  
+diff --git a/include/bird_card_note.h b/include/bird_card_note.h
+new file mode 100644
+index 00000000..49e64e4a
+--- /dev/null
++++ b/include/bird_card_note.h
+@@ -0,0 +1,23 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++#ifndef __BIRD_CARD_NOTE_H
++#define __BIRD_CARD_NOTE_H
++
++#include <linux/types.h>
++
++/* What this start found of the ROM's card session, for bird-boot to pass on.
++ * In the skipped bytes of the header, behind the stage marks: the ROM loads
++ * zeros there, so a stage without this leaves no magic.
++ */
++struct bird_card_note {
++	u32 magic, outcome, ocr, rca, status, rom_tick[4];
++};
++#define BIRD_CARD_NOTE	((volatile struct bird_card_note *) \
++			 (CONFIG_SUNXI_SRAM_ADDRESS + 0xa0))
++#define BIRD_CARD_MAGIC	0x31534342U	/* BCS1 */
++
++/* outcome: how far the session got. Anything but TAKEN then ran the full setup. */
++enum {
++	BIRD_CARD_UNASKED, BIRD_CARD_UNCLAIMED, BIRD_CARD_CLOCK, BIRD_CARD_STATUS,
++	BIRD_CARD_LINES, BIRD_CARD_DESELECT, BIRD_CARD_SETUP, BIRD_CARD_TAKEN
++};
++#endif

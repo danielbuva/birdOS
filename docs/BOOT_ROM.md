@@ -99,7 +99,7 @@ session that goes wrong later, in a read, is recovered as today.
 with states, plus 12 read faults after an adopted set-up: four or one line, default or high speed; byte addressing
 claimed or real; idle, ready, identified, deselected, mid-read, mid-write, programming, locked, error bits; another
 address; no card; the second copy at sector 512; each of the 13 commands answering wrongly or not at all; the
-controller's clock update never finishing. A restart and a watchdog restart need no case of their own: the ROM runs
+controller's clock update never finishing, with what the stage notes checked each time. A restart and a watchdog restart need no case of their own: the ROM runs
 again and identifies the card from CMD0, so the hand-over is the same. A start over USB never gets to the card.
 **Not covered:** what a real card does that the model doesn't, and whether the ROM's two words are still in memory at our
 first instruction on a handheld ([under Linux they read zero on A](#what-a-has-to-answer)). If they are not, the session
@@ -113,7 +113,15 @@ The loader's earlier checks (IDMA faults, card set-up scripts, register replays)
 
 `spl:card-25mhz` speeds up the commands this path no longer sends. With both on, it only shortens the fall-back, so it
 is not worth a trial of its own. The estimates come from [LOADER_STUDY](LOADER_STUDY.md#the-timeline)'s 11 ms;
-the stage marks on A measure it. The stage stays 40,960 bytes, with 280 to spare (240 with `card-25mhz`).
+the stage marks on A measure it. The stage stays 40,960 bytes, with 64 to spare, and 24 with `card-25mhz` as well
+(cloud GCC 13; the real build's compiler may differ, and it stops if the stage grows). **Leave `card-25mhz` out.**
+
+**The stage says what happened**, so that one start on a handheld answers it even if the session was not taken. It notes,
+at `0x200a0` in the header's skipped bytes ([`bird_card_note.h`](../kernel/uboot-fast/jump/patches/card-session.patch)):
+the two words as found, how far the session got, the card's answer to CMD13 and the [ROM's four time
+stamps](#the-roms-own-time-stamps). `bird-boot` passes the eight words on as `/chosen/bird,spl-card`
+([contract](BOOT_CONTRACT.md)), and `rom-facts.py` reads them out. Without the session the property is absent. U-Boot
+proper, the fall-back from `bird-boot`, does not pass it on.
 
 It is a loader write: dani's typed words for the file, on A, with dani beside it.
 
@@ -202,8 +210,8 @@ its stack is still there afterwards. Emulated with its own delay running (`brom.
 With `bird,spl-ticks`'s first mark, our first instruction, this splits the 27.8 ms into five pieces. The fourth should be
 about 7 ms for 40 KB, which checks the reading itself. **Not split:** the ROM's work before its first card command, and
 the card's busy time, which both fall before the first mark. `rom-facts.py` says so if the four don't rise in order,
-which means something has used that memory since. A's zeros at `rom_ocr` make that likely; then only a first stage that
-copies the words into its own record could get them, a few bytes that could go in the same file as the card session.
+which means something has used that memory since. A's zeros at `rom_ocr` make that likely. So
+`spl:card-session` copies all four at its first instruction, and `rom-facts.py` prints them as `first stage rom_tick`.
 
 ## How others do it
 

@@ -768,6 +768,7 @@ unit. What it replaces is one revert away.
 | Kiosk: 13 keys, keyboards after the first picture | Host | Eight starts each of a DS and a PSP game, a USB keyboard, the volume box, gptokeyb in a port |
 | SDL looks for pads itself in DS and ports | Host | Buttons in both, a pad plugged in later |
 | [Compressed discs read faster](CORTEX_A53.md) in eight cores | Same bytes from good and damaged blocks. Its unpacking part 29% fewer cycles on B | One Dreamcast and one PlayStation load before and after, Soulcalibur's fight |
+| [Dreamcast's sound channels and display lists](CORTEX_A53.md) | Same samples, memory and saved states as the old code. About 44% and 34% fewer cycles, estimated | Soulcalibur's fight, pictures and speed, before and after |
 | Light cores: quicker starts (NES, SNES, Mega Drive, Master System, PC Engine, 2600, GBA, arcade, C64, Amiga) | Same pictures, sound and memory on a computer | One game each: start, sound, own save, old position |
 
 **One build for all of it.** Network play, frames and effects, the performance display, the game switcher, the
