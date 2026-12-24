@@ -449,6 +449,20 @@ def lyrebird():
         error=(mix((0, tone(90, 233, wave="triangle", decay=45)), (115, tone(130, 196, wave="triangle", decay=60))), 4800))
 
 
+def magpie():
+    """A magpie in a nest of bright things: wooden hops, chatter, and a glint."""
+    glint = ((1, 1.0), (2.76, 0.3), (5.4, 0.1))
+    def chak(seed, ms=28):
+        return mix((0, noise(ms, 900, 3800, seed=seed, decay=7)), (0, tone(ms, 620, 500, decay=9, partials=WOOD)))
+    return dict(
+        move=(chak(141), 3200),
+        open=(mix((0, chak(142)), (60, tone(180, 988, decay=60, partials=glint)), (120, tone(200, 1319, decay=75, partials=glint))), 4000),
+        back=(mix((0, tone(140, 1175, decay=45, partials=glint)), (55, chak(143)), (90, chak(144))), 3800),
+        value=(chak(145, 22), 2800),
+        error=(mix((0, chak(146, 60)), (110, chak(147, 90))), 4600),
+        extra2=(mix(*((at, tone(220, f, decay=80, partials=glint)) for at, f in ((0, 1319), (60, 1568), (120, 1976), (180, 2637)))), 4400))
+
+
 def fantail():
     """Card strips: a soft flick as the fan turns, a riffle as it opens."""
     return dict(
@@ -505,7 +519,8 @@ def finch():
 
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, swift, cockatoo, linnet, duckling, finch)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern,
+                                 lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, finch)}
 
 
 def sounds(look):
