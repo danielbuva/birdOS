@@ -173,6 +173,7 @@ Watch for these:
   5. Behind: how long from rest to a changed screen, and is B out of the list as fast as with Pictures off? In rows: a step and a page turn against off.
   6. Start with and without `launcher/bird-pictures.h` in the early menu: about 0.35 ms is expected.
 - **M6 Chevrons around values:** Manage > Content, Battery and Home tiles show `<` and `>` around each value, clear at arm's length, also on the longest row in each language.
+- **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game.
 - **M5 Languages:** [the rules](MENU.md#languages).
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
@@ -321,6 +322,8 @@ Watch for these:
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 - **B40 The power light (build 19 or later, A, needs eyes):** Manage > Hardware > Battery > RED LIGHT AT shows 35%. Above that charge the light is steady green. Choose 50% with the battery under it: red at once, green again at a choice under the charge. With the cable in it follows the same rule. Sleep and wake: dark asleep, the right colour within 40 s. Note whether green and red are ever lit together. With a loader built after 2026-12-24: green from the moment it lights, never red, on a charged unit.
+
+- **B41 The radio's controller can be bound again (any unit but B, a build with `bird-network.sh chip`, over USB):** the [recovery](WIFI.md#a-radio-that-didnt-answer-at-start) for a radio missed at start has not run on the real controller. With Wi-Fi closed and Bluetooth off: `echo 4021000.mmc >/sys/bus/platform/drivers/sunxi-mmc/unbind`, then the same name into `bind`. `dmesg` shows a new SDIO card at address 0001 on `mmc2`, `rtw88` loads, and Manage > Network > Wi-Fi lists networks. Then Bluetooth on finds devices.
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.

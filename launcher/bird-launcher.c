@@ -86,6 +86,8 @@ typedef signed long s64;
 #define BTN_EAST 305
 #define BTN_NORTH 307
 #define BTN_WEST 308
+#define EVIOCGKEY_HELD 0x80604518UL /* EVIOCGKEY(96) */
+#define BTN_SELECT 314
 #define BTN_MODE 316
 #define H700_BTN_TL 310
 #define H700_BTN_TR 311
@@ -162,9 +164,9 @@ typedef signed long s64;
 #if defined(HANDOFF_ACTION_PATH) && !defined(HANDOFF_ACTION_TEMP)
 #define HANDOFF_ACTION_TEMP HANDOFF_ACTION_PATH ".tmp"
 #endif
-#define UI_RESUME_MAGIC 0x42495246U
+#define UI_RESUME_MAGIC 0x42495247U
 #define FRAME_RESUME_MAGIC 0x4246524dU
-#define FRAME_RESUME_VERSION 11U
+#define FRAME_RESUME_VERSION 12U
 #ifndef FAVORITES_PATH
 #define FAVORITES_PATH "/storage/bird-data/Bird/state/favorites.txt"
 #endif
@@ -472,6 +474,7 @@ struct ui_resume_state {
     u32 app_rows_tag;
     u32 favorite_exit;
     u32 language; /* a choice of the setting, or LANGUAGE_UNKNOWN */
+    u32 lock;     /* menu_lock, so the next menu starts locked and reads nothing */
     u8 home_tile[(MENU_TILES + 3U) & ~3U];
 };
 
@@ -573,6 +576,7 @@ static u32 active_system;
 static u32 active_media_category;
 static u32 media_section;
 static int storage_ready;
+static int lock_known; /* menu_lock is what the card says */
 static int favorites_loaded;
 static int favorites_unresolved;
 static u32 favorite_count;
@@ -680,7 +684,7 @@ static u32 favorite_exit;
 /* Index by printable byte. Unassigned slots have the blank glyph's rows. The
  * small letters stand for the letters with a mark that other languages need, in
  * the order of ACCENTED in generate-launcher-menu.py. No name holds one. */
-static const struct glyph font['m' - ' ' + 1] = {
+static const struct glyph font['x' - ' ' + 1] = {
     ['!' - ' '] = {{4, 4, 4, 4, 4, 0, 4}},
     ['%' - ' '] = {{17, 18, 4, 8, 19, 17, 0}},
     ['&' - ' '] = {{12, 18, 20, 8, 21, 18, 13}},
@@ -744,9 +748,21 @@ static const struct glyph font['m' - ' ' + 1] = {
     ['k' - ' '] = {{4, 17, 17, 17, 17, 17, 14}}, /* Ú */
     ['l' - ' '] = {{22, 17, 25, 21, 19, 17, 17}}, /* Ñ */
     ['m' - ' '] = {{14, 17, 16, 16, 17, 14, 4}}, /* Ç */
+    ['n' - ' '] = {{4, 31, 16, 30, 16, 16, 31}}, /* È */
+    ['o' - ' '] = {{4, 14, 4, 4, 4, 4, 14}}, /* Ì */
+    ['p' - ' '] = {{4, 14, 17, 17, 17, 17, 14}}, /* Ò */
+    ['q' - ' '] = {{4, 17, 17, 17, 17, 17, 14}}, /* Ù */
+    ['r' - ' '] = {{0, 14, 17, 31, 17, 17, 17}}, /* Ä */
+    ['s' - ' '] = {{0, 14, 17, 17, 17, 17, 14}}, /* Ö */
+    ['t' - ' '] = {{0, 17, 17, 17, 17, 17, 14}}, /* Ü */
+    ['u' - ' '] = {{0, 31, 16, 30, 16, 16, 31}}, /* Ë */
+    ['v' - ' '] = {{10, 14, 4, 4, 4, 4, 14}}, /* Î */
+    ['w' - ' '] = {{0, 14, 4, 4, 4, 4, 14}}, /* Ï */
+    ['x' - ' '] = {{10, 17, 17, 17, 17, 17, 14}}, /* Û */
 };
-/* What the first twelve of those have above the seven rows of every letter. */
-static const u8 font_mark[] = {2, 8, 4, 13, 2, 4, 2, 2, 4, 13, 2, 13};
+/* What those have above the seven rows of every letter. Ç has nothing there. */
+static const u8 font_mark[] = {2, 8, 4, 13, 2, 4, 2, 2, 4, 13, 2, 13, 0,
+                               8, 8, 8, 8, 10, 10, 10, 10, 4, 10, 4};
 
 #ifdef BIRD_PROFILE
 enum bird_profile_render_reason {
@@ -3160,6 +3176,7 @@ static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->app_rows_tag = app_rows_tag;
     state->favorite_exit = favorite_exit;
     state->language = language;
+    state->lock = menu_lock;
     for (u32 i = 0U; i < sizeof(state->home_tile); i++)
         state->home_tile[i] = i < MENU_TILES ? home_tile[i] : 0U;
     state->view = view;
@@ -3445,6 +3462,9 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     if (MENU_NODE_COUNT - MENU_ROOTS < 64U &&
         hidden >> ((MENU_NODE_COUNT - MENU_ROOTS) & 63U)) goto invalid;
     if (!tiles_are_valid(state.home_tile)) goto invalid;
+    if (state.lock > MENU_LOCK_KIDS) goto invalid;
+    menu_lock = state.lock;
+    lock_known = 1;
     /* English is what the program holds, so only another language is a read. */
     if (state.language < menu_setting[SETTING_LANGUAGE].count &&
         (!state.language || use_language(state.language)))
@@ -5185,11 +5205,17 @@ static int item_can_be_favorite(u32 item) {
     return node != MENU_NODE_MANAGE && node != MENU_NODE_QUIT;
 }
 
+static int item_is_locked(u32 item) {
+    return item >= ITEM_NODE && item < ITEM_SYSTEM &&
+           node_is_locked(item & ITEM_INDEX);
+}
+
 /* What A does on the selected row, or 0. */
 static const char *selected_action(void) {
     u32 item = item_on_row(selection);
     u32 kind = selected_kind();
     if (current_selection_matches_pending()) return menu_word[WORD_CANCEL];
+    if (item_is_locked(item)) return 0;
     if (view != VIEW_MENU)
         return menu_word[item != ITEM_NONE && item >= ITEM_NODE ? WORD_OPEN : WORD_PLAY];
     if (kind == MENU_KIND_INFO || row_is_muted(selection)) return 0;
@@ -5197,6 +5223,7 @@ static const char *selected_action(void) {
 }
 
 static __attribute__((noinline, minsize)) int selected_can_be_favorite(void) {
+    if (menu_lock) return 0;
     return view == VIEW_GAMES || view == VIEW_FAVORITES ||
            item_can_be_favorite(item_on_row(selection));
 }
@@ -6578,7 +6605,10 @@ static __attribute__((noinline, minsize)) int select_current(void) {
     }
     if (replacement_confirmed) dismiss_pending_replacement();
 
-    if (launch.kind != PENDING_LAUNCH_NONE) {
+    if (item_is_locked(item)) { /* Recent can still name it */
+        BIRD_PROFILE_CANCEL_SELECTION();
+        rendered = 1;
+    } else if (launch.kind != PENDING_LAUNCH_NONE) {
         /* Only this launcher can acknowledge the moved storage mounts.
          * Keep it alive and accepting input until that handoff completes. */
         int ready = storage_ready || (launch.kind == PENDING_LAUNCH_TOOL &&
@@ -6733,7 +6763,8 @@ static __attribute__((noinline, minsize)) void return_from_recent(void) {
 /* Menu opens and closes the list. Hidden or empty, the button does nothing. */
 static __attribute__((noinline, minsize)) int toggle_recent(void) {
     if (view == VIEW_RECENT) return_from_recent();
-    else if (recent_limit && (!recent_loaded || recent_shown())) open_recent();
+    else if (menu_lock != MENU_LOCK_KIDS && recent_limit &&
+             (!recent_loaded || recent_shown())) open_recent();
     else return 0;
     show_view();
     preserve_early_handoff_state();
@@ -6768,10 +6799,12 @@ static __attribute__((noinline, minsize)) int handle_back(void) {
             selection = favorite_rows() ? favorite_rows() - 1U : 0U;
         favorite_exit = 0U;
         (void)leave_empty_list();
-    } else if (view == VIEW_GAMES && node == MENU_NODE_PLAY_SYSTEMS) {
+    } else if (view == VIEW_GAMES && node == MENU_NODE_PLAY_SYSTEMS &&
+               (menu_lock != MENU_LOCK_KIDS || favorite_exit)) {
         view = VIEW_SYSTEMS;
         selection = row_of_system(active_system);
-    } else if (view == VIEW_MEDIA_ENTRIES) {
+    } else if (view == VIEW_MEDIA_ENTRIES &&
+               (menu_lock != MENU_LOCK_KIDS || favorite_exit)) {
         view = VIEW_MEDIA_CATEGORIES;
         selection = media_app_count(media_section) + active_media_category -
                     media_category_first();
@@ -6782,6 +6815,56 @@ static __attribute__((noinline, minsize)) int handle_back(void) {
     show_view();
     preserve_early_handoff_state();
     return ACTION_NONE;
+}
+
+/* A mode the card has just told of: whatever is open or queued and is no longer
+ * allowed closes. Kids start on Home. */
+static __attribute__((noinline, minsize)) void apply_menu_lock(void) {
+    int leave;
+    lock_known = 1;
+    menu_lock = read_menu_lock();
+    if (!menu_lock) return;
+    leave = menu_lock == MENU_LOCK_KIDS ? view != VIEW_MENU || menu_page
+                                        : node_is_locked(view_node());
+    if (menu_lock == MENU_LOCK_KIDS ||
+        (pending_launch.kind == PENDING_LAUNCH_TOOL &&
+         node_is_locked(pending_launch.index)))
+        visibly_cancel_pending_launch("menu-locked");
+    if (!leave) return;
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    show_view();
+    preserve_early_handoff_state();
+}
+
+/* L1, L2, R1 and R2 held, then Select: lock the menu in the mode Manage >
+ * System names, or unlock it. No code to forget, and nothing else uses it. */
+#define LOCK_SHOULDERS (15UL << (H700_BTN_TL % 64))
+static __attribute__((noinline, minsize)) void toggle_menu_lock(void) {
+    u64 held[12] = {0};
+    u32 previous, next = 0U;
+    int failed;
+    if (!storage_ready ||
+        sys_ioctl(input_fd, EVIOCGKEY_HELD, held) < 0 ||
+        (held[H700_BTN_TL / 64] & LOCK_SHOULDERS) != LOCK_SHOULDERS)
+        return;
+    previous = menu_lock;
+    if (!previous)
+        next = read_setting(SETTING_LOCK_MODE) ? MENU_LOCK_KIDS : MENU_LOCK_KIOSK;
+    menu_lock = next;
+    visibly_cancel_pending_launch("menu-locked");
+    setting_failed = 0;
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    show_view();
+    failed = next ? store_setting(CARD_LOCK_TEMP, CARD_LOCK_PATH,
+                                  next == MENU_LOCK_KIDS ? "kids" : "kiosk")
+                  : fixed_unlink(CARD_LOCK_PATH) < 0 && read_menu_lock();
+    log_text(failed ? "menu_lock result=failed\n" : "menu_lock result=ready\n");
+    if (failed) {
+        menu_lock = previous;
+        (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+        show_view();
+    }
+    preserve_early_handoff_state();
 }
 
 static void abandon_input(void) {
@@ -6852,7 +6935,8 @@ static int decode_navigation_event(const struct input_event *event,
 static int input_event_is_action_boundary(const struct input_event *event) {
     if (event->type != EV_KEY || event->value != 1) return 0;
     if (event->code == BTN_EAST || event->code == BTN_SOUTH ||
-        event->code == BTN_MODE || event_changes_setting(event))
+        event->code == BTN_MODE || event->code == BTN_SELECT ||
+        event_changes_setting(event))
         return 1;
     return event->code == BTN_NORTH && selected_can_be_favorite();
 }
@@ -6909,6 +6993,10 @@ static int handle_event(const struct input_event *event) {
         }
         if (event->code == BTN_NORTH && selected_can_be_favorite()) {
             toggle_current_favorite();
+            return 0;
+        }
+        if (event->code == BTN_SELECT) {
+            toggle_menu_lock();
             return 0;
         }
         /* On the press, not the release. Menu is also the brightness chord:
@@ -7506,6 +7594,14 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
         show_view();
         return;
     }
+    /* The row may be gone, and the list it falls back to holds everything. */
+    if (menu_lock == MENU_LOCK_KIDS && here.view == VIEW_SYSTEMS &&
+        view != VIEW_SYSTEMS) {
+        (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+        dismiss_pending_replacement();
+        show_view();
+        return;
+    }
     view = here.view;
     if (view != VIEW_MENU) selection = here.selection;
     active_system = here.active_system;
@@ -7583,7 +7679,6 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
  * during the start stays in the menu. The note goes first, so a game that
  * hangs is not opened again. */
 #define RESUME_NOTE MENU_DIM_SETTING_DIRECTORY "/resume"
-#define EVIOCGKEY_HELD 0x80604518UL /* EVIOCGKEY(96) */
 
 static __attribute__((noinline, minsize)) void take_resume_note(void) {
     static char line[CATALOG_PATH_MAX_BYTES + 2U];
@@ -7706,6 +7801,8 @@ static void probe_storage(void) {
     log_text(view == VIEW_FAVORITES ? "favorites" : "deferred");
     log_text("\n");
     adopt_card_catalog_after_storage();
+    /* Before anything queued can start. */
+    if (!lock_known) apply_menu_lock();
     refresh_menu();
     if (STORAGE_READY_SIGNAL[0]) take_resume_note();
 }
