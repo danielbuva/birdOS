@@ -15,5 +15,6 @@ mv "$out/.build/bird-launcher-early" "$out/early/menu"
 rmdir "$out/.build"
 cp "$root/LICENSE" "$out/LICENSES/GPL-2.0.txt"
 cp "$root/tools/shrike/anton-OFL.txt" "$out/LICENSES/Anton-OFL.txt"
+cp "$here/CREDITS" "$out/LICENSES/Morevna-art-CC-BY-SA-4.0.txt"
 # Our own screens, the in-game menu among them, in the same colours.
 cp "$here/look" "$out/look"

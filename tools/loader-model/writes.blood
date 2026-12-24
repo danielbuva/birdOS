@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// A loader file being written to a card, with the power cut at any moment and the write tried again as often as it
+/// takes. The boot ROM reads the first stage at sector 16, and at sector 512 if that one's checksum is wrong.
+/// The first stage reads its images from the same distance behind it, and nothing checks those.
+namespace loader
+
+// What a piece of the card holds.
+pub const JUNK: u8 = 0u8       // half written, or another file's bytes
+pub const OLD: u8 = 1u8
+pub const NEW: u8 = 2u8
+pub const CLEAR: u8 = 3u8      // zeros
+
+/// One first stage with its images: the header's sector, the rest of the first stage, BL31 and bird-boot.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Copy1 { pub head: u8, pub stage: u8, pub images: u8 }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct W {
+    pub first: Copy1,
+    pub second: Copy1,
+    /// U-Boot behind bird-boot: the place the old file uses, and another one.
+    pub uboot: u8,
+    pub uboot2: u8,
+    /// The writer: 0 looks, 1 writes, 2 has it all on the card and reads it back, 3 is done.
+    pub at: u8,
+    pub on_second: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum WA { Look, Uboot(u8), Head(u8), Stage(u8), Images(u8), Verified, Cut }
+
+@derive(Copy)
+pub struct Writer {
+    /// The header is zeroed first and written last, when the rest has been read back.
+    pub clears: bool = true,
+    /// Otherwise: the first stage after everything else (true), or all in any order.
+    pub stage_last: bool = false,
+    /// Proposed: the same first stage and images again at sector 512.
+    pub two: bool = true,
+    /// Proposed: the new file's U-Boot goes where the old file's is not.
+    pub other_uboot: bool = true,
+    /// What of the old file lies at sector 512: 0 a copy like the new one's, 1 its U-Boot (A today), 2 its images (fe50103b).
+    pub under: u8 = 0u8,
+    /// Ask for more than "never runs a mixture": it always starts.
+    pub must_start: bool = true,
+    pub must_fall_back: bool = true,
+    /// A sector is written whole or not at all. If not, a torn header may stop the ROM before it looks at sector 512,
+    /// which BaseOS has seen.
+    pub whole_sectors: bool = true,
+    /// To see that the write ever ends.
+    pub says_done: bool = false,
+}
+
+fn whole(c: Copy1) -> bool { (c.head == OLD || c.head == NEW) && c.stage == c.head && c.images == c.head }
+
+/// Would the ROM take this first stage?
+fn taken(c: Copy1) -> bool { (c.head == OLD || c.head == NEW) && c.stage == c.head }
+
+fn target(s: W) -> Copy1 { if s.on_second { s.second } else { s.first } }
+
+fn put(s: W, c: Copy1) -> W {
+    let t = s
+    if s.on_second { t.second = c } else { t.first = c }
+    t
+}
+
+impl verify.Named<WA> for Writer {
+    fn action_name(_m: Self, a: WA) -> str {
+        match (a) {
+            WA.Look => "the writer looks at the card",
+            WA.Uboot(v) => "U-Boot: ${piece(v)}",
+            WA.Head(v) => "header: ${piece(v)}",
+            WA.Stage(v) => "first stage: ${piece(v)}",
+            WA.Images(v) => "BL31 and bird-boot: ${piece(v)}",
+            WA.Verified => "read back, all right",
+            WA.Cut => "power cut, and the writer is run again",
+        }
+    }
+}
+
+fn piece(v: u8) -> str { match (v) { 0u8 => "half written", 1u8 => "old", 2u8 => "new", _ => "zeros" } }
+
+/// The next thing that lands: half of it, then all.
+fn next(now: u8) -> u8 { if now == JUNK { NEW } else { JUNK } }
+
+impl verify.Model<W, WA> for Writer {
+    fn init(m: Self, mut out: Vec<W>) {
+        let old = Copy1 { head: OLD, stage: OLD, images: OLD }
+        let none = Copy1 { head: CLEAR, stage: JUNK, images: JUNK }
+        out.push(W { first: old, second: if m.two && m.under == 0u8 { old } else { none }, uboot: OLD, uboot2: JUNK, at: 0u8, on_second: false })
+    }
+
+    fn actions(m: Self, s: W, mut out: Vec<WA>) {
+        if s.at == 3u8 { return }
+        if s.at != 0u8 { out.push(WA.Cut) }
+        if s.at == 0u8 { out.push(WA.Look); return }
+        if s.at == 2u8 {
+            if m.clears && !m.whole_sectors && target(s).head != JUNK { out.push(WA.Head(JUNK)); return }
+            out.push(WA.Verified)
+            return
+        }
+        let u = if m.other_uboot { s.uboot2 } else { s.uboot }
+        if u != NEW {
+            out.push(WA.Uboot(next(u)))
+            // Flushed before the rest begins, except by a writer without an order.
+            if m.clears || m.stage_last { return }
+        }
+        let c = target(s)
+        if m.clears && c.head != CLEAR {
+            out.push(WA.Head(if m.whole_sectors || c.head == JUNK { CLEAR } else { JUNK }))
+            return
+        }
+        if c.images != NEW { out.push(WA.Images(next(c.images))) }
+        if m.stage_last && c.images != NEW { return }
+        if c.stage != NEW { out.push(WA.Stage(next(c.stage))) }
+        if !m.clears && c.head != NEW { out.push(WA.Head(NEW)) }
+    }
+
+    fn step(m: Self, s: W, a: WA) -> Option<W> {
+        let t = s
+        match (a) {
+            WA.Look => {
+                let fresh = s.first.head == NEW && whole(s.first)
+                if fresh && (!m.two || s.second.head == NEW && whole(s.second)) { t.at = 3u8; return .Some(t) }
+                // One copy is touched only while the other one is whole. Over fe50103b that can't be.
+                t.on_second = m.two && !(m.under == 2u8 && !fresh) && whole(s.first) && !(s.second.head == NEW && whole(s.second))
+                t.at = 1u8
+            },
+            WA.Cut => { t.at = 0u8; t.on_second = false },
+            WA.Verified => {
+                if m.clears { let c = target(s); c.head = NEW; t = put(s, c) }
+                t.at = 0u8
+                t.on_second = false
+                return .Some(t)
+            },
+            WA.Uboot(v) => { if m.other_uboot { t.uboot2 = v } else { t.uboot = v } },
+            WA.Head(v) => { let c = target(s); c.head = v; t = put(s, c) },
+            WA.Stage(v) => { let c = target(s); c.stage = v; t = put(s, c) },
+            WA.Images(v) => { let c = target(s); c.images = v; t = put(s, c) },
+        }
+        // The old file's own bytes at sector 512.
+        if t.on_second && t.second != s.second {
+            if m.under == 1u8 { t.uboot = JUNK }
+            if m.under == 2u8 && t.first.images == OLD { t.first.images = JUNK }
+        }
+        let c = target(t)
+        let u = if m.other_uboot { t.uboot2 } else { t.uboot }
+        if t.at == 1u8 && u == NEW && c.images == NEW && c.stage == NEW && (m.clears || c.head == NEW) { t.at = 2u8 }
+        .Some(t)
+    }
+
+    /// The power may go at any of these moments: what does the next start do?
+    fn check(m: Self, s: W, mut broken: Vec<verify.FailureId>) {
+        if m.says_done && s.at == 3u8 { broken.push(rule("done", move "the write is done")) }
+        if !m.whole_sectors && s.first.head == JUNK { broken.push(rule("torn", move "the ROM stops at a torn header")) }
+        let runs = if taken(s.first) { s.first } else { s.second }
+        if !taken(runs) {
+            if m.must_start { broken.push(rule("usb", move "no first stage to start: dark, and the ROM waits for USB")) }
+            return
+        }
+        if runs.images != runs.head {
+            broken.push(rule("mixture", move "a first stage starts images that are half written or another file's"))
+            return
+        }
+        let u = if runs.head == NEW && m.other_uboot { s.uboot2 } else { s.uboot }
+        if m.must_fall_back && u != runs.head { broken.push(rule("no-fallback", move "it starts, with no U-Boot behind bird-boot")) }
+    }
+}

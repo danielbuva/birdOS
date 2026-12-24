@@ -268,7 +268,7 @@ static __attribute__((noinline, minsize)) void compose_panel(const struct launch
         const char *system = catalog_system_name(catalog_entry_system(picture_item));
         u32 length = (u32)string_length(system);
         if (length > PICTURE_TEXT) length = PICTURE_TEXT;
-        rectangle(BESIDE_X + 8, y, PICTURE_MAX_WIDTH, 200, color(55, 18, 29));
+        rectangle(BESIDE_X + 8, y, PICTURE_MAX_WIDTH, 200, palette->well);
         draw_text_limited(BESIDE_X + (int)(BESIDE_WIDTH - length * 12U) / 2, y + 93,
                           system, MENU_LABEL_SCALE, palette->inert, length);
         y += 200;
@@ -311,13 +311,15 @@ static __attribute__((noinline, minsize)) void show_panel(void) {
  * left and pulls the panel out from behind itself, so nothing that was covered
  * has to be drawn again. */
 static __attribute__((noinline, minsize)) void draw_slide(u32 open) {
+    struct launcher_palette palette;
     int x = FRAME_HOME_X - (int)((u32)(FRAME_HOME_X - FRAME_ASIDE_X) * open >> 9) * 2;
     int width = (int)((u32)BESIDE_WIDTH * open >> 9) * 2;
     BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
+    load_launcher_palette(&palette);
     show_canvas(FRAME_ASIDE_X, MENU_TOP_BAR_Y, x, MENU_TOP_BAR_WIDTH, MENU_TOP_BAR_H);
     show_canvas(FRAME_ASIDE_X, MENU_CONTENT_Y, x, MENU_TOP_BAR_WIDTH, MENU_CONTENT_H);
     rectangle(x + 3, MENU_CONTENT_Y + MENU_CONTENT_H, MENU_TOP_BAR_WIDTH - 3,
-              MENU_SHADOW_H, color(15, 8, 12));
+              MENU_SHADOW_H, palette.menu_shadow);
     show_canvas(BESIDE_X + BESIDE_WIDTH - width, BESIDE_Y, x + MENU_TOP_BAR_WIDTH,
                 width, BESIDE_H + MENU_SHADOW_H);
     framebuffer_barrier();
