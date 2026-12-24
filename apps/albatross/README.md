@@ -3,7 +3,7 @@
 A theme for the menu as a list whose chosen row opens into a wide banner, with the other rows folded thin around it
 like the pleats of an accordion. It is named for the bird with the widest wings.
 
-State: in the source, **on no unit**. Host runs.
+State: in the source, **on no unit**. Host runs and the emulated handheld (`tools/frontend/check.py`, all pass, both animation builds).
 
 **Credit:** the idea comes from [Obsidian](https://github.com/EMERALD0874/Steam-Deck-Themes) by EMERALD0874, a pure
 black CSS theme for the Steam Deck (MIT), and from the Steam Deck home screen under it, whose chosen game widens. No
