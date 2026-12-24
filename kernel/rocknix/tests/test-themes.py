@@ -91,7 +91,7 @@ class Themes(console.Handheld):
         folder = self.root/f"copies/{name}-{number}"
         shutil.rmtree(folder, ignore_errors=True)
         shutil.copytree(source, folder)
-        text = t.listing(name, number, early, contract)
+        text = t.listing(name, number, early, t.contract(contract))
         (folder/"early.tsv").write_bytes(text)
         (folder/"early.sig").write_bytes(A.signature(text, key or self.key))
         self.folders[name] = folder

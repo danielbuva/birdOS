@@ -170,6 +170,9 @@ the start file. **With our menu every byte that starts is the same as without th
 * **An update** installs as always, with its own menu selected. Then the new build's `themes.py` makes the archive for the same theme.
   If the theme asks for a contract the build doesn't have, or anything fails, the new build starts with our menu and says why.
   The theme stays installed. The number after `menu` goes up whenever [the contract](#what-a-frontend-must-do) changes for a menu.
+  A theme is a whole launcher, so it also has to be made from the build's [menu tree](../launcher/menu.tsv)
+  (`MENU_TREE` in `themes.py`, kept by `generate-launcher-menu.py`). After an update that changed the tree our menu
+  comes back until the theme is added again. An update does not bring newer themes yet.
 * **Going back to the older build and repairing** always end in our menu. So does **L2+R2** at the start, which asks "START WITH THE BIRDOS MENU?"
   first. That is the way out of a theme that hangs.
 * **A theme that was updated or removed** in the store, or deleted on a computer: the next time a menu starts, the supervisor sees that its program is
@@ -244,7 +247,7 @@ any look.
 
 | File | What |
 | --- | --- |
-| `launcher/NAME/look.h` | Macros only: `LOOK_NAME "NAME"`, `LOOK_CODE "NAME/NAME.h"`, and where wanted `LOOK_OWNS_LEFT_RIGHT 1`, `LOOK_OWNS_UP_DOWN 1`, `LOOK_PICTURES 1`, `LOOK_FILM_COST(wave)` |
+| `launcher/NAME/look.h` | Macros only: `LOOK_NAME "NAME"`, `LOOK_CODE "NAME/NAME.h"`, and where wanted `LOOK_OWNS_LEFT_RIGHT 1`, `LOOK_OWNS_UP_DOWN 1`, `LOOK_PICTURES 1`, `LOOK_MOVES 1` (a grid: `look_move` says where the D-pad goes), `LOOK_FILM_COST(wave)` |
 | `launcher/NAME/NAME.h` | The look. It is included near the end of `bird-launcher.c`, so it sees the launcher's state and functions |
 | `tools/NAME/` | `tour.txt` for the film, your generators (fonts, icons), and nothing shared |
 | `apps/NAME/` | `app.tsv`, `build.sh` and `README.md`, as [xmbird's](../apps/xmbird/build.sh) |
@@ -282,6 +285,7 @@ The clock with time zones, the smooth letters and the icons are in xmbird's file
 sh tools/look/build.sh NAME /tmp/out                 # both programs; add -DLOOK_ANIMATE_AFTER_APPS for the other variant
 python3 -B tools/look/demo.py NAME /tmp/out          # film it on a computer with tools/NAME/tour.txt
 sh tools/look/check-default.sh origin/main           # the default programs are unchanged
+# tools/NAME/trial-variants: lines "LABEL FLAG..." for more builds in the joint start-time trial
 sh tools/look/build.sh NAME /tmp/g -DLOOK_GUEST      # then tools/frontend/check.py, as under Adding one
 ```
 
