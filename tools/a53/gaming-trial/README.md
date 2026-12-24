@@ -96,6 +96,7 @@ cards as `vmu0/`; keep a copy on the host.
 | `pspagain.py OUT N GAME...` | Starts of a PSP game in a row: whether each takes bird-scope's direct way, and the settings lines it looks at after each |
 | `pspfirst.py OUT PROGRAM ASSETS GAME` | Which files a PSP start opens, in order, and what a first start gains when they are in memory already. `psp-start-list.txt` is one such start, `psp-start-gaps.txt` every long call and gap of its two main threads |
 | `kiosks.py`, under `quiet.sh` | **Before a new bird-kiosk replaces the installed one**: PSP and DS starts with both by turns, the keymap a program gets, and the volume keys in a game |
+| `scanout.py`, under `quiet.sh` | Whether the trial kiosk with `kiosk-scanout.patch` puts a program's own picture on the panel: its log, pictures, the volume bar, ten exits, `CmaFree`. `GPU=1` with `many.py` then gives the graphics chip's time for each program |
 | `steps.c` | Every call of all programs behind one start, with times (three times slower while it looks). `warm-start-list.txt` is one such start |
 | `preload.c` | Unpacks chosen 128 KiB blocks of SYSTEM's files into memory, with one or more readers |
 | `start-marks.c`, built on the Mac, in one start of `starts.py` | Where a RetroArch start's time goes: files, libraries, the core's calls, the game file's reads, first picture |

@@ -105,6 +105,20 @@ def breaks(f):
     return dict(seconds=round(len(v)/96000, 1), n=len(q), ms=round(sum(k for _, k in q)), at=q[:150])
 
 
+GPU = '/sys/bus/platform/devices/1800000.gpu/profiling' if os.environ.get('GPU') else ''   # GPU=1: how long the graphics chip worked for each program, and the programs' processor time, from s 8 to 6 s before the end
+def work():
+    o = {'t': now()}
+    for p in glob.glob('/proc/[0-9]*'):
+        n = r(p+'/comm')
+        if n not in ('ppsspp', 'ppsspp-202', 'psp-orig', 'bird-kiosk'): continue
+        c = {}; v = r(p+'/stat').rsplit(')', 1)[-1].split()
+        for f in glob.glob(p+'/fdinfo/*'):
+            t = r(f)
+            if 'panfrost' in t: d = dict(l.split(':', 1) for l in t.splitlines() if ':' in l); c[d.get('drm-client-id')] = sum(int(x.split()[0]) for k, x in d.items() if k.startswith('drm-engine-'))
+        if len(v) > 12: o[n] = sum(c.values())/1e9, (int(v[11])+int(v[12]))/100
+    return o
+
+
 def play(o, name, psp):
     scene = 'scene' in o; menu, end = (3, 64) if scene else (75, 105) if psp else (55, 85); t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
     wav = open(L+'many.pcm', 'wb'); env = dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'); rec = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=s16le', '--rate=48000', '--channels=2'], env=env, stdout=wav, stderr=sp.DEVNULL)
@@ -115,6 +129,7 @@ def play(o, name, psp):
             while now() < until: time.sleep(.01)
             if not emulator(): o['crash'] = tick*2; break
             c = clock(); t = now()
+            if GPU and tick*2 in (8, end-6): o.setdefault('work', []).append(work())
             if c and last and c[4]: speed.append(round((c[0]-last[0])/c[4]/(t-at)*100, 1)); o['pictures'] = o.get('pictures', [])+[round((c[2]-last[2])/(t-at), 1)]
             last, at, s = c, t, tick*2
             if s in (SCENE if scene else PSP if psp else SHOTS): shots.append((s, panel()))
@@ -161,6 +176,7 @@ def once(rel, arm):
             s, a, b = l.split()
             if rel.startswith(s+'/'): sp.run(['mount', '--bind', a if a[0] == '/' else L+a, b], check=True); mounts.append(b)
         open(L+'mode', 'w').write('' if psp else 'run.so'); os.path.exists(L+'clock') and os.unlink(L+'clock')
+        if GPU: open(GPU, 'w').write('1')
         o['start'] = launch(rel); keep = play(o, name, psp)
         if 'crash' not in o:
             o['leave'] = leave(); wait(lambda: not busy() and not claims(), 60, 'the save stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
@@ -168,6 +184,7 @@ def once(rel, arm):
                 o['again'] = launch(rel); time.sleep(8); shot = panel(); o['alive'] = bool(emulator()); o['leave2'] = leave(); wait(lambda: not busy(), 60, 'the game stayed'); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None   # the log is written at the end
     except Exception as x: o['error'] = repr(x)
     finally:
+        if GPU: open(GPU, 'w').write('0')
         release(); rec = r(REC)
         if rec: u, v = (re.search('^%s=(.*)' % k, rec, re.M)[1] for k in ('unit', 'invocation_id')); o['by force'] = True; sp.run(['bird-scope', 'stop', u, v], capture_output=True, timeout=30)
         wait(lambda: not busy() and not claims(), 60, 'the last game stayed'); wait(lambda: not sounds(), 20, 'the sound stayed'); time.sleep(1)

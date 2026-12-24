@@ -1,6 +1,6 @@
 # On the unit, under quiet.sh, shadow.sh on. argv: OUT N OLD NEW KEYMAP_PY PSP_GAME [DS_GAME]   Two bird-kiosk programs by turns, laid over /flash/bird/bird-kiosk (OLD - = the installed one); nothing is written to the card.
 # Each arm twice uncounted, then N warm starts, each round in the other order: ms from the request as in starts.py and pspmarks.py, window = the first buffer after the kiosk's own. ran = whether the kiosk that ran was the arm's.
-# Then once an arm, the PSP game open: tools/a53/kiosk-keymap.py, and volume up and down with a picture before and after each (vol-ARM-0..2, grab.py). birdOS's settings and the DS folder are memory copies meanwhile.
+# At the end one start an arm with the kiosk's own debug log and one with `steps` on it (kiosk-log-*, kiosk-steps-*), from fix/kiosk-old and fix/kiosk-new. Then once an arm, the PSP game open: tools/a53/kiosk-keymap.py, and volume up and down with a picture before and after each (vol-ARM-0..2, grab.py). birdOS's settings and the DS folder are memory copies meanwhile.
 import sys; A = sys.argv; sys.argv = [A[0], A[1], '0']; H = A[0].rsplit('/', 1)[0]+'/' if '/' in A[0] else ''; s = open(H+'starts.py').read().split('KINDS =')[0]; q = 'time.sleep(3); w.go = False'; assert s.count(q) == 1; exec(s.replace(q, 'hook(); w.go = False'))
 EXE = '/usr/bin/ppsspp'; K = '/flash/bird/bird-kiosk'; mounts = []; t = open(H+'pspmarks.py').read(); exec(t[t.index('def bind('):t.index('def start(')]); sys.path.insert(0, L); import grab
 N = int(A[2]); PROG = {'old': A[3], 'new': A[4]}; seen = {}; extra = None; assert not sp.run(['grep', '-q', ' '+K+' ', '/proc/self/mountinfo']).returncode == 0, 'a kiosk is laid over already'
@@ -28,4 +28,8 @@ try:
         for i in range(-2, N):
             for a in ('old', 'new') if i % 2 == 0 else ('new', 'old'): start(kind, game, a, 'make' if i < 0 else 'again')
     for a in ('new', 'old'): extra = lambda: live(a); start('psp', A[6], a, 'live')
+    extra = None; os.makedirs(L+'dbg', exist_ok=True)
+    for a in ('old', 'new'):
+        for way, line in (('debug', 'export BIRD_KIOSK_DEBUG=1'), ('steps', f'{L}steps $$ 6 > {L}kiosk-steps-{a}.txt 2> {L}kiosk-steps-{a}.zero & sleep .3')):
+            open(L+'dbg/k', 'w').write(f'#!/bin/sh\n{line}\nexec {L}fix/kiosk-{a}/bird-kiosk\n'); os.chmod(L+'dbg/k', 0o755); PROG['x'] = L+'dbg/k'; start('psp', A[6], 'x', a+'-'+way); time.sleep(1.5); open(f'{L}kiosk-log-{a}-{way}', 'w').write(r('/storage/bird-data/Bird/log/stock-root-content-latest.log')[-600000:])
 finally: undo()
