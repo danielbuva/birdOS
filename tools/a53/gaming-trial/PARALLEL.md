@@ -242,8 +242,9 @@ and no game is needed. Wrong cells of 192, on x86 with OpenGL:
 
 | What varies | gln64 before | gln64 now | GLideN64 |
 | --- | --- | --- | --- |
-| How colours are mixed, one pass | 66 | 31 | 14 |
-| The same, two passes | 84 | 57 | 31 |
+| How colours are mixed, one pass | 66 | 0 | 14 |
+| The same, two passes | 84 | 1 | 31 |
+| The same with the numbers for film colours and cutting out | 150 | 0 | 8 |
 | How much of a smaller copy of the texture is mixed in | 164 | 0 | 22 |
 | How a pixel goes over the picture, one pass | 77 | 51 | 69 |
 | The same, two passes | 135 | 58 | 71 |
@@ -254,7 +255,7 @@ and no game is needed. Wrong cells of 192, on x86 with OpenGL:
 | Flat pictures | 38 | 0 | 24 |
 | The same at any size, mirrored too | 103 | 10 | 43 |
 | Depth | 64 | 16 | 15 |
-| Everything at once | 112 | 63 | 60 |
+| Everything at once | 112 | 54 | 60 |
 
 [parallel-drawing.patch](../../system/parallel-drawing.patch) repairs this and
 [parallel-lookups.patch](../../system/parallel-lookups.patch) ends the search for a texture before every batch of triangles,
@@ -262,10 +263,12 @@ which had never stopped after the first change. [parallel-memory.patch](../../sy
 apart by all their colours, not only the first two of each, and keeps every load inside the memory.
 [parallel-rectangles.patch](../../system/parallel-rectangles.patch) lays menus, text and icons where the chip lays them:
 enlarged, they were up to three quarters of a texel off, and a mirrored one was held to its texture's edge.
+[parallel-colours.patch](../../system/parallel-colours.patch) lets a sum of colours run over as in the chip.
 Not run on a handheld: whether they cost or save time there is open.
 
-What is left: sums the chip lets run over and start from zero again, light added until it runs over, soft edges, which are
-cut at half here, flat pictures shrunk to half and less, and the fade between copies of a texture, where the largest is used.
+What is left is mostly meant. The console draws the soft edge of a leaf or a fence whole and smooths it on the way to the
+TV, here it is cut at half. Light added past white stays white here and starts again from black there. Then flat pictures
+shrunk to half and less, and the fade between copies of a texture, where the largest is used.
 
 **Build the exact core from an empty tree with `HAVE_THR_AL=1`.** One built first without it still takes the name
 `angrylion` and answers with Glide64. The check now refuses such a core.
@@ -275,7 +278,7 @@ cut at half here, flat pictures shrunk to half and less, and the fade between co
 [check-n64-memory.py](../../cloud/check-n64-memory.py) puts random commands between ordinary ones and runs the renderer
 under AddressSanitizer, which stops at the first byte outside its memory. Of 100 runs with Nintendo's usual program 17
 stopped before [parallel-memory.patch](../../system/parallel-memory.patch), of 100 with its program for flat pictures 58.
-With the patch none of 2,330 does, with the names of the twelve cartridges glN64 treats in ways of its own among them. GLideN64 reads a little past the texture memory in some runs, and Glide64 leaves its
+With the patch none of 2,590 does, with the names of the twelve cartridges glN64 treats in ways of its own among them. GLideN64 reads a little past the texture memory in some runs, and Glide64 leaves its
 memory in 9 of 120 and can hang on odd flat pictures. Only the few games in the list use them, and those tried on C did not crash.
 
 One fault stayed inside the console's memory, where no such check sees it: the blocks of Ogre Battle 64's film were
