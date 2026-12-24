@@ -517,7 +517,7 @@ static void draw_info(void)
     int w = kit_text_width(text, 2);
     kit_text(KIT_W - 10 - w, KIT_H - 44, 2, KIT_TEXT, text);
     kit_text_cut(10, KIT_H - 44, KIT_W - 40 - w, 2, KIT_TEXT, entry[chosen].name);
-    kit_text(10, KIT_H - 21, 2, KIT_QUIET, level ? "A CLOSER  ARROWS MOVE  Y TURN  X HIDE THIS  B WHOLE PICTURE" :
+    kit_hint(14, KIT_H - 20, KIT_QUIET, KIT_PANEL, level ? "A CLOSER  ARROWS MOVE  Y TURN  X HIDE THIS  B WHOLE PICTURE" :
                                                    "A CLOSER  ARROWS NEXT  Y TURN  X HIDE THIS  B BACK");
 }
 

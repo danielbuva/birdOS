@@ -176,6 +176,7 @@ Watch for these:
 - **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game. In a RetroArch, a PSP and a DS game the menu button opens nothing while locked. Set an unlock code: a wrong one stays locked, the right one unlocks.
 - **M8 Search:** [the rules](MENU.md#search). Play > Search: type a few letters quickly and watch that every press shows at once, with the whole library. Play a result and leave the game: the same letters and row are back. Menu from the keyboard and back. Do the letters read well at arm's length?
 - **M9 Emulator and power:** [the rules](MENU.md#emulator-and-power). Start on Game Boy, choose mGBA, play: the old save is not there; save, go back to Gambatte: the old save is. Start on one game, choose Saver, and see `scaling_max_freq` drop in it and not in the next game. Mega Drive with PicoDrive and one arcade game with the other core start. Also from a search result and after a restart.
+- **PL1 to PL9 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) comes first: it guards saves.
 - **M5 Languages:** [the rules](LANGUAGES.md). The card needs `Bird/languages/es.birdlang` and `pt.birdlang`, from `generate-launcher-menu.py --languages`.
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
@@ -377,7 +378,9 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Moonlight: delay part by part, Wi-Fi, buttons, sound (M1 to M9; the decoder needs a kernel with it) | [MOONLIGHT](MOONLIGHT.md#on-a-handheld) | Tested in an emulated machine against a real PC program, on no unit |
 | Themes: start time with none, one, several and one chosen, and the way back (TH1 to TH7, not in build 17) | [FRONTENDS](FRONTENDS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Play > Together: two units, link and two players, saves (N1 to N10, and the round trip over Wi-Fi and Bluetooth, which needs no build) | [NETPLAY](NETPLAY.md#on-a-handheld) | Tried with two RetroArch on a computer, on no unit |
+| The menu inside a game (GM1 to GM9, needs the next RetroArch) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | Host-tested, tried with the real RetroArch on a computer, on no unit |
 | Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | Host-tested, on no unit |
+| Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |
 | Game notes (NT1 to NT3, needs the in-game menu) | [notes](../apps/notes/README.md#on-a-handheld) | Host-tested, on no unit |
 | Screen colours app (S1 to S6, needs the app). No unit has read the panel's colour registers yet | [screen](../apps/screen/README.md#on-a-handheld) | Host-tested, on no unit |
 | Battery history app (H1 to H3, needs the app) | [battery](../apps/battery/README.md#on-a-handheld) | Host-tested, on no unit |

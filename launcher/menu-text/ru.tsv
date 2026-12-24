@@ -65,6 +65,7 @@ RESUME GAME	ПРОДОЛЖАТЬ
 STORAGE	ПАМЯТЬ
 CARD 2	SD 2
 RAM RESERVE	РЕЗЕРВ ОЗУ
+manage.players:PLAYERS	ИГРОКИ
 LICENSES	ЛИЦЕНЗИИ
 PROBLEM REPORT	ОТЧЕТ О СБОЕ
 #

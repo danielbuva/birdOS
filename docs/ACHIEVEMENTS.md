@@ -10,6 +10,8 @@ small game of our own on a computer, and the app handed them in to a made-up sit
 rcheevos, RetroAchievements' own library, decides what an achievement is and which game a file is. We don't touch
 its rules. The card, the handing in and the screens are ours.
 
+With several [players](PLAYERS.md) the account is the first player's, and nobody else earns anything.
+
 ## What counts, and what can't
 
 | | |

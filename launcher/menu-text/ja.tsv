@@ -65,6 +65,7 @@ RESUME GAME	再開
 STORAGE	容量
 CARD 2	SD 2
 RAM RESERVE	RAM予約
+manage.players:PLAYERS	プレイヤー
 LICENSES	ライセンス
 PROBLEM REPORT	不具合報告
 #

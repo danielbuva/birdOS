@@ -769,6 +769,25 @@ unit. What it replaces is one revert away.
 | SDL looks for pads itself in DS and ports | Host | Buttons in both, a pad plugged in later |
 | Light cores: quicker starts (NES, SNES, Mega Drive, Master System, PC Engine, 2600, GBA, arcade, C64, Amiga) | Same pictures, sound and memory on a computer | One game each: start, sound, own save, old position |
 
+**One build for all of it.** Network play, frames and effects, the performance display, the game switcher, the
+in-game menu, Keep this song, the choice of core and the languages all change the same RetroArch or the same launch
+program, so they go into one build and one round on C. All 26 RetroArch patches apply together and the whole program
+compiles and links on a computer (2026-12-24). After 19 is out, from one commit of `main`:
+
+1. `fetch-cores` and `fetch-providers`: the N64 core and 16 new ones come from their projects' own pages.
+2. `apps`: RetroArch once, with the launch programs. Its own checks run here.
+3. `cores` with the 13 that changed: `fbneo mame2003_plus mgba genesis_plus_gx snes9x nestopia gambatte gearsystem
+   beetle_pce_fast stella vice_x64 puae2021 flycast2021`, then `mupen64plus_next`, then the 16 new ones. The other
+   cores stay as they are.
+4. `providers`: PPSSPP, the kiosk and DraStic's parts. `port-libs` after it, for the SDL that ports use.
+5. `clients`, `saves`, then `system-multilib`, which also builds the launch programs and the in-game menu, and its
+   test. The start's file order is taken again from this SYSTEM.
+
+On C, all from memory first, in this order: what can lose a save (a normal close, two stops during a save, old saves
+both ways), then speed and sound of the games above, then each new feature's own list in
+[HANDHELD_CHECKS](HANDHELD_CHECKS.md). A feature that costs a game start, a frame or the way back to the menu
+anything while it is off comes out again. Then the switches that are still off are decided one by one.
+
 ### Resume here
 
 Work continues since 2026-12-23. The runs are on A, because B's card carries

@@ -44,7 +44,14 @@ follow is the emulator side's job.
   `python3 tools/menu-glyphs.py FONT.ttf` ([licence](../LICENSING.md)).
 - **A screen or an app:** write English. The [app kit](../apps/kit) translates every text it is given. A format goes
   through `kit_word("%u FILES")`. Translations are lines in `launcher/screen-text/<code>.tsv`; a missing one shows
-  English.
+  English. Names, units and codes that are the same everywhere are listed in `launcher/screen-text/same.txt`.
+
+## Before a release
+
+`python3 tools/words.py` names what each language still lacks and what would be cut off on a screen's help line. It
+reads the English out of the files listed in it, so a new app is one line there. `python3 tools/words.py --sheets
+FOLDER` writes one CSV for each language, for somebody who reads it and has never seen birdOS: where the text shows,
+the English, ours, and a column for a better wording.
 
 ## Adding a language
 
@@ -70,12 +77,17 @@ compiled and checked on a computer, on no unit.
 | Dreamcast | Spanish, French, German, Italian | Any value but Auto of the core's language option |
 | RetroArch's messages and menu | Those four and Brazilian Portuguese | A language saved in RetroArch |
 
-Each program reads `state/language` itself as a game starts. In English there is no such file, which costs one failed
-open. Where the console lacks the language, games start in English as before. Saves and regions are not touched, and
+Each program reads the first word of `state/language` itself as a game starts. In English there is none, which costs one
+open. With a language set it reads `state/game-language` too: `off` starts every game as if no language were set, and
+RetroArch's menu with it. Where the console lacks the language, games start in English as before. Saves and regions are not touched, and
 a saved position keeps the language it was made in.
 
 ## Not yet
 
-- Fetching and removing a language on the handheld, and the signature on a fetched file.
-- Translations of the screens and apps: the path is there, the files are empty.
+- Fetching and removing a language on the handheld, and the signature on a fetched file. It goes the app store's
+  way (the same signed package and catalogue), and the store is switched off. Until then a language is added by
+  copying its file into `Bird/languages` and removed by deleting it.
+- Screen and app translations for the seven hidden languages. Spanish and Brazilian Portuguese have them, unread.
+- Texts a program puts together before drawing them (messages about a game that didn't start, the button test's live
+  lines, a few menu status lines) stay English.
 - Python apps, and the messages of the start and of rescue.

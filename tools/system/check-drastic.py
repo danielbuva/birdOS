@@ -63,6 +63,7 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     script = starter.read_text()
     script = script.replace("/storage/", f"{root}/storage/").replace("/usr/config/", f"{root}/defaults/")
     script = script.replace("/usr/bin/gptokeyb", f"{root}/mapper").replace("/usr/lib/libdrastouch.so", "")
+    script = script.replace("/run/bird/player", f"{root}/player")
     ran = root / "ran"
     env = dict(LAB=str(root), PATH=os.environ["PATH"])
 
@@ -145,6 +146,18 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
             launch(before='sed() { exit 3; }')
     (profile / "language-from-menu").unlink()
     launch()
+    # Padded by the configurator, and switched off for games.
+    menu.write_text("es      \n")
+    cfg.write_text(first)
+    launch()
+    assert cfg.read_text() == first.replace("language = 1", "language = 5")
+    menu.with_name("game-language").write_text("off\n")
+    launch()
+    assert cfg.read_text() == first
+    menu.with_name("game-language").unlink()
+    menu.write_text("        \n")
+    launch(before='sed() { exit 3; }')
+    assert cfg.read_text() == first
 
     # A second directory is possible on case-sensitive storage.
     if not (roms / "nds").exists():
@@ -198,6 +211,29 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     assert not slots.exists()
     launch()
     assert slots.is_symlink() and data.read_bytes() == b"cartridge"
+
+    # Someone else plays (docs/PLAYERS.md): the first person's settings, none of
+    # their saves, and the same again at the next start.
+    def tree():
+        return {str(p): (p.lstat().st_ino, p.read_bytes()) for p in (roms / "NDS").rglob("*") if p.is_file()}
+    before = tree()
+    (root / "player").write_text("2\n")
+    launch()
+    theirs = root / "storage/.config/bird-players/2/drastic"
+    kept = root / "storage/bird-data/Bird/players/2/nds"
+    assert (theirs / "config/drastic.cfg").read_text() == cfg.read_text()
+    assert (theirs / "backup").samefile(kept) and not any(kept.iterdir())
+    assert (theirs / "savestates").samefile(roms / "savestates/nds")
+    (kept / f"{game.stem}.dsv").write_bytes(b"theirs")
+    (theirs / "config/drastic.cfg").write_text(cfg.read_text() + "own = 1\n")
+    launch()
+    assert "own = 1" in (theirs / "config/drastic.cfg").read_text() and "own" not in cfg.read_text()
+    assert tree() == before and data.read_bytes() == b"cartridge"
+    for text in ("", "../x\n"):        # never as the first person
+        (root / "player").write_text(text)
+        launch(False)
+    (root / "player").unlink()
+    launch()
 
     # Cancel the foreground group with an unrelated mapper still running.
     (root / "hold").touch()
