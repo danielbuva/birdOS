@@ -269,11 +269,10 @@ def main():
             pair = wait_for(lambda: did("pair"))[0]
             assert re.search(r"-pin \d{4}$", pair) and f"127.0.0.1 -port {port} " in pair
             (fake / "typed").touch()
-            wait_for(lambda: (fake / "notices").exists(), 10)
+            # How to leave, and the network. The file is there before its lines are.
+            wait_for(lambda: (fake / "notices").exists() and (fake / "notices").read_bytes().count(b"\n") >= 2, 10)
             stream = did("stream")[-1]
             assert "-app Hades -platform drm -width 720 -height 480 -fps 60 -bitrate 6000 -nosops" in stream
-            notices = (fake / "notices").read_text().splitlines()
-            assert len(notices) >= 2, notices               # how to leave, and the network
             time.sleep(0.5)
             app.press("a")                                  # "No picture arrived"
             wait_for(lambda: did("list"))
