@@ -976,6 +976,44 @@ class Chooser(unittest.TestCase):
         found.first.get_by_role("button", name="Add PSP").click()
         expect(self.option("psp")).to_be_checked()
 
+    def test_languages_reach_the_card(self):
+        ids = self.card()
+        plan = json.loads(self.files["card/card.json"])
+        at = plan["raw"]
+        room = b" " * 15 + b"\n"
+        self.files["card/room"] = room
+        plan["parts"].append(dict(file="room", bytes=16, sha256=hashlib.sha256(room).hexdigest(), raw=16, at=at))
+        plan.update(raw=at + 16, language=[at, 16], languages={})
+        for n, code in enumerate(("es", "pt")):
+            body = gzip.compress(code.encode() * 100, mtime=0)
+            self.files["card/" + code] = body
+            plan["parts"].append(dict(file=code, bytes=len(body), sha256=hashlib.sha256(body).hexdigest(), raw=200,
+                                      pack="lang:" + code))
+            plan["languages"][code] = dict(bytes=200, entries=[4001 + len(ids) + n], bits=[4000, 0, 0])
+            plan["raw"] += 200
+        data = json.dumps(plan).encode()
+        self.files["card/card.json"] = data
+        self.offer["download"]["sha256"] = hashlib.sha256(data).hexdigest()
+        self.page.add_init_script('Object.defineProperty(navigator, "languages", {get: () => ["pt-BR", "en"]})')
+        self.open()
+        self.unfold("tongues")
+        # The browser's language is offered, not chosen.
+        expect(self.page.locator("#lang-list input:checked")).to_have_count(1)
+        self.page.locator("#lang-hint-add").click()
+        expect(self.page.locator("#start-in")).to_have_value("pt")
+        expect(self.page.locator("#lang-hint")).to_be_hidden()
+        self.page.locator('#lang-list input[value="es"]').check()
+        expect(self.page.locator("#start-in")).to_have_value("pt")
+        self.page.locator("#start-in").select_option("es")
+        self.assertIn("&lang=es,pt&start=es", self.page.url)
+        self.page.locator('#lang-list input[value="pt"]').uncheck()
+        self.requests.clear()
+        out = gzip.decompress(self.download(".img.gz"))
+        self.assertIn("card/es", self.requests)
+        self.assertNotIn("card/pt", self.requests)
+        self.assertEqual(out[at:at + 16], b"es" + b" " * 13 + b"\n")
+        self.assertEqual(out[at + 16:], b"es" * 100 + bytes(200))
+
     def test_no_download_when_the_build_list_is_wrong(self):
         self.card()
         self.files["card/card.json"] += b" "

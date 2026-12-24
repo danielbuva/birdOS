@@ -333,7 +333,8 @@ def menu(offered: dict) -> dict:
     tool = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = tool
     spec.loader.exec_module(tool)
-    nodes = tool.live(*tool.parse(tool.SOURCE.read_text())[:2])[1:]
+    tree, settings = tool.parse(tool.SOURCE.read_text())[:2]
+    nodes = tool.live(tree, settings)[1:]
     if not MENU_KEEP <= {n.id for n in nodes}:
         raise SystemExit("menu: a row that must stay is gone")
 
@@ -362,7 +363,9 @@ def menu(offered: dict) -> dict:
     roots = [n for n in nodes if "." not in n.id]
     return {"roots": [{"id": n.id, "name": name(n.label)} for n in roots],
             "tiles": [n.id for n in roots[:tool.TILES]], "fixed": ["manage", "quit"],
-            "rows": [row for n in roots for row in rows(n.id, n.id)]}
+            "rows": [row for n in roots for row in rows(n.id, n.id)],
+            # Only languages a reader has checked have a line in menu.tsv. English is built in.
+            "languages": [value for _, value, _ in settings["language"].choices if value]}
 
 
 def source_choices(model: dict) -> dict:

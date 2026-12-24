@@ -181,7 +181,7 @@ def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data):
     if "packs" in desc:
         # card_parts.py cuts the image at these two files and the page fills
         # them in (docs/CHOICES.md). Blank, the card keeps every part.
-        for name, size in ((offline.CHOICES, 4096), ("Bird/state/home-tiles", 128)):
+        for name, size in ((offline.CHOICES, 4096), ("Bird/state/home-tiles", 128), ("Bird/state/language", 16)):
             (data/name).write_bytes(b" "*(size-1) + b"\n")
     stage_source_loader(loader, loader_sha, work/"uboot.bin", start)
     if offline.installed_build(boot, data, public) != desc:

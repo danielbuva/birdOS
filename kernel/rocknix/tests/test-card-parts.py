@@ -42,16 +42,20 @@ PACKS = f"Bird/runtime/{RELEASE}/packs"
 CHOICES = "Bird/choices.txt"
 TILES = "Bird/state/home-tiles"
 APPS = "Bird/apps"
+LANGUAGES = "Bird/languages"
+LANGUAGE = "Bird/state/language"
 NODE = r"""
 const {readFile, writeFile} = require('node:fs/promises');
-const [dir, out, chosen, text, tiles, apps] = process.argv.slice(2);
+const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
 (async () => {
   const plan = JSON.parse(await readFile(dir + '/card.json'));
   const read = async f => { const b = await readFile(dir + '/' + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
   let last = 0, sum = 0;
   const texts = {choices: text, tiles}, ids = apps ? apps.split(',') : [];
+  const codes = lang ? lang.split(',') : [];
+  if (plan.languages) texts.language = codes.length === 1 ? codes[0] : '';
   if (plan.apps) texts.list = birdCompose.apps(plan, ids);
-  const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i)), texts, read, (n, all) => { last = n; sum = all; });
+  const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i), codes.map(c => 'lang:' + c)), texts, read, (n, all) => { last = n; sum = all; });
   if (last !== sum) throw new Error('progress');
   await writeFile(out, Buffer.from(await blob.arrayBuffer()));
 })().catch(e => { console.error(e.message); process.exit(3); });
@@ -136,18 +140,23 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
             f"source\thttps://example.org/\nstart\tscreen\tbin/x\nrow\ttools\t{app.upper()}\non\tstart\tflag\tbin/x\n")
         tool.pack(source, work/"key", data/APPS/f"{app}-3.birdapp")
     (data/APPS/"installed.tsv").write_bytes(b" "*8191 + b"\n")
+    (data/LANGUAGES).mkdir(parents=True)
+    for code in ("es", "pt"):
+        (data/LANGUAGES/f"{code}.birdlang").write_bytes(b"BIRDMENU " + code.encode()*400)
+    (data/LANGUAGE).write_bytes(b" "*15 + b"\n")
     parts = geometry("A", (144 + 2048)*2048)
     assemble_files(work, parts, work/"full.img", host_fs=True, grow=True)
 
     card_parts.CHUNK = 2 << 20  # make several parts of one pack
-    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES, APPS)
+    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES, APPS, LANGUAGES, LANGUAGE)
+    assert set(plan["languages"]) == {"es", "pt"}
     assert set(plan["packs"]) == set(bodies) and set(plan["apps"]) == {"clock", "radio"}
     assert sum(p["raw"] for p in plan["parts"]) == (work/"full.img").stat().st_size
     (work/"run.js").write_text((ROOT/"site/compose.js").read_text() + NODE)
 
-    def compose(chosen, text="", ok=True, tiles="", apps=()):
+    def compose(chosen, text="", ok=True, tiles="", apps=(), lang=""):
         out = work/"chosen.img.gz"
-        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles, ",".join(apps)],
+        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles, ",".join(apps), lang],
                                 capture_output=True, text=True)
         assert (result.returncode == 0) == ok, result.stderr
         if not ok:
@@ -159,7 +168,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
         return work/"chosen.img"
 
     everything = files(work/"full.img")
-    blank = compose(bodies, apps=("clock", "radio"))
+    blank = compose(bodies, apps=("clock", "radio"), lang="es,pt")
     assert {k: v for k, v in files(blank).items() if k != APPS + "/installed.tsv"} == {
         k: v for k, v in everything.items() if k != APPS + "/installed.tsv"}
     room, length = plan["list"]
@@ -200,14 +209,17 @@ int main(void) {{
         text = "choices " + " ".join(chosen) + "\n"
         tiles = "quit " + " ".join(chosen) + "\n"
         apps = ["radio"] if "books" in chosen else ["clock", "radio"] if "games" in chosen else []
-        image = compose(chosen, text, tiles=tiles, apps=apps)
+        lang = "es" if "games" in chosen else ""
+        image = compose(chosen, text, tiles=tiles, apps=apps, lang=lang)
         assert handheld_reads(image) == [f"{a} 3 {size_of[a]}" for a in apps]
         want = {k: v for k, v in everything.items()
                 if (not k.startswith(PACKS) or Path(k).stem in chosen) and
-                (not k.endswith(".birdapp") or Path(k).stem[:-2] in apps)}
+                (not k.endswith(".birdapp") or Path(k).stem[:-2] in apps) and
+                (not k.endswith(".birdlang") or Path(k).stem == lang)}
         want[APPS + "/installed.tsv"] = files(image)[APPS + "/installed.tsv"]
         want[CHOICES] = hashlib.sha256(text.encode().ljust(4095) + b"\n").hexdigest()
         want[TILES] = hashlib.sha256(tiles.encode().ljust(127) + b"\n").hexdigest()
+        want[LANGUAGE] = hashlib.sha256(lang.encode().ljust(15) + b"\n").hexdigest()
         assert files(image) == want, chosen
         assert prefix_digest(image, start) == fixed, "choice changed the raw prefix or the BIRD boot volume"
         excludes(image, [body[:4096] for pack, body in bodies.items() if pack not in chosen])

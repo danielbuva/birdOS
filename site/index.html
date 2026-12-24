@@ -177,6 +177,7 @@
   /* The box after a download says it all on a phone. */
   .saved .phone-only.note, .saved #share-here { display: none; }
   .warn { color: var(--warn); }
+  #start-in { font: inherit; margin-left: .5rem; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
   .tile { display: flex; align-items: center; gap: .3rem; min-width: 0; }
   .tile b { font-size: .8rem; color: var(--muted); font-weight: 600; }
   .tile select { flex: 1; min-width: 0; }
@@ -304,6 +305,16 @@
       <div id="theme-list"></div>
     </div>
   </details>
+  <details class="card fold" id="tongues" hidden>
+    <summary><strong>Language</strong><span class="state" id="tongues-state"></span></summary>
+    <div class="body">
+      <p class="meta">The menu's words. Games, apps and some screens stay in English. Only languages someone has read through are listed.
+        You can add more on the handheld later.</p>
+      <p class="owned-note" id="lang-hint" hidden><span></span> <button type="button" class="linkish" id="lang-hint-add"></button></p>
+      <div id="lang-list"></div>
+      <p><label>Start in <select id="start-in"></select></label></p>
+    </div>
+  </details>
   <details class="card fold" id="menu-layout" hidden>
     <summary><strong>Home screen</strong><span class="state" id="menu-layout-state"></span></summary>
     <div class="body">
@@ -414,6 +425,8 @@
   var drafts = { fresh: selected, addon: new Set(), source: new Set() };
   var original = { fresh: null, source: null };
   var fileRead = 0, needsPicture = false;
+  // Menu languages added besides English, and the one the handheld starts in ("" is English).
+  var langs = new Set(), startIn = "";
   // The home tiles in order, and the menu rows this card leaves out.
   var tiles = [], hide = new Set();
   // Add-on mode: what the card already has, from its bird-config.json.
@@ -486,13 +499,15 @@
   }
   // Run something that replaces choices, and offer to take it back.
   function undoable(said, run) {
-    var before = { preset: presetId, selected: new Set(selected), apps: new Set(chosenApps), tiles: tiles.slice(), hide: new Set(hide) };
+    var before = { preset: presetId, selected: new Set(selected), apps: new Set(chosenApps), tiles: tiles.slice(), hide: new Set(hide),
+      langs: new Set(langs), startIn: startIn };
     var was = location.hash;
     run();
     if (location.hash === was) return;
     var undo = el("button", { type: "button", "class": "linkish" }, "Undo");
     undo.addEventListener("click", function () {
       presetId = before.preset; selected = before.selected; chosenApps = before.apps; tiles = before.tiles; hide = before.hide;
+      langs = before.langs; startIn = before.startIn;
       $("status").textContent = "";
       render();
     });
@@ -747,6 +762,61 @@
     box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
   }
 
+  // ---------- Language ----------
+  // The download holds what its card has. Before there is one, the menu's own list.
+  function tongues() {
+    if (!offer.parts.menu) return [];
+    return offer.download && !offer.parts.zip ? Object.keys(image && image.languages || {}) : catalog.menu.languages || [];
+  }
+  function tongueName(code, inLanguage) {
+    var tag = code === "pt" ? "pt-BR" : code;
+    var name = typeof Intl !== "undefined" && Intl.DisplayNames ?
+      new Intl.DisplayNames([inLanguage || tag], { type: "language" }).of(tag) : code;
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+  function setLanguage(code, on) {
+    if (on) langs.add(code); else { langs.delete(code); if (startIn === code) startIn = ""; }
+    render();
+  }
+  function renderLanguages() {
+    var all = tongues(), box = $("lang-list"), pick = $("start-in");
+    $("tongues").hidden = !all.length || view() !== "fresh";
+    langs.forEach(function (c) { if (!all.includes(c)) langs.delete(c); });
+    if (startIn && !langs.has(startIn)) startIn = "";
+    if (!all.length) return;
+    if (!box.childElementCount) {
+      [""].concat(all).forEach(function (code) {
+        var row = el("label", { "class": "opt" }), cb = el("input", { type: "checkbox", value: code || "en" });
+        var own = code ? tongueName(code) : "English", en = code ? tongueName(code, "en") : "";
+        cb.disabled = !code;
+        cb.addEventListener("change", function () {
+          // The first one added is the one a person came for.
+          if (cb.checked && !langs.size) startIn = code;
+          setLanguage(code, cb.checked);
+        });
+        row.append(cb, el("span", { "class": "name" }, own), el("span", { "class": "sz" }, code ? "" : "always there"),
+          el("span", { "class": "desc" }, en && en !== own ? en : ""));
+        box.append(row);
+      });
+    }
+    box.querySelectorAll("input").forEach(function (cb) { cb.checked = cb.value === "en" || langs.has(cb.value); });
+    pick.replaceChildren.apply(pick, [""].concat(all.filter(function (c) { return langs.has(c); })).map(function (c) {
+      return el("option", { value: c }, c ? tongueName(c) : "English");
+    }));
+    pick.value = startIn;
+    var wanted = (navigator.languages || [navigator.language || ""]).map(function (t) { return t.slice(0, 2).toLowerCase(); })[0];
+    var hint = $("lang-hint");
+    hint.hidden = !all.includes(wanted) || langs.has(wanted);
+    if (!hint.hidden) {
+      hint.querySelector("span").textContent = "Your browser is set to " + tongueName(wanted, "en") + ".";
+      hint.querySelector("button").textContent = "Start in " + tongueName(wanted);
+      hint.querySelector("button").dataset.code = wanted;
+    }
+    $("tongues-state").textContent = !hint.hidden && !langs.size ? tongueName(wanted) + " available" :
+      !langs.size ? "English" : ["English"].concat(Array.from(langs).map(function (c) { return tongueName(c); })).join(", ") +
+      ". Starts in " + (startIn ? tongueName(startIn) : "English");
+  }
+
   // ---------- Menu ----------
   function rootName(id) { return catalog.menu.roots.find(function (r) { return r.id === id; }).name; }
   function menuParts() {
@@ -844,6 +914,7 @@
     renderPresets();
     renderGroups();
     renderApps();
+    renderLanguages();
     renderMenu();
     var menu = menuParts(), all = appsOffered();
     var apps = Array.from(chosenApps).filter(function (id) { return Object.hasOwn(all, id); }).sort();
@@ -860,6 +931,7 @@
       if (n[0]) label += " · " + n[0] + " " + n[1] + (n[0] === 1 ? "" : "s");
     });
     if (menu.tiles || menu.hide) label += " · menu changed";
+    if (langs.size) label += " · " + (startIn ? "starts in " + tongueName(startIn) : Array.from(langs).map(function (c) { return tongueName(c); }).join(", "));
     var systems = catalog.options.filter(function (o) { return selected.has(o.id) && o.folder; }).length;
     $("sum-size").textContent = (image ? "" : "About ") + size(t.download) + " to download";
     if (!offer.parts.zip) $("sum-detail").textContent = label + (offer.download ? "" : " · preview");
@@ -867,8 +939,9 @@
       (offer.download ? " · ~" + size(t.installed) + " file budget" : " · preview");
     var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "") +
       (menu.tiles ? "&tiles=" + menu.tiles.join(",") : "") + (menu.hide ? "&hide=" + menu.hide.join(",") : "") +
-      (apps.length ? "&apps=" + apps.join(",") : "");
-    history.replaceState(null, "", changes || apps.length || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
+      (apps.length ? "&apps=" + apps.join(",") : "") +
+      (langs.size ? "&lang=" + Array.from(langs).sort().join(",") + (startIn ? "&start=" + startIn : "") : "");
+    history.replaceState(null, "", changes || langs.size || apps.length || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
     renderSummary(d, apps, menu, t);
     updateDownload();
   }
@@ -880,6 +953,9 @@
     d.del.forEach(function (i) { row("Without " + byId[i].name, "Put back", function () { toggle(i, true); }); });
     d.add.forEach(function (i) { row("With " + byId[i].name, "Remove", function () { toggle(i, false); }); });
     apps.forEach(function (id) { row((all[id].menu ? "Theme: " : "App: ") + all[id].name, "Remove", function () { chosenApps.delete(id); render(); }); });
+    langs.forEach(function (c) {
+      row("Language: " + tongueName(c) + (startIn === c ? ", starts in it" : ""), "Remove", function () { setLanguage(c, false); });
+    });
     if (menu.tiles) row("Home screen in your own order", "Undo", function () { tiles = catalog.menu.tiles.slice(); render(); });
     if (menu.hide) row(menu.hide.length + (menu.hide.length === 1 ? " menu entry hidden" : " menu entries hidden"), "Show all",
       function () { hide.clear(); render(); });
@@ -934,6 +1010,11 @@
   function things() {
     var out = [];
     ANSWERS.forEach(function (a) { out.push({ name: a[0], words: a[1], where: a[2] }); });
+    tongues().forEach(function (c) {
+      out.push({ check: true, name: tongueName(c), words: tongueName(c, "en") + " language", fold: "tongues", at: '#lang-list input[value="' + c + '"]',
+        where: "Language" + (langs.has(c) ? ", picked" : ", not picked") });
+    });
+    if (tongues().length) out.push({ name: "Language", words: "languages translation", where: "Section", fold: "tongues", at: "#tongues summary" });
     [["Apps", "apps app store", "apps", offer.parts.apps], ["Themes", "theme themes look", "themes", offer.parts.apps],
      ["Home screen", "home screen tiles menu order", "menu-layout", offer.parts.menu]].forEach(function (f) {
       if (f[3] && !$(f[2]).hidden) out.push({ name: f[0], words: f[1], where: "Section", fold: f[2], at: "#" + f[2] + " summary" });
@@ -1053,6 +1134,8 @@
       setMenu(layout);
       // An app that isn't offered any more is simply not there.
       chosenApps = new Set(q.get("apps") ? q.get("apps").split(",") : []);
+      langs = new Set((q.get("lang") ? q.get("lang").split(",") : []).filter(function (c) { return tongues().includes(c); }));
+      startIn = langs.has(q.get("start")) ? q.get("start") : "";
       presetId = p;
       selected = new Set(preset.options);
       add.forEach(function (i) { closureAdd(i); });
@@ -1716,6 +1799,7 @@
       choices: birdPlans.choiceFile(Object.keys(image.packs), parts, menuParts().hide || []),
       tiles: tiles.join(" ") + "\n"
     };
+    if (image.languages) texts.language = startIn;
     if (image.apps) texts.list = birdCompose.apps(image, apps);
     downloading = true;
     updateDownload(true);
@@ -1726,7 +1810,8 @@
     progress.hidden = false;
     // Closing the page would throw away everything fetched so far.
     window.addEventListener("beforeunload", keepOpen);
-    return birdCompose.compose(image, parts.concat(apps.map(function (id) { return "app:" + id; })), texts,
+    return birdCompose.compose(image, parts.concat(apps.map(function (id) { return "app:" + id; }),
+      image.languages ? Array.from(langs).map(function (c) { return "lang:" + c; }) : []), texts,
       function (file) { return getPart(file, 2); }, function (done, total) {
       progress.value = done / total;
       status.textContent = "Downloading… " + size(done) + " of " + size(total);
@@ -1855,6 +1940,12 @@
     render();
   });
   $("menu-usual").addEventListener("click", function () { tiles = catalog.menu.tiles.slice(); render(); });
+  $("start-in").addEventListener("change", function () { startIn = $("start-in").value; render(); });
+  $("lang-hint-add").addEventListener("click", function () {
+    var code = $("lang-hint-add").dataset.code;
+    startIn = code;
+    setLanguage(code, true);
+  });
   $("rows-all").addEventListener("click", function () { hide.clear(); render(); });
   $("find").addEventListener("input", find);
   $("download-here").addEventListener("click", download);
@@ -1862,6 +1953,8 @@
   $("start-over").addEventListener("click", function () {
     undoable("Choices cleared.", function () {
       chosenApps.clear();
+      langs.clear();
+      startIn = "";
       setMenu({});
       choosePreset("standard");
     });
