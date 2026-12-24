@@ -21,6 +21,22 @@ python3 -B "$ROOT/tools/plumage/hostile.py" "$TMP/packs"
 clang -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function,shift,alignment,pointer-overflow \
 	-fno-sanitize-recover=all '-DBIRD_LOOK="plumage/look.h"' -o "$TMP/reader" "$ROOT/tools/plumage/reader.c"
 "$TMP/reader" "$TMP/packs/good/start.bird" 5000 "$(date +%s)"
+# The signed program's own trial of a file nobody signed.
+QEMU=$(command -v qemu-aarch64-static || command -v qemu-aarch64 || true)
+[ "$(uname -m)" != aarch64 ] || QEMU=env
+if [ -n "$QEMU" ]; then
+	try() {
+		got=0
+		"$QEMU" "$TMP/theme/bin/menu" --try "$1" || got=$?
+		[ "$got" = "$2" ] || { echo "--try $1: $got, not $2"; exit 1; }
+	}
+	try "$TMP/packs/good/start.bird" 0
+	try "$TMP/credits" 1
+	try "$TMP/nothing" 1
+	for name in grids rows lists; do try "$TMP/packs/heavy-$name/start.bird" 2; done
+else
+	echo "skip - no qemu-aarch64, --try was not run"
+fi
 # All of it in one go, where a browser is there to paint.
 if NODE_PATH=${NODE_PATH:-$(npm root -g 2>/dev/null)} node -e 'require("playwright")' 2>/dev/null; then
 	mkdir "$TMP/whole"
