@@ -398,9 +398,27 @@ def tern():
                     (130, tone(30, 1568, decay=9))), 3600))
 
 
+def linnet():
+    """A journal of pressed flowers: dry petals, a page, and small plucked notes."""
+    pluck = ((1, 1.0), (2.0, 0.22), (5.4, 0.04))
+
+    def petal(seed):
+        return noise(16, 2200, 5500, seed=seed, attack=2, decay=4)
+    return dict(
+        move=(mix((0, petal(141)), (0, tone(30, 1175, decay=8, partials=pluck))), 2200),
+        open=(mix(*((at, tone(260, f, attack=4, decay=85, partials=pluck))
+                    for at, f in ((0, 784), (65, 988), (130, 1319)))), 3600),
+        back=(mix((0, tone(180, 988, attack=4, decay=60, partials=pluck)),
+                  (70, tone(230, 659, attack=4, decay=85, partials=pluck))), 3200),
+        value=(tone(60, 1568, decay=18, partials=pluck), 2200),
+        error=(mix((0, tone(100, 294, decay=45, partials=pluck)), (120, tone(130, 262, decay=60, partials=pluck))), 4200),
+        extra1=(mix((0, noise(260, 500, 1400, 5200, seed=142, swell=True)),
+                    (205, noise(45, 400, 2400, seed=143, decay=9))), 3400))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, linnet)}
 
 
 def sounds(look):
