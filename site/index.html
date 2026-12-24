@@ -355,11 +355,14 @@
     <div class="body">
       <p class="meta">A new card shows the birdOS menu. Tick as many other looks as you like to have them on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. Pick any you might want now: adding one later means making the card again. It keeps your pick, and you switch back in the same place.</p>
       <div id="look-filters" role="group" aria-label="Show"></div>
-      <div id="look-more"><label id="look-like-row"><input type="checkbox" id="look-like"> Only ones familiar from somewhere else</label>
+      <div id="look-more"><label id="look-easy-row"><input type="checkbox" id="look-easy"> Easy to read</label>
+        <label id="look-age-row">Made for ages <select id="look-age"><option value="">any</option></select></label>
+        <label id="look-like-row"><input type="checkbox" id="look-like"> Only ones familiar from somewhere else</label>
         <label id="look-sort"><input type="checkbox" id="look-small"> Smallest first</label></div>
       <p class="meta" id="look-count" aria-live="polite"></p>
       <p class="meta" id="look-unmeasured">Not measured yet for any other look: start to a usable menu, start to games and apps ready, battery and memory. Untested means nobody has tried it on a console with this version. If a look ever hangs, turn on while holding L2 and R2: it offers to start with the birdOS menu.</p>
       <div id="theme-list"></div>
+      <p><button type="button" class="btn secondary" id="look-all" hidden></button></p>
       <details id="look-compare" hidden><summary>Compare start time and battery</summary>
         <p class="meta">Each against the birdOS menu, measured on a handheld.</p>
         <div id="look-table"></div>
@@ -976,7 +979,8 @@
     ["all", "All", function () { return true; }],
     ["moves", "Keeps moving for a while", function (l) { return l.moves === true; }],
     ["still", "Still until you press", function (l) { return l.moves === false; }]];
-  var lookFilter = "all";
+  // A long gallery starts short, so the rest of the page stays near.
+  var lookFilter = "all", everyLook = false, FEW = 11, LONG = 16;
   function lookOf(id) { return (catalog.offer.looks || {})[id] || {}; }
   function untriedLook(id) { return !lookOf(id).measured; }
   function lookIds() {
@@ -1027,7 +1031,7 @@
       render();
     });
     label.append(cb, el("strong", null, a.name));
-    var facts = [look.like ? "Like " + look.like : "", look.moves === true ? "keeps moving for a while" : look.moves === false ? "still until you press" : "",
+    var facts = [look.ages ? "Ages " + look.ages : "", look.easy ? "easy to read" : "", look.like ? "Like " + look.like : "", look.moves === true ? "keeps moving for a while" : look.moves === false ? "still until you press" : "",
       "+" + size(a.download)].filter(Boolean).join(" \u00B7 ");
     label.append(el("span", { "class": "about" }, (look.about || a.about).replace(/\.+$/, "") + "."),
       el("span", null, facts.charAt(0).toUpperCase() + facts.slice(1)));
@@ -1073,7 +1077,13 @@
       }
       $("look-small").addEventListener("change", function () { filterLooks(lookFilter); });
       $("look-sort").hidden = ids.length < 2;
-      $("look-like").addEventListener("change", function () { filterLooks(lookFilter); });
+      $("look-all").addEventListener("click", function () { everyLook = !everyLook; filterLooks(lookFilter); });
+      ["look-like", "look-easy", "look-age"].forEach(function (i) { $(i).addEventListener("change", function () { filterLooks(lookFilter); }); });
+      $("look-easy-row").hidden = !ids.some(function (id) { return lookOf(id).easy; });
+      var ages = ids.map(function (id) { return lookOf(id).ages; }).filter(function (a, i, all) { return a && all.indexOf(a) === i; })
+        .sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); });
+      ages.forEach(function (a) { $("look-age").append(el("option", { value: a }, a)); });
+      $("look-age-row").hidden = !ages.length;
       var known = ids.filter(function (id) { return lookOf(id).like; }).length;
       $("look-like-row").hidden = !known || known === ids.length;
       filterLooks(lookFilter);
@@ -1088,11 +1098,17 @@
     var order = lookIds();
     if ($("look-small").checked) order.sort(function (a, b) { return all[a].download - all[b].download; });
     closeLooks();
+    var found = 0;
     order.forEach(function (id) {
       var card = box.querySelector('[data-look="' + id + '"]');
-      card.hidden = !filter[2](lookOf(id)) || $("look-like").checked && !lookOf(id).like;
+      card.hidden = !filter[2](lookOf(id)) || $("look-like").checked && !lookOf(id).like ||
+        $("look-easy").checked && !lookOf(id).easy || !!$("look-age").value && lookOf(id).ages !== $("look-age").value;
+      if (!card.hidden) card.hidden = ++found > FEW && !everyLook && order.length > LONG && !chosenApps.has(id);
       box.append(card);
     });
+    var cut = found > FEW && order.length > LONG;
+    $("look-all").hidden = !cut;
+    $("look-all").textContent = everyLook ? "Show fewer" : "Show all " + found;
     document.querySelectorAll("#look-filters button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.filter === key)); });
     countLooks();
   }
@@ -1437,7 +1453,7 @@
     Object.keys(all).forEach(function (id) {
       var theme = !!all[id].menu;
       out.push({ name: all[id].name,
-        check: true, words: all[id].about + " " + (theme ? (lookOf(id).about || "") + " " + (lookOf(id).like || "") + " " + (lookOf(id).moves === true ? "moving moves animated animation motion " : lookOf(id).moves === false ? "still " : "") : "") + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + "",
+        check: true, words: all[id].about + " " + (theme ? (lookOf(id).about || "") + " " + (lookOf(id).like || "") + " " + (lookOf(id).easy ? "easy to read big large text letters eyes vision accessibility " : "") + (lookOf(id).ages ? "kids children child ages age " + lookOf(id).ages + " " : "") + (lookOf(id).moves === true ? "moving moves animated animation motion " : lookOf(id).moves === false ? "still " : "") : "") + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + "",
         where: (theme ? "Menu look" + (untriedLook(id) ? ", untested" : "") : "App") + (chosenApps.has(id) ? ", picked" : ", not picked") +
           (theme && lookOf(id).about ? ". " + lookOf(id).about : ""),
         fold: theme ? "themes" : "apps", at: '#' + (theme ? "theme" : "app") + '-list input[value="' + id + '"]' });
@@ -1479,7 +1495,7 @@
       var target = document.querySelector(x.at);
       if (!target) return;
       var card = target.closest(".lookcard");
-      if (card && card.hidden) { $("look-like").checked = false; filterLooks("all"); }
+      if (card && card.hidden) { $("look-like").checked = $("look-easy").checked = false; $("look-age").value = ""; everyLook = true; filterLooks("all"); }
       var row = card || target.closest("label") || target;
       row.scrollIntoView({ block: "center" });
       // The keyboard goes where the eyes go.
