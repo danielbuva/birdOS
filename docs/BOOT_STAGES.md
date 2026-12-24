@@ -247,6 +247,7 @@ unless it says measured.
 3. **Only the kernel code a start uses comes before the jump**, the rest arrives while Linux starts, about 120 ms. The largest
    gain left. [Judged in KERNEL_SPLIT](KERNEL_SPLIT.md#the-finer-split), and accepted here as the way to do "less kernel before the menu". Dot builds its steps 1 and 2 on
    `dot/kernel-split`, emulator only. On A only after 1 and 2 have run there, because it stands on both.
+   Codex's no-go of 2026-12-24 is checked: [it goes on with one change](KERNEL_SPLIT.md#after-codexs-contract-alive-with-one-change), 70 ms first, up to about 100 later.
    - **Step 1 is done** (Dot, 040b936, host link): 74.6 ms less to read with the branch filter, 81.7 without. The 120 were a model;
      Dot keeps more in front on purpose. Step 2 goes on.
    - **Dot's set of modules is paused**, not dropped. It gives 21 to 28 ms alone and about 1 after the split, so it is
@@ -259,7 +260,7 @@ unless it says measured.
    - Late code needs a checksum of its own before anything in it runs, and reads of constants inside it wait like jumps into it.
 4. **BIRD and the data partition as two lines** instead of one, 30 to 50 ms to applications
    ([study](APPS_READY_PATH.md#what-could-change-ranked)). After build 18's marks from A, which show what is left there.
-   [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer.
+   [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer. The two lines are written, off, and pass in the emulator, which can't show their gain.
 5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
    the full second attempt must stay at 400 kHz.
 6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so dani.
@@ -270,9 +271,16 @@ unless it says measured.
   for build 18. A start from memory can't show it, so it shows only once 18 is installed.
 - **`fw_devlink=off`, about 8 ms.** One word on the command line, tried on A from memory in build 18's slot, after 18's own eight
   starts. It goes in only if the device numbers and HDMI stay the same, and suspend order and unused supplies have been looked at.
-- **A device tree without disabled nodes and `__symbols__`, 6 to 8 ms.** Here, after `next-b`, because `bird-boot`'s edits and the overlays use the tree.
+- **A device tree without disabled nodes and `__symbols__`, about 3 ms in the emulator** instead of the 6 to 8 estimated. Written, off. On A after `next-b`, because `bird-boot`'s edits and the overlays use the tree.
 - **Pin interrupts on demand and work in the wait for the power chip, about 5 ms each.** Dot, after the kernel split's step 2.
 - Not waiting for all page records, 10 to 15 ms: last, it has the highest risk.
+
+**Looked at and left: Linux keeps the card session `bird-boot` already has.** [Codex's study](https://github.com/danielbuva/birdOS/blob/codex/card-handover/docs/CARD_HANDOVER.md)
+(2026-12-24, 18 starts on A): Linux takes 50 ms to find the card again, but only the last 5.0 ms (n=8) or 7.3 ms (n=10) are waited for. The rest runs
+beside the menu's start. So 5 to 8 ms for storage at best, none for the menu, for a record of the card's identity that must never outlive a swap or a restart.
+`TWO_LINES` doesn't change that, because both lines start only when the card is there. **The [kernel split](KERNEL_SPLIT.md#after-codexs-contract-alive-with-one-change)
+could**: Linux then starts sooner and its card driver later, so most of the 50 ms would be waited for. Look again once the split runs on A. First try the cheap part,
+Linux's own pause of 10 to 20 ms when the card's first answer is "busy" (`SD_APP_OP_COND_PERIOD_US` in `mmc_send_app_op_cond`), at 1 ms. How often A's card says so is not measured.
 
 Not now: a sector record and reading before BL31 (2 to 3 ms each, more to keep right). RAM training and anything beside it stay as they are.
 
@@ -282,7 +290,7 @@ instructions says little here, because most of the time is the card's):
 | Piece | Time | Decision |
 | --- | --- | --- |
 | Reading U-Boot's 390 KB | about 13 ms (estimate) | Gone with `bird-boot`, step 3 |
-| RAM training | 22 ms on A | Stays, live on every start. A change is dani's |
+| RAM training | 22 ms on A | Stays, live on every start. [Once instead of four times](LPDDR3.md#trained-once) is written, about 16 ms (estimate), in no loader. Its trial needs dani's OK |
 | Card start | 22 ms on A with loader 1, about 11 with loader 2 (a sum, not read off its marks) | About 4 of them are commands still sent at 400 kHz after the card has its address (1,614 of 2,230 clocks, counted), where the SD rules allow a faster clock. Worth a look, tried nowhere |
 | `bird-boot`: the device tree edited after the last read | 4 to 5 ms (estimate) | **Done in source**: edited while the card reads the kernel |
 | `bird-boot`: finding the panel before the kernel's read | 1.5 to 2 ms (estimate) | **Done in source**, the same way |

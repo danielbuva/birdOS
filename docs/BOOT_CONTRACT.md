@@ -217,6 +217,8 @@ With neither sizing probe seeing an alias, the full-width, two-rank
 model returned 16 GiB. The later 4 GiB limit in U-Boot proper cannot
 establish that this memory exists. None of these failures was seen on B.
 
+(`spl:dram-known`, in no loader, [trains once and checks the mapping](LPDDR3.md#trained-once).)
+
 For a future SPL decision, keep the initial geometry search. Require
 each subsequent initialization to succeed before accessing DRAM or
 publishing a size. This stop rule passed in the host model. Also require
