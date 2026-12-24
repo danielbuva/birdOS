@@ -1,10 +1,8 @@
 # C's unexplained restart: likely causes
 
-State: **analysis from source, docs and git history only.** Nothing ran on a
-unit and no code changed. This ranks causes for the one restart recorded in
-[reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence) and lists the
-checks that would confirm or rule out each one. The [stress run on C](#the-stress-run-on-c)
-passed on 2026-12-24. Whether C's limits ([the rule](../CLAUDE.md#house-rules)) go is dani's decision.
+State: **cause not proven, and the restart has not come back.** The ranking below is from source, docs and git history. The
+[stress run on C](#the-stress-run-on-c) passed on 2026-12-24, so by dani's decision C is an ordinary test unit again. Its record is in
+[reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
 
 ## What is recorded
 
@@ -128,7 +126,7 @@ same power switch as cause 2, so its source was read against this restart
   then be weaker: a hang in the call is still possible, a fault from cutting power
   is not. `cat /sys/devices/soc0/revision` tells, read only: low three bits 0 is
   the first version. Read it on A, B and C.
-- **The idle state separates causes 1 and 2 better than check 7.** With the clock
+- **The idle state separates causes 1 and 2 better than switching cores by hand.** With the clock
   held, ten minutes at the menu take cores 1 to 3 down and up many thousands of
   times and never change a clock. A restart there points at core power. None there,
   and one with `ondemand`, points at the clock, or at both together.
@@ -162,7 +160,7 @@ its cores powered: a fault from cutting power is still untested here.
 
 ## Checks that would confirm it
 
-On C (read only, no hotplug or sleep):
+On C (read only):
 
 1. Confirm the 14 December kernel: in C's recovery reference on the Mac,
    check that its `ccu-sun50i-h616` registers the CPU mux notifier before
@@ -185,18 +183,5 @@ On C (read only, no hotplug or sleep):
    `Bird/log/crash/` first. On C the card note tells a crash from a clean
    restart even though RAM is lost.
 
-On B, then A, with disposable data and stable power (separates causes 1
-and 2):
-
-6. Clock only: hold all four cores online and loop `powersave` and the saved
-   governor on CPU and GPU, a few hundred cycles, once with the vendor
-   kernel and once with the current kernel.
-7. Hotplug only: hold CPU0 at 480 MHz with the GPU fixed and loop cores 1 to
-   3 offline and online, the same number of cycles.
-
-A restart in 6 with the vendor kernel and none with the current one points
-at cause 1. A restart in 7 points at cause 2. Neither run is a reason to lift
-C's restrictions by itself: that needs the same runs on C, which is dani's
-call.
-
-Needs Mac: checks 1 to 5 on C and 6 to 7 on B.
+The loops that would separate causes 1 and 2 (clocks only, cores only) ran on C with today's kernel in the
+[stress run](#the-stress-run-on-c) and passed. Only the same loops on a kernel without `h700-pll.patch` could show that cause 1 was it.

@@ -5,7 +5,7 @@ recorded in the document that owns it.
 
 This is the only list of physical checks. Pages that own a subject hold the steps,
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
-minimum, 70% cap and C's CPU mask.
+minimum and the 70% cap.
 
 Reviewed 2026-12-24. A and C run build 17. A has no older build; C keeps
 [build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
@@ -261,7 +261,7 @@ Watch for these:
   6. `idle_power.py OUT.json light=25 rest=1`, [unplugged and then charging](IDLE_POWER.md#measuring-it). The cores are without power most of the time, and `rest=1` draws less by more than its margin. If not, drop the whole thing.
   7. `bird-nav-latency.py` with the launcher on core 0 and the state on, against `base`: no slower. G1 in Gambatte, Snes9x and N64 with the request held (`exec 9>/dev/cpu_dma_latency; echo 0 >&9` in a shell that stays open): no change, and `play-trace` shows `powered_down_pct` 0 and no more late pictures, ABBA.
   8. An hour at the menu with the state on at a fixed clock, then an hour on `ondemand`. No restart, no hang, clean kernel log. Any restart: stop, keep the crash log, write it in C_RESTART.
-- **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh, never on C):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
+- **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
   1. `play-trace` says `address_bits` 39. The menu comes up, `bird-bench.py boot` and `mem` are no worse than the baseline, and `PageTables` in `/proc/meminfo` at the menu is lower.
   2. Everything that maps memory its own way starts and plays ten minutes: PPSSPP, Crazy Taxi, Mario 64, a Saturn game, a DS game, a PlayStation game, GBA, a film, KOReader, OpenBOR, a 64-bit port, a 32-bit port, a Box86 and a Box64 port, one Mono port. Load a save state and leave each one normally. Any crash or refused start ends the trial: keep the log.
   3. PSP, Dreamcast, N64 and DS, same scene, two starts of each build in ABBA order, 60 s each: `play-trace --label GAME --arm va39`, then the same with `--tlb`. Reject if late pictures or CPU time rise. `TLB misses` should not change. Lower CPU time at the same misses is the gain.
@@ -341,6 +341,6 @@ Not repeated above. Each page holds the steps and what would reject the change.
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.
 - A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
-- C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only), loops 6 and 7 on B only.
+- C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only). The [stress run](C_RESTART.md#the-stress-run-on-c) did what loops 6 and 7 were for.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.
 - HDMI: [HDMI](HDMI.md) device checks with a TV: sound at boot with and without it, plugged in and pulled out with music playing, headphones and Bluetooth.

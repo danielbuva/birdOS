@@ -193,9 +193,8 @@ three `evtest` processes and shell delay flag are specific to the
 reference provider. Do not weaken the reference lab checks when
 testing a native worker in isolation. Observe an actual wake and
 restore the original timer before leaving a reference device closed.
-After an [unexplained C restart](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence),
-keep C's CPU mask fixed and avoid system sleep. Ordinary supervised
-powered work remains available. Use virtual inputs and mocked hotplug
+C's one [unexplained restart](docs/C_RESTART.md) sets no limits any more.
+Use virtual inputs and mocked hotplug
 for recovery. Check PLL ordering separately from clock gating, the
 USB PHY, PSCI, TF2 power and wake sources before any physical trial.
 
