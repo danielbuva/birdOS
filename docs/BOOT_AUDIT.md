@@ -80,7 +80,7 @@ other pieces of `start_code`, zstd's registers, late archive, bird-boot (71, M).
 | ---: | --- | ---: | --- |
 | M1 | From `/init` to the usable menu A takes 5.4 ms (M). The menu itself is a small part of the 2.6 million instructions, the rest is a shell reading two scripts and a helper. A native first step that starts the menu is [written, off](NATIVE_EARLY_INIT.md) | 2 to 3 ms | Boot thread |
 | M2 | Files in `/sys` for the device tree, after the menu | 2 to 4 | Dot, row 7 there |
-| M3 | Network start draws 65,536 random numbers for a TCP port table: 2.4 of `inet_init`'s 3.1 million. A table of 256 would do for one handheld, but Linux's help warns against it, so first ask what it protects | about 2 | A53 optimizer |
+| M3 | Network start fills the table of IPv4 packet numbers (`ip_rt_init`) with 128 KB of random numbers: 2.4 of `inet_init`'s 3.1 million. **Written, off**: `packet_numbers=1` in `kernel.sh` has another core make the same table. It pays only once the wait for the power chip is gone | about 2 | A53 optimizer |
 | M4 | Sound, GPU, HDMI, USB, network before the menu | up to 8 if all move | Paused with [the split](KERNEL_SPLIT.md) |
 
 ### To applications
@@ -99,7 +99,7 @@ Gains are for each row alone unless it says otherwise. The last column says who 
 | 8 | **The hand-over in one small program**: four moves and one `rm` instead of six programs and a script | 6 to 7 | Boot thread, Dot |
 | 9 | **The file check of BIRD, 28 ms.** Expected were 10. A has more on BIRD than the test card. Count its reads on A before changing anything. Row 1 removes the largest folder too | unknown, up to 15 | Boot thread |
 | 10 | **`modprobe` for the USB ports** starts in the middle of row 2's reads and brings `kmod` and its libraries. Start it when applications are ready | 0 to 10, less after row 2 | Supervisor thread |
-| 11 | **SYSTEM's blocks for the start**: 26 million instructions unpack 57 blocks of 128 KB, often for one small program each. Keep the small programs of the start together in one block, or don't compress that one. `zstd_registers` helps here as well | 3 to 8 | A53 optimizer |
+| 11 | **SYSTEM's blocks for the start**: about 28 million instructions read and unpack 16 file blocks of up to 128 KB (1.5 MB unpacked) and 47 list blocks of 8 KB. **Applications wait for only 4 of the 16**: `modules.devname` and `/etc/passwd`, which row 5 removes, and the blocks with `bird-ready` and `bird-dev`. The other 12 belong to `seatd`, `supervisor.sh`, `modprobe` and PipeWire's shell. They still take 450 KB of card time in the same stretch. Tables: `blocks-*.csv` | 1 to 4 (was 3 to 8) | A53 optimizer |
 | 12 | `/init`'s unused functions, `setfont` | 1 now. About 10 once the card answers sooner | Boot thread |
 
 **Together:** rows 1 to 8 end near 290 to 310 ms (E) instead of 490, plus what the menu gains. Row 4 decides which of the others still count:
@@ -121,8 +121,8 @@ with two lines the longer one matters, which is then `/storage` (rows 3 and 6).
 
 ## Every function
 
-In the project's files under `boot-audit/`, too long for the repository. `build18/` has `steps.csv`, `functions.csv`, `programs.csv`, `initcalls.csv` and
-`card-reads.csv` (every read with the files in it). The four tables beside it are build 15's, with a verdict per group.
+In the project's files under `boot-audit/`, too long for the repository. `build18/` has `steps.csv`, `functions.csv`, `programs.csv`, `initcalls.csv`,
+`blocks-*.csv` (what is unpacked before applications, for whom), `card-reads.csv` (every read with the files in it). The four tables beside it are build 15's, with a verdict per group.
 
 ## What this can't show
 
