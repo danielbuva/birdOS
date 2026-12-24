@@ -187,12 +187,6 @@ static const struct service services[] = {
       .argv = ARGV("/flash/bird/supervisor.sh"), .restart = ALWAYS, .restart_ms = 1000,
       .restart_backs_off = true, .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
       .env = ENV("BIRD_INLINE_PANEL=1") },
-    /* A game chosen before the shell above is there (bird-first.h). Off until
-     * it is measured on a unit: only a card with this file starts it. */
-    { .name = "bird-first-game", .kind = ONESHOT, .after = "rocknix-automount seatd", .ignore_failure = true,
-      /* Shorter than essway's, whose shell waits for a stuck one to be killed. */
-      .if_exists = "/storage/bird-data/Bird/dev/first-game", .stop_ms = 18000,
-      .argv = ARGV("/usr/bin/bird-scope", "first") },
     /* bird-ready compares what the start-up scripts would write and hands
      * over to them (/flash/bird/bird-autostart) at the first difference.
      * RetroArch may start half way, on the profile contract. Applications
@@ -203,6 +197,13 @@ static const struct service services[] = {
       .after = "userconfig bird-dev rocknix-automount seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/usr/bin/bird-ready", "start") },
+    /* A game chosen before the shell (essway) is there (bird-first.h). Off until
+     * it is measured on a unit: only a card with this file starts it. It stands
+     * below bird-ready, which then never waits for the look at that file. */
+    { .name = "bird-first-game", .kind = ONESHOT, .after = "rocknix-automount seatd", .ignore_failure = true,
+      /* Shorter than essway's, whose shell waits for a stuck one to be killed. */
+      .if_exists = "/storage/bird-data/Bird/dev/first-game", .stop_ms = 18000,
+      .argv = ARGV("/usr/bin/bird-scope", "first") },
     /* A game may start now, and would wait at about 200 places for the card
      * and the unpacking. Bring RetroArch, its libraries and the driver into
      * memory first (docs/SD_CARD.md). The other devices can wait a second.
