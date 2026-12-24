@@ -60,6 +60,7 @@ static unsigned fake_ppoll_script_index;
 static long fake_syscall_trace[FAKE_SYSCALL_TRACE_MAX];
 static unsigned fake_syscall_trace_count;
 static long fake_ioctl_result;
+static u64 fake_held_keys[12];
 static unsigned fake_ioctl_calls;
 static long fake_write_result;
 static unsigned fake_file_writes;
@@ -198,6 +199,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     if (number == 29) {
         fake_ioctl_calls++;
+        if ((u64)a1 == EVIOCGKEY_HELD) {
+            memcpy((void *)a2, fake_held_keys, sizeof(fake_held_keys));
+            return 0;
+        }
         return fake_ioctl_result;
     }
     if (number == 82)
@@ -4967,6 +4972,91 @@ static int run_place_favorite_tests(void) {
     return ok;
 }
 
+static int home_is(const u32 *node, u32 count) {
+    if (view != VIEW_MENU || menu_page || menu_row_count != count) return 0;
+    for (u32 i = 0U; i < count; i++)
+        if (menu_row[i] != node[i]) return 0;
+    return 1;
+}
+
+static void press_select(u64 shoulders) {
+    struct input_event event = {0};
+    event.type = EV_KEY;
+    event.value = 1;
+    event.code = BTN_SELECT;
+    memset(fake_held_keys, 0, sizeof(fake_held_keys));
+    fake_held_keys[H700_BTN_TL / 64] = shoulders << (H700_BTN_TL % 64);
+    reset_fake_file(FAKE_FD, "", 0);
+    (void)handle_event(&event);
+}
+
+/* Kid and kiosk mode (docs/MENU.md, Locking the menu). */
+static int run_menu_lock_tests(void) {
+    static const u32 kiosk[] = {MENU_NODE_PLAY, MENU_NODE_LISTEN, MENU_NODE_READ,
+                                MENU_NODE_WATCH, MENU_NODE_RECENT, MENU_NODE_QUIT};
+    static const u32 kids[] = {MENU_NODE_FAVORITES, MENU_NODE_QUIT};
+    struct navigation_batch batch;
+    struct ui_resume_state resume;
+    u64 hidden = menu_hidden;
+    int ok = 1;
+
+    setup_navigation_test(&batch, VIEW_MENU);
+    storage_ready = 1;
+    recent_loaded = 1;
+    recent_count = 0U;
+    recent_limit = RECENT_DEFAULT;
+    menu_lock = 0U;
+    lock_known = 1;
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+
+    press_select(7UL); /* three shoulders are not the chord */
+    ok &= check(!menu_lock && !fake_rename_calls, "a part of the chord locked the menu");
+    press_select(15UL);
+    ok &= check(menu_lock == MENU_LOCK_KIOSK && home_is(kiosk, 6U) &&
+                    fake_rename_calls == 1U && !strcmp(fake_rename_new_path, "lock"),
+                "the chord did not lock the menu as a kiosk and keep it");
+    capture_ui_resume_state(&resume);
+    ok &= check(resume.lock == MENU_LOCK_KIOSK, "the next menu would start unlocked");
+    ok &= check(node_is_hidden(MENU_NODE_PLAY_PORTS_PORTMASTER) &&
+                    node_is_hidden(MENU_NODE_MANAGE_NETWORK_WIFI) &&
+                    !node_is_hidden(MENU_NODE_PLAY_PORTS),
+                "a kiosk hides the wrong rows");
+    /* Recent can name what is locked. A does nothing, and Y is gone. */
+    view = VIEW_RECENT;
+    selection = 0U;
+    recent_items[0] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
+    recent_count = 1U;
+    ok &= check(select_current() == ACTION_NONE && !selected_action() &&
+                    !selected_can_be_favorite(),
+                "a locked row could still be opened or kept");
+    recent_count = 0U;
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    press_select(15UL);
+    ok &= check(!menu_lock && fake_unlink_calls == 1U &&
+                    !strcmp(fake_unlink_path, "lock"),
+                "the chord did not unlock");
+
+    /* The card says kids: on Home with two rows, and no list of recent things. */
+    reset_fake_file(FAKE_FD, "kids", 0);
+    apply_menu_lock();
+    refresh_menu(); /* as when the card arrives */
+    ok &= check(menu_lock == MENU_LOCK_KIDS && home_is(kids, 2U),
+                "kids did not get Favorites and Quit alone");
+    ok &= check(!toggle_recent() && view == VIEW_MENU, "kids reached Recent");
+    /* A favorite system whose way back was lost does not lead to all of them. */
+    view = VIEW_GAMES;
+    active_system = 0U;
+    selection = 0U;
+    favorite_exit = 0U;
+    (void)handle_back();
+    ok &= check(home_is(kids, 2U), "B from a game list left kids outside Home");
+
+    menu_lock = 0U;
+    menu_hidden = hidden;
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    return ok;
+}
+
 static int run_menu_tree_tests(void) {
     static const char *const home[MENU_TILES] = {
         "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "MANAGE", "QUIT"};
@@ -5068,6 +5158,7 @@ static int run_menu_tree_tests(void) {
     ok &= run_setting_row_tests();
     ok &= run_card_menu_tests();
     ok &= run_place_favorite_tests();
+    ok &= run_menu_lock_tests();
     open_test_page(MENU_NODE_HOME, 0U);
     return ok;
 }

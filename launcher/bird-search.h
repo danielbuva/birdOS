@@ -260,7 +260,8 @@ static __attribute__((noinline, minsize)) int search_input(u32 code) {
         } else if (code == BTN_SOUTH && search_length) { /* B */
             search_type(SEARCH_KEY_ERASE);
             typed = 1;
-        } else if (code == BTN_SOUTH || code == BTN_MODE) {
+        } else if (code == BTN_SOUTH || code == BTN_MODE ||
+                   code == BTN_SELECT) {
             return 0;
         } else {
             return 1;

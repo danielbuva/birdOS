@@ -687,7 +687,7 @@ awk '
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
-	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|SAVE_REFUSED)=/ {print; next}
+	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED)=/ {print; next}
 	/^(content_running|claim_running|claim_settled|claim_name|card_work|game_refused_once|tell_refused)\(\) \{/,/^}/ {print; next}
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
@@ -722,7 +722,7 @@ run_shutdown_case() (
 		BIRD_UPTIME_PATH="$TMP/uptime"
 	BOOT_ID=deadbeef
 	export BIRD_KEPT_SAVES="$TMP/kept" BIRD_SAVE_REFUSED="$TMP/refused-save"
-	export BIRD_CARD_SILENT="$TMP/silent" BIRD_CARD_SILENT_LIMIT="${BIRD_CARD_SILENT_LIMIT:-0.2}"
+	export BIRD_CARD_SILENT="$TMP/silent" BIRD_CARD_SILENT_LIMIT="${BIRD_CARD_SILENT_LIMIT:-1}"
 	CONTENT_STATE_DIR=$TMP
 	SHUTDOWN_LOG=$TMP/shutdown.log
 	REQUEST_MODE= INPUT_TESTER=$TMP/tester
@@ -817,6 +817,7 @@ systemctl --force ${action#request_}"
 exec sleep 30
 FAKE
 	chmod +x "$FAKE_BIN/cp"
+	cp "$FAKE_BIN/cp" "$FAKE_BIN/sync"
 	other=$TMP/unsaved-1123456789abcdef1123456789abcdef
 	cp -r "$CLAIM" "$other"; printf '/a/Mario 3.srm' >"$other/0.path"
 	reset_shutdown_case
@@ -831,10 +832,14 @@ THE CARD DOES NOT ANSWER.' ]
 	: >"$EVENTS"; SECONDS=0
 	run_shutdown_case "$action" >"$TMP/out" 2>/dev/null
 	[ "$(cat "$EVENTS")" = "$went" ] && [ "$SECONDS" -lt 10 ] || exit 1
-	rm "$FAKE_BIN/cp"
+	# One that answers again but is slow gets the full time, not the short one.
+	rm "$FAKE_BIN/sync"
+	printf '#!/bin/sh\nsleep 2\nexec /bin/cp "$@"\n' >"$FAKE_BIN/cp"
 	reset_shutdown_case
 	run_shutdown_case "$action" >"$TMP/out"
+	rm "$FAKE_BIN/cp"
 	[ "$(ls -A "$TMP/kept" | wc -l)" -eq 2 ] && [ ! -e "$TMP/silent" ] || exit 1
+	[ "$(cat "$EVENTS")" = "$went" ] && [ ! -e "$TMP/.card-answers" ] || exit 1
 	rm -r "$TMP"/refused-* "$TMP/kept" "$CLAIM" "$other"
 done
 
@@ -875,6 +880,15 @@ notice bl_power=0 A SAVE IS NOT ON THE CARD' ] && [ "$(cat "$TMP/bl_power")" = 0
 	[ "$SECONDS" -lt 10 ] && diff -r "$CLAIM" "$KEPT" || exit 1
 	[ "$(sed -n '$p' "$EVENTS")" = "systemctl --force ${action#request_}" ]
 	rm -r "$CLAIM" "$TMP/kept"
+	# Every waiting save adds its own time.
+	reset_shutdown_case
+	printf '#!/bin/sh\nsleep 2.5\nrm -r "$BIRD_TEST_CLAIM" "$BIRD_TEST_CLAIM"-*\n' >"$FAKE_BIN/slow-writer"
+	chmod +x "$FAKE_BIN/slow-writer"
+	mkdir "$CLAIM" "$CLAIM-2" "$CLAIM-3" "$CLAIM-4"
+	: >"$CLAIM/job"; : >"$CLAIM-2/job"; : >"$CLAIM-3/job"; : >"$CLAIM-4/job"
+	(BIRD_TEST_CLAIM=$CLAIM CONTENT_CLIENT=$FAKE_BIN/slow-writer
+	export BIRD_TEST_CLAIM BIRD_WRITE_LIMIT=1; run_shutdown_case "$action") >/dev/null
+	[ ! -e "$TMP/silent" ] && [ ! -e "$TMP/kept" ] && [ ! -e "$CLAIM" ] || exit 1
 done
 reset_shutdown_case
 (run_shutdown_case request_poweroff) >/dev/null
