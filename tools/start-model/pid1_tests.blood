@@ -35,6 +35,23 @@ test "core, any two faults: nothing early" {
 // The known gap has to be found, or the game's needs are not checked at all.
 test "seatd's socket is not ordered" { assert !safe("seatd gap", .{ play: core_set(), press: true }) }
 
+// Off: the first game does not wait for the supervisor, but for everything a game uses.
+pub fn early_game() -> R {
+    let r = plain(core_set() | bit(BIRD_FIRST_GAME))
+    r.first = true
+    r
+}
+test "a first game beside the supervisor starts on nothing early" {
+    assert safe("first game", early_game())
+    assert live("first game", early_game(), 0u8)
+    assert live("first game", early_game(), 1u8)
+}
+test "planted: the first game does not wait for a contract" {
+    let r = early_game()
+    r.no_contract_wait = true
+    assert !safe("first game, no contract wait", r)
+}
+
 // ---- Planted mistakes: each has to be found ----
 pub fn cut(user: u8, used: u8) -> R { .{ play: core_set(), press: true, assume_seatd: true, first_boot: true, cut_user: user, cut_used: used } }
 test "planted: autostart does not wait for the device records" { assert !safe("cut autostart/dev", cut(ROCKNIX_AUTOSTART, BIRD_DEV)) }
@@ -57,6 +74,16 @@ test "views: bird-run's own wait is enough for its games" {
     r.no_script = true
     assert safe("native without PipeWire's order", r)
     assert live("native without PipeWire's order", r, 0u8)
+}
+// It does not wait for PipeWire, which would have covered the views too.
+test "views: the small player waits for them by itself" {
+    let r = plain(core_set())
+    r.small = true
+    r.no_script = true
+    assert safe("small player", r)
+    assert live("small player", r, 0u8)
+    r.no_views_wait = true
+    assert !safe("small player, no views wait", r)
 }
 test "views: the script's launch leans on PipeWire's order" { assert !safe("script without PipeWire's order", alone()) }
 test "planted: neither wait" {

@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The first game of a start (tools/system/bird-first.h): when `bird-scope
+first` takes it, when it leaves it to supervisor.sh, and that of the two only
+one ever starts it. Its own code and the shell's own functions, with a
+stand-in for the menu and for the game."""
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+cc = shutil.which("cc") or shutil.which("clang")
+bash = shutil.which("bash")
+if platform.system() != "Linux" or not cc or not bash:
+    print("SKIP: needs Linux and a C compiler")
+    sys.exit(77)
+
+run_h = (ROOT / "tools/system/bird-run.h").read_text()
+shell = (ROOT / "kernel/rocknix/stock-root/supervisor.sh").read_text()
+helpers = "".join(re.search(rf"^static [^\n]*\b{name}\(.*?^}}\n", run_h, re.M | re.S)[0]
+                  for name in ("load", "store", "present", "start_ticks", "missing"))
+SOURCE = r'''
+#define _GNU_SOURCE
+#include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+#define pidfd_open(pid, flags) (int)syscall(434, pid, flags)
+#define GOVERNOR BIRD_RUN "/governor"
+''' + helpers + r'''
+#define SECOND_MARK "/.sd2/"
+/* The game: says that it ran, with the governor it found. */
+static int run_game(const char *request)
+{
+    char text[64] = "";
+    load(GOVERNOR, text, sizeof(text));
+    int fd = open(BIRD_RUN "/ran", O_WRONLY | O_CREAT | O_APPEND, 0600);
+    dprintf(fd, "first %s", text);
+    close(fd);
+    unlink(request);
+    usleep(atoi(getenv("GAME_MS")) * 1000);
+    return atoi(getenv("STATUS"));
+}
+#include "bird-first.h"
+int main(void) { return first_game(); }
+'''
+BENCH = """set -u
+FIRST_GAME=$RUN/first-game FIRST_GAME_LOG=$RUN/log REQUEST=$RUN/bird-launch-request
+PIDWAIT=$RUN/../pidwait PROCESS_PROC_ROOT=/proc
+uptime_now() { echo 1.00; }
+HANDOFF_ACTION=$RUN/bird-launch-action CONTENT_CLIENT=$RUN/../client BACKGROUND_NETWORK_CLEANUP_STATE=
+usleep() { sleep 0.02; }
+systemctl() { echo "$*" >>"$RUN/asked"; sleep 0.3; kill -"${ENDS:-TERM}" "$(cut -d' ' -f1 "$FIRST_GAME")"; }
+content_cleanup_pending() { [ -e "$RUN/lease" ]; }
+""" + "".join(re.search(rf"^{name}\(\) {{\n.*?^}}\n", shell, re.M | re.S)[0]
+              for name in ("content_process_identity_status", "wait_content_cleanup", "stop_first_game",
+                           "first_game", "join_first_game", "run_games")) + """
+SWITCH_NEXT=$RUN/switch-next SWITCH_STOP=$RUN/switch-stop
+take_switch() { : >"$SWITCH_NEXT"; echo switched >>"$RUN/ran"; }
+run_content() {
+	if [ -n "${2-}" ]; then join_first_game; else echo shell >>"$RUN/ran"; return 0; fi
+}
+"""
+
+
+with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
+    tmp = Path(tmp)
+    (tmp / "first.c").write_text(SOURCE)
+    (tmp / "shell.sh").write_text(BENCH + "first_game\n")
+    # A shell that starts again, and one that is told to end.
+    first_lines = re.search(r"^\[ ! -s \"\$FIRST_GAME\" \].*?^wait_content_cleanup$", shell, re.M | re.S)[0]
+    (tmp / "again.sh").write_text(BENCH + first_lines + "\n")
+    (tmp / "ended.sh").write_text(BENCH + "stop_first_game\n")
+    (tmp / "client").write_text('#!/bin/sh\necho "$1" >>"$RUN/client"\nrm -f "$RUN/lease"\n')
+    (tmp / "client").chmod(0o755)
+    menu = tmp / "menu"
+    shutil.copy(shutil.which("sleep"), menu)
+    other = tmp / "other"
+    shutil.copy(menu, other)
+
+    def build(run, wait=1500):
+        out = run / "first"
+        subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", out, tmp / "first.c",
+                        f"-I{ROOT / 'tools/system'}", f'-DBIRD_RUN="{run}"', f'-DFIRST_PID="{run}/pid"',
+                        f'-DFIRST_LAUNCHER="{menu}"', f'-DFIRST_APPS="{run}/apps"',
+                        f'-DFIRST_STATE="{run}/state"', f'-DFIRST_PSP="{run}/psp"'], check=True)
+        return out
+
+    def scene(name, action="10\n", kind=1, frame="", apps=None, claim=None, pid=None, program=menu,
+              menu_s=0.2, game_ms=0, status=0, shells=0, binary=None, there=None, switch=None,
+              game="/storage/roms/GB/a.gb"):
+        run = tmp / name
+        (run / "state").mkdir(parents=True)
+        binary = binary or build(run)
+        if there:
+            (run / there).symlink_to("nowhere")
+        if switch is not None:
+            (run / "switch-next").write_text(switch)
+        if frame is not None:
+            (run / "bird-first-frame-ready").write_text(frame)
+        if apps is not None:
+            (run / "apps").write_text(apps)
+        if claim is not None:
+            (run / "first-game").write_text(claim)
+        (run / "governor").write_text("ondemand\n")
+        if action is not None:
+            (run / "bird-launch-action").write_text(action)
+        (run / "bird-launch-request").write_text(f"{kind}\n-\nGame\n{game}\n")
+        early = subprocess.Popen([program, str(menu_s)])
+        (run / "pid").write_text(f"{early.pid}\n" if pid is None else pid)
+        env = dict(os.environ, RUN=str(run), GAME_MS=str(game_ms), STATUS=str(status))
+        started = time.monotonic()
+        ours = subprocess.Popen([binary], env=env)
+        results = []
+        if shells:
+            early.wait()
+            results = [subprocess.run([bash, tmp / "shell.sh"], env=env, capture_output=True, text=True)]
+        assert ours.wait(timeout=20) == 0
+        took = time.monotonic() - started
+        early.kill()
+        early.wait()
+        ran = (run / "ran").read_text().split("\n")[:-1] if (run / "ran").exists() else []
+        record = run / "first-game"
+        assert not list(run.glob("first-game.*")), "a temporary record stayed"
+        return ran, record.read_text().split() if record.exists() else None, took, results
+
+    (tmp / "pidwait").write_text('#!/bin/sh\n[ "$1" = --wait-exact ] || exit 2\n'
+                                 'while [ -e "/proc/$2/stat" ] && ! grep -q ") Z " "/proc/$2/stat"; do sleep 0.01; done\n')
+    (tmp / "pidwait").chmod(0o755)
+
+    def taken(name, **more):
+        ran, record, took, _ = scene(name, **more)
+        assert ran == ["first performance"], (name, ran)
+        assert len(record) == 4 and record[3] == str(more.get("status", 0)), (name, record)
+        return took
+
+    def left(name, **more):
+        ran, record, took, _ = scene(name, **more)
+        assert not ran and record == (more["claim"].split() if "claim" in more else None), (name, ran, record)
+        return took
+
+    jobs = [
+        # Chosen while we wait, chosen before we were there, and a menu that is long gone.
+        lambda: taken("waits"), lambda: taken("status", status=75), lambda: taken("gone", pid="4194303\n"),
+        lambda: taken("apps", apps="bird-apps 1\napp\tclock\t1\t1.0\t1\tCLOCK\nend\t1\n"),
+        # The shell's work.
+        lambda: left("song", kind=6, game="/storage/media/LISTEN/a.song"), lambda: left("book", kind=7),
+        lambda: left("second-card", game="/storage/roms/GB/.sd2/a.gb"), lambda: left("no-kind", kind=12),
+        *(lambda t=t: left("has-" + t.replace("/", "-"), there=t) for t in (
+            "state/player", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp")),
+        lambda: left("port", kind=3), lambda: left("settings", action="15\n"), lambda: left("torn", action="10"),
+        lambda: left("crashed", action=None), lambda: left("no-frame", frame=None),
+        lambda: left("theme", frame="carousel\n"), lambda: left("journal", apps="use\tplaytime\tplay-log\n"),
+        lambda: left("sync", apps="use\tsync\tafter-game\tx\n"), lambda: left("large", apps="x" * 70000),
+        lambda: left("claimed", claim=""), lambda: left("claimed-by-other", claim="1 2 3.00\n"),
+        lambda: left("not-the-menu", program=other), lambda: left("bad-pid", pid="12x\n"), lambda: left("no-pid", pid=""),
+    ]
+    with ThreadPoolExecutor(8) as pool:
+        for job in [pool.submit(j) for j in jobs]:
+            job.result()
+    # A menu that stays open: we go, and do not take what comes later.
+    assert 2.9 < left("open", menu_s=5) < 4.5
+
+    # The shell waits for a game that runs and gets its result.
+    ran, _, took, (joined,) = scene("joined", shells=1, game_ms=600, status=3)
+    assert ran == ["first performance"] and joined.returncode == 3 and took > 0.7, (ran, joined)
+    # It asked for the next game before the shell was there. That one is the shell's, and
+    # what an earlier game left is no such wish when the shell starts the game itself.
+    assert scene("switch", shells=1, game_ms=600, switch="next")[0] == ["first performance", "switched", "shell"]
+    assert scene("old-switch", shells=1, kind=3, switch="old")[0] == ["shell"]
+    # Its owner died without a result.
+    run = tmp / "died"
+    run.mkdir()
+    (run / "first-game").write_text("4194303 5 0.57\n")
+    result = subprocess.run([bash, tmp / "shell.sh"], env=dict(os.environ, RUN=str(run)), capture_output=True, text=True)
+    assert result.returncode == 137 and not (run / "ran").exists() and not result.stderr, result
+
+    # The rest of the shell's life with a game that is on record. `owner` runs for
+    # `seconds`, then its lease goes; its result comes only from itself.
+    def life(name, script, seconds, action=False, result="", **env):
+        run = tmp / name
+        run.mkdir()
+        (run / "lease").touch()
+        if action:
+            (run / "bird-launch-action").write_text("10\n")
+        owner = subprocess.Popen(["sh", "-c", f"sleep {seconds}; rm -f '{run}/lease'"], start_new_session=True)
+        ticks = Path(f"/proc/{owner.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        (run / "first-game").write_text(f"{owner.pid} {ticks} 0.57{result}\n")
+        (run / "log").write_text("from the owner\n")
+        began = time.monotonic()
+        done = subprocess.run([bash, tmp / script], env=dict(os.environ, RUN=str(run), **env), capture_output=True, text=True)
+        took = time.monotonic() - began
+        alive = owner.poll() is None
+        subprocess.run(["pkill", "-KILL", "-s", str(owner.pid)])
+        owner.wait()
+        assert not done.stderr.replace("Terminated", "").strip(), done
+        read = lambda file: (run / file).read_text().split("\n")[:-1] if (run / file).exists() else []
+        return took, alive, read("asked"), read("client"), done.stdout
+
+    # Started again in mid-game: it waits for the owner, without a single `recover`.
+    took, alive, _, recovered, out = life("again", "again.sh", 0.6)
+    assert took > 0.5 and not alive and not recovered and "from the owner" in out, (took, alive, recovered, out)
+    # Its first start, with the game still to be answered for: no waiting here, either.
+    took, alive, _, recovered, _ = life("answer", "again.sh", 3, action=True)
+    assert took < 0.5 and alive and not recovered
+    # The owner is gone but its lease stayed: recovered once.
+    run = tmp / "leftover"
+    run.mkdir()
+    (run / "lease").touch()
+    (run / "first-game").write_text("4194303 5 0.57\n")
+    subprocess.run([bash, tmp / "again.sh"], env=dict(os.environ, RUN=str(run)), check=True, capture_output=True)
+    assert (run / "client").read_text() == "recover\n"
+    # Told to end before it has joined, also with an owner that only a kill ends.
+    for ends in ("TERM", "KILL"):
+        took, alive, asked, _, _ = life("end" + ends, "ended.sh", 5, action=True, ENDS=ends)
+        assert not alive and asked == ["--no-block stop bird-first-game"] and 0.25 < took < 2, (took, alive, asked)
+    # Long over: nothing to end.
+    assert life("over", "ended.sh", 2, result=" 0")[2] == []
+
+    # Both at the same moment, many times: one start, whoever wins.
+    def race(i):
+        ran, record, _, _ = scene(f"race{i}", shells=1, menu_s=0.05 + i % 7 / 1000)
+        assert len(ran) == 1, ran
+        assert bool(record) == ran[0].startswith("first"), (ran, record)
+        return ran[0].split()[0]
+    with ThreadPoolExecutor(8) as pool:
+        winners = list(pool.map(race, range(60)))
+    # Whatever may refuse a game or takes part in it stands in run_content before its start. A
+    # line that is new here is one that bird-first.h has to know: then leave the game to the
+    # shell there (first_shells), or say why it needn't, and renew this list.
+    body = re.search(r"^run_content\(\) \{\n(.*?)\tif \[ -n \"\$first\" \]; then\n\t\tjoin_first_game", shell, re.M | re.S)[1]
+    ours = set(re.findall(r"^([a-z_]+)\(\) \{", shell, re.M))
+    asks = {word for word in re.findall(r"[a-z_]+", re.sub(r"^\s*#.*", "", body, flags=re.M)) if word in ours}
+    assert asks == {"uptime_now", "player_may_start", "read_apps", "play_limit_begin", "play_note",
+                    "transition_boost"}, asks
+    assert set(re.findall(r'"\$\{?([A-Z_]+)[^"]*"(?= [a-z])', body)) == {"CONTENT_CLIENT", "LINK"}
+    before = re.search(r"^wait_content_cleanup\n(.*?)^$", shell, re.M | re.S)[1].split()
+    assert before == ["player_enter", "tidy_link", "start_save_adoption", "start_library_index", "start_app_hooks",
+                      "show_start_picture"], before
+    # What starts the shell's part must not start a game that is on record.
+    assert '10) consume_handoff_action && first_game ;;' in shell
+print(f"PASS first game: {len(jobs) + 9} cases, 60 races ({winners.count('first')} to the program, {winners.count('shell')} to the shell)")

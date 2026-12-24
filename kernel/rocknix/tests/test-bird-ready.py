@@ -262,11 +262,25 @@ class Ready(unittest.TestCase):
                 os.fsync(f.fileno())
                 os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
 
+        # This assertion needs a real cold-to-warm page-cache transition.
+        # Probe it independently of bird-ready, not by observing its result.
+        cache_control = self.root/"cache-control"
+        cache_control.write_bytes(os.urandom(256 << 10))
+        cool(cache_control)
+        if any(blocks(cache_control)):
+            self.skipTest("host cannot evict independent page-cache control")
+        with cache_control.open("rb") as f:
+            self.assertEqual(len(os.pread(f.fileno(), 1, 0)), 1)
+        if not blocks(cache_control)[0]:
+            self.skipTest("host cannot observe independent page-cache read")
+
         def made(name, size):
             file = self.root/name
             file.parent.mkdir(parents=True, exist_ok=True)
             with file.open("wb") as f:
-                f.write(os.urandom(min(size, 1 << 20)))
+                # Materialize the sampled tail of the small test file:
+                # reading a hole need not add an actual page to the cache.
+                f.write(os.urandom(min(size, (1 << 20) + 5)))
                 f.truncate(size)
             cool(file)
             return file
@@ -304,6 +318,15 @@ class Ready(unittest.TestCase):
                 self.assertEqual(self.run_tool("unpack").returncode, 0)
                 self.assertEqual({k for k, there in enumerate(blocks(one)) if there}, wanted)
         order.write_text("/usr/lib/one\n/usr/lib/two\nGBC /usr/lib/libretro/b_libretro.so\nGB /usr/lib/libretro/a_libretro.so")
+        # Our own player's files too, once it is on (apps/player).
+        with order.open("a") as f:
+            f.write("\nsmall /usr/bin/bird-kiosk\n")
+        check("unpack", one, two)
+        small = self.root/"storage/bird-data/Bird/dev/small-player"
+        small.parent.mkdir(parents=True, exist_ok=True)
+        small.write_text("")
+        check("unpack", one, two, kiosk)
+        small.unlink()
         recent.unlink(missing_ok=True)
         check("last")       # nothing played yet
         with order.open("a") as f:
@@ -480,6 +503,31 @@ class Ready(unittest.TestCase):
         # A chip that has the step and still refuses is a fault.
         for stored, listed in ((None, has), (yes, has), (yes, None), (None, "")):
             self.assertEqual(self.boost(stored, listed, refuses=True), (42, None, stored))
+
+    def test_larger_pieces_of_memory(self):
+        """Only with the switch, only once games may start, and never a reason to hand over."""
+        pieces = self.root/"sys/kernel/mm/transparent_hugepage/hugepages-64kB/enabled"
+        pieces.parent.mkdir(parents=True, exist_ok=True)
+        pieces.write_text("never")
+        self.assertEqual(self.run_tool("start").returncode, 0)
+        self.assertEqual(pieces.read_text(), "never")
+        large = self.top/"bird-ready-large"
+        if not large.exists():
+            subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-DBIRD_READY_TEST",
+                            "-DBIRD_LARGE_PIECES", "-o", large, REPO/"tools/system/bird-ready.c"], check=True)
+        plain, type(self).tool = self.tool, large
+        try:
+            self.assertEqual(self.run_tool("prepare").returncode, 0)
+            self.assertEqual(pieces.read_text(), "never")
+            self.assertEqual(self.run_tool("finish").returncode, 0)
+            self.assertEqual(pieces.read_text(), "always")
+            pieces.unlink()
+            pieces.parent.rmdir()
+            self.assertEqual(self.run_tool("start").returncode, 0)
+            self.assertIn("small pieces", (self.root/"var/log/boot.log").read_text())
+        finally:
+            type(self).tool = plain
+        self.assertIn("\nlarge_pieces=0\n", (REPO/"tools/system/console.sh").read_text())
 
     def test_a_running_game_keeps_full_speed(self):
         (self.root/"run/bird/content-runner-1.state").write_text("x")

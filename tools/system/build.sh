@@ -176,7 +176,7 @@ if [[ -n ${BIRD_ALPHA_PARTS:-} ]]; then
     extra+=(-e BIRD_ALPHA_PARTS=1 -e "BIRD_ALPHA_RELEASE=$alpha_release")
 fi
 case "$cmd" in
-    saves) extra+=(--tmpfs /run/bird:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
+    saves) extra+=(--tmpfs /run/bird:mode=1777 --tmpfs /storage:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
     # check-psp leaves a game's state there, as a closing PPSSPP does.
     providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
@@ -190,7 +190,8 @@ case "$cmd" in
         extra+=(-v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro"
                 -v "$repo/apps/playtime:/kit/apps/playtime:ro" -v "$repo/apps/game-menu:/kit/apps/game-menu:ro"
                 -v "$repo/apps/guide:/kit/apps/guide:ro" -v "$repo/apps/notes:/kit/apps/notes:ro"
-                -v "$repo/tools/phone:/kit/tools/phone:ro" -v "$repo/apps/scraper:/kit/apps/scraper:ro")
+                -v "$repo/tools/phone:/kit/tools/phone:ro" -v "$repo/apps/scraper:/kit/apps/scraper:ro"
+                -v "$repo/apps/player:/kit/apps/player:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")

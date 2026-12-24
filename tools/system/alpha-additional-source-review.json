@@ -210,7 +210,7 @@
     ],
     "license": "AGPL-3.0 project; bundled C/Lua dependencies separate",
     "patches": [
-      "tools/system/reader.patch (base/ffi/SDL2_0.lua)",
+      "tools/system/reader.patch (base/ffi/SDL2_0.lua, base/ffi/serpent.lua)",
       "tools/system/reader.sh: append locked archive hooks to thirdparty/cmake_modules/koenv.sh"
     ],
     "restriction": "none-recorded",

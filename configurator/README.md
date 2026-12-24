@@ -35,7 +35,7 @@ stays complete, so switching something on is one line there.
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
 | `parts` | `zip`, the older ZIP of packs, and `add`, `source` and `background`, which need it. Those are off. `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on |
 | `hidden` | Option and the reason. It leaves the list, the presets, old links and opened files |
-| `looks` | For each other menu look (a package with `menu`): its picture in `site/looks/`, `about` in the words of someone using it, and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as the words to show against our menu. One entry adds a look to the row |
+| `looks` | For each other menu look (a package with `menu`): `picture` and `clip` (360x240, a few seconds, no sound; `clip` may be empty) in `site/looks/`, `about` in the words of someone using it, `like` (what it reminds of, or empty), `moves` (does it move with no button pressed, `null` until known) `kind` (its group on the page: lists, tiles, cards, tech, places or friends), `tags` (the page's filters: dark, light, calm, colourful, big for large words or pictures, old for one like an old console or computer), `words` (more words search should find it by), `off` (true takes the look out of the gallery, for art that may change; move its files from `site/looks/` to `configurator/held/`, which is not published; to put it back, move them again and drop `off`), `easy` (true for a look made for poor eyes), `ages` (such as `"5 to 7"`) and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as the words to show against our menu. One entry adds a look to the gallery; `python3 configurator/build-catalog.py` after |
 | `tried` | Options tried on a console with birdOS's own build. The rest show as untested |
 | `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page files the rest under "only when making the card" |
 
@@ -244,7 +244,9 @@ about 5.7 MB packed. All 16 cross-compile for the Cortex-A53; CHIP-8, WASM-4
 and Doom also ran frames under emulation. None is built into a SYSTEM or tried
 on a handheld, and their pack sizes are from the cloud's compiler.
 
-ScummVM needs one folder per game with a `Name.scummvm` file in it that holds the game ID. The core also
+ScummVM needs one folder per game in `ROMS/SCUMMVM`. A folder with no `.scummvm` file gets an empty one
+from the card's index, after boot, and the core then finds out which game it is (`scummvm-hook.patch`); a
+file that holds a game ID still works. Folders on a second card are not touched. The core also
 takes its themes, fonts and engine files from the system (`scummvm-data.patch`), so a card needs none; a
 `scummvm/theme` or `scummvm/extra` folder in the bios folder still wins.
 

@@ -1,0 +1,11 @@
+birdapp	1
+id	swift
+number	1
+version	0.1
+name	Swift
+about	Stickers, comic covers and a wall of your own
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	SWIFT
+menu	1

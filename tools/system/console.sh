@@ -317,6 +317,9 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
+# Our own player for the light consoles (apps/player/README.md), off without its file.
+BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 \
+    -s -fpie -pie -Wl,-z,relro,-z,now
 # The menu's sounds and music (docs/MENU.md). Started only when chosen.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -413,7 +416,11 @@ source /recipe/alone.sh
 alone_prepare
 # Their only library goes with them.
 install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
-alone -Os -o usr/bin/bird-ready /recipe/bird-ready.c
+# A game's memory in pieces of 64 KB (docs/CORTEX_A53.md#memory-in-larger-pieces). Off until
+# whole starts and full memory have been tried with it.
+large_pieces=0
+[ "$large_pieces" = 0 ] || pieces=-DBIRD_LARGE_PIECES
+alone -Os ${pieces:+"$pieces"} -o usr/bin/bird-ready /recipe/bird-ready.c
 # Wi-Fi for an app's job and the form on the phone (docs/TRANSFER.md). An idle
 # file: no app, no run.
 mkdir -p /tmp/phone
@@ -580,6 +587,11 @@ if [[ $2 != console-packs ]]; then
         printf '%s_%s\n' "${first%% *}" "${second%% *}" >"usr/lib/bird/core-id/${name%_libretro.so}"
     done
 fi
+# A program's start asks its libraries for every symbol, one library after the other. The most
+# asked ones first: 1.6 ms less for RetroArch and 2.6 for PPSSPP on B, of `--version` alone
+# (docs/CORTEX_A53.md#programs-find-their-libraries-sooner). Off until a unit has run every program.
+library_order=0
+[ "$library_order" = 0 ] || python3 -B /recipe/library-order.py . --write
 # What bird-ready has in memory before a first game: these files, the program of the game
 # played last, by its folder ("GB /usr/lib/libretro/gambatte_libretro.so"), and the kiosk's.
 mkdir -p usr/lib/bird

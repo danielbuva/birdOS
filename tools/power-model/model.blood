@@ -11,6 +11,7 @@ namespace pw
 /// `level`: 0 charge wanted, 1 inside the two-point band, 2 at the limit or above.
 /// `dc`: deep sleep on its way in: 1 allowed, 2 charger stopped and wake sources on.
 /// `game`: 0 none, 1 running (frozen while asleep). `claim`: a save still only in RAM.
+/// `leaving`: switching off, waiting for the game and its save: 0 no, 1 by the timer, 2 as asked.
 @derive(Eq, Ord, Hash, Copy)
 pub struct S {
     pub lid_closed: bool,
@@ -25,6 +26,7 @@ pub struct S {
     pub counted: bool,
     pub game: u8,
     pub claim: bool,
+    pub leaving: u8,
     pub playing: bool,
     pub ringing: bool,
     pub quit_menu: bool,
@@ -41,7 +43,7 @@ pub enum A {
     Close, Open, Press, Hold, Plug, Unplug, TvOn, TvOff, Fill, Drain,
     Deliver0, Deliver1, MenuSleep,
     Start, Quit, Saved, Play, Silent, Ring, Quiet,
-    Timer, TimerSaveFails, DeepCheck, DeepStop, DeepEnter, Alarm,
+    Timer, GameLeaves, GameStays, SaveFails, OffNow, DeepCheck, DeepStop, DeepEnter, Alarm,
     Powerstate,
     Cut,
 }
@@ -69,6 +71,10 @@ pub struct Rules {
     /// A start acts on a lid that is already shut (bird-fixed-controls, once).
     pub boot_reads_lid: bool = false,
     pub switch_checks_lid: bool = false,
+    /// A TV that lets go says that the lid is still shut (bird-dev's picture_moved).
+    pub tv_off_tells: bool = false,
+    /// A power off that failed leaves the lid's flag, and sleeps on behind a shut lid.
+    pub failed_off_sleeps: bool = true,
     /// A fault: a cable does not end deep sleep.
     pub cable_wake_fails: bool = false,
     // True safeguards, removed to test the model.
@@ -96,6 +102,7 @@ pub fn boot(m: M, s: S) -> S {
     t.q1 = 0u8
     t.game = 0u8
     t.claim = false
+    t.leaving = 0u8
     t.playing = false
     t.ringing = false
     t.charger = true
@@ -115,6 +122,7 @@ pub fn wake(s: S) -> S {
     let t = s
     t.st = 0u8
     t.dc = 0u8
+    t.leaving = 0u8
     t.counted = false
     t.flag_lid = false
     t.flag_button = false
@@ -134,13 +142,30 @@ pub fn sleep(s: S) -> S {
 pub fn off(m: M, s: S, asked: bool) -> S {
     let t = s
     t.st = 3u8
+    t.leaving = 0u8
     t.game = 0u8
-    if !m.r.no_saves_check { t.claim = false }
-    // The charger enable bit resets at power off (AXP717 datasheet, REG 19H), so
+        // The charger enable bit resets at power off (AXP717 datasheet, REG 19H), so
     // stopping the charger does not last. Only a lowered charge voltage does.
     t.charger = true
     if m.r.lower_at_off { t.cv_low = true }
     if t.cable && !t.cv_low && (!asked || m.r.judge_asked_off) { t.bad = CAP_OFF }
+    t
+}
+
+/// The timer is not allowed to switch off on a cable or with a TV.
+pub fn held_on(m: M, s: S) -> bool { s.cable && !m.r.no_cable_guard || m.r.hdmi && s.tv }
+
+/// Switching off failed: on with the sleep, or awake again if it was asked for.
+pub fn failed(m: M, s: S) -> S {
+    let t = s
+    t.leaving = 0u8
+    if s.leaving == 1u8 { return t }
+    let shut = s.flag_lid
+    t = wake(t)
+    if m.r.failed_off_sleeps && shut {
+        t.flag_lid = true
+        if !(m.r.hdmi && t.tv) { t = sleep(t) }
+    }
     t
 }
 
@@ -150,7 +175,9 @@ pub fn dispatch(m: M, s: S, what: u8) -> S {
     // A wake ends a deep sleep on its way in.
     t.dc = 0u8
     if t.st == 3u8 { return t }
-    if what == 1u8 {
+    // "Still shut": an open that came first has cleared the flag.
+    if what == 7u8 && !t.flag_lid { return t }
+    if what == 1u8 || what == 7u8 {
         // bird-standby reads the switch: a close that is already over does nothing.
         if m.r.switch_checks_lid && !t.lid_closed { return t }
         t.flag_lid = true
@@ -169,8 +196,11 @@ pub fn dispatch(m: M, s: S, what: u8) -> S {
         return wake(t)
     }
     if what == 5u8 {
-        if t.game == 1u8 { t.claim = false }
-        return off(m, t, true)
+        // A second one only ends the wait. bird-fixed-controls sends none.
+        if s.leaving == 2u8 { return failed(m, t) }
+        t.flag_button = true
+        t.leaving = 2u8
+        return sleep(t)
     }
     if t.flag_button {
         if what == 4u8 { t.bad = SELF_WAKE }
@@ -216,8 +246,11 @@ impl verify.Named<A> for M {
             A.Silent => "app lets stay-awake go",
             A.Ring => "app holds stay-on",
             A.Quiet => "app lets stay-on go",
-            A.Timer => "standby's timer: save and switch off",
-            A.TimerSaveFails => "standby's timer: the save fails",
+            A.Timer => "standby's timer: switch off",
+            A.GameLeaves => "switching off: the game ends, its save in RAM",
+            A.GameStays => "switching off: the game does not end",
+            A.SaveFails => "switching off: the save fails",
+            A.OffNow => "switching off: now",
             A.DeepCheck => "deep sleep: allowed",
             A.DeepStop => "deep sleep: charger stopped",
             A.DeepEnter => "deep sleep entered",
@@ -232,7 +265,7 @@ impl verify.Model<S, A> for M {
     fn init(_m: Self, mut out: Vec<S>) {
         out.push(S {
             lid_closed: false, cable: false, tv: false, q0: 0u8, q1: 0u8, flag_lid: false, flag_button: false,
-            st: 0u8, dc: 0u8, counted: false, game: 0u8, claim: false, playing: false, ringing: false,
+            st: 0u8, dc: 0u8, counted: false, game: 0u8, claim: false, leaving: 0u8, playing: false, ringing: false,
             quit_menu: false, charger: true, level: 0u8, ps_due: false, cv_low: false, bad: 0u8,
         })
     }
@@ -251,7 +284,7 @@ impl verify.Model<S, A> for M {
             out.push(A.Hold)
         }
         if s.cable { out.push(A.Unplug) } else { out.push(A.Plug) }
-        if m.r.hdmi { if s.tv { out.push(A.TvOff) } else { out.push(A.TvOn) } }
+        if m.r.hdmi && !(m.r.tv_off_tells && s.tv && s.q1 != 0u8) { if s.tv { out.push(A.TvOff) } else { out.push(A.TvOn) } }
         if s.cable && s.charger && s.level < 2u8 { out.push(A.Fill) }
         if !s.cable && s.level > 0u8 { out.push(A.Drain) }
         if s.q0 != 0u8 { out.push(A.Deliver0) }
@@ -269,14 +302,17 @@ impl verify.Model<S, A> for M {
         if s.claim { out.push(A.Saved) }
         if s.playing { out.push(A.Silent) }
         if s.ringing { out.push(A.Quiet) }
-        if s.st == 1u8 && s.q0 == 0u8 && !s.playing && !s.ringing {
-            let cable_holds = s.cable && !m.r.no_cable_guard
+        if s.leaving != 0u8 {
+            if s.game == 1u8 {
+                out.push(A.GameLeaves)
+                out.push(A.GameStays)
+            } else if s.claim { out.push(A.SaveFails) }
+            if s.game == 0u8 && (!s.claim || m.r.no_saves_check) { out.push(A.OffNow) }
+        }
+        if s.st == 1u8 && s.q0 == 0u8 && !s.playing && !s.ringing && s.leaving == 0u8 {
             if deep_allowed(m, s) {
                 if s.dc == 0u8 { out.push(A.DeepCheck) }
-            } else if !cable_holds && !(m.r.hdmi && s.tv) {
-                out.push(A.Timer)
-                if s.game == 1u8 { out.push(A.TimerSaveFails) }
-            }
+            } else if !held_on(m, s) { out.push(A.Timer) }
         }
         if s.dc == 1u8 { out.push(A.DeepStop) }
         if s.dc == 2u8 { out.push(A.DeepEnter) }
@@ -306,7 +342,8 @@ impl verify.Model<S, A> for M {
             A.Unplug => { t.cable = false
                 t.ps_due = true },
             A.TvOn => { t.tv = true },
-            A.TvOff => { t.tv = false },
+            A.TvOff => { t.tv = false
+                if m.r.tv_off_tells && s.flag_lid { t = queue(t, 7u8) } },
             A.Fill => { t.level = s.level + 1u8
                 t.ps_due = true },
             A.Drain => { t.level = s.level - 1u8 },
@@ -332,12 +369,14 @@ impl verify.Model<S, A> for M {
             A.Silent => { t.playing = false },
             A.Ring => { t.ringing = true },
             A.Quiet => { t.ringing = false },
-            A.Timer => {
-                if s.game == 1u8 { t.claim = false }
-                t = off(m, t, false)
+            A.Timer => { t.leaving = 1u8 },
+            A.GameLeaves => {
+                t.game = 0u8
+                t.claim = true
+                t.playing = false
             },
-            // The game keeps running and standby tries again later.
-            A.TimerSaveFails => {},
+            A.GameStays | A.SaveFails => { t = failed(m, t) },
+            A.OffNow => { t = if s.leaving == 1u8 && held_on(m, s) { failed(m, t) } else { off(m, t, s.leaving == 2u8) } },
             A.DeepCheck => { t.dc = 1u8 },
             A.DeepStop => {
                 t.dc = 2u8
@@ -359,6 +398,7 @@ impl verify.Model<S, A> for M {
             A.Cut => {
                 t.st = 3u8
                 t.game = 0u8
+                t.leaving = 0u8
                 t.claim = false
                 t.charger = true
                 if t.cable && !t.cv_low { t.bad = CAP_OFF }
@@ -374,7 +414,7 @@ impl verify.Model<S, A> for M {
         if s.bad == CAP_OFF { broken.push(broken_rule("cap-off", move "off on a cable at the full charge voltage: charges past the limit")) }
         if s.st != 3u8 && s.cv_low { broken.push(broken_rule("left-low", move "running with the charge voltage still lowered")) }
         if s.st == 3u8 && s.claim { broken.push(broken_rule("unsaved", move "switched off with a save still in RAM")) }
-        if idle && !s.lid_closed && (s.st == 1u8 || s.st == 2u8) && s.flag_lid {
+        if idle && s.leaving == 0u8 && !s.lid_closed && (s.st == 1u8 || s.st == 2u8) && s.flag_lid {
             broken.push(broken_rule("no-wake", move "lid open, asleep, and the power button is ignored"))
         }
         if idle && s.lid_closed && s.st == 0u8 && !(m.r.hdmi && s.tv) {

@@ -54,6 +54,7 @@ def build_root(tmp):
     (root / "dev").mkdir()
     (root / "dev/null").symlink_to("/dev/null")
     (root / "run").mkdir()
+    (root / "flash/bird").mkdir(parents=True)
     return root
 
 
@@ -92,6 +93,20 @@ def check_second_card(binary, env, root, log):
             time.sleep(0.3)
             # Only the card itself is news, and udevd stays off for it.
             assert calls() == ["systemctl --no-block restart bird-second-card"] * 2, calls()
+
+            # The picture left the TV: a lid that is still shut says so.
+            log.write_text("")
+            tv = "/devices/platform/bird-tv/drm/card2"
+            event("change", tv, "drm", "drm_minor", "HOTPLUG=1")
+            time.sleep(0.3)
+            assert calls() == [], calls()
+            (root / "run/lid-closed.flag").touch()
+            event("change", tv, "drm", "drm_minor", "SYNTH_UUID=0")
+            event("change", tv, "drm", "drm_minor", "HOTPLUG=1")
+            wait(1)
+            time.sleep(0.3)
+            assert calls() == ["bird-suspend.sh lid still"], calls()
+            (root / "run/lid-closed.flag").unlink()
     finally:
         watcher.kill()
         watcher.wait()
@@ -117,6 +132,7 @@ def main():
         log = tmp / "calls"
         root = build_root(tmp)
         fake(bin_dir, "modprobe", log)
+        fake(root / "flash/bird", "bird-suspend.sh", log)
         # As the real ping, refused while nothing listens on the socket.
         fake(bin_dir, "udevadm", log,
              f'[ "$1 $2" != "control --ping" ] || exec {sys.executable} -c "import socket; '

@@ -38,8 +38,9 @@ state, the check of the pair, oldest-first writing, and the refusal to switch of
 
 [replay.py](replay.py) runs the real save code (`bird-pair.h`, `bird-close.h`, `bird-handover.h`, `bird-resume.h`,
 `bird-save-queue.h`) through random orders of starts, saves, closings, writers, kills and a full card
-([record.c](record.c)). The model has to allow every step and end with the same files. It does for 1,100 runs with
-119,000 steps, on the code with fe670bca. With any one of eight rules left out it refuses some: a state's copy in RAM while
+([record.c](record.c)). Each start is, at random, RetroArch or the [small player](../../apps/player/README.md) with its own `play-saves.h`,
+also going over to RetroArch in the middle of a game. The model has to allow every step and end with the same files. It does for 1,200 runs with
+131,000 steps. With any one of nine rules left out it refuses some: a state's copy in RAM while
 an older one waits is the rarest, in about 1 of 100 runs, so use 400 runs or more.
 
 The first tries showed what the model lacked, now in it: periodic saves, a game with no battery file yet, a game killed
@@ -48,6 +49,23 @@ halfway through a save, and that a state which does not fit leaves its name free
 older state in RAM win; a wait of over 15 s for an earlier state dropped the closing one; and "keep" with no
 state on the card yet left the new one only in RAM. The model holds with the first two fixes, killed at any step, and finds
 both faults without them. The third is checked by check-commit.c alone.
+
+**A refused copy in RAM blocked every later state (fixed, in no build yet).** The card does not take a state, the game then saves by itself and is killed,
+and the next start can't use the copy in RAM, which is older than that save. Nothing was on the card to move to a slot, and that counted as
+"must not be written over": from then until power off the game saved no state when it was left, only its own save. The recorder had this wrong
+too, so the runs hid it until the small player ran without that line. The copy now goes to a slot, and the next state is saved
+(`bird_state_refused()`). It is in RetroArch and in the small player.
+
+The small player's own faults, found by reading it beside RetroArch's code, each with a test in `test-app-player.py`: ten seconds after an older
+slot was loaded it wrote that slot's battery save over the newer one; a restart in the game lifted the protection of a state that could not be moved;
+ALL SETTINGS lost the moment while a state was protected that way. A request to end while it waits to become RetroArch was lost; that one has no test.
+
+## An older slot is loaded
+
+[slots.blood](slots.blood): the game goes back, but the battery file on the card is the last save made in the game and stays until the game saves
+again. It holds in every order of saving, loading, undoing, leaving, a kill and a full card, for games whose states hold the battery save and for those
+that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random
+slots: 1,200 runs with 154,000 steps agree. Left out: a slot loaded while another state waits in RAM.
 
 ## Power off with a save the card refused
 
@@ -131,7 +149,7 @@ so a step with many writes needs more than 16 GB.
   what only RAM had, as it did before. The recorder does not run a power off's shell code: its tests do.
 - A game that hangs through two requests: the second goes on without that game's own save. Others are copied or named (29e062a3).
 - A kill right after a periodic save, before an older refused state is marked, is not in it: that copy is still read first.
-- One game, one automatic state, one battery file. Slots are only remembered, not loaded.
+- One game, one automatic state, one battery file. In model.blood slots are only remembered, slots.blood loads one, without anything left in RAM.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Claims are ordered by the times of their files, so a clock set back in between could misorder them.
 - Putting back exactly the previous battery save reads as a publication that stopped halfway.

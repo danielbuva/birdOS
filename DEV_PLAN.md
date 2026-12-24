@@ -192,7 +192,7 @@ latest build, then boot latency again.
 | A | Build 18 (`52d1f6ba`) since 24 December, with 17 (`9d5b19a8`) beside it as the way back until dani says keep. The loader with [bird-boot](kernel/bird-boot/README.md) (`1c9d2aa6`), on trial |
 | C | Build 17 since 24 December, with 15 beside it as the way back until dani says keep. Loader `fe50103b` |
 | B | Build 18 since 24 December, on a freshly written card (dani gave it to the optimizer). Loader `fe50103b`. PaperPlane was wiped, its [measurements](docs/PAPERPLANE_BOOT.md) stay the baseline |
-| Build 18 (`52d1f6ba`) | On A. Applications ready 470 ms, menu 131, storage 343, Linux time (measured, one ordinary start, n=1). From memory before, ten starts each: 490 against 620 with build 17. Its [power-cut check](docs/SOURCE_SYSTEM_HANDOFF.md) passed except Keep: remove 17 only over USB with `main`'s `bird-update.py accept`, after Keep and repair have run again |
+| Build 18 (`52d1f6ba`) | On A. Applications ready 470 ms, menu 131, storage 343, Linux time (measured, one ordinary start, n=1). From memory before, ten starts each: 490 against 620 with build 17. Its [power-cut check](docs/SOURCE_SYSTEM_HANDOFF.md) passed except Keep: remove 17 only over USB with `main`'s `bird-update.py accept`, once dani says keep. Keep with that updater passes at every cut; repair fails at one, on its own log only |
 | Build 19 | On `main`, not built. A test candidate comes first |
 
 **What `main` holds for build 19**, checked on a computer or in the emulator unless a page says it ran on A:
@@ -202,7 +202,8 @@ an [exFAT fix](docs/ALPHA.md#what-blocks-each-release) for a save lost in a powe
 switched off, [games on a second card](docs/SECOND_CARD.md) and [added themes](docs/FRONTENDS.md).
 
 **For build 20**, host-tested and on no unit: [screen colours](apps/screen/README.md) and [battery history](apps/battery/README.md)
-(apps), and [a picture of one's own behind the menu](docs/START_PICTURE.md).
+(apps), and [a picture of one's own behind the menu](docs/START_PICTURE.md)
+(2026-12-24: with the menu's colors from it, off by default; host-tested, SP5).
 
 **What is running:** start-up work ([BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work), with three cloud
 studies: Linux starting while the card still copies, apps ready sooner, and
@@ -295,7 +296,9 @@ before starting anything.
 for menu, game, picture, sound and saves in place of RetroArch: the menu stays alive on its own
 screen layer, and a small program draws each game just ahead of the panel's light. dani approved
 step 0 on 2026-12-23: two [lab programs](docs/PLAYING_GAMES.md#step-0-the-two-lab-programs), written and tried off the handheld. They run on A after
-the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)). Their result decides whether `bird-play` for GBA follows.
+the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)). Their result decides whether drawing ahead of the light follows.
+A first [`bird-play`](apps/player/README.md) with whole pictures is on `main` since 2026-12-24, off, for the light consoles: it aims at a first
+game under one second. Host and guest tests pass. **C owes [SP1 to SP9](docs/HANDHELD_CHECKS.md#the-small-player)**, not for build 20.
 
 **[Recent games](docs/RECENT_GAMES.md), built 2026-12-22 (dani asked).** Menu opens
 the list, each game going on where it stopped, and Manage > Content > RECENT LIST sets how many

@@ -37,6 +37,7 @@ static struct {
     char **args;
     bool hidden;                /* pictures nobody should see: before the resumed state */
     bool drew;                  /* this turn had a picture */
+    bool asked;                 /* the core looked at the buttons this turn */
     bool sound;                 /* this turn is heard */
     bool leave;                 /* to RetroArch, with everything */
     int menu;                   /* 1 the game's, 2 the guide */
@@ -57,7 +58,7 @@ static double uptime(void) { return now_ns(CLOCK_BOOTTIME) / 1e9; }
  * this program go first and RetroArch needs the service within its own first second. */
 static void sound_service(void)
 {
-#ifndef PLAY_ANY_SOUND
+#ifndef PLAY_GUEST
     for (int i = 0; i < 150 && !ended && access("/run/0-runtime-dir/pipewire-0", F_OK); i++)
         usleep(20000);
 #endif
@@ -68,10 +69,14 @@ static int other(void)
     char *args[] = { (char *)PLAY_OTHER, play.args[1], play.args[2], play.args[3], play.args[4], play.args[5], play.args[6], NULL };
     if (*bird_pending)
         rmdir(bird_pending);    /* ours, and still empty. RetroArch makes its own */
-    if (ended)
-        return 0;
     sound_service();
     fflush(NULL);
+    /* A request to end that came meanwhile, or comes until RetroArch listens, ends it. */
+    signal(SIGTERM, SIG_DFL);
+    signal(SIGINT, SIG_DFL);
+    signal(SIGHUP, SIG_DFL);
+    if (ended)
+        return 0;
     execv(PLAY_OTHER, args);
     perror(PLAY_OTHER);
     return 1;
@@ -104,7 +109,11 @@ static size_t audio_batch(const int16_t *data, size_t frames)
     return play.sound ? sound_batch(data, frames) : frames;
 }
 
-static void poll_pad(void) { pad_poll(); }
+static void poll_pad(void)
+{
+    play.asked = true;
+    pad_poll();
+}
 
 /* ---- Commands of the rest of birdOS (bird-fixed-controls.c, ring.c) ---- */
 
@@ -134,7 +143,7 @@ static void commands(void)
         else if (!strcmp(text, "SAVE_STATE"))
             slot_save(play_settings.ints.state_slot);
         else if (!strcmp(text, "LOAD_STATE"))
-            slot_load(play_settings.ints.state_slot);
+            slot_load();
     }
 }
 
@@ -149,6 +158,8 @@ static void leave(void)
         return;
     if (!fit.resume || !saves_supported() || bird_blocked)
         play_say("Turn on automatic saving to open all settings from here.", 4000);
+    else if (bird_resume != BIRD_RESUME_IDLE)       /* saves_close() would leave this moment out */
+        play_say("The last automatic save must stay as it is. All settings can't be opened now.", 4000);
     else
         play.leave = true;
 }
@@ -198,7 +209,6 @@ static void menu_turn(int by)
 static void restart(void)
 {
     core.reset();
-    bird_resume_reset();
     play_say("Reset", 2000);
 }
 
@@ -207,7 +217,7 @@ static void menu_pick(const char *id)
     if (!strcmp(id, "save"))
         slot_save(play_settings.ints.state_slot);
     else if (!strcmp(id, "load"))
-        slot_load(play_settings.ints.state_slot);
+        slot_load();
     else if (!strcmp(id, "unload"))
         slot_undo_load();
     else if (!strcmp(id, "unsave"))
@@ -270,6 +280,7 @@ static bool menu_run(bool guide)
     pad.pressed = 0;
     sound_pause(false);
     bird_pace_idle(&screen.pace);
+    screen.sequence = 0;        /* nothing was late meanwhile */
     if (*picked)
         menu_pick(picked);
     return seen;
@@ -286,7 +297,7 @@ static void hotkeys(void)
     if (pressed & BIT(R))
         slot_save(play_settings.ints.state_slot);
     if (pressed & BIT(L))
-        slot_load(play_settings.ints.state_slot);
+        slot_load();
     if (pressed & BIT(X))
         leave();
     if (pressed & BIT(R2)) {
@@ -352,8 +363,11 @@ static void slow_down(void)
 
 static void turn(void)
 {
-    play.drew = false;
+    play.drew = play.asked = false;
     core.run();
+    /* Some cores look only when the game does. The hold button works all the same. */
+    if (!play.asked)
+        pad_poll();
     sound_flush();
 }
 
@@ -430,8 +444,11 @@ int main(int argc, char **argv)
     char *word;
     int64_t size;
     play.args = argv;
-    if (argc != 7 || (!ask && strcmp(argv[1], "--bird-session")))
+    /* In a trial this program lies over RetroArch, whose other jobs stay its own. */
+    if (argc != 7 || (!ask && strcmp(argv[1], "--bird-session"))) {
+        execv(PLAY_OTHER, argv);
         return 2;
+    }
     sigaction(SIGTERM, &action, NULL);
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);
@@ -524,6 +541,7 @@ int main(int argc, char **argv)
 #endif
 
     /* 4. The end, or RetroArch from here on. */
+    bird_save_closing();    /* first: from here on bird-scope gives it more than four seconds */
     pad_still();
     if (play.leave)
         unsetenv("BIRD_SAVE_WRITER");   /* to the card, now: it is read again in a moment */

@@ -33,7 +33,7 @@ python3 -B tools/familiar/generate-assets.py        # pictures and letters; --sh
 * The systems page names the chosen system in full at the top left.
 * The time shows only once the Clock app's zone is read, so it is never a wrong one.
 
-Not there: menu sounds, the colours of the in-game menu (a `look` file), the maker's colour
+Not there: the colours of the in-game menu (a `look` file), the maker's colour
 choices and wallpapers, accented letters in the smooth font (those words use the plain menu's).
 
 ## Cost
@@ -66,3 +66,7 @@ Not legal advice. The risks that are left:
   repository.
 
 Letters: M PLUS 1p (SIL Open Font License, [tools/xmbird/MPLUS1p-OFL.txt](../../tools/xmbird/MPLUS1p-OFL.txt)).
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

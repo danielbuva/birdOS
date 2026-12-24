@@ -471,6 +471,13 @@ request through a moved shared PLL and a failed request. The
 [measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#first-sound) are from the
 installed kernel. Confirm onset and pops by ear before relying on it.
 
+### The sound's position
+
+[h700-dma-position.patch](h700-dma-position.patch) is Linux's own fix for the
+crackle in every game: [what happened](../../docs/AUDIO_SESSION.md#the-crackle-in-every-game).
+[check-dma.c](check-dma.c) asks the patched function for its position at every
+moment of three trips round a buffer.
+
 ### H700 gamepad
 
 The original [GPL driver](https://github.com/ROCKNIX/rocknix-joypad/tree/7647fdb0fc89cd69b284903bf7707e861df5dc7e)

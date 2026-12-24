@@ -19,7 +19,8 @@ test "deep sleep, cable in the gap, before" { run("deep gap before", .{ deep: tr
 test "deep sleep, cable in the gap, fixed" { run("deep gap fixed", .{ deep: true, deep_rechecks: true }, false) }
 test "lid dispatches out of order" { run("reorder", .{ reorder: true }, true) }
 test "lid dispatches out of order, switch read" { run("reorder, switch read", .{ reorder: true, switch_checks_lid: true }, false) }
-test "TV unplugged behind a shut lid" { run("hdmi", .{ hdmi: true }, true) }
+test "TV unplugged behind a shut lid, before" { run("hdmi before", .{ hdmi: true }, true) }
+test "TV unplugged behind a shut lid, fixed" { run("hdmi fixed", .{ hdmi: true, tv_off_tells: true }, false) }
 test "switched off by hand on a cable, before" { run("asked off", .{ judge_asked_off: true }, true) }
 test "switched off by hand on a cable, charge voltage lowered" { run("asked off, lowered", .{ judge_asked_off: true, lower_at_off: true }, false) }
 test "cable starts it, voltage put back" { run("cable start", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true }, false) }
@@ -28,6 +29,8 @@ test "cable starts it, lid shut, not read" { run("cable start, lid shut", .{ low
 test "lowered voltage that nothing puts back" { run("no restore", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true, no_restore: true }, true) }
 // Not covered: no software runs, so the full voltage stays.
 test "forced off on a cable" { run("forced off", .{ lower_at_off: true, forced_off: true }, true) }
+
+test "power off fails behind a shut lid, before" { run("failed off before", .{ lower_at_off: true, failed_off_sleeps: false }, true) }
 
 // Everything on, all fixes in: only the TV case and the forced cut stay.
 test "all on, fixed" { run("all, fixed", .{ deep: true, auto_sleep: true, menu_checks_standby: true, deep_rechecks: true, reorder: true, switch_checks_lid: true, judge_asked_off: true, lower_at_off: true }, false) }

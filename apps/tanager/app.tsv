@@ -1,0 +1,11 @@
+birdapp	1
+id	tanager
+number	1
+version	0.1
+name	Tanager
+about	Pages of big bright icons, with a clock and your last game
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	TANAGER
+menu	1

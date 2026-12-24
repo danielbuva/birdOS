@@ -146,6 +146,8 @@ cores_prepare_source() {
         # also clone its two dependencies, which the lock file already unpacked.
         scummvm)
             recipe_patch "$recipe/scummvm-data.patch" -p1 --fuzz=0
+            # An empty .scummvm file, as the card's index leaves one, means "find out".
+            recipe_patch "$recipe/scummvm-hook.patch" -p1 --fuzz=0
             printf '#!/bin/sh\necho 0\n' >backends/platform/libretro/scripts/configure_submodules.sh ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.
@@ -172,7 +174,8 @@ cores_check_disc() {
     # The unpackers name a few helpers of the core that reading an image never calls.
     "$CC" -O2 -DINLINE=inline -I"${header%/libchdr/chd.h}" $(find . -name retro_inline.h -printf "-I%h ") "$recipe/disc/check-disc.c" "${objects[@]}" \
         -Wl,--warn-unresolved-symbols -lm -lpthread -o "$probe"
-    python3 -B "$recipe/disc/check-disc.py" "$@" "$probe"
+    # Not the SDK's, which has no lzma.
+    /usr/bin/python3 -B "$recipe/disc/check-disc.py" "$@" "$probe"
 }
 # These pre-build source edits were interleaved with the per-core build
 # argument cases. The production callers remain at those same positions.

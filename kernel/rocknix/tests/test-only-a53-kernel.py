@@ -30,19 +30,37 @@ for path in sorted(TRIM.glob("expected/tier*.config")):
 
 for switch, step in (("only_a53", "bird-only-a53.config"), ("zstd_registers", "zstd-registers.patch"),
                      ("delay_test", "bird-delay.patch"), ("early_marks", "early-marks.patch"),
-                     ("small_parts", "KBUILD_CFLAGS_KERNEL += -Os")):
-    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0"], switch
+                     ("drivers_beside", "async_probe_drv_names"), ("unused_calls_off", "BPF_SYSCALL IO_URING")):
+    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["1" if switch == "drivers_beside" else "0"], switch
     before, trial = RECIPE.split(f'if [ "${switch}" = 1 ]; then', 1)
     trial, after = trial.split("\nfi\n", 1)
     assert step in trial and step not in before + after, switch
 
-# What a start and a game run often is never built for size.
-parts = RECIPE.split('if [ "$small_parts" = 1 ]; then', 1)[1].split("; do", 1)[0]
-parts = {top + "/" + name for top, names in re.findall(r"(\w+)/\{([\w,]+)\}", parts) for name in names.split(",")}
-assert len(parts) > 30
-assert not parts & {"net/core", "net/unix", "sound/core", "drivers/base", "drivers/clk", "drivers/cpufreq", "drivers/dma",
-                    "drivers/gpu", "drivers/input", "drivers/irqchip", "drivers/mmc", "drivers/of", "drivers/pinctrl",
-                    "drivers/regulator", "drivers/tty", "drivers/video"}
+# What a start and a game run often is never built for size, and modules never are.
+assert re.findall(r"^small_parts=(.*)$", RECIPE, re.M) == ["0"]
+assert '[ "$small_parts" = 0 ] || recipe_patch "$recipe/small-parts.patch"' in RECIPE
+small = (ROOT / "tools/system/small-parts.patch").read_text()
+assert re.findall(r"^\+\+\+ (.*)$", small, re.M) == ["b/scripts/Makefile.lib"]
+rules = "\n".join(line[1:] for line in small.splitlines() if line.startswith("+")).replace("\\\n", " ")
+lists = {}
+for name, words in re.findall(r"^(bird-[a-z-]+) [:+]= *(.*)$", rules, re.M):
+    inside = re.fullmatch(r"\$\(addprefix ([^,]+),(.*)\)", words)
+    lists.setdefault(name, set()).update({inside[1] + file for file in inside[2].split()} if inside else words.split())
+assert not {word for word in lists["bird-cold"] if word.split("/")[0] in ("mm", "lib", "arch", "init", "virt")}
+assert not lists["bird-cold"] & {"kernel/%", "kernel/sched/%", "kernel/time/%", "kernel/irq/%", "kernel/futex/%", "block/%"}
+assert {"drivers/gpu/drm/panfrost/%", "drivers/gpu/drm/sun4i/%", "drivers/mmc/host/%", "drivers/input/joystick/%",
+        "drivers/dma/%", "drivers/pinctrl/sunxi/%", "sound/soc/sunxi/%", "net/unix/%", "fs/squashfs/%", "fs/exfat/%",
+        "fs/ext4/%", "fs/fat/%", "fs/overlayfs/%"} <= lists["bird-fast"]
+assert {"drivers/base/", "drivers/of/"} <= lists["bird-fast-here"]
+assert {"drivers/gpu/drm/drm_ioctl", "drivers/mmc/core/block", "drivers/input/evdev", "sound/core/pcm_native",
+        "net/core/skbuff", "fs/read_write", "fs/eventpoll"} <= lists["bird-fast-files"]
+assert "$(KBUILD_CFLAGS_KERNEL) $(CFLAGS_KERNEL) $(modfile_flags) $(bird-size)" in rules
+
+# Who probes beside the others may not hand out a number that a program knows.
+beside = "".join(re.findall(r"^    beside\+?=(\S+)$", RECIPE, re.M)).split(",")
+assert len(beside) == len(set(beside)) == 11 and len(",".join(beside)) < 256
+for numbered in ("gpio-keys", "joypad", "pek", "codec", "drm", "panfrost", "uart", "musb", "usb-phy", "rtc", "battery"):
+    assert not any(numbered in name for name in beside), numbered
 
 patch = (ROOT / "tools/system/zstd-registers.patch").read_text()
 assert patch.startswith("SPDX-License-Identifier: GPL-2.0+ OR BSD-3-Clause\n")

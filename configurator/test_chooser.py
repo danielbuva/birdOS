@@ -91,7 +91,7 @@ class Chooser(unittest.TestCase):
             self.requests.append(path)
             if path == "catalog.json":
                 return route.fulfill(json=self.catalog)
-            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png", "looks/xmbird.png"):
+            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png", "menu-colors.js") or path.startswith("looks/"):
                 return route.fulfill(path=SITE / path)
             if path == "default-background.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
@@ -470,6 +470,12 @@ class Chooser(unittest.TestCase):
             self.assertIsNone(z.testzip())
             self.assertIn(b"background-kind\tpicture", z.read("BIRD/bird-theme/theme.tsv"))
             self.assertEqual(len(z.read("BIRD/bird-theme/launcher-base.xrgb")), 852848)
+            self.assertNotIn(b"menu-colors", z.read("BIRD/bird-theme/theme.tsv"))  # off unless asked for
+        self.page.locator("#bg-tint").check()
+        self.page.wait_for_function("window.birdColors")
+        with ZipFile(io.BytesIO(self.download())) as z:
+            self.assertRegex(z.read("BIRD/bird-theme/theme.tsv"), rb"menu-colors\t42434f4c4f525331[0-9a-f]{96}\n")
+            self.assertEqual(len(z.read("BIRD/bird-theme/launcher-base.xrgb")), 852848)
 
     def test_public_page_offers_only_what_is_ready(self):
         self.offer.update(self.public)
@@ -660,7 +666,10 @@ class Chooser(unittest.TestCase):
         self.assertEqual(theme.evaluate_all("els => els.map(e => e.value)"), ["night"])
         theme.check()
         # What a look costs is shown only once a handheld has measured it.
-        expect(self.page.locator("#theme-list .costs")).to_contain_text("Not measured yet against the birdOS menu")
+        expect(self.page.locator("#look-unmeasured")).to_contain_text("Not measured yet for any other look")
+        expect(self.page.locator("#look-mine")).to_contain_text("Night")
+        # No look has a handheld's numbers, so nothing is compared.
+        expect(self.page.locator("#look-compare")).to_be_hidden()
         # The page that switches looks stays while there is one to switch to.
         expect(self.page.locator('#menu-layout input[value="menu-manage-appearance"]')).to_be_disabled()
         expect(self.page.locator("#picked")).to_contain_text("switch on the handheld")
@@ -995,6 +1004,13 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#folders")).not_to_have_attribute("open", "")
         self.page.wait_for_function(
             "y => Math.abs(document.querySelector('#q-move a[href=\"#folders\"]').getBoundingClientRect().y - y) < 3", arg=before)
+
+    def test_reload_keeps_what_was_open(self):
+        self.offer.update(self.public)
+        self.open()
+        self.page.evaluate("document.getElementById('menu-layout').open = true")
+        self.page.reload()
+        expect(self.page.locator("#menu-layout")).to_have_attribute("open", "")
 
     def test_find_and_undo(self):
         self.offer.update(self.public)

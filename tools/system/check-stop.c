@@ -171,6 +171,14 @@ int rename(const char *from, const char *to)
    return real(from, to);
 }
 
+int linkat(int from_dir, const char *from, int to_dir, const char *to, int flags)
+{
+   typedef int (*call)(int, const char*, int, const char*, int);
+   NEXT(call, "linkat");
+   step("linkat", to);
+   return real(from_dir, from, to_dir, to, flags);
+}
+
 int unlink(const char *path)
 {
    typedef int (*call)(const char*);

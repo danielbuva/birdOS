@@ -31,13 +31,15 @@ A, a restart with loader next-b, ms from the chip's counter. The power key's hol
 
 | | Build 19 (E) | Build 20 (E) | Everything written (E) |
 | --- | ---: | ---: | ---: |
-| Usable menu, the press is kept | 525 | 525 | 505 |
-| Applications ready, the game starts and its files are still being read | 870 | 870 | 700 |
-| First Game Boy picture | about 1650 | about 1500 | about 1200 to 1300 |
+| Usable menu, the press is kept | 500 | 500 | 500 |
+| The game starts, its files still being read | 990 | 990 | 700 |
+| First Game Boy picture | about 1750 | about 1600 | about 1200 to 1300 |
 
-The last row rests on 779 ms from a press as the read begins (M, A, build 15, [first game's read](SD_CARD.md#needs-c)).
+Build 19 on A, started from memory, medians of eight (M): usable menu 100 ms of Linux's clock, applications ready 420,
+but a game chosen early waits until 595, when the menu's shell has adopted the menu. "Everything written" starts the
+game beside that shell. The last row rests on 779 ms from a press as the read begins (M, A, build 15, [first game's read](SD_CARD.md#needs-c)).
 Build 20's [lean start](GAMING_STACK.md#what-a-retroarch-start-leaves-out) and code order have no time from a unit.
-"Everything written" adds the start-up cuts for applications ready ([audit](BOOT_AUDIT.md)) and the read ahead below.
+"Everything written" adds the start-up cuts for applications ready ([audit](BOOT_AUDIT.md)), the game started beside the shell, and the read ahead below.
 Someone who presses a second or more after applications are ready gets the picture about 0.3 s after the press.
 
 ### What the unpacking holds (C)
@@ -91,6 +93,9 @@ Right after power-on it needs about 1 MB from the card (the program, Gambatte an
 only storage, the screen and the codec, not applications ready. That puts a Game Boy picture at **about 0.85 to 0.9 s
 from the counter**, the only route here under one second. It would lose RetroArch's menus and messages, filters,
 rewind, netplay, achievements and remaps until each is built again.
+
+**Written on 2026-12-24, off, tried on no unit:** [bird-play](../apps/player/README.md). It needs 1.0 MB packed for a Game Boy
+game (C) and keeps saves, states, the in-game menu and sleep. Whatever it lacks starts RetroArch by itself.
 
 RetroArch taking over behind it is possible through a save state in memory, but it means two programs that own one
 save and a visible change of picture and sound. Not advised: one of them should own the whole session.

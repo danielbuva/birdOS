@@ -28,7 +28,7 @@ Judged by what ends up on the card, not by what the page can export.
 | Wi-Fi | Drivers, NetworkManager and [Manage > Network > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
 | PortMaster, 32-bit ports | Yes | Wi-Fi |
 | Bluetooth | Yes, with a Manage > Network > Bluetooth screen | A try on a console |
-| TV output | No. The panel's display tree switches HDMI off | A second display tree and a test on a TV |
+| TV output | No. The TV module is in no build | The [checks on a TV](HDMI.md#on-a-handheld), then a part |
 | USB pads, drives and sound | Drivers | A try on a console |
 | Books unpacked ahead, homebrew games | No | Building them |
 | Presets, packs, "Add to my card", source plans | Not connected to the image | This design |

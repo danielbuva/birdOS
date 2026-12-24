@@ -80,8 +80,8 @@ Times are guesses.
 **With a Wi-Fi password, about 5 minutes**
 9. Manage > Network > Wi-Fi: join, then a wrong password, then PortMaster after a restart (section 2, item 7).
 
-**With a TV and an HDMI cable, about 10 minutes**
-10. The device checks in [HDMI](HDMI.md): picture and sound at start with and without the TV, plugged in and pulled out during music.
+**With a TV and an HDMI cable, about 15 minutes, not in build 20**
+10. TV1 to TV13 in [HDMI](HDMI.md#on-a-handheld): menu, games and a film on the TV, plugged in and pulled out while they run. Needs a build with `hdmi_modules=1 tv_out=1`, after `hdmi_modules` has had its own start-up trial.
 
 **Watching the screen on B, about 15 minutes**
 11. First light (P2) and how films look (B17, item 4).
@@ -123,7 +123,7 @@ The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-befor
 
 Watch for these:
 
-- RetroArch with all its patches and the committed flags compiles, links and starts, and so does the trial with `vector_sound=1` (**guest**, 20448d30, Ubuntu's GCC 13, FFmpeg 6.1.1 and PipeWire 1.0.5). There it saved and resumed a game in each of the six cores below, and refused run-ahead only for Genesis Plus GX. The kernel with the exFAT fix built too, and each with `panel_rates=1` and `panel_light=1` (Dot, **host**, e10b1b5, same inputs since). Not covered: the pinned SDK, PipeWire 1.2.8, picture, sound and buttons.
+- RetroArch with all its patches and the committed flags compiles, links and starts (**guest**, 20448d30, Ubuntu's GCC 13, FFmpeg 6.1.1 and PipeWire 1.0.5). There it saved and resumed a game in each of the six cores below, and refused run-ahead only for Genesis Plus GX. The kernel with the exFAT fix built too, and each with `panel_rates=1` and `panel_light=1` (Dot, **host**, e10b1b5, same inputs since). Not covered: the pinned SDK, PipeWire 1.2.8, picture, sound and buttons.
 - Cores with new patches: Yabasanshiro, Gearsystem, Genesis Plus GX, Beetle PCE Fast, Gambatte and Snes9x. Their checks run in the `cores` stage and must pass on AArch64. The committed cores.sh built the last five and Nestopia together at 842de7ce, and every check in it passed, but with Ubuntu's GCC 13 and under qemu-user (**guest**).
 - Run test-bird-kiosk.sh with the SYSTEM tree.
 - [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz and Bash changed `buildroot.patch`, so the base needs a fresh Buildroot volume. The set of source archives is the same, so its lock must still match. RetroArch only needs its own rebuild. The prune step prints each tool set it dropped and stops on one that matches nothing.
@@ -278,7 +278,7 @@ Watch for these:
   5. **Numbers**, 1080p24 H.264 and HEVC, ten minutes each: CPU time of MPV from `/proc/PID/stat`, dropped pictures from MPV's status line, temperature, clock, the GPU's `runtime_status` (`suspended` while no subtitle changes), battery voltage and current. Time from start to first picture, and for a seek.
   6. **Memory while playing:** `CmaFree` and MPV's own memory for 720p, 1080p H.264, 1080p HEVC 10 bit and 1080p VP9. A 4K film falls back to the CPU at the start and says so. Fill memory with a game's leftovers first and start a film: the pool still empties in time.
   7. **Trouble.** Lid closed and opened in the middle of a film, 20 seeks in a row, a truncated file, leaving during the first second, 20 films one after the other. After each the next film plays. If the log says the decoder timed out, note the film and whether it needs a restart.
-  8. HDMI tree with a TV: the film plays under the kiosk with `--hwdec=drm`, and unplugging the TV in the middle doesn't end it.
+  8. With a TV ([HDMI](HDMI.md#on-a-handheld), TV6): the film plays under the kiosk with `--hwdec=drm`, and unplugging the TV in the middle doesn't end it.
 - **B18 Saturn's sound chip in batches, and save states (one core, never on C):** `tools/system/build.sh fetch-cores yabasanshiro`, then `tools/system/build.sh cores yabasanshiro`. The build runs [check-saturn.py](../tools/system/check-saturn.py) itself: every line must say 0 frames differ and 0 after a resume. That is the first run on a real AArch64 processor, so stop and report if it doesn't. Put the core on B ([why](GAMING_STACK.md#saturns-sound-chip-in-batches)).
   1. The option goes in `/storage/.config/retroarch/config/YabaSanshiro/YabaSanshiro.opt` (folder name from the source, check it): `yabasanshiro_sound_thread = "batch"`. It counts from the next start of a game. Remove the line for the control. RetroArch rewrites the file, so change it with no game running.
   2. Two games, one in 3D, same scene, ABBA, 60 s each: `play-trace --label GAME --arm batch` against no arm, balanced mode, on battery. Expect the sound thread to fall well below the main thread. If it still "never sleeps", the game keeps the chip's interrupt on: note the game and try another.
@@ -292,7 +292,6 @@ Watch for these:
   3. With late reading on as well. Reject the pair if presses now miss their flip.
   4. Save in the game, leave, start again: the save is there. Suspend and resume once.
   5. Genesis Plus GX and mGBA refuse it, whatever the setting: one start with it on plays normally and the log says why.
-- **B20 Vector sound code in the 64-bit RetroArch (trial frontend, no other change):** build with `vector_sound=1` in [apps.sh](../tools/system/apps.sh). The samples are compared already, to 0.012 of a 16-bit step, except for mGBA's slightly longer filter ([numbers](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)). On B: no crackle, one GBA game sounds as before, no more underruns, and battery over ten minutes, ABBA. Expect 19,000 to 23,000 fewer instructions a frame, so a small gain or none that can be measured. Drop it then.
 - **B21 Recent (default build):** [what to expect](RECENT_GAMES.md).
   1. Play three games, one started from Favorites. Menu lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home. A song, a book and PortMaster join the same list.
   2. Menu from a row deep in a system, then B: the same row. Menu and volume up twice, from the same row: the brightness changes and the row is back.
@@ -373,6 +372,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | RomM, own cloud, Tailscale, Syncthing (need the app hooks) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, in build 17, not run |
 | RPG Maker games (in no build): a `.easyrpg` game starts with music and sound, saves, finds the save after a restart, and leaves to the menu | [configurator](../configurator/README.md) | Ran on a computer only |
 | ScummVM (in no build): a game with a `Name.scummvm` file starts with its theme and fonts, the pointer is usable with the stick, saving in the game and going back to the menu work, and a card without the part shows no ScummVM games | [configurator](../configurator/README.md) | Built in the cloud, on no unit |
+| Silent games (in no build): a ScummVM folder without a `.scummvm` file shows in the menu after the next boot and starts the right game; a `.cue` whose file is missing shows GAME FILE MISSING with the name, and a good disc game still starts | `bird-library-index.py` `scummvm_hooks`, `scummvm-hook.patch`, `missing_disc_file` | Host tests; the patched file compiled, the core never run with an empty hook |
 | Missing BIOS message (in no build): an Atari ST or Lynx game without its file shows the name, A goes back to the menu; with the file it starts | `run-content.sh`, `missing_bios` | Screen seen under emulation only |
 | New game systems (in no build): for each folder, a game starts, has sound, saves, loads a state and leaves to the menu; 3D speed of Vircon32 and Quake; Atari ST and X68000 key controls with only the buttons; Doom and Cave Story find their files | [configurator](../configurator/README.md) table | Built in the cloud, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
@@ -412,7 +412,8 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Time left: unplugged play until a number shows, compare it with what the battery then lasts, gone on the cable, not moved by a sleep, the same in a game (for build 20) | [MENU](MENU.md#time-left) | Host-tested, on no unit |
 | Zoom in a game (Z1 to Z4, needs the next RetroArch) | [ZOOM](ZOOM.md#on-a-handheld) | Patch compiles on a computer, on no unit |
 | Closed to the network (for build 20): with Wi-Fi on and a RetroArch game running, nothing answers a computer on UDP 55355, 5355 or 5353; the in-game menu still controls RetroArch, Moonlight still finds a PC, and sending a file from a phone works | [SECURITY](SECURITY.md) | Host-tested, on no unit |
-| Start picture (SP1 to SP4, for build 20) | [START_PICTURE](START_PICTURE.md#on-a-handheld) | Host-tested, on no unit |
+| Books after the reader's change (the first build with it): a book already begun opens at its page with its font size and highlights, as fast as before, twice; a new book keeps its place; the reader's own settings and gestures are as they were | [SECURITY](SECURITY.md#fixed) | Changed files tested on a computer, on no unit |
+| Start picture and its colors (SP1 to SP5, for build 20) | [START_PICTURE](START_PICTURE.md#on-a-handheld) | Host-tested, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 
@@ -442,9 +443,29 @@ Settings are under Manage > Appearance.
 11. **MS11** A look with its own sounds chosen, sounds on: **dani listens:** its sounds in its menu, from the first press
     after a restart, and ours again after going back to the birdOS menu.
 
+### The small player
+
+[bird-play](../apps/player/README.md), off, in no build. The kit lays it over RetroArch with bind mounts until a restart, on
+build 17 or later. Unattended except SP7. Stop at the first lost or changed save.
+
+1. **SP1** `trial.sh fit` for one game of each console. All say "plays this", or a reason that is true for that card.
+2. **SP2** GB, GBA, SNES, NES, MD, ten starts each, press to first picture and to first sound, against RetroArch, in memory and
+   after dropping caches. Passes if both are sooner in every case.
+3. **SP3** Ten minutes each of the heaviest GBA, SNES and MD game: late pictures and sound breaks, against RetroArch in the
+   same scene. Passes with no more of either.
+4. **SP4** Press to picture with play-trace, plain and with `late`. Passes if no later than RetroArch in the same mode.
+5. **SP5** 50 rounds of the counting games: ten seconds of play, exit chord, the next round in the other player.
+   `rom.py read` finds every file whole and growing.
+6. **SP6** Sleep and wake in a game, an alarm in a game and one during sleep, headphones in and out, volume keys, then
+   music in the menu. Each is heard, and the game's sound is back within a second (six after an alarm).
+7. **SP7** **dani plays** each console a few minutes. Colors, size and sound like RetroArch? In-game menu, slots, fast forward?
+8. **SP8** From a build that has it on: a game chosen before applications are ready, three starts from power-off, picture and
+   sound from the counter. The aim is under one second.
+9. **SP9** Ten minutes of GB and GBA on battery each way: power, since the processor draws now.
+
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.
 - A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
 - C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only). The [stress run](C_RESTART.md#the-stress-run-on-c) did what loops 6 and 7 were for.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.
-- HDMI: [HDMI](HDMI.md) device checks with a TV: sound at boot with and without it, plugged in and pulled out with music playing, headphones and Bluetooth.
+- HDMI sound: with TV2 to TV9 in [HDMI](HDMI.md#on-a-handheld), also headphones and a Bluetooth headset while on the TV: the jack changes nothing, the headset takes the sound.

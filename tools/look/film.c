@@ -7,7 +7,7 @@
  *
  * usage: film ROOT SCRIPT | ffmpeg -f rawvideo -pix_fmt bgr0 -s 720x480 -r 30 -i - OUT.mp4
  * ROOT holds storage/, sys/ and so on. SCRIPT has lines "WAIT_MS BUTTON": u d l r
- * a b x y m (Menu) s (Start) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame. */
+ * a b x y m (Menu) s (Start) t (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame. */
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +20,7 @@
 #define pollfd bird_pollfd
 #define BIRD_HOST_TEST 1
 #define PERSIST_UI_STATE 1
-#ifndef BIRD_LOOK /* cc -DBIRD_LOOK='"NAME/look.h"' */
+#if !defined(BIRD_LOOK) && !defined(FILM_PLAIN) /* cc -DBIRD_LOOK='"NAME/look.h"', or -DFILM_PLAIN for ours */
 #define BIRD_LOOK "xmbird/look.h"
 #endif
 #include "../../launcher/bird-launcher.c"
@@ -73,7 +73,7 @@ static void film_press(void) {
     static const struct { char name; u16 code; } codes[] = {
         {'u', BTN_DPAD_UP}, {'d', BTN_DPAD_DOWN}, {'l', BTN_DPAD_LEFT}, {'r', BTN_DPAD_RIGHT},
         {'a', BTN_EAST}, {'b', BTN_SOUTH}, {'x', BTN_WEST}, {'y', BTN_NORTH}, {'m', BTN_MODE},
-        {'s', BTN_START}, {'L', H700_BTN_TL}, {'R', H700_BTN_TR}, {'Z', H700_BTN_TL2}, {'C', H700_BTN_TR2},
+        {'s', BTN_START}, {'t', BTN_SELECT}, {'L', H700_BTN_TL}, {'R', H700_BTN_TR}, {'Z', H700_BTN_TL2}, {'C', H700_BTN_TR2},
     };
     if (film_button == 'D' || film_button == '^') {
         film_held = film_button == 'D';
@@ -163,6 +163,11 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
     case 64: got = write((int)a0, (const void *)a1, a2); return got < 0 ? failed() : got;
     case 67: got = pread((int)a0, (void *)a1, a2, a3); return got < 0 ? failed() : got;
     case 68: got = pwrite((int)a0, (const void *)a1, a2, a3); return got < 0 ? failed() : got;
+    case 44: { /* fstatfs: a made-up 64 GB card, 38.2 GB of it free */
+        unsigned long long *v = (void *)a1;
+        v[1] = 32768, v[2] = 1953125, v[3] = v[4] = 1165771;
+        return 0;
+    }
     case 82: return 0;
     case 35: return unlinkat((int)a0, film_path((const char *)a1, one, sizeof(one)), 0) ? failed() : 0;
     case 38: case 276:
@@ -221,6 +226,8 @@ int main(int argc, char **argv) {
     film_video = fdopen(dup(1), "wb");
     dup2(2, 1);
     int action = application();
+    /* FILM_HOLD=ms: what stays on the screen while the chosen thing loads. */
+    if (getenv("FILM_HOLD")) film_advance(film_ms + strtoull(getenv("FILM_HOLD"), 0, 10));
     fflush(film_video);
     fprintf(stderr, "menu left with %d after %llu frames\n", action, (unsigned long long)film_frames);
     return 0;

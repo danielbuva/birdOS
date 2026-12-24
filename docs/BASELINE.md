@@ -49,6 +49,104 @@ Still missing: G1 to G7 in play ([table](GAMING_STACK.md)), a cold start from th
 power key, shutdown to off, and battery use. HDMI needs a TV and Wi-Fi a
 network.
 
+## Build 19, from memory on A (not installed)
+
+2026-12-24. Build 19's test files (unsigned, `acc80a67` + `4bf8c897`) beside build 18 on A, started from memory
+with the loader's watchdog, 18 selected throughout. Battery 70 % on external power, 40 to 44 °C, menu idle, Wi-Fi not
+joined. Eight counted starts an arm after one dropped, every one jumped to from 18 at rest. Times are Linux uptime:
+the loader is not in them. "18" is build 18 started the same way.
+
+| Arm | Menu usable | Storage ready | Applications ready |
+|---|---:|---:|---:|
+| 18 | 130 (127 to 131) | 355 (350 to 358) | 490 (480 to 500) |
+| 19, pack | 99.5 (97 to 104) | 311 (307 to 344) | 420 (410 to 450) |
+| 19, two lines (`TWO_LINES=1`) | 100 (97 to 101) | 312 (307 to 317) | 420 (410 to 430) |
+| 19, folder lists (`early_tables=1`) | 100 (98 to 101) | 317.5 (314 to 384) | 420 (410 to 500) |
+| 19, both | 100 (98 to 102) | 319 (316 to 327) | 420 (420 to 430) |
+| 19, pack, `driver_async_probe=` a list of twelve | 92.5 (91 to 97) | 306 (304 to 312) | 410 (410 to 420) |
+| 19, pack, `swiotlb=512` | 99.5 (95 to 102) | 314 (307 to 339) | 420 (410 to 440) |
+| 19, pack, both words | 92 (91 to 102) | 307.5 (304 to 311) | 410 (400 to 420) |
+| 19, pack, `early_warm=2` | 98 (97 to 102) | 316 | 380 (370 to 390) |
+| 19, pack, the list and `early_warm=2`, as in build 20 | 92 (90 to 94) | 312 (307 to 338) | 375 (370 to 400) |
+
+- The list: `sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sunxi-wdt,sun8i-ce,axp20x-adc,sun8i-thermal,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks`.
+  Devices, nodes and dmesg errors and warnings were those of a start without it. `sunxi-wdt` could not be tried: the
+  trial's device tree turns that driver off. Leave it out of a build's list.
+- Two lines save nothing at the hand-over: the data partition is done at about the same time either way, and the
+  release line's wait for the images grows from 23 to 94 ms. That both lines read the card at once is the likely
+  cause, not traced.
+- The two gains do not add up: with `early_warm=2` the list helps the menu, not applications. The menu's shell takes
+  over at 550 ms with both, 560 with `early_warm=2` alone, 595 in plain 19 (medians of 8).
+- Build 19 with the sound repair `def5078e` as its only kernel change: sound streams that stopped and started again,
+  five minutes a game, went from 4, 3 and 3 to none (Majora's Mask, Paper Mario, Banjo-Kazooie).
+- One ordinary restart out of 19 was clean.
+
+Median start of each step, ms of uptime:
+
+| Step (starts at, ms) | 18 | pack | two | lists | both |
+|---|---:|---:|---:|---:|---:|
+| menu drawn and taking input | 130 | 100 | 100 | 100 | 100 |
+| check_disks | 140 | 110 | 111 | 111 | 111 |
+| mount_flash | 182 | 156 | 156 | 156 | 156 |
+| release_loader | 185 | 159 | 159 | 159 | 159 |
+| inventory | 195 | 170 | 171 | 170 | 171 |
+| wait_images | 283 | 221 | 216 | 219 | 221 |
+| storage_image | 301 | 258 | 256 | 258 | 256 |
+| bind | 284 | 244 | 310 | 253 | 318 |
+| release_loader_done | 288 | 247 | 312 | 256 | 320 |
+| mount_sysroot | 290 | 247 | 312 | 256 | 320 |
+| mount_storage | 300 | 257 | 312 | 258 | 320 |
+| storage_namespace | 329 | 286 | 284 | 292 | 290 |
+| storage_done | 354 | 311 | 309 | 318 | 317 |
+| storage ready in menu | 355 | 311 | 312 | 318 | 319 |
+| prepare_sysroot | 355 | 312 | 313 | 319 | 321 |
+| switch-root | 400 | 339 | 342 | 336 | 337 |
+| bird-mounts start | 404 | 345 | 347 | 342 | 342 |
+| bird-warm start | 405 | 345 | 347 | 342 | 342 |
+| bird-mounts exit | 468 | 403 | 407 | 401 | 401 |
+| bird-warm exit | 481 | 419 | 415 | 417 | 422 |
+| applications ready | 490 | 420 | 420 | 420 | 420 |
+| menu adopted by the supervisor | 690 | 595 | 590 | 590 | 585 |
+| bird-readahead start | 1513 | 533 | 539 | 531 | 529 |
+| bird-coldplug start | 626 | 1790 | 1803 | 1784 | 1783 |
+| Wi-Fi firmware loaded | 1353 | 2114 | 2118 | 2116 | 2089 |
+| bird-coldplug exit | 1513 | 2238 | 2234 | 2214 | 2217 |
+| bird-readahead exit | 2020 | 1789 | 1802 | 1783 | 1782 |
+
+Services, start to exit, medians of eight:
+
+| Service or line | 18 (control) | 19 pack |
+|---|---:|---:|
+| bird-mounts | 404 to 468 | 345 to 403 |
+| bird-warm | 405 to 481 | 345 to 419 |
+| bird-dev | 405 to 419 | 345 to 360 |
+| PID 1 main entry | 406 | 346 |
+| seatd | 405 | 346 |
+| rocknix-automount | 406 to 422 | 346 to 362 |
+| input | 420 | 361 |
+| powerstate | 422 | 363 |
+| essway | 423 | 363 |
+| rocknix-autostart | 469 to 620 | 363 to 533 |
+| supervisor.sh: first log line | 640 | 520 |
+| bird-readahead | 1513 to 2020 | 533 to 1789 |
+| supervisor.sh: accepted first frame | 680 | 585 |
+| supervisor.sh: adopted menu | 690 | 595 |
+| bird-last-game | - | 1790 to 2754 |
+| bird-coldplug | 626 to 1513 | 1790 to 2238 |
+
+`bird-ready start` (363 to 420 ms in the pack arm) is nearly all reading and checking files: its own steps end at
+372.5 (storage), 418 (files), 419 (GPU, speed, controls, volume), n=4. `supervisor.sh` starts at 363 and writes its
+first line at 520; nothing in the logs says what it does between.
+
+**Unpacking a kernel beside the card** ([unpack-race](../tools/a53/unpack-race.c), build 18 running at the menu,
+8 runs a line, two repeats, 23.8 MB/s): zstd on one core ends 5.6 to 5.9 ms after the last byte, two Brotli halves
+on two cores 12.4 to 12.7, and Brotli, with less to read, ends 11.8 ms sooner in all (227.7 against 239.5). In
+memory: zstd 222, Brotli on one core 368, on two 207. A fixed 1416 MHz changed nothing.
+
+**AXP717 on A** (`tools/bench/pmic-read.c`, reads only): `20`=04, `21`=02, `22`=16, `24`=06 (PWROK checked for
+128 ms), `25`=80, `26`=14 (128 ms to start, 6 s to cut power), `27`=04, `2B` to `2E`=00 (every DCDC, ALDO, BLDO and
+CLDO in turn 0), `2F`=00 (no fast switch-on or wake).
+
 ## Program starts
 
 The "before" for the [first cuts](COMPONENTS.md#first-cuts), taken with

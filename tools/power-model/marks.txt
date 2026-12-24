@@ -1,4 +1,4 @@
-bcfe0562602f1919  tools/system/bird-standby.c:hdmi
+f0ad0439832a9896  tools/system/bird-standby.c:hdmi
 b8c75ea6389c8387  tools/system/bird-standby.c:waking
 f2cc946a0dc3c028  tools/system/bird-standby.c:held
 58eb28039da9be07  tools/system/bird-standby.c:stay_awake
@@ -9,10 +9,11 @@ e6ad3129bf42f527  tools/system/bird-standby.c:poweroff
 35ee689cd720a6ca  tools/system/bird-standby.c:standby
 d4b22d262e8e027a  tools/system/bird-standby.c:restore
 9922db1535c120a7  tools/system/bird-standby.c:resume
-d594b48ac4ac538e  tools/system/bird-standby.c:main
+325530793fae172f  tools/system/bird-standby.c:main
 1e2e0f4a48cc0294  tools/system/bird-deep.h:deep_allowed
 11b484082d4cfb30  tools/system/bird-deep.h:deep_unwatched
 9f570dfb7e8e3e18  tools/system/bird-deep.h:deep_sleep
+078318b6df687c2c  tools/system/bird-dev.c:picture_moved
 df4d652b994528b6  kernel/rocknix/stock-root/bird-fixed-controls.c:run_suspend
 e09467866939ee2d  kernel/rocknix/stock-root/bird-fixed-controls.c:queue_power_suspend
 1500f197e39b39f1  kernel/rocknix/stock-root/bird-fixed-controls.c:queue_lid_suspend

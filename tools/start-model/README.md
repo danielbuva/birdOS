@@ -10,6 +10,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `pid1.blood` | PID 1's schedule, the services, a chosen game or app, power off, faults |
 | `early.blood` | Before PID 1: the two-lines start (off today) and the menu's storage hand-over |
 | `restart.blood` | The supervisor ending and starting again: a crash, emergency recovery's restart, a power off, the early menu |
+| `first.blood`, `first.py` | The first game beside the supervisor (off), and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
 | `cards.blood` | A card going in and out of the second slot: the kernel's report, `bird-dev watch`, PID 1's restart, `bird-second-card.py`, the index, a game chosen meanwhile |
 | `replay.py`, `replay.blood` | Follows recorded starts, see [below](#compared-with-real-starts) |
 | `*_tests.blood`, `run.blood` | The checks, and the planted mistakes that must be found |
@@ -29,8 +30,8 @@ start before seatd's socket. With no fault a press is answered, a chosen power o
 menu over (all orders, the start and one press and one power off). With any two of fail, hang, die or unkillable, still
 nothing starts early (safety only). One supervisor that dies, or a failed storage check, still leaves a press answered,
 power off working and the menu served. The whole table without the on-demand services, no faults, is too large for one
-search now, so it is two: every service with a power off (12.9 million states), and a press with everything a game can
-wait for (1.1 million; the script's game and what runs after applications left out). Safety only.
+search now, so it is two: every service with a power off (34 million states), and a press with everything a game can
+wait for (4.4 million; the script's game and what runs after applications left out). Safety only.
 
 Planted mistakes that are found: a game that does not wait for a contract or for RetroArch's views, PipeWire or the
 application job not waiting for `bird-dev`, the folder check not waiting for first boot, the two-lines undo not waiting
@@ -54,6 +55,22 @@ menu. Since 7e5041df it always comes back, and in the model a press is then stil
 everything after it still starts, the drivers load, the second card is looked at and a power off ends. A late end starts nothing
 twice. Without the limit the drivers never load.
 
+### The first game beside the supervisor (`bird-first-game`, off)
+
+A game chosen before `supervisor.sh` is there may be started by `bird-scope first`. Every order of both, with up to two crashes or killed
+owners and a power off at any moment (613 states):
+
+- **Never both, and not neither.** One file name decides. Only when something died in between can the choice be lost, as today, and the menu comes back.
+- **The menu comes back, and never over a running game**, also when the owner is killed before or in the game, or the shell while it waits.
+- **It uses nothing early:** the game waits for the same contract, views and sound as any other (106,852 states with the start table).
+- **One order breaks it, too unlikely to matter:** the program stands still between reading the action and its claim, in its read of the apps
+  list on the card, while the shell crashes in the instant after it removed the action, and stays there for the second until the next
+  shell. Then the menu opens and the game starts under it. Reading the action last would close all but a sliver of it.
+
+`first.py` runs the whole real `supervisor.sh` and the real `bird-first.h` with stand-ins for the menus, the game and PID 1, and kills or
+stops both at random: 3,000 runs clean, three in four with the program as the owner. Five planted mistakes (`--plant`) are all noticed.
+Not in it: the real `run_game()`, the display, the card.
+
 ### RetroArch's views, now that applications do not wait for them
 
 - **It cannot run before the views are there.** `bird-run` waits until `bird-mounts` has ended. If `bird-mounts`
@@ -61,6 +78,8 @@ twice. Without the limit the drivers never load.
 - **A game `bird-run` declines and `run-content.sh` starts has no such wait.** It is safe only because it starts
   PipeWire, and PipeWire starts after `bird-mounts`. Take that `after` entry away and the model finds the script's game
   reading views that are not there. The entry now carries correctness: keep it, or give the script a wait of its own.
+- **The small player** ([apps/player](../../apps/player/README.md), off) starts without PipeWire, so only `bird-run`'s own wait keeps it
+  from starting before the views. That holds, and without that wait the model finds it.
 - **It does not wait for ever.** A hung `bird-mounts` gives 30 s, then a message and the menu, for every RetroArch game
   (worst case 60 s with a contract that is just as slow). The script's path blocks in `systemctl start pipewire` instead,
   for up to 90 s (read from the code).

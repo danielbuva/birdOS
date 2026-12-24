@@ -3,3 +3,5 @@
 namespace saves
 
 pub fn recorded(_n: u32) -> str { "" }
+
+pub fn recorded_slots(_n: u32) -> str { "" }
