@@ -6,8 +6,37 @@ while a PSP dialog is up are ours. SDL has read the list of controllers already.
 
 So is a shorter start. Until they are needed, a game waits no more for the tables
 of Basis texture packs, the 2048x2048 font of the debug displays and the font of
-the PSP's dialogs, and RAM that was just mapped is not cleared again.
+the PSP's dialogs, and RAM that was just mapped is not cleared again. A program's
+functions get no made-up names, which only the debugger shows, and the 24 MB for
+translated code are not filled with stop marks: they are zeros, which stop as well.
 
+--- a/Common/CodeBlock.h
++++ b/Common/CodeBlock.h
+@@ -114,12 +114,10 @@
+ 		if (PlatformIsWXExclusive()) {
+ 			ProtectMemoryPages(region, region_size, MEM_PROT_READ | MEM_PROT_WRITE);
+ 		}
++		// birdOS: also the first time. Fresh memory is all zeros, which AArch64 refuses to run too
++		// (UDF), and filling it took 24 MB of memory in every game that no code ever used.
+ 		const size_t used = T::GetCodePointer() - region;
+-		size_t end = region_size;
+-		if (poisonedAll_) {
+-			end = used > (size_t)offset ? used : (size_t)offset;
+-		}
+-		poisonedAll_ = true;
++		const size_t end = used > (size_t)offset ? used : (size_t)offset;
+ 		// If not WX Exclusive, no need to call ProtectMemoryPages because we never change the protection from RWX.
+ 		PoisonMemory(offset, (int)end);
+ 		ResetCodePtr(offset);
+@@ -226,8 +224,6 @@
+ 	const uint8_t *writeStart_ = nullptr;
+ 	uint8_t *writableRegion = nullptr;
+ 	size_t writeEstimated_ = 0;
+-	// Whether ClearCodeSpace() has poisoned the whole region once.
+-	bool poisonedAll_ = false;
+ #if PPSSPP_PLATFORM(SWITCH)
+ 	Jit jitController;
+ #endif // PPSSPP_PLATFORM(SWITCH)
 --- a/Common/Net/Resolve.cpp
 +++ b/Common/Net/Resolve.cpp
 @@ -49,14 +49,16 @@ void Init() {
@@ -642,6 +671,32 @@ the PSP's dialogs, and RAM that was just mapped is not cleared again.
  void Shutdown();
  void DoState(PointerWrap &p, RamCompare *compare = nullptr);
  
+--- a/Core/MIPS/MIPSAnalyst.cpp
++++ b/Core/MIPS/MIPSAnalyst.cpp
+@@ -1066,6 +1066,10 @@
+ 		_assert_((startAddr & 3) == 0);
+ 		_assert_((endAddr & 3) == 0);
+ 
++		// birdOS: names are for the debugger, which nobody opens here. Replacements go by hash.
++		// Entering thousands of made-up ones was a good part of a game's start.
++		insertSymbols = false;
++
+ 		std::lock_guard<std::recursive_mutex> guard(functions_lock);
+ 
+ 		FunctionsVector new_functions;
+--- a/Core/MIPS/MIPSCodeUtils.cpp
++++ b/Core/MIPS/MIPSCodeUtils.cpp
+@@ -63,7 +63,9 @@
+ 	}
+ 
+ 	u32 GetBranchTargetNoRA(u32 addr, MIPSOpcode op) {
+-		if (op != 0) {
++		// birdOS: only these primary opcodes hold branches (regimm, beq to bgtz, cop1, cop2, beql to
++		// bgtzl). At a game's start this is asked about every word of its program.
++		if ((0x00F600F2 >> (op.encoding >> 26 & 31) & 1) && op.encoding >> 31 == 0) {
+ 			MIPSInfo info = MIPSGetInfo(op);
+ 			if ((info & IS_CONDBRANCH) && !(info & OUT_RA))
+ 				return addr + 4 + TARGET16;
 --- a/Core/SaveState.cpp
 +++ b/Core/SaveState.cpp
 @@ -40,6 +40,7 @@

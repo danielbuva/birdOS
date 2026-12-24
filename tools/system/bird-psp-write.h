@@ -25,6 +25,10 @@ static bool BirdKeepPoint(const std::string &path, unsigned slots,
         return false;
     std::string stem = path.substr(0, path.size() - tail.size()), to;
     struct stat st;
+    // An empty file, from a power cut, has nothing to keep, and bird_save_end()
+    // refuses one. Failing over it would hold up every later point.
+    if (!lstat(path.c_str(), &st) && S_ISREG(st.st_mode) && !st.st_size)
+        return true;
     if (slots) {
         to = stem + "_" + std::to_string(slots - 1) + ".ppst";
         if (!lstat(to.c_str(), &st)) {

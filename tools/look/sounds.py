@@ -911,13 +911,28 @@ def courser():
                     (60, tone(180, 220, 440, attack=50, decay=70, partials=horn))), 3400))
 
 
+def peacock():
+    """Very large cards: one glides to the middle, one rises, one falls back."""
+    soft = ((1, 1.0), (2, 0.3), (3, 0.1))
+    return dict(
+        move=(mix((0, noise(90, 500, 1400, 3000, seed=151, swell=True)),
+                  (70, tone(60, 330, decay=14, partials=soft))), 3600),
+        open=(mix((0, noise(220, 300, 700, 4500, seed=152, swell=True)),
+                  (60, tone(300, 262, 523, attack=30, decay=150, partials=soft))), 4600),
+        back=(mix((0, tone(240, 523, 262, attack=10, decay=110, partials=soft)),
+                  (150, tone(90, 165, decay=25, partials=soft))), 4400),
+        value=(tone(55, 880, decay=16, partials=soft), 3000),
+        error=(mix((0, tone(90, 165, decay=30, partials=soft)), (120, tone(120, 147, decay=40, partials=soft))), 5200))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, phoebe, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
-                                 shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, goshawk, waxbill, courser)}
+                                 shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, goshawk, waxbill, courser,
+                                 peacock)}
 
 
 def sounds(look):

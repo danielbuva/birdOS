@@ -80,7 +80,9 @@ SYSTEMS_SOURCE = ROOT / "generate-launcher-catalog.py"
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
 PARTS = {"zip", "add", "source", "background", "menu", "apps"}
-LOOK = {"picture", "clip", "about", "like", "moves", "measured"}
+LOOK = {"picture", "clip", "kind", "about", "like", "moves", "measured"}
+# The page's groups, one for each look.
+KINDS = {"lists", "tiles", "cards", "tech", "places", "friends"}
 MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the
@@ -250,7 +252,7 @@ def offer(model: dict) -> dict:
         # "art" the words and "art_url" where the work and its license are.
         if any((ROOT / "apps" / name).glob("CREDITS*")) and not (look.get("art") and look.get("art_url")):
             raise SystemExit(f"offer: the look {name} needs art and art_url, its art is someone else's")
-        if not LOOK <= set(look) <= LOOK | {"easy", "ages", "art", "art_url"} or look["moves"] not in (True, False, None) or not all(
+        if not LOOK <= set(look) <= LOOK | {"easy", "ages", "art", "art_url", "off"} or look["kind"] not in KINDS or look["moves"] not in (True, False, None) or not all(
                 (ROOT / "site" / look[k]).is_file() for k in ("picture", "clip") if look[k]) or not (
                 look["measured"] is None or set(look["measured"]) == MEASURES):
             raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
