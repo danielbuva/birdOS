@@ -414,6 +414,21 @@ static int interrupted(const struct game *g, int timeout)
     return 0;
 }
 
+/* Applications are announced beside bird-mounts, which makes RetroArch's
+ * views. Only RetroArch opens them: it waits until bird-mounts has ended. If
+ * that failed, the game may still work. */
+static int wait_views(struct game *g)
+{
+    int64_t end = now_us() + 30 * SECOND, now;
+    int result = 0;
+    char state[64];
+    while (native && g->app == RETROARCH && !result &&
+           (!native_ask("state", "bird-mounts", state, sizeof(state)) ||
+            !strncmp(state, "waiting", 7) || !strncmp(state, "running", 7)))
+        result = (now = now_us()) < 0 || now >= end ? 1 : interrupted(g, 5);
+    return result;
+}
+
 /* A game chosen in the early menu arrives before the profile writers finish.
  * Ask for that job and sleep until a contract file is renamed into place. */
 static int wait_contract(struct game *g, struct scope *s)
@@ -421,7 +436,7 @@ static int wait_contract(struct game *g, struct scope *s)
     char event[4096];
     int result = 0;
     if (contracts(g))
-        return 0;
+        return wait_views(g);
     int fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
     char reply[64];
     if (fd < 0 || inotify_add_watch(fd, BIRD_RUN, IN_MOVED_TO | IN_CLOSE_WRITE) < 0 ||
@@ -444,7 +459,7 @@ static int wait_contract(struct game *g, struct scope *s)
     }
     if (fd >= 0)
         close(fd);
-    return result;
+    return result ? result : wait_views(g);
 }
 
 /* The script repairs these four keys and copies the settings for a player's
@@ -1104,6 +1119,8 @@ static int session(struct game *g, struct scope *s, const char *request)
     if (!native && (sd_bus_open_system(&s->bus) < 0 || sd_bus_set_method_call_timeout(s->bus, SECOND) < 0))
         return DECLINED;
     if ((result = wait_contract(g, s))) {
+        if (result == 1)  /* 30 s without an answer: bird-port-notice.py says so. */
+            store(BIRD_RUN "/port-notice", "unready\n");
         if (result != DECLINED)
             unlink(request);
         return result;
