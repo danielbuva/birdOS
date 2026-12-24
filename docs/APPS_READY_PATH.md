@@ -174,9 +174,26 @@ before `seatd` has its socket. Today both are done some 40 ms sooner. A game wit
 `rocknix-autostart` now waits for `bird-dev`. `seatd` stays listed as known in the test, because closing it takes a check every 5 ms for a socket that is long there when
 a program opens. **If RetroArch's views leave the line (row 3), look at it again.**
 
+### What a delay on A shows
+
+2026-12-24, build 18's SYSTEM and early archive from memory, a kernel with `delay_test=1` that sleeps 100 ms before one program starts. Three rounds each,
+control and delay in turn, 48 of 48 starts clean. Controls (n=24): menu 129, storage 351, applications 480 ms (480 to 500, in steps of 10).
+
+| 100 ms before | Applications later by | Reading |
+| --- | ---: | --- |
+| `/init` | 100 | Menu and storage move too, so the method works |
+| PID 1, and `bird-mounts` with it | 160 | PID 1 is on the line to its last ms. `bird-mounts` gave the other 60 |
+| `bird-ready`, all four jobs | 150 | `start` is on the line. `storage` has 50 to 60 ms of slack behind `bird-mounts` |
+| `bird-dev`, restore and watch | 50 | About 50 ms of slack behind `bird-mounts` |
+| `supervisor.sh` | 20 | Not on the line, as `seatd`, `bird-powerstate` and PipeWire (10 each, one step of the clock) |
+
+**So in build 18 `bird-mounts` was the last thing applications waited for,** 72 ms after PID 1. The next, storage and the device records, are there
+after 25. That is what 94399419 takes off the line for build 19: 45 ms at most, now from a measurement. **After it, storage and `bird-dev` come next.** The
+early archive's own steps are not in this, because they are not programs of their own.
+
 ## Not known
 
 - The inside of the hand-over on A. Marks are on main.
 - Why joining the folders takes 25 ms on A and 9 to 11 in the emulator. A part is the read-ahead of the row before it.
-- How much `bird-ready warm` gains, and whether it slows `bird-mounts`, since both read the card.
+- How much `bird-ready warm` gains. It does slow `bird-mounts`: without it beside them the views took 26 ms, not 58 (A, below).
 - How A's 160 ms between "applications ready" and the shell's start line split into loading bash and copying logs. `first-frame-prep-latest.log` tells it, and is on the list for A's next slot.
