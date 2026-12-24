@@ -398,6 +398,20 @@ def tern():
                     (130, tone(30, 1568, decay=9))), 3600))
 
 
+def lyrebird():
+    """The bird that copies what it hears: a small synth pluck, two bird notes
+    and a camera's shutter."""
+    pluck = ((1, 1.0), (2, 0.3), (3, 0.15))
+    shutter = mix((0, noise(9, 1500, 6000, seed=141, attack=1, decay=2)),
+                  (34, noise(14, 900, 5000, seed=142, attack=1, decay=3)))
+    return dict(
+        move=(tone(45, 784, 760, wave="triangle", decay=14, partials=pluck), 3200),
+        open=(mix((0, tone(110, 659, decay=45, partials=pluck)), (70, chirp(110, 2100, 3100, 0.07, 36))), 4200),
+        back=(mix((0, chirp(80, 2800, 1900, 0.07, 36)), (70, tone(150, 440, decay=55, partials=pluck))), 3800),
+        value=(shutter, 3000),
+        error=(mix((0, tone(90, 233, wave="triangle", decay=45)), (115, tone(130, 196, wave="triangle", decay=60))), 4800))
+
+
 def linnet():
     """A journal of pressed flowers: dry petals, a page, and small plucked notes."""
     pluck = ((1, 1.0), (2.0, 0.22), (5.4, 0.04))
@@ -418,7 +432,7 @@ def linnet():
 
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, linnet)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, linnet)}
 
 
 def sounds(look):

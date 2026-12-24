@@ -245,7 +245,8 @@ def offer(model: dict) -> dict:
     # it moves by itself (null until its maker says), and what A measured against our menu.
     # Until then measured is null and the page says so. Never an estimate.
     for name, look in src["looks"].items():
-        if set(look) != LOOK or look["moves"] not in (True, False, None) or not all(
+        # "easy" marks a look made to be read with poor eyes, "ages" one made for those years.
+        if not LOOK <= set(look) <= LOOK | {"easy", "ages"} or look["moves"] not in (True, False, None) or not all(
                 (ROOT / "site" / look[k]).is_file() for k in ("picture", "clip") if look[k]) or not (
                 look["measured"] is None or set(look["measured"]) == MEASURES):
             raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
