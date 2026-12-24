@@ -1,10 +1,21 @@
 # The start's small files as one file
 
-A design of 2026-12-23. **Proposal: nothing is built.** The supervisor thread agrees to the design. Building waits for build 18's
-marks on A: **with less than about 30 ms to gain it is left.**
+**Written on 2026-12-24, off (`PACK_BIRD` in [payload.py](../kernel/rocknix/provision/payload.py)), in no build, on no handheld.**
+Build 18's marks on A decided it: names, sizes and digests take 89 ms there, not the 45 to 50 below, so the pack gives about 60 to 70 ms
+by itself (estimate, [audit](BOOT_AUDIT.md#to-applications)). Together with the two lines about 95 to 105, because both sides then
+no longer read the card at once (estimate).
 
-**The marks are there (2026-12-24, eight starts of build 18 on A): names, sizes and digests take 89 ms, not 45 to 50.**
-So the pack would give about 60 to 70 ms by itself (estimate). See the [audit](BOOT_AUDIT.md#to-applications).
+| Piece | State |
+| --- | --- |
+| Packer, and what signing compares ([packed.py](../kernel/rocknix/provision/packed.py)) | Done. The same files give the same bytes |
+| Release check, native and shell | Done. Both refuse the same damage (`test-release-verify.py`, both forms). The native one mounts the file it has hashed, through the same open file |
+| Start on the emulated board ([check-two-lines.py](../tools/cloud/check-two-lines.py)) | Folder, pack, pack with two lines, and pack without the native check arrive with the same mounts and files. A damaged, short or missing pack stops with its reason. The loop device reads through memory and is read-only |
+| Updater, repair, L2+R2 | Done. The update, repair and rescue tests pass with a pack in every build after the first (`test-packed.py`) |
+| Open | Install, keep and go back while the pack is mounted, power cuts from folder to pack and back, build 18's tools beside a pack (updates thread). The complete guest. Eight starts on A |
+
+**Three things differ from the design below:** every file in the pack may be run (0755), as on FAT today, where Linux gives every file
+that mode. On the Mac, which has no squashfs-tools, packer and signer use the ones in the running build's volume. And the native check mounts
+the pack itself, which saves the start two programs.
 
 **In short: `bird/` becomes one small read-only squashfs file, `bird.sqfs`.** The start reads and hashes that one file instead of
 about 70, and mounts it where the folder is today, so no path changes. The menu's background and everything rescue needs stay outside.
@@ -75,10 +86,9 @@ Moving programs that never change with the build into SYSTEM remains possible af
 
 ## Order
 
-1. Marks of build 18 on A.
-2. The packer, both verifiers and `post-flash.sh`, with the existing test that damages every file and compares the two checks, extended to the pack.
-3. `offline.py`, `handheld.py` and `bird-rescue.c`. The updates thread agrees. Start from main after the work on
-   themes in these files has landed.
+1. Done: marks of build 18 on A.
+2. Done: the packer, both verifiers and `post-flash.sh`, with the existing test that damages every file and compares the two checks, extended to the pack.
+3. `offline.py` and `bird-rescue.c`. Done, `handheld.py` needed nothing.
 4. The power-cut check with real builds: folder to pack, pack to pack, back again, and repair with a damaged pack. Then one guest
    case that installs, keeps and goes back while the running pack is mounted, each ending with BIRD read-only and marked clean
    (`check-update-guest.py`, by the updates thread once the packer exists).

@@ -41,7 +41,9 @@ SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
 GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
 FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer.
-PLACED = {"KERNEL", "dtb.img", "bird-initramfs.cpio.gz"}  # What the loader reads.
+PLACED = {"KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
+# bird/ as one file with the menu's background beside it (packed.py). A release has these two or the folder.
+PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
 # Start archives with an added theme's menu in place of ours (themes.py). They
 # are made on the card and stay outside the signed release folders.
 THEMES = "bird-menu"
@@ -281,8 +283,13 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     require([r for r in rows if r[0] == "release"] == [["release", release]]
             and rows[0] == ["schema", "bird-deploy-v1"], "manifest release")
     expected = {}
+    inside = {}
     inputs = set()
     for r in rows:
+        if r[0] == "packed":
+            require(len(r) == 5 and re.fullmatch("bird/[A-Za-z0-9._/-]+", r[1]) and r[1] not in inside,
+                    "invalid packed file")
+            inside[r[1]] = [int(r[3]), r[4]]
         if r[0] == "input":
             require(len(r) == 6 and r[1] not in inputs and re.fullmatch("[0-7]{3}", r[2])
                     and re.fullmatch("[0-9]+", r[3]) and re.fullmatch("[0-9a-f]{64}", r[4])
@@ -294,28 +301,37 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     # The trial kernels use just one of post-flash.sh's optional authorities.
     require(inputs in INPUT_SETS or not pinned and inputs == SOURCE_INPUTS,
             "manifest inputs incompatible with boot hook")
+    require(bool(inside) == (PACK in expected) == (PICTURE in expected)
+            and not (inside and any(name.startswith("bird/") for name in expected)), "bird/ and its pack are mixed")
     require({"KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh", "mount-storage.sh",
-             "bird/bird-launcher", "bird/bird-device-contract.tsv", SELECTOR} <= expected.keys()
+             "bird/bird-launcher", "bird/bird-device-contract.tsv", SELECTOR} <= expected.keys() | inside.keys()
             and expected == {k:v for k,v in files.items() if k not in (manifest, ".complete")},
             "payload inventory mismatch")
     for name in files:
         require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
-                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR}
+                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE}
                 or name.startswith(("bird/", "update/")), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
     compatible(files, managed, release=release, pinned=pinned)
+    # What is in the pack is compared with its rows before the build is signed.
+    # After that the signed digest of the pack says the same, and nothing opens it.
+    body = lambda name: regular(boot/name).read_bytes()
+    if inside and signed is None:
+        import packed
+        body = packed.check(boot/PACK, rows, lambda data: hashlib.sha256(data).hexdigest()).__getitem__
+    readable = signed is None or not inside
     with gzip.open(boot/"bird-initramfs.cpio.gz") as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
             overlay.count(f"BIRD_LOADER_RELEASE={release}\n".encode()) == 1 and
-            f"RELEASE_ID={release}" in regular(boot/"bird/supervisor.sh").read_text().splitlines(),
+            (not readable or f"RELEASE_ID={release}" in body("bird/supervisor.sh").decode().splitlines()),
             "wrong initramfs or supervisor release binding")
     for name, artifact in (("KERNEL", files["KERNEL"]), ("dtb.img", files["dtb.img"]),
                            (SYSTEM, managed[SYSTEM])):
         declared = [[int(r[3]), r[4]] for r in rows if r[:2] == ["input", name]]
         require(declared == [artifact], f"{name} mismatch")
-    contract = (boot/"bird/bird-device-contract.tsv").read_text().splitlines()
+    contract = body("bird/bird-device-contract.tsv").decode().splitlines() if readable else None
     if slot is not None:
         require(slot in (2, 3), "unsupported SYSTEM slot")
         hook = (boot/"post-flash.sh").read_text().splitlines()
@@ -325,7 +341,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     for key, value in (("dtb.compatible", CONTRACT["model"]), ("kernel.release", CONTRACT["kernel"]),
                        ("storage.content_device", "/dev/mmcblk0p6" if slot else "/dev/mmcblk0p2"),
                        ("storage.root_device", "/dev/mmcblk0p5" if slot else "/birddata/"+STORAGE)):
-        require([line for line in contract if line.startswith(key+"\t")] ==
+        require(not readable or [line for line in contract if line.startswith(key+"\t")] ==
                 [key+"\tstring\t"+value], "wrong device or ABI")
     if signed is None:
         # The early start mounts what this line names. A signed build that is
@@ -348,19 +364,19 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
                 "missing or unexpected pack")
     else:
         require(set(managed) == {SYSTEM}, "unmanaged runtime")
-    if managed[SYSTEM][1] == SPLIT_SHA:
+    if managed[SYSTEM][1] == SPLIT_SHA and readable:
         require("components.json" in managed, "split SYSTEM needs explicit selection")
-        runner = regular(boot/"bird/run-content.sh").read_text()
+        runner = body("bird/run-content.sh").decode()
         expected_routes = routes(options, {p:managed[f"packs/{p}.birdpack"][1] for p in packs})
         actual = "\n".join(line for line in runner.splitlines() if ") bird_mount_provider " in line)
         require(actual == expected_routes and f"/Bird/runtime/{release}/packs/" in runner and
                 "&& bird_prepare_provider && start_display_and_services" in runner,
                 "provider bindings differ from signed selection")
     native = "bird/core-routes.tsv"
-    if native in files:
+    if readable and native in files | inside:
         require(managed[SYSTEM][1] == SPLIT_SHA and
-                0 < files[native][0] < 16384, "native routes require a split SYSTEM")
-        raw = (boot/native).read_bytes()
+                0 < (files | inside)[native][0] < 16384, "native routes require a split SYSTEM")
+        raw = body(native)
         facts = {}
         try:
             for row in raw.decode("ascii").splitlines()[1:]:

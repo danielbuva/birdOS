@@ -44,11 +44,13 @@ static int route_file(struct route *r, char *text, size_t size)
     FILE *manifest = fopen(path, "re");
     if (!manifest)
         return 1;
-    bool listed = false;
+    bool listed = false, packed = false;    /* In bird/, or in bird.sqfs, whose digest the start checked. */
     while (fgets(line, sizeof(line), manifest)) {
         static const char entry[] = "file\tbird/core-routes.tsv\t";
         if (!strncmp(line, entry, sizeof(entry) - 1))
             listed = true;
+        if (!strncmp(line, "packed\tbird/core-routes.tsv\t", 28))
+            listed = packed = true;
     }
     bool ok = feof(manifest) && !ferror(manifest);
     fclose(manifest);
@@ -57,7 +59,10 @@ static int route_file(struct route *r, char *text, size_t size)
     if (lstat(ROUTES, &bound))
         return !listed && errno == ENOENT ? DECLINED : 1;
     snprintf(path, sizeof(path), "/flash/bird-releases/%s/bird/core-routes.tsv", r->release);
-    if (!listed || !S_ISREG(bound.st_mode) || lstat(path, &real) ||
+    if (packed && lstat("/flash/bird", &real))
+        return 1;
+    if (packed ? !S_ISREG(bound.st_mode) || real.st_dev != bound.st_dev :
+        !listed || !S_ISREG(bound.st_mode) || lstat(path, &real) ||
         real.st_dev != bound.st_dev || real.st_ino != bound.st_ino)
         return 1;
     return load(ROUTES, text, size) > 0 ? 0 : 1;

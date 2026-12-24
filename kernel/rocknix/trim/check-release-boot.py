@@ -9,6 +9,7 @@ import re
 import runpy
 import struct
 import subprocess
+import sys
 import tempfile
 
 extract = runpy.run_path(str(Path(__file__).parents[1] / "release_verify.py"))["extract_newc_member"]
@@ -230,12 +231,18 @@ def make_overlay(root, *, zstd=False, handoff=None):
         f"{base}/deploy-manifest.tsv": manifest,
         f"{base}/.complete": hashlib.sha256(manifest).hexdigest().encode() + b"\n",
     }
-    for path in [card / "post-flash.sh", card / "mount-storage.sh", *(card / "bird").rglob("*")]:
+    for path in [card / "post-flash.sh", card / "mount-storage.sh", *(card / "bird").rglob("*"),
+                 card / "bird.sqfs", card / "launcher-base.xrgb"]:
         if path.is_file():
             files[f"{base}/{path.relative_to(card)}"] = path.read_bytes()
     files["check-storage"] = (card / "mount-storage.sh").read_bytes()
     files["birddata/Bird/namespace-v1.tsv"] = b"revision\tbird-canonical-namespace-v1\nstate\tcommitted\n"
-    contract = (card / "bird/bird-device-contract.tsv").read_bytes().splitlines()
+    if (card / "bird.sqfs").is_file():
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "provision"))
+        import packed
+        contract = packed.contents(card / "bird.sqfs")["bird/bird-device-contract.tsv"].splitlines()
+    else:
+        contract = (card / "bird/bird-device-contract.tsv").read_bytes().splitlines()
     if b"storage.root_device\tstring\t/birddata/Bird/runtime/storage.ext4" in contract:
         files["birddata/Bird/runtime/storage.ext4"] = files.pop("birddata/MUOS/runtime/ROCKNIX-STORAGE")
     dirs = {"seed/bird"} | {str(p) for name in files for p in Path(name).parents if p != Path(".")}
