@@ -61,6 +61,7 @@ struct service {
     const char *unless_exists;  /* start only if this path is missing */
     enum restart restart;
     int restart_ms;
+    bool restart_backs_off;     /* doubles the pause each time, up to 30 s; a minute up resets it */
     int stop_ms;                /* SIGTERM to SIGKILL */
     int nice;
     bool idle_io;               /* card reads wait for everyone else's */
@@ -99,6 +100,7 @@ static struct {
     enum state state;
     pid_t pid, post_pid, check_pid;
     int status;
+    int pause_ms;               /* the next restart's, when it backs off */
     long long deadline;         /* restart or kill time, monotonic ns */
     long long started, ready;
     bool requested;             /* asked for on the socket: an on-demand start */
@@ -459,6 +461,11 @@ static void stop(int i)
     arm_timer();
 }
 
+#ifndef RESTART_SETTLED_MS
+#define RESTART_SETTLED_MS 60000
+#define RESTART_PAUSE_MAX_MS 30000
+#endif
+
 static void exited(int i, int status)
 {
     const struct service *s = &SVC(i);
@@ -485,8 +492,14 @@ static void exited(int i, int status)
         run[i].state = DONE;
         run[i].ready = now();
     } else if (s->restart == ALWAYS || (s->restart == ON_FAILURE && !ok)) {
+        int pause = s->restart_ms;
+        if (s->restart_backs_off) {
+            if (run[i].pause_ms && now() - run[i].started < RESTART_SETTLED_MS * MS)
+                pause = run[i].pause_ms;
+            run[i].pause_ms = pause < RESTART_PAUSE_MAX_MS / 2 ? pause * 2 : RESTART_PAUSE_MAX_MS;
+        }
         run[i].state = RESTARTING;
-        run[i].deadline = now() + (long long)s->restart_ms * MS;
+        run[i].deadline = now() + (long long)pause * MS;
         arm_timer();
     } else {
         run[i].state = ok ? STOPPED : FAILED;
