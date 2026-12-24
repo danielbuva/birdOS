@@ -33,6 +33,24 @@ ON_A = {
 }
 
 
+# Calls through code that a program writes and then changes, as emulators do. A call
+# that took the place of another instruction still has to pair with its return.
+CHANGED = """
+#include <sys/mman.h>
+int main(void) {
+    unsigned *code = mmap(0, 4096, 7, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    unsigned text[] = {0xaa1e03e9, 0xd503201f, 0xd65f0120, 0xd65f03c0}; /* mov x9, x30; nop; ret x9; ret */
+    for (int round = 0; round < 2; round++) {
+        for (int i = 0; i < 4; i++) code[i] = text[i];
+        __builtin___clear_cache((char *)code, (char *)(code + 4));
+        for (volatile int i = 0; i < 20000; i++) ((void (*)(void))code)();
+        text[1] = 0x94000002; /* bl to the last ret */
+    }
+    return 0;
+}
+"""
+
+
 def said(function, *arguments):
     text = io.StringIO()
     with contextlib.redirect_stdout(text):
@@ -57,7 +75,7 @@ with tempfile.TemporaryDirectory() as folder:
     out.with_suffix(".maps").write_text(f"7f0000001000-7f0000002000 r-xp 00001000 00:00 1   {program}\n"
                                         "7ffff000-7ffff800 rw-p 00000000 00:00 0   [stack]\n")
     out.with_suffix(".lines").write_text("7f0000001000 100 100 0 -\n7f0000001004 100 400 300 address\n"
-                                         "7f0000001100 100 100 0 -\n7fffff000000 1 1 0 -\n")
+                                         "7f0000001100 60 60 0 -\n7f0000001100 40 40 0 -\n7fffff000000 1 1 0 -\n")
     cycles.functions = lambda path: [(0x401000, "slow(int)"), (0x401100, "quick")]
     found = cycles.read(out)[str(program)]
     assert found[0x401004] == (100, 400, 300, "address") and len(found) == 3
@@ -96,5 +114,10 @@ with tempfile.TemporaryDirectory() as folder:
             for name, real in ON_A.items():
                 if name.startswith(family + "/"):
                     assert abs(seen[name] - real) < 0.35 + 0.05 * real, f"{name}: model {seen[name]:.2f}, A {real}"
+        (folder / "changed.c").write_text(CHANGED)
+        subprocess.run([cc, "-O2", "-static", folder / "changed.c", "-o", folder / "changed"], check=True)
+        subprocess.run([emulator, "-plugin", f"{plugin},out={folder / 'changed-run'}", folder / "changed"], check=True)
+        wrong = json.loads((folder / "changed-run.json").read_text())["wrong_guesses"]
+        assert wrong < 8000, f"{wrong} wrong guesses: a changed instruction was taken for the old one"
         print(f"ok - the model agrees with A on {len(ON_A)} sequences")
 print("ok - costs are found by function and by line")
