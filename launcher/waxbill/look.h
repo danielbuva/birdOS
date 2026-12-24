@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Waxbill as a look (launcher/bird-look.h): GamePal's soft light menu
+ * (apps/waxbill/README.md). */
+#define LOOK_NAME "waxbill"
+#define LOOK_CODE "waxbill/waxbill.h"
+#define LOOK_PICTURES 1
+#define LOOK_MOVES 1 /* Home is a row of four to a page */
+#define LOOK_FILM_COST(wave) ((void)(wave), wx_redraw())

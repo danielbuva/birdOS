@@ -11,8 +11,8 @@ The idea is Zhi's ["Lava lamp"](https://themezer.net) theme for the Switch, amon
 downloaded on Themezer. Its page states no licence, so nothing of it is here: the drawing, the
 code and the sounds are our own, and it was not copied from screenshots.
 
-State: in the source, **on no unit**. Host runs only, not yet the emulated handheld
-(`tools/frontend/check.py`). Not meant for build 20.
+State: in the source, **on no unit**. Host runs, and the emulated-handheld menu check
+(`tools/frontend/check.py`, 2026-12-24) passes. Not meant for build 20.
 
 ## Moving
 
@@ -67,4 +67,6 @@ sh tools/look/build.sh waxwing /tmp/out              # add -DLOOK_ANIMATE_AFTER_
 python3 -B tools/look/demo.py waxwing /tmp/out       # film the real menu, invented titles
 sh apps/waxwing/build.sh FOLDER                      # then, where the keys are:
 python3 tools/apps/app.py pack FOLDER APPS_KEY waxwing-1.birdapp BUILD_KEY
+sh tools/look/build.sh waxwing /tmp/g -DLOOK_GUEST      # then, in an emulated handheld:
+tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 uaa=22 uaua=11
 ```
