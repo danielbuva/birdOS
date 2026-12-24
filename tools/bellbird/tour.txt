@@ -1,0 +1,70 @@
+300 p 00-dark
+1500 p 01-home
+600 d
+300 d
+300 u
+300 u
+700 a
+80 p 02-sweep
+900 p 03-play
+500 d
+500 a
+1100 p 04-systems
+500 d
+350 d
+350 d
+500 a
+1100 p 05-lineup
+600 d
+600 d
+600 d
+600 d
+900 p 06-no-art
+700 y
+1100 p 07-add-to
+700 a
+900 p 08-favourite
+700 b
+600 d
+300 d
+300 d
+300 d
+600 a
+600 d
+500 p 09-accents
+600 d
+1400 p 09-long-name
+600 s
+1300 p 10-start-page
+700 b
+600 b
+700 b
+600 u
+600 a
+1100 p 11-search
+600 a
+500 d
+400 r
+400 r
+400 r
+600 a
+1200 p 12-search-typed
+600 b
+600 b
+600 b
+700 b
+500 d
+300 d
+300 d
+300 d
+300 d
+600 a
+1200 p 13-recent
+700 b
+500 d
+500 a
+1100 p 14-manage
+700 b
+500 d
+600 a
+1400 p 15-quit
