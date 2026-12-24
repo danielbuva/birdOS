@@ -231,7 +231,7 @@ Nothing reads systemd unit files, nor user units in
     The developer flag `Bird/dev/ordered-shutdown` on BIRD-DATA stops every
     service in reverse order first. Both modes end with the same
     [final stage](docs/SUPERVISOR.md#installed-test-build-on-c): TERM, up to
-    10 s for programs to exit, KILL, sync and unmount. The real data mount lives at `/run/bird-data`,
+    21 s for programs to exit, KILL, sync and unmount. The real data mount lives at `/run/bird-data`,
     outside the `/storage` loop filesystem backed by a file on that partition. A bind alias
     publishes it at `/storage/bird-data`, permitting shutdown to unmount nested
     aliases, then the loop filesystem, and finally remount the data partition,
