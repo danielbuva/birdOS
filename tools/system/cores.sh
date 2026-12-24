@@ -137,6 +137,7 @@ cores_prepare_source() {
             sed -i 's/\r$//' mupen64plus-video-gliden64/src/{Graphics/OpenGLContext/GLFunctions.h,PluginAPI.c}
             recipe_patch "$recipe/parallel-renderer.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-files.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-backgrounds.patch" -p1 --fuzz=0
             rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
