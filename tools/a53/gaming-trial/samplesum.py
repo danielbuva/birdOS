@@ -11,10 +11,11 @@ GAP = {'ppsspp': int(sys.argv[3], 0)} if len(sys.argv) > 3 and sys.argv[3][:2] =
 T = {k: names(f) for k, f in nm.items()}; R = collections.defaultdict(list)
 for o in map(json.loads, open(D+'/samples.jsonl')):
     if o['label'] != 'samples': continue
-    end = (o['mono']+o['picture'])*1e6; P = []; M = []; N = dict(o['names'])
-    for l in gzip.open(f"{D}/samples-{o['k']}.txt.gz", 'rt', errors='replace'):
+    end = (o['mono']+o['picture'])*1e6; P = []; M = []; N = dict(o['names']); LINES = gzip.open(f"{D}/samples-{o['k']}.txt.gz", 'rt', errors='replace').read().splitlines()
+    if not N: N = {x[1]: x[2] for x in (l.split(' ', 2) for l in LINES) if x[0] == 'N'}   # sched.c looks for new threads every 200 ms
+    for l in LINES:
         x = l.split()
-        if x[0] == 'P' and float(x[1]) < end and x[3] in o['names']: P.append((x[3], int(x[4], 16)))
+        if x[0] == 'P' and float(x[1]) < end and x[3] in N: P.append((x[3], int(x[4], 16)))
         elif x[0] == 'M': a, b = (int(y, 16) for y in x[1].split('-')); M.append((a, b, int(x[3], 16), x[-1] if len(x) > 6 else 'no file'))
     main = min(N, key=int); c = collections.defaultdict(collections.Counter)
     for t, ip in P:

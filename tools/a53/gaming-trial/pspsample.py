@@ -5,7 +5,8 @@ class Loader(threading.Thread):
     def __init__(s): super().__init__(daemon=True); s.go = True; s.seen = []; s.names = {}; s.start()
     def run(s):
         q = now(); pid = None
-        while s.go and now()-q < 20:
+        while s.go and now()-q < 180:   # the start first reads the whole game, tens of seconds
+            if not os.path.exists(REC): time.sleep(.004); continue
             pid = pid or next((p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm').startswith('ppsspp') and glob.glob(p+'/task/*')), None)
             if pid:
                 n = {x.split('/')[-2]: r(x) for x in glob.glob(pid+'/task/*/comm')}; s.names.update({k: v for k, v in n.items() if v}); 'ExecLoader' in n.values() and s.seen.append(now())
