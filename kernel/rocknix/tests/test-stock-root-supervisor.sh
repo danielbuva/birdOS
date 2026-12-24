@@ -865,6 +865,7 @@ logs() (
 	[ "$2" != dies ] || exit 0
 	# Nothing of the last boot has moved yet.
 	[ "$2" != whole ] || [ "$(cat "$LOG")" = "last boot" ]
+	[ "$2" != stopped ] || { leave_logs; exit 0; }
 	EARLY_DUE=$3
 	settle_logs
 	echo "two $2"
@@ -880,6 +881,14 @@ echo 7 >"$TMP/early.pid"
 logs bbbbbbbb dies ''
 [ "$(cat "$TMP/logs/stock-root-supervisor.log" "$TMP/logs/id")" = 'last boot
 aaaaaaaa' ]
+# A power off in the first game: this boot's lines under its own name, no copies.
+logs cccccccc stopped ''
+[ "$(cat "$TMP/logs/stock-root-supervisor-cccccccc.log")" = 'one dies
+one stopped' ]
+[ "$(cat "$TMP/logs/stock-root-supervisor.log" "$TMP/logs/id")" = 'last boot
+aaaaaaaa' ]
+[ ! -e "$TMP/logs/stock-root-supervisor-aaaaaaaa.log" ]
+echo 'one dies' >"$TMP/first.log"
 logs bbbbbbbb whole open
 [ "$(cat "$TMP/logs/stock-root-supervisor.log")" = 'one dies
 one whole
@@ -897,6 +906,7 @@ two again' ]
 # Both ways a menu gets there, and before anything writes to those logs.
 grep -A2 -Fx '	EARLY_DUE=open' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 grep -B1 -Fx '	after_game_start' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+sed -n '/^supervisor_signal() {/,/^}/p' "$SUPERVISOR" | grep -Fqx '	leave_logs'
 grep -A1 -F '= ordered ] || backlight_power 4' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 
 # The development entry runs only the request and never rotates logs.
