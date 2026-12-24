@@ -4,7 +4,8 @@ A theme for the menu: a bird book. Each root is a plate, its bird on the left pa
 the right, and Left and Right turn the page. A game is a species to be sighted: it is ticked once
 played, and its page is a field record. A birder's life list is the list of every species they have seen.
 
-State: in the source, **on no unit**, in no build. Host runs only. It is a
+State: in the source, **on no unit**, in no build. Host runs and the emulated handheld only: the
+[frontend check](../../docs/FRONTENDS.md#adding-one) passed on 2026-12-24 (game, row away and back, no wake-ups at rest). It is a
 [look](../../docs/FRONTENDS.md#adding-a-look): our launcher built with another way of drawing and moving.
 
 ## Buttons

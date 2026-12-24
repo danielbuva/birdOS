@@ -146,15 +146,23 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     shutil.copy(work/"themes/xmbird-1.birdapp", work/"packages")
     public = work/"apps.pub"
     subprocess.run(["openssl", "rsa", "-in", work/"key", "-pubout", "-out", public], check=True, stderr=subprocess.DEVNULL)
-    subprocess.run(["openssl", "rsa", "-in", work/"build-key", "-pubout", "-out", work/"other.pub"],
+    subprocess.run(["openssl", "rsa", "-in", work/"build-key", "-pubout", "-out", work/"build.pub"],
+                   check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "genrsa", "-out", work/"third-key", "2048"], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "rsa", "-in", work/"third-key", "-pubout", "-out", work/"other.pub"],
                    check=True, stderr=subprocess.DEVNULL)
     try:
-        put_apps(work/"packages", work/"other.pub", data)
+        put_apps(work/"packages", work/"other.pub", work/"build.pub", data)
         raise AssertionError("a package of another key went in")
     except ValueError:
         pass
+    try:
+        put_apps(work/"packages", public, work/"other.pub", data)
+        raise AssertionError("a theme of another build key went in")
+    except ValueError:
+        pass
     shutil.rmtree(data/APPS)
-    put_apps(work/"packages", public, data)
+    put_apps(work/"packages", public, work/"build.pub", data)
     (data/LANGUAGES).mkdir(parents=True)
     for code in ("es", "pt"):
         (data/LANGUAGES/f"{code}.birdlang").write_bytes(b"BIRDMENU " + code.encode()*400)
