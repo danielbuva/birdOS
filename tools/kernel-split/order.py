@@ -48,7 +48,8 @@ def base(name):
 
 def fronts(tree):
     """The sections of ordinary functions, and for every front the ones that come late."""
-    seen = {base(x) for x in (HERE / 'ran.txt').read_text().splitlines() if x and x[0] != '#'}
+    seen = {base(x) for entry in ('ran.txt', 'verbose-ran.txt')
+            for x in (HERE / entry).read_text().splitlines() if x and x[0] != '#'}
     with (tree / 'vmlinux.o').open('rb') as f:
         elf = ELFFile(f)
         sections = list(elf.iter_sections())
