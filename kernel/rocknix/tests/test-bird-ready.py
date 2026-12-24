@@ -304,6 +304,15 @@ class Ready(unittest.TestCase):
                 self.assertEqual(self.run_tool("unpack").returncode, 0)
                 self.assertEqual({k for k, there in enumerate(blocks(one)) if there}, wanted)
         order.write_text("/usr/lib/one\n/usr/lib/two\nGBC /usr/lib/libretro/b_libretro.so\nGB /usr/lib/libretro/a_libretro.so")
+        # Our own player's files too, once it is on (apps/player).
+        with order.open("a") as f:
+            f.write("\nsmall /usr/bin/bird-kiosk\n")
+        check("unpack", one, two)
+        small = self.root/"storage/bird-data/Bird/dev/small-player"
+        small.parent.mkdir(parents=True, exist_ok=True)
+        small.write_text("")
+        check("unpack", one, two, kiosk)
+        small.unlink()
         recent.unlink(missing_ok=True)
         check("last")       # nothing played yet
         with order.open("a") as f:

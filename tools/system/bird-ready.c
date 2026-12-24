@@ -791,6 +791,8 @@ int main(int argc, char **argv)
         static char list[16384];
         ssize_t size = load(FIRST_GAME, list, sizeof list - 1);
         list[size > 0 ? size : 0] = 0;
+        if (*argv[1] == 'u' && !access(path(DEV "small-player"), F_OK))
+            group(list, "small", 5);    /* apps/player starts first then, and needs little */
         (*argv[1] == 'u' ? unpack : last_game)(list);
         return 0;
     }
