@@ -70,7 +70,7 @@ Against our menu's program and wallpaper that is about 320 KB less to load, so a
 [`tools/look/trial.py`](../../tools/look/trial.py), also has a variant without any glide), frames per
 glide and tearing, and the look on the real screen.
 
-**Not there:** menu sounds of its own (the menu's own sounds work), game clips, the in-game menu's
+**Not there:** game clips, the in-game menu's
 colours (a `look` file). Russian, Japanese, Korean and Chinese use the plain menu's letters, and their
 columns have no names at the edges.
 
@@ -88,3 +88,7 @@ python3 -B tools/look/demo.py tern /tmp/out          # film the real menu, inven
 sh apps/tern/build.sh FOLDER                         # then, where the keys are:
 python3 tools/apps/app.py pack FOLDER APPS_KEY tern-1.birdapp BUILD_KEY
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
