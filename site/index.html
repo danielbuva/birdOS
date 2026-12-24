@@ -693,7 +693,7 @@
   }
   // The config is also the inventory for future add-ons. Never list a pack
   // as installed when this release cannot supply it.
-  function say(text) { $("status").textContent = $("make-status").textContent = text; $("status").classList.remove("unseen"); }
+  function say(text) { $("status").textContent = $("make-status").textContent = text; $("make-status").classList.remove("unseen"); }
   // The card file is packed in the browser, so an old one can't make it.
   function cant() {
     return offer.download && !offer.parts.zip && typeof CompressionStream !== "function" ?
@@ -2073,7 +2073,7 @@
       if (cancelled) throw new Error("cancelled");
       save(blob, "birdOS-" + offer.version + ".img.gz");
       say(phone ? "Saved on this phone. Next: send the link to a computer." : "Saved. Next: put it on a card.");
-      $("status").classList.add("unseen"); // read aloud; the box below shows it
+      $("make-status").classList.add("unseen"); // read aloud; the box below shows it
       savedAs = was;
       $("done").hidden = false;
       doneText();
