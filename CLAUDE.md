@@ -71,6 +71,7 @@ only what the task needs:
 | Magpie, the island map theme for ages 8 to 10: things to find, stamps for games without art, its cost | [magpie](apps/magpie/README.md) |
 | birdcube, the glass cube theme: buttons, cost, live drawing against pictures, legal points | [birdcube](apps/birdcube/README.md) |
 | Dipper, the liquid border theme: tiles and panels that swell out of the screen's edge, cost | [Dipper](apps/dipper/README.md) |
+| Phoebe, the magical anime theme with licensed paintings: what moves, what the start carries, credits | [phoebe](apps/phoebe/README.md) |
 | Lyrebird, a theme the player makes their own: photo, colour, layout, favorites up front | [lyrebird](apps/lyrebird/README.md) |
 | wheelbird, the click-wheel style theme: lists, split view, shelf of covers, costs, legal points | [wheelbird](apps/wheelbird/README.md) |
 | Violetear, the violet tile theme: the tiles that divide anew, its cost | [violetear](apps/violetear/README.md) |

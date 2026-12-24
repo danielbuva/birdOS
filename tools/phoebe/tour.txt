@@ -1,0 +1,53 @@
+2000 .
+600 p 01-home
+800 d
+600 p 02-listen
+800 d
+800 d
+800 d
+80 p 03-flying
+700 d
+800 d
+900 p 04-quit
+700 d
+700 a
+100 p 05-blooming
+900 p 06-play
+700 d
+700 a
+1400 p 07-systems
+600 a
+2000 p 08-games
+350 d
+300 d
+300 d
+300 d
+1000 p 09-games-scrolled
+700 y
+1400 p 10-add-to
+700 b
+700 b
+700 b
+700 b
+900 d
+200 d
+200 d
+200 d
+200 d
+1200 p 11-manage
+700 a
+1200 p 12-manage-inside
+700 d
+600 a
+1500 p 13-deeper
+700 b
+700 b
+700 b
+900 .
+700 a
+700 d
+700 a
+700 a
+900 d
+900 p 14-games-again
+700 a
