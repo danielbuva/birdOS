@@ -486,6 +486,17 @@ def fantail():
         value=(mix((0, noise(22, 3000, 7000, seed=160)), (0, tone(40, 880, decay=12))), 2800),
         error=(mix((0, noise(60, 300, 900, seed=161)), (110, noise(80, 250, 700, seed=162))), 4200))
 
+def roller():
+    """A pinball table: a lamp's tick, a bumper's ping, a flipper's clack."""
+    bell = ((1, 1.0), (2.76, 0.5), (5.4, 0.2))
+    return dict(
+        move=(mix((0, noise(6, 1800, 5200, seed=171, attack=1, decay=2)), (0, tone(50, 1244, decay=14, partials=bell))), 2900),
+        open=(mix((0, tone(140, 1046, decay=40, partials=bell)), (55, tone(160, 1568, decay=50, partials=bell)),
+                  (110, tone(180, 2093, decay=55, partials=bell))), 4200),
+        back=(mix((0, noise(30, 300, 2200, seed=172, attack=1, decay=8)), (0, tone(60, 180, 120, decay=20))), 4200),
+        value=(tone(60, 1760, decay=16, partials=bell), 2800),
+        error=(mix((0, tone(90, 110, wave="triangle", decay=40)), (110, tone(130, 98, wave="triangle", decay=55))), 5200))
+
 
 def linnet():
     """A journal of pressed flowers: dry petals, a page, and small plucked notes."""
@@ -520,6 +531,21 @@ def duckling():
         extra1=(mix((0, peep), (110, peep)), 2200))
 
 
+def hummingbird():
+    """A charm bracelet: small metal charms touching each other."""
+    silver = ((1, 1.0), (2.41, 0.45), (4.12, 0.2), (6.3, 0.07))
+
+    def clink(ms, f, fall):
+        return tone(ms, f, attack=1, decay=fall, partials=silver)
+    return dict(
+        move=(mix((0, clink(70, 2093, 18)), (24, clink(60, 2637, 14))), 3000),
+        open=(mix(*((at, clink(220, f, 75)) for at, f in ((0, 1319), (45, 1661), (90, 1976), (135, 2637)))), 4600),
+        back=(mix((0, clink(150, 1976, 45)), (55, clink(180, 1319, 60))), 4000),
+        value=(clink(55, 3136, 14), 2800),
+        error=(mix((0, tone(90, 392, decay=40, partials=WOOD)), (115, tone(120, 330, decay=60, partials=WOOD))), 4800),
+        extra1=(mix(*((at, clink(90, f, 20)) for at, f in ((0, 2349), (34, 3136), (92, 2794)))), 3400))
+
+
 def shrike():
     """Action anime: a blade's ring, a swish of air and a hit that lands."""
     edge = ((1, 1.0), (2.41, 0.5), (3.93, 0.3), (6.1, 0.1))
@@ -538,7 +564,7 @@ def shrike():
 
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, shrike, nightingale)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, nightingale)}
 
 
 def sounds(look):

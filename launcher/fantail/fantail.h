@@ -353,7 +353,7 @@ static void ft_board(u32 hue) {
         }
         ink_fill(px, py + high + 12, px + 40, py + high + 20, hue, 256U);
         ft_pictured = view << 16 | (view == VIEW_GAMES ? active_system + 1U : 0U);
-    } else if (item < ITEM_MEDIA && view_takes_pictures() &&
+    } else if (item < ITEM_MEDIA && view_takes_pictures() && picture_item != item &&
                ft_pictured == (view << 16 | (view == VIEW_GAMES ? active_system + 1U : 0U))) {
         ink_box(x + 10, FRY - 122, x + w - 10, FRY + 122, 6, FWHITE);
         ink_fill(x + 18, FRY - 114, x + w - 18, FRY + 94, 0xe9e5daU, 256U);
