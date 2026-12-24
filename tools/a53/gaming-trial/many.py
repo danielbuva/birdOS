@@ -138,7 +138,7 @@ def crashed(o):   # at once: what the kernel wrote (needs debug.exception-trace)
 
 
 def play(o, name, psp):
-    scene = 'scene' in o; menu, end = (3, 64) if scene else (75, 105) if psp else (55, LONG or 85); t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
+    scene = 'scene' in o; menu, end = (3, 64) if scene else (75, 105) if psp else (55, 57) if o['arm'] == 'seed' else (55, LONG or 85); t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
     wav = open(L+'many.pcm', 'wb'); env = dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'); rec = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=s16le', '--rate=48000', '--channels=2'], env=env, stdout=wav, stderr=sp.DEVNULL)
     dry = sp.Popen([L+'dry-sound', '--presses', '0', '--settle', '0', '--listen', str(end-5)], env=env, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
     try:
@@ -223,11 +223,12 @@ def pak(f):   # an N64 save file holds all kinds at once: EEPROM, four Controlle
     return [dict(zip(('eeprom', 'pak1', 'pak2', 'pak3', 'pak4', 'sram', 'flash'), (hashlib.sha256(b[x:y]).hexdigest()[:6] for x, y in zip(at, at[1:]))))] if len(b) == at[-1] else []
 
 
-def once(rel, arm, cross=False):   # cross: this arm opens what the arm CROSS saved, and nothing else
+def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays once, briefly, so that the next arm begins with a save of its. cross: this arm opens what the arm CROSS saved, and nothing else
     psp = rel.startswith('PSP/'); name = short(rel)+'-'+arm; o = dict(game=rel, arm=arm, heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'; assert not [l for l in open('/proc/self/mountinfo') if '/bird-lab/' in l and ('/usr/lib/libretro/' in l or '/usr/bin/ppsspp' in l)], 'a trial file is still mounted'
     if SCENES: o['scene'] = f'{SCENES}/{short(rel)}.ppst'
     open(L+'scene', 'w').write(o.get('scene', ''))   # the arms' wrapper reads it
     if cross: name += '-cross'; o['arm'] = arm+'-cross'
+    if seed: name = short(rel)+'-seed'; o['arm'] = 'seed'
     for f in positions(rel)+(kept(rel) if cross else [])+(glob.glob(PSPS+'*') if psp else []): os.path.isfile(f) and os.unlink(f)
     if psp: fresh()
     if cross and os.path.isdir(L+cross+'-pos'): shutil.copytree(L+cross+'-pos', '/storage/bird-data', dirs_exist_ok=True)
@@ -242,15 +243,17 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm CROSS sa
         if not cross: o['start'] = launch(rel); keep = play(o, name, psp); LOG and emulator() and inside(o, name, rel)
         if 'crash' not in o and not cross:
             o['leave'] = leave(); wait(lambda: not busy() and not claims(), 60, 'the save stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
-            if arm in ('old', 'new') and 'stopped' not in o and not psp:   # before going on: these are what this core saved
+            if arm in ('old', 'new') and 'stopped' not in o and not psp and not seed:   # before going on: these are what this core saved
                 shutil.rmtree(L+arm+'-pos', ignore_errors=True)
                 for f in ([] if rel.startswith('N64/') else positions(rel))+kept(rel): os.path.isfile(f) and (os.makedirs(os.path.dirname(f'{L}{arm}-pos{f[18:]}'), exist_ok=True), shutil.copy2(f, f'{L}{arm}-pos{f[18:]}'))
         if 'crash' not in o:
             if rel[:3] in ('PS/', 'GBA'):   # where the script got to: a position for late.py, when the last picture shows play
                 for f in positions(rel)+kept(rel): os.path.isfile(f) and shutil.copyfile(f, L+'shots/'+name+(os.path.splitext(f)[1] if f.endswith(('.srm', '.png')) else '.state'))
-            if 'stopped' not in o and not SCENES:
+            if 'stopped' not in o and not SCENES and not seed:
                 o['again'] = launch(rel); time.sleep(8); shot = panel(); o['alive'] = bool(emulator()); o['leave2'] = leave(); wait(lambda: not busy(), 60, 'the game stayed'); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None   # the log is written at the end
-    except Exception as x: o['error'] = repr(x)
+    except Exception as x:
+        o['error'] = repr(x)
+        if 'crash' not in o and not emulator(): o['crash'] = 'before or after play'; crashed(o)   # it can end before its first picture
     finally:
         if GPU: open(GPU, 'w').write('0')
         release(); rec = r(REC)
@@ -271,7 +274,8 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm CROSS sa
 assert not SCENES or os.path.isdir(SCENES), 'no positions'; os.makedirs(L+'shots', exist_ok=True); done = {(d['game'], d['arm']) for d in map(json.loads, open(out))} if os.path.exists(out) else set()
 for n, rel in enumerate(x.strip() for x in open(games) if x.strip()):
     if SCENES and not (rel.startswith('PSP/') and os.path.isfile(f'{SCENES}/{short(rel)}.ppst')): print('no position for', rel, short(rel), file=sys.stderr); continue
-    for arm in arms if n % 2 == 0 else arms[::-1]:
+    if os.environ.get('SEED') and (rel, 'seed') not in done: once(rel, 'old', seed=True)
+    for arm in arms if n % 2 == 0 or os.environ.get('SEED') else arms[::-1]:
         if not os.path.exists(f'{L}arms/{arm}/binds'): sys.exit('nothing to lay over for '+arm)
         if os.path.exists(L+'stop'): sys.exit('stopped')
         if (rel, arm) not in done: once(rel, arm)

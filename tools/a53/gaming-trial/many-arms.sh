@@ -24,7 +24,8 @@ O='/storage/.config/retroarch/config/ParaLLEl N64/ParaLLEl N64.opt'   # the new 
         'EnableHWLighting = "True"' 'EnableLegacyBlending = "False"' 'EnableLODEmulation = "True"' 'EnableInaccurateTextureCoordinates = "False"' 'CorrectTexrectCoords = "Auto"' 'GLideN64IniBehaviour = "late"' \
         'BackgroundMode = "Stripped"' 'EnableNativeResTexrects = "Optimized"'; } > arms/$g/opt
     sed "s,arms/gliden64/,arms/$g/," arms/gliden64/binds > arms/$g/binds; done
-[ ! -e fix/n64.so ] || cp arms/glide64/binds arms/new/binds@HarvestMoon64USA   # main's list sends it there; the core of build 20 did not yet
+# own is glN64 for Harvest Moon 64, which the core's own list sends elsewhere: a copy of the game with another number in its header, laid over the game.
+H='/storage/roms/N64/Harvest Moon 64 (USA).zip'; [ ! -e fix/n64.so ] || [ ! -e fix/harvest.zip ] || { mkdir -p arms/own; { head -1 arms/gliden64/binds; echo "N64 fix/harvest.zip ${H// /%20}"; } > arms/own/binds; }
 [ -z "$LOG" ] || sed -i 's/^libretro_log_level = .*/libretro_log_level = "0"/; s/^frontend_log_level = .*/frontend_log_level = "0"/' /storage/.config/retroarch/retroarch.cfg
 [ ! -e fix/flycast.so ] || echo "DREAMCAST fix/flycast.so /usr/lib/libretro/flycast2021_libretro.so" >> arms/old/binds   # main: a unit's build may be older than the fixes there
 [ ! -e fix/flycast-${FAST:-order}.so ] || echo "DREAMCAST fix/flycast-${FAST:-order}.so /usr/lib/libretro/flycast2021_libretro.so" >> arms/new/binds
