@@ -13,7 +13,7 @@ took 265 ms from the request to the last USB reply (n=5), and USB ends before th
 | # | Step | Code | Waits for | Before | Now |
 | --- | --- | --- | --- | ---: | ---: |
 | 1 | Menu ends with 11 | launcher | Nothing | 1 ms E | same |
-| 2 | Refuse if a save is in doubt, light off | `request_poweroff` | Nothing. **The screen is dark** | 1 E | same |
+| 2 | End a game that is still open (never from the menu), refuse if a save is in doubt, light off | `request_poweroff` | Nothing. **The screen is dark** | 1 E | same |
 | 3 | Log line, governor, playtime note | same | One small write each | 2 E | same |
 | 4 | Saves still being written | `bird-scope save` | The writer and the card. Usually there are none | 0 | same |
 | 5 | Settings equal to their copy? | `bird-save-config.sh`: three programs | Reading two small files | 25 E | 1 E |
@@ -32,8 +32,8 @@ don't shorten it.
 
 ## What was cut
 
-1. **Wait for the last process, not for a clock** (step 7). TERM, up to 10 s, KILL, up to 5 s, as before. A program that
-   writes its save after TERM is waited for exactly as before.
+1. **Wait for the last process, not for a clock** (step 7). TERM, up to 21 s, KILL, up to 5 s. 21 s
+   is what `bird-scope` gives a live save. The old "10 s" lasted 11 to 13 E, since it also read `/proc` every round.
 2. **Settings compared without a program** (step 5). bash compares the two files itself. A difference, a missing or empty
    file or a zero byte starts the script as before. The log keeps its lines, so `bird-bench.py shutdown` reads it.
 3. **No `timeout` around `systemctl --force`** (step 6). The client now gives up by itself after 2 s for asking and 2 s for
@@ -45,10 +45,27 @@ don't shorten it.
 Together 35 to 50 ms E without the trial and up to 120 more with it.
 
 **Checked** in a guest with the real bird-init as PID 1 over exFAT, with the root and `/storage` as images on it
-([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py)): ten endings, among them 24 programs of which
-half are orphans, one that writes its save 400 ms after TERM and one that ignores TERM. Every save was whole at the
+([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py)): eleven endings, among them 24 programs of which
+half are orphans, one that writes its save 400 ms after TERM, or 12 s, and one that ignores TERM. Every save was whole at the
 next start and the volume was marked clean after every orderly ending. The host test covers the settings,
 the refusals and the panel. No unit has run it.
+
+## A game still open
+
+Quit > Shutdown never meets one, and standby ends it first. `supervisor.sh --request-reboot` over USB (`bird-bench.py
+shutdown`) did meet one, in every build up to 19: PID 1's TERM reached the game and its owner, the owner sent a second
+one, and RetroArch leaves at once at a second TERM, in the middle of its save. The state on the card stayed the one before it. For the build after 19:
+
+1. **The request ends the game first**, with the script of the exit buttons, before the light goes off, and then waits for its
+   save as for any other. If the script can't tell (its status 2) and a content group still has processes, the request is refused.
+   A record without a game, of another start or torn, holds nothing up, and the script gets 27 s at most.
+2. **RetroArch ignores a second TERM** ([bird-leave.patch](../tools/system/bird-leave.patch)). Whoever asks kills one that does not
+   leave: `bird-scope` after 4 s, or 20 with a live save, PID 1 after 21.
+
+[test-shutdown-open-game.py](../kernel/rocknix/tests/test-shutdown-open-game.py) runs the real bird-init as PID 1 of its own
+namespaces with the real request, script and `bird-scope`, and a stand-in for the game. Without the first change the save
+is lost, with it it is whole at a restart and a power off. A deaf game is killed after 4 s and three kinds of stale record
+hold nothing up. The second change compiles, but RetroArch has not run with it.
 
 ## Ranked, what is left
 

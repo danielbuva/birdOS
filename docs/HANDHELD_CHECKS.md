@@ -297,6 +297,8 @@ Watch for these:
 - **B39 How a game's sound begins (the first build with it, needs ears):** play Crazy Taxi into a race, leave, and start it again five times: no click and no burst before the music, which fades in within about half a second and doesn't break. The same with Soulcalibur. A Game Boy and a SNES game, going on and from the beginning: nothing is missing at the start. [What it does and why](AUDIO_SESSION.md#how-a-games-sound-begins).
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
+- **B40 The power light (build 19 or later, A, needs eyes):** Manage > Hardware > Battery > RED LIGHT AT shows 35%. Above that charge the light is steady green. Choose 50% with the battery under it: red at once, green again at a choice under the charge. With the cable in it follows the same rule. Sleep and wake: dark asleep, the right colour within 40 s. Note whether green and red are ever lit together.
+
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.
 

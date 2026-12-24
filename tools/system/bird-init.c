@@ -895,7 +895,11 @@ static void sync_mounts(const struct mnt *m, int n)
     }
 }
 
-#define SHUTDOWN_TERM_MS 10000
+/* What bird-scope gives a live save: 20 s, then one to leave. An ordinary end
+ * waits only for the last process. */
+#ifndef SHUTDOWN_TERM_MS
+#define SHUTDOWN_TERM_MS 21000
+#endif
 #define SHUTDOWN_KILL_MS 5000
 
 static void sync_device(const char *dev)

@@ -25,5 +25,5 @@ ea6338b610f3e774  kernel/rocknix/stock-root/bird-fixed-controls.c:process_resume
 cfbe3bb4a8d6c128  launcher/bird-powerstate.c:update_charger
 2928d1e7d85833ac  launcher/bird-powerstate.c:lower_charge_voltage
 ad13b8a19989d00b  launcher/bird-powerstate.c:restore_charge_voltage
-acceb66940f73042  launcher/bird-powerstate.c:charge_stop
+924846635480073d  launcher/bird-powerstate.c:charge_stop
 b211fecf3d8d748f  launcher/bird-powerstate.c:charge_tick

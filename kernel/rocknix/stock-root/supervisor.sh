@@ -388,8 +388,36 @@ transition_settle() {
 	"$PERFORMANCE_PROGRAM" governor </dev/null >/dev/null 2>&1 &
 }
 
+# A game still open: end it as its exit buttons do, before anything else. PID 1's
+# TERM would reach it and its owner, which sends its own, and a second one ends
+# RetroArch in the middle of its save (docs/POWER_OFF.md). The menu has no game
+# open, so this costs it one look. Only a game that is there and got no clear
+# answer refuses, never a record that was left behind.
+SESSION_RECORD=${BIRD_SESSION_PID:-/run/bird/content-session.pid}
+EXIT_PROGRAM=${BIRD_EXIT_PROGRAM:-/flash/bird/bird-fixed-control-exit.sh}
+CONTENT_GROUPS=${BIRD_CONTENT_GROUPS:-/sys/fs/cgroup/system.slice}
+close_game() {
+	local result group key value
+	[ -e "$SESSION_RECORD" ] || return 0
+	/usr/bin/timeout --signal=TERM --kill-after=1s 27s "$EXIT_PROGRAM"
+	result=$?
+	uptime_now "bird shutdown closed the open game result=$result uptime="
+	# 0: it has gone. 1: killed, and only a card that does not answer holds it,
+	# which PID 1 has its own limits for.
+	case "$result" in 0|1) return 0 ;; esac
+	for group in "$CONTENT_GROUPS"/bird-content-*.scope/cgroup.events; do
+		while read -r key value; do
+			[ "$key:$value" = populated:1 ] || continue
+			printf 'bird shutdown refused open game=%s\n' "$group"
+			return 74
+		done 2>/dev/null <"$group"
+	done
+	return 0
+}
+
 request_reboot() {
 	local result
+	close_game || return $?
 	select_shutdown_mode writing || return $?
 	uptime_now "bird reboot requested mode=$SHUTDOWN_MODE uptime="
 	if [ "$SHUTDOWN_MODE" = fast ]; then
@@ -418,6 +446,7 @@ request_reboot() {
 
 request_poweroff() {
 	local result
+	close_game || return $?
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
 	[ "$SHUTDOWN_MODE" = ordered ] || { backlight_power 4; panel_sleep; }

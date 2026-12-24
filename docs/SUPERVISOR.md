@@ -167,7 +167,7 @@ A repeat launch through a supervisor restart took 0.29–0.32 s against
 The menu restarts with `systemctl --force reboot`. bird-init now treats
 `--force` as systemd does: it answers, skips the ordered stop and goes
 straight to the final stage. That stage sends TERM and CONT to everything,
-waits up to 10 s for every process to exit (it was a fixed 200 ms, short
+waits up to 21 s for every process to exit (it was a fixed 200 ms, short
 for a game still writing a save), then KILL, and 5 s more. Since
 2026-12-24 on `main` the last process's end ends the wait
 ([POWER_OFF](POWER_OFF.md)). It unmounts, detaches the
