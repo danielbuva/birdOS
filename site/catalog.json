@@ -155,11 +155,11 @@
    },
    "pigeonholes": {
     "picture": "looks/pigeonholes.jpg",
-    "clip": "",
+    "clip": "looks/pigeonholes.mp4",
     "measured": null,
     "like": "the channel grids of motion-control consoles",
     "moves": true,
-    "about": "A wall of bright tiles on white; the one you pick opens to fill the screen"
+    "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
    },
    "roost": {
     "picture": "looks/roost.jpg",
