@@ -114,7 +114,7 @@ going back (card A); the crash log; the image privacy sweep, once, on a test ima
 
 | # | What | State | Owner | Proven by | Only dani? |
 | --- | --- | --- | --- | --- | --- |
-| M1 | **Say what the alpha holds**, and freeze it. New menu rows and features are still arriving, and each one has to be tried or hidden | Not decided | dani | A commit named as the alpha | Yes |
+| M1 | **Say what the alpha holds**, and freeze it. Each new menu row or feature also has to be tried or hidden (M5) | Not frozen: dani chose to keep adding for now (2026-12-24) | dani | A commit named as the alpha | Yes |
 | M2 | That commit builds as a whole and passes the complete start in the emulator | Build 19 does. Build 20 is not built | Replace startup with a birdOS supervisor | Every stage and guest start passes | No |
 | M3 | **No save lost to a power cut during an update or Keep**, also after a disk repair on a computer | Fixed on `main`. Builds 17 and 18 still have faults in Keep. Keep and repair of build 18 with `main`'s updater are still to be rerun | Design updates and recovery for one build | The power-cut check of the alpha build itself, with no `FAIL`, keep included | No |
 | M4 | **No save lost to a power cut in play or on leaving a game** (exFAT rename, late writes) | Fixed on `main` and in build 19. On no unit | Replace startup with a birdOS supervisor | The alpha's kernel on A: save and return to the menu, timed | No |
@@ -157,7 +157,7 @@ the cause of C's one restart.
 
 **From anywhere, a few minutes**
 
-1. Say what the alpha holds (M1).
+1. Later, when the features are enough: say what the alpha holds (M1).
 2. Say where the menu background came from, or have it replaced (M13).
 3. Optional: send the DraStic request. Only if those apps are listed: Habbening's OK for the Brattoi
    logo, and RetroAchievements listing "birdOS-Offline".

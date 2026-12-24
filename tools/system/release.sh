@@ -29,6 +29,17 @@ case $from in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) ex
 if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
     echo "release keys without the file $keys/release"; exit 2
 fi
+# The test key for apps is for our own units (dani, 2026-12-24). Its private half
+# lies on a computer that is online, so no build for other people may trust it.
+if [[ -f $keys/release && -f $keys/apps.pub ]]; then
+    python3 -B - "$keys/apps.pub" <<'PY'
+import base64, hashlib, re, sys
+TEST = "512a5abe1e4f8f26f1b23a4057d1122fbea7eaaa6b2375d630d95bec5f384e38"
+found = re.findall(r"-----BEGIN PUBLIC KEY-----(.*?)-----END PUBLIC KEY-----", open(sys.argv[1]).read(), re.S)
+if not found or TEST in (hashlib.sha256(base64.b64decode(k)).hexdigest() for k in found):
+    sys.exit("a release build needs the real apps key, not the test one")
+PY
+fi
 export BIRD_SOURCE_VOLUME=${BIRD_SOURCE_VOLUME:?name the volume pair to build in}
 image=bird-source:2025.02.20
 cd "$repo"

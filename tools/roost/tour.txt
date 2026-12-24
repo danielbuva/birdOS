@@ -1,0 +1,53 @@
+2500 .
+100 p 01-home
+1000 d
+600 d
+900 p 02-read
+700 u
+600 u
+700 a
+1200 p 03-play-inside
+600 d
+700 a
+1200 p 04-systems
+600 a
+1200 p 05-games
+300 d
+250 d
+250 d
+250 d
+900 p 06-games-scrolled
+600 y
+1400 p 07-add-to
+600 b
+700 b
+600 b
+600 b
+600 b
+900 d
+200 d
+200 d
+200 d
+200 d
+1200 p 08-manage
+600 a
+1200 p 09-manage-inside
+700 d
+600 a
+900 d
+600 a
+1200 p 10-deeper
+900 a
+900 p 10-value
+600 b
+600 b
+600 b
+700 d
+1200 p 11-quit
+61000 .
+200 p 12-landing
+2500 .
+100 p 13-landed
+100 u
+1500 p 14-wake
+1500 .
