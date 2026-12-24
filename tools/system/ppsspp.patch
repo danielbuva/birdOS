@@ -235,8 +235,8 @@ the PSP's dialogs, and RAM that was just mapped is not cleared again.
  	}
  
 -	bool WritePSPFile(const std::string &filename, const u8 *data, SceSize dataSize)
-+	// The folder's place on the card. A save's files are published there together.
-+	std::string BirdSaveDir(const std::string &dirPath)
++	// Where the folders of all saves are on the card.
++	std::string BirdSaves()
  	{
 -		int handle = pspFileSystem.OpenFile(filename, (FileAccess)(FILEACCESS_WRITE | FILEACCESS_CREATE | FILEACCESS_TRUNCATE));
 -		if (handle < 0)
@@ -246,32 +246,40 @@ the PSP's dialogs, and RAM that was just mapped is not cleared again.
 -		pspFileSystem.CloseFile(handle);
 -
 -		return result == dataSize;
-+		return (GetSysDirectory(DIRECTORY_SAVEDATA) / dirPath.substr(savePath.size())).ToString();
++		return GetSysDirectory(DIRECTORY_SAVEDATA).ToString();
  	}
  
  	static PSPFileInfo FileFromListing(const std::vector<PSPFileInfo> &listing, std::string_view filename) {
-@@ -411,7 +410,9 @@ int SavedataParam::DeleteData(SceUtilitySavedataParam* param) {
+@@ -223,6 +222,7 @@ SavedataParam::SavedataParam() { }
+ void SavedataParam::Init() {
+ 	// If the folder already exists, this is a no-op.
+ 	pspFileSystem.MkDir(savePath);
++	BirdFinishSave(BirdSaves());
+ 	// Create a nomedia file to hide save icons form Android image viewer
+ #if PPSSPP_PLATFORM(ANDROID)
+ 	int handle = pspFileSystem.OpenFile(savePath + ".nomedia", (FileAccess)(FILEACCESS_CREATE | FILEACCESS_WRITE), 0);
+@@ -411,7 +411,9 @@ int SavedataParam::DeleteData(SceUtilitySavedataParam* param) {
  			sfoFile->WriteSFO(&sfoData, &sfoSize);
  
  			ClearSFOCache();
 -			WritePSPFile(sfoPath, sfoData, (SceSize)sfoSize);
-+			BirdSaveFiles files(BirdSaveDir(dirPath));
++			BirdSaveFiles files(BirdSaves(), dirPath.substr(savePath.size()));
 +			files.Add(SFO_FILENAME, sfoData, sfoSize);
 +			files.Publish();
  			delete[] sfoData;
  		}
  	}
-@@ -569,7 +570,8 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+@@ -569,7 +571,8 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
  	}
  
  	ClearSFOCache();
 -	WritePSPFile(sfopath, sfoData, (SceSize)sfoSize);
-+	BirdSaveFiles files(BirdSaveDir(dirPath));
++	BirdSaveFiles files(BirdSaves(), dirPath.substr(savePath.size()));
 +	files.Add(SFO_FILENAME, sfoData, sfoSize);
  	delete[] sfoData;
  	sfoData = nullptr;
  
-@@ -599,39 +601,37 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+@@ -599,39 +602,37 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
  		strncpy(param->saveName, saveDirName.c_str(), 20);
  
  		if (!fileName.empty()) {
