@@ -298,8 +298,14 @@ def wanted_packs(data, desc, running_runtime, running=None, add=()):
 
 
 def new_packs(data, desc, running):
-    """Parts no build before had and this card was never asked about."""
-    chosen, left = chosen_packs(data) or (set(), set())
+    """Parts to ask about: those no build before had and this card was never
+    asked about. With an unreadable list also what the card lacks, so that a
+    lost file is not written down as somebody's choice."""
+    read = chosen_packs(data)
+    if read is None:
+        wanted = wanted_packs(data, desc, data/"Bird/runtime"/running["release"], running)
+        return sorted(set(desc.get("packs", {})) - wanted - AUTOMATIC)
+    chosen, left = read
     return [name for name in desc.get("extras", ())
             if name not in chosen | left | set(running.get("packs", {})) | AUTOMATIC]
 

@@ -291,7 +291,7 @@ static int join(char *to, const char *a, const char *b, const char *c, const cha
     return 1;
 }
 
-static char report[2048];
+static char report[4096];
 static u64 report_bytes;
 static void note(const char *a, const char *b) {
     const char *parts[3] = { a, b, "\n" };
@@ -925,7 +925,7 @@ static int chosen_packs(const struct build *b, packset *chosen, packset *left) {
 static packset packs_to_keep(const struct build *b) {
     char root[PATH_BYTES];
     packset held = 0, wanted, left, all = 0, before;
-    int automatic = pack_index(b, AUTOMATIC, sizeof(AUTOMATIC) - 1);
+    int said = 0, known, automatic = pack_index(b, AUTOMATIC, sizeof(AUTOMATIC) - 1);
     join(root, data, "/Bird/runtime/", b->release, 0);
     for (int i = 0; i < b->count; i++) {
         int p = pack_of(b, &b->files[i]);
@@ -933,7 +933,7 @@ static packset packs_to_keep(const struct build *b) {
         if (tree_entry(root, b->files[i].name)) held |= PACK(p);
     }
     for (int i = 0; i < b->pack_count; i++) all |= PACK(i);
-    if (!chosen_packs(b, &wanted, &left)) all = 0;
+    if (!(known = chosen_packs(b, &wanted, &left))) all = 0;
     wanted |= ((all & ~b->extras) | held) & ~left;
     if (automatic >= 0) wanted &= ~PACK(automatic);
     do {
@@ -941,6 +941,12 @@ static packset packs_to_keep(const struct build *b) {
         for (int i = 0; i < b->pack_count; i++)
             if (wanted >> i & 1) wanted |= b->packs[i].wants;
     } while (wanted != before);
+    /* The person hears of it: here, and from the next update (offline.new_packs). */
+    for (int i = 0; !known && i < b->pack_count; i++)
+        if (i != automatic && !((held | wanted) >> i & 1)) {
+            if (!said++) note("the list of chosen parts can not be read, left out:", 0);
+            note("  ", b->packs[i].name);
+        }
     return held | wanted;
 }
 

@@ -590,8 +590,8 @@ class Packs(BuildFixture):
         u.install_build(self.flash, self.data, self.bundle, self.pub, add=["core-new"])
         self.assertEqual(self.held("v3"), ["core-new", "psp", "retroarch"])
         self.assertEqual(u.new_packs(self.data, desc, running), [])
-        self.choose("junk\n")  # Then the running build knows what was asked.
-        self.assertEqual(u.new_packs(self.data, desc, desc), [])
+        self.choose("junk\n")  # Nobody can tell a no from a loss, so it asks again.
+        self.assertEqual(u.new_packs(self.data, desc, desc), ["core-gb", "core-other", "core-snes"])
 
     def test_repair_restores_the_chosen_parts(self):
         self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")

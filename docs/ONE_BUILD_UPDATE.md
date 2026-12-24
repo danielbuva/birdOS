@@ -588,6 +588,11 @@ choosing one, 82 cut points; an update with it chosen, 44,415; the digits writte
 cut leaves an old or a new start that is whole, and doing the step again ends right. The eight steps above and the repair
 were run once more with this code, all whole. On a card that stores writes in another order: 87, 7,617 and 231 cards, all whole.
 
+**More than 32 parts.** The rescue tool reads up to 128 of them from the build after 20 on, build 20's own 32. That one never needs
+a later build's description: it repairs only the build that runs, with that build's own file. After going back to 20 it
+looks whether an older build lies beside it, can't read the newer description, and offers nothing, which is
+what it should do. The updater has no such limit.
+
 **Optional parts**, for the build after 20, in no build yet (guest, small builds, 2026-12-24). None of these cards was started:
 
 | Run | Cut points |

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import shutil
 import struct
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -320,7 +321,7 @@ class Handheld(built.BuildFixture):
         self.assertEqual(held(), ["core-gb", "retroarch"])
 
     def test_a_part_that_is_held_stays(self):
-        self.copy("v2", 2, 1, needs={"psp": [], "snes": [], "ppsspp": []})
+        self.copy("v2", 2, 1, needs={"books": [], "psp": [], "snes": [], "ppsspp": []})
         self.press(True)
         self.press(True)
         scope, waits = self.root/"bird-scope", self.root/"run/unsaved-1"
@@ -338,6 +339,11 @@ class Handheld(built.BuildFixture):
             self.assertFalse(waits.exists())
             scope_saves("save")
             self.assertEqual(self.part("delete", "ppsspp"), (0, "deleted: ppsspp"))
+            # Too slow: the part is gone all the same, and that is what it says.
+            put(self.root/"run", "unsaved-1/job", b"")
+            with patch.object(h.subprocess, "run", side_effect=subprocess.TimeoutExpired("scope", 100)):
+                self.assertEqual(self.part("delete", "books"), (0, "deleted: books"))
+            shutil.rmtree(waits)
             scope.unlink()
         h.pack(self.root/"bundle-v2", self.data/("birdos-v2"+h.SUFFIX))
         self.assertEqual(self.part("add", "psp")[0], 0)
@@ -372,6 +378,39 @@ class Handheld(built.BuildFixture):
         self.copy("v4", 4, 3, needs=self.NEW, extras=("core-gb", "ds"))
         self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertEqual(os.listdir(self.data/"Bird/runtime/v4/packs"), ["psp.birdpack"])
+
+    def test_a_part_and_the_list_are_lost_at_once(self):
+        """What is missing is asked about, and never written down as a choice unasked."""
+        self.copy("v2", 2, 1, needs=self.NEW)
+        self.press(True)
+        self.press(True)
+        packs = self.data/"Bird/runtime/v2/packs"
+        for number, answer in (3, False), (4, True):
+            (packs/"ds.birdpack").unlink()
+            (self.data/u.CHOICES).write_bytes(b"\0"*40)
+            release = f"v{number}"
+            self.copy(release, number, number-1, needs=self.NEW)
+            status, shown = self.press(True, answer)
+            self.assertEqual(status, h.RESTART, shown)
+            self.assertIn("NOT ON THIS CARD / Nintendo DS / ADD IT? 1 MB / A  YES / B  NO", " ".join(shown).replace(" /  / ", " / "))
+            packs = self.data/f"Bird/runtime/{release}/packs"
+            self.assertEqual((packs/"ds.birdpack").exists(), answer)
+            self.assertIn(b"\nds\n" if answer else b"\n-ds\n", (self.data/u.CHOICES).read_bytes())
+            self.press(True)
+            if not answer:  # For the second round.
+                put(packs, "ds.birdpack", b"")
+
+    def test_lost_parts_without_room_are_named(self):
+        self.copy("v2", 2, 1, needs=self.NEW)
+        self.press(True)
+        self.press(True)
+        (self.data/"Bird/runtime/v2/packs/ds.birdpack").unlink()
+        (self.data/u.CHOICES).unlink()
+        card = self.card()
+        desc, archive = h.read_update(self.copy("v3", 3, 2, needs=self.NEW), card.trust())
+        self.assertEqual(h.offer_new(card, desc, archive, lambda add: False), [])
+        self.assertIn("Nintendo DS", card.console.shown[-1])
+        self.assertIn("NO ROOM TO ADD THEM NOW", card.console.shown[-1])
 
     def test_new_parts_without_room_are_not_offered(self):
         with patch.object(h, "offer_new", lambda card, desc, archive, fits, **time: self.fits(fits)):

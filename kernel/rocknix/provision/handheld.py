@@ -291,16 +291,8 @@ class Card:
                 self.parts.mkdir(parents=True, exist_ok=True)
                 locks.append(os.open(self.parts/f".{name}.lock", os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600))
                 fcntl.flock(locks[-1], fcntl.LOCK_EX)
-                at = self.parts/name
-                try:
-                    if at.is_mount():
-                        self.unmount(at)
-                    if at.is_dir():
-                        at.rmdir()  # Also ends the copies that services with mounts of their own hold.
-                except OSError as error:
-                    raise ValueError(f"{name} is in use") from error
                 end = time.monotonic() + 2
-                while self.attached(name):
+                while not self.let_go(name):  # Something may just be reading ahead in it.
                     u.require(time.monotonic() < end, f"{name} is in use")
                     time.sleep(.01)
             yield
@@ -308,13 +300,25 @@ class Card:
             for lock in locks:
                 os.close(lock)
 
+    def let_go(self, name):
+        at = self.parts/name
+        try:
+            if at.is_mount():
+                self.unmount(at)
+            if at.is_dir():
+                at.rmdir()  # Also ends the copies that services with mounts of their own hold.
+        except OSError:
+            return False
+        return not self.attached(name)
+
     def unsaved(self):
         return any(self.parts.parent.glob("unsaved-*"))
 
     def save(self, how):
         """Write what games left in memory, "save-again" also what the card refused."""
         if self.unsaved() and os.access(SCOPE, os.X_OK):
-            subprocess.run([SCOPE, how], stdout=subprocess.DEVNULL, timeout=100)
+            with contextlib.suppress(subprocess.TimeoutExpired):  # What counts is whether one still waits.
+                subprocess.run([SCOPE, how], stdout=subprocess.DEVNULL, timeout=100)
 
     def unmount(self, at):
         import ctypes
@@ -460,15 +464,22 @@ def titles(archive, desc):
 def offer_new(card, desc, archive, fits, **time):
     """Say which parts are new and ask whether they should come along. A no, or
     no answer, is remembered as a choice. They can still be added one by one."""
-    new = u.new_packs(card.data, desc, running_build(card))
-    if not new or not fits(new):
+    running = running_build(card)
+    new = u.new_packs(card.data, desc, running)
+    lost = "packs" in running and u.chosen_packs(card.data) is None
+    room = bool(new) and fits(new)
+    if not new or not room and not lost:
         return []
     names = titles(archive, desc)
     said = [names.get(n, n.removeprefix("core-").replace("-", " ")) for n in new]
     more = f" AND {len(said) - 5} MORE" if len(said) > 6 else ""
     said = " - ".join(said[:5] if more else said) + more
     size = sum(n for n, _ in to_copy(card, desc, new).values()) - sum(n for n, _ in to_copy(card, desc).values())
-    yes = card.console.ask("NEW IN THIS VERSION", "", said, "",
+    head = "NOT ON THIS CARD" if lost else "NEW IN THIS VERSION"
+    if not room:
+        card.console.tell(head, "", said, "", "NO ROOM TO ADD THEM NOW")
+        return []
+    yes = card.console.ask(head, "", said, "",
                            f"{'ADD IT' if len(new) == 1 else f'ADD ALL {len(new)}'}? {max(1, size >> 20)} MB",
                            "A  YES", "B  NO", **time)
     return new if yes else []

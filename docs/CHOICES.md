@@ -166,7 +166,9 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
 | `retroarch` | whatever the list says: installed with the first part that needs it, gone with the last |
 
 A missing or damaged file brings nothing back: the card keeps the parts its running build
-has, and gets those the running build didn't know. Before selecting a new build the
+has, and gets those the running build didn't know. A part whose own file is lost as well looks the same as one that was
+deleted, so nothing guesses: a repair lists in `Bird/log/rescue.txt` what it left out, and the next update names what is
+"NOT ON THIS CARD" and asks before it writes any `-name`. Before selecting a new build the
 updater writes down every one of its parts, so the menu, which hides a row only
 for a `-name` line, matches what is on the card. A part that is brand new, not split off
 from the base, needs `"extra": true` in its `alpha-layout.json` row.
@@ -205,7 +207,7 @@ The order is what a power cut can't hurt:
 
 - **Delete:** write what games left in memory (`bird-scope save`), take the part's lock `/run/bird/packs/.NAME.lock`, unmount it,
   remove its empty folder (which ends the copies in services with mounts of their own), wait until no loop device holds the
-  file, write the list, erase the file. A file deleted while still held would keep BIRD-DATA from going read-only at power off.
+  file, write the list, erase the file. Unmounting is tried for two seconds, because something may just be reading ahead. A file deleted while still held would keep BIRD-DATA from going read-only at power off.
 - **Add:** the file, checked against the signed description, then the list. What it needs comes first.
 - **A save that waits in memory** is written by RetroArch or PPSSPP, so those two stay until it is on the card. Any other part
   can go: on a full card its room is just what the save waits for, and it is tried again right after.
