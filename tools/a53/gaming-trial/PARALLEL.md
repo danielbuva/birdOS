@@ -166,8 +166,9 @@ does the same by itself: Conker 100 % with short stretches of 74 to 92, Majora's
 | Harvest Moon 64 | 9 %, **black** | 100 %, 2.4 s, playable, **letters of the name page, hand and text box missing** | **graphics chip hung**, recovered by itself | 39 %, 33 s, complete |
 | Tsumi to Batsu | 100 %, none, spaces read as "U", strip at the edge in one scene, **menu background black** | 100 %, 9.0 s, menu background in wrong colours | 100 %, 0.1 s, menu background missing | 60 %, 28 s, complete |
 
-Tsumi to Batsu stays with gln64, because no renderer is both right and fast. Why gln64 is black in Harvest Moon and what Glide64 leaves
-out there isn't looked into. **Owed on C:** the rest of the 36.
+Tsumi to Batsu stays with gln64, because no renderer is both right and fast. Why gln64 is black in Harvest Moon
+isn't known. What Glide64 leaves out there may come from its own setting for this game: `zmode_compare_less` in `Glide64_Ini.c` drops
+whatever lies at the same depth as what is already drawn. To try with the next core that is built: the same game without that line. **Owed on C:** the rest of the 36.
 
 ## Licenses of what is compiled
 
