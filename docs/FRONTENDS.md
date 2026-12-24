@@ -222,7 +222,7 @@ All three are estimates until [A has run them](#on-a-handheld).
 4. **Run the check.** It starts both programs in an emulated handheld with a late pad, a late card and a moving root, and plays key presses:
 
 ```sh
-tools/frontend/check.py KERNEL MODULES EARLY LATER OUT aaaa=10 uaa=22 uaua=11
+tools/frontend/check.py KERNEL MODULES EARLY LATER OUT adaaa=10 uaa=22 uaua=11
 ```
 
 It fails if the menu says ready before the buttons work, holds the card too late, wakes up while nothing happens, asks for
