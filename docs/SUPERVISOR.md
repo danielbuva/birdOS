@@ -168,7 +168,7 @@ The menu restarts with `systemctl --force reboot`. bird-init now treats
 `--force` as systemd does: it answers, skips the ordered stop and goes
 straight to the final stage. That stage sends TERM and CONT to everything,
 waits up to 10 s for every process to exit (it was a fixed 200 ms, short
-for a game still writing a save), then KILL. It unmounts, detaches the
+for a game still writing a save), then KILL, and 5 s more. It unmounts, detaches the
 loop devices it freed, and remounts what is left read-only; a refused
 remount is written to `Bird/log/bird-init-shutdown.log` on that
 filesystem. Request to last USB reply: 265 ms median (n=5) against 478 ms
@@ -183,6 +183,24 @@ the exFAT volume, as on a card, the flag was off after a restart, a forced
 restart and a power-off, and on after a power cut and a sysrq reset
 ([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py),
 2026-12-22, three runs).
+
+Three changes on `main` since 2026-12-24, in no build yet:
+
+- **A used app, port runtime or pack left the exFAT flag on.** Its package stayed
+  mounted, so the partition could not go read-only. The packages are now unmounted
+  first. In the emulator, with build 18's SYSTEM and one app (one run each), the flag
+  was on before and is off now. The files were whole either way: 16 compared
+  after the power-off code had finished, among them an unsynced save, a file replaced by a
+  rename and a removal. With a card that records its writes, the old code left one write
+  without a flush after it, a single sector. The files were the same without it. The new code leaves none, so
+  no order of writing or cut after the power off can change anything.
+- **A card that stops answering no longer holds up power off for ever.** Services get
+  60 s in all. What waits for the card then runs in a process of its own. PID 1
+  gives up on it after 30 s in which nothing more was written, and asks the kernel to switch
+  off. If that doesn't return within 5 s it restarts through sysrq. An ordinary
+  power off waits for none of this.
+- **The menu's supervisor starts again** 1 s after a crash, once `bird-scope recover` is
+  done, and also starts when `rocknix-automount` failed. If it hangs, nothing notices.
 
 Random seed and audio start (C, 2026-12-21). The kernel's random pool
 was ready only at 2.1 s (`crng init done`), under systemd too, since the

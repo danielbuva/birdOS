@@ -35,6 +35,13 @@ static const struct service services[] = {
     /* Fails twice, then succeeds: restarted on failure only. */
     { .name = "flaky", .kind = SIMPLE, .restart = ON_FAILURE, .restart_ms = 50,
       .argv = SH("echo x >>$T/flaky; [ $(wc -l <$T/flaky) -ge 3 ] && exec sleep 100; exit 1") },
+#ifndef BIRD_INIT_GUEST
+    /* Dies once. It starts again only after its clean-up, which may hang. */
+    { .name = "crashy", .kind = SIMPLE, .restart = ON_FAILURE, .restart_ms = 50,
+      .post = SH("[ ! -e $T/hang-post ] || exec sleep 100; sleep 0.3; " MARK("cleaned")),
+      .argv = SH("echo x >>$T/crashy; [ $(wc -l <$T/crashy) -ge 2 ] || exit 1; "
+                 "[ -e $T/cleaned ] || " MARK("too-early") "; exec sleep 100") },
+#endif
     { .name = "broken", .kind = ONESHOT, .argv = SH("exit 3") },
     { .name = "needs-broken", .kind = ONESHOT, .requires = "broken", .argv = SH(MARK("ran-needs")) },
     { .name = "skip", .kind = ONESHOT, .if_exists = "/no/such", .argv = SH(MARK("ran-skip")) },
