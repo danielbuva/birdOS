@@ -32,6 +32,7 @@ static struct {
     int hold;                       /* Wi-Fi stays on while this is open */
     struct pollfd from[2];          /* bird-phone's words, the lister's result */
     bool online, joining, listing, news;
+    const char *language_url; /* the Language screen: its list, not the apps' */
     char say[64];
 } net = { .hold = -1, .from = { { .fd = -1 }, { .fd = -1 } } };
 extern char **environ;
@@ -83,7 +84,7 @@ static void net_list(void)
         return;
     if (!(net.lister = fork())) {
         store_tick = NULL;
-        const char *why = store_refresh();
+        const char *why = net.language_url ? language_refresh(net.language_url) : store_refresh();
         if (why && write(out[1], why, strlen(why)) < 0)
             _exit(1);
         _exit(0);
@@ -737,11 +738,12 @@ static int screen(void)
     return open_it ? STORE_OPENS : 0;
 }
 
-/* ---- More languages: Manage > System (docs/LANGUAGES.md) ---- */
-/* The released ones, as under `language` in launcher/menu.tsv; a test holds the
- * two together. A card can't choose a language its menu doesn't know. */
+/* ---- Language: Manage > System (docs/LANGUAGES.md) ---- */
+/* English, which the menu holds, and the released ones, as under `language` in
+ * launcher/menu.tsv; a test holds the two together. A card can't choose a
+ * language its menu doesn't know. */
 static const struct { const char *code, *name; } released[] = {
-    { "es", "ESPAÑOL" }, { "pt", "BRASIL" },
+    { "", "ENGLISH" }, { "es", "ESPAÑOL" }, { "pt", "BRASIL" },
 };
 #define RELEASED ((int)(sizeof(released) / sizeof(*released)))
 
@@ -749,16 +751,21 @@ static struct {
     struct store_language offer;
     bool offered, there, old;
 } tongues[RELEASED];
+static char tongue_chosen[8];
+static const char *tongue_url; /* NULL: this build looks nowhere */
 
 static void load_languages(void)
 {
-    if (app_load(STORE_CATALOGUE, catalogue, sizeof(catalogue)) <= 0)
-        *catalogue = 0;
+    static char list[LANGUAGE_LIST_BYTES];
+    if (!language_list(LANGUAGE_LIST, list))
+        *list = 0;
+    language_chosen(tongue_chosen);
     for (int i = 0; i < RELEASED; i++) {
         char content[65];
-        tongues[i].offered = language_offered(catalogue, released[i].code, &tongues[i].offer);
-        tongues[i].there = language_content(released[i].code, content);
-        tongues[i].old = tongues[i].there && tongues[i].offered && strcmp(content, tongues[i].offer.content);
+        bool english = !*released[i].code;
+        tongues[i].offered = !english && language_offered(list, released[i].code, &tongues[i].offer);
+        tongues[i].there = english || language_content(released[i].code, content);
+        tongues[i].old = !english && tongues[i].there && tongues[i].offered && strcmp(content, tongues[i].offer.hex);
     }
 }
 
@@ -771,36 +778,35 @@ static const char *language_label(void *data, int row)
 static const char *language_value(void *data, int row)
 {
     (void)data;
-    return tongues[row].old ? "NEW" : tongues[row].there ? "ON CARD" :
-           tongues[row].offered ? size_text(tongues[row].offer.bytes) : "NOT ON CARD";
+    return tongues[row].old ? "NEW" : !strcmp(tongue_chosen, released[row].code) && tongues[row].there ? "IN USE" :
+           tongues[row].there ? "ON CARD" : tongues[row].offered ? size_text(tongues[row].offer.bytes) : "NOT ON CARD";
 }
 
 static void draw_languages(struct kit_list *list, const char *said)
 {
     int i = list->selected < 0 || list->selected >= RELEASED ? 0 : list->selected;
     bool fetch = tongues[i].offered && (!tongues[i].there || tongues[i].old);
-    kit_page("MORE LANGUAGES");
+    kit_page("LANGUAGE");
     list->count = RELEASED;
     kit_list_draw(list);
-    /* What a press did, or else why there is nothing to fetch. */
-    if (!said && net.joining)
-        said = "CONNECTING";
-    else if (!said && net.listing)
-        said = "CHECKING";
-    else if (!said && !net.online)
-        said = *net.say ? net.say : "NO CONNECTION";
-    else if (!said)
-        said = net.say;
-    kit_status(said);
-    if (!net.online && !net.joining)
-        kit_text_center(330, 2, KIT_QUIET, "NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES");
-    snprintf(catalogue_help, sizeof(catalogue_help), "%s%s%sB BACK", fetch ? kit_word("A ADD   ") : "",
-             tongues[i].there ? kit_word("X REMOVE   ") : "",
-             !net.online && !net.joining ? kit_word("Y LOOK AGAIN   ") : "");
+    /* What a press did, or else how looking for the others goes. */
+    if (!said && tongue_url)
+        said = net.joining ? "CONNECTING" : net.listing ? "CHECKING" :
+               !net.online ? *net.say ? net.say : "NO CONNECTION" : net.say;
+    kit_status(said ? said : "");
+    if (!tongues[i].there && !tongues[i].offered)
+        kit_text_center(330, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
+                        "NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
+    snprintf(catalogue_help, sizeof(catalogue_help), "%s%s%sB BACK",
+             fetch ? kit_word("A ADD   ") : tongues[i].there ? kit_word("A CHOOSE   ") : "",
+             *released[i].code && tongues[i].there ? kit_word("X REMOVE   ") : "",
+             tongue_url && !net.online && !net.joining ? kit_word("Y LOOK AGAIN   ") : "");
     kit_help(catalogue_help);
+    kit_show();
 }
 
-static int languages_screen(void)
+/* url names the signed list, or is NULL. */
+static int languages_screen(const char *url)
 {
     struct kit_list list = { .label = language_label, .value = language_value };
     const char *said = NULL;
@@ -809,8 +815,15 @@ static int languages_screen(void)
     signal(SIGPIPE, SIG_IGN);
     kit_watch(net.from, 2, net_ready, NULL);
     store_tick = work_tick;
+    tongue_url = url;
     load_languages();
-    net_join();
+    for (int i = 0; i < RELEASED; i++)
+        if (!strcmp(tongue_chosen, released[i].code))
+            list.selected = i;
+    if (url) {
+        net.language_url = url;
+        net_join();
+    }
     draw_languages(&list, NULL);
     while (!quit) {
         struct kit_event e = kit_wait_press(-1);
@@ -829,18 +842,23 @@ static int languages_screen(void)
                 said = NULL;
             } else {
                 work_start(released[i].name);
-                const char *why = language_download(released[i].code, &tongues[i].offer);
-                said = why ? why : "CHOOSE IT UNDER MANAGE > SYSTEM > LANGUAGE";
+                said = language_download(released[i].code, &tongues[i].offer);
+                /* Added: it is the choice, and the menu comes back in it. */
+                if (!said && !(said = language_choose(released[i].code)))
+                    break;
                 load_languages();
             }
-        } else if (e.type == KIT_PRESS && e.code == KIT_X && tongues[i].there) {
+        } else if (e.type == KIT_PRESS && e.code == KIT_A && tongues[i].there) {
+            if (!(said = language_choose(released[i].code)))
+                break;
+        } else if (e.type == KIT_PRESS && e.code == KIT_X && *released[i].code && tongues[i].there) {
             char title[40];
             snprintf(title, sizeof(title), kit_word("REMOVE %s?"), released[i].name);
             if (kit_confirm(title, "You can add it again later.", "REMOVE", "KEEP IT")) {
                 said = language_remove(released[i].code);
                 load_languages();
             }
-        } else if (e.type == KIT_PRESS && e.code == KIT_Y && !net.listing) {
+        } else if (e.type == KIT_PRESS && e.code == KIT_Y && url && !net.listing) {
             said = NULL;
             if (net.online)
                 net_list();
@@ -854,8 +872,9 @@ static int languages_screen(void)
     kit_close();
     if (net.listing)
         kill(net.lister, SIGKILL);
-    net_drop();
-    if (!access("/run/bird/network-request", F_OK)) {
+    if (url)
+        net_drop();
+    if (url && !access("/run/bird/network-request", F_OK)) {
         pid_t off;
         posix_spawn(&off, STORE_PHONE, NULL, NULL, (char *const[]){ "bird-phone", "off", NULL }, environ);
     }

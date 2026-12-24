@@ -42,7 +42,7 @@ The app store is still off on `main`, so no app row shows there yet. The alpha s
 | Sleep > Auto sleep, Off after, Resume game | Emulated | B37 |
 | Network > Wi-Fi | Emulated without a radio: says it could not look, B goes back | Joining (check 7). One join on one unit so far |
 | Network > Bluetooth | Tests | Nobody has paired a controller on a handheld |
-| System > Language | Row emulated. The guest had no translation files | M5. No native speaker has read Spanish or Portuguese |
+| System > Language | Row emulated. The guest had no translation files; its screen (A) is host-tested only | M5. No native speaker has read Spanish or Portuguese |
 | System > RAM reserve | Emulated | |
 | System > Problem report | Emulated screen, tests. Saved once on C | |
 | Quit > Sleep, Restart, Shutdown | Rows emulated | Each does it (checks 14 to 17) |

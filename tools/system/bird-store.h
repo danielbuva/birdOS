@@ -808,15 +808,19 @@ static const char *store_remove(const char *id, bool settings)
 }
 
 /* ---- languages (docs/LANGUAGES.md) ---- */
-/* A language is one file, fetched and signed like an app: what the menu and the
- * screens read, then the lines, signature and trailer of a package. It is not
- * mounted and not in the list of apps. */
+
+/* ---- languages: Manage > System > Language (docs/LANGUAGES.md) ----
+ *
+ * Not apps: their list has its own place, beside the one that names the newest
+ * update, and is signed with the key the build's updates are signed with. */
 #define LANGUAGE_DIR DATA "/Bird/languages"
 #define LANGUAGE_CHOSEN DATA "/Bird/state/language"
+#define LANGUAGE_LIST STORE_CACHE "/languages"
+#define LANGUAGE_LIST_BYTES 8192
 
 struct store_language {
     u64 bytes;
-    char hex[65], content[65], url[400];
+    char hex[65], url[400];
 };
 
 static void language_path(char *path, size_t size, const char *before, const char *code)
@@ -830,26 +834,68 @@ static bool language_code_ok(const char *code)
     return n >= 2 && n <= 3 && strspn(code, "abcdefghijklmnopqrstuvwxyz") == n;
 }
 
-/* Line: language CODE BYTES SHA256 SHA256-OF-ITS-CONTENT URL */
-static bool language_offered(const char *catalogue, const char *code, struct store_language *o)
+/* The list is text that ends with an "end" line, and the signature of that text.
+ * False unless the whole file is there and signed; text then holds the lines. */
+static bool language_list(const char *path, char text[LANGUAGE_LIST_BYTES])
 {
-    char line[800], *f[APP_FIELDS];
-    const char *at = catalogue;
-    int n;
-    while ((n = app_line(&at, "language", line, sizeof(line), f)))
-        if (n == 6 && !strcmp(f[1], code)) {
-            memset(o, 0, sizeof(*o));
-            o->bytes = strtoull(f[2], NULL, 10);
-            snprintf(o->hex, sizeof(o->hex), "%s", f[3]);
-            snprintf(o->content, sizeof(o->content), "%s", f[4]);
-            snprintf(o->url, sizeof(o->url), "%s", f[5]);
-            return o->bytes && strlen(f[5]) < sizeof(o->url);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    ssize_t n = fd < 0 ? -1 : read(fd, text, LANGUAGE_LIST_BYTES);
+    if (fd >= 0)
+        close(fd);
+    if (n <= 0 || n == LANGUAGE_LIST_BYTES)
+        return false;
+    const char *end = memmem(text, (size_t)n, "\nend\t", 5);
+    const char *line = end ? memchr(end + 5, '\n', (size_t)(text + n - end - 5)) : NULL;
+    if (!line)
+        return false;
+    size_t bytes = (size_t)(line + 1 - text);
+    struct sha s;
+    u8 digest[32];
+    sha_start(&s);
+    sha_add(&s, (const u8 *)text, bytes);
+    sha_end(&s, digest);
+    for (int i = 0; i < store_key_count; i++)
+        if (signed_by(&store_keys[i], digest, (const u8 *)line + 1, (u32)((size_t)n - bytes))) {
+            text[bytes] = 0;
+            return app_whole(text, "bird-languages\t1\n");
         }
     return false;
 }
 
-/* The hash of what the card's file says, without a signature it may have behind:
- * a file from the configurator has none. False when the card holds no whole one. */
+/* The last good list stays until a new one is good. */
+static const char *language_refresh(const char *url)
+{
+    char text[LANGUAGE_LIST_BYTES];
+    if (!store_folders(STORE_CACHE, 0755))
+        return SAY_CARD;
+    unlink(LANGUAGE_LIST ".get");
+    const char *why = store_curl(url, LANGUAGE_LIST ".get", 0, "CHECKING");
+    if (!why && !language_list(LANGUAGE_LIST ".get", text))
+        why = SAY_UNTRUSTED;
+    if (!why && rename(LANGUAGE_LIST ".get", LANGUAGE_LIST))
+        why = SAY_CARD;
+    unlink(LANGUAGE_LIST ".get");
+    return why;
+}
+
+/* Line: language CODE BYTES SHA256 URL */
+static bool language_offered(const char *list, const char *code, struct store_language *o)
+{
+    char line[800], *f[APP_FIELDS];
+    const char *at = list;
+    int n;
+    while ((n = app_line(&at, "language", line, sizeof(line), f)))
+        if (n == 5 && !strcmp(f[1], code)) {
+            memset(o, 0, sizeof(*o));
+            o->bytes = strtoull(f[2], NULL, 10);
+            snprintf(o->hex, sizeof(o->hex), "%s", f[3]);
+            snprintf(o->url, sizeof(o->url), "%s", f[4]);
+            return o->bytes && strlen(f[4]) < sizeof(o->url);
+        }
+    return false;
+}
+
+/* The hash of the card's file. False when the card holds none. */
 static bool language_content(const char *code, char hex[65])
 {
     static u8 data[1 << 19];
@@ -861,34 +907,32 @@ static bool language_content(const char *code, char hex[65])
         close(fd);
     if (n < 20 || memcmp(data, "BIRDLANG", 8))
         return false;
-    u64 bytes = 20;
-    for (int i = 8; i < 20; i += 4)
-        bytes += app_little(data + i, 4);
-    if (bytes > (u64)n)
-        return false;
     struct sha s;
     u8 digest[32];
     sha_start(&s);
-    sha_add(&s, data, bytes);
+    sha_add(&s, data, (u64)n);
     sha_end(&s, digest);
     for (int i = 0; i < 32; i++)
         snprintf(hex + 2 * i, 3, "%02x", digest[i]);
     return true;
 }
 
-/* The fetched file takes its name once its signature and every byte hold. */
-static const char *language_publish(const char *partial, const char *code)
+/* The file takes its name once every byte is what the signed list says. */
+static const char *language_download(const char *code, const struct store_language *o)
 {
-    static struct app_package p;
-    struct store_app a;
-    char path[512], kind[16], start[8];
+    char partial[512], path[512], start[8];
+    if (!language_code_ok(code))
+        return SAY_DAMAGED;
+    if (!store_folders(LANGUAGE_DIR, 0755))
+        return SAY_CARD;
+    language_path(partial, sizeof(partial), STORE_PARTIAL, code);
+    const char *why = store_fetch(o->url, partial, o->bytes, o->hex);
+    if (why)
+        return why;
     int fd = open(partial, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return SAY_CARD;
-    const char *why = store_check(fd, &p, &a);
-    if (!why && (!app_value(p.text, "kind", kind, sizeof(kind)) || strcmp(kind, "language") ||
-                 strncmp(a.id, "lang-", 5) || strcmp(a.id + 5, code) ||
-                 pread(fd, start, 8, 0) != 8 || memcmp(start, "BIRDLANG", 8)))
+    if (pread(fd, start, 8, 0) != 8 || memcmp(start, "BIRDLANG", 8))
         why = SAY_DAMAGED;
     if (!why && fsync(fd))
         why = SAY_CARD;
@@ -901,32 +945,46 @@ static const char *language_publish(const char *partial, const char *code)
     return why;
 }
 
-static const char *language_download(const char *code, const struct store_language *o)
+/* The choice as the menu reads it; empty when English, which needs no file. */
+static void language_chosen(char code[8])
 {
-    char partial[512];
-    if (!language_code_ok(code))
-        return SAY_DAMAGED;
-    if (!store_folders(LANGUAGE_DIR, 0755))
+    FILE *file = fopen(LANGUAGE_CHOSEN, "re");
+    *code = 0;
+    if (!file)
+        return;
+    if (!fgets(code, 8, file))
+        *code = 0;
+    fclose(file);
+    code[strcspn(code, "\r\n ")] = 0;
+}
+
+static const char *language_choose(const char *code)
+{
+    if (!*code) {
+        if (store_unlink(LANGUAGE_CHOSEN) && errno != ENOENT)
+            return SAY_CARD;
+        return store_sync(DATA "/Bird") ? NULL : SAY_CARD;
+    }
+    if (!language_code_ok(code) || !store_folders(DATA "/Bird/state", 0755))
         return SAY_CARD;
-    language_path(partial, sizeof(partial), STORE_PARTIAL, code);
-    const char *why = store_fetch(o->url, partial, o->bytes, o->hex);
-    return why ? why : language_publish(partial, code);
+    int fd = open(LANGUAGE_CHOSEN ".tmp", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    store_change();
+    bool ok = fd >= 0 && write(fd, code, strlen(code)) == (ssize_t)strlen(code) && !fsync(fd);
+    if (fd >= 0)
+        close(fd);
+    if (!ok || store_rename(LANGUAGE_CHOSEN ".tmp", LANGUAGE_CHOSEN) || !store_sync(DATA "/Bird/state"))
+        return SAY_CARD;
+    return NULL;
 }
 
 /* The language goes, and the choice of it with it, so the menu says English. */
 static const char *language_remove(const char *code)
 {
-    char path[512], chosen[8] = "";
+    char path[512], chosen[8];
     if (!language_code_ok(code))
         return SAY_DAMAGED;
-    FILE *file = fopen(LANGUAGE_CHOSEN, "re");
-    if (file) {
-        if (!fgets(chosen, sizeof(chosen), file))
-            *chosen = 0;
-        fclose(file);
-    }
-    chosen[strcspn(chosen, "\r\n ")] = 0;
-    if (!strcmp(chosen, code) && store_unlink(LANGUAGE_CHOSEN) && errno != ENOENT)
+    language_chosen(chosen);
+    if (!strcmp(chosen, code) && language_choose(""))
         return SAY_CARD;
     language_path(path, sizeof(path), STORE_PARTIAL, code);
     store_unlink(path);

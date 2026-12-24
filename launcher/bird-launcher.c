@@ -3589,6 +3589,8 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     for (u32 i = 0U; i < sizeof(state.person); i++) person_id[i] = state.person[i];
     lock_known = 1;
     /* English is what the program holds, so only another language is a read. */
+    if (state.language == LANGUAGE_UNKNOWN) /* the Language screen was open */
+        state.language = read_setting(SETTING_LANGUAGE);
     if (state.language < menu_setting[SETTING_LANGUAGE].count &&
         (!state.language || use_language(state.language)))
         language = state.language;
@@ -5479,6 +5481,13 @@ static int item_is_locked(u32 item) {
 }
 
 /* What A does on the selected row, or 0. */
+/* Left and right go through the languages the card has; A on the row opens the
+ * screen where one is chosen, added or removed (docs/LANGUAGES.md). */
+static int on_language_row(void) {
+    return view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING &&
+           menu_node[selected_node()].target == SETTING_LANGUAGE;
+}
+
 static const char *selected_action(void) {
     u32 item = item_on_row(selection);
     u32 kind = selected_kind();
@@ -5493,7 +5502,8 @@ static const char *selected_action(void) {
     if (view != VIEW_MENU)
         return menu_word[item != ITEM_NONE && item >= ITEM_NODE ? WORD_OPEN : WORD_PLAY];
     if (kind == MENU_KIND_INFO || row_is_muted(selection)) return 0;
-    return menu_word[kind == MENU_KIND_SETTING ? WORD_CHANGE : WORD_SELECT];
+    return menu_word[on_language_row() ? WORD_OPEN :
+                     kind == MENU_KIND_SETTING ? WORD_CHANGE : WORD_SELECT];
 }
 
 /* Whether Y does something: it adds the row to Favorites or a collection, and
@@ -6791,9 +6801,9 @@ static __attribute__((noinline, minsize)) void refresh_menu(void) {
 }
 
 /* Which app action 23 means: its address, one line. */
-static __attribute__((noinline, minsize)) int write_app_request(u32 node) {
+static __attribute__((noinline, minsize)) int write_app_request(const char *address) {
     char line[42];
-    u32 length = append_text(line, 0U, menu_node[node].app + 4); /* without app: */
+    u32 length = append_text(line, 0U, address);
     int fd = (int)fixed_create(LAUNCH_REQUEST, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     int failed;
     if (fd < 0) return -1;
@@ -6807,7 +6817,8 @@ static __attribute__((noinline, minsize)) int write_app_request(u32 node) {
 }
 
 static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
-    if (menu_node[node].target == ACTION_OPEN_APP && write_app_request(node) < 0) {
+    if (menu_node[node].target == ACTION_OPEN_APP &&
+        write_app_request(menu_node[node].app + 4) < 0) { /* without app: */
         selected_status = "APP REQUEST FAILED";
         return ACTION_NONE;
     }
@@ -6818,6 +6829,23 @@ static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
     if (menu_node[node].recent) note_opened(ITEM_NODE | node);
     selected_status = "OPENING";
     return menu_node[node].target;
+}
+
+/* The screen may change the choice, so the menu that comes back reads it again. */
+static __attribute__((noinline, minsize)) int open_languages(void) {
+    u32 shown = language;
+    if (write_app_request("languages") < 0) {
+        selected_status = "APP REQUEST FAILED";
+        return ACTION_NONE;
+    }
+    language = LANGUAGE_UNKNOWN;
+    if (save_ui_resume() != 0) {
+        language = shown;
+        selected_status = "RETURN STATE SAVE FAILED";
+        return ACTION_NONE;
+    }
+    selected_status = "OPENING";
+    return ACTION_OPEN_APP;
 }
 
 static __attribute__((noinline, minsize)) int start_launch(const struct pending_launch_state *launch) {
@@ -7191,6 +7219,8 @@ static __attribute__((noinline, minsize)) int select_current(void) {
     } else if (row_is_muted(selection)) {
         BIRD_PROFILE_CANCEL_SELECTION();
         rendered = 1; /* nothing behind it */
+    } else if (on_language_row() && storage_ready) {
+        action = open_languages();
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING) {
         change_setting(1);
         rendered = 1;

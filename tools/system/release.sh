@@ -15,7 +15,8 @@
 # run: prepare fetch base boot cores apps providers system sign.
 # A release build also gets OUT/source, the source to offer beside it, and
 # OUT/newest, which goes into the same GitHub release: a console that is asked to
-# look online finds the update file through it.
+# look online finds the update file through it. OUT/languages and OUT/*.birdlang
+# go there too: the Language setting downloads them.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
 [[ $# = 4 || $# = 5 ]] || { sed -n '2,19s/^# \{0,1\}//p' "$0"; exit 2; }
@@ -118,6 +119,11 @@ PY
         rm -f "$out/newest"
         python3 -B kernel/rocknix/provision/handheld.py announce "$file" \
             "https://github.com/danielbuva/birdOS/releases/download/$release/${file##*/}" "$out/newest"
+        # What Manage > System > Language downloads (docs/LANGUAGES.md).
+        rm -f "$out"/*.birdlang "$out/languages"
+        python3 -B generate-launcher-menu.py --languages "$out"
+        python3 -B tools/apps/app.py languages "$out" \
+            "https://github.com/danielbuva/birdOS/releases/download/$release" "$keys/key.pem" "$out/languages"
         rm -rf "${out:?}/source"
         python3 -B "$here/source-bundle.py" "$out/source" --commit "$commit" --fetch \
             --volume "$BIRD_SOURCE_VOLUME" || echo "DO NOT PUBLISH: the source is incomplete, see $out/source/MISSING.txt"

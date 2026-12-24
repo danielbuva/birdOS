@@ -71,7 +71,7 @@ class Store(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
         cls.at = Path(cls.temp.name)
-        for name in ("key", "bad"):
+        for name in ("key", "bad", "build"):
             subprocess.run(["openssl", "genrsa", "-out", cls.at/name, "3072"], check=True, stderr=subprocess.DEVNULL)
         cls.web = cls.at/"web"
         cls.web.mkdir()
@@ -85,6 +85,10 @@ class Store(unittest.TestCase):
         pub = subprocess.run(["openssl", "rsa", "-in", cls.at/"key", "-pubout"], check=True, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL).stdout
         (update/"apps.pubs").write_bytes(pub)
+        (update/"trust.pubs").write_bytes(subprocess.run(
+            ["openssl", "rsa", "-in", cls.at/"build", "-pubout"], check=True, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL).stdout)
+        (update/"newest").write_text(cls.url+"/newest\n")
         (cls.at/"cmdline").write_text("quiet bird_release=v1-iabc rw\n")
         defines = dict(DATA=cls.card, STORAGE=cls.storage, APP_MOUNTS=cls.at/"mounts", STORE_CMDLINE=cls.at/"cmdline",
                        STORE_RELEASES=cls.at/"releases", STORE_URL=cls.url+"/apps.tsv", STORE_PROTO="=http",
@@ -365,24 +369,23 @@ class Store(unittest.TestCase):
             shutil.copy(package, self.web)
         A.catalogue(folder, self.url, self.web/"apps.tsv")
 
-    def language(self, code="es", words="HELLO\tHOLA\n", key="key"):
-        """A released language as published: signed, in the catalogue."""
+    def language(self, code="es", words="HELLO\tHOLA\n", key="build"):
+        """A released language as published: in the signed list."""
         parts = [b"\0\0\0\0", words.encode() + b"\0", b"\0"]
-        raw = self.at/f"{code}.birdlang"
-        raw.write_bytes(b"BIRDLANG" + b"".join(len(p).to_bytes(4, "little") for p in parts) + b"".join(parts))
-        A.language(raw, self.at/key, self.web/raw.name)
-        self.publish()
-        return raw, self.web/raw.name
+        data = b"BIRDLANG" + b"".join(len(p).to_bytes(4, "little") for p in parts) + b"".join(parts)
+        (self.web/f"{code}.birdlang").write_bytes(data)
+        A.languages(self.web, self.url, self.at/key, self.web/"languages")
+        return self.web/f"{code}.birdlang"
 
     def test_language(self):
         chosen = self.card/"Bird/state/language"
         chosen.parent.mkdir(parents=True)
         there = self.card/"Bird/languages/es.birdlang"
-        raw, signed = self.language()
-        self.assertEqual(self.run_tool("refresh"), 0)
+        published = self.language()
+        self.assertEqual(self.run_tool("language", "refresh"), 0, self.said)
         Server.drop = 1
         self.assertEqual(self.run_tool("language", "get", "es"), 0, self.said)
-        self.assertEqual(there.read_bytes(), signed.read_bytes())
+        self.assertEqual(there.read_bytes(), published.read_bytes())
         self.assertEqual(self.installed(), {})
         # It goes with the choice of it; another choice stays.
         chosen.write_text("pt\n")
@@ -392,23 +395,28 @@ class Store(unittest.TestCase):
         chosen.write_text("es      \n")
         self.assertEqual(self.run_tool("language", "remove", "es"), 0, self.said)
         self.assertFalse(chosen.exists())
-        # Signed by somebody else, or other bytes: nothing arrives.
-        self.language(key="bad")
-        self.assertEqual(self.run_tool("refresh"), 0)
-        self.assertEqual(self.run_tool("language", "get", "es"), 1)
-        self.assertEqual(self.said, "NOT SIGNED BY BIRDOS")
+        # A list signed by somebody else, the apps' key too, or changed, is not taken.
+        for key in ("bad", "key"):
+            self.language(words="HELLO\tMAL\n", key=key)
+            self.assertEqual(self.run_tool("language", "refresh"), 1)
+            self.assertEqual(self.said, "NOT SIGNED BY BIRDOS")
         self.language()
-        self.assertEqual(self.run_tool("refresh"), 0)
-        signed.write_bytes(signed.read_bytes().replace(b"HOLA", b"ADIO"))
+        listed = self.web/"languages"
+        listed.write_bytes(listed.read_bytes().replace(b"language\tes", b"language\tpt"))
+        self.assertEqual(self.run_tool("language", "refresh"), 1)
+        # A file that is not the listed one does not arrive.
+        published = self.language()
+        self.assertEqual(self.run_tool("language", "refresh"), 0, self.said)
+        published.write_bytes(published.read_bytes().replace(b"HOLA", b"ADIO"))
         self.assertEqual(self.run_tool("language", "get", "es"), 1)
         self.assertEqual(sorted(p.name for p in there.parent.iterdir()), [])
         # A power cut at any change leaves a whole file or none.
-        _, signed = self.language()
-        self.assertEqual(self.run_tool("refresh"), 0)
+        published = self.language()
+        self.assertEqual(self.run_tool("language", "refresh"), 0, self.said)
         for n in range(1, 40):
             shutil.rmtree(there.parent, ignore_errors=True)
             code = self.run_tool("language", "get", "es", STORE_CUT=str(n))
-            self.assertTrue(not there.exists() or there.read_bytes() == signed.read_bytes(), n)
+            self.assertTrue(not there.exists() or there.read_bytes() == published.read_bytes(), n)
             if code != CUT:
                 break
         self.assertEqual(code, 0)
@@ -418,21 +426,34 @@ class Store(unittest.TestCase):
         table = screen.split("released[] = {")[1].split("};")[0]
         import re
         menu = (ROOT/"launcher/menu.tsv").read_text()
-        choices = [(v, label) for label, v in re.findall(r"^language\tword\t([^\t]+)\t([^\t]+)\t", menu, re.M)]
-        self.assertEqual(re.findall(r'\{ "(\w+)", "([^"]+)" \}', table), choices)
+        choices = [(v, label) for label, v in re.findall(r"^language\tword\t([^\t]+)\t([^\t]*)\t", menu, re.M)]
+        self.assertEqual(re.findall(r'\{ "(\w*)", "([^"]+)" \}', table), choices)
 
     def test_screen_languages(self):
-        raw, signed = self.language()
+        self.language()
+        there = self.card/"Bird/languages/es.birdlang"
+        chosen = self.card/"Bird/state/language"
         self.screen("exit 78", word="languages")
         self.look("languages-without-wifi")
         self.close()
+        # Added from the screen, it is the choice, and the screen is done.
         self.screen(word="languages")
-        self.until(lambda: (self.storage/".cache/bird-store/apps.tsv").exists())
+        self.until(lambda: (self.storage/".cache/bird-store/languages").exists())
+        self.app.press("down")
         self.look("languages")
         self.app.press("a")
-        there = self.card/"Bird/languages/es.birdlang"
-        self.until(there.exists)
+        self.assertEqual(self.app.end(), 0)
+        self.assertEqual(chosen.read_text(), "es")
+        self.assertTrue(there.exists())
+        # On the card it is chosen without Wi-Fi, and English is always there.
+        self.screen("exit 78", word="languages")
         self.look("language-added")
+        self.app.press("up")
+        self.app.press("a")
+        self.assertEqual(self.app.end(), 0)
+        self.assertFalse(chosen.exists())
+        self.screen("exit 78", word="languages")
+        self.app.press("down")
         self.app.press("x")
         self.look("language-remove")
         self.app.press("a")

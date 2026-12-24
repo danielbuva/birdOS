@@ -324,8 +324,9 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 ## Languages
 
 **Manage > System > Language**. English is built in. Every other language is one file the card may or may not hold,
-and a press passes over the ones it doesn't. The design, the file and how to add texts are in
-[LANGUAGES](LANGUAGES.md).
+and left and right pass over the ones it doesn't. A on the row opens the Language screen (`bird-store languages`, the
+address `languages` of an `open-app` request), where one is also downloaded or removed; a frontend can open it the same
+way and reads the choice again afterwards. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
 
 ## Locking the menu
 
