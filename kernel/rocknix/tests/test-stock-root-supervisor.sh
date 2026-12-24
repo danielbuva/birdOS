@@ -680,6 +680,10 @@ awk '
 	/^select_shutdown_mode\(\) \{/,/^}/ {print; next}
 	/^finish_saves\(\) \{/,/^}/ {print; next}
 	/^backlight_power\(\) \{/,/^}/ {print; next}
+	/^PANEL_(BLANK|EARLY|PID)=/ {print; next}
+	/^panel_(sleep|wake)\(\) \{/,/^}/ {print; next}
+	/^CONFIG_SOURCE=/ {print; next}
+	/^checkpoint_unchanged\(\) \{/,/^}/ {print; next}
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
@@ -706,6 +710,8 @@ run_shutdown_case() (
 		BIRD_ORDERED_SHUTDOWN_FLAG="$TMP/ordered-shutdown" \
 		BIRD_SAVE_CONFIG_PROGRAM="$TMP/save-config" \
 		BIRD_BACKLIGHT_POWER="$TMP/bl_power" \
+		BIRD_PANEL_BLANK="$TMP/blank" BIRD_PANEL_EARLY="$TMP/panel-early" \
+		BIRD_CONFIG_SOURCE="$TMP/system.cfg" \
 		BIRD_CPU_GOVERNOR_PATH="$TMP/governor" \
 		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" \
 		BIRD_UPTIME_PATH="$TMP/uptime"
@@ -722,7 +728,8 @@ reset_shutdown_case() {
 	: >"$EVENTS"
 	printf 'ondemand\n' >"$TMP/governor"
 	printf '0\n' >"$TMP/bl_power"
-	rm -f "$TMP/ordered-shutdown"
+	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/system.cfg" "$TMP/system.cfg.backup"
+	printf 'untouched\n' >"$TMP/blank"
 }
 
 reset_shutdown_case
@@ -770,6 +777,52 @@ grep -Fq 'Bird shutdown requested boot_id=deadbeef mode=fast uptime=12.50' \
 	"$TMP/shutdown.log"
 grep -Fq 'Bird shutdown dispatch ready boot_id=deadbeef' "$TMP/shutdown.log"
 [ "$(cat "$TMP/governor")" = performance ]
+
+[ "$(cat "$TMP/blank")" = untouched ]
+
+# Settings equal to their copy start no program and leave the script's lines.
+# A difference, a missing or empty copy and a zero byte are the script's.
+printf 'a=1\nb=2' >"$TMP/system.cfg"
+cp "$TMP/system.cfg" "$TMP/system.cfg.backup"
+: >"$EVENTS"
+(run_shutdown_case request_poweroff) >/dev/null
+[ "$(cat "$EVENTS")" = 'systemctl --force poweroff' ]
+[ "$(sed 1d "$TMP/shutdown.log")" = 'Bird fixed shutdown save start uptime=12.50
+config stage=compare result=unchanged
+Bird fixed shutdown save ready uptime=12.50
+Bird shutdown dispatch ready boot_id=deadbeef uptime=12.50' ]
+for copy in 'a=1\nb=2\n' 'a=1\nb=3' '' 'a=1\nb=2\0' 'a=1\0b=2'; do
+	printf "$copy" >"$TMP/system.cfg.backup"
+	case "$copy" in *'\0'*|'') cp "$TMP/system.cfg.backup" "$TMP/system.cfg" ;; esac
+	: >"$EVENTS"
+	(run_shutdown_case request_poweroff) >/dev/null
+	[ "$(sed -n 1p "$EVENTS")" = 'save bl_power=4' ]
+	printf 'a=1\nb=2' >"$TMP/system.cfg"
+done
+rm "$TMP/system.cfg.backup"
+: >"$EVENTS"
+(run_shutdown_case request_poweroff) >/dev/null
+[ "$(sed -n 1p "$EVENTS")" = 'save bl_power=4' ]
+
+# The panel's own sleep beside the rest, only when asked for. A refusal wakes it
+# before the light comes back.
+for action in request_reboot request_poweroff; do
+	reset_shutdown_case
+	: >"$TMP/panel-early"
+	(run_shutdown_case "$action"; wait) >/dev/null
+	wait
+	for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(cat "$TMP/blank")" != 4 ] || break; sleep 0.1; done
+	[ "$(cat "$TMP/blank")" = 4 ] && [ "$(cat "$TMP/bl_power")" = 4 ]
+	reset_shutdown_case
+	: >"$TMP/panel-early"
+	status=0
+	BIRD_TEST_SYSTEMCTL_STATUS=5 run_shutdown_case "$action" >/dev/null || status=$?
+	[ "$status" -eq 5 ] && [ "$(cat "$TMP/blank")" = 0 ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+	reset_shutdown_case
+	: >"$TMP/panel-early"; : >"$TMP/ordered-shutdown"
+	(run_shutdown_case "$action") >/dev/null
+	[ "$(cat "$TMP/blank")" = untouched ]
+done
 
 # A failed checkpoint still powers off; the previous checkpoint is intact.
 reset_shutdown_case
@@ -909,7 +962,7 @@ two again' ]
 grep -A2 -Fx '	EARLY_DUE=open' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 grep -B1 -Fx '	after_game_start' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 sed -n '/^supervisor_signal() {/,/^}/p' "$SUPERVISOR" | grep -Fqx '	leave_logs'
-grep -A1 -F '= ordered ] || backlight_power 4' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+grep -A1 -F '= ordered ] || { backlight_power 4; panel_sleep; }' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 
 # The development entry runs only the request and never rotates logs.
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"

@@ -68,6 +68,7 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-exact.patch"
     recipe_git_apply "$recipe/bird-input.patch"
     recipe_git_apply "$recipe/bird-repeat.patch"
+    recipe_git_apply "$recipe/bird-leave.patch"
     recipe_git_apply "$cheevos/emulator/retroarch.patch"
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h
