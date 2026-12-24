@@ -469,6 +469,21 @@ Instructions for each call:
 | Open a file on FAT | 4,357 | 4,551 | 4,325 |
 | Network packet | 7,935 | 8,859 | 8,507 |
 
+**Does anything need the two calls that `unused_calls_off` leaves out?** Searched on 2026-12-24 in SYSTEM's programs and in the sources of what a person can add. Nothing found:
+
+| | BPF_SYSCALL | io_uring |
+| --- | --- | --- |
+| SYSTEM | nothing calls it. Sandboxes use the older seccomp filters, which stay | nothing |
+| Tailscale 1.106.8 | only in its relay server (`derp/xdp`), which we don't run | nothing |
+| Syncthing, PortMaster and its ports' scripts, Godot, WebKit | nothing | nothing |
+| SDL 3 and libuv, inside a port | nothing | both ask first and go on with threads |
+| Our browser's box | [refused already](../apps/browser/starter.c) | refused already |
+
+A port with a closed program can't be searched. It would have to ask for a call that many kernels refuse.
+
+**Trial kernels** of build 19's recipe with GCC 14.2 passed a complete start each on the emulated board (menu, storage, applications ready, every one of the 93 modules).
+With `small_parts` alone all 12,039 symbol checksums stay the same, so modules of the installed build fit. With `unused_calls_off` or `only_a53` too, 8,567 of them change, and the kernel needs the modules of its own build.
+
 So with all three only the network packet costs more, 7 percent. Everything else is even or lower.
 
 **Who needs what is left out:** of the 887 arm64 programs in build 18's SYSTEM, only `ip` and systemd's shared library contain a `bpf()` call, and none contains

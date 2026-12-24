@@ -88,6 +88,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
     -v "$ROOT/kernel/rocknix/transform-uboot-fixed-xor-kernel.py:/input/bound.py:ro" \
     -v "$TOOLCHAIN:/work/build.ROCKNIX-H700.aarch64/toolchain:ro" \
     ${SLEEP_BL31:+-v "$SLEEP_BL31:/input/sleep-bl31.bin:ro"} \
+    -v "$ROOT/kernel/bird-boot:/bird-boot:ro" ${BROTLI_TGZ:+-v "$BROTLI_TGZ:/input/brotli.tgz:ro"} \
     -v "$OUT:/result:rw" "$CONTAINER" sh -eu -c '
     TOOLCHAIN=/work/build.ROCKNIX-H700.aarch64/toolchain
     export TOOLCHAIN PATH=$TOOLCHAIN/bin:$PATH
@@ -167,6 +168,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
             clean|package|spl:*) ;;
             sleep) cat /input/sleep-bl31.bin >/tmp/bl31.bin ;;
             quiet-bl31) python3 /jump-patches/quiet-bl31.py /tmp/reference-bl31.bin >/tmp/bl31.bin ;;
+            small-kernel) sh /bird-boot/uboot/add.sh . /input/brotli.tgz ;;    # off, needs BROTLI_TGZ, the last item
             restart-bl31) python3 /jump-patches/restart-bl31.py /tmp/bl31.bin >/tmp/restart-bl31.bin
                 mv /tmp/restart-bl31.bin /tmp/bl31.bin ;;
             ticks)

@@ -59,6 +59,8 @@ assert "$(KBUILD_CFLAGS_KERNEL) $(CFLAGS_KERNEL) $(modfile_flags) $(bird-size)" 
 # Who probes beside the others may not hand out a number that a program knows.
 beside = "".join(re.findall(r"^    beside\+?=(\S+)$", RECIPE, re.M)).split(",")
 assert len(beside) == len(set(beside)) == 11 and len(",".join(beside)) < 256
+# The loader's watchdog runs until every other driver is through.
+assert not any("wdt" in name for name in beside) and "late_initcall_sync(sunxi_wdt_init);" in RECIPE
 for numbered in ("gpio-keys", "joypad", "pek", "codec", "drm", "panfrost", "uart", "musb", "usb-phy", "rtc", "battery"):
     assert not any(numbered in name for name in beside), numbered
 
