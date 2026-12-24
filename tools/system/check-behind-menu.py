@@ -168,6 +168,68 @@ def main(client, helper):
         _, log = play()
         assert "Resume applied" in log
         until(lambda: not claims(), "last save did not land")
+        # A restart asked for with the game open, and a second TERM right
+        # behind the supervisor's own, as PID 1 or the owner would send.
+        stub = WORK / "stub"
+        stub.mkdir()
+        (stub / "systemctl").write_text('#!/bin/sh\ncase "$*" in *reboot.target*) echo "$*" >>' + str(WORK / "rebooted")
+                                        + '; exit 0 ;; esac\nexec /usr/bin/systemctl "$@"\n')
+        (stub / "systemctl").chmod(0o755)
+        (WORK / "ordered").touch()
+        env = dict(os.environ, PATH=f"{stub}:{os.environ['PATH']}", BIRD_ORDERED_SHUTDOWN_FLAG=str(WORK / "ordered"))
+        exits = Path("/storage/bird-data/Bird/log/content-exit-latest.log")
+        for delay in (0, .05, .5):
+            before, results = state(), len(lines("results"))
+            exits.unlink(missing_ok=True)
+            LATEST.unlink(missing_ok=True)
+            REQUEST.write_text(f"1\ngambatte_libretro.so\nTest\n{GAME}\n")
+            (WORK / "go").touch()
+            until(lambda: RECORD.exists() and "state=active" in RECORD.read_text(), "game did not start")
+            time.sleep(3)
+            unit = [x for x in RECORD.read_text().split() if x.startswith("unit=")][0][5:]
+            members = Path("/sys/fs/cgroup/system.slice") / unit / "cgroup.procs"
+            def games():
+                found = []
+                for pid in members.read_text().split() if members.exists() else []:
+                    try:
+                        if b"retroarch" in Path(f"/proc/{pid}/cmdline").read_bytes():
+                            found.append(int(pid))
+                    except OSError:
+                        pass
+                return found
+            assert games(), (unit, members.exists())
+            asked = time.monotonic()
+            ask = subprocess.Popen(["/bin/bash", str(Path(helper).with_name("check-supervisor.sh")), "--request-reboot"],
+                                   env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            until(lambda: exits.exists() or ask.poll() is not None, "the request never reached the game")
+            assert exits.exists(), (ask.returncode, ask.stdout.read().decode(errors="replace")[-3000:])
+            time.sleep(delay)
+            again = 0
+            for pid in games():
+                try:
+                    os.kill(pid, 15)
+                    again += 1
+                except OSError:
+                    pass
+            while games():
+                time.sleep(.005)
+            gone = time.monotonic() - asked
+            said = ask.communicate(timeout=40)[0].decode(errors="replace")
+            assert ask.returncode == 0 and (WORK / "rebooted").exists(), (ask.returncode, said, exits.read_text())
+            assert "refused" not in said, said
+            (WORK / "rebooted").unlink()
+            until(lambda: len(lines("results")) > results, "menu did not return")
+            until(lambda: not claims() and not writers(), "save did not land")
+            assert state() and state() != before
+            assert not [x for x in states.rglob("*") if x.name.startswith(".bird-save")]
+            assert not list(RUN.glob("done-*")) and not list(RUN.glob("saving-*"))
+            left = LATEST.read_text()
+            _, log = play()
+            assert "Resume applied" in log, log[-3000:]
+            until(lambda: not claims(), "save after a restart request did not land")
+            print(f"PASS restart request with the game open, second TERM after {delay} s reached {again} "
+                  f"process(es), game gone {gone:.2f} s after the request, game result {lines('results')[-2]}, {' '.join(x for x in said.split(chr(10)) if 'closed the open game' in x)}",
+                  flush=True)
         print(f"PASS real exit with a stuck card in {took:.2f} s, menu service restarted, resume from RAM, both saves landed",
               flush=True)
     finally:

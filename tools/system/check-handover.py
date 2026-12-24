@@ -72,6 +72,39 @@ def settled(game):
     game.coherent()
 
 
+def asked_twice(game):
+    """A shutdown can ask a game twice. The second TERM, at any file change of
+    its way out, may not end it (docs/POWER_OFF.md)."""
+    for env, root in (({}, game.save), (HANDED, RUN)):
+        game.put({})
+        game.root = root
+        claim, _ = leave(game, env=env, frames=10**7, twice=(0, 0))
+        if claim.exists():
+            write(game, claim)
+        leave(game, env={})  # a save to resume
+        claim, _ = leave(game, env=env, frames=10**7, twice=(0, 0))
+        steps = len(game.steps.read_text().splitlines())
+        if claim.exists():
+            write(game, claim)
+        assert steps
+        for n in range(1, steps + 1):
+            before = plain(game.auto)
+            claim, log = leave(game, env=env, frames=10**7, twice=(n, .5 if n % 2 else .05))
+            assert RESUMED in log, (n, log[-3000:])
+            if env:
+                assert claims() == [claim.name], (n, claims())
+                state = (claim / "0.data").read_bytes()
+                write(game, claim)
+                assert plain(game.auto) == state, n
+            assert not claims(), (n, claims())
+            game.coherent()
+            assert plain(game.auto) != before, n    # the new state is there
+        assert RESUMED in leave(game, env={})[1]
+        game.root = None
+        print("PASS a second TERM at each of", steps, "file changes, state",
+              "to RAM" if env else "to the card", flush=True)
+
+
 def check(game, zipped):
     # Nobody to write it later: save before leaving, as ever.
     claim, log = leave(game, env={})
@@ -304,3 +337,5 @@ if __name__ == "__main__":
             game = Game(Path(tmp), command, Path(core), stop, False, zipped)
             check(game, zipped)
             check_film(game)
+        with tempfile.TemporaryDirectory(prefix="bird-twice.") as tmp:
+            asked_twice(Game(Path(tmp), command, Path(core), stop, False, zipped))
