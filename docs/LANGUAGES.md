@@ -58,6 +58,22 @@ Russian letters are five by seven like ours. Chinese, Japanese and Korean are 12
 each, and take two letter cells, so a row holds nine. For a reader to judge: the wide characters stand apart, the
 name down the side lies on its side like the Latin ones, and Japanese uses the Chinese shapes of shared characters.
 
+## In games
+
+Where a console had a language of its own, a game that starts in it starts in the menu's. On `main` for build 20,
+compiled and checked on a computer, on no unit.
+
+| Console | Languages | A choice that stays |
+| --- | --- | --- |
+| PSP | All of the menu's | A game or program language changed in PPSSPP |
+| DS | Spanish, French, German, Italian | A language picked in DraStic |
+| Dreamcast | Spanish, French, German, Italian | Any value but Auto of the core's language option |
+| RetroArch's messages and menu | Those four and Brazilian Portuguese | A language saved in RetroArch |
+
+Each program reads `state/language` itself as a game starts. In English there is no such file, which costs one failed
+open. Where the console lacks the language, games start in English as before. Saves and regions are not touched, and
+a saved position keeps the language it was made in.
+
 ## Not yet
 
 - Fetching and removing a language on the handheld, and the signature on a fetched file.

@@ -14,6 +14,10 @@
 #ifndef BIRD_LOCK
 #define BIRD_LOCK "/storage/bird-data/Bird/state/lock"
 #endif
+/* The menu's language, a code such as es. English has no file. */
+#ifndef BIRD_LANGUAGE
+#define BIRD_LANGUAGE "/storage/bird-data/Bird/state/language"
+#endif
 
 static const char *const bird_keys[] = {
    "system.autohotkeys", "system.loglevel", "cpugovernor",
@@ -448,6 +452,38 @@ static bool bird_short_queue(const char *core)
    return false;
 }
 
+/* RetroArch's messages and menu follow the menu's language, and so do cores
+ * that ask for it (flycast-language.patch). A language saved in RetroArch
+ * itself stays. Only those its text menu has letters for without another font. */
+static bool bird_language(config_file_t *conf)
+{
+   static const struct bird_word languages[] = {
+      {"es", RETRO_LANGUAGE_SPANISH}, {"pt", RETRO_LANGUAGE_PORTUGUESE_BRAZIL},
+      {"fr", RETRO_LANGUAGE_FRENCH}, {"de", RETRO_LANGUAGE_GERMAN},
+      {"it", RETRO_LANGUAGE_ITALIAN}
+   };
+   const struct config_entry_list *own;
+   char code[8] = "", number[12];
+   size_t i;
+   FILE *file = fopen(BIRD_LANGUAGE, "re");
+   if (!file)
+      return true;
+   if (!fgets(code, sizeof(code), file))
+      code[0] = 0;
+   fclose(file);
+   code[strcspn(code, "\r\n")] = 0;
+   own = config_get_entry(conf, "user_language");
+   if (own && own->value && *own->value && strcmp(own->value, "0"))
+      return true;
+   for (i = 0; i < sizeof(languages) / sizeof(*languages); i++)
+      if (!strcmp(code, languages[i].name))
+      {
+         snprintf(number, sizeof(number), "%u", languages[i].id);
+         return bird_assign(conf, "user_language", number);
+      }
+   return true;
+}
+
 /* The generated arrays preserve the pinned script's substring matches,
  * including short platform names. Keep config priority and the first
  * duplicate exactly as in the direct wrapper. */
@@ -467,6 +503,8 @@ static bool bird_session_apply(config_file_t *conf)
       BIRD_PUT(bird_paths[i][0], bird_paths[i][1]);
 
    BIRD_PUT("menu_driver", "rgui");
+   if (!bird_language(conf))
+      return false;
    if (!strcmp(BIRD_VALUE("retroarch.menu_driver"), "rgui"))
       BIRD_PUT("menu_linear_filter", "true");
    BIRD_PUT("fps_show", BIRD_VALUE("showFPS"));

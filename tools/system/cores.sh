@@ -113,11 +113,14 @@ cores_prepare_source() {
         # draw's vertex range. Unpack large disc reads beside the game, at a steady
         # pace, which pays for the pictures the range adds: they belong together. The
         # new name of the option keeps old saved settings from turning that off.
+        # The console's language follows the menu's, under a new name for the same reason.
         flycast2021)
             recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-range.patch" -p1 --fuzz=0
             sed -i 's/"_gdrom_fast_loading"/"_disc_fast_loading"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
-            recipe_patch "$recipe/flycast-ahead.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/flycast-ahead.patch" -p1 --fuzz=0
+            sed -i 's/"_language"/"_console_language"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
+            recipe_patch "$recipe/flycast-language.patch" -p1 --fuzz=0 ;;
         # ParaLLEl N64. It keeps the name of the core before it, which every card's
         # catalogue and saves use. Without Angrylion, which has no license file, and
         # without paraLLEl, which needs Vulkan. GLideN64 wants two files of its folder.
