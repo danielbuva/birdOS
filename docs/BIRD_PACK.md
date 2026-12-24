@@ -11,7 +11,8 @@ no longer read the card at once (estimate).
 | Release check, native and shell | Done. Both refuse the same damage (`test-release-verify.py`, both forms). The native one mounts the file it has hashed, through the same open file |
 | Start on the emulated board ([check-two-lines.py](../tools/cloud/check-two-lines.py)) | Folder, pack, pack with two lines, and pack without the native check arrive with the same mounts and files. A damaged, short or missing pack stops with its reason. The loop device reads through memory and is read-only |
 | Updater, repair, L2+R2 | Done. The update, repair and rescue tests pass with a pack in every build after the first (`test-packed.py`) |
-| Open | Install, keep and go back while the pack is mounted, power cuts from folder to pack and back, build 18's tools beside a pack (updates thread). The complete guest. Eight starts on A |
+| Updates with the pack in use, and power cuts | Done on 2026-12-24 (guest, small builds, every card write, [below](#power-cuts-while-it-is-mounted)) |
+| Open | The complete guest. Eight starts on A |
 
 **Three things differ from the design below:** every file in the pack may be run (0755), as on FAT today, where Linux gives every file
 that mode. On the Mac, which has no squashfs-tools, packer and signer use the ones in the running build's volume. And the native check mounts
@@ -72,6 +73,23 @@ kernel's reader never sees bytes that we didn't make.
 | 6. Loose files and lab tools | No loose copies. `bird-usb.sh` binds single files over `/flash/bird`, which works on a pack too. `trial.sh`, `kernel_trial.py`, `profile_updates.py` and `updates.py` change files in a release folder: they get one helper that unpacks, changes, packs and writes the rows. `bird-pack.h` reads `core-routes.tsv` by the release's path and has to use `/flash/bird` |
 | 7. Numbers | Above. Owed from A: names, hashes and mount as separate marks |
 | 8. SYSTEM instead | Below |
+
+## Power cuts while it is mounted
+
+[check-update-writes.py](../tools/cloud/check-update-writes.py) with `--pack` and `--since 52d1f6ba`, build 18's own updater and rescue tool. The
+running build's pack is mounted as at a start, through a read-only loop device with the background over its place. After each step it is read again from the card, still has the same
+files, and lets go of its loop device, and BIRD is read-only again. Then every card write of the step is taken as the last one:
+
+| Step | Cut points | Result |
+| --- | ---: | --- |
+| Pack to pack: install, keep | 42,764, 111 | All start and can go on |
+| Pack to pack: go back, over USB or with L2+R2 | 16, 16 | The same, and starts from them on the emulated board |
+| 18 to a packed 19: over USB, from 18's Tools > Update | 42,764, 42,763 | The same |
+| Back to 18, over USB or with L2+R2 | 16, 16 | The same |
+| 19 again after that, over USB, from Tools > Update | 21,423, 21,427 | The same |
+| Delete 19 while 18 runs, with 18's updater, with the new one | 116, 116 | The same, once the updater knew [short names](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes), which is not about the pack |
+| 18's L2+R2 repairs 18, the packed 19 beside it | 20,674 | The same |
+| L2+R2 repairs the packed 19 | 20,669 | The same |
 
 ## Compared with the other places
 
