@@ -667,7 +667,7 @@ struct selected_text_scroll_state {
 
 static struct selected_text_scroll_state selected_text_scroll;
 
-static void probe_storage(void);
+__attribute__((noinline, minsize)) static void probe_storage(void);
 static void compact_recent(void);
 static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
@@ -1355,7 +1355,7 @@ static struct catalog_view catalog = {
  * offsets or scalar fields; no catalog pointer table needs relocation. These
  * accessors remain in the launcher translation unit so the optimizer can
  * inline each pool lookup completely. */
-static const char *catalog_system_name(u32 index) {
+__attribute__((noinline, minsize)) static const char *catalog_system_name(u32 index) {
     return catalog.pool + catalog.system_name_offsets[index];
 }
 
@@ -1375,7 +1375,7 @@ static u32 catalog_system_launch_kind(u32 index) {
     return catalog.system_launch_kinds[index];
 }
 
-static const char *catalog_entry_name(u32 index) {
+__attribute__((noinline, minsize)) static const char *catalog_entry_name(u32 index) {
     return catalog.pool + catalog.entry_name_offsets[index];
 }
 
@@ -1387,7 +1387,7 @@ static u32 catalog_entry_system(u32 index) {
     return catalog.entry_systems[index];
 }
 
-static const char *catalog_media_category_name(u32 index) {
+__attribute__((noinline, minsize)) static const char *catalog_media_category_name(u32 index) {
     return catalog.pool + catalog.media_category_name_offsets[index];
 }
 
@@ -1411,7 +1411,7 @@ static u32 catalog_media_category_launch_kind(u32 index) {
     return catalog.media_category_launch_kinds[index];
 }
 
-static const char *catalog_media_entry_name(u32 index) {
+__attribute__((noinline, minsize)) static const char *catalog_media_entry_name(u32 index) {
     return catalog.pool + catalog.media_entry_name_offsets[index];
 }
 
@@ -1505,7 +1505,7 @@ static void discard_pages(const void *address, u64 length) {
 
 /* Read a file mapping now. A card that can't deliver it is an error here and
  * would be a SIGBUS at the first access. */
-static long populate_pages(const void *address, u64 length) {
+__attribute__((noinline, minsize)) static long populate_pages(const void *address, u64 length) {
     return syscall6(233, (long)address, (long)length, MADV_POPULATE_READ,
                     0, 0, 0);
 }
@@ -1554,7 +1554,7 @@ static u64 string_length(const char *text) {
     return length;
 }
 
-static int string_equal(const char *left, const char *right) {
+__attribute__((noinline, minsize)) static int string_equal(const char *left, const char *right) {
     while (*left && *left == *right) {
         BIRD_PROFILE_DEEP_STRING_BYTE();
         left++;
@@ -1564,7 +1564,7 @@ static int string_equal(const char *left, const char *right) {
     return *left == *right;
 }
 
-static int string_starts_with(const char *text, const char *prefix) {
+__attribute__((noinline, minsize)) static int string_starts_with(const char *text, const char *prefix) {
     while (*prefix) {
         BIRD_PROFILE_DEEP_STRING_BYTE();
         if (*text++ != *prefix++) return 0;
@@ -1639,7 +1639,7 @@ static void acquire_storage_anchors_once(void) {
 #endif
 }
 
-static int anchored_dirfd(const char *path, const char **relative) {
+__attribute__((noinline, minsize)) static int anchored_dirfd(const char *path, const char **relative) {
     static const char run_root[] = "/run/bird";
     static const char input_root[] = "/dev/input";
     static const char power_root[] = "/sys/class/power_supply/battery";
@@ -1716,7 +1716,7 @@ static long fixed_rename(const char *old_path, const char *new_path) {
  * exact game and media roots; do not admit arbitrary files below /storage.
  */
 /* Return the checked byte count so writers need no second scan. */
-static u32 catalog_path_supported(const char *path) {
+__attribute__((noinline, minsize)) static u32 catalog_path_supported(const char *path) {
     u64 game_root_length = string_length(CATALOG_GAME_ROOT);
     u64 media_root_length = string_length(CATALOG_MEDIA_ROOT);
     u64 length = 0;
@@ -1754,7 +1754,7 @@ static void log_flush(void) {
     log_line_used = 0U;
 }
 
-static void log_character(char character) {
+__attribute__((noinline, minsize)) static void log_character(char character) {
     log_line[log_line_used++] = character;
     if (character == '\n' || log_line_used == sizeof(log_line)) log_flush();
 }
@@ -1773,7 +1773,7 @@ static __attribute__((noinline)) void log_number(u64 value) {
     while (count) log_character(digits[--count]);
 }
 
-static u64 boot_ms(void) {
+__attribute__((noinline, minsize)) static u64 boot_ms(void) {
     struct timespec now;
     if (sys_clock_gettime(&now) < 0) return 0;
     return (u64)now.sec * 1000UL + (u64)(now.nsec / 1000000L);
@@ -1804,7 +1804,7 @@ static u32 read_menu_dim_number(int fd) {
     return value;
 }
 
-static int write_menu_dim_number(int fd, u32 value) {
+__attribute__((noinline, minsize)) static int write_menu_dim_number(int fd, u32 value) {
     char text[8];
     u32 at = sizeof(text);
     text[--at] = '\n';
@@ -2555,7 +2555,7 @@ static void bird_profile_note_exit_and_emit(void) {
  * polling timer, helper daemon or dependency on the later ROCKNIX service
  * graph.
  */
-static int read_charging_state(void) {
+__attribute__((noinline, minsize)) static int read_charging_state(void) {
     char value[32];
     long fd = fixed_open("/sys/class/power_supply/battery/status",
                          O_RDONLY | O_NONBLOCK);
@@ -2569,7 +2569,7 @@ static int read_charging_state(void) {
     return string_starts_with(value, "Charging") ? 1 : 0;
 }
 
-static int read_battery_percent_path(const char *path) {
+__attribute__((noinline, minsize)) static int read_battery_percent_path(const char *path) {
     char value[16];
     long fd = fixed_open(path, O_RDONLY | O_NONBLOCK);
     long count;
@@ -2652,7 +2652,7 @@ static u64 recover_poll_delay(u64 delay) {
     return next_poll_retry_ms(delay);
 }
 
-static void schedule_power_event_retry(const char *reason) {
+__attribute__((noinline, minsize)) static void schedule_power_event_retry(const char *reason) {
     if (power_event_fd >= 0) sys_close(power_event_fd);
     power_event_fd = -1;
     if (power_event_retry_count >= AUX_RETRY_LIMIT) {
@@ -2674,7 +2674,7 @@ static void schedule_power_event_retry(const char *reason) {
     power_event_retry_ms = next_retry_delay(power_event_retry_ms);
 }
 
-static void try_power_event_open_at(u64 now, int time_sampled) {
+__attribute__((noinline, minsize)) static void try_power_event_open_at(u64 now, int time_sampled) {
     int reopened;
     if (power_event_fd >= 0 || power_event_disabled) return;
     if (next_power_event_retry) {
@@ -2745,7 +2745,7 @@ static void mark_first_frame(void) {
     }
 }
 
-static int write_exact(int fd, const char *buffer, u64 length) {
+__attribute__((noinline, minsize)) static int write_exact(int fd, const char *buffer, u64 length) {
     while (length) {
         long written = sys_write(fd, buffer, length);
         if (written <= 0) return -1;
@@ -2775,7 +2775,7 @@ static int compare_catalog_path(const char *line, u32 length,
     return 1;
 }
 
-static u32 catalog_find_entry_by_path(const char *line, u32 length) {
+__attribute__((noinline, minsize)) static u32 catalog_find_entry_by_path(const char *line, u32 length) {
     u32 low = 0U;
     u32 high = catalog.entry_count;
     while (low < high) {
@@ -2795,7 +2795,7 @@ static u32 catalog_find_entry_by_path(const char *line, u32 length) {
     return catalog.entry_count;
 }
 
-static int bitmap_is_favorite(const u8 *bitmap, u32 catalog_index) {
+__attribute__((noinline, minsize)) static int bitmap_is_favorite(const u8 *bitmap, u32 catalog_index) {
     return (bitmap[catalog_index >> 3] &
             (u8)(1U << (catalog_index & 7U))) != 0;
 }
@@ -3021,7 +3021,7 @@ static int match_favorite_line(const char *line, u32 length, u8 *bitmap,
     return 1;
 }
 
-static u32 rebuild_favorite_index(const u8 *bitmap) {
+__attribute__((noinline, minsize)) static u32 rebuild_favorite_index(const u8 *bitmap) {
     u32 catalog_index;
     u32 count = 0U;
     for (catalog_index = 0U; catalog_index < catalog.entry_count;
@@ -3072,14 +3072,14 @@ static __attribute__((noinline, minsize)) void load_favorite_line(const char *li
     }
 }
 
-static void clear_favorites(void) {
+__attribute__((noinline, minsize)) static void clear_favorites(void) {
     u32 i;
     for (i = 0; i < sizeof(favorites); i++) favorites[i] = 0;
     favorite_count = 0;
     favorite_place_count = 0;
 }
 
-static void schedule_favorites_retry(const char *stage, long error) {
+__attribute__((noinline, minsize)) static void schedule_favorites_retry(const char *stage, long error) {
     u64 now = boot_ms();
 
     clear_favorites();
@@ -3103,7 +3103,7 @@ static void schedule_favorites_retry(const char *stage, long error) {
         favorites_retry_ms = FAVORITES_RETRY_MAX_MS;
 }
 
-static void finish_favorites_load(const u8 *bitmap, u32 count,
+__attribute__((noinline, minsize)) static void finish_favorites_load(const u8 *bitmap, u32 count,
                                   const char *result) {
     u32 i;
     for (i = 0; i < sizeof(favorites); i++) favorites[i] = bitmap[i];
@@ -3125,7 +3125,7 @@ static void finish_favorites_load(const u8 *bitmap, u32 count,
     log_text("\n");
 }
 
-static void load_favorites(void) {
+__attribute__((noinline, minsize)) static void load_favorites(void) {
     char chunk[512];
     /* One extra byte permits a maximum-sized CRLF line. Paths need no NUL. */
     char line[CATALOG_PATH_MAX_BYTES + 1U];
@@ -3204,7 +3204,7 @@ static void load_favorites(void) {
 
 static void choices_behind(u32 *under_view, u32 *under_selection);
 
-static void capture_ui_resume_state(struct ui_resume_state *state) {
+__attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
     state->catalog_tag = (u32)catalog.id_a;
     state->hidden_low = (u32)menu_hidden;
@@ -3293,7 +3293,7 @@ static int write_handoff_action(int action) {
 #endif
 }
 
-static u32 recent_shown(void);
+__attribute__((noinline, minsize)) static u32 recent_shown(void);
 static __attribute__((noinline, minsize)) int read_page_settings(void);
 
 static __attribute__((noinline, minsize)) u32 media_category_first(void) {
@@ -3874,7 +3874,7 @@ static u32 read_frame_resume_candidate(struct frame_resume_state *state) {
 
 static void restore_selected_text_scroll(u32 offset);
 
-static void restore_frame_resume_snapshot(
+__attribute__((noinline, minsize)) static void restore_frame_resume_snapshot(
     const struct frame_resume_state *state) {
     u64 offset;
     charging_state = state->charging_state;
@@ -3925,7 +3925,7 @@ static u32 __attribute__((unused)) inspect_frame_resume(void) {
     return result;
 }
 
-static int publish_frame_resume(void) {
+__attribute__((noinline, minsize)) static int publish_frame_resume(void) {
     struct frame_resume_state state;
     long fd;
     if (capture_frame_resume_state(&state) < 0) return -1;
@@ -3950,7 +3950,7 @@ static int action_preserves_frame(int action) {
            action != ACTION_REBOOT;
 }
 
-static void clear_frame_resume(void) {
+__attribute__((noinline, minsize)) static void clear_frame_resume(void) {
     fixed_unlink(FRAME_RESUME_TEMP);
     fixed_unlink(FRAME_RESUME_PATH);
 }
@@ -4004,7 +4004,7 @@ fail:
 
 /* Only touch this page during an edit. Leave room for the newline of
  * even the longest supported path. No permanent staging allocation. */
-static __attribute__((noinline)) int write_visible_favorites(int fd) {
+__attribute__((minsize)) static __attribute__((noinline)) int write_visible_favorites(int fd) {
     char page[CATALOG_PATH_MAX_BYTES + 1U];
     char line[CATALOG_PATH_MAX_BYTES + 1U];
     u32 ordinal, used = 0;
@@ -4024,7 +4024,7 @@ static __attribute__((noinline)) int write_visible_favorites(int fd) {
 
 /* Negative means unchanged. A positive result means visible but the
  * directory sync failed. Never undo a rename only in memory. */
-static int save_favorites(void) {
+__attribute__((noinline, minsize)) static int save_favorites(void) {
     long fd, dir = person_id[0] ? -1 : config_dir_fd;
     int failed;
     if (!favorites_loaded) {
@@ -4092,7 +4092,7 @@ static __attribute__((minsize)) u32 read_recent_limit(void) {
 }
 
 /* The end of the log. Returns its bytes, or an error. */
-static long read_recent_tail(char *text, u32 *skipped) {
+__attribute__((noinline, minsize)) static long read_recent_tail(char *text, u32 *skipped) {
     long fd = fixed_open(person_path(RECENT_PATH), O_RDONLY | O_CLOEXEC);
     long size, count;
     *skipped = 0U;
@@ -4640,7 +4640,7 @@ static const char *selected_note(void);
 static const char *selected_choice_action(void);
 static const char *choices_note(void);
 static void choices_open(void);
-static void choices_leave(void);
+__attribute__((noinline, minsize)) static void choices_leave(void);
 static int choices_input(u32 code);
 
 static __attribute__((noinline, minsize)) u32 current_count(void) {
@@ -4715,7 +4715,7 @@ static void open_static_base(void) {
     static_base = (const u8 *)mapped;
 }
 
-static void close_static_base(void) {
+__attribute__((noinline, minsize)) static void close_static_base(void) {
     if (static_base) {
         sys_munmap((void *)static_base, STATIC_BASE_BYTES);
         static_base = 0;
@@ -4730,7 +4730,7 @@ static void close_static_base(void) {
 /* The start leaves this file's digest to `bird-ready picture`, so a bad card
  * block can still be met here. Then the menu goes on with its plain
  * background. */
-static int static_base_readable(u64 offset) {
+__attribute__((noinline, minsize)) static int static_base_readable(u64 offset) {
     u64 first = offset & ~4095UL;
     if (!static_base) return 0;
     if (static_base_read >= STATIC_BASE_BYTES - first) return 1;
@@ -4747,7 +4747,7 @@ static int static_base_readable(u64 offset) {
 #define close_static_base() ((void)0)
 #endif
 
-static int static_base_is_available(void) {
+__attribute__((noinline, minsize)) static int static_base_is_available(void) {
 #ifdef BIRD_STATIC_BASE_PATH
     return static_base_readable(THEME_RESTORE_FOOTER_OFFSET);
 #else
@@ -5137,7 +5137,7 @@ static const char *current_selected_text(void) {
 #define ROW_PICTURE_HEIGHT 28
 #define ROW_PICTURE_LETTERS 2U
 
-static int rows_have_pictures(void) {
+__attribute__((noinline, minsize)) static int rows_have_pictures(void) {
     return pictures_mode == PICTURES_ROWS && view_takes_pictures();
 }
 
@@ -5151,7 +5151,7 @@ static u32 row_text_limit(void) {
 
 static void draw_row_picture(u32 item, u32 screen_row);
 
-static void reset_selected_text_scroll(void) {
+__attribute__((noinline, minsize)) static void reset_selected_text_scroll(void) {
     selected_text_scroll.text = 0;
     selected_text_scroll.deadline_ms = 0U;
     selected_text_scroll.offset = 0U;
@@ -5320,7 +5320,7 @@ static int draw_page_control(int x,
 }
 
 /* What pressing A on an item would start, if anything. */
-static struct pending_launch_state launch_of_item(u32 item) {
+__attribute__((noinline, minsize)) static struct pending_launch_state launch_of_item(u32 item) {
     struct pending_launch_state launch = {PENDING_LAUNCH_NONE, 0U, 0U};
     u32 index = item & ITEM_INDEX;
     if (!item_exists(item)) return launch;
@@ -5679,7 +5679,7 @@ static void discard_return_pages(void) {
  * ever restored. Keep those and let the artwork go. The early launcher's
  * copy sits in the initramfs, where an open file pins all 833 KiB in RAM
  * after switch_root has deleted it. */
-static void release_static_base(void) {
+__attribute__((noinline, minsize)) static void release_static_base(void) {
 #ifdef BIRD_STATIC_BASE_PATH
     static const u8 strips[] = {0,
                                 MENU_HELP_Y - MENU_FOOTER_Y};
@@ -5955,7 +5955,7 @@ static __attribute__((noinline, minsize)) int launch_media_entry(u32 category_in
     return ACTION_NONE;
 }
 
-static void log_pending_identity(const struct pending_launch_state *pending) {
+__attribute__((noinline, minsize)) static void log_pending_identity(const struct pending_launch_state *pending) {
     if (pending->kind == PENDING_LAUNCH_GAME) {
         log_text(" kind=game catalog_index=");
         log_number(pending->index);
@@ -6626,7 +6626,7 @@ static __attribute__((noinline, minsize)) int start_launch(const struct pending_
     return ACTION_NONE;
 }
 
-static int dispatch_pending_launch(void) {
+__attribute__((noinline, minsize)) static int dispatch_pending_launch(void) {
     struct pending_launch_state request;
     int action;
     if (!pending_launch_dispatch_ready()) return ACTION_NONE;
@@ -7161,7 +7161,7 @@ static void abandon_input(void) {
 }
 
 /* Left and right go down and up in value on a setting, and move elsewhere. */
-static int event_changes_setting(const struct input_event *event) {
+__attribute__((noinline, minsize)) static int event_changes_setting(const struct input_event *event) {
     return event->type == EV_KEY && event->value == 1 &&
            (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT) &&
            view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING;
@@ -7169,7 +7169,7 @@ static int event_changes_setting(const struct input_event *event) {
 
 /* L2 and R2 go to the first game of the last or the next letter. All that
  * doesn't start with a letter is one group. */
-static u32 letter_on_row(u32 row) {
+__attribute__((noinline, minsize)) static u32 letter_on_row(u32 row) {
     u32 letter = (u8)item_name(item_on_row(row))[0] | 32U;
     return letter - 'a' < 26U ? letter : 0U;
 }
@@ -7582,7 +7582,7 @@ typedef char catalog_view_word_check
     [sizeof(struct catalog_view) % 8U == 0U ? 1 : -1];
 
 /* Word copy: freestanding builds have no memcpy for struct assignment. */
-static void catalog_set_view(const struct catalog_view *view) {
+__attribute__((noinline, minsize)) static void catalog_set_view(const struct catalog_view *view) {
     const u64 *source = (const u64 *)view;
     volatile u64 *target = (volatile u64 *)&catalog;
     u32 index;
@@ -7715,7 +7715,7 @@ static __attribute__((noinline, minsize)) u32 find_media_category_by_name(u32 se
 }
 
 /* An identical path under a different provider cannot inherit consent. */
-static u32 remap_game(const struct catalog_view *c, u32 old) {
+__attribute__((noinline, minsize)) static u32 remap_game(const struct catalog_view *c, u32 old) {
     if (old < c->entry_count) {
         const char *path = c->pool + c->entry_path_offsets[old];
         u32 match = catalog_find_entry_by_path(path, string_length(path));
@@ -8123,7 +8123,7 @@ static void probe_storage(void) {
     if (STORAGE_READY_SIGNAL[0]) take_resume_note();
 }
 
-static void load_favorites_and_update_view(void) {
+__attribute__((noinline, minsize)) static void load_favorites_and_update_view(void) {
     if (!storage_ready) return;
     read_card_menu();
     if (favorites_loaded) return;
@@ -8138,7 +8138,7 @@ static void load_favorites_and_update_view(void) {
     refresh_menu();
 }
 
-static void load_recent_and_update_view(void) {
+__attribute__((noinline, minsize)) static void load_recent_and_update_view(void) {
     read_card_menu();
     load_recent();
     if (view != VIEW_RECENT || !recent_shown()) {
@@ -8154,7 +8154,7 @@ static void load_recent_and_update_view(void) {
 /* The built-in gamepad is always this node: the kernel numbers it before
  * /init runs and no other device can take the number
  * (docs/KERNEL_SPECIALIZATION.md, "Kernel entry to /init"). */
-static int try_fixed_input(void) {
+__attribute__((noinline, minsize)) static int try_fixed_input(void) {
     input_fd = (int)fixed_open(BIRD_DEVICE_INPUT_NODE, O_RDONLY | O_NONBLOCK);
     if (input_fd < 0) {
         input_fd = -1;
@@ -8165,7 +8165,7 @@ static int try_fixed_input(void) {
     return 0;
 }
 
-static int input_event_name_matches(const char *name, u32 length) {
+__attribute__((noinline, minsize)) static int input_event_name_matches(const char *name, u32 length) {
     static const char node[] = BIRD_DEVICE_INPUT_NODE;
     const char *expected = node + sizeof("/dev/input/") - 1U;
 
@@ -8184,7 +8184,7 @@ static int open_fixed_input_watch(void) {
     return fd;
 }
 
-static int wait_fixed_input_watch(int watch_fd) {
+__attribute__((noinline, minsize)) static int wait_fixed_input_watch(int watch_fd) {
     _Alignas(8) u8 event_buffer[512];
     u64 deadline = boot_ms() + DEVICE_WAIT_MS;
     struct pollfd poll;
@@ -8233,7 +8233,7 @@ static int wait_fixed_input_watch(int watch_fd) {
     return -1;
 }
 
-static int open_fixed_input_poll_fallback(void) {
+__attribute__((noinline, minsize)) static int open_fixed_input_poll_fallback(void) {
     u64 deadline = boot_ms() + DEVICE_WAIT_MS;
 
     while (boot_ms() < deadline) {
@@ -8247,7 +8247,7 @@ static int open_fixed_input_poll_fallback(void) {
  * A miss needs a second try AFTER registration, to cover a node created
  * between the speculative open and inotify_add_watch. Leave the watch armed
  * across framebuffer setup only if still waiting for input. */
-static int preopen_fixed_input(int *pending_watch) {
+__attribute__((noinline, minsize)) static int preopen_fixed_input(int *pending_watch) {
     int input_watch_fd;
 
     *pending_watch = -1;
@@ -8261,7 +8261,7 @@ static int preopen_fixed_input(int *pending_watch) {
     return 0;
 }
 
-static int open_fixed_input(void) {
+__attribute__((noinline, minsize)) static int open_fixed_input(void) {
     int watch_fd;
     int result;
 
@@ -8280,7 +8280,7 @@ static int framebuffer_event_name_matches(const char *name, u32 length) {
            name[2] == '0' && name[3] == 0;
 }
 
-static int try_fixed_framebuffer(void) {
+__attribute__((noinline, minsize)) static int try_fixed_framebuffer(void) {
     int fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR);
 
     if (fd < 0) return -1;
@@ -8299,7 +8299,7 @@ static int open_fixed_framebuffer_watch(void) {
     return fd;
 }
 
-static int wait_fixed_framebuffer_watch(int watch_fd) {
+__attribute__((noinline, minsize)) static int wait_fixed_framebuffer_watch(int watch_fd) {
     _Alignas(8) u8 event_buffer[512];
     u64 deadline = boot_ms() + DEVICE_WAIT_MS;
     struct pollfd poll;
@@ -8386,7 +8386,7 @@ static void log_input_ready(void) {
     log_text("\n");
 }
 
-static int reconnect_input(const char *reason) {
+__attribute__((noinline, minsize)) static int reconnect_input(const char *reason) {
     log_text("input reconnect boot_ms=");
     log_number(boot_ms());
     log_text(" reason=");
@@ -8466,7 +8466,7 @@ static void log_frame_recovery(u32 result) {
     log_text("\n");
 }
 
-static int startup_work_pending(const struct startup_work_state *work) {
+__attribute__((noinline, minsize)) static int startup_work_pending(const struct startup_work_state *work) {
     return work->task < STARTUP_TASK_DONE;
 }
 
@@ -8625,7 +8625,7 @@ static void service_startup_work_step(struct startup_work_state *work) {
     work->task++;
 }
 
-static int service_startup_work_after_input_sample(
+__attribute__((noinline, minsize)) static int service_startup_work_after_input_sample(
     struct startup_work_state *work, int exit_action,
     long input_terminal_result, int input_reconnect_required) {
     if (exit_action != ACTION_NONE || !startup_work_pending(work) ||
@@ -8637,7 +8637,7 @@ static int service_startup_work_after_input_sample(
 }
 
 /* True once per clean input sample at most, as with the other descriptors. */
-static int service_catalog_watch(short revents, int polled) {
+__attribute__((noinline, minsize)) static int service_catalog_watch(short revents, int polled) {
     if (polled && revents) {
         _Alignas(8) char buffer[512];
         const char *name = LIBRARY_CATALOG_PATH;
@@ -8724,7 +8724,7 @@ static int service_storage_poll_event(short revents, int polled) {
     return 0;
 }
 
-static int service_power_poll_event(short revents, int polled) {
+__attribute__((noinline, minsize)) static int service_power_poll_event(short revents, int polled) {
     long count;
     if (!polled || !revents) return 0;
     if (poll_descriptor_failed(revents)) {
@@ -8855,7 +8855,9 @@ static int service_post_input_work(
                                               power_polled);
 }
 
-static int application(void) {
+/* The loop's own code is compiled small (ACTIVE_PATH.md, the launcher's size):
+ * it waits, then calls drawing and navigation, which are compiled for speed. */
+__attribute__((minsize)) static int application(void) {
 #ifdef BIRD_PROFILE
     u64 profile_started_ns = bird_profile_now_ns();
 #endif
