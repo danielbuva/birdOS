@@ -1,0 +1,41 @@
+--- a/core/z80/z80.c
++++ b/core/z80/z80.c
+@@ -505,7 +505,28 @@
+ /***************************************************************
+  * adjust cycle count by n T-states
+  ***************************************************************/
++#if defined(BIRD_Z80_CYCLE_CACHE) && defined(Z80_OVERCLOCK_SHIFT)
++/* Precompute ordinary opcode costs at a ratio change. Other cycle
++ * accounting retains USE_CYCLES, including interrupt and odd-cycle sums. */
++static UINT16 cached_cc_op[256];
++static UINT32 cached_ratio;
++static int cached_valid;
++
++static void prepare_cc_op(void)
++{
++  if (!cached_valid || cached_ratio != z80_cycle_ratio)
++  {
++    unsigned k;
++    for (k=0;k<256;k++)
++      cached_cc_op[k] = (cc_op[k] * z80_cycle_ratio) >> Z80_OVERCLOCK_SHIFT;
++    cached_ratio = z80_cycle_ratio;
++    cached_valid = 1;
++  }
++}
++#define CC(prefix,opcode) do { if (Z80_TABLE_##prefix == Z80_TABLE_op) Z80.cycles += cached_cc_op[opcode]; else USE_CYCLES(cc[Z80_TABLE_##prefix][opcode]); } while(0)
++#else
+ #define CC(prefix,opcode) USE_CYCLES(cc[Z80_TABLE_##prefix][opcode])
++#endif
+ 
+ /***************************************************************
+  * execute an opcode
+@@ -3418,6 +3439,9 @@
+  ****************************************************************************/
+ void z80_run(unsigned int cycles)
+ {
++#if defined(BIRD_Z80_CYCLE_CACHE) && defined(Z80_OVERCLOCK_SHIFT)
++  prepare_cc_op();
++#endif
+   while( Z80.cycles < cycles )
+   {
+     /* check for IRQs before each instruction */
