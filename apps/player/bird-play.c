@@ -37,6 +37,7 @@ static struct {
     char **args;
     bool hidden;                /* pictures nobody should see: before the resumed state */
     bool drew;                  /* this turn had a picture */
+    bool asked;                 /* the core looked at the buttons this turn */
     bool sound;                 /* this turn is heard */
     bool leave;                 /* to RetroArch, with everything */
     int menu;                   /* 1 the game's, 2 the guide */
@@ -57,7 +58,7 @@ static double uptime(void) { return now_ns(CLOCK_BOOTTIME) / 1e9; }
  * this program go first and RetroArch needs the service within its own first second. */
 static void sound_service(void)
 {
-#ifndef PLAY_ANY_SOUND
+#ifndef PLAY_GUEST
     for (int i = 0; i < 150 && !ended && access("/run/0-runtime-dir/pipewire-0", F_OK); i++)
         usleep(20000);
 #endif
@@ -104,7 +105,11 @@ static size_t audio_batch(const int16_t *data, size_t frames)
     return play.sound ? sound_batch(data, frames) : frames;
 }
 
-static void poll_pad(void) { pad_poll(); }
+static void poll_pad(void)
+{
+    play.asked = true;
+    pad_poll();
+}
 
 /* ---- Commands of the rest of birdOS (bird-fixed-controls.c, ring.c) ---- */
 
@@ -134,7 +139,7 @@ static void commands(void)
         else if (!strcmp(text, "SAVE_STATE"))
             slot_save(play_settings.ints.state_slot);
         else if (!strcmp(text, "LOAD_STATE"))
-            slot_load(play_settings.ints.state_slot);
+            slot_load();
     }
 }
 
@@ -207,7 +212,7 @@ static void menu_pick(const char *id)
     if (!strcmp(id, "save"))
         slot_save(play_settings.ints.state_slot);
     else if (!strcmp(id, "load"))
-        slot_load(play_settings.ints.state_slot);
+        slot_load();
     else if (!strcmp(id, "unload"))
         slot_undo_load();
     else if (!strcmp(id, "unsave"))
@@ -270,6 +275,7 @@ static bool menu_run(bool guide)
     pad.pressed = 0;
     sound_pause(false);
     bird_pace_idle(&screen.pace);
+    screen.sequence = 0;        /* nothing was late meanwhile */
     if (*picked)
         menu_pick(picked);
     return seen;
@@ -286,7 +292,7 @@ static void hotkeys(void)
     if (pressed & BIT(R))
         slot_save(play_settings.ints.state_slot);
     if (pressed & BIT(L))
-        slot_load(play_settings.ints.state_slot);
+        slot_load();
     if (pressed & BIT(X))
         leave();
     if (pressed & BIT(R2)) {
@@ -352,8 +358,11 @@ static void slow_down(void)
 
 static void turn(void)
 {
-    play.drew = false;
+    play.drew = play.asked = false;
     core.run();
+    /* Some cores look only when the game does. The hold button works all the same. */
+    if (!play.asked)
+        pad_poll();
     sound_flush();
 }
 
@@ -430,8 +439,11 @@ int main(int argc, char **argv)
     char *word;
     int64_t size;
     play.args = argv;
-    if (argc != 7 || (!ask && strcmp(argv[1], "--bird-session")))
+    /* In a trial this program lies over RetroArch, whose other jobs stay its own. */
+    if (argc != 7 || (!ask && strcmp(argv[1], "--bird-session"))) {
+        execv(PLAY_OTHER, argv);
         return 2;
+    }
     sigaction(SIGTERM, &action, NULL);
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);

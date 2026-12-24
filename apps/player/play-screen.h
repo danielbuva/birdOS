@@ -45,7 +45,6 @@ static struct {
     int x, y, vw, vh;
     uint16_t column[SCREEN_MOST];
     /* one or two lines of text over it */
-    uint32_t say[SAY_W * SAY_H];
     int say_w, say_h;
     int64_t say_until;
     /* what a trial wants to know */
@@ -54,6 +53,8 @@ static struct {
     int64_t made;                       /* when the queued picture was finished */
     struct bird_pace pace;
 } screen = { .fd = -1, .lit = -1, .queued = -1 };
+
+static uint32_t screen_say[SAY_W * SAY_H];      /* its text. Out here it takes no room in the file */
 
 static int64_t now_ns(clockid_t clock)
 {
@@ -79,7 +80,7 @@ static void rectangle(int x, int y, int w, int h, u32 color)
     for (int j = y; j < y + h; j++)
         for (int i = x; i < x + w; i++)
             if (i >= 0 && j >= 0 && i < SAY_W && j < SAY_H)
-                screen.say[j * SAY_W + i] = color;
+                screen_say[j * SAY_W + i] = color;
 }
 #include "bird-label.h"
 
@@ -306,7 +307,7 @@ static void draw(struct picture *p, const uint8_t *frame, unsigned w, unsigned h
             p->shape = 0;       /* clean next time */
             for (int y = 0; y < screen.say_h; y++)
                 memcpy(p->map + (screen.height - 20 - screen.say_h + y) * screen.pitch + 32 * 4,
-                       screen.say + y * SAY_W, (size_t)screen.say_w * 4);
+                       screen_say + y * SAY_W, (size_t)screen.say_w * 4);
         }
     }
 }
@@ -354,8 +355,11 @@ static void screen_events(void)
         screen.shown++;
         if (!screen.first_ns)
             screen.first_ns = now_ns(CLOCK_BOOTTIME);
-        if (screen.sequence && e->sequence - screen.sequence > 1)
+        if (screen.sequence && e->sequence - screen.sequence > 1) {
             screen.late += e->sequence - screen.sequence - 1;
+            if (play_talks)
+                fprintf(stderr, "late picture at %.3f\n", now_ns(CLOCK_BOOTTIME) / 1e9);
+        }
         screen.sequence = e->sequence;
         bird_pace_flip(&screen.pace, (e->tv_sec * 1000000LL + e->tv_usec) * 1000);
         bird_pace_shown(&screen.pace, screen.made);
@@ -472,6 +476,12 @@ static uint64_t plane_property(uint32_t plane, const char *name, uint64_t withou
     return without;
 }
 
+#ifdef PLAY_GUEST
+#define PLANE_PLACE (type == 0)     /* its display has fixed places and doesn't say them */
+#else
+#define PLANE_PLACE 0
+#endif
+
 /* bird_frame_find() of bird-plane-find.h, without the driver library. */
 static uint32_t plane_find(void)
 {
@@ -495,7 +505,7 @@ static uint32_t plane_find(void)
             continue;
         for (unsigned j = 0; j < p.count_format_types; j++)
             shows |= formats[j] == DRM_FORMAT_XRGB8888;
-        uint64_t type = plane_property(planes[i], "type", 0), place = plane_property(planes[i], "zpos", 0);
+        uint64_t type = plane_property(planes[i], "type", 0), place = plane_property(planes[i], "zpos", PLANE_PLACE);
         if (type == 1)
             primary = place;
         else if (type == 0 && shows && !p.fb_id && place > height) {
@@ -522,7 +532,12 @@ static void panel_close(void)
 static int panel_open(void)
 {
     struct drm_mode_create_dumb dumb = { .width = 720, .height = 480, .bpp = 32 };
-    if (screen.width != 720 || screen.height != 480 || !(panel.plane = plane_find()) || drm(DRM_IOCTL_MODE_CREATE_DUMB, &dumb)) {
+#ifdef PLAY_GUEST       /* its display is larger */
+    const bool ours = screen.width >= 720 && screen.height >= 480;
+#else
+    const bool ours = screen.width == 720 && screen.height == 480;
+#endif
+    if (!ours || !(panel.plane = plane_find()) || drm(DRM_IOCTL_MODE_CREATE_DUMB, &dumb)) {
         panel.plane = 0;
         return -1;
     }

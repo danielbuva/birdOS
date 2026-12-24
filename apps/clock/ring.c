@@ -184,8 +184,12 @@ static void say(const char *text)
         struct sockaddr_in to = { .sin_family = AF_INET, .sin_port = htons(55355),
                                   .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
         int n = snprintf(message, sizeof(message), "SHOW_MSG %s", text);
-        if ((fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0)) >= 0)
+        if ((fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0)) >= 0) {
+            /* The small player (apps/player) has the speaker to itself, and gives it up for
+             * the next five seconds. RetroArch doesn't know the word and needn't. */
+            (void)!sendto(fd, "BIRD_SOUND_AWAY", 15, MSG_DONTWAIT, (struct sockaddr *)&to, sizeof(to));
             (void)!sendto(fd, message, n, MSG_DONTWAIT, (struct sockaddr *)&to, sizeof(to));
+        }
     } else if (!strcmp(target, "kiosk\n")) {
         static const char name[] = "bird-kiosk-osd";
         struct sockaddr_un to = { .sun_family = AF_UNIX };
@@ -219,6 +223,10 @@ static enum answer ring(const struct clock_data *data, enum ring what, int64_t w
         ioctl(keys, EVIOCGRAB, 1);
     if (was_asleep)
         quiet(false);
+    if (!was_asleep) {
+        say(text);
+        usleep(30000);          /* until a player that holds the speaker has let go */
+    }
     pid_t sound = sound_start(data->sound, what == RING_TIMER);
     enum answer answer = UNANSWERED;
     int64_t end_ms = clock_boot_ms() + (what == RING_TIMER ? 120000 : 300000);
@@ -226,7 +234,7 @@ static enum answer ring(const struct clock_data *data, enum ring what, int64_t w
     if (limit)
         end_ms = clock_boot_ms() + atoi(limit);
     int code = 0;
-    for (int64_t next = 0; !answer && !ended;) {
+    for (int64_t next = clock_boot_ms() + 3000; !answer && !ended;) {
         int64_t now = clock_boot_ms();
         /* Opening the lid, or closing it, is an answer too. */
         if (now >= end_ms)
