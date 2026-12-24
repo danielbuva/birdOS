@@ -7,8 +7,10 @@ eyes, the curl, and nobody else's character. Of five in `character.py` dani chos
 body sweeps up into its feather, in orange, with "slightly more life", and keeps every color.
 
 `quail.py` is that character: poses as numbers, ten named color sets (persimmon is the main one), and a
-feather that says what the bird feels. dani said the first drawing of it reminded them of Duolingo's owl, so it now looks to
-one side: no face from the front with the beak over the mouth, no pair of paddle wings, no scaled belly, no half-closed lids. `python3 quail.py plum` writes every pose in one set.
+feather that says what the bird feels. dani said a drawing from the front reminded them of Duolingo's owl, liked the turned bird that followed, and then went back to the
+simple body of `character.py` with the turned eyes and beak and a hint of a tail (2026-12-24): that is what stands here.
+`python3 quail.py plum` writes every pose in one set.
+`python3 brand_set.py` writes the name logo, icons, banners and start picture from it: drafts, waiting for the final quail.
 `python3 animate.py OUT.mp4 [set]` films the moods as a loop. The wordmark, icons and banner in `build.py`
 still show the first, teal quail; they are redrawn once dani has seen this one. Both
 wrens stay until the final quail is settled. Nothing here is on the README, the release page, Discord or a
