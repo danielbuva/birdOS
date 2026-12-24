@@ -73,7 +73,7 @@ An unreadable value never switches off. Voltage is only read at 20% and below, s
 empty cell is not caught.
 
 **P, V-low and V-high come from B32, and this ships only after it.** P is the lowest percent with 5 minutes left. Exit,
-save and copying at their limits take 207 s (26, 121 and 60), and each time a cable comes and goes after the first call
+save and copying at their limits take 196 s (26, 100 and 70), and each time a cable comes and goes after the first call
 costs one more reading; after that call one reading is enough. A first guess is 5%.
 
 **Is that early enough?** The slowest save measured was a Dreamcast state, safe after 4.4 s (worst 5.9), 2.8 s (3.9)
@@ -105,7 +105,11 @@ the menu stays. The same readings switch off again after about a minute. A start
 keeps `/run/bird/battery-empty` for it, from the first such reading until one that says otherwise, such as a charger. A
 game start looks whether the file is there.
 
-**A switch-off that does not happen is asked for again:** cancelled by a cable, refused by systemd or not started.
+**A switch-off that does not happen is asked for again:** cancelled by a cable, refused by systemd or not started. And
+whatever happened to the call, a handheld still on 5 minutes later is asked once more.
+
+**The note to go on is left only when every save is complete and the game has ended.** After a failed or forced save the
+next start opens the menu, and what was copied stays in `Bird/unsaved`, as after Shutdown.
 
 **Updates** need nothing new: they already refuse to begin below 20% (30% on the handheld unless charging).
 
@@ -113,7 +117,8 @@ game start looks whether the file is there.
 
 ## Cost
 
-Nothing on the start, a game's start, a press or a frame: no code in the menu or in a game. No new wakes above 20%. Below, one
+A game's start looks up one file in RAM (`/run/bird/battery-empty`), also with the switch off. Nothing on the start, a
+press or a frame: no code in the menu or in a game with the switch off. No new wakes above 20%. Below, one
 voltage read on a wake that happens anyway, and at most a few 20 s ones while deciding.
 
 ## Tests and checks

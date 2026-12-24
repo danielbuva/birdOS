@@ -26,7 +26,9 @@ int main(void) {
     assert(look(5, 3500) == EMPTY_NOTHING && empty_soon(&e));
     assert(look(5, 3500) == EMPTY_NOTHING);
     assert(look(4, 3500) == EMPTY_NOW && !empty_soon(&e));
-    for (int i = 0; i < 5; i++) assert(look(3, 3400) == EMPTY_NOTHING);
+    for (int i = 0; i < 7; i++) assert(look(3, 3400) == EMPTY_NOTHING);
+    /* Still on 5 minutes later: said again, on one reading. */
+    assert(look(3, 3400) == EMPTY_NOW && look(3, 3400) == EMPTY_NOTHING);
 
     /* One wrong reading, or one dip, does nothing and starts the count again. */
     fresh();

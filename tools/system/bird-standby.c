@@ -942,8 +942,9 @@ static bool poweroff(enum policy policy, struct settings s)
         left = true,
         /* Longer than the 21 seconds bird-scope allows a live save. */
         ok = !run(26000, false, "/flash/bird/bird-fixed-control-exit.sh") && !exists(SESSION);
-    /* The game leaves its state to a writer. Waking cancels only the wait. */
-    if ((ok || empty) && !waking() && (empty || !exists(SESSION)))
+    /* The game leaves its state to a writer. Waking cancels only the wait.
+     * A game not yet told to leave gets that first, below. */
+    if ((ok || empty) && !waking() && (!exists(SESSION) || (empty && left)))
         run(100000, true, SCOPE, "save");
     hear();
     /* "Empty" may have come behind a press that had already stopped the exit. */
@@ -959,6 +960,8 @@ static bool poweroff(enum policy policy, struct settings s)
         keep_saves();
     if (empty || (ok && !waking() && !exists(SESSION) && saves_complete())) {
         bool released = unmute();
+        /* A game whose newest save may lie in Bird/unsaved doesn't open by itself. */
+        note = note && !exists(SESSION) && saves_complete();
         if (note)
             leave_note(game);
         if ((off || (!hdmi() && !protected(policy))) && !waking() &&

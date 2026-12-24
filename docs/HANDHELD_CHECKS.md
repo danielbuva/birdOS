@@ -381,6 +381,11 @@ change Buildroot and FFmpeg, and no Docker build of them has run yet.
   same. (3) Once switch off with the power button in such a game: it saves and goes off, and the next start resumes there. (4) Once close
   the lid in it and open it again. Afterwards remove the file, or say that it may stay on for the next build.
 
+- **B43 Sleep, wake and Power held after the empty-battery change (the first build with it, any unit, by hand):** the switch is
+  off, but [bird-standby](LOW_BATTERY.md#where-it-stands) changed for everybody. In a game: a short press sleeps and another
+  wakes, the same with the lid; two quick presses leave it awake with sound and buttons; hold Power and it saves, goes off,
+  and the next start goes on there. At the menu: sleep, wake and hold once each.
+
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.
 

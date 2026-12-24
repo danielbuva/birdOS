@@ -21,6 +21,7 @@
 #define EMPTY_READINGS 3       /* in a row, to switch off */
 #define EMPTY_WARN_READINGS 2
 #define EMPTY_APART 20         /* seconds between two readings that both count */
+#define EMPTY_ASK_AGAIN 300    /* seconds; still on by then, it is said again */
 
 enum empty_say { EMPTY_NOTHING, EMPTY_WARN, EMPTY_NOW };
 
@@ -28,6 +29,7 @@ struct battery_empty {
     unsigned char hits, low, warned, sent;
     unsigned char again;       /* it was called empty: one reading is enough now */
     long long at;              /* seconds since the start at the last counted reading */
+    long long asked;           /* and when it was last called empty */
 };
 
 /* Whether this one reading says empty. With a cable that does not keep up,
@@ -44,6 +46,9 @@ static inline int empty_reading(int discharging, int cable, int percent, int mil
  * eats into what is left, so after the first call one reading is enough. */
 static inline enum empty_say empty_look(struct battery_empty *e, int discharging, int cable,
                                         int percent, int millivolts, long long now) {
+    /* Nobody may have heard it, or what did was killed. */
+    if (e->sent && now - e->asked >= EMPTY_ASK_AGAIN)
+        e->sent = 0;
     if (percent > EMPTY_WARN_PERCENT && (millivolts <= 0 || millivolts > EMPTY_LOW_MV))
         e->again = 0;
     if (discharging == 0) {
@@ -65,6 +70,7 @@ static inline enum empty_say empty_look(struct battery_empty *e, int discharging
     if (e->low < EMPTY_WARN_READINGS) e->low++;
     if (empty && e->hits >= (e->again ? 1 : EMPTY_READINGS) && !e->sent) {
         e->sent = e->warned = e->again = 1;
+        e->asked = now;
         return EMPTY_NOW;
     }
     if (e->low >= EMPTY_WARN_READINGS && !e->warned) {

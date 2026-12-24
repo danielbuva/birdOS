@@ -532,15 +532,20 @@ fi
     put(run / "card-full", "")
     incomplete.mkdir()
     kept_log = root / "storage/bird-data/Bird/log/empty-battery.log"
+    note.unlink(missing_ok=True)
     play()
     with action("native", "power", "empty") as child:
         off_after(child)
+    # Its newest save may lie in Bird/unsaved: the next start opens no game.
+    assert not note.exists()
     assert "supervisor.sh --keep-saves" in read(calls) and "could not be kept" in read(kept_log)
     (run / "card-full").unlink()
     kept_log.unlink()
+    note.unlink(missing_ok=True)
     play()
     with action("native", "power", "empty") as child:
         off_after(child)
+    assert not note.exists()
     assert "supervisor.sh --keep-saves" in read(calls) and not kept_log.exists()
     (run / "failed").unlink()
     incomplete.rmdir()
