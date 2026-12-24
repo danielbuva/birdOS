@@ -188,8 +188,7 @@ dani paused development on 2026-12-22 at a safe stopping point. Nothing was
 consolidated and no new build was made. Start with this section, then the note
 of the piece you pick up.
 
-**Installed:** A runs build 17 (`9d5b19a8`) on trial and can go back to 15. C runs build 15
-(`607a8df1`) and has no older build. B keeps PaperPlane as the baseline. The next build must contain the
+**Installed:** A runs build 17 (`9d5b19a8`), C build 15 (`607a8df1`). Neither has an older build. B keeps PaperPlane as the baseline. The next build must contain the
 [card check](docs/ONE_BUILD_UPDATE.md#two-files-on-one-block).
 
 **Before the next build:**
@@ -224,7 +223,7 @@ changes touch were run again, and passed. The Mac still owes `test-bird-update.p
 
 | State | What it is |
 | --- | --- |
-| Installed | A runs build 17 on trial, C [build 15, v0.1.0-alpha.1-i607a8df](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df), with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). B runs PaperPlane as the baseline to beat. The [baseline](docs/BASELINE.md) is build 12's. Build 15 [starts sooner](docs/BOOT_STAGES.md#what-build-15-brought). |
+| Installed | A runs build 17, C [build 15, v0.1.0-alpha.1-i607a8df](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df), with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). B runs PaperPlane as the baseline to beat. The [baseline](docs/BASELINE.md) is build 12's. Build 15 [starts sooner](docs/BOOT_STAGES.md#what-build-15-brought). |
 | Integrated development build | `main`, named `v0.1.0-alpha.1-i<commit>` ([rules](docs/ALPHA.md#version-and-build-name)). What it has beyond build 15 is in `git log 607a8df1..`. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
 | Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the only supported one, [on A, B and C](docs/LPDDR3.md). Cold starts on A and C are open. |

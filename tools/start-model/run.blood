@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace sm
+
+/// Explore everything, print the verdict and the shortest way to a violation.
+pub fn safe(name: str, r: R) -> bool needs { std.test.Asserts } {
+    let sp = verify.spec<M, S, A>(M { r })
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(40000000u64) })
+    report(sp, "${name} safety", found.verdict.clone())
+}
+
+/// One temporal property over the same space: 0 a press is answered, 1 a chosen
+/// power off happens, 2 the supervisor takes the menu over.
+pub fn live(name: str, r: R, which: u8) -> bool needs { std.test.Asserts } {
+    let m = M { r }
+    let sp = verify.spec<M, S, A>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(40000000u64) })
+    let props: Vec<verify.Property<P>> = []
+    let fair: Vec<verify.Fairness<L>> = []
+    verify.Temporal.properties(m, mut props, mut fair)
+    props.clear()
+    if which == 0u8 { props.push(verify.Property.LeadsTo { trigger: P.Pressed, response: P.Answered }) }
+    if which == 1u8 { props.push(verify.Property.LeadsTo { trigger: P.PowerWanted, response: P.IsOff }) }
+    if which == 2u8 { props.push(verify.Property.Eventually { pred: P.MenuServed }) }
+    if which == 3u8 { props.push(verify.Property.Eventually { pred: P.DevicesLoaded }) }
+    let v = sp.try_liveness_of(found.space.clone(), props, fair, .{ name: name.clone() })
+    let what = if which == 0u8 { "press answered" } else if which == 1u8 { "power off" } else if which == 2u8 { "supervisor up" } else { "devices loaded" }
+    report(sp, "${name} ${what}", v)
+}
+
+pub fn report(sp: verify.Spec<M, S, A, verify.Exact<M, S>>, what: str, v: verify.Proof<A>) -> bool needs { std.test.Asserts } {
+    match (v) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${what}: PROVED states=${states} edges=${edges}")
+            }
+            true
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${what}: VIOLATED ${detail}")
+            show(sp, witness)
+            false
+        },
+        _ => {
+            let _x = dbg("${what}: NO VERDICT")
+            assert false
+            false
+        },
+    }
+}
+
+pub fn show(sp: verify.Spec<M, S, A, verify.Exact<M, S>>, w: verify.Witness<A>) {
+    let m = sp.model
+    match (w) {
+        verify.Witness.Trace { steps, .. } => {
+            for i in 0..steps.len() { let _x = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+        },
+        verify.Witness.Lasso { stem, cycle, .. } => {
+            for i in 0..stem.len() { let _x = dbg("    ${verify.Named.action_name(m, stem[i])}") }
+            if cycle.len() > 0 {
+                let _y = dbg("    -- then for ever:")
+                for i in 0..cycle.len() { let _x = dbg("    ${verify.Named.action_name(m, cycle[i])}") }
+            }
+        },
+        _ => {},
+    }
+}
+
+/// Quiet verdicts for the sweeps.
+pub fn holds_safe(r: R) -> bool needs { std.test.Asserts } {
+    let sp = verify.spec<M, S, A>(M { r })
+    proved(sp.try_explore(.{ name: "sweep", deadlock: false, max_states: .Some(40000000u64) }).verdict.clone())
+}
+
+/// Bit 0: a press stays unanswered. 1: a chosen power off never happens.
+/// 2: the supervisor never takes over.
+pub fn stuck_ways(r: R) -> u8 needs { std.test.Asserts } {
+    let m = M { r }
+    let sp = verify.spec<M, S, A>(m)
+    let found = sp.try_explore(.{ name: "sweep", deadlock: false, max_states: .Some(40000000u64) })
+    let ways = 0u8
+    for which: u8 in 0..3u8 {
+        let props: Vec<verify.Property<P>> = []
+        let fair: Vec<verify.Fairness<L>> = []
+        verify.Temporal.properties(m, mut props, mut fair)
+        props.clear()
+        if which == 0u8 { props.push(verify.Property.LeadsTo { trigger: P.Pressed, response: P.Answered }) }
+        if which == 1u8 { props.push(verify.Property.LeadsTo { trigger: P.PowerWanted, response: P.IsOff }) }
+        if which == 2u8 { props.push(verify.Property.Eventually { pred: P.MenuServed }) }
+        if !proved(sp.try_liveness_of(found.space.clone(), props, fair, .{ name: "sweep" })) {
+            ways = ways | (1u8 << which)
+        }
+    }
+    ways
+}
+
+pub fn proved(v: verify.Proof<A>) -> bool needs { std.test.Asserts } {
+    match (v) {
+        verify.Proof.Proved { .. } => true,
+        verify.Proof.Violated { .. } => false,
+        _ => {
+            assert false
+            false
+        },
+    }
+}

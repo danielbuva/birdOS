@@ -1,7 +1,7 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A runs build 17 on trial and can go back to 15. C runs [build 15](#installed-build-v010-alpha1-i607a8df). B runs
+A runs build 17 and has no older build. C runs [build 15](#installed-build-v010-alpha1-i607a8df). B runs
 PaperPlane as the baseline. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
@@ -144,7 +144,7 @@ updater stops at some points and asks for a check on a computer, and in the emul
 saves at two of four such points. Build 15 has the same fault. The steps below are for 17 too, which is signed and
 checked. They need dani's go-ahead.
 
-**Build 17 is signed, passed its own power-cut check and runs on A since 24 December, on trial** (built 2026-12-23,
+**Build 17 is signed, passed its own power-cut check and runs on A since 24 December** (built 2026-12-23,
 `v0.1.0-alpha.1-i9d5b19a`, development key, floor 3). Its source is `9d5b19a8`: `84c07774` plus one fix without which
 the app store didn't compile. In the guest it started with default settings, with the owner's changed files and with a
 new card's. The signed files' recipe also started there with Game Boy, Mega Drive, Super Nintendo and Supervision test
@@ -157,10 +157,9 @@ install, go back, keep and repair, no failure, and a complete build started twic
 cuts in an install, a keep or a repair, files are left whose blocks are marked free, all in `Bird/incoming` or
 `Bird/runtime`. That is the fault the safer deletion ends.
 
-On A it went on over USB with the steps below, up to step 2. Its card says `write through`, so Linux knows of no write
+On A it went on over USB with the steps below, all three, and dani saw it running. Its card says `write through`, so Linux knows of no write
 cache. The card check found no fault before, between or after the steps, and SYSTEM and KERNEL on A have these
-SHA-256s. After the restart no service failed, and applications were ready at 0.69 s of Linux uptime (n=1). Step 3
-waits for dani's word, because it deletes build 15. Screen clock registers under 17, for build 18's comparison: PLL-DE
+SHA-256s. After the restart no service failed, and applications were ready at 0.69 s of Linux uptime (n=1). Screen clock registers under 17, for build 18's comparison: PLL-DE
 (`0x03001060`) `0xB8001800`, PLL-VIDEO0 (`0x03001040`) `0xB8000C00`, display engine (`0x03001600`) `0x80000000`.
 
 | Build 17 | SHA-256 |
