@@ -7641,12 +7641,14 @@ static int decode_navigation_event(const struct input_event *event,
     if (view == VIEW_SEARCH || view == VIEW_CHOICES) return NAVIGATION_EVENT_NONE;
     if (event_changes_setting(event)) return NAVIGATION_EVENT_NONE;
     if (event->type == EV_KEY && event->value == 1) {
-        if (event->code == BTN_DPAD_UP || (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_LEFT)) {
+        if ((!LOOK_OWNS_UP_DOWN && event->code == BTN_DPAD_UP) ||
+            (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_LEFT)) {
             *direction = -1;
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
-        if (event->code == BTN_DPAD_DOWN || (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_RIGHT)) {
+        if ((!LOOK_OWNS_UP_DOWN && event->code == BTN_DPAD_DOWN) ||
+            (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_RIGHT)) {
             *direction = 1;
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
@@ -7675,6 +7677,8 @@ static int input_event_is_action_boundary(const struct input_event *event) {
         event->code == BTN_START || event_changes_setting(event))
         return 1;
     if (LOOK_OWNS_LEFT_RIGHT && (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT))
+        return 1;
+    if (LOOK_OWNS_UP_DOWN && (event->code == BTN_DPAD_UP || event->code == BTN_DPAD_DOWN))
         return 1;
     if (event->code == BTN_WEST) return random_scope() != RANDOM_NONE;
     return event->code == BTN_NORTH &&
