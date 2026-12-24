@@ -184,7 +184,7 @@ restart and a power-off, and on after a power cut and a sysrq reset
 ([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py),
 2026-12-22, three runs).
 
-Three changes on `main` since 2026-12-24, in no build yet:
+Four changes on `main` since 2026-12-24, in no build yet:
 
 - **A used app, port runtime or pack left the exFAT flag on.** Its package stayed
   mounted, so the partition could not go read-only. The packages are now unmounted
@@ -206,7 +206,10 @@ Three changes on `main` since 2026-12-24, in no build yet:
   [card-pause.py](../tools/system/card-pause.py) measures the longest pause of a card on a
   handheld, only by reading; its head says how.
 - **The menu's supervisor starts again** 1 s after a crash, once `bird-scope recover` is
-  done, and also starts when `rocknix-automount` failed. If it hangs, nothing notices.
+  done, and also starts when `rocknix-automount` failed. If it keeps crashing the pause doubles, up to 30 s; a
+  minute without a crash resets it. If it hangs, nothing notices.
+- **`systemctl restart` ends the old one first.** It used to start a second menu supervisor beside
+  the first.
 
 Random seed and audio start (C, 2026-12-21). The kernel's random pool
 was ready only at 2.1 s (`crng init done`), under systemd too, since the
