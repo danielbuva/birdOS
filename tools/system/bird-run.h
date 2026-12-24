@@ -1346,6 +1346,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     bird_perf_begin(g->tuple->core, g->app == READER);
     stage("provider-start");
     /* What follows the core's own folder is the title. */
+    saves_quiet();
     result = (g->app || adopted(g->tuple, g->saves + sizeof(DATA "/Saves/") + strlen(g->tuple->saves))) &&
              owned_saves(g) && (g->app || (folders(g->saves) && folders(g->states))) ? play(g, s) : 1;
     stage("provider-returned");

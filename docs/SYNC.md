@@ -39,7 +39,9 @@ fetches and sends.
 - A save written by another emulator is always asked about first.
 - A power cut at any step leaves the old save or the new one. The new file is complete under another name
   and a note on ext4 says what goes where, before the first rename. The next run ends what was begun.
-- Never beside a running game, and not before its save is on the card.
+- Never beside a running game, and not before its save is on the card. A game started while a save is being put in place
+  waits for that one save, a moment. Checked over every order with a [model](../tools/save-model/README.md).
+- A game goes on from the save that was brought in. A resume point that belongs to another save moves to a slot.
 
 What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`, `.eeprom`), with its clock, and
 [DS, PSP and Dreamcast saves](#ds-psp-and-dreamcast).

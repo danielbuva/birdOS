@@ -405,6 +405,18 @@ static int adopt_lock(void)
     return fd;
 }
 
+/* A sync puts a save in place under this lock, and only while no game has its
+ * lease. Ours stands by now: once nobody holds the lock, no save changes any
+ * more. Nobody has used it since the start in most cases, so no file. */
+static void saves_quiet(void)
+{
+    int fd = open(BIRD_RUN "/save-adopt.lock", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    while (fd >= 0 && flock(fd, LOCK_SH) && errno == EINTR)
+        ;
+    if (fd >= 0)
+        close(fd);
+}
+
 /* Before a game starts. Once the card is done this is one failed or
  * successful name lookup beside the save profile just read. */
 static bool adopted(const struct tuple *t, const char *title)

@@ -3,9 +3,9 @@
  * made with, in a block ordinary readers skip. Most cores already store
  * those bytes whole, so the block only points at them. Otherwise it carries
  * a copy. Battery files are published
- * first, then the state. Each part also names the file it replaced, so a
- * later launch can tell unfinished publication from newer progress without
- * timestamps. Manual slots keep the original encoder. */
+ * first, then the state. A part whose file could not be written names the one
+ * still there, so a later launch can tell unfinished publication from newer
+ * progress without timestamps. Manual slots keep the original encoder. */
 #include <dirent.h>
 #include <zlib.h>
 #include <dynamic/dylib.h>
@@ -28,7 +28,7 @@ struct bird_part
 {
    uint32_t type, size, flags;
    uint32_t inside;     /* offset of the bytes in the state, or 0 */
-   char old[72];        /* file this replaced, empty when unchanged */
+   char old[72];        /* file still on the card, empty once ours is there */
    uint8_t data[];      /* padded to eight bytes, absent when inside */
 };
 
@@ -650,8 +650,13 @@ bool bird_record_publish(struct bird_record *record, bool closing)
          ok = false;
       }
       else
+      {
          RARCH_LOG("[SRAM] %s \"%s\"%s.\n", msg_hash_to_str(MSG_SAVED_SUCCESSFULLY_TO), path,
                *part->old ? "" : " (unchanged, skipping write)");
+         /* It is on the card. Should the older file stand there again, a
+          * person has put it back, and this state is not to undo that. */
+         memset(part->old, 0, sizeof(part->old));
+      }
       p += sizeof(*part) + BIRD_PAD(part->size);
    }
    return ok;
@@ -1081,8 +1086,8 @@ void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
          ok = true;  /* no progress in the file */
       else if (part)
       {
-         /* The state names the very file it was about to replace, so
-          * publication stopped halfway and the state is newer. */
+         /* The state names the very file it could not replace, so it is
+          * newer. */
          char now[72];
          bird_sha256(now, (const uint8_t*)disk, length);
          ok = !strcmp(now, part->old);

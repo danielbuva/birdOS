@@ -29,6 +29,8 @@ MODELS = {
         SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover bird_state_refused
             bird_job_run bird_write_save"""),
         SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
+        SYSTEM + "bird-adopt.h": ("f", "saves_quiet"),
+        "tools/apps/sync/sync_engine.py": ("p", "decide playing replace settle finish fetch send answer"),
         "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),
@@ -103,7 +105,8 @@ def piece(path, kind, name):
     if kind == "s":
         found = re.search(rf"^{name}\(\) \{{.*?^\}}", body, re.M | re.S)
     elif kind == "p":
-        found = re.search(rf"^def {name}\(.*?(?=^[^\s#)]|\Z)", body, re.M | re.S)
+        found = re.search(rf"^def {name}\(.*?(?=^[^\s#)]|\Z)", body, re.M | re.S) or \
+            re.search(rf"^    def {name}\(.*?(?=^ {{0,4}}[^\s#)]|\Z)", body, re.M | re.S)    # of a class
     else:
         found = re.search(rf"^(#+) {re.escape(name)}\n.*?(?=^#{{1,2}} |\Z)", body, re.M | re.S)
     if not found:
