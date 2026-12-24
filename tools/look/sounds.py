@@ -421,11 +421,22 @@ def fantail():
         value=(mix((0, noise(22, 3000, 7000, seed=160)), (0, tone(40, 880, decay=12))), 2800),
         error=(mix((0, noise(60, 300, 900, seed=161)), (110, noise(80, 250, 700, seed=162))), 4200))
 
+def roller():
+    """A pinball table: a lamp's tick, a bumper's ping, a flipper's clack."""
+    bell = ((1, 1.0), (2.76, 0.5), (5.4, 0.2))
+    return dict(
+        move=(mix((0, noise(6, 1800, 5200, seed=171, attack=1, decay=2)), (0, tone(50, 1244, decay=14, partials=bell))), 2900),
+        open=(mix((0, tone(140, 1046, decay=40, partials=bell)), (55, tone(160, 1568, decay=50, partials=bell)),
+                  (110, tone(180, 2093, decay=55, partials=bell))), 4200),
+        back=(mix((0, noise(30, 300, 2200, seed=172, attack=1, decay=8)), (0, tone(60, 180, 120, decay=20))), 4200),
+        value=(tone(60, 1760, decay=16, partials=bell), 2800),
+        error=(mix((0, tone(90, 110, wave="triangle", decay=40)), (110, tone(130, 98, wave="triangle", decay=55))), 5200))
+
 
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird,
-                                 fantail)}
+                                 fantail, roller)}
 
 
 def sounds(look):
