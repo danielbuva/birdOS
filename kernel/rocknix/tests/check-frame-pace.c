@@ -49,48 +49,70 @@ static int compare(const void *a, const void *b) {
 	return x < y ? -1 : x > y;
 }
 
-/* refreshes: how often each picture is shown. One press every 7.3 ms. */
-static struct result play(int64_t period, unsigned refreshes, bool paced, int64_t cap) {
+/* What decides when the loop goes on: RetroArch with two or three images, late
+ * reading, and the queue that shrinks without and with late reading. */
+enum how { TWO, THREE, LATE, SHRINK, SHRINK_LATE };
+
+/* refreshes: how often each picture is shown. One press every 7.3 ms. The
+ * loop, the GPU and the panel overlap, as they do with three images. */
+static struct result play(int64_t period, unsigned refreshes, enum how how) {
 	static int64_t wait[200000];
 	struct bird_pace pace;
 	struct result r = {0};
-	int64_t flip = period, frame = refreshes * period, press = 0;
+	int64_t frame = refreshes * period, press = 0, last = period, now = last + WAKE;
+	int64_t gpu = 0, pending = 0, pending_ready = 0;	/* the picture queued and not shown */
+	bool paced = how >= LATE;
 	int n = 0;
 
 	bird_pace_start(&pace, period, refreshes);
-	bird_pace_flip(&pace, flip);
+	bird_pace_flip(&pace, last);
+	bird_pace_sent(&pace);
+	pace.ahead = 0;
 	for (int i = 0; i < FRAMES; i++) {
 		const struct frame *f = &trace[i];
-		int64_t now = flip + WAKE, read = now, until = 0;
-		if (paced && (until = bird_pace_read(&pace, now, cap)) != 0) {
+		int64_t read = now, until = 0;
+		if (paced && (until = bird_pace_read(&pace, now, how >= SHRINK ? -1 : 0, how == SHRINK ? 0 : -1)) != 0) {
 			read = until + f->late;
 			if (read < now)
 				read = now;
 		}
 		int64_t handed = read + f->cpu;
+		gpu = (gpu > handed ? gpu : handed) + f->gpu;
+		int64_t done = gpu, queued = handed;
+		if (pending) {	/* one flip at a time */
+			if (queued < pending + WAKE)
+				queued = pending + WAKE;
+			bird_pace_flip(&pace, pending);
+			bird_pace_shown(&pace, pending_ready);
+			pending = 0;
+		}
 		int64_t gate = bird_pace_gate(&pace);
-		if (handed < gate)
-			handed = gate;
-		int64_t ready = read + f->cpu + f->gpu;
-		if (ready < handed)
-			ready = handed;
+		if (queued < gate)
+			queued = gate;
 		/* The refresh that takes it. */
-		int64_t shown = flip + period;
+		int64_t ready = done > queued ? done : queued, shown = last + period;
 		while (ready + f->commit > shown)
 			shown += period;
-		int64_t want = flip + frame;
-		if (shown > want)
+		if (shown > last + frame && i > 600)
 			r.late++;
-		if (shown < want)
+		if (shown < last + frame)
 			r.early++;	/* the picture before it lost a refresh */
 		while (press <= read && n < (int)(sizeof(wait) / sizeof(*wait))) {
-			if (press > read - 40 * MS && i > 600)
+			if (i > 600)
 				wait[n++] = shown - press;
 			press += 7300 * US;
 		}
-		flip = shown;
-		bird_pace_flip(&pace, flip);
-		bird_pace_shown(&pace, ready);
+		last = shown;
+		bird_pace_sent(&pace);
+		if (how == THREE || (how >= SHRINK && bird_pace_ahead(&pace))) {
+			pending = shown;
+			pending_ready = done;
+			now = queued;
+		} else {
+			bird_pace_flip(&pace, shown);
+			bird_pace_shown(&pace, done);
+			now = shown + WAKE;
+		}
 	}
 	qsort(wait, n, sizeof(*wait), compare);
 	r.p50 = wait[n / 2] / 1e6;
@@ -142,7 +164,7 @@ static double repeats(unsigned refreshes, unsigned each, double cpu, double gpu,
 		int64_t gate = bird_pace_gate(&pace);
 		if (now < gate)
 			now = gate + 60 * US;
-		bird_pace_new(&pace);
+		bird_pace_sent(&pace);
 		int64_t next = shown + period;
 		while ((ready > now ? ready : now) + COMMIT > next)
 			next += period;
@@ -229,6 +251,30 @@ static void stalls(void) {	/* a 60 ms card read every 40 s */
 		trace[i].cpu = 60 * MS;
 }
 
+/* What a queue of three hides and a queue of two shows. */
+static void slow_regular(void) {	/* a 20 ms frame every five seconds */
+	middle();
+	for (int i = 150; i < FRAMES; i += 300)
+		trace[i].cpu = 20 * MS;
+}
+static void slow_rare(void) {	/* 15 to 28 ms about once a minute */
+	middle();
+	for (int i = 0; i < FRAMES; i++)
+		if (rnd() < 1.0 / 3600)
+			trace[i].cpu = (int64_t)((15 + 13 * rnd()) * MS);
+}
+static void slow_pairs(void) {	/* two frames of 18 ms in a row, each 2 s */
+	middle();
+	for (int i = 100; i < FRAMES; i += 120)
+		trace[i].cpu = trace[i + 1].cpu = 17 * MS;
+}
+static void slow_scenes(void) {	/* 30 s light, 30 s with a 19 ms frame in 20 */
+	middle();
+	for (int i = 0; i < FRAMES; i++)
+		if (i / 1800 % 2 && i % 20 == 0)
+			trace[i].cpu = 18 * MS;
+}
+
 /* extra: late flips the pacer may add in the ten minutes. Each is the first
  * meeting with something slower than anything in its memory. */
 static const struct { const char *name; void (*make)(void); int extra; double gain; } traces[] = {
@@ -249,10 +295,34 @@ static const struct { const char *name; void (*make)(void); int extra; double ga
 	{ "A 60 ms stall every 40 s", stalls, 0, 4 },
 };
 
+/* The queue that shrinks, on all of those and on what a queue of three hides.
+ * extra: late flips more than with three images. */
+static const struct { const char *name; void (*make)(void); int extra; } queues[] = {
+	{ "Light core, 4 to 5 ms a frame", light, 0 },
+	{ "Middling core, 8 to 11 ms", middle, 0 },
+	{ "Heavy core, 12.5 to 15 ms", heavy, 0 },
+	{ "Fills the frame", full, 0 },
+	{ "Longer than a frame, CPU and GPU together", over, 0 },
+	{ "A 20 ms frame every 5 s", slow_regular, 0 },
+	{ "Two frames of 18 ms in a row every 2 s", slow_pairs, 0 },
+	{ "A 15 to 28 ms frame about once a minute", slow_rare, 6 },
+	{ "30 s light, 30 s with every 20th frame 20 ms", slow_scenes, 4 },
+	{ "A 0.7 s busy burst every 30 s", burst, 5 },
+	{ "A 60 ms stall every 40 s", stalls, 0 },
+	{ "Slowly heavier", creep, 0 },
+	{ "1% of timers 1 to 4 ms late", wakeups, 0 },
+};
+
 static int failures;
 #define CHECK(cond) do { if (!(cond)) { \
 	fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
 	failures++; } } while (0)
+
+/* A picture queued, and its flip. */
+static void next(struct bird_pace *p, int64_t t) {
+	bird_pace_sent(p);
+	bird_pace_flip(p, t);
+}
 
 static void arithmetic(void) {
 	struct bird_pace p;
@@ -260,42 +330,44 @@ static void arithmetic(void) {
 
 	/* Nothing before the warmup, then a slow climb to the limit. */
 	bird_pace_start(&p, HZ60, 1);
-	CHECK(bird_pace_read(&p, t, 0) == 0);	/* no flip yet */
+	CHECK(bird_pace_read(&p, t, 0, -1) == 0);	/* no flip yet */
 	int64_t before = 0;
 	for (int i = 0; i < 1000; i++) {
-		bird_pace_flip(&p, t);
+		next(&p, t);
 		CHECK(bird_pace_gate(&p) == 0);
-		int64_t until = bird_pace_read(&p, t + WAKE, 0);
+		int64_t until = bird_pace_read(&p, t + WAKE, 0, -1);
 		if (i < BIRD_PACE_WARMUP)
 			CHECK(until == 0);
 		CHECK(p.delay - before <= BIRD_PACE_SLEW);
 		CHECK(p.delay + 4 * MS + p.lead <= HZ60);
 		before = p.delay;
 		t += HZ60;
-		bird_pace_flip(&p, t);
-		bird_pace_shown(&p, p.read + 4 * MS);
+		int64_t read = p.read;
+		next(&p, t);
+		bird_pace_shown(&p, read + 4 * MS);
 	}
 	CHECK(p.delay > HZ60 - 4 * MS - BIRD_PACE_LEAD - US && p.late == 0);
 	/* A limit holds at once. */
-	bird_pace_flip(&p, t);
-	CHECK(bird_pace_read(&p, t + WAKE, 5 * MS) == t + 5 * MS);
+	next(&p, t);
+	CHECK(bird_pace_read(&p, t + WAKE, 0, 5 * MS) == t + 5 * MS);
 	/* A core that drew nothing, a menu or a long absence starts again from
 	 * no delay. */
-	CHECK(bird_pace_read(&p, t + 2 * WAKE, 0) == 0 && p.delay == 0 && p.read == 0);
-	bird_pace_flip(&p, t);
-	CHECK(bird_pace_read(&p, t + 1000 * MS, 0) == 0 && p.read == 0);
-	bird_pace_flip(&p, t);
-	bird_pace_read(&p, t + WAKE, 0);
+	CHECK(bird_pace_read(&p, t + 2 * WAKE, 0, -1) == 0 && p.delay == 0 && p.read == 0);
+	next(&p, t);
+	CHECK(bird_pace_read(&p, t + 1000 * MS, 0, -1) == 0 && p.read == 0);
+	next(&p, t);
+	bird_pace_read(&p, t + WAKE, 0, -1);
 	CHECK(p.read && p.delay <= BIRD_PACE_SLEW);
 	bird_pace_idle(&p);
 	unsigned frames = p.frames;
+	next(&p, t);
 	bird_pace_shown(&p, t + 5 * MS);
 	CHECK(p.frames == frames);	/* and learns nothing */
 	/* No GPU time from the kernel: never a delay. */
 	p.blind = true;
 	for (int i = 0; i < 300; i++) {
-		bird_pace_flip(&p, t);
-		CHECK(bird_pace_read(&p, t + WAKE, 0) == 0);
+		next(&p, t);
+		CHECK(bird_pace_read(&p, t + WAKE, 0, -1) == 0);
 		t += HZ60;
 	}
 	/* Twice the rate: a flip waits out the picture before it. */
@@ -305,10 +377,70 @@ static void arithmetic(void) {
 	CHECK(bird_pace_gate(&p) == t + HZ120 + BIRD_PACE_GUARD);
 	/* Fast forward and a closed display do nothing. */
 	p.refreshes = 0;
-	CHECK(bird_pace_gate(&p) == 0 && bird_pace_read(&p, t + WAKE, 0) == 0);
+	CHECK(bird_pace_gate(&p) == 0 && bird_pace_read(&p, t + WAKE, 0, -1) == 0);
 	bird_pace_start(&p, 0, 1);
 	bird_pace_flip(&p, t);
-	CHECK(bird_pace_gate(&p) == 0 && bird_pace_read(&p, t + WAKE, 0) == 0);
+	CHECK(bird_pace_gate(&p) == 0 && bird_pace_read(&p, t + WAKE, 0, -1) == 0);
+}
+
+/* The spare picture: kept at first, given back in steps, taken again at once. */
+static void shrinking(void) {
+	struct bird_pace p;
+	int64_t t = 1000 * MS, before = -HZ60;
+	int steps = 0;
+	bool back = false;
+
+	bird_pace_start(&p, HZ60, 1);
+	next(&p, t);
+	for (int i = 0; i < 600; i++) {
+		CHECK(p.ahead == 0);
+		int64_t until = bird_pace_read(&p, t + WAKE, -1, 0);
+		CHECK(p.delay >= -HZ60 && p.delay <= 0 && p.delay - before <= BIRD_PACE_SLEW);
+		CHECK(until == 0 || until == t + p.delay + p.ahead * HZ60);
+		if (i < BIRD_PACE_WARMUP)
+			CHECK(p.delay == -HZ60 && bird_pace_ahead(&p));
+		steps += p.delay > before;
+		before = p.delay;
+		int64_t read = p.read;
+		t += HZ60;
+		next(&p, t);
+		bird_pace_shown(&p, read + 4 * MS);
+	}
+	CHECK(p.delay == 0 && !bird_pace_ahead(&p) && steps == (HZ60 + BIRD_PACE_SLEW - 1) / BIRD_PACE_SLEW);
+	/* One picture late although a spare one would have hidden it. */
+	bird_pace_read(&p, t + WAKE, -1, 0);
+	int64_t read = p.read;
+	t += 2 * HZ60;
+	next(&p, t);
+	bird_pace_shown(&p, read + 22 * MS);
+	bird_pace_read(&p, t + WAKE, -1, 0);
+	CHECK(p.late == 1 && p.delay == HZ60 - 22 * MS - p.lead);
+	/* With the spare picture the frame after next is planned from the flip
+	 * before the queued one. */
+	bird_pace_sent(&p);
+	CHECK(p.ahead == 1 && bird_pace_read(&p, t + 2 * WAKE, -1, 0) == t + HZ60 + p.delay && p.due == t + 2 * HZ60);
+	/* Back only after its time. */
+	for (int i = 0; i < 6000 && !back; i++) {
+		int64_t start = p.read;
+		t += HZ60;
+		next(&p, t);
+		bird_pace_shown(&p, start + 4 * MS);
+		bird_pace_read(&p, t + WAKE, -1, 0);
+		back = p.delay == 0;
+		if (back)
+			CHECK(i * HZ60 > BIRD_PACE_HOLD && i * HZ60 < BIRD_PACE_HOLD + 6000 * MS);
+	}
+	CHECK(back);
+	/* A stall that no queue hides changes nothing. */
+	read = p.read;
+	t += 4 * HZ60;
+	next(&p, t);
+	bird_pace_shown(&p, read + 60 * MS);
+	bird_pace_read(&p, t + WAKE, -1, 0);
+	CHECK(p.delay == 0);
+	/* The menu, pause and fast forward keep the spare picture. */
+	bird_pace_idle(&p);
+	CHECK(p.delay == -HZ60);
 }
 
 static void repeated(void) {
@@ -345,7 +477,7 @@ static void repeated(void) {
 	int64_t t = 1000 * MS, now = t;
 	bird_pace_start(&p, HZ60, 1);
 	CHECK(bird_pace_repeat(&p) == 0);	/* no flip yet */
-	bird_pace_new(&p);
+	bird_pace_sent(&p);
 	bird_pace_flip(&p, t);
 	CHECK(bird_pace_gate(&p) == 0);	/* nothing changes without repeats */
 	for (int i = 1; i <= 600; i++) {
@@ -355,7 +487,7 @@ static void repeated(void) {
 		CHECK(bird_pace_gate(&p) == t + i * HZ60 + BIRD_PACE_GUARD);
 	}
 	CHECK(now == t + 598 * HZ60);
-	bird_pace_new(&p);
+	bird_pace_sent(&p);
 	CHECK(bird_pace_gate(&p) == 0);
 }
 
@@ -363,6 +495,7 @@ int main(int argc, char **argv) {
 	bool table = argc > 1 && !strcmp(argv[1], "table");
 
 	arithmetic();
+	shrinking();
 	repeated();
 	if (table)
 		printf("| Ten minutes of | 60 Hz: median, p99, late flips | Late reading | 120 Hz, each picture twice | Late reading |\n| --- | --- | --- | --- | --- |\n");
@@ -372,8 +505,8 @@ int main(int argc, char **argv) {
 		traces[t].make();
 		for (int doubled = 0; doubled < 2; doubled++) {
 			int64_t period = doubled ? HZ120 : HZ60;
-			struct result old = play(period, 1 + doubled, false, 0);
-			struct result new = play(period, 1 + doubled, true, 0);
+			struct result old = play(period, 1 + doubled, TWO);
+			struct result new = play(period, 1 + doubled, LATE);
 			/* A press never waits longer, except for the frames
 			 * counted below. */
 			CHECK(new.p50 <= old.p50 - traces[t].gain);
@@ -387,6 +520,23 @@ int main(int argc, char **argv) {
 		}
 		if (table)
 			printf("\n");
+	}
+	if (table)
+		printf("\n| Ten minutes of | Three images: median, p99, late flips | Two images | The queue that shrinks | With late reading |\n| --- | --- | --- | --- | --- |\n");
+	for (unsigned t = 0; t < sizeof(queues) / sizeof(*queues); t++) {
+		queues[t].make();
+		struct result three = play(HZ60, 1, THREE), two = play(HZ60, 1, TWO);
+		struct result shrink = play(HZ60, 1, SHRINK), both = play(HZ60, 1, SHRINK_LATE);
+		/* Always well under three images, and never more late than two. */
+		CHECK(shrink.p50 <= three.p50 - 9 && shrink.p99 <= three.p99 - 6);
+		CHECK(shrink.late <= three.late + queues[t].extra && shrink.late <= two.late);
+		CHECK(both.p50 <= shrink.p50 + 0.5 && both.p99 <= shrink.p99 + 1);
+		CHECK(both.late <= three.late + 6);
+		CHECK(!three.early && !two.early && !shrink.early && !both.early);
+		if (table)
+			printf("| %s | %.1f, %.1f, %d | %.1f, %.1f, %d | %.1f, %.1f, %d | %.1f, %.1f, %d |\n", queues[t].name,
+				three.p50, three.p99, three.late, two.p50, two.p99, two.late,
+				shrink.p50, shrink.p99, shrink.late, both.p50, both.p99, both.late);
 	}
 	if (failures)
 		return 1;

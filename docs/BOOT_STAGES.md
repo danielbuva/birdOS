@@ -233,7 +233,7 @@ unless it says measured.
    clean, 292.2 ms (292.2 to 292.4, n=10) from its first mark to Linux** against 363.2 for Loader 2's U-Boot, so 71 ms. Nothing changed in Linux: menu 129, storage 427.5,
    applications 790. Told that the last start did not finish, it handed over to U-Boot, which started the card's build (n=1). That start took 963 ms
    to Linux, probably U-Boot's safe mode. **The loader file is on A since 2026-12-24** (dani's typed OK, A only):
-   [one restart and three starts from power-off](../kernel/bird-boot/README.md#on-a), turning off with the small tree included.
+   [Linux 92 ms sooner on eight restarts, 90 on three starts from power-off](../kernel/bird-boot/README.md#on-a), turning off with the small tree included.
    **In the same slot on A: the panel woken by `bird-boot`.** It does that already, but Linux only takes the panel over with
    `panel_early=1`. Today the menu is usable at about 130 ms of kernel time and the picture comes at 263 (260 to 263, n=5), so
    **a person waits 133 ms for a menu that is ready.** With the loader's wake the picture should come at the first mode switch,

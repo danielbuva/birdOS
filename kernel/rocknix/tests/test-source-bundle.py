@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""The source offered beside a download (tools/system/source-bundle.py) and the
+license texts an image carries (tools/system/licenses.py), on small stand-ins."""
+import gzip
+import hashlib
+import importlib.util
+import io
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[3]
+SYSTEM = ROOT/"tools/system"
+sys.path.insert(0, str(SYSTEM))
+import licenses
+import locked
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), SYSTEM/(name+".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+bundle = load("source-bundle")
+
+
+def tgz(path, files):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(path, "w:gz") as archive:
+        for name, data in files.items():
+            member = tarfile.TarInfo("top-1/"+name)
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class Repo(unittest.TestCase):
+    """A repository with one lock of each kind that needs different handling."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.temp = Path(temp.name)
+        self.repo, self.inputs = self.temp/"repo", self.temp/"inputs"
+        recipe = self.repo/"tools/system"
+        recipe.mkdir(parents=True)
+        gpl = b"GPL stand-in\n"*300
+        shas = {
+            "engine.tgz": tgz(self.inputs/"engine.tgz", {"COPYING": gpl, "src/a.c": b"int a;\n",
+                                                       "src/license.c": b"not a notice\n"}),
+            "other.tgz": tgz(self.inputs/"other.tgz", {"LICENSE": gpl}),
+            "patches.tgz": tgz(self.inputs/"patches.tgz", {
+                "LICENSE.md": b"mixed\n", "licenses/GPL-2.0-only.txt": gpl,
+                "projects/ROCKNIX/packages/emulators/libretro/retroarch/sounds/ring.ogg": b"not ours",
+                "projects/ROCKNIX/packages/emulators/libretro/retroarch/package.mk": b"recipe\n"}),
+            "providers/drastic.tar.gz": tgz(self.inputs/"providers/drastic.tar.gz", {"drastic": b"binary"}),
+        }
+        (recipe/"sources").write_text("".join(
+            f"{shas[name]} {name} https://example.org/{name}\n" for name in shas if "/" not in name))
+        (recipe/"providers.sources").write_text(
+            f"{shas['providers/drastic.tar.gz']} drastic.tar.gz https://example.org/drastic.tar.gz\n")
+        for name in ("boot.sources", "reader.sources", "armhf.sources", "cores.lock", "ports.sha256"):
+            (recipe/name).write_text("")
+        (recipe/"VERSION").write_text("0.1.0\n")
+        (recipe/"x-source-review.json").write_text("{" + ",".join(
+            f'"{name}": {{"sha256": "{sha}", "license": "GPL-2.0", "restriction": "none-recorded",'
+            f' "patches": [], "evidence": ["x"]}}' for name, sha in shas.items()) + "}")
+        run = lambda *a: subprocess.run(["git", "-C", str(self.repo), *a], check=True, stdout=subprocess.DEVNULL)
+        run("init", "-q")
+        run("add", "-A")
+        run("-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false",
+            "commit", "-qm", "x")
+        self.recipe = recipe
+        self.legal = self.temp/"legal"
+        for path, data in {"manifest.csv": "PACKAGE,VERSION,SOURCE ARCHIVE\nzlib,1,zlib.tar\n",
+                           "sources/zlib-1/zlib.tar": "z", "sources/zlib-1/0001.patch": "p",
+                           "licenses/zlib-1/LICENSE": "zlib", "host-sources/gcc-final-14/gcc.tar": "g",
+                           "host-sources/cmake-3/cmake.tar": "c"}.items():
+            (self.legal/path).parent.mkdir(parents=True, exist_ok=True)
+            (self.legal/path).write_text(data)
+        self.config = self.temp/"linux.config"
+        self.config.write_text("CONFIG_X=y\n")
+
+    def make(self, name="out", **more):
+        args = dict(repo=self.repo, inputs=self.inputs, configs=[self.config],
+                    legal=[(n, self.legal) for n in bundle.LEGAL])
+        args.update(more)
+        return bundle.make(self.temp/name, **args)
+
+
+class SourceBundle(Repo):
+    def test_complete(self):
+        made = self.make()
+        out = self.temp/"out"
+        self.assertEqual(made.missing, [])
+        self.assertIn("Complete", (out/"README.md").read_text())
+        self.assertFalse((out/"MISSING.txt").exists())
+        self.assertEqual(len(list((out/"birdos").glob("*.tar.gz"))), 1)
+        self.assertEqual((out/"locked/engine.tgz").read_bytes(), (self.inputs/"engine.tgz").read_bytes())
+        # The closed program stays out, and the manifest says so.
+        self.assertFalse((out/"locked/providers/drastic.tar.gz").exists())
+        self.assertIn("locked/providers/drastic.tar.gz\t-", (out/"MANIFEST.tsv").read_text())
+        with tarfile.open(out/"locked/patches.tgz") as archive:
+            names = archive.getnames()
+        self.assertFalse([n for n in names if n.endswith(".ogg")])
+        self.assertTrue([n for n in names if n.endswith("package.mk")])
+        self.assertTrue((out/"buildroot/base/sources/zlib-1/0001.patch").is_file())
+        self.assertTrue((out/"buildroot/base/host-sources/gcc-final-14/gcc.tar").is_file())
+        self.assertFalse((out/"buildroot/base/host-sources/cmake-3").exists())
+        again = self.make("again")
+        self.assertEqual(sorted(made.rows), sorted(again.rows))
+
+    def test_what_is_absent_is_named(self):
+        (self.inputs/"engine.tgz").write_bytes(b"changed")
+        (self.legal/"sources/zlib-1/zlib.tar").unlink()
+        made = self.make(configs=[])
+        text = (self.temp/"out/MISSING.txt").read_text()
+        for what in ("engine.tgz", "base/zlib", "linux.config"):
+            self.assertIn(what, text)
+        self.assertIn("INCOMPLETE", (self.temp/"out/README.md").read_text())
+        self.assertTrue(made.missing)
+
+    def test_libraries_without_source_are_missing(self):
+        self.assertIn("providers/compat.tar.gz", bundle.UNSOURCED)
+
+
+class Notices(Repo):
+    def test_one_file_a_part(self):
+        folder, missing = licenses.collect(self.recipe, self.inputs, True)
+        self.assertEqual(missing, [])
+        licenses.add_tree(folder, "Buildroot", self.legal/"licenses")
+        out = self.temp/"notices"
+        folder.write(out, "credits\n")
+        self.assertEqual((out/"00 birdOS.txt").read_text(), "credits\n")
+        engine = (out/"engine.txt").read_text()
+        self.assertIn("GPL stand-in", engine)
+        self.assertNotIn("not a notice", engine)
+        # The same long text is written once and named after that.
+        self.assertIn('The same text as COPYING in "engine"', (out/"other.txt").read_text())
+        self.assertIn("Exophase", (out/"drastic.txt").read_text())
+        self.assertIn("zlib", (out/"zlib-1.txt").read_text())
+
+    def test_missing_notice(self):
+        tgz(self.inputs/"engine.tgz", {"src/a.c": b"int a;\n"})
+        _, missing = licenses.collect(self.recipe, self.inputs, True)
+        self.assertEqual(missing, ["engine.tgz: no license file found"])
+
+
+class RealLocks(unittest.TestCase):
+    def test_every_lock_is_reviewed(self):
+        reviews = locked.reviews(SYSTEM)
+        for key, item in locked.entries(SYSTEM).items():
+            self.assertEqual(reviews.get(key, {}).get("sha256"), item["sha256"], key)
+
+
+class Viewer(unittest.TestCase):
+    def test_list_and_read(self):
+        if sys.platform != "linux" or not shutil.which("cc"):
+            self.skipTest("needs Linux and a C compiler")
+        spec = importlib.util.spec_from_file_location("try_app", ROOT/"apps/kit/try_app.py")
+        app = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(app)
+        with tempfile.TemporaryDirectory() as temp:
+            temp = Path(temp)
+            (temp/"text").mkdir()
+            (temp/"text/00 birdOS.txt").write_text("hello\n")
+            (temp/"text/long.txt").write_text("a line of words\n"*200 + "x"*400)
+            (temp/"text/empty.txt").write_text("")
+            subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", ROOT/"apps/kit",
+                            "-I", ROOT/"launcher", "-o", temp/"viewer", SYSTEM/"bird-licenses.c",
+                            ROOT/"apps/kit/bird-kit.c", ROOT/"apps/kit/qrcodegen.c"], check=True)
+            running = app.App([temp/"viewer", temp/"text"])
+            app.time.sleep(.3)
+            listed = running.pixels()
+            running.press("down", settle=.2)
+            running.press("down", settle=.2)
+            running.press("a", settle=.3)
+            first = running.pixels()
+            self.assertNotEqual(first, listed)
+            running.press("r1", settle=.2)
+            self.assertNotEqual(running.pixels(), first)
+            running.press("l1", settle=.2)
+            self.assertEqual(running.pixels(), first)
+            running.press("b", settle=.2)
+            running.press("b", settle=.2)
+            self.assertEqual(running.end(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

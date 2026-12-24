@@ -15,13 +15,15 @@ record, every shutdown finished cleanly, and dani saw nothing new on the screen.
 
 | | Linux starts | Menu | Applications |
 | --- | ---: | ---: | ---: |
-| Restart with Loader 2, just before (n=1; menu and applications from another restart that hour) | 460 ms | 131 | 470 |
-| Restart (n=1) | 369 ms | not noted | not noted |
-| Switched on after a real power-off (n=3) | 387 to 392 ms | 130 to 131 | 480 to 490 |
+| Restart with Loader 2 (n=10, build 15; 459.5 with build 18, n=1) | 461.5 ms (461.2 to 461.6) | | |
+| Restart (n=8 after a dropped first) | 368.8 ms (368.8 to 368.9) | 130 (128 to 131) | 480 (470 to 480) |
+| Switched on, Loader 2 (n=1, build 15) | 479.5 ms | | |
+| Switched on after a real power-off (n=3) | 387.1 to 391.5 ms | 130 to 131 | 480 to 490 |
 
-bird-boot started Linux all four times. The first stage's shorter wait for the power chip (5 µs, not 2 ms) and its
+So Linux starts 91 to 93 ms sooner, and the menu is usable about 499 ms after the counter's start on a restart (a sum).
+bird-boot started Linux every time. The first stage's shorter wait for the power chip (5 µs, not 2 ms) and its
 check that a read reached RAM also ran on a unit for the first time. The way back is Loader 2: over USB while A
-starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot from the card, and more restarts.
+starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot from the card.
 
 ## What it does
 

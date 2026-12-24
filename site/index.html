@@ -356,7 +356,11 @@
     $("install-title").textContent = "Install it";
     var how = el("p", { "class": "meta" }, "Choose below, then download. ");
     how.append(el("a", { href: "https://github.com/" + REPO + "/blob/main/docs/INSTALL.md" }, "How to install it"));
-    body.replaceChildren(el("p", { "class": "version" }, name), how);
+    var source = el("p", { "class": "meta" });
+    source.append(el("a", { href: RELEASES + "/tag/" + encodeURIComponent(d.release) }, "Source code of this version"),
+      " · ", el("a", { href: "credits.txt" }, "Licenses and credits"),
+      " · DraStic, the Nintendo DS emulator, is by Exophase");
+    body.replaceChildren(el("p", { "class": "version" }, name), how, source);
   }
 
   // ---------- Selection model ----------

@@ -1,0 +1,29 @@
+birdOS
+Copyright (c) 2026 Daniel Valdecantos and contributors
+
+birdOS's own code is free software under the GNU General Public License,
+version 2 or later. There is NO WARRANTY. The license follows these credits.
+The other parts keep their own licenses: see their files in this list.
+
+Source code
+The complete source of a published version is offered where it is downloaded:
+https://github.com/danielbuva/birdOS/releases
+
+birdOS is free and never sold. Some parts it carries may only be passed on
+without charge.
+
+Credits
+DraStic, the Nintendo DS emulator, is by Exophase. It is closed software and
+its author has not given birdOS permission to include it.
+ROCKNIX: system files, patches and settings (GPL 2). https://rocknix.org
+Linux, U-Boot, Trusted Firmware-A and the packages Buildroot builds.
+RetroArch and its assets by the libretro project; each core by its authors.
+KOReader, PPSSPP, OpenBOR, mpv, Box64 and Box86 by ptitSeb, PortMaster.
+QR codes: QR Code generator by Project Nayuki (MIT).
+Realtek wireless firmware, redistributed unmodified.
+
+RetroArch assets (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)
+Fonts and their licenses are listed under "RetroArch assets". The menu sounds
+are by ViRiX Dreamcore (CC BY-NC 3.0, davidm@virixcore.net).
+The menu wallpapers and their authors are listed under "RetroArch assets";
+jdgleaver drew or modified most of them.
