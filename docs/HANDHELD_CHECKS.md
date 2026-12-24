@@ -432,6 +432,7 @@ Settings are under Manage > Appearance.
 8. **MS8** Clicks on, restart, press down as soon as the menu shows, again and again. **dani listens:** is the very
    first press heard, how late is it, and is there a pop when the speaker comes on or a second or two later, when the
    sound service takes over?
+   How soon after power-up the speaker is really audible was never measured: only an ear or a microphone can tell.
 9. **MS9** Clicks on, choose a game as early as possible: it starts at its usual time with its sound. Then with volume
    0 and with headphones plugged in: early clicks follow both.
 10. **MS10** Apps ready with clicks on against off, 8 starts each: no more than 10 ms later. With clicks off, no

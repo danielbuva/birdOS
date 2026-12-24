@@ -88,14 +88,27 @@ static void read_ports(const char *name)
         sscanf(value, "%d,%d", &ports[0], &ports[1]);
 }
 
-/* Found by others, or only reachable by those who know our address. */
-static void visible(int on)
+/* Found by others under our name, or back to how it was. 0 once it shows. */
+static int visible(int on)
 {
+    static struct mgmt_info before;
+    static int named;
     if (test_path)
-        return;
-    int status = mgmt_visible(adapter, on);
+        return 0;
+    int status;
+    if (on) {
+        /* The name to put back afterwards, once the adapter can say it. */
+        for (int tries = 0; !named && tries < 50; tries++, usleep(100000))
+            named = !mgmt_info(adapter, &before) && (before.settings & MGMT_POWERED);
+        status = mgmt_show(adapter, BIRD_LINK_NAME);
+    } else {
+        status = mgmt_visible(adapter, 0);
+        if (named && strncmp(before.name, BIRD_LINK_NAME, MGMT_NAME))
+            mgmt_name(adapter, before.name, before.short_name);
+    }
     if (status)
         fprintf(stderr, "bird link visible=%d status=%d\n", on, status);
+    return status;
 }
 
 /* The chosen adapter's own address: sockets bound to it use that radio. */
@@ -218,11 +231,16 @@ static int game_connect(int port)
 }
 
 /* Carries until the radio link ends. The guest has listeners, the host none.
+ * A game may leave and connect again: Gambatte does after two silent seconds.
+ * What the other side sent before it heard of that belongs to the old
+ * connection. One such byte would put every later one a place too late, in a
+ * trade too, so the guest numbers its 'O's and drops all until the host has
+ * answered the last one.
  * One message waits in each direction at most, so neither can hold up the other. */
 static void carry(int radio, const int *listeners)
 {
-    int game = -1;
-    uint8_t out[CHUNK + 1], in[CHUNK + 1];
+    int game = -1, answered = 1;
+    uint8_t number = 0, out[CHUNK + 1], in[CHUNK + 1];
     ssize_t out_size = 0, in_size = 0, in_done = 0;
     int64_t asked = 0;
     while (!ended) {
@@ -247,14 +265,14 @@ static void carry(int radio, const int *listeners)
                 int one = 1;
                 game = accept(listeners[i], NULL, NULL);
                 setsockopt(game, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-                out[0] = 'O', out[1] = i, out_size = 2;
+                out[0] = 'O', out[1] = i, out[2] = ++number, out_size = 3, answered = 0;
             }
         if (files[0].revents & (POLLIN | POLLHUP | POLLERR) && !in_size) {
             ssize_t n = recv(radio, in, sizeof(in), MSG_DONTWAIT);
             if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR))
                 break;
             if (n >= 2 && in[0] == 'D') {
-                if (game >= 0)
+                if (game >= 0 && answered)
                     in_size = n, in_done = 1;
             } else if (n == 2 && in[0] == 'W' && !listeners && in[1] < GAMES) {
                 if (listening(ports[in[1]])) {
@@ -265,14 +283,18 @@ static void carry(int radio, const int *listeners)
                 char name[16];
                 snprintf(name, sizeof(name), "ready-%s", game_name[in[1]]);
                 note(name);
-            } else if (n == 2 && in[0] == 'O' && !listeners && in[1] < GAMES) {
+            } else if (n == 3 && in[0] == 'O' && !listeners && in[1] < GAMES) {
                 if (game >= 0)
                     close(game);
-                if ((game = game_connect(ports[in[1]])) < 0)
-                    out[0] = 'X', out_size = 1;
-                else
-                    out_size = 0;
-            } else if (n == 1 && in[0] == 'X' && game >= 0) {
+                game = game_connect(ports[in[1]]);
+                out[0] = 'O', out[1] = game < 0 ? GAMES : in[1], out[2] = in[2], out_size = 3;
+            } else if (n == 3 && in[0] == 'O' && listeners && game >= 0 && in[2] == number) {
+                answered = 1;
+                if (in[1] >= GAMES) {
+                    close(game);
+                    game = -1, out_size = 0;
+                }
+            } else if (n == 1 && in[0] == 'X' && game >= 0 && answered) {
                 close(game);
                 game = -1, out_size = 0;
             }
@@ -469,7 +491,12 @@ static int host(const char *code)
         perror("bluetooth");
         return 1;
     }
-    visible(1);
+    if (visible(1)) {
+        visible(0);
+        close(server);
+        note("none");
+        return 1;
+    }
     note("up");
     while (!ended && wrong < GUESSES) {
         struct pollfd in = {.fd = server, .events = POLLIN};
@@ -481,7 +508,10 @@ static int host(const char *code)
         int right = n == 5 && said[0] == 'C' && !memcmp(said + 1, code, 4);
         if (n > 0)
             send(guest, right ? "Y" : "N", 1, MSG_NOSIGNAL);
-        if (right) {
+        /* The other side must say it heard us: else one player would see a
+         * link that the other does not have. */
+        if (right && hear(guest, said, sizeof(said), 3000) == 1 && said[0] == 'K') {
+            note("linked");
             /* One guest: nobody else gets in while it plays. */
             visible(0);
             close(server);
@@ -490,7 +520,7 @@ static int host(const char *code)
             close(guest);
             break;
         }
-        wrong += n > 0;
+        wrong += n > 0 && !right;
         if (guest >= 0)
             close(guest);
     }
@@ -510,7 +540,8 @@ static int knock(const uint8_t *address, const char *code, int *radio)
         return 0;
     uint8_t ask[5] = {'C'}, answer = 0;
     memcpy(ask + 1, code, 4);
-    if (send(fd, ask, 5, MSG_NOSIGNAL) == 5 && hear(fd, &answer, 1, 5000) == 1 && answer == 'Y') {
+    if (send(fd, ask, 5, MSG_NOSIGNAL) == 5 && hear(fd, &answer, 1, 5000) == 1 && answer == 'Y' &&
+        send(fd, "K", 1, MSG_NOSIGNAL) == 1) {
         *radio = fd;
         return 1;
     }
@@ -518,7 +549,8 @@ static int knock(const uint8_t *address, const char *code, int *radio)
     return answer == 'N' ? -1 : 0;
 }
 
-/* "bird-bluetooth scan 8", read line by line. It cannot outlive 20 s. */
+/* "bird-bluetooth scan 12", read line by line. It cannot outlive 25 s. BlueZ
+ * shares the time between two kinds of radio; 8 s missed the host. */
 static FILE *search(const char *program, pid_t *child)
 {
     int pipes[2];
@@ -526,8 +558,8 @@ static FILE *search(const char *program, pid_t *child)
         return NULL;
     if (!(*child = fork())) {
         dup2(pipes[1], 1);
-        alarm(20);
-        execl(program, program, "scan", "8", (char *)NULL);
+        alarm(25);
+        execl(program, program, "scan", "12", (char *)NULL);
         _exit(127);
     }
     close(pipes[1]);
@@ -537,8 +569,24 @@ static FILE *search(const char *program, pid_t *child)
     return out;
 }
 
+/* "address, kind, state, name" per line. Only a hosting birdOS handheld is
+ * knocked at: a stranger costs seconds, and it is theirs. */
+static int hosting(const char *line, uint8_t *address)
+{
+    unsigned v[6];
+    const char *name = line;
+    for (int tabs = 0; tabs < 3 && name; tabs++)
+        name = (name = strchr(name, '\t')) ? name + 1 : NULL;
+    if (!name || strncmp(name, BIRD_LINK_NAME, strlen(BIRD_LINK_NAME)) ||
+        sscanf(line, "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6)
+        return 0;
+    for (int i = 0; i < 6; i++)
+        address[i] = (uint8_t)v[5 - i];
+    return 1;
+}
+
 /* Asks the air who is there, through BlueZ as pairing does, and knocks at
- * each. The kernel's own inquiry call hung for minutes beside the daemon. */
+ * each that is hosting. The kernel's own inquiry call hung for minutes beside the daemon. */
 static int find(const char *code, int *radio)
 {
     if (test_path)
@@ -550,14 +598,9 @@ static int find(const char *code, int *radio)
         char line[512];
         pid_t child;
         FILE *scan = search(program ? program : "/usr/bin/bird-bluetooth", &child);
-        while (scan && fgets(line, sizeof(line), scan)) {
-            unsigned v[6];
-            if (count < 64 && sscanf(line, "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6) {
-                for (int i = 0; i < 6; i++)
-                    found[count][i] = (uint8_t)v[5 - i];
+        while (scan && fgets(line, sizeof(line), scan))
+            if (count < 64 && hosting(line, found[count]))
                 count++;
-            }
-        }
         if (scan) {
             fclose(scan);
             waitpid(child, NULL, 0);

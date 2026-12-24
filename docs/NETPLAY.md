@@ -66,7 +66,7 @@ the problem. Other link games would not work. In the way:
   answers. A hotspot that keeps its clients apart will not do.
 - **PSP** changes four lines in `ppsspp.ini` (WLAN on, who serves, the server's
   address, a fixed address for each side) and puts the old ones back after the
-  game. After a power cut they come back at the next Play > Together.
+  game. After a power cut they come back at the next start.
 - Both sides need the same build: netplay needs the same core and options.
   Resume, rewind, run-ahead and preemptive frames are off while linked.
 
@@ -84,7 +84,12 @@ is one file test at each launch. No port is open unless a session is running.
 - **Resume point:** it holds the cartridge's memory, so loading it later would
   undo what the link saved, such as a trade. It is moved aside for the session
   and returned only if the save did not change. If it did, the next start boots
-  the game from its save. After a power cut it stays in `GAME.resume`.
+  the game from its save. After a power cut or a kill, `bird-link tidy` does the same behind the
+  next start's menu (`Bird/state/link-resume` names the game). It also puts Bluetooth and PPSSPP's lines back.
+- **The last game's progress** may still be on its way from memory to the card. A linked game waits for
+  it. If the card refused it, the link refuses that game: open it from Play first.
+- **A link nobody owns**, after a supervisor that died, is ended before any other game starts. A guest's game
+  would otherwise run alone with its saves off.
 - A launch that cannot say where the saves are is refused.
 
 ## Who can reach it
@@ -126,26 +131,33 @@ prints the state. Not confirmed.
 ## Bluetooth
 
 The second link; Wi-Fi stays first. **Host** and **Join on Bluetooth**, for every
-kind but PSP, whose local play needs a real network. Built, never connected on a radio.
+kind but PSP, whose local play needs a real network. It connects on A and C (below);
+no game has run over it on a radio.
 
 - [bird-linkd](../tools/system/bird-linkd.c) carries the game's connection over
   one L2CAP channel: the guest's game connects to its own handheld, the relay
   takes it across, the host's relay connects to the host's game. The games and
   RetroArch are unchanged. No kernel option or network stack.
-- The host becomes findable only while it waits. The guest asks who is nearby and
-  offers the code to each. Five wrong codes close it, and one guest ends the search.
+- Gambatte hangs up after two silent seconds and connects again. Bytes still in the air from before would
+  put every later one a place too late, in a trade too. So the guest's relay numbers its connections and drops
+  everything until the host has answered the last one.
+- Checked over every order of messages by the [model](../tools/game-model/README.md).
+- The host becomes findable only while it waits, named `birdOS-link`, and takes
+  its own name back. The guest offers the code only to handhelds of that name,
+  never to other people's devices. Five wrong codes close it, one guest ends the
+  search, and each side says linked only after the other has confirmed.
 - Wi-Fi stays off. Bluetooth is switched on for the session and off again if it
   was off (`Bird/state/link-bt-was-off` covers a power cut).
 - A card without the Bluetooth part says it did not start.
 
-Untried on a radio and the likeliest to need a change: whether BlueZ lets the two
-connect without pairing them first, and whether the search finds the host.
+The two connect without pairing. Untried on a radio: finding the host by its
+name, and waiting for the adapter to wake.
 
 A network over Bluetooth (PAN) would need `CONFIG_BT_BNEP`, `CONFIG_BRIDGE`,
 BlueZ's network profile and pairing, for the same radio, so it is not used.
 
-Expected, not measured: slower and less even than Wi-Fi, which the line under the
-choice says: "Bluetooth: more lag, worse with pad or headset". That line is to be
+Slower and less even than Wi-Fi (measured below, without a pad), which the line
+under the choice says: "Bluetooth: more lag, worse with pad or headset". That line is to be
 fitted to what two units measure. One radio serves Wi-Fi, a pad and headphones.
 Netplay takes a late press back and replays, so light consoles should bear 30 to
 60 ms of round trip. The cable waits for the other side at every byte, so it
@@ -164,7 +176,7 @@ USB, since Wi-Fi is the thing under test.
 | Step | A | C | Note |
 | --- | --- | --- | --- |
 | 1. Wi-Fi | `bash bird-link.sh host 1234`, then `./bird-linkprobe serve udp` | `bash bird-link.sh join 1234`, then `./bird-linkprobe ping udp 10.42.42.1` | This also answers whether the chip can host. Then `bash bird-link.sh stop` on both |
-| 2. Bluetooth | `bird-bluetooth on`, `./bird-linkprobe serve bt` (prints its address; `page_scan` and `inquiry_scan` must be 1) | `bird-bluetooth on`, `timeout 30 bird-bluetooth scan 8`, then `./bird-linkprobe ping bt ADDRESS` | If it cannot connect, note the error, both state lines and whether the scan saw A |
+| 2. Bluetooth | `bird-bluetooth on`, `./bird-linkprobe serve bt` (prints its address; `page_scan` and `inquiry_scan` must be 1) | `bird-bluetooth on`, `timeout 30 bird-bluetooth scan 12`, then `./bird-linkprobe ping bt ADDRESS` | If it cannot connect, note the error, both state lines and whether the scan saw A |
 | 3. Under load | 2 again | with a pad connected to C | |
 | 4. | 2 again, with headphones playing on A | | |
 
@@ -172,12 +184,31 @@ Each run is 30 s; do three. Keep Bluetooth if, in step 3, p95 is under 50 ms and
 under 1 in 100 packets take over two frames. Keep it for the cable only if p50
 is under 16 ms.
 
-**Two tries on A and C got no round trip.** In the second, A accepted the old
-call for being reachable and stayed unreachable (`page_scan=0`), and C's search
-hung in the kernel for seven minutes. Both are replaced: being found is now
-asked of the kernel's management socket, which BlueZ's daemon uses itself
-([bird-mgmt.h](../tools/system/bird-mgmt.h)), and the search is
-`bird-bluetooth scan`, ended after 20 s. A third try is owed.
+### Measured on A and C, Bluetooth
+
+2026-12-24, main 6f20d05a, C to A by address, three runs of 1,800 packets, no pad
+or headphones.
+
+| | Result |
+| --- | --- |
+| Connect | 0.8 s with the first answer |
+| Lost | None |
+| Round trip | Median 11.4 ms, 95 % about 28 ms, 99 % about 31 ms, longest 34 ms |
+| Over two frames | 1, 0, 0 |
+
+Netplay can carry this with two frames of delay. The cable wants p50 under 16 ms,
+which it has, and waits at every byte, so p99 will show. Step 3 (a pad connected)
+decides whether Bluetooth stays.
+
+The relay's search failed once and took 71 s the other time: it knocked at all 11
+to 13 devices nearby, and `bird-bluetooth on` returns before the adapter is awake.
+Since then it knocks only at `birdOS-link`, waits for the adapter and searches 12 s
+(8 s did not list A). Those are checked in the emulator, not on the units.
+
+Two earlier tries got no round trip at all: the old call left A unreachable, and
+the kernel's inquiry call hung on C. Being found is now asked of the management
+socket ([bird-mgmt.h](../tools/system/bird-mgmt.h)) and the search is
+`bird-bluetooth scan`.
 
 ## The link cable patch
 

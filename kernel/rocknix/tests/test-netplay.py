@@ -5,6 +5,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -50,6 +51,7 @@ def link_script(at):
            "BIRD_UDHCPD_PROGRAM": str(at/"udhcpd"), "BIRD_SYS_CLASS_NET": str(at/"net"),
            "BIRD_LINK_LOG": str(at/"log"), "BIRD_LINK_TRIES": "3",
            "BIRD_GAMBATTE_OPTIONS": str(at/"Gambatte.opt"),
+           "BIRD_SAVES_RUN": str(at/"claims"),
            "BIRD_PSP_CONFIG": str(at/"ppsspp.ini"), "BIRD_LINK_GRACE": "0",
            "BIRD_LINKD_PROGRAM": str(at/"btlink"), "BIRD_BLUETOOTH_PROGRAM": str(at/"bluetooth"),
            "BIRD_SYS_CLASS_BLUETOOTH": str(at/"bt"), "BIRD_LINK_BT_MARK": str(at/"bt-mark")}
@@ -169,6 +171,20 @@ def link_script(at):
     check(link("session", "host", "cable", "/g")[0] == 0 and
           'gambatte_gb_link_mode = "Network Server"' in (run/"core.opt").read_text(), "cable host")
 
+    # The last game's progress is still in memory: waited for, or refused.
+    claim = at/"claims/unsaved-0123456789abcdef0123456789abcdef"
+    claim.mkdir(parents=True)
+    (claim/"0.path").write_text("/storage/bird-data/States/gambatte/GB/A b.gb/A b.state.auto")
+    check(link("session", "host", "cable", "/storage/roms/GB/A b.gb")[0] == 1 and not (run/"args").exists(),
+          "a link over a save that the card refused")
+    check(link("session", "host", "cable", "/storage/roms/GB/C.gb")[0] == 0 and
+          link("session", "join", "netplay", "/storage/roms/GB/A b.gb")[0] == 0, "another game's save, or a guest")
+    (claim/"job").write_text("")
+    writer = threading.Timer(0.4, lambda: shutil.rmtree(claim))
+    writer.start()
+    check(link("session", "host", "cable", "/storage/roms/GB/A b.gb")[0] == 0 and not claim.exists(),
+          "the writer was not waited for")
+
     code, did = link("stop")
     check(code == 0 and not run.exists() and "network stop" in did and
           "iwctl known-networks birdOS-link forget" in did, f"stop: {did}")
@@ -178,7 +194,10 @@ def runner(at):
     """netplay_for, retroarch_netplay and its end, as run-content.sh holds them."""
     text = RUNNER.read_text()
     functions = "".join(re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", text, re.M | re.S).group()
-                        for name in ("netplay_for", "retroarch_netplay", "retroarch_netplay_end"))
+                        for name in ("netplay_for", "retroarch_netplay"))
+    link = {**os.environ, "BIRD_NETPLAY_DIR": str(at/"no-run"), "BIRD_LINK_RESUME": str(at/"data/Bird/state/link-resume"),
+            "BIRD_NETWORK_PROGRAM": "true", "BIRD_NETWORK_FLAG": str(at/"no-flag"), "BIRD_LINK_LOG": str(at/"log"),
+            "BIRD_PSP_CONFIG": str(at/"no.ini"), "BIRD_LINK_BT_MARK": str(at/"no-mark")}
     run, data = at/"run2", at/"data"
     save = data/"Saves/nestopia_p2/FC/A.nes"
     save.mkdir(parents=True)
@@ -187,7 +206,7 @@ def runner(at):
     state = data/"States/nestopia/FC/A.nes"
     state.mkdir(parents=True)
 
-    def apply(role, kind, args, rom="/storage/roms/FC/A.nes", asked=None, save_dir=save, played=""):
+    def apply(role, kind, args, rom="/storage/roms/FC/A.nes", asked=None, save_dir=save, played="", after="stop"):
         run.mkdir(exist_ok=True)
         for name, value in (("game", rom), ("role", role), ("kind", kind)):
             (run/name).write_text(value + "\n")
@@ -198,10 +217,11 @@ RAD_STATE="{state}" RAD_CORE=nestopia RAD_TITLE=FC/A.nes RAD_APPEND=/tmp/a.cfg B
 export BIRD_PROVIDER_SAVES="$RAD_SAVE" BIRD_PROVIDER_STATES=/states
 retroarch_netplay || exit 9
 {played}
-retroarch_netplay_end || exit 8
 printf '%s\\n' "$RAD_APPEND" "${{RAD_NET[*]:-}}" "$BIRD_PROVIDER_SAVES" "$BIRD_PROVIDER_STATES"
 '''
         result = subprocess.run(["bash", "-u", "-c", script], stdout=subprocess.PIPE, text=True)
+        if after:
+            subprocess.run(["bash", LINK, after], env=link, check=True)
         return result.returncode, result.stdout.split("\n")
 
     code, (append, args, saves, states, _) = apply("join", "netplay", "--connect\n10.42.42.1\n")
@@ -234,6 +254,18 @@ printf '%s\\n' "$RAD_APPEND" "${{RAD_NET[*]:-}}" "$BIRD_PROVIDER_SAVES" "$BIRD_P
           "a resume point would undo the trade")
     check((data/"Bird/link-backup/nestopia/FC/A.nes.resume/A.state.auto").read_text() == "old",
           "the resume point was not kept")
+    # A power cut in a session: the next start gives it back.
+    (save/"A.srm").write_text("mine")
+    auto.write_text("only copy")
+    check(apply("host", "cable", "", after=None)[0] == 0 and not auto.exists(), "the cut")
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+    check(auto.read_text() == "only copy" and not pathlib.Path(link["BIRD_LINK_RESUME"]).exists(),
+          "a power cut lost the resume point")
+    # Played on from the save before that: the newer one stays.
+    apply("host", "cable", "", after=None)
+    auto.write_text("newer")
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+    check(auto.read_text() == "newer", "an old resume point landed on a newer one")
 
 
 def guard(at):
@@ -345,9 +377,22 @@ def relay(at):
         for thread in [sender, *readers]:
             thread.join(30)
         check(got.get("guest") == big and got.get("server") == big[::-1], "bytes were lost on the way")
+        # The guest's game leaves and connects again while the host's bytes are
+        # still in the air: none of them may reach the new connection.
+        os.kill(started[5].pid, signal.SIGSTOP)
+        server.sendall(b"late" * 1000)
         guest.close()
-        check(server.recv(1) == b"", "the host's game was not told")
+        guest = socket.create_connection(("127.0.0.1", base + 2), timeout=8)
+        time.sleep(0.2)
+        os.kill(started[5].pid, signal.SIGCONT)
+        again = game.accept()[0]
+        again.settimeout(8)
+        again.sendall(b"new")
+        check(guest.recv(4) == b"new", "bytes of the old connection reached the new one")
         server.close()
+        guest.close()
+        check(again.recv(1) == b"", "the host's game was not told")
+        again.close()
     for process in started:
         process.terminate()
         process.wait(5)

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Runs the real xmbird menu on a computer: a pretend handheld with a folder for
+ * Runs a look, with the real menu, on a computer: a pretend handheld with a folder for
  * its card, a pad that presses a script of buttons and a clock that only moves
  * while the menu waits. Writes each 1/30 s of the screen to stdout (bgr0,
  * 720x480). Order, looks and behaviour are the menu's own; times say nothing
@@ -20,8 +20,8 @@
 #define pollfd bird_pollfd
 #define BIRD_HOST_TEST 1
 #define PERSIST_UI_STATE 1
-#ifndef XMBIRD
-#define XMBIRD 1
+#ifndef BIRD_LOOK /* cc -DBIRD_LOOK='"NAME/look.h"' */
+#define BIRD_LOOK "xmbird/look.h"
 #endif
 #include "../../launcher/bird-launcher.c"
 
@@ -96,8 +96,12 @@ static long film_wait(struct pollfd *polls, u64 count, const struct timespec *ti
             /* FILM_COST=full|wave: compose once more, so that two runs' counted
              * instructions differ by one frame (README). */
             const char *cost = getenv("FILM_COST");
-            if (cost && !strcmp(cost, "full")) xmb_compose(0, XH);
-            if (cost && !strcmp(cost, "wave")) xmb_compose(XWAVE_TOP, XWAVE_END);
+#ifdef LOOK_FILM_COST
+            if (cost && !strcmp(cost, "full")) LOOK_FILM_COST(0);
+            if (cost && !strcmp(cost, "wave")) LOOK_FILM_COST(1);
+#else
+            (void)cost;
+#endif
             fflush(film_video);
             fprintf(stderr, "filmed %llu frames\n", (unsigned long long)film_frames);
             exit(0);

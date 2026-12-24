@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* xmbird: a theme for the menu (themes/xmbird/README.md). A row of categories
- * crosses a column of items over a slow wave. Built only with -DXMBIRD; without
+ * crosses a column of items over a slow wave. Built only as a look
+ * (-DBIRD_LOOK, ../bird-look.h); without
  * it the launcher is byte for byte what it was.
  *
  * The menu itself is the launcher's: its tree, lists, settings, search, saved
@@ -349,7 +350,7 @@ static long xmb_offset(long utc) {
 static void xmb_read_clock(void) {
     char text[1024];
     long count;
-    if (xmb_clock.known || !storage_ready) return;
+    if (xmb_clock.known || !look_may_animate()) return;
     xmb_clock.known = 1;
     count = read_small_file(LIVE_STORAGE_ROOT "/.config/bird-apps/clock/clock.tsv", text,
                             sizeof(text));
@@ -576,7 +577,7 @@ static void xmb_category(int direction) {
 
 /* Left, right and B where the launcher's own list would do something else.
  * 1: done here, 2: go back a folder. */
-static int xmb_press(u32 code, int *redraw) {
+static int look_press(u32 code, int *redraw) {
     u32 root, level;
     int top;
     *redraw = 0;
@@ -1084,18 +1085,10 @@ static void xmb_compose(int top, int end) {
     framebuffer_barrier();
 }
 
-static int xmb_screen(void) {
-#ifdef XMB_GUEST /* tools/frontend/check.py: an emulated screen of the same shape */
-    if (fb_fix.line_length == RG34XX_FB_STRIDE && fb_var.bits_per_pixel == 32U)
-        framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
-#endif
-    return framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888;
-}
-
 /* A whole new frame, after anything changed. 0: this framebuffer is not the
  * handheld's, and the plain menu draws itself. */
-static int xmb_frame(void) {
-    if (!xmb_screen()) return 0;
+static int look_frame(void) {
+    if (!look_screen()) return 0;
     xmb_settle();
     xmb_read_clock();
     if (!xmb_shown) xmb_input_ms = boot_ms();
@@ -1109,9 +1102,11 @@ static int xmb_frame(void) {
 }
 
 /* Before anything can be chosen: the colour and the wave. */
-static int xmb_startup(void) {
+static int look_startup(void) {
     struct xmb_date date;
-    if (!xmb_screen()) return 0;
+    if (!look_screen()) return 0;
+    /* The pad is there: the whole first frame follows at once. */
+    if (input_fd >= 0) return 1;
     date = xmb_now();
     xmb_background(&date);
     for (int y = 0; y < XH; y++)
@@ -1124,12 +1119,12 @@ static int xmb_startup(void) {
     return 1;
 }
 
-static void xmb_input(void) { xmb_input_ms = boot_ms(); }
+static void look_input(void) { xmb_input_ms = boot_ms(); }
 
 /* The wave runs while someone is here: not dimmed, not behind a screensaver,
  * and not while the card is still being opened. */
 static int xmb_waving(u64 now) {
-    return xmb_shown && storage_ready && !menu_dim_level && !saver &&
+    return xmb_shown && look_may_animate() && !menu_dim_level && !saver &&
            now - xmb_input_ms < XMB_WAVE_MS;
 }
 
@@ -1138,8 +1133,9 @@ static int xmb_moving(void) {
            boot_ms() < xmb_at.started + XMOVE_MS + XFRAME_MS;
 }
 
-static u64 xmb_poll_timeout(u64 timeout_ms) {
+static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
+    timeout_ms = look_hold_timeout(now, timeout_ms);
     if (!xmb_moving() && !xmb_waving(now)) {
         xmb_wave_last_ms = 0U;
         return timeout_ms;
@@ -1149,9 +1145,18 @@ static u64 xmb_poll_timeout(u64 timeout_ms) {
 }
 
 /* One frame, when it is due. */
-static void xmb_service(void) {
+static void look_service(void) {
     u64 now = boot_ms();
-    int moving = xmb_moving(), waving = xmb_waving(now);
+    int moving, waving;
+    /* The hold ended: read the clock, and redraw if one was set. */
+    if (look_hold_over(now)) {
+        xmb_read_clock();
+        if (xmb_shown && !saver && !menu_dim_level &&
+            (xmb_clock.zone[0] || xmb_clock.twelve))
+            xmb_compose(0, XH);
+    }
+    moving = xmb_moving();
+    waving = xmb_waving(now);
     if ((!moving && !waving) || now < xmb_next_ms) return;
     if (waving && xmb_wave_last_ms)
         xmb_wave_ms += (u32)(now - xmb_wave_last_ms < 100U ? now - xmb_wave_last_ms : 100U);

@@ -6,7 +6,7 @@
 <!--
 Maintainers: confirm these on the alpha image before sharing this guide.
 - The download exists and Raspberry Pi Imager writes it directly.
-- First start grows BIRD-DATA to fill the card (planned, not in a build).
+- First start grows BIRD-DATA to fill the card (seen on card A, before a permission fix).
 - Copied games appear in the menu on the independent build.
 - The smallest supported card is 8 GB.
 -->
