@@ -1,0 +1,19 @@
+--- a/pce.s
++++ b/pce.s
+@@ -90,7 +90,7 @@
+ 	st0 #$00
+ 	stz $2000
+ 	vdc $13, $7f00
+-	vdc $06, $0090		; raster interrupt
++	vdc $06, $0060		; raster interrupt
+ 	vdc $05, $00cc
+ 	cli
+ main:	inc $2008
+@@ -115,6 +115,7 @@
+ 	vdc $07, $0000
+ 	st0 #$08
+ 	lda $2000
++	asl a
+ 	sta a:$0002
+ 	stz a:$0003
+ 	stz $0402

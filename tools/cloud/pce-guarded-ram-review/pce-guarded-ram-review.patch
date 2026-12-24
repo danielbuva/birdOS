@@ -1,0 +1,73 @@
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -684,7 +684,11 @@
+ {
+ }
+ 
++#ifdef BIRD_PCE_DIRECT_BASE_RAM
++extern "C" DECLFR(BaseRAMRead)
++#else
+ static DECLFR(BaseRAMRead)
++#endif
+ {
+  return BaseRAM[(size_t)A - (0xF8 * 8192)];
+ }
+@@ -694,12 +698,20 @@
+  return(BaseRAM[A & 0x1FFF]);
+ }
+ 
++#ifdef BIRD_PCE_DIRECT_BASE_RAM
++extern "C" DECLFW(BaseRAMWrite)
++#else
+ static DECLFW(BaseRAMWrite)
++#endif
+ {
+  BaseRAM[(size_t)A - (0xF8 * 8192)] = V;
+ }
+ 
++#ifdef BIRD_PCE_DIRECT_BASE_RAM
++extern "C" DECLFW(BaseRAMWrite_Mirrored)
++#else
+ static DECLFW(BaseRAMWrite_Mirrored)
++#endif
+ {
+  BaseRAM[A & 0x1FFF] = V;
+ }
+--- a/mednafen/pce_fast/huc6280.c
++++ b/mednafen/pce_fast/huc6280.c
+@@ -133,9 +133,20 @@
+       HuC6280_SetMPR(x, HuCPU.MPR[x & 0x7]);
+ }
+ 
++#ifdef BIRD_PCE_DIRECT_BASE_RAM
++extern DECLFR(BaseRAMRead);
++extern DECLFW(BaseRAMWrite);
++extern DECLFW(BaseRAMWrite_Mirrored);
++#endif
++
+ static INLINE uint8 RdMem(unsigned int A)
+ {
+    uint8 wmpr = HuCPU.MPR[A >> 13];
++#ifdef BIRD_PCE_DIRECT_BASE_RAM
++   /* Only the exact installed ordinary RAM handler may take this shortcut. */
++   if (wmpr == 0xF8 && HuCPU.PCERead[wmpr] == BaseRAMRead)
++      return BaseRAM[A & 0x1FFF];
++#endif
+  return(HuCPU.PCERead[wmpr]((wmpr << 13) | (A & 0x1FFF)));
+ }
+ 
+@@ -152,6 +163,14 @@
+ static INLINE void WrMem(unsigned int A, uint8 V)
+ {
+    uint8 wmpr = HuCPU.MPR[A >> 13];
++#ifdef BIRD_PCE_DIRECT_BASE_RAM
++   if ((wmpr == 0xF8 && HuCPU.PCEWrite[wmpr] == BaseRAMWrite) ||
++       (wmpr >= 0xF9 && wmpr <= 0xFB && HuCPU.PCEWrite[wmpr] == BaseRAMWrite_Mirrored))
++   {
++      BaseRAM[A & 0x1FFF] = V;
++      return;
++   }
++#endif
+  HuCPU.PCEWrite[wmpr]((wmpr << 13) | (A & 0x1FFF), V);
+ }
+ 
