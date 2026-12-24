@@ -163,15 +163,16 @@ recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
 # A power cut while a save was replaced could leave no save of its name.
 recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 # Looking at a folder on the data partition reads 4 KB first, not 128 (docs/SD_CARD.md#folders-on-the-data-partition).
-# Off until it has started from memory on A.
-folder_pages=0
+# On for the build after 20, with the next two: from memory on A applications were ready at
+# 300 ms instead of 380 (medians of 8), the menu as before.
+folder_pages=1
 [ "$folder_pages" = 0 ] || recipe_patch "$recipe/exfat-folder-pages.patch" -p1 --fuzz=0
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
-loop_read_only=0
+loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
-closed_list=0
+closed_list=1
 [ "$closed_list" = 0 ] || recipe_patch "$recipe/ext4-closed-list.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h

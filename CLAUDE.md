@@ -99,7 +99,7 @@ only what the task needs:
 | RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
-| Models of the start, saves, power, updates, emulators as parts, sound, a game's life, the loader and the split kernel, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [a game's life](tools/game-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model) |
+| Models of the start, saves, power, updates, emulators as parts, sound, a game's life, the converter, the loader and the split kernel, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [a game's life](tools/game-model/README.md), [converter](tools/converter-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model) |
 | Can a save be lost: model, exFAT power-cut test, all-night run on a handheld | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
@@ -131,6 +131,7 @@ only what the task needs:
 | How long the power button is held to start | [POWER_KEY](docs/POWER_KEY.md) |
 | Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |
 | Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
+| The end of the battery: what happens today, and a design to save and switch off first (not built) | [LOW_BATTERY](docs/LOW_BATTERY.md) |
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | Idle and menu power: what still runs, how to measure | [IDLE_POWER](docs/IDLE_POWER.md) |
 | Which of the two screens a unit has: how a card finds out and keeps it (off), what only such a unit can show | [UNIT_SETUP](docs/UNIT_SETUP.md) |

@@ -167,6 +167,14 @@ source (2.2 GB) except MuPDF's, tar's and WebKit's, whose sites were not
 reachable, and a notice was found in every fetched archive. The legal-info,
 the kernel configuration and the browser's library list come only from a build.
 
+Run again the same day on `main` with every app (2.8 GB). `MISSING.txt` had
+eight lines: the legal-info of the three Buildroot builds, the kernel
+configuration and the browser's Ubuntu library list, which only a build has;
+WebKit's and tar's archives, whose hosts the cloud cannot reach; and one
+firmware license file the site refused for too many requests (fetched later,
+checksum right). The Mac reaches all three. ParaLLEl N64's Angrylion folder
+has no license file and is not built, so the download leaves it out.
+
 ## Open points
 
 The default menu background is our own drawing since 2026-12-24 (`brand/`). A

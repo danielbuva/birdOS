@@ -213,6 +213,7 @@ start models with real recordings. The [safety checks of the handhelds](docs/HAN
 **Branches that stay until their work lands:**
 
 - `claude/project-thread-o6pfff`: scripts from the start-up trials, not for `main`.
+- `dani/project-thread-kjzht6`: saving before the battery is empty, written and off ([state](docs/LOW_BATTERY.md#where-it-stands)).
 
 ## Current state
 

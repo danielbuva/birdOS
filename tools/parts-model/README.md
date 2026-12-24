@@ -8,9 +8,9 @@ it, and nothing in Blood ships.**
 ## Attaching a part ([attach.blood](attach.blood))
 
 A background service attaches RetroArch and two emulators one after the other. Two presses come at any moment, also before it
-has begun: a game of either emulator, or Manage deleting one. One of them may be killed. A port takes and gives back a loop device in between, twice. Power goes off at any step.
+has begun: a game of either emulator, or Manage deleting one, RetroArch too. One of them may be killed. A port takes and gives back a loop device in between, twice. Power goes off at any step.
 
-**With these rules it holds (107,000 states): a pressed game waits for at most one attach, and only for a part it needs itself. No sound part
+**With these rules it holds (214,000 states): a pressed game waits for at most one attach, and only for a part it needs itself. No sound part
 is called damaged. Power off lets the one call into the kernel end that is under way. Every part is attached in the end.**
 
 1. A start says that it is there before it asks for any part. The background looks before each part.
@@ -21,6 +21,7 @@ is called damaged. Power off lets the one call into the kernel end that is under
 6. A free loop device that is gone is asked for again (on main since 6f4b20991).
 7. Delete detaches and erases with the part's lock held.
 8. The background ends at the first TERM. It neither catches it nor finishes its list.
+9. Delete lets waiting saves be written first (`bird-scope save`). A state that a game left in RAM is written by RetroArch's or PPSSPP's own program.
 
 One part can still be under way when a game begins to run, never a second.
 

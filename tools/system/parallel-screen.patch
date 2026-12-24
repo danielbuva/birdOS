@@ -1,0 +1,487 @@
+Let a game use its own screen as a texture, and draw a picture where it keeps depth.
+
+The picture on the screen lives in the graphics chip and never went back into the console's memory.
+A game that takes a texture from there, for a TV in the scene or what stands still behind a pause
+menu, got the colour the screen was last cleared with. So did one that draws a picture as wide as
+the screen to a place that is never shown. Now memory gets it when a texture is taken from it, in the
+console's own size. A place is never shown if the TV took none of its last four pictures from there.
+If the game has drawn there in the same picture, all of it is written. Otherwise only rows that still
+hold what the game cleared them with, so nothing the game's processor wrote is lost.
+
+That waits for the graphics chip, so it happens at most three times in eight pictures. A game that
+asks for it in each one gets an older picture in between. The cost on the handheld is not measured.
+
+Filling the place for depth with anything but "far away" cleared the screen, and a picture drawn
+there lay on top of it. Mario Tennis does that. It now goes the way of the small pictures, and depth
+gets the value the game wrote.
+
+tools/cloud/check-n64-commands.py draws all three; Angrylion and GLideN64 agree.
+
+diff --git a/gles2n64/src/Aside.c b/gles2n64/src/Aside.c
+index b92d7fd..22af1f3 100644
+--- a/gles2n64/src/Aside.c
++++ b/gles2n64/src/Aside.c
+@@ -7,6 +7,7 @@
+ #include "GBI.h"
+ #include "N64.h"
+ #include "OpenGL.h"
++#include "VI.h"
+ #include "gDP.h"
+ #include "gSP.h"
+ 
+@@ -27,9 +28,30 @@ static struct
+ 
+ static uint8_t pixels[WIDEST * HIGHEST * 4];
+ 
++/* The window holds the last picture as wide as the screen the game drew to. Some games take a texture
++ * from it, for a TV in the scene or the picture behind a pause menu, or copy it to a place that is
++ * never shown. The console's memory gets it then, at most three times in EVERY pictures, because
++ * fetching it waits for the graphics chip. */
++#define EVERY 8
++
++static struct
++{
++   uint32_t address, width, rows;
++   enum { NOTHING, OLD, NEW } holds; /* what the window has of it, OLD: from before the TV showed it */
++   uint32_t origins[4];       /* where the TV took its last pictures from */
++   uint32_t count;            /* of pictures */
++   uint32_t fetched[3];       /* when, by that count */
++   uint32_t kept, kept_width, kept_rows;
++   uint32_t put, put_at;      /* what went into memory last, and when */
++   uint32_t fill;             /* what the game cleared it with */
++   uint16_t copy[WIDEST * HIGHEST];
++} screen;
++
+ void Aside_Init(void)
+ {
+    memset(&aside, 0, sizeof(aside));
++   memset(&screen, 0, sizeof(screen));
++   screen.count = EVERY;
+ }
+ 
+ void Aside_Destroy(void)
+@@ -157,6 +179,29 @@ static void store(void)
+    }
+ }
+ 
++/* The buffer, once */
++static void make(void)
++{
++   if (aside.buffer.m_FBO != 0)
++      return;
++   glActiveTexture(GL_TEXTURE2);
++   glGenTextures(1, &aside.texture);
++   glBindTexture(GL_TEXTURE_2D, aside.texture);
++   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, WIDEST, HIGHEST, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
++   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++   glGenRenderbuffers(1, &aside.depth);
++   glBindRenderbuffer(GL_RENDERBUFFER, aside.depth);
++   glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, WIDEST, HIGHEST);
++   glBindRenderbuffer(GL_RENDERBUFFER, 0);
++   glGenFramebuffers(1, &aside.buffer.m_FBO);
++   glBindFramebuffer(GL_FRAMEBUFFER, aside.buffer.m_FBO);
++   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, aside.texture, 0);
++   glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, aside.depth);
++   if (!aside.bound)
++      glBindFramebuffer(GL_FRAMEBUFFER, 0);
++}
++
+ /* The picture as the memory has it, which is what the game draws over */
+ static void load(void)
+ {
+@@ -164,26 +209,7 @@ static void load(void)
+    const uint32_t count = rows();
+    uint32_t x, y;
+ 
+-   if (aside.buffer.m_FBO == 0)
+-   {
+-      glActiveTexture(GL_TEXTURE2);
+-      glGenTextures(1, &aside.texture);
+-      glBindTexture(GL_TEXTURE_2D, aside.texture);
+-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, WIDEST, HIGHEST, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+-      glGenRenderbuffers(1, &aside.depth);
+-      glBindRenderbuffer(GL_RENDERBUFFER, aside.depth);
+-      glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, WIDEST, HIGHEST);
+-      glBindRenderbuffer(GL_RENDERBUFFER, 0);
+-      glGenFramebuffers(1, &aside.buffer.m_FBO);
+-      glBindFramebuffer(GL_FRAMEBUFFER, aside.buffer.m_FBO);
+-      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, aside.texture, 0);
+-      glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, aside.depth);
+-      if (!aside.bound)
+-         glBindFramebuffer(GL_FRAMEBUFFER, 0);
+-   }
+-
++   make();
+    for (y = 0; y < count; y++)
+    {
+       uint8_t *to = pixels + (count - 1 - y) * width * 4;
+@@ -215,8 +241,138 @@ void Aside_ClearDepth(void)
+    bind(bound);
+ }
+ 
++void Aside_Shown(uint32_t origin)
++{
++   if (origin == screen.origins[0])
++      return;
++   memmove(screen.origins + 1, screen.origins, sizeof(screen.origins) - sizeof(screen.origins[0]));
++   screen.origins[0] = origin;
++}
++
++/* Does the TV show this picture, now or a moment ago? Without a word from it, yes. */
++static bool shown(void)
++{
++   const uint32_t end = screen.address + screen.width * HIGHEST * 2;
++   unsigned i;
++
++   for (i = 0; i < 4; i++)
++      if (screen.origins[i] >= screen.address && screen.origins[i] < end)
++         return true;
++   return screen.origins[0] == 0;
++}
++
++/* The window into screen.copy, in the console's own size */
++static bool fetch(void)
++{
++   uint32_t x, y;
++
++   if (screen.count - screen.fetched[0] < EVERY)
++      return false;
++   screen.fetched[0] = screen.fetched[1];
++   screen.fetched[1] = screen.fetched[2];
++   screen.fetched[2] = screen.count;
++
++   if (aside.buffer.m_width != 0)
++      store();
++   aside.buffer.m_width = 0;
++   bind(false);
++   make();
++
++   glDisable(GL_SCISSOR_TEST);
++   glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
++   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, aside.buffer.m_FBO);
++   glBlitFramebuffer(0, OGL_GetHeightOffset(), OGL_GetScreenWidth(), OGL_GetHeightOffset() + OGL_GetScreenHeight(),
++         0, 0, screen.width, gln64VI.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
++   glBindFramebuffer(GL_FRAMEBUFFER, aside.buffer.m_FBO);
++   glReadPixels(0, 0, screen.width, gln64VI.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
++   glBindFramebuffer(GL_FRAMEBUFFER, 0);
++   glEnable(GL_SCISSOR_TEST);
++
++   for (y = 0; y < gln64VI.height; y++)
++   {
++      const uint8_t *from = pixels + (gln64VI.height - 1 - y) * screen.width * 4;
++      uint16_t *to = screen.copy + y * screen.width;
++
++      for (x = 0; x < screen.width; x++, from += 4)
++         to[x ^ 1] = (from[0] >> 3) << 11 | (from[1] >> 3) << 6 | (from[2] >> 3) << 1 | 1;
++   }
++   screen.kept = screen.address;
++   screen.kept_width = screen.width;
++   screen.kept_rows = gln64VI.height;
++   return true;
++}
++
++/* Is there still what the game cleared the row with, or what we wrote last? */
++static bool ours(const uint32_t *memory, uint32_t y)
++{
++   const uint32_t *copy = (const uint32_t*)(screen.copy + y * screen.width);
++   uint32_t x, filled = 0, same = 0;
++
++   for (x = 0; x < screen.width / 2; x++)
++   {
++      filled |= memory[x] ^ screen.fill;
++      same |= memory[x] ^ copy[x];
++   }
++   return filled == 0 || same == 0;
++}
++
++/* Puts the window into the console's memory. If the game has drawn there in this very picture, it is
++ * no one else's place. Otherwise only rows go there that nobody else has written to. */
++static void put(void)
++{
++   const uint32_t row = screen.width * 2;
++   const bool sure = screen.holds == NEW;
++   uint32_t y, count;
++
++   screen.holds = NOTHING;
++   if (screen.put == screen.address && screen.put_at == screen.count)
++      return;
++   if (screen.width < 256 || screen.width > WIDEST || (screen.width & 1) || (screen.address & 3) ||
++         gln64VI.height == 0 || gln64VI.height > HIGHEST || screen.address >= RDRAMSize)
++      return;
++   if (!fetch() && (screen.kept != screen.address || screen.kept_width != screen.width))
++      return;
++   count = MIN(MIN(screen.rows, screen.kept_rows), (RDRAMSize - screen.address) / row);
++   for (y = 0; y < count; y++)
++   {
++      uint32_t *memory = (uint32_t*)(gfx_info.RDRAM + screen.address + y * row);
++
++      if (sure || ours(memory, y))
++         memcpy(memory, screen.copy + y * screen.width, row);
++   }
++   screen.put = screen.address;
++   screen.put_at = screen.count;
++}
++
++/* The game draws to the screen now, or to a picture as wide */
++static void choose_wide(void)
++{
++   if (gDP.colorImage.address == screen.address && gDP.colorImage.width == screen.width)
++      return;
++   if (screen.holds == NEW && !shown())
++      put();
++   screen.address = gDP.colorImage.address;
++   screen.width = gDP.colorImage.width;
++   screen.holds = NOTHING;
++   screen.rows = 0;
++}
++
++void Aside_Clear(uint32_t color)
++{
++   choose_wide();
++   screen.holds = NOTHING;
++   screen.fill = color;
++}
++
+ bool Aside_Draw(void)
+ {
++   if (!OGL.renderingToTexture)
++   {
++      choose_wide();
++      screen.holds = gDP.colorImage.size == G_IM_SIZ_16b && gDP.colorImage.address != gDP.depthImageAddress ? NEW : NOTHING;
++      screen.rows = MAX(screen.rows, (uint32_t)MIN(MAX(gDP.scissor.lry, 0.0f), (float)HIGHEST));
++      return true;
++   }
+    if (gDP.colorImage.width == 0 || gDP.colorImage.width > WIDEST || gDP.colorImage.size == G_IM_SIZ_4b)
+       return false;
+ 
+@@ -252,6 +408,9 @@ void Aside_Read(uint32_t address, uint32_t bytes)
+    if (aside.bottom > aside.top && address < aside.address + (aside.bottom * aside.buffer.m_width << aside.size >> 1) &&
+          address + bytes > aside.address)
+       store();
++   if (screen.holds != NOTHING && address < screen.address + screen.width * screen.rows * 2 &&
++         address + bytes > screen.address)
++      put();
+ }
+ 
+ void Aside_Fill(uint32_t address)
+@@ -268,4 +427,10 @@ void Aside_Finish(void)
+       store();
+    aside.buffer.m_width = 0;
+    bind(false);
++
++   if (screen.holds == NEW && !shown())
++      put();
++   if (screen.holds == NEW)
++      screen.holds = OLD;
++   screen.count++;
+ }
+diff --git a/gles2n64/src/Aside.h b/gles2n64/src/Aside.h
+index 108be51..c70bdb7 100644
+--- a/gles2n64/src/Aside.h
++++ b/gles2n64/src/Aside.h
+@@ -19,6 +19,9 @@ struct FrameBuffer *Aside_Buffer(void);
+  * False if there is no room for it: then it is left out. */
+ bool Aside_Draw(void);
+ 
++/* All of a picture as wide as the screen is cleared, in the memory too */
++void Aside_Clear(uint32_t color);
++
+ /* The game goes back to the screen */
+ void Aside_Leave(void);
+ 
+@@ -30,4 +33,7 @@ void Aside_ClearDepth(void);
+ /* The screen is about to be shown */
+ void Aside_Finish(void);
+ 
++/* The TV takes its picture from this place now */
++void Aside_Shown(uint32_t origin);
++
+ #endif
+diff --git a/gles2n64/src/OpenGL.c b/gles2n64/src/OpenGL.c
+index 567b3c1..fc5f1dc 100644
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -465,7 +465,7 @@ void OGL_DrawLLETriangle(uint32_t _numVtx)
+    struct FrameBuffer * pCurrentBuffer;
+    float scaleX, scaleY;
+    uint32_t i;
+-	if (_numVtx == 0 || (OGL.renderingToTexture && !Aside_Draw()))
++	if (_numVtx == 0 || !Aside_Draw())
+ 		return;
+ 
+ 	gSP.changed &= ~CHANGED_GEOMETRYMODE; // Don't update cull mode
+@@ -559,7 +559,7 @@ void OGL_AddTriangle(int v0, int v1, int v2)
+ 
+ void OGL_DrawDMATriangles(uint32_t _numVtx)
+ {
+-   if (_numVtx == 0 || (OGL.renderingToTexture && !Aside_Draw()))
++   if (_numVtx == 0 || !Aside_Draw())
+       return;
+ 
+    OGL_prepareDrawTriangle(true);
+@@ -570,7 +570,7 @@ void OGL_DrawTriangles(void)
+ {
+    if (OGL.triangles.num == 0)
+       return;
+-   if (OGL.renderingToTexture && !Aside_Draw())
++   if (!Aside_Draw())
+    {
+       OGL.triangles.num = 0;
+       return;
+@@ -586,7 +586,7 @@ void OGL_DrawLine(int v0, int v1, float width )
+ {
+    unsigned short elem[2];
+ 
+-   if (OGL.renderingToTexture && !Aside_Draw())
++   if (!Aside_Draw())
+       return;
+ 
+    _updateStates();
+@@ -617,7 +617,7 @@ void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color)
+    float scaleX, scaleY, Z, W;
+    bool updateArrays;
+ 
+-   if (OGL.renderingToTexture && !Aside_Draw())
++   if (!Aside_Draw())
+       return;
+ 
+    gSP.changed &= ~CHANGED_GEOMETRYMODE; // Don't update cull mode
+@@ -892,7 +892,7 @@ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params)
+       gSP.changed |= CHANGED_GEOMETRYMODE;
+       return;
+    }
+-   if (OGL.renderingToTexture && !Aside_Draw())
++   if (!Aside_Draw())
+       return;
+ 
+    pCurrentBuffer = FrameBuffer_GetCurrent();
+@@ -1057,6 +1057,17 @@ void OGL_ClearDepthBuffer(bool _fullsize)
+    glEnable( GL_SCISSOR_TEST );
+ }
+ 
++void OGL_FillDepthBuffer(float depth)
++{
++   glDisable(GL_SCISSOR_TEST);
++   glDepthMask(GL_TRUE);
++   glClearDepth(depth);
++   glClear(GL_DEPTH_BUFFER_BIT);
++   glClearDepth(1.0f);
++   _updateDepthUpdate();
++   glEnable(GL_SCISSOR_TEST);
++}
++
+ void OGL_ClearColorBuffer(float *color)
+ {
+ 	glDisable( GL_SCISSOR_TEST );
+diff --git a/gles2n64/src/OpenGL.h b/gles2n64/src/OpenGL.h
+index 2c656a1..4e4586d 100644
+--- a/gles2n64/src/OpenGL.h
++++ b/gles2n64/src/OpenGL.h
+@@ -112,6 +112,7 @@ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params);
+ void OGL_UpdateFrameTime();
+ void OGL_UpdateScale();
+ 
++void OGL_FillDepthBuffer(float depth); /* 0 is near, 1 far */
+ void OGL_ClearDepthBuffer(bool _fullsize);
+ void OGL_ClearColorBuffer(float *color);
+ void OGL_ResizeWindow(int x, int y, int width, int height);
+diff --git a/gles2n64/src/gDP_gles2n64.c b/gles2n64/src/gDP_gles2n64.c
+index 88faebf..1473c5b 100644
+--- a/gles2n64/src/gDP_gles2n64.c
++++ b/gles2n64/src/gDP_gles2n64.c
+@@ -135,6 +135,9 @@ void gln64gDPUpdateColorImage(void)
+ {
+ }
+ 
++/* The place for depth, while a game uses it for a picture */
++static uint32_t picture_in_depth;
++
+ void gln64gDPSetColorImage( uint32_t format, uint32_t size, uint32_t width, uint32_t address )
+ {
+    uint32_t addr = RSP_SegmentToPhysical( address );
+@@ -184,7 +187,8 @@ void gln64gDPSetColorImage( uint32_t format, uint32_t size, uint32_t width, uint
+     * there is a shadow, a mirror or a portrait, which it lays on something later. Drawn like the rest it
+     * would lie on the screen, and clearing it would clear the screen. */
+    OGL.renderingToTexture = size == G_IM_SIZ_8b ||
+-      (width <= 200 && width < *(uint32_t*)gfx_info.VI_WIDTH_REG);
++      (width <= 200 && width < *(uint32_t*)gfx_info.VI_WIDTH_REG) ||
++      (picture_in_depth != 0 && gDP.colorImage.address == picture_in_depth && picture_in_depth == gDP.depthImageAddress);
+    if (!OGL.renderingToTexture)
+       Aside_Leave();
+ }
+@@ -803,6 +807,15 @@ void gln64gDPFillRDRAM(uint32_t address, int32_t ulx, int32_t uly, int32_t lrx,
+ 	}
+ }
+ 
++/* The drawing chip keeps a depth in 14 bits: how many ones it starts with, and what follows them */
++static float gln64DepthOf(uint16_t kept)
++{
++   const uint32_t ones = kept >> 13, rest = kept >> 2 & 0x7FF;
++   const uint32_t first = 0x40000 - (0x40000 >> ones);
++
++   return (first + (rest << (6 - MIN(ones, 6)))) / (float)0x3FFFF;
++}
++
+ void gln64gDPFillRectangle( int32_t ulx, int32_t uly, int32_t lrx, int32_t lry )
+ {
+    float fillColor[4];
+@@ -824,6 +837,27 @@ void gln64gDPFillRectangle( int32_t ulx, int32_t uly, int32_t lrx, int32_t lry )
+          ++lry;
+    }
+ 
++   if (gDP.depthImageAddress == gDP.colorImage.address && cycleType == G_CYC_FILL)
++   {
++      const bool whole = lrx - ulx >= gDP.scissor.lrx - gDP.scissor.ulx && lry - uly >= gDP.scissor.lry - gDP.scissor.uly;
++
++      /* Anything but "far away" everywhere. Mario Tennis draws a picture there, which must not lie on
++       * the screen, nor may this clear it. */
++      if (gDP.fillColor.color != gles2n64_DepthClearColor)
++      {
++         if (whole)
++            OGL_FillDepthBuffer(gln64DepthOf(gDP.fillColor.color >> 16));
++         picture_in_depth = gDP.colorImage.address;
++         OGL.renderingToTexture = true;
++      }
++      else if (picture_in_depth != 0)
++      {
++         picture_in_depth = 0;
++         OGL.renderingToTexture = false;
++         Aside_Leave();
++      }
++   }
++
+    if (OGL.renderingToTexture)
+    {
+       if (cycleType == G_CYC_FILL)
+@@ -881,6 +915,7 @@ void gln64gDPFillRectangle( int32_t ulx, int32_t uly, int32_t lrx, int32_t lry )
+ 			gln64gDPFillRDRAM(gDP.colorImage.address, ulx, uly, lrx, lry,
+                gDP.colorImage.width, gDP.colorImage.size, gDP.fillColor.color, true);
+ 
++         Aside_Clear(gDP.fillColor.color);
+          OGL_ClearColorBuffer(&fillColor[0]);
+          return;
+       }
+diff --git a/gles2n64/src/gles2N64.c b/gles2n64/src/gles2N64.c
+index a078049..b0ed2d4 100644
+--- a/gles2n64/src/gles2N64.c
++++ b/gles2n64/src/gles2N64.c
+@@ -5,6 +5,7 @@
+ 
+ #include <string.h>
+ 
++#include "Aside.h"
+ #include "m64p_types.h"
+ #include "m64p_plugin.h"
+ 
+@@ -66,6 +67,8 @@ void gln64ShowCFB (void)
+ 
+ void gln64UpdateScreen (void)
+ {
++   Aside_Shown(*gfx_info.VI_ORIGIN_REG);
++
+    //has there been any display lists since last update ?
+    if (OGL.frame_prevdl == OGL.frame_dl)
+       return;

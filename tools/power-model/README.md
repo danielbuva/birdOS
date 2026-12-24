@@ -33,6 +33,34 @@ apps that hold a lock, and power offs whose game or save fails, now and then two
 state the model can settle in. The program before the last fix is refused, and so are three models with a rule taken out.
 Deep sleep, `bird-fixed-controls`, `bird-powerstate` and the menu's timer are still only read, not run.
 
+## The empty battery, a plan
+
+`empty.blood` is [the design](../../docs/LOW_BATTERY.md) of "power empty", written before the code: `bird-powerstate` says it
+once, `bird-standby` saves and switches off. Every order of lid, button, cable (twice), a hold already saving, a hanging game,
+a failed save, music behind the lid, an update and a start afterwards: 307,000 states, no save lost. The code (c98b7a76e, off, on
+`dani/project-thread-kjzht6`) was read against it and has all nine rules. **Each rule is needed;
+without it a run is found that breaks:**
+
+1. The words on the pipe are told apart. "Empty" never counts as a wake. Once it is known, a lid or button no longer cancels.
+2. It is heard behind a shut lid, during music, and in the middle of a hold's save, which then goes on as "empty".
+3. A failed save, an older failed save or a game that hangs never keeps it on. What is unsaved is copied to `Bird/unsaved` first.
+4. **Whoever lights the screen looks again.** After `standby()` returns, the pipe is read no more, but the owner's lock is still
+   held: a word that comes then is lost. So `bird-powerstate` leaves a file first, then speaks. `bird-standby` lets go of the
+   lock first, then looks for the file.
+5. **A cable that cancels also takes the file away.** Otherwise a cable in and out between two readings leaves "already said", and
+   it is never said again.
+6. **A lid or button ignored meanwhile counts when a cable cancels.** Otherwise the screen stays dark with the lid open.
+7. A cable cancels only while the battery really charges. One too weak would cancel each time until the battery ends.
+8. After such a start without a charger the note is kept and no game starts.
+9. An update either does not begin at P + 5 or is waited for. If it is waited for, the readings go on and the word is said as it ends.
+
+**P has to last** for the exit, the save and the copy at their limits (207 s), one reading for each time a cable comes and goes
+after the first word (two were checked), and, if an update is waited for, the longest it writes. So refusing the update is the
+cheaper choice, and one reading must be enough after a cable: three cost 4 steps of about 20 s more.
+
+Accepted: a game begun on a charger while still below P, and unplugged at once, has less than P. Left out: deep sleep, during
+which `bird-powerstate` does not run, so it must not begin near P, and a power off that systemd refuses.
+
 ## Run it
 
 Blood 0.0.21 (tag `v0.0.21`, early pre-alpha). In a container or throwaway directory, not on a handheld:
@@ -55,7 +83,8 @@ every action is optional. "Never sleeps" and "doesn't wake" are states with no d
 - At most two dispatches are on their way at once.
 - One lasting stay-awake or stay-on lock, one game. Apps without a game session, downloads and
   dimming are not in it: dimming changes the backlight level, never who is asleep.
-- A battery that empties is not in it. Nothing saves at a critical level: the power chip just cuts.
+- A battery that empties is not in `model.blood`: today nothing saves, the power chip just cuts. The plan has
+  [a model of its own](#the-empty-battery-a-plan).
 - A killed `bird-standby` or `bird-powerstate`, failed writes to the hardware, charger faults,
   passthrough, a local charge-limit unit and the playtime limit (it already refuses to ask a
   sleeping handheld) are not in it.

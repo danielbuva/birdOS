@@ -132,6 +132,24 @@ RAM was gone too, a start put its older battery save over the newer one. The rea
 
 [players.py](players.py) is the smaller check without Blood that the host tests run.
 
+## A game changes its emulator
+
+[carry.blood](carry.blood) follows `bird-carry` (1eb0912e; a0ec3ccdb lacked rules 1 to 5): two or three emulators, a save each on the card, in
+the resume point and in RAM, a full card, a power cut at every step. No save is lost, as long as the one that loses is kept
+first. **But a game must also never start with another save than the last one unless the person was asked.** That needs these rules
+(365,000 states with three saves, 35 million with three emulators). Each one left out is found:
+
+1. Without a note, RAM is looked at for every emulator, and nothing is noted while a state waits there.
+2. Without a note, two saves that differ are a question. "No note" also means "always the usual one", or a cut just before the note.
+3. If the noted emulator has no save, look at the others as if there were no note.
+4. While the card refuses the state of the emulator that starts, back to the menu. If the game runs, the note stays wrong, and the
+   next switch asks nothing.
+5. **No game starts with another emulator if the note can't be written**, for the same reason.
+6. The note is written last. A resume point that is newer than its save counts.
+
+Found with it: an older build that knows no note leaves the same hole. Accepted, the person went back.
+Not in it: Sega CD's three files, clocks, sync, which formats fit each other.
+
 ## Power cuts
 
 [exfat-cut](exfat-cut) renames with the real exFAT driver in User-mode Linux, records every write to

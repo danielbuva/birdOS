@@ -272,6 +272,30 @@ class Store(unittest.TestCase):
         self.cuts(lambda: self.run_tool("add", self.copy(self.one)), lambda: ("remove", "clock"),
                   [{"clock": 1}, {}], {})
 
+    def test_a_cut_removal_leaves_nothing_without_its_app(self):
+        """A removed app has no row to remove its files or settings with."""
+        left = [self.card/"Bird/app-files/clock", self.storage/".config/bird-apps/clock"]
+        for n in range(1, 40):
+            self.setUp()
+            self.run_tool("add", self.copy(self.one))
+            for folder in left:
+                folder.mkdir(parents=True)
+                (folder/"x").write_text("x")
+            code = self.run_tool("remove", "clock", "settings", STORE_CUT=str(n))
+            self.run_tool("index")
+            if self.installed():
+                self.assertEqual(self.run_tool("remove", "clock", "settings"), 0, self.said)
+            self.assertEqual([f for f in left if f.exists()], [], f"cut {n}")
+            if code != CUT:
+                break
+        self.assertGreater(n, 5)
+
+    def test_a_copy_that_was_cut_goes_with_the_next_version(self):
+        self.run_tool("add", self.copy(self.one), STORE_CUT="4")
+        self.assertIn(".get-clock-1.birdapp", self.names())
+        self.assertEqual(self.run_tool("add", self.copy(self.two)), 0, self.said)
+        self.assertEqual(self.names(), ["clock-2.birdapp", "installed.tsv"])
+
     def test_download(self):
         for package in (self.one, self.photos):
             shutil.copy(package, self.web)
