@@ -4718,23 +4718,23 @@ static int run_setting_row_tests(void) {
 /* A row that needs an optional part (docs/CHOICES.md) is not there on a card
  * that left it out, and the same file can leave out any row. A card that
  * never chose, or whose choice is damaged, has every row. */
-static u64 hidden_by(const char *choices) {
+static menu_mask hidden_by(const char *choices) {
     menu_hidden = 0U;
     storage_ready = 1;
     reset_fake_file(choices ? FAKE_FD : -ENOENT, choices, 0);
     fake_open_script[0] = -ENOENT; /* the tiles are read first */
     fake_open_script_count = 1U;
     read_card_menu();
-    return menu_hidden & ~1UL;
+    return menu_hidden & ~(menu_mask)1;
 }
 
 static int run_card_menu_tests(void) {
 #define ROW(name) HIDDEN_BIT(MENU_NODE_##name)
     static char padded[4096];
-    const u64 ports = ROW(PLAY_PORTS_PORTMASTER), saves = ROW(MANAGE_CONTENT_SAVES_IMPORT),
+    const menu_mask ports = ROW(PLAY_PORTS_PORTMASTER), saves = ROW(MANAGE_CONTENT_SAVES_IMPORT),
               radios = ROW(MANAGE_NETWORK_WIFI) | ROW(MANAGE_NETWORK_BLUETOOTH) |
                        ROW(PLAY_TOGETHER);
-    const struct { const char *choices; u64 hidden; } cards[] = {
+    const struct { const char *choices; menu_mask hidden; } cards[] = {
         {"bird-choices 1\narcade\n-portmaster-runtime\n-save-import\n", ports | saves},
         {0, 0U},
         /* An unlisted part is newer than the choice and was installed. */
@@ -4806,7 +4806,7 @@ static int run_card_menu_tests(void) {
     fake_payload = (const char *)&resume;
     fake_payload_bytes = sizeof(resume);
     ok &= check(load_ui_resume() == 1 &&
-                    (menu_hidden & ~1UL) == ROW(MANAGE_NETWORK_BLUETOOTH) &&
+                    (menu_hidden & ~(menu_mask)1) == ROW(MANAGE_NETWORK_BLUETOOTH) &&
                     on_node(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI),
                 "returning to the menu lost its page or its hidden rows");
 
@@ -5244,7 +5244,7 @@ static int run_menu_lock_tests(void) {
     static const u32 kids[] = {MENU_NODE_FAVORITES, MENU_NODE_QUIT};
     struct navigation_batch batch;
     struct ui_resume_state resume;
-    u64 hidden = menu_hidden;
+    menu_mask hidden = menu_hidden;
     int ok = 1;
 
     setup_navigation_test(&batch, VIEW_MENU);

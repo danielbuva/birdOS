@@ -40,6 +40,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   settings stay.
 - **A menu that dims when idle** and lights up on the first press, with a
   setting to turn it off.
+- **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
 - **Search.** Find a game by name, typed with the buttons.
 - **Your emulator per system or game.** Press Start to choose the core and the power mode.
