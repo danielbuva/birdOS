@@ -109,7 +109,7 @@ days, large more. Sizes are estimates and leave out waiting for a person.
 | Release build and public image: two release keys, the empty `release` file beside them, `image.py --signed` with the trust file. No image has been made with a release key | Medium |
 | Source offer, license texts and a credit for Exophase. The bundle command, the texts in the image, the viewer and the page links are on `main`, not in a build. Left: the old libraries in `compat.tar.gz` have no source, a run on a real build, and dani's answers ([where it stands](ALPHA_SOURCE_OFFER.md)) | Medium |
 | Host tests on GitHub are green again on `8637971a` (24 December). Some are still skipped there for missing packages | Small |
-| Every app and menu row testers can see has been used once on a handheld, or is hidden. Most new apps have never run on one | Medium to large |
+| Every app and menu row testers can see has been used once on a handheld, or is hidden. With the app store off no app is visible. The [tester pass](TESTER_PASS.md) lists the menu rows a handheld still has to show | Medium |
 
 **Unknown until the test is run**
 
