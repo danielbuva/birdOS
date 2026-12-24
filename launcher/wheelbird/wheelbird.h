@@ -712,7 +712,8 @@ static void wb_cover(const struct wb_slot *slot, float across, float deep, float
         last = (int)bottom;
         {
             u32 step = (u32)(65536.0f / (near * scale));
-            u32 v = (u32)(((float)first + 0.5f - top) * (float)step);
+            float above = (float)first + 0.5f - top; /* up to half a pixel before the cover */
+            u32 v = above > 0.0f ? (u32)(above * (float)step) : 0U;
             for (int y = first; y < last && y < WH; y++, v += step) {
                 u32 row = v >> 16;
                 if (row >= slot->height) row = slot->height - 1U;

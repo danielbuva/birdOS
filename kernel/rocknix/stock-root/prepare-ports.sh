@@ -18,26 +18,6 @@ PROVIDER_READY_CHECKPOINT=
 # What the player reads once the menu could return (bird-port-notice.py).
 NOTICE=/run/bird/port-notice
 
-manifest_checkpoint() {
-	local DIGEST_LINE DIGEST REVISION
-	DIGEST_LINE=$(sha256sum "$PROVIDER_MANIFEST" 2>/dev/null) || return 1
-	DIGEST=${DIGEST_LINE%% *}
-	case "$DIGEST" in
-		????????????????????????????????????????????????????????????????) ;;
-		*) return 1 ;;
-	esac
-	case "$DIGEST" in *[!0-9a-f]*) return 1 ;; esac
-	REVISION=$(awk -F '\t' '
-		$1 == "revision" && NF == 2 {value=$2; count++}
-		END {if (count != 1) exit 1; print value}
-	' "$PROVIDER_MANIFEST") || return 1
-	case "$REVISION" in
-		????.??.??-????) ;;
-		*) return 1 ;;
-	esac
-	printf 'bird-portmaster-v3:%s:%s\n' "$REVISION" "$DIGEST"
-}
-
 checkpoint_file_matches() {
 	local FILE=$1 EXPECTED=$2 VALUE BYTES
 	[ -f "$FILE" ] && [ ! -L "$FILE" ] || return 1
@@ -59,12 +39,17 @@ provider_checkpoint() {
 		"$PROVIDER_MANIFEST" "$1"
 }
 
+# Any birdOS build's mark will do: it was written after a verified copy, and
+# PortMaster updates itself in that folder from then on. A new build's manifest
+# differs, so asking for this build's own mark stopped every port after an update.
 provider_install_checkpoint_valid() {
-	local CHECKPOINT
+	local MARK=
 	[ -d "$PORTMASTER" ] && [ ! -L "$PORTMASTER" ] || return 1
-	CHECKPOINT=$(manifest_checkpoint) || return 1
-	checkpoint_file_matches "$PROVIDER_MARKER" "$CHECKPOINT" || return 1
-	PROVIDER_READY_CHECKPOINT=$CHECKPOINT
+	[ -f "$PROVIDER_MARKER" ] && [ ! -L "$PROVIDER_MARKER" ] || return 1
+	IFS= read -r MARK <"$PROVIDER_MARKER" || return 1
+	[[ $MARK =~ ^bird-portmaster-v3:[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]{4}:[0-9a-f]{64}$ ]] || return 1
+	checkpoint_file_matches "$PROVIDER_MARKER" "$MARK" || return 1
+	PROVIDER_READY_CHECKPOINT=$MARK
 }
 
 provider_absent_or_empty() {
@@ -162,6 +147,10 @@ bootstrap_provider() {
 	}
 	(umask 077; printf '%s\n' "$CHECKPOINT" \
 		>"$TEMP/PortMaster/.bird-release-complete") || return 1
+	# The mark vouches for the whole tree from the rename on, and is all a later
+	# start reads. syncfs writes the tree out; only an fsync then empties the
+	# card's own cache (exFAT). First use only.
+	sync -f "$TEMP" && sync "$TEMP/PortMaster/.bird-release-complete" || return 1
 	if [ -d "$PORTMASTER" ]; then
 		rmdir "$PORTMASTER" 2>/dev/null || set_provider_aside || return 1
 	fi
@@ -213,7 +202,7 @@ if provider_install_checkpoint_valid; then
 else
 	if ! provider_absent_or_empty && ! provider_foreign; then
 		printf 'kept\n' >"$NOTICE"
-		printf 'Bird Ports provider is present but lacks this release installation checkpoint; preserving it without replacement: %s\n' \
+		printf 'Bird Ports provider has no mark that birdOS knows; preserving it without replacement: %s\n' \
 			"$PORTMASTER" >&2
 		exit 1
 	fi

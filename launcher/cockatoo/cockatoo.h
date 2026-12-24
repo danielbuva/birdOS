@@ -185,7 +185,8 @@ static void ckt_case(char *out, u32 room, const char *text, int name) {
         }
         i = end;
     }
-    out[i] = 0;
+    /* The last word may have been cut. */
+    out[i < room ? i : room - 1U] = 0;
 }
 
 static int ckt_advance(u32 size, u8 c) {
