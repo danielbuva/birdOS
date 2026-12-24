@@ -1,0 +1,90 @@
+diff --git a/gfx/drivers/gl2.c b/gfx/drivers/gl2.c
+index fa278a0..1f69bde 100644
+--- a/gfx/drivers/gl2.c
++++ b/gfx/drivers/gl2.c
+@@ -64,6 +64,7 @@
+ /* birdOS: defined in drm_ctx.c. */
+ void bird_frame_step(const struct video_viewport *vp,
+       unsigned frame_width, unsigned frame_height, bool menu);
++void bird_stats_new_picture(bool fresh);
+ #endif
+ #include "../../verbosity.h"
+ #include "../common/gl2_common.h"
+@@ -3875,6 +3876,7 @@ static bool gl2_frame(void *data, const void *frame,
+ 
+    /* birdOS: the frame and effect on their own plane (bird-frame.h). */
+ #ifdef HAVE_KMS
++   bird_stats_new_picture(frame != NULL);
+ #ifdef HAVE_MENU
+    bird_frame_step(&gl->vp, frame_width, frame_height, menu_is_alive);
+ #else
+diff --git a/gfx/drivers/gl3.c b/gfx/drivers/gl3.c
+index 791fbf3..2d38806 100644
+--- a/gfx/drivers/gl3.c
++++ b/gfx/drivers/gl3.c
+@@ -47,6 +47,7 @@
+ /* birdOS: defined in drm_ctx.c. */
+ void bird_frame_step(const struct video_viewport *vp,
+       unsigned frame_width, unsigned frame_height, bool menu);
++void bird_stats_new_picture(bool fresh);
+ #endif
+ #include "../../verbosity.h"
+ 
+@@ -4410,6 +4411,7 @@ static bool gl3_frame(void *data, const void *frame,
+ 
+    /* birdOS: the frame and effect on their own plane (bird-frame.h). */
+ #ifdef HAVE_KMS
++   bird_stats_new_picture(frame != NULL);
+ #ifdef HAVE_MENU
+    bird_frame_step(&gl->vp, frame_width, frame_height, menu_is_alive);
+ #else
+diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
+index 4fe1584..4be3ad2 100644
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -55,6 +55,7 @@
+ #include "../common/drm_common.h"
+ #include "../../paths.h"
+ #include "../../bird-frame.h"
++#include "../../bird-stats.h"
+ 
+ /* birdOS: called by the GL drivers before each picture goes out, and by the
+  * viewport's arithmetic. Under Wayland there is no g_drm_fd and nothing
+@@ -63,6 +64,9 @@ void bird_frame_step(const struct video_viewport *vp,
+       unsigned frame_width, unsigned frame_height, bool menu)
+ {
+    struct bird_view view;
++   /* The performance display first: it takes the higher plane. */
++   bird_stats_step_at(g_crtc_id ? g_drm_fd : -1, g_crtc_id, (int)vp->full_width,
++         (int)vp->full_height, menu, path_get(RARCH_PATH_CONTENT));
+    if (bird_frame.chosen <= 0)
+       return;
+    view.x        = vp->x;
+@@ -76,6 +80,11 @@ void bird_frame_step(const struct video_viewport *vp,
+    bird_frame_step_at(g_crtc_id ? g_drm_fd : -1, g_crtc_id, &view, menu);
+ }
+ 
++void bird_stats_new_picture(bool fresh)
++{
++   bird_stats_picture(fresh);
++}
++
+ bool bird_frame_whole(void)
+ {
+    return bird_frame_read(path_get(RARCH_PATH_CONTENT)) && bird_frame.effect;
+@@ -629,6 +638,7 @@ static void drm_flip_handler(int fd, unsigned frame,
+ {
+    *(bool*)data = false;
+    bird_pace_flip(&bird_pace, sec * 1000000000LL + usec * 1000LL);
++   bird_stats_flip(frame, sec * 1000000000LL + usec * 1000LL, bird_pace.refreshes);
+ }
+ 
+ static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
+@@ -871,6 +881,7 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+    gfx_ctx_drm_wait_flip(drm, true);
+    /* birdOS: our plane goes before the menu's picture comes back. */
+    bird_frame_close();
++   bird_stats_hide();
+    bird_pace_over();
+    /* For a trial on a unit: only a game that had late reading on says this. */
+    if (bird_pace.period && bird_pace.seen)
