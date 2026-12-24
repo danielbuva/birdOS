@@ -42,6 +42,12 @@ static const struct service services[] = {
       .argv = SH("echo x >>$T/crashy; [ $(wc -l <$T/crashy) -ge 2 ] || exit 1; "
                  "[ -e $T/cleaned ] || " MARK("too-early") "; exec sleep 100") },
 #endif
+#ifndef BIRD_INIT_GUEST
+    /* Slow to end and slow to clean up. Two at once, or a start before the clean-up, leaves "two". */
+    { .name = "single", .kind = SIMPLE, .post = SH("sleep 0.3; rmdir $T/single-here"),
+      .argv = SH("mkdir $T/single-here || " MARK("two") "; trap 'sleep 0.3; exit 0' TERM; "
+                 "echo x >>$T/single; while :; do sleep 0.05; done") },
+#endif
     { .name = "broken", .kind = ONESHOT, .argv = SH("exit 3") },
     { .name = "needs-broken", .kind = ONESHOT, .requires = "broken", .argv = SH(MARK("ran-needs")) },
     { .name = "skip", .kind = ONESHOT, .if_exists = "/no/such", .argv = SH(MARK("ran-skip")) },
