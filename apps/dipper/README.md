@@ -46,6 +46,9 @@ Nothing moves before the card is open. Built with `-DLOOK_ANIMATE_AFTER_APPS` no
 ready either; a press in between changes the screen without the movement. With nobody pressing, the two builds draw
 the same frames (estimate: no difference in start times; neither has been measured).
 
+Its menu sounds are water drops and swells, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) and heard
+only with menu sounds on.
+
 ## Cost
 
 Counted with qemu (instructions of one frame, host). Times on an A53 are estimates from them.
@@ -63,7 +66,7 @@ only blocks by the surface go finer, every fourth pixel with straight lines betw
 `-DDIPPER_WHOLE` draws every frame whole, and [the test](../../kernel/rocknix/tests/test-dipper.sh) checks that
 both give the same film.
 
-**Not there yet:** sounds of its own, the clock, game clips, pictures in rows or behind, the colours of the in-game
+**Not there yet:** the clock, game clips, pictures in rows or behind, the colours of the in-game
 menu, smooth accented letters (words that need them use the menu's square letters, and **no other language has been
 looked at**).
 
