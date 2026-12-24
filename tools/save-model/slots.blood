@@ -5,7 +5,7 @@
 namespace saves
 
 /// A state: progress and battery save, as numbers that only grow. `held`: its battery came from a
-/// slot and was never put on the card. `old`: what was on the card instead, or what it replaced.
+/// slot and was never put on the card. `old`: what was on the card instead.
 @derive(Eq, Ord, Hash, Copy)
 pub struct Point { pub is: bool, pub ver: u8, pub bat: u8, pub held: bool, pub old: u8 }
 
@@ -27,13 +27,16 @@ pub struct L {
     pub first: bool,
     pub full: bool,
     pub made: u8,
+    /// What the card held when the last game began, and that a person has put it back: an older save from a backup.
+    pub older: u8,
+    pub back: bool,
     /// How the last game was left, for the next start: 0 not, 1 with a state of `left`.
     pub left: u8,
     pub bad: u8,
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum B { Start, Play, Save, Period, Keep, Load, Undo, NoLoad, Leave, Kill, Fill { full: bool } }
+pub enum B { Start, Play, Save, Period, Keep, Load, Undo, NoLoad, Leave, Kill, Fill { full: bool }, Back }
 
 @derive(Copy)
 pub struct Slots {
@@ -48,13 +51,15 @@ pub struct Slots {
     pub names: bool = true,
     /// The small player before dd7ad97f: the writer's first look wrote whatever was there.
     pub writes_first: bool = false,
+    /// Until 2026-12-24: a state named the file that it had replaced, also when its own was safely on the card.
+    pub names_all: bool = false,
 }
 
 pub fn no_point() -> Point { Point { is: false, ver: 0u8, bat: 0u8, held: false, old: 0u8 } }
 
 pub fn slot_start() -> L {
     L { auto: no_point(), slot: no_point(), undo: no_point(), card: 0u8, srm: false, running: false, live: 0u8, bat: 0u8, held: false, seen: 0u8,
-        first: false, full: false, made: 0u8, left: 0u8, bad: 0u8 }
+        first: false, full: false, made: 0u8, older: 0u8, back: false, left: 0u8, bad: 0u8 }
 }
 
 /// The battery file. Never an older one: those only come from slots.
@@ -108,6 +113,7 @@ impl verify.Named<B> for Slots {
             B.Leave => "leave the game",
             B.Kill => "the game is killed",
             B.Fill { full } => if full { "the card is full" } else { "space is freed" },
+            B.Back => "an older save is put back",
         }
     }
 }
@@ -120,6 +126,7 @@ impl verify.Model<L, B> for Slots {
         out.push(B.Fill { full: !l.full })
         if !l.running {
             out.push(B.Start)
+            if l.older != 0u8 && l.older < l.card { out.push(B.Back) }
             return
         }
         if l.made < m.moves {
@@ -150,7 +157,11 @@ impl verify.Model<L, B> for Slots {
                 t = look(m, t)
                 if l.left != 0u8 && (!ok || p.ver != l.left - 1u8) { t.bad = 2u8 }
                 if t.bat < l.card && !t.held { t.bad = 1u8 }
+                // The person's choice stands. A slot loaded while that same save was on the card leaves it there.
+                if l.back && t.bat != l.card && !t.held { t.bad = 4u8 }
                 t.left = 0u8
+                t.older = l.card
+                t.back = false
             },
             B.Play => {
                 t.made = l.made + 1u8
@@ -182,12 +193,17 @@ impl verify.Model<L, B> for Slots {
             B.Leave => {
                 let held = l.held && m.hold
                 if !held { t = put(l, l.bat) }
-                t.auto = Point { is: true, ver: l.live, bat: l.bat, held, old: if held && !m.names { 0u8 } else { l.card } }
+                t.auto = Point { is: true, ver: l.live, bat: l.bat, held, old: if (held && m.names) || m.names_all { l.card } else { 0u8 } }
                 t.running = false
                 t.left = l.live + 1u8
             },
             B.Kill => { t.running = false },
             B.Fill { full } => { t.full = full },
+            B.Back => {
+                t.card = l.older
+                t.back = true
+                t.left = 0u8
+            },
         }
         if !t.running {
             t.live = 0u8
@@ -206,6 +222,9 @@ impl verify.Model<L, B> for Slots {
         }
         if l.bad == 3u8 {
             broken.push(verify.FailureId.invariant("lost-save", verify.FailureKind.Custom("a slot was loaded and the last save made in the game is nowhere")))
+        }
+        if l.bad == 4u8 {
+            broken.push(verify.FailureId.invariant("put-back", verify.FailureKind.Custom("a person put an older save back, and the resume point undid it")))
         }
         if l.bad == 2u8 {
             broken.push(verify.FailureId.invariant("not-where-left", verify.FailureKind.Custom("a start did not go on where the game was left")))

@@ -343,9 +343,12 @@ def check(game):
         assert game.count()[0] > saved[0]
     print("PASS", len(steps), "stops during recovery", flush=True)
 
-    # The rename of a battery file was lost but the later state survived.
+    # A person put the save from before the last session back, from a backup
+    # or a computer. It counts, and the later state is kept in a slot.
     game.put(dict(second, **{"Pair.srm": first["Pair.srm"]}))
-    assert RESUMED in game.run() and game.count()[0] > two[0] and not game.slots()
+    assert MIXED in game.run() and one[0] < game.count()[0]
+    kept, = game.slots()
+    assert (game.save / kept).read_bytes() == second["Pair.state.auto"]
     game.coherent()
 
     # The battery can't be replaced. The state still carries it forward.

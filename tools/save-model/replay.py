@@ -81,7 +81,7 @@ def main():
                 f"    for how: u8 in 1..10u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}",
                 f'test "replay: slots, the model allows what the code did" {{ assert slots_refused({len(slots)}u32, 0u8, true) == 0u32 }}',
                 'test "replay: slots, a rule less is noticed" {',
-                f"    for how: u8 in 1..5u8 {{ assert slots_refused({len(slots)}u32, how, false) != 0u32 }}", "}"]
+                f"    for how: u8 in 1..6u8 {{ assert slots_refused({len(slots)}u32, how, false) != 0u32 }}", "}"]
         shutil.copytree(HERE, tmp / "model", ignore=shutil.ignore_patterns("*_tests.blood", "exfat-cut", "__pycache__"))
         (tmp / "model/logs.blood").write_text("\n".join(out) + "\n")
         print(f"{len(logs)} logs, {sum(len(x.splitlines()) - 1 for x in logs)} events, and {sum(len(x.splitlines()) - 1 for x in slots)} with slots")

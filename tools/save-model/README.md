@@ -56,16 +56,44 @@ and the next start can't use the copy in RAM, which is older than that save. Not
 too, so the runs hid it until the small player ran without that line. The copy now goes to a slot, and the next state is saved
 (`bird_state_refused()`). It is in RetroArch and in the small player.
 
+**Each further start copied it to one more slot (fixed, on a branch until build 20 is frozen).** The search began above the newest slot, and exFAT
+rounds a file's date down to 10 ms, so a copy from RAM never looked like the one on the card. That cost space, not a save. The test's card
+rounds dates now too. The model does not count slots.
+
 The small player's own faults, found by reading it beside RetroArch's code, each with a test in `test-app-player.py`: ten seconds after an older
 slot was loaded it wrote that slot's battery save over the newer one; a restart in the game lifted the protection of a state that could not be moved;
 ALL SETTINGS lost the moment while a state was protected that way. A request to end while it waits to become RetroArch was lost; that one has no test.
 
 ## An older slot is loaded
 
+**A save put back by a person was undone** (fixed 2026-12-24, in RetroArch and the small player). Save in a game, leave within ten seconds, then
+bring back the save from before that session, from a backup, another handheld or a computer. The state left at the exit named that very file as the one
+it was replacing, so the start took it for a write that had stopped halfway, went on with the newer save and wrote it over the older one. A state
+now names the file on the card only if its own battery save could not be written. A resume point left by an older build still does it once.
+
+[sync.blood](sync.blood): one save here and on a server or a second card, another handheld that saves there too, a game that may start at any
+moment, and a sync that may end at any step. No save vanishes unless somebody played on from it. **One order did lose one** (fixed 2026-12-24): a sync
+looks whether a game is open and then puts the save in place, and a game that started in between read the old one. Its next save took the place of the
+one brought in, here and then on the server. It needs a start within the moment of a replacement, such as when a sync runs after leaving
+the store. A start now waits for that lock. Found by reading, then in the model, not seen happen.
+
 [slots.blood](slots.blood): the game goes back, but the battery file on the card is the last save made in the game and stays until the game saves
 again. It holds in every order of saving, loading, undoing, leaving, a kill and a full card, for games whose states hold the battery save and for those
 that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random
 slots: 1,200 runs with 154,000 steps agree. Left out: a slot loaded while another state waits in RAM.
+
+## Two games of one name on two cards
+
+[names.blood](names.blood) follows [bird-owner.h](../system/bird-owner.h) with a card that comes and goes, a game that leaves the first card and
+returns, and a power cut at every step (7,057 states, five planted faults found). No game writes over the other's only save. **One order did**
+(fixed 2026-12-24, before any build with a second card was on a handheld): the name was given to the new game before the note that the old saves are to be
+copied. A cut between the two left saves that nobody copied. `test-second-card-saves.py` stops the real code at every change and shows it with
+the old one. It also shows two faults without a model: a card that failed between the list of a disc and its first track gave the game another
+mark, and with it another place, and a game on the first card that couldn't be read counted as gone.
+The model takes it that the copy is done before the new game's first save is on the card. A long copy cut short, or a full card, can still miss a save state.
+Only a start with a copy of its own to make waits for the one before it. Were that wait in the background, the game would run before
+its copy begins and could write over the old save (planted, found). A sync puts nothing in place during a copy. After a copy that a
+power cut ended it does, and the copy finished later holds the synced save: the one it replaced is among the sync's own older saves.
 
 ## Power off with a save the card refused
 
@@ -131,7 +159,7 @@ Blood 0.0.21 (tag `v0.0.21`), in a container or throwaway directory:
 ```sh
 blood pkg lock
 blood test --show-output --timeout=500
-python3 replay.py --runs 500      # also needs cc and zlib
+python3 replay.py --runs 1000     # also needs cc and zlib. With 300, one left-out rule goes unnoticed
 python3 ../model-marks.py         # has the code it describes changed?
 ```
 
@@ -152,8 +180,10 @@ so a step with many writes needs more than 16 GB.
 - One game, one automatic state, one battery file. In model.blood slots are only remembered, slots.blood loads one, without anything left in RAM.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Claims are ordered by the times of their files, so a clock set back in between could misorder them.
-- Putting back exactly the previous battery save reads as a publication that stopped halfway.
 - Two DS games of one file name on the first card share a save.
+- A card that says a battery save is written when it is not, and then loses power: the state after it now goes to a slot, not on. Until
+  2026-12-24 it was taken as newer, but it can't be told from a save that a person put back.
+- sync.blood takes a replacement as one step. Its cuts at every write are in `test-sync-engine.py`.
 
 ## Games that write their own saves
 

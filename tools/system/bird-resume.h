@@ -96,7 +96,7 @@ static void bird_resume_keep(enum bird_pair_result why)
    slot  = bird_state_refused(resume_path, first);
    if (slot < 0)
       return;
-   if (first > 0 && slot)
+   if (first > 0 && slot >= first)   /* an earlier one is no place to go on from */
       configuration_set_int(settings, settings->ints.state_slot, slot);
    snprintf(msg, sizeof(msg), !slot ? "The resume point couldn't be loaded." : why == BIRD_PAIR_BATTERY_NEWER ?
          "Started from your in-game save. The resume point didn't match and is in state slot %d." :

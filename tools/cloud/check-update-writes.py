@@ -148,7 +148,8 @@ SCOPE = """#!/bin/sh
 number=$(sed -n "s/^app\t$2\t\\([0-9]*\\)\t.*/\\1/p" /storage/bird-data/Bird/apps/installed.tsv)
 echo "/link/themes/$2-$number/bin/menu"
 """
-THEMES = "plain-1", "plain-2", "other-7"
+THEMES = "plain-1", "plain-2", "other-7", f"{themes.OWN_APP}-3"
+DIGITS = b"2071\n"  # What the look "plain" keeps on the card for its first picture.
 # Wi-Fi and curl for WIFI: the page is a folder in the guest.
 PHONE = """#!/bin/sh
 echo ready 192.168.0.9 locked
@@ -265,7 +266,12 @@ class Dress:
                     listed = [*listed, ["file", "bird/"+source.name, "644", *map(str, u.record(boot/"bird"/source.name))]]
         rows = boot/"deploy-manifest.tsv"
         rows.write_text(rows.read_text() + "".join("\t".join(r)+"\n" for r in listed))
+        # Our menu's picture, which leaves the room a converted theme may take.
+        wall = themes.entry(themes.WALL, 0o100644, random.Random(name).randbytes(60000))
         if not self.start:
+            (tools, _), (_, menu) = themes.pieces((boot/themes.ARCHIVE).read_bytes())
+            replace(boot, themes.ARCHIVE, tools + bytes(-len(tools) % 512) + themes.packed(
+                wall if path == themes.WALL else whole for path, whole in themes.entries(menu)))
             replace(boot, "dtb.img", (boot/"dtb.img").read_bytes())
             return
         # Both builds start the same Linux, but no byte of the file is the same.
@@ -278,25 +284,34 @@ class Dress:
         archive = run("cpio", "-0o", "-H", "newc", "--quiet", cwd=self.root, input=names, stdout=subprocess.PIPE).stdout
         replace(boot, "bird-initramfs.cpio.gz", gzip.compress(archive, mtime=0) + themes.packed([  # Two parts, as a real one.
             themes.entry("opt", 0o40755), themes.entry("opt/bird", 0o40755),
-            themes.entry(themes.MENU, 0o100755, b"our menu\nours\n")]))
+            themes.entry(themes.MENU, 0o100755, b"our menu\nours\n"), wall]))
         selector = (boot/u.SELECTOR).read_text().rstrip("\n")
         replace(boot, u.SELECTOR, (selector+" console=ttyS0,115200 panic=5\n").encode())
 
 
 # ---- themes ----
 def write_apps(data, *names):
-    """The app store's list, with these themes on it."""
-    lines = ["app\t{}\t{}\t1.0\t1000\tTheme".format(*name.rsplit("-", 1)) for name in names]
+    """The app store's list, with these themes on it and the one that draws converted themes."""
+    lines = ["app\t{}\t{}\t1.0\t1000\tTheme".format(*name.rsplit("-", 1)) for name in (*names, THEMES[-1])]
     rescue_guest.put(data, "Bird/apps/installed.tsv",
                      "".join(line+"\n" for line in ("bird-apps 1", *lines, f"end\t{len(lines)}")).encode())
 
 
-def make_themes(work, builds):
-    """The packages in work/themes, and {build+theme: (its start file, its archive)}."""
+def make_themes(work, builds, data):
+    """The packages in work/themes, a converted theme on the card, and
+    {build+theme: (its start file, its archives without and with digits)}."""
     noise, made = random.Random(3), {}
+    write_apps(data, "plain-1", "other-7")
+    converted = noise.randbytes(20000)
+    rescue_guest.put(data, themes.OWN_FILE, converted)
     for name in THEMES:
         folder, (theme, number) = work/"themes"/name, name.rsplit("-", 1)
-        files = {"menu": b"\x7fELF of a menu\n%s\n" % name.encode(), "picture.xrgb": noise.randbytes(200000)}
+        files = {"menu": b"\x7fELF of a menu\n%s\n" % name.encode()}
+        if theme == themes.OWN_APP:
+            rescue_guest.put(folder, "bin/menu", b'#!/bin/sh\n[ "$1" = --try ] && [ -s "$2" ]\n')
+            (folder/"bin/menu").chmod(0o755)
+        else:
+            files["picture.xrgb"] = noise.randbytes(200000)
         for path, body in files.items():
             rescue_guest.put(folder, "early/"+path, body)
         rescue_guest.put(folder, "app.tsv", b"")
@@ -304,10 +319,16 @@ def make_themes(work, builds):
         run("openssl", "dgst", "-sha256", "-sign", work/"release", "-out", folder/"early.sig", folder/"early.tsv")
         for build in builds:
             boot = work/build/"boot"
-            archive = themes.with_theme((boot/themes.ARCHIVE).read_bytes(), files)
+            ours = (boot/themes.ARCHIVE).read_bytes()
+            label, archives = name, [themes.with_theme(ours, files)]
+            if theme == "plain":
+                archives.append(themes.with_theme(ours, {**files, "choice": DIGITS}))
+            if theme == themes.OWN_APP:
+                label = f"{themes.OWN}-{themes.own_number(data, converted)}"
+                archives = [themes.with_theme(ours, {**files, "start.bird": converted}, 0)]
             selector = (boot/u.SELECTOR).read_bytes().replace(
-                f"/bird-releases/{build}/{themes.ARCHIVE}".encode(), f"/{u.THEMES}/{build}/{name}.cpio.gz".encode())
-            made[f"{build}+{name}"] = tuple((len(x), hashlib.sha256(x).hexdigest()) for x in (selector, archive))
+                f"/bird-releases/{build}/{themes.ARCHIVE}".encode(), f"/{u.THEMES}/{build}/{label}.cpio.gz".encode())
+            made[f"{build}+{label}"] = tuple((len(x), hashlib.sha256(x).hexdigest()) for x in (selector, *archives))
     return made
 
 
@@ -667,7 +688,7 @@ def look(job, shuffle=None):
     name, image, log, work, builds, allowed, want, theme, made = job
     descriptions = {n: json.loads((work/n/"build.json").read_bytes()) for n in builds}
     selectors = {tuple(d["boot"][u.SELECTOR]): n for n, d in descriptions.items()}
-    selectors.update((selector, label) for label, (selector, _) in made.items())
+    selectors.update((selector, label) for label, (selector, *_) in made.items())
     repairing = name.startswith("repair")
     large = {tuple(row): work/n/tree/path for n, d in descriptions.items() for tree in ("boot", "runtime")
              for path, row in d[tree].items() if row[0] > MIB}
@@ -689,7 +710,7 @@ def look(job, shuffle=None):
         for path in (*names, *packed):
             if chosen_theme and names is LOADED and path == themes.ARCHIVE:
                 at = f"/{u.THEMES}/{release}/{chosen_theme}.cpio.gz"
-                if at not in volume.files or card.record(volume, FAT_AT, at) != made[label][1]:
+                if at not in volume.files or card.record(volume, FAT_AT, at) not in made[label][1:]:
                     return at
                 continue
             at = f"/bird-releases/{release}/{path}"
@@ -727,7 +748,7 @@ def look(job, shuffle=None):
         # Installing or choosing it can be a file on its way to its folder. Otherwise what is
         # deleted: the old build, or a theme's archive. recover() sees that the next step gives the space back.
         # So is the file that a repair writes, when the writes were stored in another order.
-        moving = "install|keep|choose|change|renew|leave|theme-go-back" + "|repair"*bool(shuffle)
+        moving = "install|keep|choose|change|renew|leave|own|digits|theme-go-back" + "|repair"*bool(shuffle)
         if lost > LOST and not re.search(moving, name):
             return f"{lost} bytes lost"
         if lost > most:
@@ -1059,9 +1080,7 @@ def main():
                 "old": ("v1",), "new": ("v2",), "both": both, None: ()}[options.pack])
         old, new = both
         flash, data = tree/"boot", tree/"data"
-        made = {} if options.new or options.since else make_themes(work, both)
-        if made:
-            write_apps(data, "plain-1", "other-7")
+        made = {} if options.new or options.since else make_themes(work, both, data)
         for name in ("incoming", "log"):  # As every card has them after its first update.
             (data/"Bird"/name).mkdir()
         intact = update_guest.expected(tree)
@@ -1137,7 +1156,8 @@ def main():
             theme: the owner then wants this one."""
             after = {"install": {"go-back", "install-again", "keep", "rescue-go-back", "keep-old", *OLD}, "go-back": {"install-again", "keep-old", *OLD},
                      "theme-choose": {"theme-change", "theme-leave", "theme-rescue", "theme-install", "theme-keep",
-                                      "theme-go-back"},
+                                      "theme-go-back", "theme-own", "theme-own-install", "theme-digits"},
+                     "theme-own": {"theme-own-install"},
                      "theme-install": {"theme-keep", "theme-go-back"}}
             if options.only and only.isdisjoint({name, *after.get(name, ())}):
                 return None
@@ -1264,10 +1284,27 @@ def main():
                  one("+plain-1", "+plain-2"), renewed, "plain")
             # Renewing one that fits writes nothing: what a cut left goes with the next choice or update.
             again_with["theme-renew"] = ["theme-renew", "theme-use-plain"], renewed
+            start_files = lambda files: {k: v for k, v in files.items()
+                                         if k == "f/"+u.SELECTOR or k.startswith(f"f/{u.THEMES}/")}
+            # A theme the person converted, and a look's digits written over the archive that the start names.
+            _, own = themed("own", tree, themes.OWN)
+            label, = (label[2:] for label in made if label.startswith(f"v1+{themes.OWN}-"))
+            use_own = "theme-use-"+themes.OWN
+            with_own = case("theme-own", chosen, link(use_own), (old,), one("+plain-1", label), own, themes.OWN)
+            again_with["theme-own"] = [use_own], own
+            _, own_final = themed("own-final", kept_tree, themes.OWN)
+            case("theme-own-install", with_own, link("install"), both, ("v1"+label, "v2", "v2"+label), own_final, themes.OWN)
+            again_with["theme-own-install"] = ["install", use_own], {**installed, **start_files(own_final)}
+            digits = themed("digits", tree, "plain")[0]
+            rescue_guest.put(digits/"data", "Bird/state/theme-choice-plain", DIGITS)
+            before = guest.card("with-digits", digits)
+            choose(work, digits, "plain")
+            shown = update_guest.expected(digits)
+            case("theme-digits", before, link("theme-use-plain"), (old,), one("+plain-1"), shown, "plain")
+            again_with["theme-digits"] = ["theme-use-plain"], shown
             _, final = themed("final", kept_tree, "plain")
-            start_files = {k: v for k, v in final.items() if k == "f/"+u.SELECTOR or k.startswith(f"f/{u.THEMES}/")}
             two = case("theme-install", chosen, link("install"), both, ("v1+plain-1", "v2", "v2+plain-1"), final, "plain")
-            again_with["theme-install"] = ["install", "theme-use-plain"], {**installed, **start_files}
+            again_with["theme-install"] = ["install", "theme-use-plain"], {**installed, **start_files(final)}
             case("theme-keep", two, link("accept"), both, ("v2+plain-1",), final, "plain")
             again_with["theme-keep"] = ["accept"], final
             case("theme-go-back", two, link("revert"), both, ("v2+plain-1", "v1"), final, "plain")

@@ -7760,6 +7760,8 @@ static int handle_event(const struct input_event *event) {
         {
             int redraw, done = look_press(event->code, &redraw);
             if (done == 2) return handle_back();
+            /* The look left an app request: the menu makes way for it. */
+            if (done == ACTION_OPEN_APP) return done;
             if (done) {
                 if (redraw) {
                     show_view();

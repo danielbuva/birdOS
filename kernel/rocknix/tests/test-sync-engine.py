@@ -2,6 +2,7 @@
 """The sync rules, a cut at every step of a replacement, and the RomM client
 against a small stand-in that behaves like RomM 5.5.2 where it matters."""
 import contextlib
+import fcntl
 import hashlib
 import http.server
 import json
@@ -13,6 +14,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock
 from urllib.parse import parse_qs, urlsplit
@@ -206,6 +208,15 @@ class Replace(Base):
             with self.assertRaises(engine.Busy):
                 card.replace(item, save(2), 1)
             busy.unlink()
+        with open(card.run/"save-was.lock", "a") as lock:   # a start copies old saves aside
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with self.assertRaises(engine.Busy):
+                card.replace(item, save(2), 1)
+            card.journal.write_text('[["0", "x", "y", null]]')
+            with self.assertRaises(engine.Busy):
+                card.finish()
+            card.journal.unlink()
+        self.assertEqual(self.path(card, GAME).read_bytes(), save(1))
         self.put(card, GAME, save(3))       # changed since it was compared
         with self.assertRaises(engine.Busy):
             card.replace(item, save(2), 1)
@@ -220,6 +231,39 @@ class Replace(Base):
         kept = self.kept(card)
         self.assertEqual(len(kept), engine.KEEP)
         self.assertIn(save(engine.KEEP + 4), kept)
+        # The oldest save of all, replaced last, with the clock set back: it stays.
+        self.put(card, GAME, save(7777))
+        os.utime(self.path(card, GAME), (5e8, 5e8))
+        with unittest.mock.patch("time.time", return_value=6e8):
+            card.replace(card.look(card.item(GAME, ".srm")), save(7778), 2e9)
+        self.assertIn(save(7777), self.kept(card))
+        # Replaced once more: the same copy, now the newest of them, and only one.
+        first = min((p for p in card.kept.rglob("*") if p.is_file()), key=card.replaced)
+        data = first.read_bytes()
+        self.put(card, GAME, data)
+        card.replace(card.look(card.item(GAME, ".srm")), save(7779), 2e9)
+        kept = sorted((p for p in card.kept.rglob("*") if p.is_file()), key=card.replaced)
+        self.assertEqual(kept[-1].read_bytes(), data)
+        self.assertEqual(len(kept), engine.KEEP)
+
+    def test_kept_copies_with_older_names(self):
+        card = self.card("a")
+        folder = card.kept/GAME
+        folder.mkdir(parents=True)
+        for n in range(engine.KEEP):        # as builds before 2026-12-24 named them
+            path = folder/f"20260101-0000{n:02}-here-{engine.md5(save(n))[:8]}.srm"
+            path.write_bytes(save(n))
+            os.utime(path, (1e9 + n, 1e9 + n))
+        time.sleep(0.02)                    # games with such names only: by date, as before
+        (card.kept/OTHER).mkdir(parents=True)
+        (card.kept/OTHER/f"20260101-000000-here-{engine.md5(save(1))[:8]}.srm").write_bytes(save(1))
+        self.assertEqual(card.kept_titles(), [OTHER, GAME])
+        shutil.rmtree(card.kept/OTHER)
+        self.put(card, GAME, save(50))
+        os.utime(self.path(card, GAME), (5e8, 5e8))
+        card.replace(card.look(card.item(GAME, ".srm")), save(51), 2e9)
+        self.assertEqual(self.kept(card), {save(n) for n in range(1, engine.KEEP)} | {save(50)})
+        self.assertEqual({who for _, _, who in card.copies(GAME)}, {"here"})
 
 
 class Romm(http.server.BaseHTTPRequestHandler):

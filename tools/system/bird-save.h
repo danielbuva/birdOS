@@ -285,7 +285,8 @@ static inline bool bird_save_copy(const char *from, const char *to,
 }
 
 /* `to` is the whole copy of `from` already: a run that was cut after the copy
- * and before its note. Same size, date and bytes. */
+ * and before its note. Same size, date and bytes. exFAT rounds a date down to
+ * 10 ms, and `from` can be in RAM, which does not. */
 static inline bool bird_save_same(const char *from, const char *to)
 {
    char a[4096], b[4096];
@@ -295,7 +296,8 @@ static inline bool bird_save_same(const char *from, const char *to)
    int t = open(to, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
    bool same = f >= 0 && t >= 0 && !fstat(f, &x) && !fstat(t, &y) &&
          S_ISREG(y.st_mode) && x.st_size == y.st_size &&
-         x.st_mtim.tv_sec == y.st_mtim.tv_sec && x.st_mtim.tv_nsec == y.st_mtim.tv_nsec;
+         x.st_mtim.tv_sec == y.st_mtim.tv_sec &&
+         x.st_mtim.tv_nsec / 10000000 == y.st_mtim.tv_nsec / 10000000;
    while (same && (n = read(f, a, sizeof(a))) > 0)
       same = read(t, b, n) == n && !memcmp(a, b, n);
    if (f >= 0)

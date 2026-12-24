@@ -1077,8 +1077,8 @@ for an unfamiliar game.
 
 **In source since 2026-12-15, installed since the source builds.** [bird-pair.h](../tools/system/bird-pair.h)
 resolves this. The battery file is published first, then one automatic
-state that also identifies the exact battery bytes, the hash of the battery
-file they replaced and a checksum of the whole container. Most cores
+state that also identifies the exact battery bytes, a checksum of the whole container and, if the battery file
+could not be written, the hash of the one still there. Most cores
 already store the battery whole in a state, so the block points at those
 bytes and carries a copy only when they are not there. The worker that
 reads the state compares them while the core starts. A coherent launch
@@ -1088,7 +1088,7 @@ hashed and nothing extra is written. Ordinary readers skip the new block.
 | What the next launch finds | What it does |
 |---|---|
 | State and battery match | Resume. |
-| Battery is the file the state was replacing, or is missing or blank | Publication stopped halfway. Resume. The battery is written again at exit. |
+| Battery is the file that the state could not replace, or is missing or blank | Publication stopped halfway. Resume. The battery is written again at exit. |
 | Any other battery | It is newer. Start from it, move the state to a numbered slot. Always logged. Shown on screen only in test builds. |
 | State damaged or refused by the core | Same, with its own message. |
 | State without the block, battery bytes found inside it | Resume, and keep the original in a slot when a new state replaces it. |

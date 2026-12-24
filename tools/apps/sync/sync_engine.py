@@ -435,19 +435,30 @@ class Card:
         except FileNotFoundError:
             return None, 0.0
 
+    @staticmethod
+    def replaced(path):
+        """When a kept save was replaced: the third part of its name. The file's own
+        date is the save's. Names from before 2026-12-24 lack it and count as older."""
+        parts = path.stem.split("-")
+        return int(parts[2]) if len(parts) == 5 and parts[2].isdecimal() else 0
+
     def keep(self, item, suffix, data, when, who):
         """A copy of a save that is about to stop being the current one."""
         folder = self.kept/item.title
         folder.mkdir(parents=True, exist_ok=True)
         mark = md5(data)[:8]
-        # Named by its content, so doing it twice keeps one.
-        for old in folder.iterdir():
-            if old.name.endswith(f"-{mark}{suffix}") and old.read_bytes() == data:
-                return old
+        there = list(folder.iterdir())
+        # A clock set back must not make this one older than the last.
+        now = max(int(time.time()), *(self.replaced(p) + 1 for p in there), 0)
         stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(when or time.time()))
-        tmp = folder/".new"
-        write_new(tmp, data, when)
-        path = folder/f"{stamp}-{who}-{mark}{suffix}"
+        path = folder/f"{stamp}-{now}-{who}-{mark}{suffix}"
+        # Named by its content, so doing it twice keeps one.
+        for tmp in there:
+            if tmp.name.endswith(f"-{mark}{suffix}") and tmp.read_bytes() == data:
+                break
+        else:
+            tmp = folder/".new"
+            write_new(tmp, data, when)
         os.rename(tmp, path)
         at = folder
         while at != self.data:
@@ -463,7 +474,7 @@ class Card:
         for path in ios.walk(self.kept):
             if path.suffix in KINDS:
                 title = path.parent.relative_to(self.kept).as_posix()
-                when[title] = max(when.get(title, 0), path.stat().st_ctime)
+                when[title] = max(when.get(title, (0, 0)), (self.replaced(path), path.stat().st_ctime))
         return sorted((t for t in when if t.split("/")[0] in self.routes), key=when.get, reverse=True)
 
     def copies(self, title):
@@ -489,14 +500,26 @@ class Card:
         self.replace(item, path.read_bytes(), path.stat().st_mtime)
 
     def prune(self, item):
-        """Old copies go only after the new ones are on the card."""
+        """Old copies go only after the new ones are on the card: those replaced
+        longest ago, however old the saves in them are."""
         folder = self.kept/item.title
         if folder.is_dir():
             for suffix in (item.suffix, ".rtc"):
                 files = sorted((p for p in folder.iterdir() if p.name.endswith(suffix) and p.name[0] != "."),
-                               key=lambda p: p.stat().st_mtime_ns)
+                               key=lambda p: (self.replaced(p), p.stat().st_mtime_ns))
                 for path in files[:-KEEP]:
                     path.unlink()
+
+    def copying(self):
+        """Old saves are being copied aside (tools/system/bird-owner.h), and must be
+        the ones that were there. Asked with save-adopt.lock, under which such a copy
+        begins. Never waits: a start that waits for the copy holds that lock too."""
+        with open(self.run/"save-was.lock", "a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+        return False
 
     def replace(self, item, data, when, clock=None):
         """Make `data` the save of this game, if the save is still the one seen.
@@ -507,7 +530,7 @@ class Card:
         ios.check(data and len(data) <= LARGEST and not blank(data), "not a usable save")
         with open(self.run/"save-adopt.lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            if playing(self.run, self.own):
+            if playing(self.run, self.own) or self.copying():
                 raise Busy
             before = item.here
             if self.look(item).here != before:
@@ -630,7 +653,7 @@ class Card:
         if note:
             with open(self.run/"save-adopt.lock", "a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                if playing(self.run, self.own):
+                if playing(self.run, self.own) or self.copying():
                     raise Busy
                 self.settle(note)
 

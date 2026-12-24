@@ -29,6 +29,36 @@ test "main, everything, 3 cuts" { let m = all(main_code())
 test "15 and 17 with main's computer: the newest build stays reachable" {
     run("15, 17, main", .{ v0: code15(), v1: code17(), v2: main_code() }, true) }
 
+// Two screens (docs/UNIT_SETUP.md). The start file is the only record of which one a handheld has.
+/// `with`: the builds that have a start file for the revised screen.
+pub fn second_screen(v: Code, with: u8) -> M { .{ v0: v, v1: v, v2: v, screens: with, revised: true, asks: true } }
+test "revised screen" { let m = second_screen(main_code(), 7u8)
+    m.themes = true
+    run("revised screen", m, true) }
+test "revised screen, a build in between without it" { run("revised, 1 without", second_screen(main_code(), 5u8), true) }
+test "revised screen, the newest without it" { run("revised, 2 without", second_screen(main_code(), 3u8), true) }
+test "revised screen, a card made for the other" { let m = second_screen(main_code(), 7u8)
+    m.starts_right = false
+    m.themes = true
+    run("revised, other card", m, true) }
+test "revised screen, a card with an older build" { let m = second_screen(main_code(), 6u8)
+    m.starts_right = false
+    run("revised, older card", m, true) }
+test "original screen, a card from a revised one" { let m = second_screen(main_code(), 7u8)
+    m.revised = false
+    m.starts_right = false
+    run("original, revised card", m, true) }
+test "control: a missing start file is not refused" { let v = main_code()
+    v.fits = false
+    run("not refused", second_screen(v, 5u8), false) }
+test "control: a new build starts with its usual file" { let v = main_code()
+    v.same_screen = false
+    run("usual file", second_screen(v, 7u8), false) }
+test "control: nobody asks the screen" { let m = second_screen(main_code(), 7u8)
+    m.starts_right = false
+    m.asks = false
+    run("nobody asks", m, false) }
+
 // Findings.
 test "before cb8c4bc6: half a description locks the updater" { let v = main_code()
     v.drops_half = false

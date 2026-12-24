@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Two games of one name on two cards that come and go, and whose save it is (tools/system/bird-owner.h).
+/// Any step can be the last one before a power cut. Game 1 also lies on the first card at times.
+namespace saves
+
+/// How far a start has got. Due and Owned are the two notes of a game that takes a name nobody can vouch for.
+@derive(Eq, Ord, Hash, Copy)
+pub enum NP { Off, Claim, Due, Owned, Apart, Apart2, Plays }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct NS {
+    /// Game 1 lies on the first card.
+    pub first: bool,
+    /// Whose name it is by the note, 0 without one.
+    pub owner: u8,
+    /// The note about the copy: 1 due, 2 kept.
+    pub was_note: u8,
+    /// Saves by number: under the name, in the copy, and in each game's own place.
+    pub main: u8,
+    pub was: u8,
+    pub own1: u8,
+    pub own2: u8,
+    /// Each game's own place is ready.
+    pub ready1: bool,
+    pub ready2: bool,
+    /// Which saves game 1 made, one bit each. The others are game 2's.
+    pub ones: u8,
+    /// Saves that their own game has written over since.
+    pub past: u8,
+    pub made: u8,
+    pub at: NP,
+    pub game: u8,
+    pub apart: bool,
+    /// The copy: 1 runs, 2 is made and not noted, 3 waits for another game's.
+    pub copying: u8,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum NZ { Start { game: u8, second: bool }, Step, Begin, Copy, Kept, Save, Quit, Cut, FirstGoes, FirstComes }
+
+@derive(Copy)
+pub struct NameRules {
+    pub moves: u8,
+    /// The copy is noted as due before the game gets the name (2026-12-24).
+    pub due_first: bool = true,
+    /// Another game gets a place of its own.
+    pub apart: bool = true,
+    /// Old saves of nobody in particular are copied.
+    pub copies: bool = true,
+    /// A copy made again leaves what it already holds.
+    pub leaves: bool = true,
+    /// The start waits for the copy before its own, not the copy itself once the game runs.
+    pub waits: bool = true,
+}
+
+fn is_one(s: NS, id: u8) -> bool { (s.ones & bit(id)) != 0u8 }
+
+/// Every save of the other game is still somewhere once `id` is written over.
+fn over(t: NS, id: u8) -> NS {
+    let r = t
+    if id == 0u8 || (t.past & bit(id)) != 0u8 { return r }
+    if is_one(t, id) == (t.game == 1u8) {
+        r.past = t.past | bit(id)
+    } else if t.main != id && t.was != id && t.own1 != id && t.own2 != id { r.bad = 1u8 }
+    r
+}
+
+fn plays(m: NameRules, y: NS) -> NS {
+    let t = y
+    t.at = NP.Plays
+    // A copy that is due starts with the game. Without a name taken, a game of the first card looks at nothing.
+    if t.owner != 0u8 && t.was_note == 1u8 && t.copying == 0u8 { t.copying = if m.waits { 1u8 } else { 3u8 } }
+    t
+}
+
+impl verify.Named<NZ> for NameRules {
+    fn action_name(_m: Self, a: NZ) -> str {
+        match (a) {
+            NZ.Start { game, second } => if second { "game ${game} is started from the second card" } else { "game ${game} is started from the first card" },
+            NZ.Step => "the start's next note or copy is on the card",
+            NZ.Begin => "the other game's copy is through",
+            NZ.Copy => "the old saves are copied",
+            NZ.Kept => "the copy is noted as made",
+            NZ.Save => "the game saves",
+            NZ.Quit => "it is left",
+            NZ.Cut => "power cut",
+            NZ.FirstGoes => "game 1 is taken off the first card",
+            NZ.FirstComes => "game 1 is put on the first card",
+        }
+    }
+}
+
+impl verify.Model<NS, NZ> for NameRules {
+    fn init(_m: Self, mut out: Vec<NS>) {
+        out.push(NS { first: true, owner: 0u8, was_note: 0u8, main: 0u8, was: 0u8, own1: 0u8, own2: 0u8, ready1: false, ready2: false,
+            ones: 0u8, past: 0u8, made: 0u8, at: NP.Off, game: 0u8, apart: false, copying: 0u8, bad: 0u8 })
+    }
+
+    fn actions(m: Self, y: NS, mut out: Vec<NZ>) {
+        if y.bad != 0u8 { return }
+        if y.at == NP.Off {
+            // A start with a copy to make waits for the one that still runs.
+            if y.copying == 0u8 || !m.waits {
+                out.push(NZ.Start { game: 1u8, second: true })
+                out.push(NZ.Start { game: 2u8, second: true })
+                if y.first { out.push(NZ.Start { game: 1u8, second: false }) }
+            }
+            if y.first { out.push(NZ.FirstGoes) } else { out.push(NZ.FirstComes) }
+        } else if y.at == NP.Plays {
+            // The copy begins with the game and is made before the game's first save reaches the card.
+            if y.made < m.moves && y.copying != 1u8 { out.push(NZ.Save) }
+            out.push(NZ.Quit)
+        } else { out.push(NZ.Step) }
+        if y.copying == 3u8 { out.push(NZ.Begin) }
+        if y.copying == 1u8 { out.push(NZ.Copy) }
+        if y.copying == 2u8 { out.push(NZ.Kept) }
+        if y.at != NP.Off || y.copying != 0u8 { out.push(NZ.Cut) }
+    }
+
+    fn step(m: Self, y: NS, a: NZ) -> Option<NS> {
+        let t = y
+        match (a) {
+            NZ.Start { game, second } => {
+                t.game = game
+                t.apart = false
+                let owner = y.owner
+                if owner == 0u8 && second && y.first {
+                    owner = 1u8
+                    t.owner = 1u8
+                }
+                if owner == 0u8 && second {
+                    t.at = NP.Claim
+                } else if owner != 0u8 && owner != game && m.apart {
+                    t.apart = true
+                    let ready = if game == 1u8 { y.ready1 } else { y.ready2 }
+                    if ready { t = plays(m, t) } else { t.at = NP.Apart }
+                } else { t = plays(m, t) }
+            },
+            NZ.Step => {
+                match (y.at) {
+                    NP.Claim => {
+                        if !m.copies || y.main == 0u8 {
+                            t.owner = y.game
+                            t = plays(m, t)
+                        } else if m.due_first {
+                            t.was_note = 1u8
+                            t.at = NP.Due
+                        } else {
+                            t.owner = y.game
+                            t.at = NP.Owned
+                        }
+                    },
+                    NP.Due => {
+                        t.owner = y.game
+                        t = plays(m, t)
+                    },
+                    NP.Owned => {
+                        t.was_note = 1u8
+                        t = plays(m, t)
+                    },
+                    NP.Apart => {
+                        if y.game == 1u8 && y.own1 == 0u8 { t.own1 = y.main }
+                        if y.game == 2u8 && y.own2 == 0u8 { t.own2 = y.main }
+                        t.at = NP.Apart2
+                    },
+                    _ => {
+                        if y.game == 1u8 { t.ready1 = true } else { t.ready2 = true }
+                        t = plays(m, t)
+                    },
+                }
+            },
+            NZ.Begin => { t.copying = 1u8 },
+            NZ.Copy => {
+                if y.was == 0u8 || !m.leaves {
+                    t.was = y.main
+                    t = over(t, y.was)
+                }
+                t.copying = 2u8
+            },
+            NZ.Kept => {
+                t.was_note = 2u8
+                t.copying = 0u8
+            },
+            NZ.Save => {
+                t.made = y.made + 1u8
+                if y.game == 1u8 { t.ones = y.ones | bit(t.made) }
+                if !y.apart {
+                    t.main = t.made
+                    t = over(t, y.main)
+                } else if y.game == 1u8 {
+                    t.own1 = t.made
+                    t = over(t, y.own1)
+                } else {
+                    t.own2 = t.made
+                    t = over(t, y.own2)
+                }
+            },
+            NZ.Quit => { t.at = NP.Off },
+            NZ.Cut => {
+                t.at = NP.Off
+                t.copying = 0u8
+            },
+            NZ.FirstGoes => { t.first = false },
+            NZ.FirstComes => { t.first = true },
+        }
+        if t.at == NP.Off {
+            t.game = 0u8
+            t.apart = false
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, y: NS, mut broken: Vec<verify.FailureId>) {
+        if y.bad != 0u8 { broken.push(verify.FailureId.invariant("taken", verify.FailureKind.Custom("one game wrote over the other's only save"))) }
+    }
+}
+
+pub fn run_names(name: str, m: NameRules, holds: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<NameRules, NS, NZ>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, .. } { let _x = dbg("${name}: PROVED states=${states}") }
+            assert holds
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, steps[i])}") }
+            }
+            assert !holds
+        },
+        _ => { assert false },
+    }
+}

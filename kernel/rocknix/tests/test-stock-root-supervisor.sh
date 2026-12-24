@@ -583,7 +583,8 @@ rm "$APPS_LIST"
 CONTENT_CLIENT=$TMP/client
 # A crashed menu starts again. The third crash, each within a minute of the
 # last, shows the message and switches off. check-menu-crash-guest.sh runs it.
-eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
+START_SELECTOR=$TMP/selector
+eval "$(sed -n '/^menu_crashed() {$/,/^}$/p;/^leave_own_theme() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
 MENU_CRASH_TEXT=text INPUT_TESTER=screen LAUNCHER=/ours OUR_LAUNCHER=/ours
 timeout() { echo "screen $1 $3" >>"$CALLS"; }
 request_poweroff() { echo off >>"$CALLS"; return 74; }
@@ -635,6 +636,44 @@ LAUNCHER=/other/shelf
 crashes 'screen 60s --notice;screen 60s --notice;off;' 100 101 102 103
 LAUNCHER=/other/shelf LAUNCHER_RESULT=143
 ! (menu_crashed) || exit 1
+# With a theme file the person converted, the start gets ours for good.
+eval "$(sed -n '/^early_menu_stopped() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+THEMES=$TMP/left.py EARLY_JUDGED=$TMP/judged HANDOFF_ACTION=$TMP/early-action
+printf '%s\n' 'import sys; open(__file__ + ".ran", "a").write(sys.argv[1] + "\n")' \
+	'sys.exit(open(__file__ + ".code").read() == "1")' >"$THEMES"
+starts_with() { printf 'LABEL BIRD\n  LINUX /a\n  INITRD /%s\n  FDT /b\n' "$1" >"$START_SELECTOR"; }
+# left WANT: which notices came, and whether the start was changed.
+left() {
+	local ran=
+	[ ! -e "$THEMES.ran" ] || ran=$(tr '\n' ';' <"$THEMES.ran")
+	[ "$(tr '\n' ';' <"$CALLS")$ran" = "$1" ]
+	: >"$CALLS"
+	rm -f "$THEMES.ran"
+}
+printf 0 >"$THEMES.code"
+LAUNCHER_RESULT=139
+starts_with bird-menu/v1/own-theme-77.cpio.gz
+: >"$CALLS"; LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;failed;'
+[ "$LAUNCHER" = /ours ]
+printf 1 >"$THEMES.code"
+LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;failed;'
+printf 0 >"$THEMES.code"
+# The menu of the start: stopped is one that left no action.
+stopped() { rm -f "$EARLY_JUDGED"; early_menu_stopped; }
+stopped; left 'screen 60s --notice;failed;'
+printf 10 >"$HANDOFF_ACTION"; stopped; left 'screen 60s --notice;failed;'
+printf '10\n' >"$HANDOFF_ACTION"; stopped; left ''
+# Its game was chosen and runs. A supervisor that comes back now finds no action.
+rm "$HANDOFF_ACTION"
+early_menu_stopped; left ''
+for NAME in bird-menu/v1/plain-1.cpio.gz bird-menu/v1/start-picture-7.cpio.gz bird-releases/v1/bird-initramfs.cpio.gz; do
+	starts_with "$NAME"
+	stopped; left ''
+	LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;'
+done
+rm "$START_SELECTOR"
+stopped; left ''
+LAUNCHER=/other/shelf
 unset -f timeout
 uptime_now() { echo 1.00; }
 
@@ -682,7 +721,7 @@ echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = /ours ]
 [ "$(cat "$TMP/themes.py.ran")" = renew ]
 rm "$TMP/themes.py.ran"
-grep -A2 -Fx 'choose_launcher' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'choose_launcher service_handoff_action settle_launcher '
+grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early_menu_stopped choose_launcher service_handoff_action settle_launcher '
 # The menu's list is renewed after PortMaster only when Ports changed.
 eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p' "$SUPERVISOR")"
 LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py

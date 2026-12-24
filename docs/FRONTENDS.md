@@ -175,6 +175,14 @@ the start file. **With our menu every byte that starts is the same as without th
   comes back until the theme is added again. An update does not bring newer themes yet.
 * **Going back to the older build and repairing** always end in our menu. So does **L2+R2** at the start, which asks "START WITH THE BIRDOS MENU?"
   first. That is the way out of a theme that hangs.
+* **A theme the person converted** is data without a signature. The start takes it only under
+  [four rules](ES_THEMES.md#a-persons-own-theme-in-the-start). Its archive is `own-theme-NUMBER`, a number made from the file and the package.
+* **A look's own digits** (layout, colour) can be in the first picture. The look keeps up to 8 digits and a newline in
+  `Bird/state/theme-choice-ID`; `themes.py` puts them into the start as `/opt/bird/theme/choice` when the theme is chosen and when an update
+  makes the start anew. When the card's digits differ later, the theme's row first asks "START WITH YOUR CHOICES IN PLAIN?", writes them
+  and needs no restart. A look may offer the same from its own settings: write its id as an app's address and leave with 23 (`look_press`
+  returns `ACTION_OPEN_APP`).
+  Nothing writes them to BIRD unasked. The program has to check them, as it checks the card's.
 * **A theme that was updated or removed** in the store, or deleted on a computer: the next time a menu starts, the supervisor sees that its program is
   gone and `themes.py renew` puts the start right.
 * **Room and size:** at most 8 MB unpacked and 2 MB packed more than our archive. BIRD must keep room for a whole second build.
@@ -196,6 +204,7 @@ All three are estimates until [A has run them](#on-a-handheld).
 | Early one missing or crashes before storage | The start waits its 0.5 s for it, then the supervisor starts the final launcher | Same, and that is always **our** menu |
 | It hangs without a frame | Stopped after 20 s, then the same | Shorter for a frontend that isn't ours |
 | Later one crashes | Ours starts again; the third crash in a row says so and switches off. **Another menu gets one crash**: a message, then ours until the next start (guest) | Nothing |
+| The menu that draws a [converted theme](ES_THEMES.md#a-persons-own-theme-in-the-start) crashes, early or late, or never draws | The start gets our menu for good, a message says so (guest, in no build) | Nothing |
 | Broken so badly that the start stops, or it hangs after its first frame | L2+R2, read by the early archive itself, goes back to our menu | Nothing |
 | Its part of the start archive is damaged on the card | The tools before it still start, the menu is missing, so ours comes after storage. Its row leads back to a whole start (guest) | Nothing |
 
@@ -263,7 +272,7 @@ name every look can use, run [`check-default.sh`](../tools/look/check-default.sh
 | --- | --- | --- |
 | `look_frame()` | After anything changed: draw the whole screen (compose it in a buffer of your own) | 1, or 0 on a screen that is not the handheld's (`!look_screen()`) |
 | `look_startup()` | Once, before the buttons work | The same. It may draw nothing when `input_fd >= 0`, as the whole frame follows at once |
-| `look_press(code, &redraw)` | A button, before the menu's own handling. Not in search or on the Start page | 0 not yours, 1 done (`redraw`: the menu's place changed), 2 do what B does |
+| `look_press(code, &redraw)` | A button, before the menu's own handling. Not in search or on the Start page | 0 not yours, 1 done (`redraw`: the menu's place changed), 2 do what B does, `ACTION_OPEN_APP` open the app whose request you wrote |
 | `look_input()` | Any key down or up | |
 | `look_poll_timeout(ms)` | Before the loop sleeps | How long it may sleep, at most `ms` |
 | `look_service()` | Each turn of the loop | Draws the frame that is due |
@@ -343,6 +352,8 @@ Read "usable menu" and "games ready" for each. Nobody has run them.
 | TH6 | Choose, restart, open and close a game, go back, by hand | Each works. Time from A to the restart |
 | TH7 | L2+R2 with the test menu chosen | Asks, and starts ours |
 | TH8 | The test menu chosen, and the first thing opened is a quick setting | The return to the menu, against ours. It waits here until the theme's package is mounted |
+| TH9 | A converted theme on the card, chosen from its row | How long the row takes until the restart, then "usable menu" against TH1 |
+| TH10 | A look's colour changed, then its row | Asks, no restart, and the next start has the colour in its first picture |
 
 TH1, TH4 and TH5 need no installed theme and no key, only an archive. From `ARCHIVE`, the build's own
 `bird-initramfs.cpio.gz`:

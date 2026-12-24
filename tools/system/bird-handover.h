@@ -165,14 +165,21 @@ struct intfstream_internal *bird_state_open(const char *path)
 
 /* The state a start could not use goes to a slot. When that was a copy in RAM, the file
  * is an older one or not there, and the next save may replace both: 0 if no slot took it.
+ * An earlier start may have put the same copy in a slot below `bound` already.
  * Below 0 the file must stay where it is. */
 int bird_state_refused(const char *path, int bound)
 {
-   char claim[64], file[96];
+   char claim[64], file[96], name[PATH_MAX_LENGTH + 4];
    int slot;
    if (!bird_claim_find(path, claim, false))
       return bird_state_keep(path, bound);
    snprintf(file, sizeof(file), "%s/0.data", claim);
+   for (slot = bound; --slot > 0;)
+   {
+      snprintf(name, sizeof(name), "%.*s%d", (int)(strlen(path) - 5), path, slot);
+      if (bird_save_same(file, name))
+         return slot;
+   }
    slot = bird_state_slot(path, file, bound, true, NULL);
    return slot < 0 ? 0 : slot;
 }

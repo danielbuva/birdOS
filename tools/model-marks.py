@@ -29,6 +29,9 @@ MODELS = {
         SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover bird_state_refused
             bird_job_run bird_write_save"""),
         SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
+        SYSTEM + "bird-adopt.h": ("f", "saves_quiet"),
+        SYSTEM + "bird-owner.h": ("f", "gone game_mark note_owner owner_tag copy_saves own_place keep_was owned_saves"),
+        "tools/apps/sync/sync_engine.py": ("p", "decide playing replace settle finish fetch send answer"),
         "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),
@@ -53,7 +56,7 @@ MODELS = {
     "tools/update-model": {
         PROVISION + "offline.py": ("p", """half_deleted sync_volume erase drop put_over exchange tidy tidy_themes ready clear
             publish retire installed_build publish_description select_build install_build accept_build revert_build
-            repair_build"""),
+            repair_build start_file fits_screen"""),
         PROVISION + "handheld.py": ("p", "settle offer clear_strays apply run"),
         "bird-update.py": ("p", "receive device"),
         "launcher/bird-rescue.c": ("a", ""),
@@ -61,7 +64,8 @@ MODELS = {
     "tools/sound-model": {
         "kernel/rocknix/stock-root/bird-click.c": ("f", "claim_codec listen play run_clicks click_main"),
         SYSTEM + "bird-chime.c": ("f", "keep_level note_level apply heard on_datagram on_run_changed on_second_look take_socket"),
-        SYSTEM + "bird-audio.c": ("f", "choose_profile level_routes codec_done wait_for_codec find_cards"),
+        SYSTEM + "bird-audio.c": ("f", "choose_profile level_routes codec_done wait_for_codec find_cards tv_check hdmi_event hdmi_watch place_stream node_available"),
+        SYSTEM + "h700-tv.patch": ("a", ""),
         SYSTEM + "bird-gain.c": ("f", "current allowed apply main"),
         SYSTEM + "bird-standby.c": ("f", "mute unmute restore"),
         SYSTEM + "bird-amp.h": ("f", "amp_off amp_back"),
@@ -104,7 +108,8 @@ def piece(path, kind, name):
     if kind == "s":
         found = re.search(rf"^{name}\(\) \{{.*?^\}}", body, re.M | re.S)
     elif kind == "p":
-        found = re.search(rf"^def {name}\(.*?(?=^[^\s#)]|\Z)", body, re.M | re.S)
+        found = re.search(rf"^def {name}\(.*?(?=^[^\s#)]|\Z)", body, re.M | re.S) or \
+            re.search(rf"^    def {name}\(.*?(?=^ {{0,4}}[^\s#)]|\Z)", body, re.M | re.S)    # of a class
     else:
         found = re.search(rf"^(#+) {re.escape(name)}\n.*?(?=^#{{1,2}} |\Z)", body, re.M | re.S)
     if not found:
