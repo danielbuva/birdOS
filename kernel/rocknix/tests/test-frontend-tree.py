@@ -92,7 +92,8 @@ class Tree(unittest.TestCase):
     def test_rows_left_out(self):
         choices = "bird-choices 1\nds\n-menu-manage-system-diagnostics\n-wifi   \n-menu-quit-sleep\n-menu-play\n"
         self.assertEqual(self.rows({"storage/bird-data/Bird/choices.txt": choices}), self.expected(
-            self.usual, ("manage.system.diagnostics", "manage.network.wifi", "quit.sleep")))
+            self.usual, ("manage.system.diagnostics", "manage.network.wifi", "quit.sleep",
+                                                     "play.together")))
 
     def test_apps(self):
         rows = "bird-apps 1\nrow\tclock\ttools\tCLOCK\nrow\tkerf\tcreate.music\tKERF\n"
