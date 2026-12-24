@@ -194,11 +194,17 @@ Three changes on `main` since 2026-12-24, in no build yet:
   rename and a removal. With a card that records its writes, the old code left one write
   without a flush after it, a single sector. The files were the same without it. The new code leaves none, so
   no order of writing or cut after the power off can change anything.
-- **A card that stops answering no longer holds up power off for ever.** Services get
-  60 s in all. What waits for the card then runs in a process of its own. PID 1
-  gives up on it after 30 s in which nothing more was written, and asks the kernel to switch
-  off. If that doesn't return within 5 s it restarts through sysrq. An ordinary
-  power off waits for none of this.
+- **A card that stops answering no longer holds up power off for ever.** What waits for the card
+  runs in a process of its own, and PID 1 watches the card's own counters
+  (`/sys/block/mmcblk*/stat`) on one clock from the start of the power off. It gives up when
+  requests wait and none has finished for 30 s, or when nothing is even asked of the card for
+  60 s and there is still no end. Then it asks the kernel to switch off, and if that doesn't return
+  within 5 s it restarts through sysrq. A slow card keeps finishing requests and is
+  waited for. `/run/bird/log/init` and the kernel's log say which rule ended the wait, but a power
+  off loses both; the crash log can keep the kernel's over a restart. An ordinary power off waits
+  for none of this. **The 30 s are a cautious guess.**
+  [card-pause.py](../tools/system/card-pause.py) measures the longest pause of a card on a
+  handheld, only by reading; its head says how.
 - **The menu's supervisor starts again** 1 s after a crash, once `bird-scope recover` is
   done, and also starts when `rocknix-automount` failed. If it hangs, nothing notices.
 

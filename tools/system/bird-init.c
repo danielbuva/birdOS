@@ -112,6 +112,18 @@ static bool pid1, shutting_down;
 #define SHUTDOWN_LIMIT_MS 60000
 #endif
 static long long shutdown_limit;
+/* One clock for a card that stopped answering, from the start of the power off:
+ * it gives up when requests wait and none has finished for this long. A slow
+ * card finishes some. 30 s until our cards' longest pause is measured
+ * (tools/system/card-pause.py). */
+#ifndef CARD_STUCK_MS
+#define CARD_STUCK_MS 30000
+#endif
+#define CARD_IDLE_MS 60000  /* Nothing is even asked of it, and still no end. */
+#ifndef CARDS
+#define CARDS "mmcblk0", "mmcblk1"
+#endif
+static long long card_asked, card_moved;
 static int shutdown_how;
 static int epfd, sigfd, timerfd, ctlfd, logfd = -1;
 static long long boot_ns;
@@ -515,8 +527,13 @@ static void arm_timer(void)
         if ((run[i].state == RESTARTING || run[i].state == STOPPING || awaiting_ready(i)) &&
             (!next || run[i].deadline < next))
             next = run[i].deadline;
-    if (shutting_down && (!next || shutdown_limit < next))
-        next = shutdown_limit;
+    if (shutting_down) {
+        long long look = card_asked + 1000 * MS;
+        if (shutdown_limit < look)
+            look = shutdown_limit;
+        if (!next || look < next)
+            next = look;
+    }
     struct itimerspec t = { 0 };
     if (next) {
         t.it_value.tv_sec = next / 1000000000LL;
@@ -629,10 +646,57 @@ static void begin_shutdown(int how)
     shutdown_how = how;
     say("shutdown %s", how == RB_POWER_OFF ? "poweroff" : "reboot");
     save_oops();
-    shutdown_limit = now() + SHUTDOWN_LIMIT_MS * MS;
+    card_asked = card_moved = now();
+    shutdown_limit = card_moved + SHUTDOWN_LIMIT_MS * MS;
     for (size_t i = N; i-- > 0;)
         stop((int)i);
     arm_timer();
+}
+
+/* Why the wait for the card should end, or NULL. Looks once a second at most,
+ * so an ordinary power off never does. */
+static const char *card_stuck(void)
+{
+    static const char *const cards[] = { CARDS };
+    static unsigned long long before;
+    static const char *why;
+    static bool seen;
+    long long t = now();
+    if (!card_moved)
+        card_asked = card_moved = t;
+    if (t - card_asked < 1000 * MS)
+        return why;
+    card_asked = t;
+    unsigned long long done = 0, waiting = 0, v[17];
+    for (size_t k = 0; k < ARRAY(cards); k++) {
+        char name[64];
+        snprintf(name, sizeof name, "/sys/block/%s/stat", cards[k]);
+        FILE *f = fopen(path(name), "re");
+        int n = 0;
+        while (f && n < 17 && fscanf(f, "%llu", &v[n]) == 1)
+            n++;
+        if (f)
+            fclose(f);
+        if (n < 9)
+            continue;
+        done += v[0] + v[4] + (n > 11 ? v[11] : 0) + (n > 15 ? v[15] : 0);  /* reads, writes, discards, flushes */
+        waiting += v[8];
+    }
+    if (seen && done != before)
+        card_moved = t;
+    seen = true;
+    before = done;
+    const char *had = why;
+    why = waiting && t - card_moved >= CARD_STUCK_MS * MS ? "requests wait and the card finishes none" :
+          !waiting && t - card_moved >= CARD_IDLE_MS * MS ? "nothing is asked of the card and still no end" : NULL;
+    if (why && why != had) {
+        char line[160];
+        say("gave up on the card: %s for %lld s", why, (t - card_moved) / (1000 * MS));
+        snprintf(line, sizeof line, "<2>bird-init: gave up on the card: %s\n", why);
+        if (pid1)
+            write_file("/dev/kmsg", line);  /* The crash log keeps it over a restart. */
+    }
+    return why;
 }
 
 /* User processes left, after reaping orphans. Kernel threads are pid 2
@@ -739,7 +803,6 @@ static bool detach_free_loops(void)
 
 #define SHUTDOWN_TERM_MS 10000
 #define SHUTDOWN_KILL_MS 5000
-#define CARD_STUCK_S 30
 
 /* Everything that waits for the card. */
 static void put_card_away(void)
@@ -802,20 +865,6 @@ static void put_card_away(void)
     sync();
 }
 
-/* What still has to reach the card, in KiB. */
-static long unwritten(void)
-{
-    char line[128];
-    long sum = 0, kib;
-    FILE *f = fopen("/proc/meminfo", "re");
-    while (f && fgets(line, sizeof line, f))
-        if (sscanf(line, "Dirty: %ld", &kib) == 1 || sscanf(line, "Writeback: %ld", &kib) == 1)
-            sum += kib;
-    if (f)
-        fclose(f);
-    return sum;
-}
-
 /* A card that stopped answering holds whoever waits for it, KILL or not. That
  * must not be PID 1, or the handheld could only be switched off by force. */
 static void finish_shutdown(void)
@@ -829,10 +878,10 @@ static void finish_shutdown(void)
      * exit (a game may be writing its save) before KILL. */
     kill(-1, SIGTERM);
     kill(-1, SIGCONT);
-    for (int ms = 0; ms < SHUTDOWN_TERM_MS && remaining_processes(); ms += 10)
+    for (int ms = 0; ms < SHUTDOWN_TERM_MS && remaining_processes() && !card_stuck(); ms += 10)
         usleep(10000);
     kill(-1, SIGKILL);
-    for (int ms = 0; ms < SHUTDOWN_KILL_MS && remaining_processes(); ms += 10)
+    for (int ms = 0; ms < SHUTDOWN_KILL_MS && remaining_processes() && !card_stuck(); ms += 10)
         usleep(10000);
 
     pid_t card = fork();
@@ -842,20 +891,15 @@ static void finish_shutdown(void)
             _exit(0);
         reboot(shutdown_how);  /* No process to be had. */
     }
-    /* It may take as long as it needs while anything still gets written. */
+    /* It may take as long as it needs while the card finishes anything. */
     sigset_t child;
     sigemptyset(&child);
     sigaddset(&child, SIGCHLD);
-    long left = -1;
-    for (int quiet = 0; quiet < CARD_STUCK_S && waitpid(card, NULL, WNOHANG) != card;) {
-        struct timespec second = { .tv_sec = 1 };
-        if (sigtimedwait(&child, NULL, &second) >= 0)
-            continue;
-        long now_left = unwritten();
-        quiet = now_left == left ? quiet + 1 : 0;
-        left = now_left;
-    }
-    if (waitpid(card, NULL, WNOHANG))
+    struct timespec second = { .tv_sec = 1 };
+    bool done = false;
+    while (!(done = waitpid(card, NULL, WNOHANG)) && !card_stuck())
+        sigtimedwait(&child, NULL, &second);
+    if (done)
         reboot(shutdown_how);  /* The usual end. */
     /* The kernel's own way out also stops the card first and may never return.
      * The other way restarts at once, whatever was asked for. */
@@ -1838,7 +1882,7 @@ int main(int argc, char **argv)
             }
         }
         schedule();
-        if (shutting_down && (!anything_running() || now() >= shutdown_limit))
+        if (shutting_down && (!anything_running() || now() >= shutdown_limit || card_stuck()))
             finish_shutdown();
     }
 }
