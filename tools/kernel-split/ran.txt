@@ -10783,3 +10783,25 @@ find_lock_lowest_rq
 pick_next_pushable_task
 push_rt_tasks
 update_curr_stop
+
+# Version A negative mapping probe: verbose diagnostic pre-init and observed fault fallback.
+cmp_ex_sort
+con_scroll
+do_bad_area
+dummycon_scroll
+e843419@0002_000082c4_24
+get_option
+info_print_prefix
+lf
+panic_in_progress
+push_rt_task
+rcu_momentary_eqs
+record_print_text
+serial8250_clear_IER
+serial8250_console_wait_putchar
+serial8250_console_write
+swap_ex
+uart_console_write
+unbind_worker
+univ8250_console_write
+vt_console_print

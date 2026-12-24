@@ -1,0 +1,195 @@
+--- a/arch/arm64/kernel/vmlinux.lds.S
++++ b/arch/arm64/kernel/vmlinux.lds.S
+@@ -197,6 +197,9 @@
+ 
+ 	. = ALIGN(SEGMENT_ALIGN);
+ 	_etext = .;			/* End of text section */
++	/* Unordered control has no hole. order.py defines the test bounds. */
++	PROVIDE(bird_late = _etext);
++	PROVIDE(bird_late_end = _etext);
+ 
+ 	/* everything from this point to __init_begin will be marked RO NX */
+ 	RO_DATA(PAGE_SIZE)
+--- a/arch/arm64/kernel/image-vars.h
++++ b/arch/arm64/kernel/image-vars.h
+@@ -64,6 +64,8 @@
+ PI_EXPORT_SYM(_text);
+ PI_EXPORT_SYM(_stext);
+ PI_EXPORT_SYM(_etext);
++PI_EXPORT_SYM(bird_late);
++PI_EXPORT_SYM(bird_late_end);
+ PI_EXPORT_SYM(__start_rodata);
+ PI_EXPORT_SYM(__inittext_begin);
+ PI_EXPORT_SYM(__inittext_end);
+--- a/arch/arm64/include/asm/kernel-pgtable.h
++++ b/arch/arm64/include/asm/kernel-pgtable.h
+@@ -73,14 +73,14 @@
+  * has one additional split, [_text, _stext). Reserve one more page for the
+  * SWAPPER_BLOCK_SIZE-unaligned boundaries.
+  */
+-#define EARLY_SEGMENT_EXTRA_PAGES (KERNEL_SEGMENT_COUNT + 2)
++#define EARLY_SEGMENT_EXTRA_PAGES (KERNEL_SEGMENT_COUNT + 6) /* guest-only hole boundary allowance */
+ /*
+  * The initial ID map consists of the kernel image, mapped as two separate
+  * segments, and may appear misaligned wrt the swapper block size. This means
+  * we need 3 additional pages. The DT could straddle a swapper block boundary,
+  * so it may need 2.
+  */
+-#define EARLY_IDMAP_EXTRA_PAGES		3
++#define EARLY_IDMAP_EXTRA_PAGES		7 /* guest-only hole boundary allowance */
+ #define EARLY_IDMAP_EXTRA_FDT_PAGES	2
+ #else
+ #define EARLY_SEGMENT_EXTRA_PAGES	0
+--- a/arch/arm64/kernel/pi/map_kernel.c
++++ b/arch/arm64/kernel/pi/map_kernel.c
+@@ -17,6 +17,7 @@
+ #include "pi.h"
+ 
+ extern const u8 __eh_frame_start[], __eh_frame_end[];
++extern char bird_late[], bird_late_end[];
+ 
+ extern void idmap_cpu_replace_ttbr1(phys_addr_t pgdir);
+ 
+@@ -50,7 +51,8 @@
+ 	 * install SW breakpoints. Allow this (only) when explicitly requested
+ 	 * with rodata=off.
+ 	 */
+-	if (arm64_test_sw_feature_override(ARM64_SW_FEATURE_OVERRIDE_RODATA_OFF))
++	if ((u64)bird_late == (u64)bird_late_end &&
++	    arm64_test_sw_feature_override(ARM64_SW_FEATURE_OVERRIDE_RODATA_OFF))
+ 		text_prot = PAGE_KERNEL_EXEC;
+ 
+ 	/*
+@@ -84,8 +86,15 @@
+ 	 */
+ 	map_segment(init_pg_dir, &pgdp, va_offset, _text, _stext, data_prot,
+ 		    false, root_level);
+-	map_segment(init_pg_dir, &pgdp, va_offset, _stext, _etext, prot,
+-		    !twopass, root_level);
++	if ((u64)bird_late < (u64)bird_late_end) {
++		map_segment(init_pg_dir, &pgdp, va_offset, _stext, bird_late,
++			    prot, false, root_level);
++		map_segment(init_pg_dir, &pgdp, va_offset, bird_late_end, _etext,
++			    prot, false, root_level);
++	} else {
++		map_segment(init_pg_dir, &pgdp, va_offset, _stext, _etext, prot,
++			    !twopass, root_level);
++	}
+ 	map_segment(init_pg_dir, &pgdp, va_offset, __start_rodata,
+ 		    __inittext_begin, data_prot, false, root_level);
+ 	map_segment(init_pg_dir, &pgdp, va_offset, __inittext_begin,
+--- a/arch/arm64/kernel/pi/map_range.c
++++ b/arch/arm64/kernel/pi/map_range.c
+@@ -11,6 +11,13 @@
+ 
+ #include "pi.h"
+ 
++/* Version A negative probe only. There is deliberately no publication path. */
++extern char bird_late[], bird_late_end[];
++#if !defined(CONFIG_ARM64_4K_PAGES) || !defined(CONFIG_STRICT_KERNEL_RWX) || \
++    defined(CONFIG_RELOCATABLE) || defined(CONFIG_UNWIND_PATCH_PAC_INTO_SCS)
++#error "guest-only late-absence probe requires the matched fixed kernel configuration"
++#endif
++
+ /**
+  * map_range - Map a contiguous range of physical pages into virtual memory
+  *
+@@ -98,9 +105,18 @@
+ 	pgprot_val(data_prot) &= ~clrmask;
+ 
+ 	/* MMU is off; pointer casts to phys_addr_t are safe */
+-	map_range(&ptep, (u64)_stext, (u64)__initdata_begin,
+-		  (phys_addr_t)_stext, text_prot, IDMAP_ROOT_LEVEL,
+-		  (pte_t *)pg_dir, false, 0);
++	if ((u64)bird_late < (u64)bird_late_end) {
++		map_range(&ptep, (u64)_stext, (u64)bird_late,
++			  (phys_addr_t)_stext, text_prot, IDMAP_ROOT_LEVEL,
++			  (pte_t *)pg_dir, false, 0);
++		map_range(&ptep, (u64)bird_late_end, (u64)__initdata_begin,
++			  (phys_addr_t)bird_late_end, text_prot, IDMAP_ROOT_LEVEL,
++			  (pte_t *)pg_dir, false, 0);
++	} else {
++		map_range(&ptep, (u64)_stext, (u64)__initdata_begin,
++			  (phys_addr_t)_stext, text_prot, IDMAP_ROOT_LEVEL,
++			  (pte_t *)pg_dir, false, 0);
++	}
+ 	map_range(&ptep, (u64)__initdata_begin, (u64)_end,
+ 		  (phys_addr_t)__initdata_begin, data_prot, IDMAP_ROOT_LEVEL,
+ 		  (pte_t *)pg_dir, false, 0);
+--- a/arch/arm64/mm/mmu.c
++++ b/arch/arm64/mm/mmu.c
+@@ -1046,8 +1046,20 @@
+ 				 prot, early_pgtable_alloc, flags);
+ }
+ 
++extern char bird_late[], bird_late_end[];
++
+ void __init mark_linear_text_alias_ro(void)
+ {
++	if ((unsigned long)bird_late < (unsigned long)bird_late_end) {
++		update_mapping_prot(__pa_symbol(_text), (unsigned long)lm_alias(_text),
++				    (unsigned long)bird_late - (unsigned long)_text,
++				    PAGE_KERNEL_RO);
++		update_mapping_prot(__pa_symbol(bird_late_end),
++				    (unsigned long)lm_alias(bird_late_end),
++				    (unsigned long)__init_begin - (unsigned long)bird_late_end,
++				    PAGE_KERNEL_RO);
++		return;
++	}
+ 	/*
+ 	 * Remove the write permissions from the linear alias of .text/.rodata
+ 	 */
+@@ -1198,8 +1210,15 @@
+ 	 * Note that contiguous mappings cannot be remapped in this way,
+ 	 * so we should avoid them here.
+ 	 */
+-	__map_memblock(pgdp, kernel_start, kernel_end,
+-		       PAGE_KERNEL, NO_CONT_MAPPINGS);
++	if ((unsigned long)bird_late < (unsigned long)bird_late_end) {
++		__map_memblock(pgdp, kernel_start, __pa_symbol(bird_late),
++			       PAGE_KERNEL, NO_CONT_MAPPINGS);
++		__map_memblock(pgdp, __pa_symbol(bird_late_end), kernel_end,
++			       PAGE_KERNEL, NO_CONT_MAPPINGS);
++	} else {
++		__map_memblock(pgdp, kernel_start, kernel_end,
++			       PAGE_KERNEL, NO_CONT_MAPPINGS);
++	}
+ 	memblock_clear_nomap(kernel_start, kernel_end - kernel_start);
+ 	arm64_kfence_map_pool(early_kfence_pool, pgdp);
+ }
+@@ -1421,9 +1440,35 @@
+ 	}
+ }
+ 
++static u64 __init bird_translation_par(unsigned long addr)
++{
++	u64 par;
++
++	asm volatile("at s1e1r, %1; isb; mrs %0, par_el1"
++		     : "=r" (par) : "r" (addr) : "memory");
++	return par;
++}
++
++static bool __init bird_translation_absent(unsigned long addr)
++{
++	u64 par = bird_translation_par(addr);
++	/* PAR F=1 and FSC=0b0001xx: translation fault at some level. */
++	return (par & 1) && ((par >> 1) & 0x3c) == 4;
++}
++
+ void __init paging_init(void)
+ {
+ 	map_mem(swapper_pg_dir);
++	if ((unsigned long)bird_late < (unsigned long)bird_late_end) {
++		unsigned long addr;
++		BUG_ON((bird_translation_par((unsigned long)_stext) & 1) ||
++		       (bird_translation_par((unsigned long)lm_alias(_stext)) & 1));
++		for (addr = (unsigned long)bird_late; addr < (unsigned long)bird_late_end;
++		     addr += PAGE_SIZE)
++			BUG_ON(!bird_translation_absent(addr) ||
++			       !bird_translation_absent((unsigned long)lm_alias((void *)addr)));
++		pr_info("bird split A: high and linear late translations absent\n");
++	}
+ 
+ 	memblock_allow_resize();
+ 

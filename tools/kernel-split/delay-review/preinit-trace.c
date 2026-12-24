@@ -36,6 +36,10 @@ static void observe(unsigned cpu, void *arg)
         for(uint64_t p=0;p<(end-begin)/4096;p++) { rp+=read_pages[p]!=0; wp+=write_pages[p]!=0; }
         fprintf(file,"END pages=%u instructions=%u read_pages=%u write_pages=%u reads=%" PRIu64 " writes=%" PRIu64 "\n",pages,insns,rp,wp,read_accesses,write_accesses);
         fflush(file);
+#ifdef BIRD_STOP_AT_ENTRY
+        /* Negative-only mapping probe: never execute userspace or mount. */
+        _Exit(0);
+#endif
         return;
     }
     uint64_t off=pc>=va?pc-va:pc>=pa?pc-pa:UINT64_MAX;
