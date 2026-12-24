@@ -7,7 +7,7 @@
 # SCENES=FOLDER (PSP): only games with FOLDER/NAME.ppst, NAME as in shots/. Every arm starts from that same position, saved by the installed version, and plays 60 s, A held and the stick forward from second 4; no way back in. A game without one is named and left out.
 # OUT gets: speed every 2 s and pictures a second (RetroArch, from run.so), breaks = holes in the recorded sound with the second and ms, dry = the sound card's own count (its gaps also count silence, card_xrun_ms is real), crash lines, the leave and the way back in.
 # shots/GAME-ARM-SECOND: a quarter-size picture of the panel. For the PSP also shots/…-speed, the corner with PPSSPP's own speed (iShowStatusFlags = 6). manysum.py reads all of it.
-import ctypes, fcntl, glob, gzip, json, mmap, os, re, signal, struct, subprocess as sp, sys, time
+import ctypes, fcntl, glob, gzip, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, time
 sys.path.insert(0, '/run/bird-lab'); import axis
 L = '/run/bird-lab/'; P = '/run/bird/'; REC = P+'content-session.pid'; ROMS = '/storage/roms/'; STATES = '/storage/bird-data/States/'; PSPS = ROMS+'savestates/'
 out, games, arms = sys.argv[1], sys.argv[2], sys.argv[3:]; now = time.monotonic; held = {}; mounts = []; signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
@@ -137,11 +137,24 @@ def play(o, name, psp):
 short = lambda rel: re.sub(r'\W+', '', os.path.basename(rel).rsplit('.', 1)[0])[:24]
 
 
+def fresh():   # each arm finds the card's own PSP saves, not what the arm before it saved. saves0 is made in the first run, from what is older than this boot's cover
+    d = '/storage/roms/PSP/PSP/SAVEDATA'; first = L+'saves0'
+    assert any('bird-shadow' in l and ' /storage/roms/PSP/PSP ' in l for l in open('/proc/self/mountinfo')), 'the PSP saves are not covered'
+    if not os.path.isdir(first):
+        os.path.isdir(first+'.new') and shutil.rmtree(first+'.new'); os.mkdir(first+'.new'); up = time.time()-float(r('/proc/uptime').split()[0])
+        for n in os.listdir(d):
+            if os.stat(d+'/'+n).st_mtime < up: shutil.copytree(d+'/'+n, first+'.new/'+n)
+        os.rename(first+'.new', first)
+    for n in os.listdir(d): shutil.rmtree(d+'/'+n)
+    shutil.copytree(first, d, dirs_exist_ok=True)
+
+
 def once(rel, arm):
     psp = rel.startswith('PSP/'); name = short(rel)+'-'+arm; o = dict(game=rel, arm=arm, heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'
     if SCENES: o['scene'] = f'{SCENES}/{short(rel)}.ppst'
     open(L+'scene', 'w').write(o.get('scene', ''))   # the arms' wrapper reads it
     for f in positions(rel)+(glob.glob(PSPS+'*') if psp else []): os.path.isfile(f) and os.unlink(f)
+    if psp: fresh()
     mark = r('/proc/uptime').split()[0]; keep = [], []; shot = None
     try:
         for l in r(f'{L}arms/{arm}/binds').splitlines():
