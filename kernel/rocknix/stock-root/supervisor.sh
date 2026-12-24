@@ -392,10 +392,12 @@ transition_settle() {
 # TERM would reach it and its owner, which sends its own, and a second one ends
 # RetroArch in the middle of its save (docs/POWER_OFF.md). The menu has no game
 # open, so this costs it one look. Only a game that is there and got no clear
-# answer refuses, never a record that was left behind.
+# answer refuses, never a record that was left behind, and only once per start:
+# otherwise nothing but holding the power button would help.
 SESSION_RECORD=${BIRD_SESSION_PID:-/run/bird/content-session.pid}
 EXIT_PROGRAM=${BIRD_EXIT_PROGRAM:-/flash/bird/bird-fixed-control-exit.sh}
 CONTENT_GROUPS=${BIRD_CONTENT_GROUPS:-/sys/fs/cgroup/system.slice}
+GAME_REFUSED=${BIRD_GAME_REFUSED:-/run/bird/shutdown-refused-game}
 close_game() {
 	local result group key value
 	[ -e "$SESSION_RECORD" ] || return 0
@@ -408,6 +410,11 @@ close_game() {
 	for group in "$CONTENT_GROUPS"/bird-content-*.scope/cgroup.events; do
 		while read -r key value; do
 			[ "$key:$value" = populated:1 ] || continue
+			if [ -e "$GAME_REFUSED" ]; then
+				printf 'bird shutdown goes on, refused once open game=%s\n' "$group"
+				return 0
+			fi
+			: >"$GAME_REFUSED"
 			printf 'bird shutdown refused open game=%s\n' "$group"
 			return 74
 		done 2>/dev/null <"$group"

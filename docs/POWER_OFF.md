@@ -57,7 +57,8 @@ shutdown`) did meet one, in every build up to 19: PID 1's TERM reached the game 
 one, and RetroArch leaves at once at a second TERM, in the middle of its save. The state on the card stayed the one before it. For the build after 19:
 
 1. **The request ends the game first**, with the script of the exit buttons, before the light goes off, and then waits for its
-   save as for any other. If the script can't tell (its status 2) and a content group still has processes, the request is refused.
+   save as for any other. If the script can't tell (its status 2) and a content group still has processes, the request is refused,
+   once per start (`/run/bird/shutdown-refused-game`): the next one goes on, and PID 1 still gives everything its 21 s.
    A record without a game, of another start or torn, holds nothing up, and the script gets 27 s at most.
 2. **RetroArch ignores a second TERM** ([bird-leave.patch](../tools/system/bird-leave.patch)). Whoever asks kills one that does not
    leave: `bird-scope` after 4 s, or 20 with a live save, PID 1 after 21.
@@ -65,7 +66,10 @@ one, and RetroArch leaves at once at a second TERM, in the middle of its save. T
 [test-shutdown-open-game.py](../kernel/rocknix/tests/test-shutdown-open-game.py) runs the real bird-init as PID 1 of its own
 namespaces with the real request, script and `bird-scope`, and a stand-in for the game. Without the first change the save
 is lost, with it it is whole at a restart and a power off. A deaf game is killed after 4 s and three kinds of stale record
-hold nothing up. The second change compiles, but RetroArch has not run with it.
+hold nothing up. The second change compiles, but RetroArch has not run with it: P5.
+
+A program that ignores TERM now makes a power off last up to 26 s behind a dark screen. If `not all ended, kill` shows up in an
+ordinary one on a unit, that program gets fixed, not the limit.
 
 ## Ranked, what is left
 
@@ -111,3 +115,8 @@ the charger in, five times. Afterwards the card must show no new `bird-init-shut
 **P4, the panel wakes again** (with P1's file, A): make a shutdown fail with
 `mkdir /run/bird/unsaved-00000000000000000000000000000000; touch /run/bird/unsaved-00000000000000000000000000000000/job`, choose
 Shutdown, and the menu must come back lit and whole. Remove the folder afterwards.
+
+**P5, two TERMs during a save** (C, no hands, **before a build with the changed RetroArch is signed**): in a game with a large state
+(N64 or Dreamcast), play some seconds, note the state file's time, then
+`p=$(pidof retroarch); kill -TERM $p; usleep 50000; kill -TERM $p`. The menu comes back, the state is new, and Resume continues at the
+last picture. Five times, with 20, 50, 100, 200 and 400 ms between the two.
