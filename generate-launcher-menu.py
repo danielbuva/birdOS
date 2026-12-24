@@ -40,6 +40,14 @@ MAX_RESERVE = 11   # its row goes on with ": 999 MB"
 ACCENTED = "ÁÀÂÃÉÊÍÓÔÕÚÑÇÈÌÒÙÄÖÜËÎÏÛ"
 GLYPHS = re.compile(r"[A-Z0-9 !%&'()*,./:>?" + ACCENTED + "-]+")
 MARKS = {ord(c): chr(ord("a") + i) for i, c in enumerate(ACCENTED)}
+# A translation may also write Russian, Chinese, Japanese or Korean. Their
+# glyphs travel in the language's own file (docs/MENU.md, Languages).
+CYRILLIC = "".join(map(chr, range(0x410, 0x430))) + "\u0401"
+WIDE = "\u3000-\u30ff\u4e00-\u9fff\uac00-\ud7a3\uff01-\uff5e"
+TRANSLATED = re.compile(r"[A-Z0-9 !%&'()*,./:>?_" + ACCENTED + CYRILLIC + WIDE + "-]+")
+# These Russian letters look like Latin ones and use theirs.
+LOOKALIKE = str.maketrans("\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425", "ABEKMHOPCTX")
+GLYPH_FILE = TEXTS / "glyphs.txt"
 
 
 @dataclasses.dataclass
@@ -226,8 +234,48 @@ def packed(value: str) -> bytes:
     return value.translate(MARKS).encode("ascii") + b"\0"
 
 
+def wide(c: str) -> bool:
+    return ord(c) >= 0x3000
+
+
+def columns(value: str) -> int:
+    """Letter cells a text takes: a wide character takes two."""
+    return len(value) + sum(map(wide, value))
+
+
+def glyphs() -> dict[str, list[int]]:
+    """Rows of dots for each character the font in the launcher does not have."""
+    out = {}
+    for line in GLYPH_FILE.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            code, *rows = line.split()
+            out[chr(int(code.removeprefix("U+"), 16))] = [int(r, 16) for r in rows]
+    return out
+
+
 def language_file(english: list[str], own: list[str]) -> bytes:
-    return b"BIRDMENU" + identity(english).to_bytes(4, "little") + b"".join(map(packed, own))
+    """The texts, then the glyphs they need. A Cyrillic letter with its own
+    shape is one byte from 1 up. A wide character is two: a byte above those,
+    below a space, and one from 0x80 up. Names on a card hold neither."""
+    own = [t.translate(LOOKALIKE).translate(MARKS) for t in own]
+    used = dict.fromkeys(c for t in own for c in t if ord(c) > 0x7F)
+    narrow = [c for c in used if not wide(c)]
+    broad = [c for c in used if wide(c)]
+    first = len(narrow) + 1
+    if first > 0x20 or len(broad) > (0x20 - first) * 128:
+        raise SystemExit("too many letters for one language file")
+    code = {c: bytes([i + 1]) for i, c in enumerate(narrow)}
+    code |= {c: bytes([first + i // 128, 0x80 + i % 128]) for i, c in enumerate(broad)}
+    out = b"BIRDMENU" + identity(english).to_bytes(4, "little")
+    out += b"".join(b"".join(code.get(c) or c.encode("ascii") for c in t) + b"\0" for t in own)
+    if used:
+        table = glyphs()
+        for c in used:
+            if c not in table or len(table[c]) != (12 if wide(c) else 8):
+                raise SystemExit(f"no glyph for {c!r}: run tools/menu-glyphs.py")
+        out += bytes([len(narrow)]) + b"".join(bytes(table[c]) for c in narrow)
+        out += b"".join(r.to_bytes(2, "little") for c in broad for r in table[c])
+    return out
 
 
 def translated(name: str, table: str, order: list[Node], settings: dict[str, Setting],
@@ -241,7 +289,7 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
         if not line or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if len(fields) != 2 or fields[0] in known or not GLYPHS.fullmatch(fields[1]):
+        if len(fields) != 2 or fields[0] in known or not TRANSLATED.fullmatch(fields[1]):
             stop(f"line {number} is not one new English text, a tab and letters the menu has: {line!r}")
         known[fields[0]] = fields[1]
     unused = set(known)
@@ -254,7 +302,7 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
         if key not in known:
             stop(f"nothing for {english!r}")
         unused.discard(key)
-        if len(known[key]) > limit:
+        if columns(known[key]) > limit:
             stop(f"longer than {limit}: {known[key]!r}")
         return known[key]
 
@@ -267,7 +315,8 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
         for k, s in settings.items()}
     said = {k: say(w, word_limit(w), f"word.{k}:") for k, w in words.items()}
     for k, w in said.items():
-        if " " not in w and k not in ("on", "off") and not k.startswith("card-") and w.translate(MARKS) != w:
+        marked = w.translate(MARKS) != w and any(c in ACCENTED + "\u0419\u0401" for c in w)
+        if " " not in w and k not in ("on", "off") and not k.startswith("card-") and marked:
             stop(f"the help line and the picture panel have no room for a mark: {w!r}")
     if unused:
         stop(f"the menu has no {sorted(unused)[0]!r}")
@@ -282,7 +331,7 @@ def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], 
         if node.target == "second-card":
             for k, word in words.items():
                 label = f"{node.label}: {'9999 ' if k == 'card-files' else ''}{word}"
-                if k.startswith("card-") and not k.endswith("-note") and len(label) > MAX_TEXT:
+                if k.startswith("card-") and not k.endswith("-note") and columns(label) > MAX_TEXT:
                     stop(f"row does not fit: {label}")
         if node.kind != "setting":
             continue
@@ -295,7 +344,7 @@ def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], 
         elif name == "passthrough":
             choices = [words["on"], words["off"]]
         for label in choices:
-            if len(f"{node.label}: {label}") > MAX_TEXT:
+            if columns(f"{node.label}: {label}") > MAX_TEXT:
                 stop(f"row does not fit: {node.label}: {label}")
 
 

@@ -352,6 +352,12 @@ static __attribute__((noinline, minsize)) void read_app_rows(void) {
     }
 }
 
+/* Glyphs a language file brought for letters the launcher's font does not have
+ * (Russian, Chinese, Japanese, Korean), or 0: a count of narrow ones, those
+ * with 8 rows of 5 dots, then wide ones with 12 rows of 12. */
+static const u8 *menu_glyphs;
+static u32 menu_wide_glyphs;
+
 /* Puts every text of the menu in one language (docs/MENU.md, Languages). The
  * file belongs to one build: any other one leaves all as it was. The texts in
  * use stay whole while the next ones are read. Rows of installed apps keep the
@@ -364,9 +370,16 @@ static __attribute__((noinline, minsize, unused)) int read_menu_language(const c
     u32 id = 0U, count = 0U;
     if (size <= 12 || !string_starts_with(at, "BIRDMENU")) return 0;
     for (u32 i = 12U; i-- > 8U;) id = id << 8 | (u8)at[i];
-    for (long i = 12; i < size; i++) count += !at[i];
-    if (id != MENU_TEXT_IDENTITY || count != MENU_TEXT_COUNT || at[size - 1])
+    long end = 12; /* after the last text; the rest is glyphs */
+    while (end < size && count < MENU_TEXT_COUNT) count += !at[end++];
+    if (id != MENU_TEXT_IDENTITY || count != MENU_TEXT_COUNT || at[end - 1]) return 0;
+    u32 glyph_bytes = (u32)(size - end);
+    u32 narrow = glyph_bytes ? (u8)at[end] : 0U;
+    if (narrow > 31U || (glyph_bytes && (glyph_bytes < 1U + narrow * 8U ||
+                                         (glyph_bytes - 1U - narrow * 8U) % 24U)))
         return 0;
+    menu_glyphs = glyph_bytes ? (const u8 *)at + end : 0;
+    menu_wide_glyphs = glyph_bytes ? (glyph_bytes - 1U - narrow * 8U) / 24U : 0U;
     side ^= 1U;
     at += 12;
 #define NEXT_TEXT(slot) do { slot = at; while (*at++) {} } while (0)

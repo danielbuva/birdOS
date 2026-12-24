@@ -250,9 +250,16 @@ the screens outside the menu: Wi-Fi, Bluetooth, the input tester, updates, messa
 - **To add a language:** its file, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the launcher's font.
   The console build writes the files with `generate-launcher-menu.py --languages`.
 - **Hidden until a reader has checked it** (dani): a file without a line in `menu.tsv` is checked like the others and goes into no build.
-  French, German and Italian wait this way. Our translations, nobody who reads them has seen them. To release one, add its line.
+  French, German, Italian, Russian, Chinese (simplified), Japanese and Korean wait this way. Our translations, nobody who reads
+  them has seen them. To release one, add its line, with its name in Latin letters: the English menu has no other letters.
 - **A file of another build** changes nothing: it carries the identity of the English texts. The menu then stays as it was and says that the setting was not saved.
-- **Chinese is not possible this way.** Its characters don't fit five by seven dots, so it needs a second way to draw text and a font.
+- **Russian, Chinese, Japanese and Korean** bring their letters in their own file (about 7 KB for Chinese), so the other
+  languages carry none. Russian letters are five by seven like ours. The others are 12 by 12, drawn at two screen dots each, and
+  take two letter cells, so a row holds nine. They come from [glyphs.txt](../launcher/menu-text/glyphs.txt): after a text changes,
+  run `python3 tools/menu-glyphs.py FONT.ttf` ([licence](../LICENSING.md)). In English the menu pays one test per letter drawn
+  and about 1 KB of program (compiled, not timed on a device).
+- **For the reader to judge:** the wide characters stand apart, the name down the side lies on its side like the Latin ones,
+  and Japanese uses the Chinese shapes of the shared characters.
 - Spanish and Portuguese are ours too and no native speaker has read them.
 
 ## Locking the menu
