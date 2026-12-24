@@ -154,3 +154,29 @@ This is a mapping prerequisite only. The bounded worker diagnostic has
 not become a returning handler. The authenticated handoff, complete
 publication/rollback protocol, concurrent access, real game and hardware
 coherency evidence remain open. No target configuration changed.
+
+## Analysis: remaining handler integration boundary
+
+At main `094d9cfec557861faa93d1a3a2d0a8406355f69d`, the existing
+[archive handoff](https://github.com/danielbuva/birdOS/blob/094d9cfec557861faa93d1a3a2d0a8406355f69d/tools/system/late-archive.patch#L71-L145)
+is a process-context protocol: `bird_archive_finish` calls `ioremap`,
+`wait_for_it` sleeps with `usleep_range`, and
+`bird_archive_wait` waits for a completion. It is not reusable from
+the pre-Linux-abort entry, which has demonstrably reached the private
+stack without those facilities. The current loader contract describes
+archive transport and integrity, not a verified descriptor for each
+late executable block. The existing checksum/arrival markers are not
+an approved release identity.
+
+The synthetic fixed-digest worker passed because its expectation was
+part of the known guest build; this does not establish that expectation
+for a real arriving image. The required integration inputs are an
+owner-reviewed immutable build/variant/block identity, a bounded
+arrival/status interface usable from the early entry, and the
+watchdog/unfinished-state handoff covering the entire late range.
+Neither an ordinary archive wait nor the owner’s standalone publication
+experiment demonstrates the integrated path. The fully loaded and
+negative-map menu gate is verified; the returning handler, delayed
+and concurrent misses, and fallback tests are not verified. Hold
+publication until those interfaces are agreed; retain the ordinary
+kernel and the existing verification and recovery path.
