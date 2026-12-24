@@ -171,7 +171,16 @@ fn decides(m: Bring, c: Carry) -> Carry {
     if last == 0u8 && emu(t, me).srm != 0u8 && !m.asks_both { return finish(t) }
     if last != 0u8 && m.looks_on && !has(m, emu(t, last)) { last = 0u8 }
     if last == 0u8 {
-        for e: u8 in 1..4u8 { if last == 0u8 && e != me && has(m, emu(t, e)) { last = e } }
+        // The first with more than the card shows, otherwise the one with the newest.
+        let more = false
+        for e: u8 in 1..4u8 {
+            let x = emu(t, e)
+            if e != me && has(m, x) && !more {
+                let knows = x.ram != 0u8 || m.knows_point && point_newer(x)
+                if knows || last == 0u8 || x.srm > emu(t, last).srm { last = e }
+                more = knows
+            }
+        }
         if last == 0u8 { return finish(t) }
     }
     t.from = last
