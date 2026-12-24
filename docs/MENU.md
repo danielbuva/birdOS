@@ -163,7 +163,7 @@ For all of them:
 
 ## Sounds, screensaver and clips
 
-Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS7).
+Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS10).
 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
@@ -173,10 +173,31 @@ Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on
 
 **Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
 datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
-skips the service. It starts after applications are ready, and lets go of the sound device when a game starts, in
+skips the service. It starts after applications are ready ([the first press](#the-first-press) covers the time before), and lets go of the sound device when a game starts, in
 standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
 our own tune when there are none. The tune and the clicks are made by the program from numbers
 (`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
+
+### The first press
+
+With Clicks or Both, the first press after the picture is heard (dani, 2026-12-24). Host-tested with a stand-in sound
+chip, on no unit (MS8 to MS10). The sound service only comes once applications are ready, so until then a second
+program plays: `bird-click` (`kernel/rocknix/stock-root/bird-click.c`, 4 KB, no libraries).
+
+| Step | When | |
+| --- | --- | --- |
+| `post-flash.sh` starts it | Release check passed and BIRD-DATA mounted, about 225 ms after Linux starts (estimate) | Only if `Bird/state/click-level` is there |
+| It takes the menu's socket | At once | Presses wait there |
+| It sets the mixer as last heard, opens the codec | About 270 ms more (measured on C) | A press that waited sounds now |
+| `bird-chime` asks for the socket | When the sound service is up | It lets go at the next half second without a press, 3 s at the latest |
+| PipeWire opens the card | Once `bird-click` is gone (`BIRD_CODEC_JOB`) | It stays powered, so nothing should pop |
+
+A press can be made at about 380 ms and the codec is ready at about 495, so a very early click is up to about 115 ms
+late, never missing (estimate). It also lets go at once for a game or an app, and after 8 seconds whatever happens.
+
+`click-level` is the codec's mixer as it was when `bird-chime` last saw it, so volume and route are the person's. It
+is removed when clicks are turned off, and when sound goes to a TV or a headset. With no file, nothing is started:
+the start with sounds off tests for it once.
 
 **Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) or
 "BIRDOS", at a new place every 10 seconds. The first press only ends it. The screen still dims, 5 minutes after the
