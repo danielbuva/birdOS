@@ -1,0 +1,277 @@
+/* Collections, the "Add to" page and the random game (docs/COLLECTIONS.md).
+ *
+ * A collection is Bird/state/collections/NAME.txt with one address a line, as
+ * in favorites.txt. Nothing is kept between presses but the names and the rows
+ * of the open one; adding and removing rewrite the file from its own lines, so
+ * a line this card can't resolve is never lost. Nothing here runs before the
+ * first picture unless that picture is a collection page.
+ *
+ * Included by bird-launcher.c, behind the items and the settings. */
+#ifndef BIRD_COLLECTIONS_H
+#define BIRD_COLLECTIONS_H
+
+#define COLLECTION_SUFFIX ".txt"
+
+static long sys_getdents64(int fd, void *buffer, u64 length) {
+    return syscall6(61, fd, (long)buffer, (long)length, 0, 0, 0);
+}
+
+static __attribute__((noinline, minsize)) void collection_path(
+    const char *name, const char *suffix, char *path) {
+    u32 length = append_text(path, 0U, COLLECTIONS_PATH "/");
+    length = append_text(path, length, name);
+    (void)append_text(path, length, suffix);
+}
+
+static int name_before(const char *a, const char *b) {
+    while (*a && *a == *b) a++, b++;
+    return (u8)*a < (u8)*b;
+}
+
+/* A name too long, or not ending in .txt, is no collection. */
+static __attribute__((noinline, minsize)) void add_collection_name(const char *file) {
+    char name[COLLECTION_NAME_MAX + 1U], label[COLLECTION_NAME_MAX + 1U];
+    u32 length = (u32)string_length(file), at;
+    if (file[0] == '.' || length <= 4U || length - 4U > COLLECTION_NAME_MAX ||
+        !line_is(file + length - 4U, 4U, COLLECTION_SUFFIX) ||
+        collection_count == COLLECTION_MAX)
+        return;
+    length -= 4U;
+    for (u32 i = 0U; i < length; i++) {
+        u8 byte = (u8)file[i];
+        if (byte < 32U) return;
+        name[i] = (char)byte;
+        label[i] = byte >= 'a' && byte <= 'z' ? (char)(byte - 32U)
+                   : byte > 126U ? '?' : (char)byte;
+    }
+    name[length] = label[length] = 0;
+    for (at = collection_count; at && name_before(label, collection_label[at - 1U]); at--) {
+        (void)append_text(collection_file[at], 0U, collection_file[at - 1U]);
+        (void)append_text(collection_label[at], 0U, collection_label[at - 1U]);
+    }
+    (void)append_text(collection_file[at], 0U, name);
+    (void)append_text(collection_label[at], 0U, label);
+    collection_count++;
+}
+
+static __attribute__((noinline, minsize)) void read_collections(void) {
+    u64 buffer[128];
+    long count;
+    int fd = (int)fixed_open(COLLECTIONS_PATH, O_RDONLY | O_CLOEXEC);
+    collection_count = 0U;
+    if (fd < 0) {
+        collections_read = fd == -ENOENT;
+        return;
+    }
+    while ((count = sys_getdents64(fd, buffer, sizeof(buffer))) > 0)
+        for (long at = 0; at < count;) {
+            /* struct linux_dirent64: the length at 16, the name at 19. */
+            const u8 *entry = (const u8 *)buffer + at;
+            add_collection_name((const char *)entry + 19);
+            at += (long)(entry[16] | (u32)entry[17] << 8);
+        }
+    collections_read = count == 0;
+    sys_close(fd);
+}
+
+static u32 collection_rows(void) {
+    if (!collections_read && storage_ready) read_collections();
+    return collection_count;
+}
+
+/* The number of the collection with this file name, or collection_count. */
+static __attribute__((noinline, minsize)) u32 find_collection(const char *name) {
+    u32 i = 0U;
+    while (i < collection_count && !string_equal(name, collection_file[i])) i++;
+    return i;
+}
+
+/* Calls line() for each line of a file that is an address. Returns 0, or an
+ * error; a callback that fails ends the walk. */
+static __attribute__((noinline, minsize)) long walk_addresses(
+    const char *path, int (*line_of)(char *, u32, void *), void *context) {
+    char chunk[512], line[CATALOG_PATH_MAX_BYTES + 2U];
+    u32 length = 0U;
+    int overflow = 0;
+    long fd = fixed_open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return fd;
+    for (;;) {
+        long n = sys_read((int)fd, chunk, sizeof(chunk));
+        if (n == -EINTR) continue;
+        if (n < 0) goto fail;
+        for (long i = 0; i < (n ? n : 1); i++) {
+            char c = n ? chunk[i] : '\n';
+            if (c != '\n') {
+                if (length <= CATALOG_PATH_MAX_BYTES) line[length++] = c;
+                else overflow = 1;
+                continue;
+            }
+            if (length && line[length - 1U] == '\r') length--;
+            if (!overflow && length && length <= CATALOG_PATH_MAX_BYTES &&
+                line_of(line, length, context) < 0)
+                goto fail;
+            length = 0U;
+            overflow = 0;
+        }
+        if (!n) break;
+    }
+    sys_close((int)fd);
+    return 0;
+fail:
+    sys_close((int)fd);
+    return -1;
+}
+
+static int take_open_line(char *line, u32 length, void *context) {
+    u32 item;
+    (void)context;
+    if (open_count == COLLECTION_ROWS_MAX ||
+        !item_line_well_formed(line, length))
+        return 0;
+    item = find_item(line, length);
+    if (item == ITEM_NONE ||
+        (item >= ITEM_NODE && item < ITEM_SYSTEM &&
+         node_is_hidden(item & ITEM_INDEX)))
+        return 0;
+    for (u32 i = 0U; i < open_count; i++)
+        if (open_items[i] == item) return 0;
+    open_items[open_count++] = item;
+    return 0;
+}
+
+/* Reads the rows of the open collection. 0 if it has none. */
+static __attribute__((noinline, minsize)) u32 load_open_collection(void) {
+    char path[sizeof(COLLECTIONS_PATH) + COLLECTION_NAME_MAX + 8U];
+    open_count = 0U;
+    collection_path(open_name, COLLECTION_SUFFIX, path);
+    if (walk_addresses(path, take_open_line, 0) < 0) open_count = 0U;
+    return open_count;
+}
+
+struct address_edit {
+    const char *address;
+    int out;     /* -1: only look */
+    int found;
+    u32 kept;
+};
+
+static int edit_line(char *line, u32 length, void *context) {
+    struct address_edit *edit = context;
+    if (line_is(line, length, edit->address)) {
+        edit->found = 1;
+        return 0;
+    }
+    edit->kept++;
+    if (edit->out < 0) return 0;
+    line[length] = '\n';
+    return write_exact(edit->out, line, length + 1U);
+}
+
+/* Puts the address at the end of a collection, or takes it out. Its own lines
+ * are copied into a new file that replaces it. The last one out takes the
+ * collection with it. */
+static __attribute__((noinline, minsize)) int write_collection(
+    const char *name, const char *address, int add) {
+    char path[sizeof(COLLECTIONS_PATH) + COLLECTION_NAME_MAX + 8U];
+    char temp[sizeof(COLLECTIONS_PATH) + COLLECTION_NAME_MAX + 8U];
+    struct address_edit edit = {address, -1, 0, 0U};
+    long dir;
+    int failed;
+    collection_path(name, COLLECTION_SUFFIX, path);
+    collection_path(name, ".tmp", temp);
+    edit.out = (int)fixed_create(temp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (edit.out < 0) return -1;
+    failed = walk_addresses(path, edit_line, &edit) < 0;
+    if (add && !failed) {
+        u32 length = (u32)string_length(address);
+        failed = write_exact(edit.out, address, length) < 0 ||
+                 write_exact(edit.out, "\n", 1U) < 0;
+    }
+    failed = failed || sys_fsync(edit.out) < 0;
+    failed = sys_close(edit.out) < 0 || failed;
+    if (!failed && !add && !edit.kept) {
+        failed = fixed_unlink(path) < 0;
+        fixed_unlink(temp);
+    } else if (!failed) {
+        failed = fixed_rename(temp, path) < 0;
+    }
+    if (failed) {
+        fixed_unlink(temp);
+        return -1;
+    }
+    dir = fixed_open(COLLECTIONS_PATH, O_RDONLY | O_CLOEXEC);
+    if (dir >= 0) {
+        (void)sys_fsync((int)dir);
+        sys_close((int)dir);
+    }
+    return 0;
+}
+
+static __attribute__((noinline, minsize)) int collection_holds(
+    const char *name, const char *address) {
+    char path[sizeof(COLLECTIONS_PATH) + COLLECTION_NAME_MAX + 8U];
+    struct address_edit edit = {address, -1, 0, 0U};
+    collection_path(name, COLLECTION_SUFFIX, path);
+    (void)walk_addresses(path, edit_line, &edit);
+    return edit.found;
+}
+
+/* The rows of the "Add to" page: Favorites, each collection, a new one. */
+static u32 add_rows(void) {
+    return collection_count + 2U;
+}
+
+static u32 add_item_on_row(u32 row) {
+    if (!row) return ITEM_NODE | MENU_NODE_FAVORITES;
+    if (row <= collection_count) return ITEM_COLLECTION | (row - 1U);
+    return row == collection_count + 1U ? ITEM_NEW_COLLECTION : ITEM_NONE;
+}
+
+static int add_row_is_member(u32 row) {
+    if (!row) return is_item_favorite(add_item);
+    return row <= collection_count && (add_members >> (row - 1U) & 1U);
+}
+
+/* What the keyboard screen is asked to do, in the launch request: "new" and an
+ * address, or "edit" and a name. */
+static __attribute__((noinline, minsize)) int write_collection_request(
+    const char *verb, const char *value) {
+    int fd = (int)fixed_create(LAUNCH_REQUEST, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    int failed;
+    if (fd < 0) return -1;
+    failed = write_exact(fd, verb, string_length(verb)) < 0 ||
+             write_exact(fd, value, string_length(value)) < 0 ||
+             write_exact(fd, "\n", 1U) < 0;
+    if (sys_close(fd) < 0 || failed) {
+        fixed_unlink(LAUNCH_REQUEST);
+        return -1;
+    }
+    return 0;
+}
+
+/* A song started from a collection goes on through the songs after it, and
+ * around to the ones before. The player reads this once and removes it. */
+static __attribute__((noinline, minsize)) void write_playlist(u32 first_row) {
+    u32 songs = 0U;
+    int fd;
+    for (u32 i = 0U; i < open_count; i++)
+        songs += open_items[i] >= ITEM_MEDIA && open_items[i] < ITEM_NODE;
+    if (songs < 2U) return;
+    fd = (int)fixed_create(PLAYLIST_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0) return;
+    for (u32 i = 0U; i < open_count; i++) {
+        u32 item = open_items[(first_row + i) % open_count];
+        const char *path;
+        if (item < ITEM_MEDIA || item >= ITEM_NODE) continue;
+        path = resolve_live_path(catalog_media_entry_path(item & ITEM_INDEX));
+        if (!path) continue;
+        if (write_exact(fd, path, string_length(path)) < 0 ||
+            write_exact(fd, "\n", 1U) < 0) {
+            fixed_unlink(PLAYLIST_PATH);
+            break;
+        }
+    }
+    sys_close(fd);
+}
+
+#endif

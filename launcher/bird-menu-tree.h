@@ -18,8 +18,8 @@ static long read_small_file(const char *path, char *text, u64 size);
 static u32 list_count(u32 list);
 static int list_known(u32 list);
 
-/* The most rows a page can have: fixed ones, every app and a root without a tile. */
-#define MENU_ROWS_MAX (MENU_PAGE_MAX + MENU_APPS + 1U)
+/* The most rows a page can have: fixed ones, every app and the roots without a tile. */
+#define MENU_ROWS_MAX (MENU_PAGE_MAX + MENU_APPS + MENU_ROOTS - MENU_TILES)
 
 /* Kid and kiosk mode (docs/MENU.md, Locking the menu). */
 #define MENU_LOCK_KIOSK 1U
@@ -102,21 +102,20 @@ static __attribute__((noinline, minsize)) u32 next_app(u32 page, u32 node) {
     return 0U;
 }
 
-/* The root that has no tile, or 0. */
-static __attribute__((noinline, minsize)) u32 spare_root(void) {
-    for (u32 root = 1U, tile; root <= MENU_ROOTS; root++) {
-        for (tile = 0U; tile < MENU_TILES && home_tile[tile] != root; tile++) {}
-        if (tile == MENU_TILES) return root;
-    }
-    return 0U;
+static __attribute__((noinline, minsize)) int root_has_no_tile(u32 node) {
+    u32 tile = 0U;
+    if (!node || node > MENU_ROOTS) return 0;
+    while (tile < MENU_TILES && home_tile[tile] != node) tile++;
+    return tile == MENU_TILES;
 }
 
 /* Every root stays in reach: one without a tile is the last row of a page. */
 static __attribute__((noinline, minsize)) u32 menu_parent(u32 node) {
     if (menu_lock == MENU_LOCK_KIDS && node == MENU_NODE_FAVORITES) return 0U;
-    if (menu_node[node].parent || !node || node != spare_root())
+    if (menu_node[node].parent || !root_has_no_tile(node))
         return menu_node[node].parent;
-    return node == MENU_NODE_FAVORITES ? MENU_NODE_PLAY : MENU_NODE_MANAGE;
+    return node == MENU_NODE_FAVORITES || node == MENU_NODE_COLLECTIONS
+               ? MENU_NODE_PLAY : MENU_NODE_MANAGE;
 }
 
 /* Nine different roots, Manage and Quit among them: without those nobody could
@@ -132,7 +131,6 @@ static __attribute__((noinline, minsize)) int tiles_are_valid(const u8 *tile) {
 
 static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 index) {
     const struct menu_node *node = &menu_node[index];
-    u32 spare;
     if (node_is_hidden(index)) return 0;
     if (node->kind == MENU_KIND_LIST)
         return list_count(node->target) || !list_known(node->target);
@@ -140,16 +138,18 @@ static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 inde
     for (u32 child = node->first; child < node->first + node->count; child++)
         if (menu_node_leads_somewhere(child)) return 1;
     if (next_app(index, 0U)) return 1;
-    spare = spare_root();
-    return spare && menu_parent(spare) == index &&
-           menu_node_leads_somewhere(spare);
+    for (u32 root = 1U; root <= MENU_ROOTS; root++)
+        if (root_has_no_tile(root) && menu_parent(root) == index &&
+            menu_node_leads_somewhere(root))
+            return 1;
+    return 0;
 }
 
 /* Fills row with the nodes of a page in screen order and returns how many. Home
  * shows its nine tiles, except Create and Tools while they hold no app; muted
  * gets a bit for each other row that leads nowhere. */
 static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, u32 *muted) {
-    u32 count = 0U, spare = spare_root();
+    u32 count = 0U;
     *muted = 0U;
     if (!page && menu_lock == MENU_LOCK_KIDS) {
         row[0] = MENU_NODE_FAVORITES;
@@ -174,8 +174,10 @@ static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, 
         if (menu_node_leads_somewhere(child)) row[count++] = (u8)child;
     for (u32 app = 0U; (app = next_app(page, app));)
         if (menu_node_leads_somewhere(app)) row[count++] = (u8)app;
-    if (spare && menu_parent(spare) == page && menu_node_leads_somewhere(spare))
-        row[count++] = (u8)spare;
+    for (u32 root = 1U; root <= MENU_ROOTS; root++)
+        if (root_has_no_tile(root) && menu_parent(root) == page &&
+            menu_node_leads_somewhere(root))
+            row[count++] = (u8)root;
     return count;
 }
 
@@ -240,7 +242,8 @@ static __attribute__((noinline, minsize)) u32 find_app_page(const char *name, u3
             u32 i = 0U;
             if (menu_node[node].kind != MENU_KIND_PAGE &&
                 (menu_node[node].kind != MENU_KIND_LIST ||
-                 menu_node[node].target < MENU_LIST_LISTEN))
+                 menu_node[node].target < MENU_LIST_LISTEN ||
+                 menu_node[node].target > MENU_LIST_WATCH))
                 continue;
             while (i < length && key[i] == (name[i] == '.' ? '-' : name[i])) i++;
             if (i == length && !key[i] && node != MENU_NODE_QUIT &&
