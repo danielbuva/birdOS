@@ -54,6 +54,7 @@ only what the task needs:
 | Finch, the café theme in soft colours: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
 | Crossbill, the menu as a crossword: the laid-out grid, letter squares, its cost | [crossbill](apps/crossbill/README.md) |
 | Raven, the haunted house theme: the rooms are Home, portraits, its cost | [raven](apps/raven/README.md) |
+| Bellbird, the arena scoreboard theme: lineup cards, floodlights, its cost | [bellbird](apps/bellbird/README.md) |
 | Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |
 | Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
 | Duckling, the menu for ages 2 to 4: only while locked, friends instead of names, what was found about small children | [duckling](apps/duckling/README.md) |
