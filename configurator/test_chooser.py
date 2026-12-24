@@ -660,7 +660,10 @@ class Chooser(unittest.TestCase):
         self.assertEqual(theme.evaluate_all("els => els.map(e => e.value)"), ["night"])
         theme.check()
         # What a look costs is shown only once a handheld has measured it.
-        expect(self.page.locator("#theme-list .costs")).to_contain_text("Start to games and apps ready: not measured yet")
+        expect(self.page.locator("#theme-list .costs")).to_contain_text("Not measured yet against the birdOS menu")
+        # The page that switches looks stays while there is one to switch to.
+        expect(self.page.locator('#menu-layout input[value="menu-manage-appearance"]')).to_be_disabled()
+        expect(self.page.locator("#picked")).to_contain_text("switch on the handheld")
         expect(self.page.locator("#sum-detail")).to_contain_text("1 app · 1 extra look")
         theme.uncheck()
         boxes.nth(1).uncheck()
