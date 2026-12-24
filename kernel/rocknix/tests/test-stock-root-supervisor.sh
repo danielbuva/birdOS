@@ -1032,7 +1032,7 @@ awk '
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
 	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
-	/^(content_running|claim_running|claim_settled|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
+	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
@@ -1095,6 +1095,16 @@ FAKE
 chmod +x "$TMP/tester"
 CLAIM=$TMP/unsaved-0123456789abcdef0123456789abcdef
 KEPT=$TMP/kept/deadbeef-0123456789abcdef0123456789abcdef
+# An empty battery (--keep-saves): every folder is copied and nothing refuses.
+# A card that takes none of it says so, and the folders stay.
+reset_shutdown_case
+mkdir "$CLAIM" "$TMP/unsaved-1111"
+printf 'progress' >"$CLAIM/0.data"; printf 'older' >"$TMP/unsaved-1111/0.data"
+run_shutdown_case keep_saves >"$TMP/out"
+[ ! -s "$EVENTS" ] && diff -r "$CLAIM" "$KEPT" && [ -e "$TMP/kept/deadbeef-1111/0.data" ] || exit 1
+rm -rf "$TMP/kept"; : >"$TMP/kept"
+! run_shutdown_case keep_saves >"$TMP/out" 2>&1 && [ -e "$CLAIM/0.data" ] && [ ! -s "$EVENTS" ] || exit 1
+rm -rf "$TMP/kept" "$CLAIM" "$TMP/unsaved-1111"
 for action in request_reboot request_poweroff; do
 	went="save bl_power=4
 systemctl --force ${action#request_}"

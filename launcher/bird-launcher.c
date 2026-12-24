@@ -32,6 +32,7 @@ typedef signed long s64;
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
 #include "bird-battery-policy.h"
+#include "bird-battery-empty.h"
 #include "menu.generated.h"
 #include "catalog.generated.h"
 #include "theme.generated.h"
@@ -8543,7 +8544,8 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
 /* bird-standby saved a game, switched off and left its path (docs/
  * RECENT_GAMES.md). Go on there, unless someone is at the buttons: any press
  * during the start stays in the menu. The note goes first, so a game that
- * hangs is not opened again. */
+ * hangs is not opened again. With an empty battery and no charger the note
+ * stays for a later start (docs/LOW_BATTERY.md). */
 #define RESUME_NOTE MENU_DIM_SETTING_DIRECTORY "/resume"
 
 static __attribute__((noinline, minsize)) void take_resume_note(void) {
@@ -8553,6 +8555,13 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     struct pending_launch_state launch;
     u32 item;
     if (count < 0) return;
+#if BIRD_BATTERY_EMPTY
+    if (battery_percent < 0) battery_percent = read_battery_percent();
+    if (battery_percent >= 0 && battery_percent <= EMPTY_PERCENT && charging_state != 1) {
+        log_text("resume_note result=kept battery=empty\n");
+        return;
+    }
+#endif
     if (fixed_unlink(RESUME_NOTE) < 0) return;
     /* No end of line: the power went while it was written. */
     if (!count || line[count - 1] != '\n') return;

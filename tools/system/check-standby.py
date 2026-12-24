@@ -4,6 +4,7 @@ Never expose the real manager, power supplies, panel, proc or input devices
 to timer and cancellation tests. The parent observes ordinary files only.
 """
 from contextlib import contextmanager
+import fcntl
 from pathlib import Path
 import os
 import shutil
@@ -78,10 +79,13 @@ def check(root, binary, wrapper):
     install("/usr/bin/rocknix-fake-suspend", root / "usr/bin/rocknix-fake-suspend")
     # Use shell builtins throughout. Even the stalled command has no
     # grandchildren to outlive cancellation.
-    for cmd in ("bird-gain", "swaymsg", "systemctl", "bird-scope", "bird-fixed-control-exit.sh"):
+    for cmd in ("bird-gain", "swaymsg", "systemctl", "bird-scope", "bird-fixed-control-exit.sh", "supervisor.sh"):
         stub = root / ("flash/bird" if cmd.endswith(".sh") else "usr/bin") / cmd
         stub.write_text("""#!/bin/sh
 echo "${0##*/} $*" >>/run/calls
+# A step a test holds open until it writes to the pipe.
+if [ -p "/run/slow-${0##*/}" ]; then read -r line <"/run/slow-${0##*/}"; fi
+[ "${0##*/}" != supervisor.sh ] || [ ! -e /run/card-full ] || exit 1
 if [ -f /run/cut ]; then
     IFS= read -r at </run/cut
     [ "$at" != "${0##*/} $1" ] || { /usr/bin/busybox rm /run/cut; kill -9 $PPID; exit 0; }
@@ -461,6 +465,128 @@ fi
         awake(child)
     session.unlink()
     print("PASS held power button, note for the next start and menu rows", flush=True)
+
+    # "power empty" (docs/LOW_BATTERY.md). Nothing sends it yet.
+    slow = run / "slow-bird-fixed-control-exit.sh"
+
+    def off_after(child):
+        assert child.wait(timeout=6) == 0
+        assert "start poweroff.target" in read(calls), read(calls)
+        (bird / "standby.going").unlink(missing_ok=True)
+        run_action("native", "power")
+
+    def release_step():
+        # Returns once the stub has the pipe open for reading.
+        with open(slow, "w") as pipe:
+            pipe.write("\n")
+        slow.unlink()
+
+    def in_the_exit():
+        until(lambda: "bird-fixed-control-exit.sh" in read(calls))
+
+    put(config, boot_config)
+    # A TV, sleep switched off and a shut lid do not hold it up.
+    put(hdmi, "connected")
+    put(config, boot_config.replace("suspend.enable=1", "suspend.enable=0"))
+    play()
+    put(lid, "")
+    with action("native", "power", "empty") as child:
+        off_after(child)
+    assert note.read_text() == game + "\n"
+    lid.unlink(missing_ok=True)
+    put(hdmi, "disconnected")
+    put(config, boot_config)
+    # Charging cancels it; a cable with a weak supply does not.
+    put(status, "Charging")
+    play()
+    with action("native", "power", "empty") as child:
+        assert child.wait(timeout=6) == 0
+    assert "poweroff.target" not in read(calls) and "exit.sh" not in read(calls) and session.exists()
+    put(status, "Discharging")
+    put(usb, 1)
+    play()
+    with action("native", "power", "empty") as child:
+        off_after(child)
+    put(usb, 0)
+    # A cable that goes in while asleep, then the word: cancelled, the file the
+    # word came with is gone, and the handheld sleeps on behind its lid.
+    asked = bird / "empty-asked"
+    with action("native", "lid", "close") as child:
+        asleep()
+        put(status, "Charging")
+        calls.write_text("")
+        put(asked, "")
+        with action("native", "power", "empty") as other:
+            until(lambda: not asked.exists())
+            time.sleep(.3)
+            assert "poweroff.target" not in read(calls)
+            put(status, "Discharging")
+        run_action("native", "lid", "open")
+        assert child.wait(timeout=6) == 0
+    run_action("native", "lid", "open")
+    # A game that ignores the exit, an older failed save and a card that takes
+    # no copy: it goes off all the same, and says what was not kept.
+    put(run / "failed", "")
+    put(run / "card-full", "")
+    incomplete.mkdir()
+    kept_log = root / "storage/bird-data/Bird/log/empty-battery.log"
+    play()
+    with action("native", "power", "empty") as child:
+        off_after(child)
+    assert "supervisor.sh --keep-saves" in read(calls) and "could not be kept" in read(kept_log)
+    (run / "card-full").unlink()
+    kept_log.unlink()
+    play()
+    with action("native", "power", "empty") as child:
+        off_after(child)
+    assert "supervisor.sh --keep-saves" in read(calls) and not kept_log.exists()
+    (run / "failed").unlink()
+    incomplete.rmdir()
+    # The lid opened, the button pressed and a cable put in while it saves.
+    os.mkfifo(slow)
+    play()
+    with action("native", "power", "empty") as child:
+        in_the_exit()
+        # Both wait for the sleeper to end, as at a held button.
+        with action("native", "lid", "open") as other, action("native", "power") as press:
+            put(status, "Charging")
+            time.sleep(.1)
+            release_step()
+            assert child.wait(timeout=6) == 0 and other.wait(timeout=6) == 0 and press.wait(timeout=6) == 0
+    assert "start poweroff.target" in read(calls)
+    (bird / "standby.going").unlink(missing_ok=True)
+    put(status, "Discharging")
+    # "empty" in the middle of a held button's save: a press no longer cancels.
+    os.mkfifo(slow)
+    play()
+    with action("native", "power", "hold") as child:
+        in_the_exit()
+        with action("native", "power", "empty") as other:
+            time.sleep(.2)
+            release_step()
+            assert child.wait(timeout=6) == 0 and other.wait(timeout=6) == 0
+    assert "start poweroff.target" in read(calls)
+    (bird / "standby.going").unlink(missing_ok=True)
+    # Asleep with the lid shut, and music playing behind a shut lid.
+    for music in (False, True):
+        stay = open(bird / "stay-awake", "w") if music else None
+        if stay:
+            fcntl.flock(stay, fcntl.LOCK_EX)
+        play()
+        with action("native", "lid", "close") as child:
+            until(lambda: read(light) == "4")
+            time.sleep(.2)
+            assert child.poll() is None
+            with action("native", "power", "empty") as other:
+                assert child.wait(timeout=6) == 0 and other.wait(timeout=6) == 0
+        assert "start poweroff.target" in read(calls), music
+        (bird / "standby.going").unlink(missing_ok=True)
+        run_action("native", "lid", "open")
+        if stay:
+            stay.close()
+            (bird / "stay-awake").unlink()
+    session.unlink(missing_ok=True)
+    print("PASS empty battery: cable, hung game, full card, words during a save, closed lid", flush=True)
     print("PASS powered delay, uncertain telemetry, failed save and ordered mock shutdown", flush=True)
 
 

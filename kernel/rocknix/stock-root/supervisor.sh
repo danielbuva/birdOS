@@ -91,6 +91,8 @@ REQUEST_MODE=
 case "${1:-}" in
 	--request-poweroff) REQUEST_MODE=poweroff ;;
 	--request-reboot) REQUEST_MODE=reboot ;;
+	# bird-standby, switching off with an empty battery (docs/LOW_BATTERY.md).
+	--keep-saves) REQUEST_MODE=keep ;;
 esac
 
 # Only the stock service with its separate panel pre-start removed opts in.
@@ -362,6 +364,18 @@ save_notice() {
 	[ -n "$names" ] || return 0
 	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'A SAVE IS NOT ON THE CARD' \
 		"$names"$'\nTHE CARD MAY BE FULL. MAKE ROOM.' || :
+}
+
+# Every unwritten save, for an empty battery: nothing refuses, as staying on
+# would lose it. Fails when one could not be copied.
+keep_saves() {
+	local pending result=0
+	CARD_GIVEN_UP=
+	for pending in "$CONTENT_STATE_DIR"/unsaved-*; do
+		[ -e "$pending" ] || [ -L "$pending" ] || continue
+		claim_settled "$pending" || result=1
+	done
+	return "$result"
 }
 
 # A game that runs and can't be ended refuses, once per start.
@@ -763,7 +777,9 @@ if [ -n "$REQUEST_MODE" ]; then
 	exec 2>&1
 	uptime_now "bird dev request=$REQUEST_MODE uptime="
 	player_known
-	if [ "$REQUEST_MODE" = poweroff ]; then
+	if [ "$REQUEST_MODE" = keep ]; then
+		keep_saves
+	elif [ "$REQUEST_MODE" = poweroff ]; then
 		request_poweroff
 	else
 		request_reboot

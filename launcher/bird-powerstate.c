@@ -14,6 +14,7 @@
  * a launch owns its own changes.
  */
 
+#include "bird-battery-empty.h"
 #include "bird-battery-policy.h"
 #include "bird-timeleft.h"
 
@@ -433,6 +434,61 @@ static void refresh_time_left(void) {
     replace_file(LEFT_NEW, LEFT_PATH, put_number(p, (unsigned)minutes));
 }
 
+#if BIRD_BATTERY_EMPTY
+/* The battery is as good as empty: warn, then have bird-standby save and
+ * switch off (docs/LOW_BATTERY.md). */
+#define EMPTY_ASKED "/run/bird/empty-asked"
+static struct battery_empty battery_empty;
+static const char *const empty_argv[] = {"/flash/bird/bird-suspend.sh", "power", "empty", 0};
+static const char *const empty_envp[] = {"PATH=/usr/bin:/bin", 0};
+
+/* RetroArch shows the words over its game, as for the screen limits. */
+static void warn_empty(void) {
+    static const char words[] = "SHOW_MSG Battery low. Plug in.\n";
+    static const struct { u16 family; unsigned char port[2], address[4], zero[8]; } to =
+        {2 /* AF_INET */, {55355 >> 8, 55355 & 255}, {127, 0, 0, 1}, {0}};
+    long fd = sys_socket(2, SOCK_DGRAM, 0);
+    if (fd < 0) return;
+    syscall6(206 /* sendto */, fd, (long)words, sizeof(words) - 1, 0, (long)&to, sizeof(to));
+    sys_close((int)fd);
+}
+
+static void say_empty(void) {
+    /* The file first: bird-standby removes it when it does not switch off. */
+    long fd = sys_open(EMPTY_ASKED, O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
+    if (fd >= 0) sys_close((int)fd);
+    log_text("battery=empty\n");
+    if (syscall6(220 /* clone */, 17 /* SIGCHLD */, 0, 0, 0, 0, 0) == 0) {
+        syscall6(221 /* execve */, (long)empty_argv[0], (long)empty_argv, (long)empty_envp, 0, 0, 0);
+        sys_exit(127);
+    }
+}
+
+static void look_for_empty(void) {
+    struct timespec now = {0, 0};
+    int millivolts = -1;
+    syscall6(113, CLOCK_BOOTTIME, (long)&now, 0, 0, 0, 0);
+    if (battery_empty.sent && !path_exists(EMPTY_ASKED)) empty_cancelled(&battery_empty);
+    if (capacity >= 0 && capacity <= EMPTY_VOLTAGE_FROM) {
+        int microvolts = read_integer("/sys/class/power_supply/battery/voltage_now");
+        if (microvolts > 0) millivolts = microvolts / 1000;
+    }
+    switch (empty_look(&battery_empty, discharging,
+                       read_integer("/sys/class/power_supply/axp20x-usb/online"),
+                       capacity, millivolts, now.sec)) {
+    case EMPTY_WARN:
+        if (!path_exists(STANDBY_STATE)) warn_empty();
+        break;
+    case EMPTY_NOW: say_empty(); break;
+    default: break;
+    }
+}
+#define SOON() empty_soon(&battery_empty)
+#else
+#define look_for_empty() ((void)0)
+#define SOON() 0
+#endif
+
 static void refresh_power_state(int log_mode) {
     int old_discharging = discharging;
     int old_capacity = capacity;
@@ -446,6 +502,7 @@ static void refresh_power_state(int log_mode) {
     if (capacity >= 0) low_state = capacity <= limit + low_state;
     show_light();
     refresh_time_left();
+    look_for_empty();
 
     /* One mark per percent, so an empty battery costs at most that much of
      * the playtime record, and one when the cable comes or goes. */
@@ -951,7 +1008,8 @@ static void run(u64 *stack) {
     log_policy();
     read_rate();
     refresh_power_state(2);
-    if (discharging == 1) arm_timer(CAPACITY_SECONDS, 0);
+    int soon = SOON();
+    if (discharging == 1) arm_timer(soon ? EMPTY_APART : CAPACITY_SECONDS, 0);
     if (native) charge_tick(events[CHARGE].fd, 0);
     for (int i = 0; i < nfds; i++) events[i].events = POLLIN;
 
@@ -992,10 +1050,12 @@ static void run(u64 *stack) {
                 int gauge = charge.online && gauge_changed(changes, capacity, charge.last_capacity);
                 if (tick || gauge) charge_tick(events[CHARGE].fd, gauge);
             }
+            int was_soon = soon;
+            soon = SOON();
             if (discharging != 1) {
                 if (was_discharging == 1) disarm_timer();
-            } else if (due || was_discharging != 1) {
-                arm_timer(CAPACITY_SECONDS, 0);
+            } else if (due || was_discharging != 1 || soon != was_soon) {
+                arm_timer(soon ? EMPTY_APART : CAPACITY_SECONDS, 0);
             }
         }
     }
