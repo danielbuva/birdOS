@@ -24,7 +24,8 @@ def check(root, starter):
     (defaults / "config").mkdir(parents=True)
     (defaults / "drastic.gptk").write_text("controls")
     (defaults / "config/drastic.cfg").write_text(
-        "hires_3d = 1\nthreaded_3d = 1\nfix_main_2d_screen = 0\nbackup_in_savestates = 1\n")
+        "hires_3d = 1\nthreaded_3d = 1\nfix_main_2d_screen = 0\nbackup_in_savestates = 1\n"
+        "firmware.language = 1\n")
     executable(defaults / "drastic", """
 [[ -d backup && -d savestates && -f "$1" && $SDL_TOUCH_MOUSE_EVENTS == 0 ]] || exit 2
 if [[ -f $LAB/system.cfg ]]; then
@@ -101,7 +102,7 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     assert backup.samefile(roms / "NDS") and slots.samefile(roms / "savestates/nds")
     cfg = profile / "config/drastic.cfg"
     first = ("hires_3d = 0\nthreaded_3d = 1\nfix_main_2d_screen = 0\n"
-             "backup_in_savestates = 1\n")
+             "backup_in_savestates = 1\nfirmware.language = 1\n")
     assert cfg.read_text() == first
     expected = {path: path.lstat().st_ino for path in (backup, slots, cfg)}
     launch(before='sed() { exit 3; }')
@@ -126,6 +127,35 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     launch(False, 'awk() { return 1; }')
     assert cfg.read_text() == first.replace("threaded_3d = 1", "threaded_3d = 0")
     launch()
+    assert cfg.read_text() == first
+
+    # The menu's language, until the player picks one in DraStic.
+    menu = root / "storage/bird-data/Bird/state/language"
+    menu.parent.mkdir(parents=True)
+    for code, before, after in ((None, 0, 0), ("es", 1, 5), ("es", 5, 5), ("fr", 5, 2), ("pt", 2, 1),
+                                ("es", 1, 5), (None, 5, 1), ("de", 1, 3), ("de", 0, 0), ("it", 0, 0),
+                                ("es", 1, 1), (None, 1, 1)):
+        menu.unlink(missing_ok=True)
+        if code:
+            menu.write_text(code + "\n")
+        cfg.write_text(first.replace("language = 1", f"language = {before}"))
+        launch()
+        assert cfg.read_text() == first.replace("language = 1", f"language = {after}"), (code, before)
+        if before == after:
+            launch(before='sed() { exit 3; }')
+    (profile / "language-from-menu").unlink()
+    launch()
+    # Padded by the configurator, and switched off for games.
+    menu.write_text("es      \n")
+    cfg.write_text(first)
+    launch()
+    assert cfg.read_text() == first.replace("language = 1", "language = 5")
+    menu.with_name("game-language").write_text("off\n")
+    launch()
+    assert cfg.read_text() == first
+    menu.with_name("game-language").unlink()
+    menu.write_text("        \n")
+    launch(before='sed() { exit 3; }')
     assert cfg.read_text() == first
 
     # A second directory is possible on case-sensitive storage.

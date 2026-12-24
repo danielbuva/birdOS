@@ -1,7 +1,7 @@
 birdOS in PPSSPP 2.0.2. The fixed folders, the hidden mouse and the sound of a
 second copy come from ROCKNIX's patches 001, 003 and 004 (GPL-2.0-or-later).
 Saves, the resume point, the end of a dry movie queue, a sound reserve that follows
-the game and drawing every picture
+the game, the console's language from the handheld's menu and drawing every picture
 while a PSP dialog is up are ours. SDL has read the list of controllers already.
 
 So is a shorter start. Until they are needed, a game waits no more for the tables
@@ -420,6 +420,55 @@ the PSP's dialogs, and RAM that was just mapped is not cleared again.
  	NotifyMemInfo(MemBlockFlags::WRITE, PSP_GetUserMemoryBase(), PSP_GetUserMemoryEnd() - PSP_GetUserMemoryBase(), "MemInitU");
  
  	INFO_LOG(Log::sceKernel, "Kernel and user memory pools initialized");
+--- a/Core/HLE/sceUtility.cpp
++++ b/Core/HLE/sceUtility.cpp
+@@ -558,8 +558,46 @@ const std::map<std::string, std::pair<std::string, int>, std::less<>> &GetLangVa
+ 	return langValuesMapping_;
+ }
+ 
++// birdOS: the language chosen in the handheld's menu, for as long as neither language
++// here was changed. -1 for English, which has no file, and for one the PSP doesn't have.
++static int BirdLanguage() {
++	static const int language = [] {
++		static const std::map<std::string_view, int> codes = {
++			{"es", PSP_SYSTEMPARAM_LANGUAGE_SPANISH},
++			{"pt", PSP_SYSTEMPARAM_LANGUAGE_PORTUGUESE},
++			{"fr", PSP_SYSTEMPARAM_LANGUAGE_FRENCH},
++			{"de", PSP_SYSTEMPARAM_LANGUAGE_GERMAN},
++			{"it", PSP_SYSTEMPARAM_LANGUAGE_ITALIAN},
++			{"ru", PSP_SYSTEMPARAM_LANGUAGE_RUSSIAN},
++			{"ja", PSP_SYSTEMPARAM_LANGUAGE_JAPANESE},
++			{"ko", PSP_SYSTEMPARAM_LANGUAGE_KOREAN},
++			{"zh", PSP_SYSTEMPARAM_LANGUAGE_CHINESE_SIMPLIFIED},
++		};
++		// The first word of a small file, or nothing.
++		const auto word = [](const char *path) -> std::string {
++			char text[8] = "";
++			if (FILE *file = fopen(path, "re")) {
++				if (!fgets(text, sizeof(text), file))
++					text[0] = 0;
++				fclose(file);
++			}
++			text[strcspn(text, " \r\n")] = 0;
++			return text;
++		};
++		const std::string code = word("/storage/bird-data/Bird/state/language");
++		// A switch in the menu leaves games their own language.
++		if (code.empty() || word("/storage/bird-data/Bird/state/game-language") == "off")
++			return -1;
++		const auto found = codes.find(code);
++		return found == codes.end() ? -1 : found->second;
++	}();
++	return language;
++}
++
+ int GetPSPLanguage() {
+ 	if (g_Config.iLanguage == -1) {
++		if (g_Config.sLanguageIni == "en_US" && BirdLanguage() != -1)
++			return BirdLanguage();
+ 		const auto &langValuesMapping = GetLangValuesMapping();
+ 		auto iter = langValuesMapping.find(g_Config.sLanguageIni);
+ 		if (iter != langValuesMapping.end()) {
 --- a/Core/HW/MediaEngine.cpp
 +++ b/Core/HW/MediaEngine.cpp
 @@ -246,6 +246,12 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {

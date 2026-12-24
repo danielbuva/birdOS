@@ -763,9 +763,29 @@ unit. What it replaces is one revert away.
 | [PPSSPP 2.0.2](#wipeout-on-psp) | 15 games, two races | The sound reserve in a saved Ridge Racer race, the game's own save made by the old version, and by the new one read by the old, resume without a wrapper (PR1 to PR4) |
 | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) in place of Mupen64Plus-Next | Three games on A | 36 games old against new, battery saves with progress both ways with a Controller Pak |
 | [The lean RetroArch start](#what-a-retroarch-start-leaves-out), [starting while the file comes in](#starting-while-the-file-comes-in) | Host | Ten warm starts each, pads and a USB keyboard, the first message, a save and a normal close |
+| A saved position's preview picture is drawn again before it is read. Since `bird-repeat.patch` it could be black in games drawn by the GPU | Compiles, the RetroArch path read | Leave Super Mario 64 and Soulcalibur in play: the picture beside the position shows the game |
+| [The menu's language](LANGUAGES.md#in-games) in PSP, DS and Dreamcast games and in RetroArch | Host | Spanish: one PSP, DS and Dreamcast game that has it, RetroArch's menu and its letters, then English again |
 | Kiosk: 13 keys, keyboards after the first picture | Host | Eight starts each of a DS and a PSP game, a USB keyboard, the volume box, gptokeyb in a port |
 | SDL looks for pads itself in DS and ports | Host | Buttons in both, a pad plugged in later |
 | Light cores: quicker starts (NES, SNES, Mega Drive, Master System, PC Engine, 2600, GBA, arcade, C64, Amiga) | Same pictures, sound and memory on a computer | One game each: start, sound, own save, old position |
+
+**One build for all of it.** Network play, frames and effects, the performance display, the game switcher, Keep this
+song, the choice of core and the languages all change the same RetroArch or the same launch program, so they go into
+one build and one round on C. All 25 RetroArch patches apply together and the whole program compiles and links on a
+computer (2026-12-24). After 19 is out, from one commit of `main`:
+
+1. `fetch-cores` and `fetch-providers`: the N64 core and 16 new ones come from their projects' own pages.
+2. `apps`: RetroArch once, with the launch programs. Its own checks run here.
+3. `cores` with the 13 that changed: `fbneo mame2003_plus mgba genesis_plus_gx snes9x nestopia gambatte gearsystem
+   beetle_pce_fast stella vice_x64 puae2021 flycast2021`, then `mupen64plus_next`, then the 16 new ones. The other
+   cores stay as they are.
+4. `providers`: PPSSPP, the kiosk and DraStic's parts. `port-libs` after it, for the SDL that ports use.
+5. `clients`, `saves`, then `system-multilib` and its test. The start's file order is taken again from this SYSTEM.
+
+On C, all from memory first, in this order: what can lose a save (a normal close, two stops during a save, old saves
+both ways), then speed and sound of the games above, then each new feature's own list in
+[HANDHELD_CHECKS](HANDHELD_CHECKS.md). A feature that costs a game start, a frame or the way back to the menu
+anything while it is off comes out again. Then the switches that are still off are decided one by one.
 
 ### Resume here
 

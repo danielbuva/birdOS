@@ -169,6 +169,7 @@ void bird_resume_apply(void)
    if (bird_resume == BIRD_RESUME_FAILED && *resume_path)
       bird_resume_keep(why);
 failed:
+   bird_recap_ready(bird_resume == BIRD_RESUME_IDLE); /* bird-recap.h */
    if (bird_resume == BIRD_RESUME_FAILED)
    {
       const char *msg = msg_hash_to_str(MSG_FAILED_TO_LOAD_STATE);

@@ -125,7 +125,7 @@ SYSTEMS = (
 MEDIA_KINDS = (
     MediaKind(
         "LISTEN",
-        (".aac", ".flac", ".m3u", ".m3u8", ".m4a", ".mp3", ".ogg", ".opus", ".wav"),
+        (".aac", ".flac", ".m3u", ".m3u8", ".m4a", ".mp3", ".ogg", ".opus", ".song", ".wav"),
         "MPV",
         "ext-mpv-general",
     ),

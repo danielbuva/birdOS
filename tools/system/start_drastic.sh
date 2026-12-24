@@ -91,7 +91,22 @@ fi
 cfg=config/drastic.cfg
 settings=$J_CONF
 if [[ ! -e $settings && ! -L $settings ]]; then settings=/dev/null; fi
-options=$(BIRD_GAME="$game" LC_ALL=C awk '
+# The DS speaks the menu's language, and English for those it doesn't have. The
+# file beside its settings holds the number written here. Any other number but the
+# English it came with was picked in DraStic, and stays.
+code= wrote=1 games=
+{ read -r code </storage/bird-data/Bird/state/language; } 2>/dev/null
+if [[ -n $code ]]; then { read -r games </storage/bird-data/Bird/state/game-language; } 2>/dev/null; fi
+if [[ $games == off ]]; then code=; fi
+{ IFS= read -r wrote <language-from-menu; } 2>/dev/null
+case $code in
+    fr) language=2 ;;
+    de) language=3 ;;
+    it) language=4 ;;
+    es) language=5 ;;
+    *) language=1 ;;
+esac
+options=$(BIRD_GAME="$game" LC_ALL=C awk -v language="$language" -v wrote="$wrote" '
     function setting(key,    i, v) {
         for (i = 1; i <= 5; i++) {
             v = values[prefix[i] key]
@@ -118,23 +133,26 @@ options=$(BIRD_GAME="$game" LC_ALL=C awk '
     /^hires_3d = /          { if ($3 != (setting("hires_3d") == "1")) dirty = 1 }
     /^threaded_3d = /       { if ($3 != (setting("threaded_3d") == "1")) dirty = 1 }
     /^fix_main_2d_screen = / { if ($3 != (setting("follow_3d_renderer") == "1")) dirty = 1 }
+    /^firmware.language = / { if ($3 != wrote) language = $3; else if ($3 != language) dirty = moved = 1 }
     END {
         print setting("microphone_sensitivity")
         print setting("shader")
         print (setting("hires_3d") == "1"), (setting("threaded_3d") == "1"), \
-              (setting("follow_3d_renderer") == "1"), dirty + 0
+              (setting("follow_3d_renderer") == "1"), language, moved + 0, dirty + 0
     }
 ' "$settings" "$cfg") || fail "$settings and $cfg"
 {
     IFS= read -r mic
     IFS= read -r shader
-    read -r hires threaded follow dirty
+    read -r hires threaded follow language moved dirty
 } <<<"$options" || fail "$cfg"
 if [[ $dirty == 1 ]]; then
     if [[ -L $cfg ]]; then cfg=$(readlink -f "$cfg") || fail "$profile/config"; fi
     sed -i -e "s/^hires_3d = .*/hires_3d = $hires/" \
         -e "s/^threaded_3d = .*/threaded_3d = $threaded/" \
-        -e "s/^fix_main_2d_screen = .*/fix_main_2d_screen = $follow/" "$cfg" || fail "$cfg"
+        -e "s/^fix_main_2d_screen = .*/fix_main_2d_screen = $follow/" \
+        -e "s/^firmware.language = .*/firmware.language = $language/" "$cfg" || fail "$cfg"
+    [[ $moved == 0 ]] || printf '%s\n' "$language" >language-from-menu || fail "$profile/language-from-menu"
 fi
 
 # control-gen only supplied a link to this same database and the command

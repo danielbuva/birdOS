@@ -30,6 +30,13 @@ languages' files.
   English, and the screens find theirs by the English. A text that changed or is new shows in English until the file
   is replaced. No old text can stand beside a new one.
 
+`Bird/state/language` holds the chosen code, such as `es`; absent or all spaces is English. The configurator
+fills a fixed-size file in the image, so trailing spaces don't count.
+
+**Use in games** (the row under Language, on by default): a game whose console has a language setting of its own
+follows. `Bird/state/game-language` holds `off` when it is switched off and is absent when on. Which systems
+follow is the emulator side's job.
+
 ## Adding a text
 
 - **A menu row or a word of the menu:** a line in every file of [launcher/menu-text](../launcher/menu-text), or the
@@ -50,6 +57,23 @@ Korean wait for a reader.
 Russian letters are five by seven like ours. Chinese, Japanese and Korean are 12 by 12, drawn at two screen dots
 each, and take two letter cells, so a row holds nine. For a reader to judge: the wide characters stand apart, the
 name down the side lies on its side like the Latin ones, and Japanese uses the Chinese shapes of shared characters.
+
+## In games
+
+Where a console had a language of its own, a game that starts in it starts in the menu's. On `main` for build 20,
+compiled and checked on a computer, on no unit.
+
+| Console | Languages | A choice that stays |
+| --- | --- | --- |
+| PSP | All of the menu's | A game or program language changed in PPSSPP |
+| DS | Spanish, French, German, Italian | A language picked in DraStic |
+| Dreamcast | Spanish, French, German, Italian | Any value but Auto of the core's language option |
+| RetroArch's messages and menu | Those four and Brazilian Portuguese | A language saved in RetroArch |
+
+Each program reads the first word of `state/language` itself as a game starts. In English there is none, which costs one
+open. With a language set it reads `state/game-language` too: `off` starts every game as if no language were set, and
+RetroArch's menu with it. Where the console lacks the language, games start in English as before. Saves and regions are not touched, and
+a saved position keeps the language it was made in.
 
 ## Not yet
 
