@@ -7,7 +7,7 @@
  *
  * usage: film ROOT SCRIPT | ffmpeg -f rawvideo -pix_fmt bgr0 -s 720x480 -r 30 -i - OUT.mp4
  * ROOT holds storage/, sys/ and so on. SCRIPT has lines "WAIT_MS BUTTON": u d l r
- * a b x y m (Menu) s (Start) L R, "." only waits, "p NAME" waits and notes the frame. */
+ * a b x y m (Menu) s (Start) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame. */
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,12 +68,20 @@ static void film_read_script(void) {
     film_due += 400;
 }
 
+static int film_held; /* Down is held */
 static void film_press(void) {
     static const struct { char name; u16 code; } codes[] = {
         {'u', BTN_DPAD_UP}, {'d', BTN_DPAD_DOWN}, {'l', BTN_DPAD_LEFT}, {'r', BTN_DPAD_RIGHT},
         {'a', BTN_EAST}, {'b', BTN_SOUTH}, {'x', BTN_WEST}, {'y', BTN_NORTH}, {'m', BTN_MODE},
-        {'s', BTN_START}, {'L', H700_BTN_TL}, {'R', H700_BTN_TR},
+        {'s', BTN_START}, {'L', H700_BTN_TL}, {'R', H700_BTN_TR}, {'Z', H700_BTN_TL2}, {'C', H700_BTN_TR2},
     };
+    if (film_button == 'D' || film_button == '^') {
+        film_held = film_button == 'D';
+        memset(film_pad, 0, sizeof(film_pad));
+        film_pad[0].type = EV_KEY, film_pad[0].code = BTN_DPAD_DOWN, film_pad[0].value = film_held;
+        film_pad_count = 1, film_pad_at = 0;
+        return;
+    }
     for (size_t i = 0; i < sizeof(codes) / sizeof(*codes); i++) {
         if (codes[i].name != film_button) continue;
         memset(film_pad, 0, sizeof(film_pad));
@@ -176,7 +184,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
             f->xpanstep = f->ypanstep = 1;
             f->line_length = RG34XX_FB_STRIDE, f->smem_len = RG34XX_FB_BYTES;
         } else if (a0 == PAD_FD && (a1 & 0xffff) == 0x4518) {
-            memset((void *)a2, 0, 96); /* no key is held */
+            memset((void *)a2, 0, 96); /* no key is held, but for D */
+            if (film_held) ((u8 *)a2)[BTN_DPAD_DOWN / 8] |= (u8)(1 << (BTN_DPAD_DOWN % 8));
         }
         return 0;
     case 73: return film_wait((void *)a0, a1, (const void *)a2);

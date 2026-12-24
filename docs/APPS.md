@@ -271,7 +271,10 @@ than birdOS.
 
 **Decided (dani, 2026-12-23):** a separate **apps key**, with a spare, whose public halves are carried in the signed
 build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it. Until then
-the real key is made, shortly before the first app release and only when dani says so, everything uses throwaway test keys, and no build trusts any.
+the real key is made, shortly before the first app release and only when dani says so, everything uses test keys.
+
+**Decided (dani, 2026-12-24):** builds for our own units, from build 20 on, trust one **test apps key**. It lies beside the test
+signing key (`apps.pem`, `apps.pub`), its private half only on the Mac. `release.sh` refuses it in a build for other people.
 
 ## The store
 
