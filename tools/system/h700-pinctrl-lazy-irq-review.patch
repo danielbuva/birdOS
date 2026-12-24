@@ -1,0 +1,115 @@
+H700 review only: map GPIO IRQs at acquisition or direct OF request, never on hard IRQ or non-sleeping lookup. Existing mask and wake ownership stay.
+--- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
+@@ -1066,6 +1066,38 @@
+ 	return pin;
+ }
+ 
++/*
++ * GPIO IRQ lookup is allowed in non-sleeping context. Allocate when the
++ * GPIO is acquired instead, alongside the existing pinctrl request, not
++ * in gpio_to_irq() or the chained handler. A direct OF IRQ spec maps via
++ * the domain callback. A GPIO-capable output may also keep a mapping.
++ */
++static int sunxi_pinctrl_gpio_request(struct gpio_chip *chip, unsigned offset)
++{
++	struct sunxi_pinctrl *pctl = gpiochip_get_data(chip);
++	struct sunxi_desc_function *desc;
++	struct irq_domain *domain;
++	unsigned int pinnum = pctl->desc->pin_base + offset;
++	int ret;
++
++	desc = sunxi_pinctrl_desc_find_function_by_pin(pctl, pinnum, "irq");
++	domain = READ_ONCE(pctl->domain);
++	if (desc && !domain)
++		return -EPROBE_DEFER;
++
++	ret = gpiochip_generic_request(chip, offset);
++	if (ret || !desc)
++		return ret;
++
++	if (!irq_create_mapping(domain, desc->irqbank * IRQ_PER_BANK +
++				desc->irqnum)) {
++		gpiochip_generic_free(chip, offset);
++		return -ENOMEM;
++	}
++
++	return 0;
++}
++
+ static int sunxi_pinctrl_gpio_to_irq(struct gpio_chip *chip, unsigned offset)
+ {
+ 	struct sunxi_pinctrl *pctl = gpiochip_get_data(chip);
+@@ -1085,6 +1117,8 @@
+ 	dev_dbg(chip->parent, "%s: request IRQ for GPIO %d, return %d\n",
+ 		chip->label, offset + chip->base, irqnum);
+ 
++	if (!READ_ONCE(pctl->domain))
++		return -EPROBE_DEFER;
+ 	return irq_find_mapping(pctl->domain, irqnum);
+ }
+ 
+@@ -1299,7 +1333,21 @@
+ 	return 0;
+ }
+ 
++static int sunxi_pinctrl_irq_map(struct irq_domain *domain, unsigned int irq,
++				 irq_hw_number_t hwirq)
++{
++	struct sunxi_pinctrl *pctl = domain->host_data;
++
++	irq_set_lockdep_class(irq, &sunxi_pinctrl_irq_lock_class,
++			      &sunxi_pinctrl_irq_request_class);
++	irq_set_chip_and_handler(irq, &sunxi_pinctrl_edge_irq_chip,
++				 handle_edge_irq);
++	irq_set_chip_data(irq, pctl);
++	return 0;
++}
++
+ static const struct irq_domain_ops sunxi_pinctrl_irq_domain_ops = {
++	.map		= sunxi_pinctrl_irq_map,
+ 	.xlate		= sunxi_pinctrl_irq_of_xlate,
+ };
+ 
+@@ -1324,9 +1372,12 @@
+ 	if (val) {
+ 		int irqoffset;
+ 
+-		for_each_set_bit(irqoffset, &val, IRQ_PER_BANK)
+-			generic_handle_domain_irq(pctl->domain,
+-						  bank * IRQ_PER_BANK + irqoffset);
++		for_each_set_bit(irqoffset, &val, IRQ_PER_BANK) {
++			if (generic_handle_domain_irq(pctl->domain,
++						      bank * IRQ_PER_BANK + irqoffset))
++				/* No mapping: it is masked; retire stale status. */
++				writel(BIT(irqoffset), pctl->membase + reg);
++		}
+ 	}
+ 
+ 	chained_irq_exit(chip, desc);
+@@ -1667,7 +1718,7 @@
+ 
+ 	last_pin = pctl->desc->pins[pctl->desc->npins - 1].pin.number;
+ 	pctl->chip->owner = THIS_MODULE;
+-	pctl->chip->request = gpiochip_generic_request;
++	pctl->chip->request = sunxi_pinctrl_gpio_request;
+ 	pctl->chip->free = gpiochip_generic_free;
+ 	pctl->chip->set_config = gpiochip_generic_config;
+ 	pctl->chip->get_direction = sunxi_pinctrl_gpio_get_direction;
+@@ -1732,16 +1783,6 @@
+ 		goto gpiochip_error;
+ 	}
+ 
+-	for (i = 0; i < (pctl->desc->irq_banks * IRQ_PER_BANK); i++) {
+-		int irqno = irq_create_mapping(pctl->domain, i);
+-
+-		irq_set_lockdep_class(irqno, &sunxi_pinctrl_irq_lock_class,
+-				      &sunxi_pinctrl_irq_request_class);
+-		irq_set_chip_and_handler(irqno, &sunxi_pinctrl_edge_irq_chip,
+-					 handle_edge_irq);
+-		irq_set_chip_data(irqno, pctl);
+-	}
+-
+ 	for (i = 0; i < pctl->desc->irq_banks; i++) {
+ 		/* Mask and clear all IRQs before registering a handler */
+ 		writel(0, pctl->membase +
