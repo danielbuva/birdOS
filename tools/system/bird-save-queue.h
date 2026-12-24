@@ -187,7 +187,10 @@ static void start_saves(bool played)
     oom_score(OOM_SAVE);
     int result = drain_saves();
     if (played) {
-        sleep(1);   /* the menu reads the card as it comes back */
+        signal(SIGTERM, SIG_DFL);   /* a shutdown syncs by itself and must not wait for this */
+        sleep(1);                   /* the menu reads the card as it comes back */
+        if (!access(OSD, F_OK))
+            sleep(5);               /* and so does a game that is starting already */
         if (!sync_volumes())
             perror("Bird sync after a game");
     }

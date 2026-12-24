@@ -156,8 +156,9 @@ heavy game must not leave a save in RAM.
 **What a game wrote by itself.** Arcade games, DOSBox, ScummVM, ports and apps write their files without `fsync`,
 and Linux kept them in RAM for up to 30 s more. The same process now syncs both volumes one second after a game or
 an app has ended, once its saves are written: `/storage` first, since it is a file on the data partition, then that
-partition and the card's own cache. The second gives the menu the card first. The menu does not wait, but every exit
-now starts this process, which so far only a saved state did. Host-tested, on no unit. Owed on A: exit to menu of a
+partition and the card's own cache. The second gives the menu the card first, and when the next game is starting by
+then the sync waits five more. A shutdown ends this process at once and syncs by itself. The menu does not wait, but
+every exit now starts this process, which so far only a saved state did. Host-tested, on no unit. Owed on A: exit to menu of a
 Game Boy and an arcade game, old against new, a game started right after leaving one, and the time the sync takes.
 
 **What may run into a pending save**
