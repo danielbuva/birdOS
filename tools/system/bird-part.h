@@ -32,6 +32,7 @@ static const struct part { const char *name, *path, *title; } parts[] = {
     { "portmaster-runtime", "/usr/config/PortMaster", "PORTS" },
     { "ppsspp", "/usr/bin/ppsspp", "PSP" },
     { "arcade", "/usr/lib/libretro/fbneo_libretro.so", "ARCADE" },
+    { "scummvm", "/usr/lib/libretro/scummvm_libretro.so", "SCUMMVM" },
     { "ds", "/usr/config/drastic", "DS" },
     { "save-import", "/usr/lib/bird-import", "SAVE IMPORT" },
 };

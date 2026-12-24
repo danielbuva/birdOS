@@ -44,6 +44,8 @@ change.
   output are not remembered across a restart. A new route starts unmuted.
 - `bird-standby` still owns mute during standby. Because no mute is stored, the
   `state-routes.lua` patch in `audio.sh` has no job left.
+- A wake releases the output that standby muted, even when a headset has taken over by then. The
+  [sound model](../tools/sound-model/README.md) checks who holds the codec and who muted what.
 - A stream that starts before any card waits for one.
 - A stream that asked not to be moved stays silent if its output disappears.
 - Local clients get full access. There are no sandboxed clients to restrict.
@@ -159,7 +161,11 @@ Play-time buffer sizes are not set here: each program asks for its own
 
 ## Start-up
 
-Powering the codec up takes 0.27 s on C and holds its PCM, which the probe
+Powering the codec up took 0.27 s on C before `h700-codec.patch` was on a unit. **On A with build 18 it takes 1 to 2 ms**
+(isolated, 2026-12-24, service stopped, codec closed for 8 s, 48 kHz, n=4 after one with library loading): from open to the
+first moving pointer 2.0 to 2.6 ms, warm 1.7 to 1.8. A change between 44.1 and 48 kHz costs 40 ms more, all in the clock search
+(n=3), and the first open after a start should pay that once (E). When the first sample can be heard was not measured: the
+pointer shows data on its way to the chip, not sound. The job holds the PCM meanwhile, which the probe
 needs. Until build 11 the whole daemon waited for that job, and applications
 waited for the daemon. Now only the probe waits:
 
@@ -194,6 +200,16 @@ n=5 each, alternating, median and range. Direction only:
 `audio_guest.py check` holds the PCM for four seconds and passes: the server
 answers, an early client plays on the dummy output and moves to the speaker at
 the saved volume, the child is reaped, and a job that fails costs nothing.
+
+## Menu sounds
+
+`bird-chime` ([MENU](MENU.md#sounds-screensaver-and-clips)) is an ordinary Pulse client of the sound process, only
+when a person turns menu sounds on. It holds no stream while a game runs, in standby, or at rest, so it adds nothing
+to a game's sound path. Its buffer is 160 ms at most and it starts after 40 ms. Host-tested against a PulseAudio null
+sink, not yet against our module on a unit.
+
+With clicks on, `bird-click` opens the codec directly before the service starts, and the service waits for it in
+place of its own `aplay` job ([MENU](MENU.md#the-first-press)).
 
 ## If the sound process dies in a game
 

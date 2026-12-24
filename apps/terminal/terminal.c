@@ -83,7 +83,7 @@ static void draw_cell(int row, int column, struct cell c, bool turned)
     uint32_t ink = c.ink & 0xffffff, paper = c.paper, *out = kit_canvas() + y * KIT_W + x;
     if (turned) {
         paper = KIT_ACTIVE;
-        ink = KIT_BAR_TEXT;
+        ink = KIT_ACTIVE_TEXT;
     }
     int at = c.letter <= 32 ? 0 : small ? find(code_8x16, COUNT(code_8x16), c.letter)
                                         : find(code_12x24, COUNT(code_12x24), c.letter);
@@ -157,7 +157,7 @@ static void draw_help(void)
     else
         snprintf(text, sizeof(text), "%s", kit_word("A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU LEAVE"));
     kit_fill(0, y, KIT_W, HELP_H, KIT_PANEL);
-    kit_text(8, y + 4, 2, back || control ? KIT_ACTIVE : KIT_QUIET, text);
+    kit_hint(12, y + 5, back || control ? KIT_ACTIVE : KIT_QUIET, KIT_PANEL, text);
 }
 
 /* The keyboard, the letters' size or both changed. */

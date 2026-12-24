@@ -21,7 +21,7 @@
 static const struct { const char *folder, *name; } all[] = {
     {"32X", "sega32x"}, {"A2600", "atari2600"}, {"A5200", "atari5200"}, {"A7800", "atari7800"},
     {"AMIGA", "amiga"}, {"ARDUBOY", "arduboy"}, {"ATARI800", "atari800"}, {"ATARIST", "atarist"},
-    {"ATOMISWAVE", "atomiswave"}, {"C64", "c64"}, {"CAVESTORY", "cavestory"},
+    {"ATOMISWAVE", "atomiswave"}, {"C64", "c64"}, {"CAVESTORY", "cavestory"}, {"SCUMMVM", "scummvm"}, {"EASYRPG", "easyrpg"},
     {"CHANNELF", "channelf"}, {"CHIP8", "chip8"}, {"COLECO", "colecovision"}, {"CPC", "amstradcpc"},
     {"CPS1", "cps1"}, {"CPS2", "cps2"}, {"CPS3", "cps3"}, {"DOOM", "doom"}, {"DOS", "pc"},
     {"DREAMCAST", "dreamcast"}, {"FBNEO", "fbneo"}, {"FC", "famicom"}, {"GB", "gb"}, {"GBA", "gba"},

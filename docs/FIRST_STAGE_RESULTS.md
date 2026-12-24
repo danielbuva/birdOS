@@ -712,7 +712,7 @@ require that failure to stop the boot if revisiting alignment.
 
 ### Continuing the ROM card session
 
-**No usable state contract found.** U-Boot's `include/sunxi_image.h`
+**No usable state contract found** then. The ROM's code has since given one: [BOOT_ROM](BOOT_ROM.md#keep-the-roms-card-session). U-Boot's `include/sunxi_image.h`
 gives the ROM a boot medium field. The linked eGON path at `0x202e0`
 reads it from `0x20028`. It gives SPL the source and, with the SPL
 length, the raw sector. It gives no RCA, CID, addressing mode, card

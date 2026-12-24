@@ -12,7 +12,10 @@
  *   - power and lid events through ROCKNIX's proven fake-suspend helper; and
  *   - Select + Start through Bird's foreground-session exit contract;
  *   - Menu held + a tap on Select to go to another recent game, while the
- *     trial file is there (docs/GAME_SWITCH.md); and
+ *     trial file is there (docs/GAME_SWITCH.md);
+ *   - a tap on Menu alone for the in-game menu, and Menu + Y for the game's
+ *     guide, while their trial file is there (docs/GAME_MENU.md);
+ *   - Menu + B to keep the last 30 seconds, while they are being recorded; and
  *   - Menu + Select + Start through an on-demand logged UI recovery contract.
  *
  * It never grabs the H700 gamepad, so Bird and selected applications continue
@@ -75,9 +78,16 @@ typedef signed long s64;
 #define KEY_VOLUMEDOWN 114
 #define KEY_VOLUMEUP 115
 #define KEY_POWER 116
+#define BTN_B 304
+#define BTN_Y 307
+#define BTN_THUMBR 318
+#define BTN_DPAD_UP 544
+#define BTN_DPAD_DOWN 545
+#define BTN_DPAD_LEFT 546
 #define BTN_SELECT 314
 #define BTN_START 315
 #define BTN_MODE 316
+#define BTN_DPAD_RIGHT 547
 
 #define EVIOCSMASK 0x40104593UL
 
@@ -107,6 +117,12 @@ typedef signed long s64;
 #define EXIT_PROGRAM "/usr/bin/bird-scope"
 #endif
 #define SWITCH_ENABLED "/run/bird/game-switch"
+#define MENU_ENABLED "/run/bird/game-menu"
+#define MENU_TAP_US 500000 /* held longer it was meant as something else */
+#define CLIP_ENABLED "/run/bird/clip/ring"
+#ifndef CLIP_PROGRAM
+#define CLIP_PROGRAM "/usr/bin/bird-clip-save"
+#endif
 #define EXIT_HELPER "/flash/bird/bird-fixed-control-exit.sh"
 #define EMERGENCY_HELPER "/flash/bird/bird-emergency-recover.sh"
 #define KMSG_DEVICE "/dev/kmsg"
@@ -164,6 +180,12 @@ struct control_state {
     int exit_latched;
     int emergency_latched;
     int switch_latched; /* one switch for each hold of Menu */
+    int menu_wanted;    /* the in-game menu is there to be opened */
+    int menu_alone;     /* nothing else was pressed since Menu went down */
+    s64 menu_at_us;     /* when that was */
+    int clip_wanted;    /* the last seconds are there to be kept */
+    int all_buttons;    /* the pad should report every button */
+    int all_reported;   /* it does */
     int volume_up_held;
     int volume_down_held;
     int repeat_direction;
@@ -641,46 +663,82 @@ static char *append(char *to, const char *text) {
 
 /* Tell the program that draws the screen, which the session names in
  * OSD_TARGET. One datagram: it is lost if nobody listens yet. */
-static int show_level(const char *label, u64 level) {
-    static const char commands[] = "retroarch\n", kiosk[] = "kiosk\n";
-    char target[12] = {0};
-    char text[40];
-    char *end = text;
-    char address[2 + 1 + sizeof(KIOSK_SOCKET)] = {0};
+#define PLAYER_ADDRESS_SIZE (2 + 1 + sizeof(KIOSK_SOCKET))
+struct player {
+    char address[PLAYER_ADDRESS_SIZE];
     u64 address_size;
     int family;
+};
+
+/* Who shows the game: RetroArch, listening on its command port, or the kiosk. */
+static int find_player(struct player *player) {
+    static const char commands[] = "retroarch\n", kiosk[] = "kiosk\n";
+    char target[12] = {0};
+    u64 index;
     long fd = sys_open(OSD_TARGET, O_RDONLY | O_CLOEXEC);
 
     if (fd < 0) return 0;
     if (sys_read((int)fd, target, sizeof(target) - 1) < 0) target[0] = 0;
     sys_close((int)fd);
+    for (index = 0; index < PLAYER_ADDRESS_SIZE; index++)
+        player->address[index] = 0;
     if (strings_equal(target, commands)) {
-        family = AF_INET;
-        end = append(end, "SHOW_MSG ");
-        address[2] = (char)(RETROARCH_COMMAND_PORT >> 8);
-        address[3] = (char)(RETROARCH_COMMAND_PORT & 255);
-        address[4] = 127;
-        address[7] = 1;
-        address_size = 16;
+        player->family = AF_INET;
+        player->address[2] = (char)(RETROARCH_COMMAND_PORT >> 8);
+        player->address[3] = (char)(RETROARCH_COMMAND_PORT & 255);
+        player->address[4] = 127;
+        player->address[7] = 1;
+        player->address_size = 16;
     } else if (strings_equal(target, kiosk)) {
-        family = AF_UNIX;
+        player->family = AF_UNIX;
         /* An abstract name: a zero, then its bytes without an end. */
-        append(address + 3, KIOSK_SOCKET);
-        address_size = 2 + 1 + sizeof(KIOSK_SOCKET) - 1;
+        append(player->address + 3, KIOSK_SOCKET);
+        player->address_size = 2 + 1 + sizeof(KIOSK_SOCKET) - 1;
     } else
         return 0;
-    address[0] = (char)family;
+    player->address[0] = (char)player->family;
+    return 1;
+}
+
+static void tell_player(const struct player *player, const char *text,
+                        const char *end) {
+    long fd = sys_socket(player->family, SOCK_DGRAM | O_CLOEXEC);
+
+    if (fd < 0) return;
+    (void)sys_sendto((int)fd, text, (u64)(end - text), player->address,
+                     player->address_size);
+    sys_close((int)fd);
+}
+
+static int show_level(const char *label, u64 level) {
+    struct player player;
+    char text[40];
+    char *end = text;
+
+    if (!find_player(&player)) return 0;
+    if (player.family == AF_INET) end = append(end, "SHOW_MSG ");
     end = append(end, label);
-    end = append(end, family == AF_INET ? ": " : " ");
+    end = append(end, player.family == AF_INET ? ": " : " ");
     if (level >= 100U) *end++ = '1';
     if (level >= 10U) *end++ = (char)('0' + level / 10U % 10U);
     *end++ = (char)('0' + level % 10U);
-    end = append(end, family == AF_INET ? "%" : "\n");
-    fd = sys_socket(family, SOCK_DGRAM | O_CLOEXEC);
-    if (fd < 0) return 1;
-    (void)sys_sendto((int)fd, text, (u64)(end - text), address, address_size);
-    sys_close((int)fd);
+    end = append(end, player.family == AF_INET ? "%" : "\n");
+    tell_player(&player, text, end);
     return 1;
+}
+
+/* The program that shows the game pauses it and starts the menu. */
+static void open_menu(int guide) {
+    struct player player;
+    char text[24];
+    char *end = text;
+
+    if (!find_player(&player)) return;
+    if (player.family == AF_INET)
+        end = append(end, guide ? "BIRD_MENU guide" : "BIRD_MENU game");
+    else
+        end = append(end, guide ? "GUIDE\n" : "MENU\n");
+    tell_player(&player, text, end);
 }
 
 /* The menu shows its own levels. Only a Sway session needs the helper. */
@@ -915,6 +973,12 @@ static void run_switch(void) {
         log_text("bird-fixed-controls: game-switch-failed\n");
 }
 
+/* The recorder's own program writes the film behind the game. */
+static void run_clip(void) {
+    if (spawn_action(CLIP_PROGRAM, 0, 0) != SPAWN_DISPATCHED)
+        log_text("bird-fixed-controls: clip-failed\n");
+}
+
 static void run_emergency(void) {
     int result = spawn_action(EMERGENCY_HELPER, 0, 0);
 
@@ -940,20 +1004,27 @@ struct input_mask {
     u64 codes;
 };
 
-/* This process needs three of the pad's keys and no axis. Without a mask
+/* This process needs three of the pad's keys and no axis, and all of its keys
+ * only while Menu is held and one of them could mean something with it. Without a mask
  * evdev wakes it for every stick frame and every other button, at up to
  * 100 Hz while a game is using a stick. The kernel drops the filtered
  * events and their empty reports for this reader only. A kernel that
  * refuses the mask leaves the previous behaviour. */
-static void filter_gamepad(int fd) {
+static void filter_gamepad(int fd, int every_button) {
     static const u64 types = (1UL << EV_SYN) | (1UL << EV_KEY);
     static const u64 keys[BTN_MODE / 64 + 1] = {
         [BTN_MODE / 64] = (1UL << (BTN_SELECT % 64)) |
                           (1UL << (BTN_START % 64)) | (1UL << (BTN_MODE % 64)),
     };
-    struct input_mask mask = {EV_KEY, sizeof(keys), (u64)keys};
+    static const u64 every[BTN_DPAD_RIGHT / 64 + 1] = {
+        [BTN_MODE / 64] = ~0UL, [BTN_DPAD_RIGHT / 64] = ~0UL,
+    };
+    struct input_mask mask = {EV_KEY,
+                              every_button > 0 ? sizeof(every) : sizeof(keys),
+                              (u64)(every_button > 0 ? every : keys)};
 
     (void)sys_ioctl(fd, EVIOCSMASK, &mask);
+    if (every_button >= 0) return;
     mask = (struct input_mask){EV_SYN, sizeof(types), (u64)&types};
     (void)sys_ioctl(fd, EVIOCSMASK, &mask);
 }
@@ -974,7 +1045,7 @@ static void discover_inputs(struct input_source *sources) {
         fd = sys_open(sources[index].node, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) continue;
         sources[index].fd = (int)fd;
-        if (index == SOURCE_GAMEPAD) filter_gamepad((int)fd);
+        if (index == SOURCE_GAMEPAD) filter_gamepad((int)fd, -1);
         log_text(ready[index]);
     }
 }
@@ -1012,6 +1083,8 @@ static void clear_gamepad_state(struct control_state *state) {
     state->exit_latched = 0;
     state->emergency_latched = 0;
     state->switch_latched = 0;
+    state->menu_alone = 0;
+    state->all_buttons = 0;
 }
 
 static void clear_volume_state(struct control_state *state) {
@@ -1025,7 +1098,10 @@ static void close_source(struct input_source *source, int source_index,
                          struct control_state *state) {
     if (source->fd >= 0) sys_close(source->fd);
     source->fd = -1;
-    if (source_index == SOURCE_GAMEPAD) clear_gamepad_state(state);
+    if (source_index == SOURCE_GAMEPAD) {
+        clear_gamepad_state(state);
+        state->all_reported = 0;
+    }
     if (source_index == SOURCE_VOLUME) clear_volume_state(state);
     log_text("bird-fixed-controls: device-reconnect\n");
 }
@@ -1077,6 +1153,55 @@ static void update_exit_combo(struct control_state *state) {
     }
 }
 
+/* Menu itself. What it can open is looked up when it goes down, so nothing of
+ * this costs a wakeup or a call in play. */
+static void handle_menu(const struct input_event *event,
+                        struct control_state *state) {
+    s64 at = event->seconds * 1000000 + event->microseconds;
+
+    if (event->value == 1) {
+        state->menu_wanted = sys_faccessat(MENU_ENABLED) == 0;
+        state->clip_wanted = sys_faccessat(CLIP_ENABLED) == 0;
+        state->menu_alone = !state->select_held && !state->start_held;
+        state->menu_at_us = at;
+        state->all_buttons = state->menu_wanted || state->clip_wanted;
+    } else if (event->value == 0) {
+        if (state->menu_wanted && state->menu_alone &&
+            at - state->menu_at_us <= MENU_TAP_US)
+            open_menu(0);
+        state->menu_alone = 0;
+        state->all_buttons = 0;
+    }
+}
+
+/* Any other button. They only arrive while Menu is held. */
+/* Zoom in a game (docs/ZOOM.md): R3 changes it, the D-pad moves the picture.
+ * Only RetroArch knows the words; the other players' menus have no zoom. */
+static void send_zoom(u16 code) {
+    struct player player;
+    char text[24];
+    const char *word = code == BTN_THUMBR ? "next" :
+                       code == BTN_DPAD_UP ? "up" :
+                       code == BTN_DPAD_DOWN ? "down" :
+                       code == BTN_DPAD_LEFT ? "left" :
+                       code == BTN_DPAD_RIGHT ? "right" : 0;
+
+    if (!word || !find_player(&player) || player.family != AF_INET) return;
+    tell_player(&player, text, append(append(text, "BIRD_ZOOM "), word));
+}
+
+static void handle_with_menu(const struct input_event *event,
+                             struct control_state *state) {
+    if (!state->menu_held || event->value != 1) return;
+    state->menu_alone = 0;
+    if (state->menu_wanted)
+        send_zoom(event->code);
+    if (event->code == BTN_Y && state->menu_wanted)
+        open_menu(1);
+    else if (event->code == BTN_B && state->clip_wanted)
+        run_clip();
+}
+
 static void handle_gamepad(const struct input_event *event,
                            struct control_state *state) {
     int pressed;
@@ -1087,14 +1212,18 @@ static void handle_gamepad(const struct input_event *event,
     }
     if (event->type != EV_KEY) return;
     pressed = event->value != 0;
-    if (event->code == BTN_MODE)
+    if (event->code == BTN_MODE) {
         state->menu_held = pressed;
-    else if (event->code == BTN_SELECT)
+        handle_menu(event, state);
+    } else if (event->code == BTN_SELECT)
         state->select_held = pressed;
     else if (event->code == BTN_START)
         state->start_held = pressed;
-    else
+    else {
+        handle_with_menu(event, state);
         return;
+    }
+    if (pressed && event->code != BTN_MODE) state->menu_alone = 0;
     if (!state->menu_held)
         state->switch_latched = 0;
     else if (event->code == BTN_SELECT && event->value == 1 &&
@@ -1132,6 +1261,7 @@ static void handle_volume(const struct input_event *event,
         state->volume_down_held = event->value != 0;
 
     if (event->value == 1) {
+        state->menu_alone = 0;
         light_menu();
         if (state->menu_held) {
             state->repeat_direction = 0;
@@ -1266,6 +1396,11 @@ static int process_source(struct input_source *source, int source_index,
                 handle_power(&events[index], suspend);
             else
                 handle_lid(&events[index], suspend);
+        }
+        if (source_index == SOURCE_GAMEPAD &&
+            state->all_buttons != state->all_reported) {
+            state->all_reported = state->all_buttons;
+            filter_gamepad(source->fd, state->all_reported);
         }
     }
     if (bytes == 0) return 0;

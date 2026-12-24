@@ -5,9 +5,11 @@
  * each frame, as a linked game would send. A measuring tool: it is in no build.
  *
  *   bird-linkprobe serve udp|bt
+ * Who is near: bird-bluetooth scan.
  *   bird-linkprobe ping udp 10.42.42.1 [PACKETS]
  *   bird-linkprobe ping bt AA:BB:CC:DD:EE:FF [PACKETS]
  */
+#include "bird-mgmt.h"
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -49,11 +51,30 @@ static int fail(const char *what)
 
 static void own_address(int fd)
 {
-    /* struct hci_dev_info: id, name, address, then counters. */
+    /* struct hci_dev_info: id, name, address, flags. */
     uint8_t info[256] = {0};
-    if (!ioctl(fd, _IOR('H', 211, int), info))
-        printf("this handheld: %02X:%02X:%02X:%02X:%02X:%02X\n", info[15], info[14], info[13], info[12],
-               info[11], info[10]);
+    if (ioctl(fd, _IOR('H', 211, int), info)) {
+        perror("adapter");
+        return;
+    }
+    uint32_t flags;
+    memcpy(&flags, info + 16, sizeof(flags));
+    printf("this handheld: %02X:%02X:%02X:%02X:%02X:%02X up=%u page_scan=%u inquiry_scan=%u\n", info[15],
+           info[14], info[13], info[12], info[11], info[10], flags & 1, flags >> 3 & 1, flags >> 4 & 1);
+}
+
+/* A powered adapter need not answer anyone: the first run on A and C got
+ * "Host is down" seven times. Ask to be reachable, then show the state. */
+static void visible(void)
+{
+    int status = mgmt_visible(0, 1);
+    printf("visible status=%d\n", status);
+    usleep(500000);
+    int hci = socket(BLUETOOTH, SOCK_RAW, 1);
+    if (hci >= 0) {
+        own_address(hci);
+        close(hci);
+    }
 }
 
 static int serve(int bt)
@@ -64,11 +85,7 @@ static int serve(int bt)
         struct l2 here = {.family = BLUETOOTH, .psm = PSM};
         if (fd < 0 || bind(fd, (struct sockaddr *)&here, sizeof(here)) || listen(fd, 1))
             return fail("bluetooth");
-        int control = socket(BLUETOOTH, SOCK_RAW, 1);  /* HCI */
-        if (control >= 0) {
-            own_address(control);
-            close(control);
-        }
+        visible();
     } else {
         fd = socket(AF_INET, SOCK_DGRAM, 0);
         struct sockaddr_in here = {.sin_family = AF_INET, .sin_port = htons(PORT)};

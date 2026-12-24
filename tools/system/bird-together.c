@@ -5,6 +5,7 @@
  * the game and takes the link down after it. bird-link does the radio work.
  * Installed as /usr/bin/bird-together, run only from its menu row. */
 #include "bird-kit.h"
+#include "bird-player.h"
 #include <arpa/inet.h>
 #include <signal.h>
 #include <stdio.h>
@@ -21,6 +22,12 @@
 #define PATH_BYTES 1024
 #define GUESSES 5        /* wrong codes on a shared network before A is asked for */
 #define HELLO "BIRDLINK1 "
+/* On A and C, right after joining, packets were lost or took seconds for a
+ * while. The guest waits for this many answers in a row before its game. */
+#define STEADY 40
+/* The one line where the link is chosen. To be fitted to what two units measure. */
+#define LINK_NOTE "Bluetooth: more lag, worse with pad or headset"
+enum way { DIRECT, BLUE, SHARED };
 
 /* What runs where. A folder that is not here can't be played together. */
 enum kind { NETPLAY, CABLE, ADHOC };
@@ -96,7 +103,8 @@ static void add_game(const char *path)
 static void read_games(void)
 {
     char line[PATH_BYTES];
-    FILE *file = fopen(env_or("BIRD_RECENT", "/storage/bird-data/Bird/state/recent.txt"), "re");
+    char log[128];
+    FILE *file = fopen(env_or("BIRD_RECENT", player_file(log, sizeof(log), "recent.txt")), "re");
     if (!file)
         return;
     while (fgets(line, sizeof(line), file)) {
@@ -226,7 +234,7 @@ static int hello_socket(bool listen_too)
 }
 
 /* Answers whoever asks. Returns the wrong codes heard so far. */
-static int hello_answer(int fd, const char *code, int wrong)
+static int hello_answer(int fd, const char *code, int wrong, int *right_ones)
 {
     char text[32];
     struct sockaddr_in from;
@@ -241,9 +249,43 @@ static int hello_answer(int fd, const char *code, int wrong)
         const char *answer = right ? HELLO "OK" : HELLO "NO";
         sendto(fd, answer, strlen(answer), 0, (struct sockaddr *)&from, length);
         wrong += !right;
+        *right_ones += right;
         length = sizeof(from);
     }
     return wrong;
+}
+
+/* Asks the host every 50 ms until STEADY answers came back in a row, or gives
+ * up after a while and lets the game try. False: B. */
+static bool steady(const char *code, const char *address)
+{
+    int fd = hello_socket(false);
+    if (fd < 0)
+        return true;
+    struct sockaddr_in there = {.sin_family = AF_INET,
+                                .sin_port = htons((uint16_t)atoi(env_or("BIRD_LINK_PORT", "55437")))};
+    inet_pton(AF_INET, env_or("BIRD_LINK_PEER", address), &there.sin_addr);
+    char ask[32], text[32];
+    snprintf(ask, sizeof(ask), HELLO "%s", code);
+    kit_page("JOIN");
+    kit_text_wrap(60, 160, 600, 3, KIT_TEXT, "Linked. Waiting for the link to settle...");
+    kit_help("B CANCEL");
+    kit_show();
+    bool on = true;
+    int64_t end = kit_now() + atoi(env_or("BIRD_LINK_STEADY_MS", "20000"));
+    for (int row = 0, silent = 0; on && row < STEADY && kit_now() < end;) {
+        sendto(fd, ask, strlen(ask), 0, (struct sockaddr *)&there, sizeof(there));
+        struct kit_event event = kit_wait_press(50);
+        on = event.type != KIT_QUIT && !(event.type == KIT_PRESS && event.code == KIT_B);
+        int heard = 0;
+        while (recv(fd, text, sizeof(text), 0) > 0)
+            heard++;
+        silent = heard ? 0 : silent + 1;
+        /* Four asks unanswered is 200 ms: start counting again. */
+        row = silent >= 4 ? 0 : row + (heard > 0);
+    }
+    close(fd);
+    return on;
 }
 
 /* The host's address, or false: not found, refused or B. */
@@ -289,14 +331,15 @@ enum waited { BACK, GO, CLOSED };
 /* The code on the screen, until A, B, or too many wrong tries. */
 static enum waited show_code(const struct game *g, const char *code, bool shared, int fd)
 {
-    int wrong = 0;
+    int wrong = 0, heard = 0;
+    bool told = false;
     kit_page("HOST");
     kit_text_center(100, 3, KIT_QUIET, "CODE");
     kit_text_center(135, 8, KIT_ACTIVE, code);
     int y = kit_text_wrap(60, 240, 600, 2, KIT_TEXT, shared
         ? "On the other handheld: Play > Together, the same game, Join on shared Wi-Fi, this code. "
-          "Then start yours. Use a Wi-Fi you trust."
-        : "On the other handheld: Play > Together, the same game, Join, this code. Then start yours.");
+          "Then press A here. Use a Wi-Fi you trust."
+        : "On the other handheld: Play > Together, the same game, Join, this code. Then press A here.");
     if (g->system->kind == ADHOC)
         kit_text_wrap(60, y + 12, 600, 2, KIT_QUIET, "In the game, open its ad hoc multiplayer.");
     kit_help("A START THE GAME   B CANCEL");
@@ -307,14 +350,19 @@ static enum waited show_code(const struct game *g, const char *code, bool shared
         if (event.type == KIT_PRESS && event.code == KIT_A)
             return GO;
         if (fd >= 0)
-            wrong = hello_answer(fd, code, wrong);
+            wrong = hello_answer(fd, code, wrong, &heard);
+        if (heard >= STEADY && !told) {
+            told = true;
+            kit_text_center(380, 2, KIT_ACTIVE, "The other handheld is linked.");
+        }
         if (wrong >= GUESSES || link_file("locked", NULL, 0))
             return CLOSED;
     }
 }
 
-static bool host(struct game *g, bool shared)
+static bool host(struct game *g, enum way way)
 {
+    bool shared = way == SHARED;
     for (;;) {
         char code[5], address[20] = "10.42.42.1";
         new_code(code);
@@ -322,6 +370,12 @@ static bool host(struct game *g, bool shared)
             if (!WORK("HOST", "Connecting to your Wi-Fi...", "lan") ||
                 !link_file("address", address, sizeof(address))) {
                 kit_message("HOST", "No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.");
+                return false;
+            }
+        } else if (way == BLUE) {
+            snprintf(address, sizeof(address), "127.0.0.1");
+            if (!WORK("HOST", "Turning Bluetooth on...", "bt-host", code)) {
+                kit_message("HOST", "Bluetooth did not start.");
                 return false;
             }
         } else if (!WORK("HOST", "Opening the link...", "host", code)) {
@@ -333,7 +387,8 @@ static bool host(struct game *g, bool shared)
             kit_message("HOST", "The game could not be made ready. Open it once from Play.");
             return false;
         }
-        int fd = shared ? hello_socket(true) : -1;
+        /* Bluetooth carries in order by itself; the others are asked how they are. */
+        int fd = way == BLUE ? -1 : hello_socket(true);
         if (shared && fd < 0)
             return false;
         enum waited waited = show_code(g, code, shared, fd);
@@ -348,8 +403,9 @@ static bool host(struct game *g, bool shared)
     }
 }
 
-static bool join(struct game *g, bool shared)
+static bool join(struct game *g, enum way way)
 {
+    bool shared = way == SHARED;
     char code[5] = "0000", address[20] = "10.42.42.1";
     if (!ask_code(code))
         return false;
@@ -362,14 +418,28 @@ static bool join(struct game *g, bool shared)
             kit_message("JOIN", "Not found. Check the code, and that both are on the same Wi-Fi.");
             return false;
         }
+    } else if (way == BLUE) {
+        snprintf(address, sizeof(address), "127.0.0.1");
+        if (!WORK("JOIN", "Looking for the other handheld over Bluetooth...", "bt-join", code)) {
+            kit_message("JOIN", "Not found. Check the code, and that the other screen still shows it.");
+            return false;
+        }
     } else if (!WORK("JOIN", "Looking for the other handheld...", "join", code)) {
         kit_message("JOIN", "Not found. Check the code, and that the other screen still shows it.");
         return false;
     }
     /* A cable's client tries again by itself and ad hoc asks from the game;
      * netplay does neither. */
-    if (g->system->kind == NETPLAY &&
-        !WORK("JOIN", "Linked. Waiting for the other game to start...", "wait", address)) {
+    if (way != BLUE && !steady(code, address))
+        return false;
+    /* Over Bluetooth both do: the other game must be there to carry to. */
+    bool waited = true;
+    if (way == BLUE)
+        waited = WORK("JOIN", "Linked. Waiting for the other game to start...", "bt-wait",
+                      (char *)kind_word[g->system->kind]);
+    else if (g->system->kind == NETPLAY)
+        waited = WORK("JOIN", "Linked. Waiting for the other game to start...", "wait", address);
+    if (!waited) {
         kit_message("JOIN", "The other game did not start.");
         return false;
     }
@@ -381,11 +451,37 @@ static bool join(struct game *g, bool shared)
 }
 
 static const char *label(void *data, int row) { (void)data; return games[row].name; }
+static const char *link_label(void *data, int row) { return ((const char *const *)data)[row]; }
 static const char *value(void *data, int row)
 {
     (void)data;
     static const char *const names[] = {"2 PLAYERS", "LINK CABLE", "AD HOC"};
     return names[games[row].system->kind];
+}
+
+/* Host or join, and over what. Wi-Fi first. -1: B. */
+static int choose_link(const struct game *g)
+{
+    static const char *const all[] = {"Host", "Join", "Host on Bluetooth", "Join on Bluetooth",
+                                      "Host on shared Wi-Fi", "Join on shared Wi-Fi"};
+    static const char *const no_blue[] = {"Host", "Join", "Host on shared Wi-Fi", "Join on shared Wi-Fi"};
+    static const int way_of[] = {0, 1, 4, 5};
+    /* PSP's local play needs a network of its own, which the relay is not. */
+    bool blue = g->system->kind != ADHOC;
+    struct kit_list list = {.count = blue ? 6 : 4, .label = link_label,
+                            .data = (void *)(blue ? all : no_blue), .scale = 2};
+    for (;;) {
+        kit_page(g->name);
+        kit_list_draw(&list);
+        if (blue)
+            kit_status(LINK_NOTE);
+        kit_help("A CHOOSE   B BACK");
+        struct kit_event event = kit_wait_press(-1);
+        if (event.type == KIT_QUIT || (event.type == KIT_PRESS && event.code == KIT_B))
+            return -1;
+        if (!kit_list_event(&list, event) && event.type == KIT_PRESS && event.code == KIT_A)
+            return blue ? list.selected : way_of[list.selected];
+    }
 }
 
 int main(void)
@@ -416,12 +512,10 @@ int main(void)
             if (event.code != KIT_A)
                 continue;
             struct game *g = &games[list.selected];
-            static const char *const roles[] = {"Host", "Join", "Host on shared Wi-Fi",
-                                                "Join on shared Wi-Fi"};
-            int role = kit_choose(g->name, roles, 4);
+            int role = choose_link(g);
             if (role < 0)
                 continue;
-            if (role % 2 == 0 ? host(g, role > 1) : join(g, role > 1)) {
+            if (role % 2 == 0 ? host(g, (enum way)(role / 2)) : join(g, (enum way)(role / 2))) {
                 result = START;
                 break;
             }

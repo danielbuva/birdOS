@@ -26,6 +26,7 @@
 #include <unistd.h>
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
+#include "bird-player.h"
 #include "bird-playlog.h"
 
 #define RUN "/run/bird"
@@ -778,10 +779,10 @@ static bool saves_complete(void)
  * it was left, but RetroArch can't do that for DOS. */
 static bool last_game(char *line, size_t size)
 {
-    char osd[16];
+    char osd[16], log[192];
     if (!exists(SESSION) || !get(OSD, osd, sizeof(osd)))
         return false;
-    int fd = open(CHOICES "/recent.txt", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = open(player_file(log, sizeof(log), "recent.txt"), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return false;
     off_t end = lseek(fd, 0, SEEK_END);
@@ -878,8 +879,13 @@ static bool standby(enum policy policy, struct settings s)
     watch(!awake);
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
-    if (!off)
+    if (!off) {
         bird_playlog('s', 1); /* the screen is off, with or without sound */
+        /* bird-powerstate doesn't count a sleep towards the battery's rate. */
+        int slept = open("/run/bird/slept", O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+        if (slept >= 0)
+            close(slept);
+    }
     if (awake) {
         play_on();
         /* Woken, or the button is now held, before the app let go. */

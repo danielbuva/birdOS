@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace game
+
+test "as it is" { life("as it is", .{}, false) }
+
+test "a bag presses" { life("a bag presses", .{ drops: false }, true) }
+test "saver in the game" { life("saver in the game", .{ own_group: false }, true) }
+test "a saver for each game" { life("a saver for each game", .{ one_saver: false }, true) }
+test "a late clip" { life("a late clip", .{ lists: false }, true) }
+test "before c3c44693" { life("before c3c44693", .{ leaves_stuck: false }, true) }
+test "before 83577f8a" { life("before 83577f8a", .{ ends_films: false }, true) }
+test "a switch in a power off" { life("a switch in a power off", .{ stops_switch: false }, true) }
+test "a switch after a crash" { life("a switch after a crash", .{ ends_well: false }, true) }
+test "a child switches" { life("a child switches", .{ kids: false }, true) }
+test "nobody puts it right" { life("nobody puts it right", .{ puts_right: false }, true) }

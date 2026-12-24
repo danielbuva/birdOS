@@ -36,6 +36,7 @@ manage.content.metadata	METADATA	later
 manage.content.saves	SAVES	page
 manage.content.saves.import	IMPORT SAVES	open	import-saves	save-import
 manage.content.recent	RECENT LIST	setting	recent-games
+manage.content.clips	CLIPS	later
 manage.storage	STORAGE	page
 manage.storage.cards	CARD 2	info	second-card
 manage.storage.backup	BACKUP & RESTORE	later
@@ -45,16 +46,20 @@ manage.software.applications.store	APP STORE	later
 manage.software.updates	UPDATES	open	update
 manage.appearance	APPEARANCE	page
 manage.appearance.tiles	HOME TILES	page
-manage.appearance.tiles.1	TILE 1	setting	tile-1
-manage.appearance.tiles.2	TILE 2	setting	tile-2
-manage.appearance.tiles.3	TILE 3	setting	tile-3
-manage.appearance.tiles.4	TILE 4	setting	tile-4
-manage.appearance.tiles.5	TILE 5	setting	tile-5
-manage.appearance.tiles.6	TILE 6	setting	tile-6
-manage.appearance.tiles.7	TILE 7	setting	tile-7
-manage.appearance.tiles.8	TILE 8	setting	tile-8
-manage.appearance.tiles.9	TILE 9	setting	tile-9
+manage.appearance.tiles.1	1	setting	tile-1
+manage.appearance.tiles.2	2	setting	tile-2
+manage.appearance.tiles.3	3	setting	tile-3
+manage.appearance.tiles.4	4	setting	tile-4
+manage.appearance.tiles.5	5	setting	tile-5
+manage.appearance.tiles.6	6	setting	tile-6
+manage.appearance.tiles.7	7	setting	tile-7
+manage.appearance.tiles.8	8	setting	tile-8
+manage.appearance.tiles.9	9	setting	tile-9
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
+manage.appearance.picture	START PICTURE	open	start-picture
+manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
+manage.appearance.sound	MENU SOUND	setting	menu-sound
+manage.appearance.saver	SCREENSAVER	setting	screensaver
 manage.appearance.frontends	FRONTENDS	later
 manage.appearance.themes	THEMES	apps
 manage.hardware	HARDWARE	page
@@ -64,6 +69,7 @@ manage.hardware.audio	AUDIO	later
 manage.hardware.controls	CONTROLS	later
 manage.hardware.tester	INPUT TESTER	open	input-tester		recent
 manage.hardware.battery	BATTERY	page
+manage.hardware.battery.left	TIME LEFT	info	time-left
 manage.hardware.battery.limit	CHARGE LIMIT	setting	charge-limit
 manage.hardware.battery.passthrough	PASSTHROUGH	setting	passthrough
 manage.hardware.battery.power	POWER	setting	power-mode
@@ -76,6 +82,7 @@ manage.network	NETWORK	page
 manage.network.wifi	WI-FI	open	wifi	wifi
 manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
+manage.players	PLAYERS	open	players
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
 manage.system.gamelanguage	USE IN GAMES	setting	game-language
@@ -94,6 +101,7 @@ quit.sleep	SLEEP	open	sleep
 quit.restart	RESTART	power	reboot
 quit.shutdown	SHUTDOWN	power	shutdown
 favorites	FAVORITES	list	favorites
+collections	COLLECTIONS	list	collections
 #
 # setting	store	choice	value	note
 # word: one word in the file of that name. The first choice is the one without a
@@ -145,6 +153,14 @@ pictures	word	BESIDE		A GAME'S PICTURE, LIST AT LEFT
 pictures	word	BEHIND	behind	A GAME'S PICTURE BEHIND IT
 pictures	word	IN ROWS	rows	SMALL, BESIDE EVERY NAME
 pictures	word	OFF	off	ONLY THE LIST
+menu-sound	word	OFF		THE MENU IS SILENT
+menu-sound	word	CLICKS	clicks	A CLICK FOR EVERY PRESS
+menu-sound	word	MUSIC	music	BIRD/MUSIC, OR OUR TUNE
+menu-sound	word	BOTH	both	CLICKS AND MUSIC
+screensaver	word	OFF		ONLY THE MENU DIMS
+screensaver	word	ON	on	AT 1 MIN, DIMS AT 5 MIN
+game-clips	word	OFF		ONLY THE PICTURE
+game-clips	word	ON	on	A SHORT VIDEO BESIDE THE LIST
 tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-3	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
@@ -168,8 +184,12 @@ play	PLAY
 cancel	CANCEL
 back	BACK
 page	PAGE
-favorite	FAV
-unfavorite	DEL
+add-to	ADD TO
+edit	EDIT
+random	RANDOM
+add	ADD
+remove	REMOVE
+new-collection	NEW COLLECTION
 type	TYPE
 erase	ERASE
 space	SPC
@@ -193,6 +213,9 @@ off	OFF
 player	PLAYER
 players	PLAYERS
 reserve-note	KEEPS HEAVY GAMES SMOOTH
+left-note	A GUESS FROM HOW YOU PLAY
+left-learning	STILL LEARNING FROM YOUR USE
+left-charging	CHARGING
 card-none	NONE
 card-none-note	PUT IN A CARD WITH GAMES
 card-reading	READING

@@ -22,6 +22,7 @@ PARTS = {
     "portmaster-runtime": (True, "zstd", (), ("usr/config/PortMaster",)),
     "ppsspp": (True, "zstd", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
     "arcade": (True, "zstd", (), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
+    "scummvm": (True, "zstd", (), ("usr/lib/libretro/scummvm_libretro.so", "usr/share/scummvm-core")),
     "ds": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
     "save-import": (True, "lz4", (), ("usr/lib/bird-import",)),
 }

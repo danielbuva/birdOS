@@ -36,14 +36,13 @@ static __attribute__((noinline, minsize)) void choices_offer(
         char path[128];
         u32 length = append_text(path, 0U, LIVE_ROOT "/usr/lib/libretro/");
         int fd;
-        length = append_text(path, length, system->cores[i]);
+        length = append_text(path, length, play_cores[system->cores[i]]);
         length = append_text(path, length, "_libretro.so");
         path[length] = 0;
         fd = (int)fixed_open(path, O_RDONLY | O_CLOEXEC);
         if (fd < 0) continue;
         sys_close(fd);
-        choices.offered.cores[choices.offered.count] = system->cores[i];
-        choices.offered.labels[choices.offered.count++] = system->labels[i];
+        choices.offered.cores[choices.offered.count++] = system->cores[i];
     }
     choices.emulators = choices.offered.count > 1U ? &choices.offered : 0;
 }
@@ -105,7 +104,7 @@ static __attribute__((noinline, minsize)) u32 choices_scan(u32 length, char *out
         if (field == size) continue;
         if (choices.emulators)
             for (u32 i = 0U; i < choices.emulators->count; i++)
-                if (line_is(line, field, choices.emulators->cores[i]))
+                if (line_is(line, field, play_cores[choices.emulators->cores[i]]))
                     choices.core = i + (u32)choices_of_game();
         for (u32 i = 1U; i < CHOICES_POWERS; i++)
             if (line_is(line + field + 1U, size - field - 1U, choices_powers[i]))
@@ -132,7 +131,7 @@ static __attribute__((noinline, minsize)) int choices_write(void) {
     choices.power = power;
     /* A system's first core is the usual one: no line says that. */
     if (choices.emulators && core)
-        name = choices.emulators->cores[core - (u32)choices_of_game()];
+        name = play_cores[choices.emulators->cores[core - (u32)choices_of_game()]];
     if (name[0] != '-' || power) {
         if (length + string_length(choices.address) + string_length(name) +
                 string_length(choices_powers[power]) + 3U > sizeof(out))
@@ -150,7 +149,7 @@ static __attribute__((noinline, minsize)) int choices_write(void) {
 static const char *choices_core_text(void) {
     if (!choices.emulators) return menu_word[WORD_ONE_EMULATOR];
     if (choices_of_game() && !choices.core) return menu_word[WORD_AS_SYSTEM];
-    return choices.emulators->labels[choices.core - (u32)choices_of_game()];
+    return play_labels[choices.emulators->cores[choices.core - (u32)choices_of_game()]];
 }
 
 static const char *choices_power_text(void) {
@@ -213,6 +212,7 @@ static __attribute__((noinline, minsize)) void choices_draw(
 
 static __attribute__((noinline, minsize)) void choices_redraw(void) {
     struct launcher_palette palette;
+    XMB(if (xmb_frame()) return;)
     load_launcher_palette(&palette);
     pending_render_invalid |= RENDER_INVALID_PENDING_STATUS | RENDER_INVALID_HELP;
     redraw_content_region(&palette);

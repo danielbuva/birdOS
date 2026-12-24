@@ -15,6 +15,10 @@ FBWIDTH_PROGRAM=${BIRD_FBWIDTH_PROGRAM:-fbwidth}
 FBHEIGHT_PROGRAM=${BIRD_FBHEIGHT_PROGRAM:-fbheight}
 CONTROLS_PID=
 KILL_PUBLISHED=0
+# A song started from a collection (docs/COLLECTIONS.md): the menu wrote the
+# songs from this one on, and MPV goes through them.
+PLAYLIST=${BIRD_PLAYLIST:-/run/bird/bird-playlist}
+PLAYLIST_TAKEN=
 
 [ -n "$CONTENT" ] && [ -f "$CONTENT" ] && [ -x "$CONTROLS" ] || exit 1
 [ ! -r "$PROFILE" ] || . "$PROFILE"
@@ -30,6 +34,7 @@ cleanup_controls() {
 		KILL_PUBLISHED=0
 	fi
 	rm -f "$IPC_SOCKET"
+	[ -z "$PLAYLIST_TAKEN" ] || rm -f "$PLAYLIST_TAKEN"
 }
 
 trap 'cleanup_controls' EXIT
@@ -59,6 +64,17 @@ if [ "${2:-}" != kiosk ]; then
 	fi
 fi
 
+# A list that does not start with this file was left by another start.
+if [ -f "$PLAYLIST" ]; then
+	FIRST=
+	IFS= read -r FIRST <"$PLAYLIST" || :
+	if [ "$FIRST" = "$CONTENT" ] && mv -f "$PLAYLIST" "$PLAYLIST.playing"; then
+		PLAYLIST_TAKEN=$PLAYLIST.playing
+	else
+		rm -f "$PLAYLIST"
+	fi
+fi
+
 run_mpv() {
 	# Select exactly one position reader. Keep legacy state out of
 	# MPV's configuration parser even if a compatibility hook fails.
@@ -66,7 +82,9 @@ run_mpv() {
 		--input-gamepad=no --input-default-bindings=no "$@" \
 		--input-conf=/flash/bird/mpv-input.conf \
 		--watch-later-dir=/dev/null --script=/flash/bird/mpv-pos.so \
-		--input-ipc-server="$IPC_SOCKET" "$CONTENT"
+		--input-ipc-server="$IPC_SOCKET" \
+		${PLAYLIST_TAKEN:+--playlist-start=0} \
+		"${PLAYLIST_TAKEN:+--playlist=}${PLAYLIST_TAKEN:-$CONTENT}"
 }
 
 case ${BIRD_MPV_TRACE:-0} in

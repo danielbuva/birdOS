@@ -767,7 +767,32 @@ unit. What it replaces is one revert away.
 | [The menu's language](LANGUAGES.md#in-games) in PSP, DS and Dreamcast games and in RetroArch | Host | Spanish: one PSP, DS and Dreamcast game that has it, RetroArch's menu and its letters, then English again |
 | Kiosk: 13 keys, keyboards after the first picture | Host | Eight starts each of a DS and a PSP game, a USB keyboard, the volume box, gptokeyb in a port |
 | SDL looks for pads itself in DS and ports | Host | Buttons in both, a pad plugged in later |
+| [Compressed discs read faster](CORTEX_A53.md) in eight cores | Same bytes from good and damaged blocks. Its unpacking part 29% fewer cycles on B | One Dreamcast and one PlayStation load before and after, Soulcalibur's fight |
 | Light cores: quicker starts (NES, SNES, Mega Drive, Master System, PC Engine, 2600, GBA, arcade, C64, Amiga) | Same pictures, sound and memory on a computer | One game each: start, sound, own save, old position |
+
+**One build for all of it.** Network play, frames and effects, the performance display, the game switcher, the
+in-game menu, Keep this song, the choice of core and the languages all change the same RetroArch or the same launch
+program, so they go into one build and one round on C. All 26 RetroArch patches apply together and the whole program
+compiles and links on a computer (2026-12-24). After 19 is out, from one commit of `main`:
+
+1. `fetch-cores` and `fetch-providers`: the N64 core and 18 new ones come from their projects' own pages.
+2. `apps`: RetroArch once, with the launch programs. Its own checks run here.
+3. `cores` with the 17 that changed: `fbneo mame2003_plus mgba genesis_plus_gx snes9x nestopia gambatte gearsystem
+   beetle_pce_fast stella vice_x64 puae2021 flycast2021`, and for the [faster disc reader](CORTEX_A53.md) also
+   `pcsx_rearmed yabasanshiro picodrive neocd`. Then `mupen64plus_next`, then the 18 new ones, `easyrpg` and `scummvm` last: easyrpg
+   brings its libraries along and may not find the system's, scummvm is long (9,700 files). The other cores stay as they are.
+   `flycast2021` and `mupen64plus_next` are also kept with their symbols, for [the optimizer](../tools/a53/README.md).
+4. `providers`: PPSSPP, the kiosk and DraStic's parts. `port-libs` after it, for the SDL that ports use.
+5. `kernel` for the module of [clips](CLIPS.md), and `bird-clip-trial` with the SDK. Neither has met the SDK yet: if one
+   stops the build, it comes out and the rest goes on.
+6. `clients`, `saves`, then `system-multilib`, which also builds the launch programs and the in-game menu, and its
+   test. The start's file order is taken again from this SYSTEM.
+   If the [guide pages](../apps/guide/README.md) stop it, `BIRD_GUIDE_PAGES=0` leaves them out.
+
+On C, all from memory first, in this order: what can lose a save (a normal close, two stops during a save, old saves
+both ways), then speed and sound of the games above, then each new feature's own list in
+[HANDHELD_CHECKS](HANDHELD_CHECKS.md). A feature that costs a game start, a frame or the way back to the menu
+anything while it is off comes out again. Then the switches that are still off are decided one by one.
 
 ### Resume here
 
@@ -877,7 +902,7 @@ these.
 
 ### Starting while the file comes in
 
-2026-12-23, host only, **not on main and on no unit**. A GBA game waited until RetroArch had read all of
+2026-12-23, host only, on `main` for build 20, **on no unit**. A GBA game waited until RetroArch had read all of
 its file (16 MB: 0.7 s from the card, [23.8 MB a second](SD_CARD.md)), unzipped it and summed it, and mGBA had
 copied it and summed it again. Now two patches and one header let it start at once:
 
@@ -906,7 +931,7 @@ instead of 752. Owed on A: cold and warm starts, memory, a Pokémon game's clock
 
 ### What a RetroArch start leaves out
 
-2026-12-23, host only, **not on main and on no unit**. On A at 1416 MHz a Game Boy game shows its first picture
+2026-12-23, host only, on `main` for build 20, **on no unit**. On A at 1416 MHz a Game Boy game shows its first picture
 241 ms after the press when everything is in memory. About half of that was work no game asked for.
 [bird-lean.patch](../tools/system/bird-lean.patch) takes it out for every RetroArch system:
 
@@ -935,7 +960,7 @@ trace, in libdrm), 27 shared libraries (about 24 ms), PipeWire's ten client modu
 
 ### Arcade games: names, files and graphics
 
-2026-12-23, host only, **not on main and on no unit**. From loading FBNeo to its first picture, before and now,
+2026-12-23, host only, on `main` for build 20, **on no unit**. From loading FBNeo to its first picture, before and now,
 on a cloud machine (its processors are several times faster than the handheld's; made-up games with the real sizes):
 
 | Game | Before | Now | Memory |

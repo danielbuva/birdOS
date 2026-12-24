@@ -4,9 +4,7 @@ Hear a tune you like in a game, keep it, and play it later from **Listen > Game 
 
 State: on `main` behind a switch that is **off**, tested on a computer with six real cores. In no
 build, on no unit. Turn it on with the word `on` in `Bird/state/keep-song` on BIRD-DATA.
-Until the [menu in games](FRONTENDS.md) has its row, it is the action `song` in
-`Bird/state/shortcuts`, for example `song x`. Such a file replaces all the usual buttons, so it
-must list the others too, and the Shortcuts app doesn't know the word yet.
+It is a row of the [menu in games](GAME_MENU.md), which is off as well until C has run it.
 
 ## What it does
 
@@ -49,8 +47,8 @@ one state and writes it, on the game's own thread, so expect one hitch as when s
 ## For the menu in games
 
 `content.h` has `bird_song_can()` (show the row?) and `bird_song_keep()` (do it, true if kept), both for the main
-thread. The menu must not open while `bird_song_on()`. Once the row is there, the
-action `song` in `bird-session.h` and its use of `RARCH_STREAMING_TOGGLE` go.
+thread. The menu must not open while `bird_song_on()`. The [row](GAME_MENU.md) is there and
+off like that menu. `check-song.py` asks through RetroArch's command `STREAMING_TOGGLE`, which has no button.
 
 ## Tests
 

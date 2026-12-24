@@ -93,15 +93,103 @@ static bool write_save(char *id)
     return waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status);
 }
 
+static bool claim_name(const char *entry)
+{
+    return !strncmp(entry, "unsaved-", 8) && strlen(entry + 8) == 32 &&
+           strspn(entry + 8, "0123456789abcdef") == 32;
+}
+
+static bool claim_part(const char *entry, const char *part, struct stat *st)
+{
+    char path[128];
+    snprintf(path, sizeof(path), BIRD_RUN "/%.40s/%s", entry, part);
+    return !lstat(path, st);
+}
+
+/* Which save a claim is for, 0 when it does not say. */
+static ssize_t claim_target(const char *entry, char target[PATH_MAX])
+{
+    char path[128];
+    snprintf(path, sizeof(path), BIRD_RUN "/%.40s/0.path", entry);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    ssize_t n = fd < 0 ? 0 : read(fd, target, PATH_MAX);
+    if (fd >= 0)
+        close(fd);
+    return n < 0 ? 0 : n;
+}
+
+/* Is there no later state for the same save? One in RAM counts whatever became
+ * of it, with the date bird_claim_find() gives it: a game that was killed may
+ * have written it to the card without marking this one. */
+static bool newest_claim(const char *entry, const struct timespec *date)
+{
+    char target[PATH_MAX], other[PATH_MAX];
+    ssize_t length = claim_target(entry, target);
+    bool newest = length > 0;
+    DIR *dir = opendir(BIRD_RUN);
+    struct dirent *e;
+    while (newest && dir && (e = readdir(dir))) {
+        struct stat st;
+        if (!claim_name(e->d_name) || !strcmp(e->d_name, entry) || claim_target(e->d_name, other) != length ||
+            memcmp(other, target, length))
+            continue;
+        if (!claim_part(e->d_name, "job", &st) &&
+            (claim_part(e->d_name, "superseded", &st) ||
+             (!claim_part(e->d_name, "failed", &st) && !claim_part(e->d_name, "0.data", &st))))
+            continue;
+        newest = st.st_mtim.tv_sec < date->tv_sec ||
+                 (st.st_mtim.tv_sec == date->tv_sec && st.st_mtim.tv_nsec < date->tv_nsec);
+    }
+    if (!dir)
+        return false;
+    closedir(dir);
+    return newest;
+}
+
+/* What the card refused goes into the queue once more, under the lock, with
+ * its date. Never an older state over a later one: writing the newest marks
+ * the others `superseded` (tools/save-model/README.md). */
+static void requeue_failed(void)
+{
+    DIR *dir = opendir(BIRD_RUN);
+    struct dirent *e;
+    while (dir && (e = readdir(dir))) {
+        char job[128], failed[128];
+        struct stat st, date;
+        if (!claim_name(e->d_name) || claim_part(e->d_name, "job", &st) || claim_part(e->d_name, "superseded", &st) ||
+            !claim_part(e->d_name, "failed", &date) || !newest_claim(e->d_name, &date.st_mtim))
+            continue;
+        snprintf(job, sizeof(job), BIRD_RUN "/%.40s/job", e->d_name);
+        snprintf(failed, sizeof(failed), BIRD_RUN "/%.40s/failed", e->d_name);
+        (void)!rename(failed, job);
+    }
+    if (dir)
+        closedir(dir);
+}
+
+/* Another player's folders could not be put in place, or are just being changed
+ * (docs/PLAYERS.md). A save goes by its path, which shows the first person's now. */
+static bool nobody_plays(void)
+{
+    char who = 0;
+    int fd = open(BIRD_RUN "/player", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    bool nobody = read(fd, &who, 1) != 1 || who == '-';
+    close(fd);
+    return nobody;
+}
+
 /* Write every waiting save, then return. A second caller waits for the first
  * and then finds nothing left, so shutdown can call this to wait. A save
  * that fails twice keeps its files and becomes `failed`, which ends the
- * wait and leaves the claim to refuse an ordinary power-off. */
-static int drain_saves(void)
+ * wait and leaves the claim to refuse an ordinary power-off. `again` tries
+ * those once more: a person may have made room. */
+static int drain_saves(bool again)
 {
     char id[33], job[128], failed[128];
     int result = 0;
-    if (!next_save(id) && access(BIRD_RUN "/save-queue.lock", F_OK))
+    if (!again && !next_save(id) && access(BIRD_RUN "/save-queue.lock", F_OK))
         return 0;
     int lock = open(BIRD_RUN "/save-queue.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     while (lock >= 0 && flock(lock, LOCK_EX))
@@ -111,7 +199,13 @@ static int drain_saves(void)
         }
     if (lock < 0)
         return SAVE_FAILED;
+    if (again)
+        requeue_failed();
     while (next_save(id)) {
+        if (nobody_plays()) {
+            result = SAVE_FAILED;       /* it stays in RAM, and a power off keeps it */
+            break;
+        }
         snprintf(job, sizeof(job), BIRD_RUN "/unsaved-%s/job", id);
         snprintf(failed, sizeof(failed), BIRD_RUN "/unsaved-%s/failed", id);
         for (int i = 0; i < 2 && !access(job, F_OK); i++)
@@ -170,6 +264,41 @@ static void list_song(void)
         waitpid(pid, &status, 0);
 }
 
+/* The films of Last time (bird-recap.h), after everything else. A shutdown never
+ * waits for them, and TERM ends their process at once. With a game open again
+ * they wait for its end, two at most. */
+static void write_films(void)
+{
+    char *names[8];
+    int status, n = 0;
+    DIR *dir = opendir(BIRD_RUN);
+    struct dirent *e;
+    while (dir && n < 8 && (e = readdir(dir)))
+        if (!strncmp(e->d_name, "film-", 5) && (names[n] = strdup(e->d_name)))
+            n++;
+    if (dir)
+        closedir(dir);
+    if (!n)
+        return;
+    if (!access(OSD, F_OK)) {
+        for (; n > 2; n--) {
+            char path[320];
+            int oldest = 0;
+            for (int i = 1; i < n; i++)
+                if (strcmp(names[i], names[oldest]) < 0)
+                    oldest = i;
+            snprintf(path, sizeof(path), BIRD_RUN "/%s", names[oldest]);
+            unlink(path);
+            names[oldest] = names[n - 1];
+        }
+        return;
+    }
+    oom_score("0");     /* no save is left here */
+    pid_t pid = spawn((char *const[]){ SAVE_PROGRAM, "--bird-write-save", "films", NULL });
+    if (pid > 0)
+        waitpid(pid, &status, 0);
+}
+
 /* Never wait here: the menu is next. The group keeps the writer out of the
  * menu's service and out of the game that may start meanwhile. `played` says
  * that a game or an app has just ended. */
@@ -202,7 +331,7 @@ static void start_saves(bool played)
      * save in RAM. */
     setpriority(PRIO_PROCESS, 0, 10);
     oom_score(OOM_SAVE);
-    int result = drain_saves();
+    int result = drain_saves(false);
     if (played) {
         /* A shutdown syncs by itself and must not wait for this. The owner of a
          * game reads its signals from a file, so TERM is still blocked here. */
@@ -215,6 +344,7 @@ static void start_saves(bool played)
             sleep(5);               /* and so does a game that is starting already */
         if (!sync_volumes())
             perror("Bird sync after a game");
+        write_films();
         if (!unlink(BIRD_RUN "/song-kept"))
             list_song();
     }

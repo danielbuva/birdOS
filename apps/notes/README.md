@@ -27,6 +27,9 @@ for trying it.
 
 ## On a handheld
 
+The in-game menu works only while `/run/bird/game-menu` exists: make that file
+first.
+
 - **NT1** Write a note in a game with the buttons, leave the menu, power off and
   on: it is there.
 - **NT2** Send one from a real phone: the code scans, the note arrives, Wi-Fi is

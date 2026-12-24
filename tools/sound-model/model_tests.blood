@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace snd
+
+test "start" { at_start("start", .{}, false) }
+test "start, clicks off" { at_start("start, clicks off", .{ clicks: false }, false) }
+
+test "before 8143e0a3" { at_start("before 8143e0a3", .{ number_first: false, no_wait: false }, true) }
+test "the number comes late" { at_start("late number", .{ number_first: false }, true) }
+test "a taken codec is waited for" { at_start("waits for the codec", .{ number_first: false, no_wait: false, looks_again: true }, true) }
+test "the service does not wait" { at_start("service does not wait", .{ service_waits: false, number_first: false }, true) }
+test "bird-chime misses the g" { at_start("missed g", .{ looks_again: false }, true) }
+
+test "outputs and sleep" { outputs("route", .{}, false) }
+test "a wake looks at the output in use only" { outputs("wake by use", .{ by_index: false }, true) }
+test "the level is kept asleep" { outputs("kept asleep", .{ note_awake: false }, true) }
+test "the amplifier comes back with headphones in" { outputs("amp and jack", .{ amp_jack: false }, true) }

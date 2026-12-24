@@ -3,8 +3,9 @@
 Host-tested, on no unit ([M5](HANDHELD_CHECKS.md)). dani, 2026-12-24: the whole system can follow a language, a
 card holds only the chosen ones, and more can be fetched later.
 
-**Manage > System > Language.** The menu changes with the press. Names of games, folders and installed apps stay as
-they are.
+**Manage > System > Language.** Left and right go through the languages the card has, and the menu changes with the
+press. A opens [the screen](#the-language-screen) where one is chosen, added or removed. Names of games, folders and
+installed apps stay as they are.
 
 ## One file for a language
 
@@ -25,7 +26,7 @@ languages' files.
   nothing, in another language one small file before its first picture.
 - **A cold start draws its first picture in English**, because the card can't be read yet, and changes when it is
   there (about 0.3 s later on A, estimate).
-- **A missing or damaged file** leaves English. A press on Language passes over it.
+- **A missing or damaged file** leaves English. Left and right on Language pass over it.
 - **After an update** an older file still works: the menu finds each text by a key made of its place and its
   English, and the screens find theirs by the English. A text that changed or is new shows in English until the file
   is replaced. No old text can stand beside a new one.
@@ -37,6 +38,27 @@ fills a fixed-size file in the image, so trailing spaces don't count.
 follows. `Bird/state/game-language` holds `off` when it is switched off and is absent when on. Which systems
 follow is the emulator side's job.
 
+## The Language screen
+
+dani, 2026-12-24: a language is not an app, so it is downloaded from the setting itself. Nothing of the screen
+depends on the app store or names it. (It is built into the store's program, `bird-store languages`, for the Wi-Fi
+and download code.)
+
+It lists English and the released languages: in use, on the card, or the size to fetch. A chooses one, and fetches
+it first where the card lacks it; the menu comes back in that language. X removes one, and removing the chosen one
+leaves English. A file that differs from the published one shows NEW and A replaces it. Where there is nothing to
+fetch, the screen says that a file can be copied to `Bird/languages`.
+
+**Where downloads come from.** As for [updates over Wi-Fi](ONE_BUILD_UPDATE.md#over-wi-fi): only a release build
+names a place (`update/newest`), and the list is the file `languages` beside it. The list names each file's size,
+hash and address, and is signed with the key the build's updates are signed with (`update/trust.pubs`), not the apps
+key. A development build asks nowhere.
+
+**To publish**, nothing by hand beyond the release itself: with release keys `tools/system/release.sh` writes
+`OUT/languages` and `OUT/es.birdlang`, `OUT/pt.birdlang`. They go into the same GitHub release as the update file
+and `newest`, and the release page's workflow puts the list beside `newest`. **Until a release is published that
+way, no handheld can download a language**; choosing and removing work from the card alone.
+
 ## Adding a text
 
 - **A menu row or a word of the menu:** a line in every file of [launcher/menu-text](../launcher/menu-text), or the
@@ -44,7 +66,14 @@ follow is the emulator side's job.
   `python3 tools/menu-glyphs.py FONT.ttf` ([licence](../LICENSING.md)).
 - **A screen or an app:** write English. The [app kit](../apps/kit) translates every text it is given. A format goes
   through `kit_word("%u FILES")`. Translations are lines in `launcher/screen-text/<code>.tsv`; a missing one shows
-  English.
+  English. Names, units and codes that are the same everywhere are listed in `launcher/screen-text/same.txt`.
+
+## Before a release
+
+`python3 tools/words.py` names what each language still lacks and what would be cut off on a screen's help line. It
+reads the English out of the files listed in it, so a new app is one line there. `python3 tools/words.py --sheets
+FOLDER` writes one CSV for each language, for somebody who reads it and has never seen birdOS: where the text shows,
+the English, ours, and a column for a better wording.
 
 ## Adding a language
 
@@ -77,6 +106,8 @@ a saved position keeps the language it was made in.
 
 ## Not yet
 
-- Fetching and removing a language on the handheld, and the signature on a fetched file.
-- Translations of the screens and apps: the path is there, the files are empty.
+- No release is published, so there is nothing to download yet.
+- Screen and app translations for the seven hidden languages. Spanish and Brazilian Portuguese have them, unread.
+- Texts a program puts together before drawing them (messages about a game that didn't start, the button test's live
+  lines, a few menu status lines) stay English.
 - Python apps, and the messages of the start and of rescue.

@@ -553,6 +553,7 @@ EOF
     CONTENT='/storage/roms/GB/A & B.gb' RUN_CONTENT=/flash/bird/run-content.sh
     RETROARCH_CONFIG=base.cfg OSD_TARGET=osd
     get_setting() { :; }
+    missing_bios() { false; }
     run_managed() { printf '%s\n' "$@" >launched; }
     mkdir -p data/Bird/state retroarch/config/Gambatte
     echo bird-saves-v1 >data/Bird/state/save-profile
@@ -901,7 +902,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert img.read_bytes() == data + bytes(512)
 packs = runpy.run_path(str(root / "packs.py"))
 providers = packs["split"].providers()
-assert len(providers) == 105 and providers["usr/bin/mpv"] == "mpv"
+assert len(providers) == 109 and providers["usr/bin/mpv"] == "mpv"
 assert packs["components"].resolve(["movies", "music"])[1] == ["mpv"]
 for options in (["hdmi"], ["sys-unknown"]):
     try:

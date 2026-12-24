@@ -302,6 +302,9 @@ echo "$$" >/run/bird/started
 [ "$signal" = ready ] || exit 1
 echo ready >/run/bird/bird-storage-anchor-ready
 """
+    if handoff is not None:
+        # The menu lives on over the hand-over, which looks for it.
+        launcher += b"exec /usr/bin/busybox sleep 1000000\n"
     data.extend(record("bird-early.sh", early, 0o100755))
     data.extend(record("opt/bird/bird-launcher", launcher, 0o100755))
     fixed = b"FIXED=yes\n" if b"BIRD_BOOT_TYPE=" in prefix else b"FIXED=no\n"

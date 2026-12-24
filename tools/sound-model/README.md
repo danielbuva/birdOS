@@ -1,0 +1,32 @@
+# Who has the speaker, and who muted it?
+
+Two models of the sound around birdOS, checked over every order of events with
+[Blood](https://github.com/anomalyco/blood)'s `pkg/verify`. **A side check: no birdOS build or test
+depends on it, and nothing in Blood ships.** It checks a model of the code, not the code.
+
+- [start.blood](start.blood): the codec can be open once. `bird-click`, the sound service's `aplay`, the service itself,
+  and whom the menu's "a game starts" reaches, from the start to the first game and back. Each of the service and
+  `bird-chime` may die once and come back, `bird-click` may die too.
+- [route.blood](route.blood): sleep and wake while headphones, a headset or a TV come and go, the amplifier's switch
+  (`standby-amp`), and the level `bird-chime` keeps for the next start.
+
+## Result, 2026-12-24 (host, on no handheld)
+
+The code before 8143e0a3 is found: the service ends up without a speaker, or `bird-click` changes the mixer under another's sound.
+With it, and the three fixes below, nothing is broken: the service always finds the speaker, no music plays over a game,
+no output is silent after a wake, headphones and speaker never play together. Every rule left out is found.
+
+| Found | How likely | State |
+| --- | --- | --- |
+| Asleep on the speaker, a headset connects, wake, the headset goes: the speaker stayed muted until a volume key or the next game. The wake only released the output in use | Switching a headset on before opening the lid is enough | Fixed in `bird-gain`, `test-bird-gain.py` fails on the old one |
+| Menu sounds on, asleep within 8 s of a press, then switched off by the timer: `bird-chime` had kept the muted level, so the next start's first clicks were silent | Likely with clicks on | Fixed in `bird-chime`, by reading: no host test, it needs the codec |
+| Menu music on, a game chosen in the few milliseconds in which `bird-chime` starts: it missed the word and played on over the game | Rare | Fixed in `bird-chime`: it looks again after a second |
+
+Run it like the [others](../power-model/README.md#run-it). A second on four cores.
+
+## Assumed or left out
+
+- **Time.** `bird-click` lets go after 8 s at the latest, a menu that is leaving is gone within a second.
+- Each wake, sleep and change of route is one step. Bluetooth itself, volume keys during a wake and the TV's own mute are not in it.
+- `bird-init` ends the whole group of a service that died before it starts it again, so no old `aplay` is left.
+- A headset and a TV are one kind of output here. Standby with an app that plays on mutes later, as one step.

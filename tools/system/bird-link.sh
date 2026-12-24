@@ -7,6 +7,9 @@
 #   bird-link host CODE          open a network of our own
 #   bird-link join CODE          join the other handheld's
 #   bird-link lan                use the Wi-Fi network this handheld has saved
+#   bird-link bt-host CODE       be found over Bluetooth (bird-linkd relays)
+#   bird-link bt-join CODE       find the other handheld over Bluetooth
+#   bird-link bt-wait netplay|cable   until the other game is listening there
 #   bird-link wait [ADDRESS]     until the other game is listening
 #   bird-link session host|join netplay|cable|adhoc ROM [ADDRESS]
 #   bird-link tidy               undo what a cut-off session left behind
@@ -20,7 +23,6 @@ NETWORK=${BIRD_NETWORK_PROGRAM:-/flash/bird/bird-network.sh}
 SYSTEMCTL=${BIRD_SYSTEMCTL_PROGRAM:-/usr/bin/systemctl}
 IWCTL=${BIRD_IWCTL_PROGRAM:-/usr/bin/iwctl}
 IP=${BIRD_IP_PROGRAM:-/usr/sbin/ip}
-IW=${BIRD_IW_PROGRAM:-/usr/sbin/iw}
 RFKILL=${BIRD_RFKILL_PROGRAM:-/usr/sbin/rfkill}
 UDHCPD=${BIRD_UDHCPD_PROGRAM:-/usr/sbin/udhcpd}
 SYS_NET=${BIRD_SYS_CLASS_NET:-/sys/class/net}
@@ -32,6 +34,11 @@ DEV=wlan0
 HOST_ADDRESS=10.42.42.1
 GUEST_ADDRESS=10.42.42.2
 PORT=55435
+LINKD=${BIRD_LINKD_PROGRAM:-/usr/bin/bird-linkd}
+BLUETOOTH=${BIRD_BLUETOOTH_PROGRAM:-/usr/bin/bird-bluetooth}
+SYS_BT=${BIRD_SYS_CLASS_BLUETOOTH:-/sys/class/bluetooth}
+# On the card: the switch is saved, so a cut-off session must not leave it on.
+BT_OFF=${BIRD_LINK_BT_MARK:-/storage/bird-data/Bird/state/link-bt-was-off}
 PSP_INI=${BIRD_PSP_CONFIG:-/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini}
 # Tries at the password before the link closes.
 GUESSES=5
@@ -55,36 +62,21 @@ radio_up() {
 	return 69
 }
 
-# Sleeping between beacons costs tens of milliseconds a packet.
-awake() { "$IW" dev "$DEV" set power_save off || say power_save=unchanged; }
-
 address() {
 	"$IP" addr flush dev "$DEV" || :
 	"$IP" addr add "$1/24" dev "$DEV" && "$IP" link set "$DEV" up
 }
 
-joined() { [[ $("$IW" dev "$DEV" station dump 2>/dev/null) == *authorized:*yes* ]]; }
-
-# Counts who knocks. After a few with nobody let in, the access point goes down
-# and the host's screen asks for A, which opens it again under a new code. It
-# sleeps on the kernel's events, so it costs a running game nothing.
+# Counts who knocks (bird-linkd guard). After a few with nobody let in, the access
+# point goes down and the host's screen asks for A, which opens it again under a
+# new code.
 guard() {
-	local line tries=0 events
-	exec 3< <(exec "$IW" event)
-	events=$!
-	trap 'kill "$events" 2>/dev/null' EXIT
-	trap 'exit 0' TERM
-	while read -r line <&3; do
-		[[ $line == "$DEV"*"new station "* ]] || continue
-		(( ++tries >= GUESSES )) || continue
-		# The last may be the right one, still shaking hands.
-		sleep "$GRACE"
-		joined && return 0
-		"$IWCTL" ap "$DEV" stop || :
-		: >"$RUN/locked"
-		say guard=closed
-		return 0
-	done
+	local child=
+	trap '[[ -z $child ]] || kill "$child" 2>/dev/null; exit 0' TERM
+	"$LINKD" guard "$DEV" "$RUN" &
+	child=$!
+	wait "$child"
+	[ "$?" -ne 3 ] || { "$IWCTL" ap "$DEV" stop; say guard=closed; }
 }
 
 host() {
@@ -92,12 +84,13 @@ host() {
 	"$IWCTL" device "$DEV" set-property Mode ap || return 1
 	"$IWCTL" ap "$DEV" start "$SSID" "birdlink-$1" || return 1
 	address "$HOST_ADDRESS" || return 1
-	awake
 	# For another device that is not a birdOS handheld: it gets its address.
 	printf '%s\n' "start 10.42.42.10" "end 10.42.42.20" "interface $DEV" "max_leases 10" \
-		"pidfile $RUN/udhcpd.pid" "lease_file $RUN/udhcpd.leases" "option subnet 255.255.255.0" >"$RUN/udhcpd.conf" || return 1
+		"lease_file $RUN/udhcpd.leases" "option subnet 255.255.255.0" >"$RUN/udhcpd.conf" || return 1
 	: >"$RUN/udhcpd.leases"
-	"$UDHCPD" -S "$RUN/udhcpd.conf" || say dhcp=unavailable
+	# In the foreground of its own job, so that we know which to stop.
+	"$UDHCPD" -f -S "$RUN/udhcpd.conf" </dev/null &
+	printf '%s\n' "$!" >"$RUN/udhcpd.pid"
 	rm -f "$RUN/locked"
 	guard </dev/null &
 	printf '%s\n' "$!" >"$RUN/guard.pid"
@@ -116,7 +109,6 @@ join() {
 			for ((i = 0; i < 2; i++)); do
 				if "$IWCTL" --passphrase "birdlink-$1" station "$DEV" connect "$SSID" >/dev/null 2>&1; then
 					address "$GUEST_ADDRESS" || return 1
-					awake
 					say join=up
 					return 0
 				fi
@@ -144,8 +136,55 @@ lan() {
 	here=${here%%/*}
 	ipv4 "$here" || { say lan=no-address; return 69; }
 	printf '%s\n' "$here" >"$RUN/address"
-	awake
 	say lan=up
+}
+
+bt_up() {
+	mkdir -p "$RUN" "${BT_OFF%/*}" || return 1
+	[ -x "$BLUETOOTH" ] && [ -x "$LINKD" ] || { say bluetooth=missing; return 69; }
+	if [ ! -e "$SYS_BT/hci0" ]; then
+		: >"$BT_OFF" && sync "$BT_OFF" || return 1
+		"$BLUETOOTH" on || return 69
+		for ((i = 0; i < TRIES; i++)); do
+			[ ! -e "$SYS_BT/hci0" ] || break
+			sleep 0.2
+		done
+	fi
+	# The relay and the game meet on this handheld itself.
+	"$IP" link set lo up || :
+}
+
+bt_down() {
+	[ -e "$BT_OFF" ] || return 0
+	"$BLUETOOTH" off && rm -f "$BT_OFF"
+}
+
+# The relay outlives this script, as long as the game. One of its files says
+# how it went; which one to wait for comes as the arguments.
+relay() {
+	local side=$1 code=$2 name
+	shift 2
+	rm -f "$RUN/up" "$RUN/none" "$RUN/refused" "$RUN/locked" "$RUN"/ready-*
+	"$LINKD" "$side" "$code" "$RUN" </dev/null &
+	printf '%s\n' "$!" >"$RUN/btlink.pid"
+	for ((i = 0; i < TRIES * 4; i++)); do
+		for name; do
+			[ ! -e "$RUN/$name" ] || { say "bluetooth=$name"; [ "$name" = up ]; return; }
+		done
+		sleep 0.2
+	done
+	say bluetooth=timeout
+	return 1
+}
+
+bt_wait() {
+	case "$1" in netplay|cable) ;; *) return 2 ;; esac
+	for ((i = 0; i < TRIES * 4; i++)); do
+		[ ! -e "$RUN/ready-$1" ] || return 0
+		sleep 0.2
+	done
+	say wait=timeout
+	return 1
 }
 
 ipv4() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
@@ -263,6 +302,10 @@ stop() {
 		kill "$pid" 2>/dev/null || :
 	fi
 	psp_restore || say psp=not-restored
+	if [ -r "$RUN/btlink.pid" ] && read -r pid <"$RUN/btlink.pid"; then
+		kill "$pid" 2>/dev/null || :
+	fi
+	bt_down || say bluetooth=left-on
 	pid=
 	if [ -r "$RUN/udhcpd.pid" ] && read -r pid <"$RUN/udhcpd.pid"; then
 		kill "$pid" 2>/dev/null || :
@@ -279,9 +322,10 @@ stop() {
 }
 
 case "${1:-}" in
-	host|join) [[ ${2:-} =~ ^[0-9]{4}$ ]] || exit 2 ;;
+	host|join|bt-host|bt-join) [[ ${2:-} =~ ^[0-9]{4}$ ]] || exit 2 ;;
 	session) [ $# -eq 4 ] || [ $# -eq 5 ] || exit 2 ;;
 	lan|wait|stop|tidy) ;;
+	bt-wait) [ $# -eq 2 ] || exit 2 ;;
 	*) exit 2 ;;
 esac
 mkdir -p "${LOG%/*}" 2>/dev/null || LOG=/dev/null
@@ -290,8 +334,12 @@ case "$1" in
 	host) host "$2" ;;
 	join) join "$2" ;;
 	lan) lan ;;
+	bt-host) bt_up && relay host "$2" up ;;
+	bt-join) bt_up && relay guest "$2" up none refused ;;
+	bt-wait) bt_wait "$2" ;;
 	wait) wait_host "${2:-$HOST_ADDRESS}" ;;
 	session) session "$2" "$3" "$4" "${5:-$HOST_ADDRESS}" ;;
-	tidy) psp_restore ;;
+	# Before any session of this start, so no relay of ours holds the radio.
+	tidy) psp_restore; bt_down ;;
 	stop) stop ;;
 esac

@@ -259,7 +259,8 @@ card_work() {
 KEPT_SAVES=${BIRD_KEPT_SAVES:-/storage/bird-data/Bird/unsaved}
 KEPT_LIMIT=${BIRD_KEPT_LIMIT:-60}
 claim_settled() {
-	local id=$BOOT_ID-${1##*/unsaved-} file
+	local id=$BOOT_ID-${1##*/unsaved-} file who=${PLAYER_LOST:+-}
+	who=${who:-$PLAYER}
 	[ -d "$1" ] && [ ! -L "$1" ] || return 1
 	# The folder of a game that hangs. Its request was already refused and goes on.
 	claim_running "${1##*/unsaved-}" && return 0
@@ -269,10 +270,11 @@ claim_settled() {
 		card_work "$KEPT_LIMIT" /bin/sh -c '
 			[ ! -d "$2/$3" ] || exit 0
 			rm -rf "$2/new-$3"
-			mkdir -p "$2" && cp -r "$1" "$2/new-$3" && sync &&
+			mkdir -p "$2" && cp -r "$1" "$2/new-$3" &&
+				{ [ -z "$4" ] || [ -e "$2/new-$3/player" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
 				mv "$2/new-$3" "$2/$3" && exit 0
 			rm -rf "$2/new-$3"
-			exit 1' keep "$1" "$KEPT_SAVES" "$id" || return 1
+			exit 1' keep "$1" "$KEPT_SAVES" "$id" "$who" || return 1
 		printf 'bird shutdown kept an unwritten save=%s\n' "$KEPT_SAVES/$id"
 		return 0
 	done
@@ -354,6 +356,49 @@ WITHOUT THIS SAVE.'
 APPS_LIST=${BIRD_APPS_LIST:-/storage/bird-data/Bird/apps/installed.tsv}
 PLAY_LOG=${BIRD_PLAY_LOG:-/storage/bird-data/Bird/state/play-log}
 PLAYING=${BIRD_PLAYING:-/run/bird/playing}
+
+# Who is playing (docs/PLAYERS.md). The first person's files are where they always
+# were, and a card without another player pays three lookups, behind the menu. For
+# anyone else this puts their folders in place before anything can start a game.
+# If that fails nothing starts, as it would write into the first person's saves.
+PLAYERS=${BIRD_PLAYERS:-/usr/bin/bird-players}
+PLAYER_CHOICE=${BIRD_PLAYER_CHOICE:-/storage/bird-data/Bird/state/player}
+PLAYER_NOW=${BIRD_PLAYER_NOW:-/run/bird/player}
+PLAYER=
+PLAYER_LOST=
+# For a request beside the supervisor: whose a save is that a power off keeps.
+# "-" says that it is not known. No folder is touched.
+player_known() {
+	{ IFS= read -r PLAYER <"$PLAYER_NOW"; } 2>/dev/null || PLAYER=
+	[ -n "$PLAYER" ] || [ ! -e "$PLAYER_CHOICE" ] || PLAYER=-
+}
+player_enter() {
+	PLAYER=
+	PLAYER_LOST=
+	[ -e "$PLAYER_CHOICE" ] || [ -L "$PLAYER_CHOICE" ] || [ -e "$PLAYER_NOW" ] || return 0
+	if ! "$PLAYERS" enter; then
+		PLAYER_LOST=1
+		printf 'bird player folders unavailable\n'
+		return 0
+	fi
+	{ IFS= read -r PLAYER <"$PLAYER_NOW"; } 2>/dev/null || PLAYER=
+	printf 'bird player=%s\n' "${PLAYER:-1}"
+}
+# Whether this may start now. $1 is the request's kind, or --portmaster.
+player_may_start() {
+	if [ -n "$PLAYER_LOST" ]; then
+		"$INPUT_TESTER" --notice 'WHO IS PLAYING?' \
+			$'YOUR SAVES ARE SAFE, BUT NOT READY.\nCHOOSE YOUR NAME IN MANAGE > PLAYERS.' || :
+		return 1
+	fi
+	case "$PLAYER:$1" in
+		guest:3|guest:--portmaster)
+			"$INPUT_TESTER" --notice 'NOT FOR GUESTS' \
+				$'PORTS KEEP ONE SET OF SAVES FOR ALL.\nA GUEST COULD PLAY OVER YOURS.' || :
+			return 1
+			;;
+	esac
+}
 # The installed list is read once for each start of something: without apps
 # that is the one failed open it costs.
 APPS_TEXT=
@@ -366,10 +411,13 @@ play_enabled() {
 	return 1
 }
 play_note() {
-	local up= ignored
+	local up= ignored who=
 	play_enabled || return 0
 	IFS='. ' read -r up ignored <"${BIRD_UPTIME_PATH:-/proc/uptime}" || return 0
-	{ printf '\n%s %s %s %(%s)T%s\n' "$1" "$BOOT_ID" "$up" -1 "${2:+ $2}" >>"$PLAY_LOG"; } 2>/dev/null || :
+	# "u" says who starts what the next line names. The first person is not named.
+	[ "$1" != g ] || [ -z "$PLAYER" ] ||
+		printf -v who '\nu %s %s %(%s)T %s' "$BOOT_ID" "$up" -1 "$PLAYER"
+	{ printf '%s\n%s %s %s %(%s)T%s\n' "$who" "$1" "$BOOT_ID" "$up" -1 "${2:+ $2}" >>"$PLAY_LOG"; } 2>/dev/null || :
 	case "$1" in
 		g) printf '%s\n' "$2" >"$PLAYING" || : ;;
 		e) : >"$PLAYING" || : ;;
@@ -446,7 +494,9 @@ finish_saves() {
 	for job in "$CONTENT_STATE_DIR"/unsaved-*/job; do
 		[ ! -f "$job" ] || waiting=$((waiting + 1))
 	done
-	if [ "$waiting" -gt 0 ]; then
+	# With nobody's folders in place a save would go to the first person's. It is
+	# kept beside the saves instead (docs/PLAYERS.md).
+	if [ "$waiting" -gt 0 ] && [ -z "$PLAYER_LOST" ] && [ "$PLAYER" != - ]; then
 		# The writer gives up on a save after two tries of 45 s.
 		card_work "$((WRITE_LIMIT * waiting))" "$CONTENT_CLIENT" save
 		uptime_now 'bird background saves finished uptime='
@@ -634,6 +684,7 @@ request_poweroff() {
 if [ -n "$REQUEST_MODE" ]; then
 	exec 2>&1
 	uptime_now "bird dev request=$REQUEST_MODE uptime="
+	player_known
 	if [ "$REQUEST_MODE" = poweroff ]; then
 		request_poweroff
 	else
@@ -831,6 +882,7 @@ run_content() {
 		if [ "$kind" = 3 ]; then started=$(uptime_now); else port=; fi
 	fi
 	[ "$1" != --portmaster ] || address=app:portmaster
+	[ -z "$PLAYER$PLAYER_LOST" ] || player_may_start "${kind:-$1}" || return 0
 	read_apps
 	if [ -n "$address" ]; then
 		play_limit_begin || return 0
@@ -881,6 +933,11 @@ run_content() {
 		"$result" "$CONTENT_EXIT_CLASS"
 	uptime_now
 	[ ! -e "$LIBRARY_CHANGED" ] || renew_library app
+	# A clip saved while playing (docs/CLIPS.md): Watch gets it behind the menu.
+	if [ -e "$CLIP_SAVED" ]; then
+		rm -f "$CLIP_SAVED"
+		start_library_index
+	fi
 	# 129, 130 and 143: something ended the session, such as a shutdown.
 	case "$result" in
 		129|130|143) ;;
@@ -897,7 +954,7 @@ SWITCH_NEXT=${BIRD_SWITCH_NEXT:-/run/bird/switch-next}
 RECENT_LOG=${BIRD_RECENT_LOG:-/storage/bird-data/Bird/state/recent.txt}
 SWITCHED=
 take_switch() {
-	local text= path=
+	local text= path= log=$RECENT_LOG
 	IFS= read -r -d '' text <"$SWITCH_NEXT" || :
 	: >"$SWITCH_NEXT" || return 1
 	# A power off that was asked for from outside comes first.
@@ -907,7 +964,8 @@ take_switch() {
 	case "$path" in /storage/roms/*) ;; *) return 1 ;; esac
 	printf '%s' "$text" >"$REQUEST" || return 1
 	# As the menu does at a start: one write, no sync.
-	{ printf '\n%s\n' "$path" >>"$RECENT_LOG"; } 2>/dev/null || :
+	[ -z "$PLAYER" ] || log=${PLAYER_CHOICE%/state/*}/players/$PLAYER/recent.txt
+	{ printf '\n%s\n' "$path" >>"$log"; } 2>/dev/null || :
 	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] || SWITCHED=$path
 	printf 'bird switch to=%s uptime=' "$path"
 	uptime_now
@@ -999,6 +1057,20 @@ run_problem_report() {
 	return 0
 }
 
+# Manage > Players (docs/PLAYERS.md). Bringing over older saves works by path and
+# only for the first person, so it stops before the paths become someone else's.
+run_players() {
+	if [ ! -x "$PLAYERS" ]; then
+		printf 'bird players not on this card\n'
+		return 0
+	fi
+	stop_save_adoption
+	"$PLAYERS" || printf 'bird players screen failed; returning to launcher\n'
+	player_enter
+	start_save_adoption
+	return 0
+}
+
 # Manage > System > Information > Licenses: the notices of what the image holds.
 run_licenses() {
 	"$LICENSES" || printf 'bird licenses screen failed; returning to launcher\n'
@@ -1016,6 +1088,13 @@ run_wifi() {
 	"$INPUT_TESTER" --wifi || printf 'bird wifi screen failed; returning to launcher\n'
 	/flash/bird/bird-network.sh stop ||
 		printf 'bird wifi network stop unresolved status=%s\n' "$?"
+	return 0
+}
+
+# Play > Collections (docs/COLLECTIONS.md): the menu asks for a name, a new one
+# or another one, and this screen takes it.
+run_collection_name() {
+	"$INPUT_TESTER" --collection || printf 'bird collection screen failed; returning to launcher\n'
 	return 0
 }
 
@@ -1064,9 +1143,10 @@ APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
 run_app() {
 	local address= result=0
 	IFS= read -r address 2>/dev/null <"$REQUEST" || :
-	if [ "$address" = store ]; then
+	# The screen behind Manage > System > Language is in the same program.
+	if [ "$address" = store ] || [ "$address" = languages ]; then
 		rm -f "$REQUEST"
-		"$APP_STORE" || result=$?
+		if [ "$address" = store ]; then "$APP_STORE" || result=$?; else "$APP_STORE" languages || result=$?; fi
 		# What it added may have something to wait for.
 		"$CONTENT_CLIENT" hook waiting </dev/null &
 		settle_launcher
@@ -1127,6 +1207,9 @@ dispatch_handoff_action() {
 		23) consume_handoff_action && run_app ;;
 		24) consume_handoff_action && run_licenses ;;
 		25) consume_handoff_action && run_together ;;
+		26) consume_handoff_action && run_collection_name ;;
+		27) consume_handoff_action && run_players ;;
+		28) consume_handoff_action && run_theme picture ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1139,7 +1222,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1403,13 +1486,22 @@ library_index_content_running() {
 # After an update, bring over saves that an older build kept under the name of
 # its core files (docs/DATA_V1.md). It steps aside for a game, and a finished
 # card costs one name lookup.
+ADOPTION_PID=
 start_save_adoption() {
-	[ ! -e /storage/bird-data/Bird/state/saves-p2 ] || return 0
+	[ -z "$PLAYER$PLAYER_LOST" ] && [ ! -e /storage/bird-data/Bird/state/saves-p2 ] || return 0
 	(
 		trap - TERM HUP INT
 		sleep "$LIBRARY_INDEX_DELAY"
 		exec nice -n 19 "$CONTENT_CLIENT" adopt
 	) >"$LOG_DIR/save-adoption.log" 2>&1 </dev/null &
+	ADOPTION_PID=$!
+}
+# A copy that is cut off is made again by the next pass.
+stop_save_adoption() {
+	[ -n "$ADOPTION_PID" ] || return 0
+	kill -KILL "$ADOPTION_PID" 2>/dev/null || :
+	wait "$ADOPTION_PID" 2>/dev/null || :
+	ADOPTION_PID=
 }
 
 start_library_index() {
@@ -1448,9 +1540,32 @@ start_app_hooks() {
 	) >/dev/null 2>&1 </dev/null &
 }
 
+# A start picture the person chose (themes.py picture). The start file holds it
+# for the first menu. The menu after a game takes its wallpaper from the build's
+# folder, so the chosen one goes over that. The selector says which one the
+# start shows, so both always agree. Behind the menu; a card that never chose a
+# picture or a theme pays one lookup.
+START_MENUS=${BIRD_START_MENUS:-/flash/bird-menu}
+START_SELECTOR=${BIRD_START_SELECTOR:-/flash/extlinux/extlinux.conf}
+START_WALL=${BIRD_START_WALL:-/flash/bird/launcher-base.xrgb}
+START_STATE=${BIRD_START_STATE:-/storage/bird-data/Bird/state}
+show_start_picture() {
+	[ -d "$START_MENUS" ] || return 0
+	(
+		trap - TERM HUP INT
+		selector= number=
+		{ IFS= read -r -d '' selector <"$START_SELECTOR"; } 2>/dev/null || :
+		case "$selector" in */bird-menu/*/start-picture-*) ;; *) exit 0 ;; esac
+		number=${selector##*/start-picture-}
+		number=${number%%.cpio.gz*}
+		exec mount --bind "$START_STATE/start-picture-$number.xrgb" "$START_WALL"
+	) </dev/null &
+}
+
 # The menu reads the catalogue as it starts, so this comes before it (0.54 s
 # on C) and only when something changed. An app says so with one file.
 LIBRARY_CHANGED=${BIRD_LIBRARY_CHANGED:-/run/bird/library-changed}
+CLIP_SAVED=${BIRD_CLIP_SAVED:-/run/bird/clip/saved}
 renew_library() {
 	rm -f "$LIBRARY_CHANGED"
 	[ -r "$LIBRARY_INDEX" ] && [ ! -e "$LIBRARY_INDEX_DISABLE" ] || return 0
@@ -1474,9 +1589,11 @@ run_portmaster() {
 # A restarted supervisor must honor an armed crash guard from its predecessor
 # before adopting or starting any launcher process.
 wait_content_cleanup
+player_enter
 start_save_adoption
 start_library_index
 start_app_hooks
+show_start_picture
 
 if load_early_launcher; then
 	if accept_early_frame "$EARLY_LAUNCHER_PID"; then
@@ -1523,6 +1640,7 @@ menu_crashed() {
 	if [ "$LAUNCHER" != "$OUR_LAUNCHER" ]; then
 		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
 		LAUNCHER=$OUR_LAUNCHER
+		rm -f /run/bird/look
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
 			'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
 		return 0
@@ -1573,7 +1691,7 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
-	case "$RESULT" in 1[0-9]|2[0-5]) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-8]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
@@ -1596,6 +1714,9 @@ while :; do
 		23) run_app ;;
 		24) run_licenses ;;
 		25) run_together ;;
+		26) run_collection_name ;;
+		27) run_players ;;
+		28) run_theme picture ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

@@ -10,6 +10,7 @@ recipe_patch() {
     recipe_patch_label "$file"
     patch "$@" <"$file"
 }
+cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed picodrive puae2021 yabasanshiro"
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
 cores_vendor_inputs() {
@@ -136,6 +137,13 @@ cores_prepare_source() {
             rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
+        # Saves go with every other core's, not beside the game among the ROMs.
+        easyrpg) recipe_patch "$recipe/easyrpg-saves.patch" -p1 --fuzz=0 ;;
+        # The engine data is in the system, not on the card. Upstream's Makefile would
+        # also clone its two dependencies, which the lock file already unpacked.
+        scummvm)
+            recipe_patch "$recipe/scummvm-data.patch" -p1 --fuzz=0
+            printf '#!/bin/sh\necho 0\n' >backends/platform/libretro/scripts/configure_submodules.sh ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.
         stella|fuse|gearsystem)
@@ -148,6 +156,20 @@ cores_prepare_source() {
             recipe_patch "$recipe/saturn-sound.patch" -p1 --fuzz=0
             recipe_patch "$recipe/saturn-state.patch" -p1 --fuzz=0 ;;
     esac
+    # Compressed disc images, with the same bytes in under half the work.
+    if [[ " $cores_with_discs " = *" $core "* ]]; then python3 -B "$recipe/disc/disc-fast.py" .; fi
+}
+# Read a made-up image through the core's own objects, in the folder it was built in.
+cores_check_disc() {
+    local recipe=$1 probe=$2 header
+    shift 2
+    local -a objects
+    header=$(find . -path '*/include/libchdr/chd.h' -not -path '*libretro-common*')
+    mapfile -t objects < <(find . -type f -name '*.o' | grep -E '/(libchdr|lzma|7zip|zlib|libz|zstd|flac|libretro-common)[^/]*/' | sort)
+    # The unpackers name a few helpers of the core that reading an image never calls.
+    "$CC" -O2 -DINLINE=inline -I"${header%/libchdr/chd.h}" $(find . -name retro_inline.h -printf "-I%h ") "$recipe/disc/check-disc.c" "${objects[@]}" \
+        -Wl,--warn-unresolved-symbols -lm -lpthread -o "$probe"
+    python3 -B "$recipe/disc/check-disc.py" "$@" "$probe"
 }
 # These pre-build source edits were interleaved with the per-core build
 # argument cases. The production callers remain at those same positions.
@@ -278,6 +300,35 @@ train() {
     build "-fprofile-use=$counts -fprofile-partial-training -Wno-missing-profile"
     play "$@" | cmp "$counts.first" -
 }
+# What EasyRPG needs and the system doesn't have, built into the core. The rest
+# (pixman, expat, PNG, zlib, FreeType, libsndfile) is the system's own.
+easyrpg_libraries() {
+    local deps=$PWD/deps/install toolchain=/work/root/host/share/buildroot/toolchainfile.cmake
+    mkdir -p "$deps/include" "$deps/lib"
+    # The toolchain file only looks in the system root: add ours after it.
+    printf 'list(APPEND CMAKE_FIND_ROOT_PATH "%s")\n' "$deps" >deps/find.cmake
+    dep() { # name source options...
+        local name=$1 source=$2
+        shift 2
+        cmake -S "$source" -B "deps/build-$name" -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/deps/find.cmake" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_TESTING=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$deps" \
+            -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$deps" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "$@"
+        cmake --build "deps/build-$name" -j4
+        cmake --install "deps/build-$name"
+    }
+    dep fmt deps/fmt -DFMT_TEST=OFF -DFMT_DOC=OFF
+    dep ogg deps/ogg
+    dep vorbis deps/vorbis
+    dep samplerate deps/libsamplerate -DLIBSAMPLERATE_EXAMPLES=OFF
+    dep mpg123 deps/mpg123/ports/cmake -DBUILD_PROGRAMS=OFF -DBUILD_LIBOUT123=OFF
+    # inih has no CMake project. CFLAGS are split into words on purpose.
+    "$CC" $CFLAGS -fPIC -c deps/inih/ini.c -o deps/inih/ini.o
+    "$AR" rcs "$deps/lib/libinih.a" deps/inih/ini.o
+    cp deps/inih/ini.h "$deps/include/"
+    # Without ICU: a game's text in another encoding than Latin shows wrong.
+    dep lcf deps/liblcf -DLIBLCF_WITH_ICU=OFF -DLIBLCF_UPDATE_MIMEDB=OFF
+}
 one() (
     core=$1
     target="$base/core-${core//_/-}"
@@ -306,6 +357,8 @@ one() (
         atari800|freechaf|nxengine|o2em|prboom|px68k|tyrquake) ;;
         81|hatari|jaxe|uzem) args=(-f Makefile.libretro) ;;
         sameduck) args=(-C libretro) ;;
+        # The Makefile wants the archive mode inside AR, and a later assignment wins.
+        scummvm) args=(-C backends/platform/libretro platform=unix FORCE_OPENGLES2=1 "AR=$AR cru") ;;
         fmsx) args=(-f /recipe/msx.mk) ;;
         puae2021) args=("LDFLAGS=-Wl,--no-undefined $fixed -lm -lpthread") ;;
         beetle_pce_fast)
@@ -354,6 +407,14 @@ one() (
         yabasanshiro)
             export CFLAGS="$CFLAGS -Wno-implicit-function-declaration"
             args=(-C yabause/src/libretro FORCE_GLES=1 platform=rockpro64 HAVE_NEON=0) ;;
+        easyrpg)
+            easyrpg_libraries
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_PROJECT_INCLUDE="$PWD/deps/find.cmake" -DCMAKE_PREFIX_PATH="$PWD/deps/install" \
+                -DCMAKE_BUILD_TYPE=Release -DPLAYER_TARGET_PLATFORM=libretro -DBUILD_SHARED_LIBS=ON \
+                -DPLAYER_AUDIO_RESAMPLER=samplerate \
+                -DPLAYER_WITH_{HARFBUZZ,LHASA,NLOHMANN_JSON,OPUS,WILDMIDI,FLUIDSYNTH,FLUIDLITE,XMP}=OFF
+            args=(-C build) ;;
         arduous)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
@@ -394,6 +455,7 @@ one() (
         snes9x) train Frame.sfc ;;
         *) build ;;
     esac
+    if [[ " $cores_with_discs " = *" $core "* ]]; then cores_check_disc /recipe "$work/check-disc" "${loader[@]}"; fi
     case "$core" in
         beetle_ngp|mgba) check_flash "$core" ;;
         puae2021)
@@ -424,6 +486,16 @@ one() (
     "$STRIP" -o "$dest/${core}_libretro.so" "$so"
     chmod 0755 "$dest/${core}_libretro.so"
     install -m 644 "$info" "$dest/${core}_libretro.info"
+    # Themes, fonts and engine files. Upstream's own list, copied instead of zipped.
+    if [[ $core = scummvm ]]; then
+        mkdir -p "$work/shim" "$work/pack/usr/share/scummvm-core"
+        printf '#!/bin/sh\ncp -a "$3"/. "$BIRD_DATA"\n' >"$work/shim/zip"
+        chmod 755 "$work/shim/zip"
+        PATH="$work/shim:$PATH" BIRD_DATA="$work/pack/usr/share/scummvm-core" \
+            bash backends/platform/libretro/scripts/bundle_datafiles.sh "$PWD/backends/platform/libretro" "$PWD" bundle
+        test -s "$work/pack/usr/share/scummvm-core/theme/scummmodern.zip"
+        test -s "$work/pack/usr/share/scummvm-core/extra/fonts.dat"
+    fi
     cd "$dest"
     "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Machine:.*AArch64'
     # A linker without RELR support ignores the option in silence, and so does a

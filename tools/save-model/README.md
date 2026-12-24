@@ -56,6 +56,36 @@ holds with that: no order of kills, a full card and a battery that dies switches
 It did not hold with that first version (acc80a67 fixed it), which named the copy after the game's ID alone. That number comes back after a start, so a
 copy from an earlier evening was taken for the new one, and the save was gone without a word. The name has the start in it now.
 
+## Several players
+
+[players.py](players.py), in Python and without Blood, asks whether a save can reach the wrong [player](../../docs/PLAYERS.md).
+It can't, and each of the three rules it needs is found when left out. `test-players.py` runs it.
+
+## Two players
+
+[players.blood](players.blood) puts two people under the same game, with the folders changing a step at a time
+([PLAYERS](../../docs/PLAYERS.md)). Every state here takes part: states on their way, refused by a full card, cut short by a kill,
+a writer killed halfway, a screen or a supervisor that dies inside any step of the change, a mount that fails, a cut. No game starts in
+or goes on from another person's save, and no save is written into another's folder. The change has to wait for everything in RAM: with
+only the states still on their way waited for, a killed game's copy reaches the next person. Leaving out any of the other rules is
+found too. The six folders are one step that is half done or done. Ports, lists and DraStic's links are not in it.
+
+**A state still in RAM while nobody's folders are in place.** The supervisor starts again and can't put them back, so the usual paths show the
+first person's. A writer then put another person's state there; this model missed it at first, as it had no "enter" that fails. It fails on the
+code before 8af34d3c and holds since, with a writer that looks at `/run/bird/player` and an "enter" that takes the queue's lock and,
+since 2ee2d1d6, the writer's own, which outlives a killed queue: either
+one alone is not enough. `finish_saves` also skips the writer, a second guard that the model does not need.
+Since d88849f6 "enter" gives up after 100 s on a stuck writer and leaves the folders to it, so "-" can also mean that
+someone's are still in place. That holds too. Had it uncovered them, the writer could wake up and write into the other person's.
+
+**A refused state that is tried again.** The Players screen puts a refused state back into the queue, but only the newest copy of a path.
+The first version (eaf3b5be) took every one, and one can be older than what is on the card: a state is refused, the next closing saves
+before leaving, and its game is killed after that state is on the card and before the older one is marked. The older one then replaced it, and once
+RAM was gone too, a start put its older battery save over the newer one. The real code did the first part in 1 of 2,500 random runs, and in none of
+4,000 since fafc4b65. `superseded` copies holding nobody up is safe.
+
+[players.py](players.py) is the smaller check without Blood that the host tests run.
+
 ## Power cuts
 
 [exfat-cut](exfat-cut) renames with the real exFAT driver in User-mode Linux, records every write to
@@ -99,7 +129,8 @@ so a step with many writes needs more than 16 GB.
 
 - The copy in `Bird/unsaved` is one step that happens or fails, and nothing reads it back. Power lost before it is whole loses
   what only RAM had, as it did before. The recorder does not run a power off's shell code: its tests do.
-- A game that hangs through two requests: the second goes on, and also passes over an earlier game's folder, neither copied nor named.
+- A game that hangs through two requests: the second goes on without that game's own save. Others are copied or named (29e062a3).
+- A kill right after a periodic save, before an older refused state is marked, is not in it: that copy is still read first.
 - One game, one automatic state, one battery file. Slots are only remembered, not loaded.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Claims are ordered by the times of their files, so a clock set back in between could misorder them.

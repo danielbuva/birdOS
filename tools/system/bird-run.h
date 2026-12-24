@@ -358,7 +358,8 @@ static bool request_parts(const struct game *g)
     const char *name = !strcmp(g->tuple->program, "koreader") ? "koreader" :
                        !strcmp(g->tuple->program, "ppsspp") ? "ppsspp" :
                        !strcmp(g->tuple->program, "drastic") ? "ds" :
-                       !strcmp(g->tuple->core, "fbneo") || !strcmp(g->tuple->core, "mame2003_plus") ? "arcade" : NULL;
+                       !strcmp(g->tuple->core, "fbneo") || !strcmp(g->tuple->core, "mame2003_plus") ? "arcade" :
+                       !strcmp(g->tuple->core, "scummvm") ? "scummvm" : NULL;
     if (!name)
         return true;
     int result = part_ready(name);
@@ -696,12 +697,16 @@ static bool audio_ready(struct scope *s, int cancel)
  * lives, and the kernel kills it with its owner. */
 static bool kiosk_start(struct game *g)
 {
-    char listening[32];
+    char listening[32], game[sizeof("BIRD_GAME=") + sizeof(g->path)];
     const char *const env[] = {
         "HOME=/storage", "PATH=/usr/bin:/usr/sbin", "XDG_RUNTIME_DIR=/var/run/0-runtime-dir",
         "WLR_DRM_DEVICES=/dev/dri/card1", "WLR_BACKENDS=drm,libinput",
         "WLR_LIBINPUT_NO_DEVICES=1", "XKB_CONFIG_ROOT=/usr/share/X11/xkb", NO_WORKAROUNDS,
-        listening, NULL,
+        listening,
+        /* The in-game menu is for these three (docs/GAME_MENU.md). */
+        g->app == PSP ? "BIRD_GAME_KIND=psp" : g->app == DS ? "BIRD_GAME_KIND=ds" :
+        g->app == PORT ? "BIRD_GAME_KIND=port" : NULL,
+        game, NULL,
     };
     const struct sockaddr_un address = { AF_UNIX, DISPLAY_SOCKET };
     pid_t owner = getpid();
@@ -711,6 +716,8 @@ static bool kiosk_start(struct game *g)
     /* A dead compositor's socket may remain. The lock proves it is dead. */
     unlink(DISPLAY_SOCKET);
     unlink(KIOSK_READY);
+    unlink(BIRD_RUN "/menu-pick");
+    snprintf(game, sizeof(game), "BIRD_GAME=%s", g->path);
     display = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (display < 0 || bind(display, (const struct sockaddr *)&address, sizeof(address)) ||
         listen(display, 128))
@@ -1073,6 +1080,48 @@ static void append_log(void)
     close(fd);
 }
 
+/* The last 30 seconds of a game, for whoever turned that on (docs/CLIPS.md).
+ * Off costs one look for a file, after the game may start. */
+#ifndef CLIP
+#define CLIP "/usr/bin/bird-clip"
+#endif
+#define CLIP_STUCK BIRD_RUN "/clip-stuck" /* until a restart: no more clips */
+static pid_t clip_start(const struct game *g)
+{
+    if (access(STATE_DIR "/clips", F_OK) || !access(CLIP_STUCK, F_OK) ||
+        (g->app && g->app != DS && g->app != PSP && g->app != PORT))
+        return -1;
+    return spawn((char *const[]){ CLIP, (char *)g->path, NULL });
+}
+
+static bool clip_gone(pid_t pid)
+{
+    for (int i = 0; i < 100; i++) {
+        if (waitpid(pid, NULL, WNOHANG))
+            return true;
+        usleep(2000);
+    }
+    return false;
+}
+
+/* It holds the display open, and the menu's picture comes back when the last
+ * one lets go of it. So this waits, 0.4 s at most: a process stuck in the
+ * encoder's driver doesn't even die from KILL, and neither the menu nor a power
+ * off may wait for that. It is left behind and nobody uses the encoder again. */
+static void clip_stop(pid_t pid)
+{
+    if (pid <= 0 || clip_gone(pid))
+        return;
+    kill(pid, SIGKILL);
+    if (clip_gone(pid))
+        return;
+    int fd = open(CLIP_STUCK, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    if (fd >= 0)
+        close(fd);
+    unlink(BIRD_RUN "/clip/ring");
+    puts("Bird clip recorder stuck, off until a restart");
+}
+
 static int play(struct game *g, struct scope *s)
 {
     char hex[SD_ID128_STRING_MAX], *group = NULL, text[512];
@@ -1139,6 +1188,7 @@ static int play(struct game *g, struct scope *s)
     if (needs_audio(g))
         volume = spawn((char *const[]){ "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s",
                                         "3s", "/flash/bird/bird-volume.sh", "restore", g->token, NULL });
+    pid_t clip = clip_start(g);
     bool shown = !early || kiosk_wait(g);
     if (early && shown)
         stage("kiosk-ready");
@@ -1160,6 +1210,8 @@ static int play(struct game *g, struct scope *s)
         stop_scope(g->unit, hex);
     result = waitpid(pid, &status, 0) != pid ? 1 :
              WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
+    if (clip > 0)
+        kill(clip, SIGTERM);
     /* The timeout supervises the whole restore process group. Cancel its
      * remaining work before giving the controls back to the menu. */
     int audio_status;
@@ -1181,6 +1233,7 @@ static int play(struct game *g, struct scope *s)
         stop_scope(g->unit, hex);
     if (!stopped && (stopped = wait_empty(g, events)))
         stop_scope(g->unit, hex);
+    clip_stop(clip);
     /* Nothing is left to show. The compositor closes beside the paperwork;
      * kiosk_stop waits for it. */
     if (g->kiosk > 0)

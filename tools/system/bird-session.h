@@ -186,9 +186,7 @@ static const struct bird_word { const char *name; unsigned id; } bird_actions[] 
    {"fps", RARCH_FPS_TOGGLE}, {"fast", RARCH_FAST_FORWARD_KEY},
    {"rewind", RARCH_REWIND}, {"fast-held", RARCH_FAST_FORWARD_HOLD_KEY},
    {"picture", RARCH_SCREENSHOT}, {"next-slot", RARCH_STATE_SLOT_PLUS},
-   {"last-slot", RARCH_STATE_SLOT_MINUS},
-   /* Keeps the song (bird-song.h), until the menu in games has its row. */
-   {"song", RARCH_STREAMING_TOGGLE}
+   {"last-slot", RARCH_STATE_SLOT_MINUS}
 };
 #define BIRD_ACTIONS (sizeof(bird_actions) / sizeof(*bird_actions))
 static const struct bird_word bird_pads[] = {
@@ -386,6 +384,10 @@ static void bird_pad_hotkeys(struct retro_keybind *pad)
          bird_pad_button(pad + bird_actions[i].id, NO_BTN, AXIS_NONE);
       bird_pad_button(pad + RARCH_QUIT_KEY, NO_BTN, AXIS_NONE);
    }
+   /* Menu + Y is the guide then, and the speed has a row of its own (docs/GAME_MENU.md). */
+   if (!access("/run/bird/game-menu", F_OK) &&
+         pad[RARCH_ENABLE_HOTKEY].joykey != pad[RETRO_DEVICE_ID_JOYPAD_SELECT].joykey)
+      bird_pad_button(pad + RARCH_FPS_TOGGLE, NO_BTN, AXIS_NONE);
    /* The controller's own profile or a chosen shortcut names a menu button. */
    if (bird_locked)
       bird_pad_button(pad + RARCH_MENU_TOGGLE, NO_BTN, AXIS_NONE);

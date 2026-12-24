@@ -305,8 +305,12 @@ that verified mode the early payload omits the duplicate XRGB page and returns
 to the retained 262,144-byte compressed-overlay ceiling. The final-root asset
 remains present in either mode for recovery after content. No mode introduces
 a runtime PNG or BMP decoder.
-The builder allows 610,000 release / 670,000 profile bytes for the final
-launcher and 620,000 / 680,000 for the early launcher. The optional cartridge
+The builder allows 646,000 release / 678,000 profile bytes for the final
+launcher and 644,000 / 688,000 for the early launcher. The early launcher is read
+before the first picture and stays the menu until the first game, so it can't drop
+features; instead code that runs rarely is marked `minsize` (and `noinline`, so it
+isn't folded into a fast caller). Mark new setup, storage and settings code the same
+way; drawing and navigation stay at `-O2`. The optional cartridge
 shelf has 16,000 extra bytes. Other limits are 786,432
 compressed early-overlay bytes with the native fallback or 262,144 bytes with
 verified U-Boot reuse, 2,100,000 physical framebuffer bytes for a cold Phase 5A

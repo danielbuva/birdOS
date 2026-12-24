@@ -13,26 +13,29 @@ ROOT = pathlib.Path(__file__).resolve().parent
 SOURCE = ROOT / "launcher/menu.tsv"
 HEADER = ROOT / "launcher/menu.generated.h"
 SCREENS = ROOT / "launcher/screen-text"  # what screens and apps say, the same way
-FORMAT = r"%(?:%|[-+ #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z)?[a-zA-Z])"
+FORMAT = r"%(?:%|[-+#0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z)?[a-zA-Z])"
 TEXTS = ROOT / "launcher/menu-text"   # LANGUAGE.tsv: English, a tab, the same in that language
 STATE = "/storage/bird-data/Bird/state"
 
 KINDS = ("page", "list", "open", "setting", "info", "power", "apps", "later")
-LISTS = ("systems", "ports", "favorites", "recent", "search", "listen", "read", "watch")
-INFOS = ("reserve", "second-card")
+LISTS = ("systems", "ports", "favorites", "recent", "search", "listen", "read", "watch",
+         "collections")
+INFOS = ("reserve", "second-card", "time-left")
 # How a frontend tells the supervisor what to do next: its exit status.
 ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "input-tester": 15, "update": 17, "bluetooth": 18, "import-saves": 19,
            "problem-report": 20, "wifi": 21, "sleep": 22,
            "open-app": 23,  # which app is in the request file
            "licenses": 24,
-           "together": 25}
+           "together": 25,
+           "collections": 26,  # what to do is in the request file
+           "players": 27, "start-picture": 28}
 STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
-TILES = 9          # the first nine roots; at most one more waits for a tile
+TILES = 9          # the first nine roots; at most two more wait for a tile
 MAX_ROWS = 9
 MAX_APPS = 32       # rows that installed apps bring, on top of the fixed ones
-MAX_NODES = 64     # behind the roots: one bit each in the launcher's mask of hidden rows
+MAX_NODES = 128    # behind the roots: one bit each in the launcher's mask of hidden rows
 MAX_TEXT = 18      # what a row shows without scrolling
 MAX_PAGE_TEXT = 14  # what the name down the side has room for
 MAX_NOTE = 30      # the line under the list
@@ -185,7 +188,7 @@ def live(home: Node, settings: dict[str, Setting]) -> list[Node]:
                 child.kind = "page"  # the launcher hides it until an app is on it
             child.parent, child.index = node.index, len(order)
             order.append(child)
-    if not TILES <= len(home.children) <= TILES + 1:
+    if not TILES <= len(home.children) <= TILES + 2:
         raise SystemExit(f"{SOURCE.name}: {len(home.children)} roots for {TILES} tiles")
     for name in ("manage", "quit"):
         if name not in [root.id for root in home.children[:TILES]]:

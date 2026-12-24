@@ -21,8 +21,13 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   the same row.
 - **Your own Home.** Change any of the nine tiles, and mark games, songs,
   albums, systems and apps as favorites with one button.
+- **Collections.** Make your own lists from any system, play a list of songs,
+  and let the handheld pick a random game.
 - **Kid and kiosk mode.** One button combination locks the menu: play only, or
   only the games you picked.
+- **Players.** Several people share a handheld, each with their own saves, Recent
+  and Favorites. Lend it to a guest, and your saves can't change. Mark a child, and the menu locks.
+  The backup on a second SD card keeps everyone's saves apart.
 - **Recent.** What you opened last, newest first. Press Menu from anywhere.
 - **Switch off in the middle of a game.** Hold Power for a second. The next start goes
   on where you were.
@@ -38,6 +43,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   settings stay.
 - **A menu that dims when idle** and lights up on the first press, with a
   setting to turn it off.
+- **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
 - **Search.** Find a game by name, typed with the buttons.
 - **Your emulator per system or game.** Press Start to choose the core and the power mode.
@@ -50,7 +56,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 
 - **More systems.** Atari ST, Atari 8-bit, Sharp X68000, ZX81, Odyssey 2,
   Channel F, Mega Duck, SuperGrafx, Sega Pico, Arduboy, CHIP-8, WASM-4, Uzebox,
-  Vircon32, Doom, Quake and Cave Story.
+  Vircon32, Doom, Quake, Cave Story, RPG Maker 2000 and 2003 games and ScummVM adventures.
+- **A missing BIOS is named.** A game that needs a BIOS file says which one.
 
 - **Even faster starts and returns.** Shorter time from selecting a game to
   playing it, from quitting back to the menu, and on shutdown.
@@ -75,10 +82,16 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Games on a second SD card.** Put it in and its games join the menu, also a card from another
   system. Your saves stay on the first card.
 - **Better battery life** in the menu, in games and in standby.
-- **Play together.** Two handhelds link directly over Wi-Fi for two-player
+- **One menu in every game.** Press Menu while you play: save, load, guide, notes, all settings and quit, in
+  the same look everywhere.
+- **Play together.** Two handhelds link directly over Wi-Fi or Bluetooth for two-player
   games, the Game Boy link cable and PSP multiplayer.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.
+- **Night light, screen colours and colour-blind filters**, applied by the screen hardware so a game loses nothing.
+- **Zoom in a game**, with buttons to move the picture.
+- **Time left on the battery**, in the menu and in a game, learned from how you play. And a history of the battery.
+- **A picture of your own** behind the menu from the start: the screen of a photo, or plain black.
 
 ## Not planned
 

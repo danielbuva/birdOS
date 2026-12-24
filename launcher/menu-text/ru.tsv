@@ -34,6 +34,7 @@ RECENT LIST	ИСТОРИЯ
 UPDATES	ОБНОВЛЕНИЯ
 HOME TILES	БЛОКИ
 PICTURES	КАРТИНКИ
+START PICTURE	ФОТО ПРИ ПУСКЕ
 THEMES	ТЕМЫ
 DISPLAY	ЭКРАН
 INPUT TESTER	ТЕСТ КНОПОК
@@ -44,15 +45,6 @@ LANGUAGE	ЯЗЫК
 INFORMATION	СВЕДЕНИЯ
 DIAGNOSTICS	ДИАГНОСТИКА
 IMPORT SAVES	ИМПОРТ
-TILE 1	БЛОК 1
-TILE 2	БЛОК 2
-TILE 3	БЛОК 3
-TILE 4	БЛОК 4
-TILE 5	БЛОК 5
-TILE 6	БЛОК 6
-TILE 7	БЛОК 7
-TILE 8	БЛОК 8
-TILE 9	БЛОК 9
 MENU DIMMING	ЗАТЕМНЕНИЕ
 CHARGE LIMIT	ЗАРЯД ДО
 PASSTHROUGH	ПИТАНИЕ USB
@@ -64,6 +56,7 @@ RESUME GAME	ПРОДОЛЖАТЬ
 STORAGE	ПАМЯТЬ
 CARD 2	SD 2
 RAM RESERVE	РЕЗЕРВ ОЗУ
+manage.players:PLAYERS	ИГРОКИ
 LICENSES	ЛИЦЕНЗИИ
 PROBLEM REPORT	ОТЧЕТ О СБОЕ
 #
@@ -129,8 +122,6 @@ word.play:PLAY	ПУСК
 CANCEL	ОТМЕНА
 BACK	НАЗАД
 PAGE	СТР
-FAV	ИЗБР
-DEL	УДАЛ
 REPLACE	ЗАМЕНИТЬ
 KEEP	ОСТАВИТЬ
 QUEUED	В ОЧЕРЕДИ
@@ -154,6 +145,10 @@ CHECK IT ON A COMPUTER	ПРОВЕРЬТЕ НА КОМПЬЮТЕРЕ
 TOO MANY	СЛИШКОМ
 TOO MANY GAMES FOR ONE LIST	СЛИШКОМ МНОГО ИГР
 KEEPS HEAVY GAMES SMOOTH	ТЯЖЕЛЫЕ ИГРЫ ПЛАВНЕЕ
+TIME LEFT	ОСТАЛОСЬ
+A GUESS FROM HOW YOU PLAY	ОЦЕНКА ПО ВАШЕЙ ИГРЕ
+STILL LEARNING FROM YOUR USE	ЕЩЕ ИЗУЧАЕТ ВАШУ ИГРУ
+CHARGING	ЗАРЯЖАЕТСЯ
 SETTING NOT SAVED	НЕ СОХРАНЕНО
 BATTERY SERVICE UNAVAILABLE	НЕТ ДАННЫХ О БАТАРЕЕ
 SEARCH	ПОИСК
@@ -166,6 +161,21 @@ LOCK MODE	БЛОКИРОВКА
 KIOSK	КИОСК
 KIDS	ДЕТИ
 HOLD L1 L2 R1 R2, SELECT LOCKS	L1 L2 R1 R2, SELECT: ЗАМОК
+COLLECTIONS	ПОДБОРКИ
+ADD TO	КУДА
+EDIT	ИЗМ
+RANDOM	СЛУЧ
+ADD	ДОБ
+REMOVE	УДАЛ
+NEW COLLECTION	НОВАЯ ПОДБОРКА
+1	1
+2	2
+3	3
+4	4
+5	5
+6	6
+7	7
+8	8
 EMULATOR	ЭМУЛЯТОР
 AS SYSTEM	КАК СИСТЕМА
 DEFAULT	ОБЫЧНОЕ
@@ -184,3 +194,18 @@ UNLOCKING ASKS FOR 4 BUTTONS	ДЛЯ СНЯТИЯ НУЖНЫ 4 КНОПКИ
 USE IN GAMES	И В ИГРАХ
 GAMES FOLLOW WHERE THEY CAN	ИГРЫ МЕНЯЮТСЯ, ГДЕ МОГУТ
 GAMES KEEP THEIR OWN LANGUAGE	У ИГР СВОЙ ЯЗЫК
+
+# Sounds, screensaver and clips
+GAME CLIPS	РОЛИКИ
+MENU SOUND	ЗВУК МЕНЮ
+SCREENSAVER	ЗАСТАВКА
+THE MENU IS SILENT	МЕНЮ БЕЗ ЗВУКА
+CLICKS	ЩЕЛЧКИ
+A CLICK FOR EVERY PRESS	ЩЕЛЧОК НА КНОПКУ
+BIRD/MUSIC, OR OUR TUNE	BIRD/MUSIC ИЛИ НАША
+BOTH	ВСЁ
+CLICKS AND MUSIC	ЩЕЛЧКИ И МУЗЫКА
+ONLY THE MENU DIMS	МЕНЮ ТОЛЬКО ГАСНЕТ
+AT 1 MIN, DIMS AT 5 MIN	ЧЕРЕЗ 1 МИН, ГАСНЕТ 5
+ONLY THE PICTURE	ТОЛЬКО КАРТИНКА
+A SHORT VIDEO BESIDE THE LIST	ВИДЕО РЯДОМ СО СПИСКОМ

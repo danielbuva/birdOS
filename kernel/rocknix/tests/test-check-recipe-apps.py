@@ -50,7 +50,7 @@ bird-pair bird-start bird-handover bird-compress bird-load-box bird-refresh
 bird-pipewire bird-pace bird-exact bird-input bird-repeat bird-leave bird-arrive
 bird-lean bird-order
 """.split()
-HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input bird-arrive bird-udev bird-frame bird-stats bird-stats-choice bird-recap bird-song".split()
+HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input bird-arrive bird-udev bird-frame bird-plane-find bird-stats bird-stats-choice bird-recap bird-song bird-menu bird-menu-plane bird-zoom".split()
 
 with tempfile.TemporaryDirectory() as tmp:
     checkout = Path(tmp) / "checkout"
@@ -110,6 +110,15 @@ with tempfile.TemporaryDirectory() as tmp:
     following = previous.replace("stage=bird-stats", "stage=bird-song")
     (recipe / "bird-song.patch").write_text(diff("notes.txt", previous, following))
     previous = following
+    following = previous.replace("stage=bird-song", "stage=bird-menu")
+    (recipe / "bird-menu.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
+    following = previous.replace("stage=bird-menu", "stage=bird-zoom")
+    (recipe / "bird-zoom.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
+    (checkout / "game-menu").mkdir()
+    (checkout / "game-menu/game-menu.h").write_text("game menu fixture\n")
+    os.environ["GAME_MENU"] = str(checkout / "game-menu")
     (checkout / "bird-label.h").write_text("label fixture\n")
     os.environ["BIRD_LABEL"] = str(checkout / "bird-label.h")
     os.environ["CHEEVOS"] = str(cheevos)
@@ -123,7 +132,7 @@ pad, settings, contract = map(Path, sys.argv[1:])
 assert pad.read_text() == 'pad fixture\\n'
 assert settings.read_text() == 'settings fixture\\n'
 assert contract.read_text() == 'contract fixture\\n'
-assert 'stage=bird-song' in Path('notes.txt').read_text()
+assert 'stage=bird-zoom' in Path('notes.txt').read_text()
 print('generated fixture')
 """)
 
