@@ -274,7 +274,7 @@ write the sync takes up to 15 ms. In no build yet.
 | Leave that game again | A second claim, written after the first |
 | Keep an earlier state in a slot | Moves into the writer, which copies it there: exFAT can [lose a renamed file](../tools/save-model/README.md#power-cuts). No room for the copy keeps the old state and leaves the new one in RAM |
 | Shut down | Screen off at once, then wait for writers, then power off. A failed save still refuses |
-| A save failed and the handheld stays on | Once, after the next game ends (at once if RetroArch itself could not write it): A SAVE IS NOT ON THE CARD, with the game's name. Before, only a power off said so |
+| A save failed and the handheld stays on | Once, after the next game ends (at once if RetroArch itself could not write it): A SAVE IS NOT ON THE CARD, with the game's name, unless a later save of that game is still being written. Before, only a power off said so |
 | Standby | Writers are outside the game's scope and keep running. Timed power-off waits |
 | Too little free RAM for the copy | Save before leaving, as today, with the longer kill limit |
 | Power lost before the sync | The old state remains. The exposed time is no longer than today, and faster compression shortens it |

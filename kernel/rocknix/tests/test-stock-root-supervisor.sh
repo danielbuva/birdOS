@@ -1190,6 +1190,32 @@ THE CARD MAY BE FULL. MAKE ROOM.' ]
 : >"$EVENTS"
 run_shutdown_case save_notice >"$TMP/out"
 [ ! -s "$EVENTS" ]
+# The same game again, its later save still being written: nothing yet, and
+# nothing used up. When that one fails too the game is named once for both.
+later=$TMP/unsaved-4123456789abcdef4123456789abcdef
+rm "$TMP"/save-told-*
+mkdir "$later"; printf '/a/States/Zelda.state.auto' >"$later/0.path"; : >"$later/job"
+: >"$EVENTS"
+run_shutdown_case save_notice >"$TMP/out"
+[ ! -s "$EVENTS" ] && [ -z "$(ls "$TMP" | grep save-told || :)" ]
+mv "$later/job" "$later/failed"
+run_shutdown_case save_notice >"$TMP/out"
+[ "$(cat "$EVENTS")" = 'notice bl_power=0 A SAVE IS NOT ON THE CARD' ]
+[ "$(cat "$EVENTS.text")" = 'Zelda
+
+THE CARD MAY BE FULL. MAKE ROOM.' ]
+: >"$EVENTS"
+run_shutdown_case save_notice >"$TMP/out"
+[ ! -s "$EVENTS" ]
+# A battery save alone has no 0.path, and still has its name and waits the same.
+rm "$TMP"/save-told-* "$full/0.path"; rm -r "$later"
+printf '/a/Saves/Zelda.srm' >"$full/1.path"
+mkdir "$later"; printf '/a/States/Zelda.state.auto' >"$later/0.path"; : >"$later/job"
+run_shutdown_case save_notice >"$TMP/out"
+[ ! -s "$EVENTS" ]
+rm -r "$later"
+run_shutdown_case save_notice >"$TMP/out"
+[ "$(sed -n 1p "$EVENTS.text")" = Zelda ]
 rm -r "$full" "$TMP/unsaved-3123456789abcdef3123456789abcdef" "$TMP"/save-told-*
 
 # A state still being written turns the screen off at once, then holds the

@@ -297,8 +297,12 @@ claim_settled() {
 
 # The save's file name for the screen, without its folder and endings.
 claim_name() {
-	local name=
-	{ IFS= read -r -d '' name <"$1/0.path"; } 2>/dev/null || :
+	local name= file
+	# A battery save alone that could not be written has no 0.path.
+	for file in "$1"/*.path; do
+		{ IFS= read -r -d '' name <"$file"; } 2>/dev/null || :
+		break
+	done
 	name=${name##*/}
 	name=${name%%$'\n'*}
 	name=${name%.auto}
@@ -318,22 +322,31 @@ tell_refused() {
 
 # A save that never reached the card, most likely a full one, would otherwise
 # only be heard of at power off, perhaps hours of play later. Said once, after a
-# game. A claim with a `job` is still the writer's. Without any claim this is
-# one unmatched name.
+# game. A claim with a `job` is still the writer's, and while it has a later save
+# of the same game an earlier failure waits: that one may land. Without a failed
+# claim this starts no program and no subshell.
 SAVE_TOLD=${BIRD_SAVE_TOLD:-/run/bird/save-told}
 save_notice() {
-	local claim id file names=
+	local claim id file name names= writing=$'\n' failed=()
 	for claim in "$CONTENT_STATE_DIR"/unsaved-*; do
 		id=${claim##*/unsaved-}
 		[ -d "$claim" ] && [ ! -f "$claim/job" ] && [ ! -e "$claim/superseded" ] &&
 			[ ! -e "$SAVE_TOLD-$id" ] || continue
 		# An empty one is a game that crashed before it wrote anything.
 		for file in "$claim"/*; do
-			[ -e "$file" ] && ! claim_running "$id" || break
-			: >"$SAVE_TOLD-$id"
-			names+=$(claim_name "$claim")$'\n'
+			[ ! -e "$file" ] || claim_running "$id" || failed+=("$claim")
 			break
 		done
+	done
+	[ "${#failed[@]}" -gt 0 ] || return 0
+	for claim in "$CONTENT_STATE_DIR"/unsaved-*; do
+		[ ! -f "$claim/job" ] || writing+=$(claim_name "$claim")$'\n'
+	done
+	for claim in "${failed[@]}"; do
+		name=$(claim_name "$claim")
+		case "$writing" in *$'\n'"$name"$'\n'*) continue ;; esac
+		: >"$SAVE_TOLD-${claim##*/unsaved-}"
+		case $'\n'"$names" in *$'\n'"$name"$'\n'*) ;; *) names+=$name$'\n' ;; esac
 	done
 	[ -n "$names" ] || return 0
 	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'A SAVE IS NOT ON THE CARD' \
