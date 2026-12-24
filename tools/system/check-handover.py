@@ -9,6 +9,7 @@ import resource
 import runpy
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -218,6 +219,65 @@ def check(game, zipped):
     print("PASS full card and damaged jobs", flush=True)
 
 
+FILM = 48
+
+
+def ring(before, taken):
+    """What a game with Last time on leaves in its claim (bird-recap.h)."""
+    head = struct.pack("<8s4I", b"BIRDFLM1", 0, before, taken, 0)
+    sizes = b"".join(struct.pack("<2H", *((8, 4) if i < taken else (0, 0))) for i in range(FILM))
+    slots = b"".join((struct.pack("<H", i) * 32 if i < taken else b"").ljust(240 * 160 * 2, b"\0")
+                     for i in range(FILM))
+    return head + sizes + slots
+
+
+def film(game):
+    """(the state it names, the first pixel of each picture)"""
+    data = plain(game.save / "Pair.state.auto.film")
+    tag, state, _, count, _ = struct.unpack_from("<8s4I", data)
+    sizes = struct.unpack_from(f"<{2 * FILM}H", data, 24)
+    assert tag == b"BIRDFLM1" and sizes == (8, 4) * count + (0, 0) * (FILM - count)
+    assert len(data) == 24 + 4 * FILM + 64 * count
+    return state, [struct.unpack_from("<H", data, 24 + 4 * FILM + 64 * i)[0] for i in range(count)]
+
+
+def check_film(game):
+    """The film lands after its state, and no fault of it costs the state."""
+    named = lambda data: struct.unpack_from("<I", data, len(data) - 16)[0]
+    game.put({})
+    one, _ = leave(game)
+    first = (one / "0.data").read_bytes()
+    (one / "recap").write_bytes(ring(0, 45))
+    write(game, one)
+    assert film(game) == (named(first), list(range(45)))
+    two, _ = leave(game)
+    left = game.files()
+    state = (two / "0.data").read_bytes()
+    handed = dict(snapshot(two), recap=(ring(named(first), 5), 1))
+    both = named(state), list(range(2, 45)) + list(range(5))
+    steps = game.steps_of(game, two, left, handed)
+    assert film(game) == both
+    for n in range(1, steps + 1):
+        game.put(left)
+        restore(two, handed)
+        write(game, two, stop=n)
+        assert plain(game.auto) in (first, state), n
+        # Between the two the film still names the state that has gone.
+        assert film(game) in ((named(first), list(range(45))), both), n
+        if claims():
+            write(game, two)
+        assert not claims() and plain(game.auto) == state and film(game) == both, n
+        settled(game)
+    # Damaged, cut short or not ours: the state lands without it.
+    for bad in (b"", ring(0, 9)[:-1], b"X" + ring(0, 9)[1:], ring(0, 0)):
+        game.put(left)
+        restore(two, dict(handed, recap=(bad, 1)))
+        write(game, two)
+        assert not claims() and plain(game.auto) == state
+        assert film(game) == (named(first), list(range(45)))
+    print("PASS", steps, "stops with a film", flush=True)
+
+
 def plain_of(game, files):
     path = game.folder / "decode"
     path.write_bytes(files["Pair.state.auto"])
@@ -241,4 +301,6 @@ if __name__ == "__main__":
     for zipped in (False, True):
         with tempfile.TemporaryDirectory(prefix="bird-handover.") as tmp:
             print("compressed", zipped, flush=True)
-            check(Game(Path(tmp), command, Path(core), stop, False, zipped), zipped)
+            game = Game(Path(tmp), command, Path(core), stop, False, zipped)
+            check(game, zipped)
+            check_film(game)

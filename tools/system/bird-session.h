@@ -42,6 +42,14 @@ struct bird_session {
 static struct bird_session bird_game;
 static bool bird_locked;
 
+/* The game was started for a song kept from it (bird-song.h): it changes no
+ * save, no setting and no achievement, and has no hotkeys. */
+static bool bird_song_session(void)
+{
+   const char *song = getenv("BIRD_SONG");
+   return song && *song;
+}
+
 static bool bird_off(const char *value)
 {
    return !strcmp(value, "0") || !strcmp(value, "false") || !strcmp(value, "none");
@@ -178,7 +186,9 @@ static const struct bird_word { const char *name; unsigned id; } bird_actions[] 
    {"fps", RARCH_FPS_TOGGLE}, {"fast", RARCH_FAST_FORWARD_KEY},
    {"rewind", RARCH_REWIND}, {"fast-held", RARCH_FAST_FORWARD_HOLD_KEY},
    {"picture", RARCH_SCREENSHOT}, {"next-slot", RARCH_STATE_SLOT_PLUS},
-   {"last-slot", RARCH_STATE_SLOT_MINUS}
+   {"last-slot", RARCH_STATE_SLOT_MINUS},
+   /* Keeps the song (bird-song.h), until the menu in games has its row. */
+   {"song", RARCH_STREAMING_TOGGLE}
 };
 #define BIRD_ACTIONS (sizeof(bird_actions) / sizeof(*bird_actions))
 static const struct bird_word bird_pads[] = {
@@ -230,7 +240,7 @@ static bool bird_hotkey_config(config_file_t *conf)
    /* A locked handheld has no RetroArch menu: nothing in a game can change
     * a setting or delete a save. No button, key or combination opens it, and
     * the hold button's save, load and quit stay. */
-   bird_locked = !access(BIRD_LOCK, F_OK);
+   bird_locked = !access(BIRD_LOCK, F_OK) || bird_song_session();
    if (bird_locked)
    {
       static const char *const menu[] = {
@@ -369,6 +379,13 @@ static void bird_pad_choices(struct retro_keybind *pad)
 static void bird_pad_hotkeys(struct retro_keybind *pad)
 {
    bird_pad_choices(pad);
+   if (bird_song_session())
+   {
+      size_t i;
+      for (i = 0; i < BIRD_ACTIONS; i++)
+         bird_pad_button(pad + bird_actions[i].id, NO_BTN, AXIS_NONE);
+      bird_pad_button(pad + RARCH_QUIT_KEY, NO_BTN, AXIS_NONE);
+   }
    /* The controller's own profile or a chosen shortcut names a menu button. */
    if (bird_locked)
       bird_pad_button(pad + RARCH_MENU_TOGGLE, NO_BTN, AXIS_NONE);
@@ -504,7 +521,7 @@ static bool bird_session_apply(config_file_t *conf)
    const struct bird_session *g = &bird_game;
    const struct config_entry_list *sound;
    const char *ratio, *filter, *ahead, *autosave;
-   bool auto_state, rewind, run_ahead, short_queue;
+   bool auto_state, rewind, run_ahead, short_queue, song = bird_song_session();
    char index[12];
    unsigned i;
    if (!g->platform)
@@ -522,7 +539,7 @@ static bool bird_session_apply(config_file_t *conf)
    BIRD_PUT("fps_show", BIRD_VALUE("showFPS"));
    /* The achievements app, when it is on. No game waits for it, and nothing
     * of it uses the network (docs/ACHIEVEMENTS.md). */
-   if (bird_cheevos_on())
+   if (!song && bird_cheevos_on())
    {
       BIRD_PUT("cheevos_enable", "true");
       BIRD_PUT("cheevos_username", bird_cheevos_user());
@@ -597,18 +614,18 @@ static bool bird_session_apply(config_file_t *conf)
       BIRD_PUT("input_overlay_enable", "false");
       BIRD_PUT("input_overlay", "");
    }
-   rewind = !strcmp(BIRD_VALUE("rewind"), "1") && !strstr(bird_no_rewind, g->platform);
+   rewind = !song && !strcmp(BIRD_VALUE("rewind"), "1") && !strstr(bird_no_rewind, g->platform);
    BIRD_PUT("rewind_enable", rewind ? "true" : "false");
    BIRD_PUT("savestate_auto_index", bird_off(BIRD_VALUE("incrementalsavestates")) ? "false" : "true");
    BIRD_PUT("savestate_max_keep", BIRD_VALUE("maxincrementalsaves"));
    autosave = BIRD_VALUE("autosave");
-   auto_state = autosave[0] >= '1' && autosave[0] <= '3' && !autosave[1] &&
+   auto_state = !song && autosave[0] >= '1' && autosave[0] <= '3' && !autosave[1] &&
                 strcmp(g->core, "dosbox_pure");
    BIRD_PUT("savestate_auto_load", auto_state ? "true" : "false");
    BIRD_PUT("savestate_auto_save", auto_state ? "true" : "false");
    BIRD_PUT("netplay", "false");
    ahead = BIRD_VALUE("runahead");
-   run_ahead = *ahead && *ahead != '0' && !strstr(bird_no_runahead, g->platform);
+   run_ahead = !song && *ahead && *ahead != '0' && !strstr(bird_no_runahead, g->platform);
    BIRD_PUT("run_ahead_enabled", run_ahead ? "true" : "false");
    BIRD_PUT("run_ahead_frames", run_ahead ? ahead : "0");
    if (run_ahead)
@@ -733,9 +750,15 @@ int bird_prepare_session(char **args)
    args[5] = args[4];
    args[4] = (char *)config;
    args[6] = NULL;
-   return 6;
+   if (!bird_song_session())
+      return 6;
+   args[6] = (char *)"-Mnoload-nosave";
+   args[7] = NULL;   /* as it was: the owner ends its list there */
+   return 7;
 
 compatibility:
+   if (bird_song_session())
+      return -1;     /* the script would start the game with its saves */
    execl("/bin/bash", "/bin/bash", "/flash/bird/run-content.sh", "--retroarch",
          args[2], args[3], args[4], (char *)NULL);
    return -1;

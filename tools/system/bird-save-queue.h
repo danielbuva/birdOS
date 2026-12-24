@@ -153,6 +153,23 @@ static bool sync_volumes(void)
     return ok;
 }
 
+/* A song kept in the game (bird-song.h) shows in Listen: the menu takes a new
+ * list while it is open. This steps aside for the next game by itself. */
+#ifndef LIBRARY_INDEX
+#define LIBRARY_INDEX "/flash/bird/bird-library-index.py"
+#endif
+static void list_song(void)
+{
+    int status;
+    if (!access("/storage/bird-data/Bird/dev/no-library-index", F_OK))
+        return;
+    oom_score("0");     /* no save is left here */
+    pid_t pid = spawn((char *const[]){ "/usr/bin/python3", LIBRARY_INDEX, "--pause-while",
+                                       BIRD_RUN "/content-runner-*.state", "/storage/bird-data", NULL });
+    if (pid > 0)
+        waitpid(pid, &status, 0);
+}
+
 /* Never wait here: the menu is next. The group keeps the writer out of the
  * menu's service and out of the game that may start meanwhile. `played` says
  * that a game or an app has just ended. */
@@ -198,6 +215,8 @@ static void start_saves(bool played)
             sleep(5);               /* and so does a game that is starting already */
         if (!sync_volumes())
             perror("Bird sync after a game");
+        if (!unlink(BIRD_RUN "/song-kept"))
+            list_song();
     }
     _exit(result);
 }
