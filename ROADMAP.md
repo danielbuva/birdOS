@@ -59,6 +59,9 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Bring your saves along** from muOS, Knulli or ROCKNIX. Put the old card
   in the second slot and use Manage > Content > Saves. It never replaces a save.
 - **Smoother, quicker games.** Less delay between a button and the picture.
+- **Your play history and your year.** With the Playtime app: what you played by
+  day, week and month, and a year in review you can save as a picture and share.
+  Everything stays on the console.
 - **Send games over Wi-Fi.** Open a page on your phone or computer, drop your
   files, and they land in the right folder. It never replaces a save without asking.
 - **Updates over Wi-Fi.** Look for a new version from the menu, and it downloads and installs. Only when you ask.
