@@ -1,0 +1,74 @@
+# Languages
+
+Host-tested, on no unit ([M5](HANDHELD_CHECKS.md)). dani, 2026-12-24: the whole system can follow a language, a
+card holds only the chosen ones, and more can be fetched later.
+
+**Manage > System > Language.** The menu changes with the press. Names of games, folders and installed apps stay as
+they are.
+
+## One file for a language
+
+`Bird/languages/<code>.birdlang` on the games drive. English is in the programs and has no file. A card holds what
+was chosen for it; nothing of another language is in SYSTEM.
+
+| Part | What |
+| --- | --- |
+| `BIRDLANG`, three lengths (4 bytes each, little-endian) | |
+| The menu | A count, that many keys in rising order, their texts, then glyphs for letters the menu's font lacks |
+| Screens and apps | Lines of English, a tab, the translation, then a 0 |
+| Their glyphs | Rows as in [glyphs.txt](../launcher/menu-text/glyphs.txt), then a 0 |
+
+The menu reads only the front part. `python3 generate-launcher-menu.py --languages FOLDER` writes the released
+languages' files.
+
+- **English costs nothing.** The menu after a game knows the language from the menu before it: in English it reads
+  nothing, in another language one small file before its first picture.
+- **A cold start draws its first picture in English**, because the card can't be read yet, and changes when it is
+  there (about 0.3 s later on A, estimate).
+- **A missing or damaged file** leaves English. A press on Language passes over it.
+- **After an update** an older file still works: the menu finds each text by a key made of its place and its
+  English, and the screens find theirs by the English. A text that changed or is new shows in English until the file
+  is replaced. No old text can stand beside a new one.
+
+## Adding a text
+
+- **A menu row or a word of the menu:** a line in every file of [launcher/menu-text](../launcher/menu-text), or the
+  generator refuses. It checks that each one fits. New Chinese, Japanese, Korean or Russian characters:
+  `python3 tools/menu-glyphs.py FONT.ttf` ([licence](../LICENSING.md)).
+- **A screen or an app:** write English. The [app kit](../apps/kit) translates every text it is given. A format goes
+  through `kit_word("%u FILES")`. Translations are lines in `launcher/screen-text/<code>.tsv`; a missing one shows
+  English.
+
+## Adding a language
+
+Its `.tsv` files, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the
+launcher's font. **A language stays hidden until somebody who reads it has checked it** (dani): without a line in
+`menu.tsv` its texts are checked like the others and no card gets a file. Spanish and Brazilian Portuguese are
+released; no native speaker has read them. French, German, Italian, Russian, Chinese (simplified), Japanese and
+Korean wait for a reader.
+
+Russian letters are five by seven like ours. Chinese, Japanese and Korean are 12 by 12, drawn at two screen dots
+each, and take two letter cells, so a row holds nine. For a reader to judge: the wide characters stand apart, the
+name down the side lies on its side like the Latin ones, and Japanese uses the Chinese shapes of shared characters.
+
+## In games
+
+Where a console had a language of its own, a game that starts in it starts in the menu's. On `main` for build 20,
+compiled and checked on a computer, on no unit.
+
+| Console | Languages | A choice that stays |
+| --- | --- | --- |
+| PSP | All of the menu's | A game or program language changed in PPSSPP |
+| DS | Spanish, French, German, Italian | A language picked in DraStic |
+| Dreamcast | Spanish, French, German, Italian | Any value but Auto of the core's language option |
+| RetroArch's messages and menu | Those four and Brazilian Portuguese | A language saved in RetroArch |
+
+Each program reads `state/language` itself as a game starts. In English there is no such file, which costs one failed
+open. Where the console lacks the language, games start in English as before. Saves and regions are not touched, and
+a saved position keeps the language it was made in.
+
+## Not yet
+
+- Fetching and removing a language on the handheld, and the signature on a fetched file.
+- Translations of the screens and apps: the path is there, the files are empty.
+- Python apps, and the messages of the start and of rescue.

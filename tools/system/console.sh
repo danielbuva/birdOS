@@ -341,8 +341,6 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 # system's python3; a card made without that choice leaves the folder out.
 install -d usr/lib/bird-import
 install -m644 /import/import_os_saves.py /import/import_screen.py /import/relocate.py usr/lib/bird-import/
-# The menu's words in other languages, read by the menu when one is chosen (docs/MENU.md).
-python3 -B /kit/generate-launcher-menu.py --languages usr/share/bird-menu
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \

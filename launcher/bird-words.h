@@ -8,7 +8,7 @@
 
 static const char *words_text;  /* English, 0, translation, 0, ... */
 static const char *words_end;
-static const char *words_glyphs; /* launcher/menu-text/glyphs.txt, 0 ended, or 0 */
+static const char *words_glyphs; /* glyph rows as in glyphs.txt, 0 ended, or 0 */
 
 /* Takes a catalogue of size bytes, turns it into pairs where it is, and keeps it.
  * The buffer has room for one byte more. */
@@ -30,6 +30,29 @@ static void words_use(char *file, long size) {
     }
     words_text = file;
     words_end = out;
+}
+
+/* Takes a whole <code>.birdlang of size bytes: "BIRDLANG", the lengths of the
+ * menu's part, the words and their glyphs, then those three, the last two ending
+ * in a 0. Keeps the words and glyphs where they are. A damaged file changes
+ * nothing. */
+static int words_file(char *file, long size) {
+    u32 part[3] = {0U, 0U, 0U};
+    if (size < 20) return 0;
+    for (int i = 0; i < 8; i++)
+        if (file[i] != "BIRDLANG"[i]) return 0;
+    for (int i = 0; i < 3; i++)
+        for (int b = 3; b >= 0; b--) part[i] = part[i] << 8 | (u8)file[8 + 4 * i + b];
+    long rest = size - 20;
+    for (int i = 0; i < 3; i++) {
+        if (part[i] > (u32)rest) return 0;
+        rest -= (long)part[i];
+    }
+    char *words = file + 20 + part[0], *rows = words + part[1];
+    if (!part[1] || !part[2] || words[part[1] - 1U] || rows[part[2] - 1U]) return 0;
+    words_use(words, (long)part[1] - 1);
+    words_glyphs = rows;
+    return 1;
 }
 
 /* The text in the person's language, or itself. */
