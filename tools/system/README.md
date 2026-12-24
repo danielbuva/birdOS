@@ -629,6 +629,17 @@ first Game Boy launch adds after that follow with priority 50 (one name per
 hard-linked Mesa driver): a cold launch reaches sound in 1.32 to 1.36 s
 against 1.36 to 1.40 s (n=3).
 
+The ten lines on top have a higher priority because applications wait for
+them or for a file they would share a block with. Files under 128 KiB share
+compressed blocks in this order, and Linux reads and unpacks a whole block
+for each. In build 18 the seven small files that hold up the start sat in
+six blocks (222 KB packed, 580 KB unpacked). Now they fill three, next to each
+other: PID 1 with two tiny files, `bird-ready` with `seatd`, and `bird-dev`
+with the library list. Checked with mksquashfs 4.6.1 and files of build 18's
+sizes, in no image yet. Keep these lines when you refresh the rest, and
+check the sums when one of the programs grows: each group must stay under
+131,072 bytes.
+
 ### Image size
 
 [prune.sh](prune.sh), the hwdb line in console.sh and assets.sh leave out

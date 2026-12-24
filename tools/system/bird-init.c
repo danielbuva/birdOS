@@ -35,7 +35,6 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/sysmacros.h>
-#include <sys/utsname.h>
 #include <sys/timerfd.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -61,6 +60,7 @@ struct service {
     const char *unless_exists;  /* start only if this path is missing */
     enum restart restart;
     int restart_ms;
+    bool restart_backs_off;     /* doubles the pause each time, up to 30 s; a minute up resets it */
     int stop_ms;                /* SIGTERM to SIGKILL */
     int nice;
     bool idle_io;               /* card reads wait for everyone else's */
@@ -99,6 +99,7 @@ static struct {
     enum state state;
     pid_t pid, post_pid, check_pid;
     int status;
+    int pause_ms;               /* the next restart's, when it backs off */
     long long deadline;         /* restart or kill time, monotonic ns */
     long long started, ready;
     bool requested;             /* asked for on the socket: an on-demand start */
@@ -107,6 +108,23 @@ static struct {
 
 static const char *root = "";
 static bool pid1, shutting_down;
+/* Services get this long to end, KILL included. The longest stop_ms is 20 s. */
+#ifndef SHUTDOWN_LIMIT_MS
+#define SHUTDOWN_LIMIT_MS 60000
+#endif
+static long long shutdown_limit;
+/* One clock for a card that stopped answering, from the start of the power off:
+ * it gives up when requests wait and none has finished for this long. A slow
+ * card finishes some. 30 s until our cards' longest pause is measured
+ * (tools/system/card-pause.py). */
+#ifndef CARD_STUCK_MS
+#define CARD_STUCK_MS 30000
+#endif
+#define CARD_IDLE_MS 60000  /* Nothing is even asked of it, and still no end. */
+#ifndef CARDS
+#define CARDS "mmcblk0", "mmcblk1"
+#endif
+static long long card_asked, card_moved;
 static int shutdown_how;
 static int epfd, sigfd, timerfd, ctlfd, logfd = -1;
 static long long boot_ns;
@@ -372,7 +390,8 @@ static void schedule(void)
     for (bool again = true; again;) {
         again = false;
         for (size_t i = 0; i < N; i++) {
-            if (run[i].state != WAITING || (SVC(i).on_demand && !run[i].requested))
+            if (run[i].state != WAITING || (SVC(i).on_demand && !run[i].requested) ||
+                run[i].post_pid)  /* Its last run is still being cleaned up. */
                 continue;
             pulled = false;
             each(SVC(i).requires, pull);
@@ -441,6 +460,11 @@ static void stop(int i)
     arm_timer();
 }
 
+#ifndef RESTART_SETTLED_MS
+#define RESTART_SETTLED_MS 60000
+#define RESTART_PAUSE_MAX_MS 30000
+#endif
+
 static void exited(int i, int status)
 {
     const struct service *s = &SVC(i);
@@ -467,8 +491,14 @@ static void exited(int i, int status)
         run[i].state = DONE;
         run[i].ready = now();
     } else if (s->restart == ALWAYS || (s->restart == ON_FAILURE && !ok)) {
+        int pause = s->restart_ms;
+        if (s->restart_backs_off) {
+            if (run[i].pause_ms && now() - run[i].started < RESTART_SETTLED_MS * MS)
+                pause = run[i].pause_ms;
+            run[i].pause_ms = pause < RESTART_PAUSE_MAX_MS / 2 ? pause * 2 : RESTART_PAUSE_MAX_MS;
+        }
         run[i].state = RESTARTING;
-        run[i].deadline = now() + (long long)s->restart_ms * MS;
+        run[i].deadline = now() + (long long)pause * MS;
         arm_timer();
     } else {
         run[i].state = ok ? STOPPED : FAILED;
@@ -510,6 +540,13 @@ static void arm_timer(void)
         if ((run[i].state == RESTARTING || run[i].state == STOPPING || awaiting_ready(i)) &&
             (!next || run[i].deadline < next))
             next = run[i].deadline;
+    if (shutting_down) {
+        long long look = card_asked + 1000 * MS;
+        if (shutdown_limit < look)
+            look = shutdown_limit;
+        if (!next || look < next)
+            next = look;
+    }
     struct itimerspec t = { 0 };
     if (next) {
         t.it_value.tv_sec = next / 1000000000LL;
@@ -526,7 +563,9 @@ static void timer(void)
     for (size_t i = 0; i < N; i++) {
         if (run[i].deadline > t)
             continue;
-        if (run[i].state == RESTARTING) {
+        if (run[i].state == RESTARTING && run[i].post_pid) {
+            run[i].deadline = t + 100 * MS;  /* What cleans up after it still runs. */
+        } else if (run[i].state == RESTARTING) {
             run[i].state = WAITING;
             start((int)i);
         } else if (awaiting_ready(i)) {
@@ -620,8 +659,57 @@ static void begin_shutdown(int how)
     shutdown_how = how;
     say("shutdown %s", how == RB_POWER_OFF ? "poweroff" : "reboot");
     save_oops();
+    card_asked = card_moved = now();
+    shutdown_limit = card_moved + SHUTDOWN_LIMIT_MS * MS;
     for (size_t i = N; i-- > 0;)
         stop((int)i);
+    arm_timer();
+}
+
+/* Why the wait for the card should end, or NULL. Looks once a second at most,
+ * so an ordinary power off never does. */
+static const char *card_stuck(void)
+{
+    static const char *const cards[] = { CARDS };
+    static unsigned long long before;
+    static const char *why;
+    static bool seen;
+    long long t = now();
+    if (!card_moved)
+        card_asked = card_moved = t;
+    if (t - card_asked < 1000 * MS)
+        return why;
+    card_asked = t;
+    unsigned long long done = 0, waiting = 0, v[17];
+    for (size_t k = 0; k < ARRAY(cards); k++) {
+        char name[64];
+        snprintf(name, sizeof name, "/sys/block/%s/stat", cards[k]);
+        FILE *f = fopen(path(name), "re");
+        int n = 0;
+        while (f && n < 17 && fscanf(f, "%llu", &v[n]) == 1)
+            n++;
+        if (f)
+            fclose(f);
+        if (n < 9)
+            continue;
+        done += v[0] + v[4] + (n > 11 ? v[11] : 0) + (n > 15 ? v[15] : 0);  /* reads, writes, discards, flushes */
+        waiting += v[8];
+    }
+    if (seen && done != before)
+        card_moved = t;
+    seen = true;
+    before = done;
+    const char *had = why;
+    why = waiting && t - card_moved >= CARD_STUCK_MS * MS ? "requests wait and the card finishes none" :
+          !waiting && t - card_moved >= CARD_IDLE_MS * MS ? "nothing is asked of the card and still no end" : NULL;
+    if (why && why != had) {
+        char line[160];
+        say("gave up on the card: %s for %lld s", why, (t - card_moved) / (1000 * MS));
+        snprintf(line, sizeof line, "<2>bird-init: gave up on the card: %s\n", why);
+        if (pid1)
+            write_file("/dev/kmsg", line);  /* The crash log keeps it over a restart. */
+    }
+    return why;
 }
 
 /* User processes left, after reaping orphans. Kernel threads are pid 2
@@ -655,6 +743,25 @@ static int remaining_processes(void)
     if (d)
         closedir(d);
     return left;
+}
+
+/* An app's package, a port's runtime and a pack lie on the data partition and
+ * stay mounted once used. Their loop devices keep it from going read-only. */
+static bool unmount_packages(void)
+{
+    static char where[64][256];
+    char dev[256], type[64];
+    int n = 0;
+    bool any = false;
+    FILE *f = fopen("/proc/self/mounts", "re");
+    while (f && n < 64 && fscanf(f, "%255s %255s %63s %*s %*d %*d", dev, where[n], type) == 3)
+        if (!strcmp(type, "squashfs") && !strncmp(dev, "/dev/loop", 9) && strcmp(where[n], "/"))
+            n++;
+    if (f)
+        fclose(f);
+    while (n-- > 0)
+        any |= !umount2(where[n], 0);
+    return any;
 }
 
 /* Writable mounts in mount order, without the kernel's own filesystems. */
@@ -708,23 +815,11 @@ static bool detach_free_loops(void)
 }
 
 #define SHUTDOWN_TERM_MS 10000
+#define SHUTDOWN_KILL_MS 5000
 
-static void finish_shutdown(void)
+/* Everything that waits for the card. */
+static void put_card_away(void)
 {
-    say("all services stopped");
-    if (!pid1) {
-        note_clean();
-        exit(0);
-    }
-    /* As systemd-shutdown: TERM and CONT, then wait for every process to
-     * exit (a game may be writing its save) before KILL. */
-    kill(-1, SIGTERM);
-    kill(-1, SIGCONT);
-    for (int ms = 0; ms < SHUTDOWN_TERM_MS && remaining_processes(); ms += 10)
-        usleep(10000);
-    kill(-1, SIGKILL);
-    while (remaining_processes())
-        usleep(10000);
     sync();
     /* Only now is every save on the card. The sync below writes the note. */
     note_clean();
@@ -734,7 +829,7 @@ static void finish_shutdown(void)
      * clean. A refusal is written to its Bird/log for the next boot. */
     static struct mnt m[64];
     for (int pass = 0; pass < 4; pass++) {
-        bool progress = false;
+        bool progress = unmount_packages();
         int n = writable_mounts(m, 64);
         while (n-- > 0)
             if (!umount2(m[n].where, 0))
@@ -781,7 +876,54 @@ static void finish_shutdown(void)
         umount2("/run/bird-shutdown", 0);
     }
     sync();
-    reboot(shutdown_how);
+}
+
+/* A card that stopped answering holds whoever waits for it, KILL or not. That
+ * must not be PID 1, or the handheld could only be switched off by force. */
+static void finish_shutdown(void)
+{
+    say(anything_running() ? "services left behind" : "all services stopped");
+    if (!pid1) {
+        note_clean();
+        exit(0);
+    }
+    /* As systemd-shutdown: TERM and CONT, then wait for every process to
+     * exit (a game may be writing its save) before KILL. */
+    kill(-1, SIGTERM);
+    kill(-1, SIGCONT);
+    for (int ms = 0; ms < SHUTDOWN_TERM_MS && remaining_processes() && !card_stuck(); ms += 10)
+        usleep(10000);
+    kill(-1, SIGKILL);
+    for (int ms = 0; ms < SHUTDOWN_KILL_MS && remaining_processes() && !card_stuck(); ms += 10)
+        usleep(10000);
+
+    pid_t card = fork();
+    if (card <= 0) {
+        put_card_away();
+        if (!card)
+            _exit(0);
+        reboot(shutdown_how);  /* No process to be had. */
+    }
+    /* It may take as long as it needs while the card finishes anything. */
+    sigset_t child;
+    sigemptyset(&child);
+    sigaddset(&child, SIGCHLD);
+    struct timespec second = { .tv_sec = 1 };
+    bool done = false;
+    while (!(done = waitpid(card, NULL, WNOHANG)) && !card_stuck())
+        sigtimedwait(&child, NULL, &second);
+    if (done)
+        reboot(shutdown_how);  /* The usual end. */
+    /* The kernel's own way out also stops the card first and may never return.
+     * The other way restarts at once, whatever was asked for. */
+    if (!fork()) {
+        reboot(shutdown_how);
+        _exit(1);
+    }
+    sleep(5);
+    write_file("/proc/sysrq-trigger", "b");
+    for (;;)
+        pause();
 }
 
 /* Commands, one per datagram: start NAME, stop NAME, restart NAME,
@@ -898,11 +1040,14 @@ static void control(void)
         run[i].start_after_stop = false;
         stop(i);
     } else if (!strcmp(buf, "restart")) {
-        if (run[i].state == RUNNING)
-            stop(i);
-        run[i].state = WAITING;
-        if (!run[i].pid)
-            start(i);
+        stop(i);
+        if (run[i].state == STOPPING) {
+            run[i].start_after_stop = true;
+        } else {
+            run[i].state = WAITING;
+            run[i].requested = true;
+            schedule();
+        }
     } else if (!strcmp(buf, "state")) {
         /* A SIMPLE service not yet ready is "starting", as systemd's
          * activating: start waits through it and is-active is false. */
@@ -942,39 +1087,17 @@ static int mount_overlays(void)
     return failed;
 }
 
-/* As systemd's kmod static-nodes and tmpfiles pass: a node for each module
- * that names one (net/tun on the RG34XX-SP), so opening it loads the module. */
+/* As systemd's kmod static-nodes: opening one loads its module. */
 static void static_nodes(void)
 {
-    struct utsname u;
-    char file[PATH_MAX], line[160], name[64];
-    unsigned major, minor;
-    char type;
-    if (uname(&u))
-        return;
-    snprintf(file, sizeof file, "%s/lib/modules/%s/modules.devname", path(""), u.release);
-    FILE *f = fopen(file, "re");
-    while (f && fgets(line, sizeof line, f)) {
-        if (sscanf(line, "%*s %63s %c%u:%u", name, &type, &major, &minor) != 4 ||
-            (type != 'c' && type != 'b') || strstr(name, ".."))
-            continue;
-        char node[96];
-        snprintf(node, sizeof node, "/dev/%s", name);
-        char *slash = strrchr(node, '/');
-        if (slash != node + 4) {
-            *slash = 0;
-            mkdir(node, 0755);
-            *slash = '/';
-        }
-        bool open_to_all = !strcmp(name, "net/tun") || !strcmp(name, "fuse");
-        if (mknod(node, (type == 'c' ? S_IFCHR : S_IFBLK) | (open_to_all ? 0666 : 0600),
-                  makedev(major, minor)) && errno != EEXIST)
-            say("node %s: %s", node, strerror(errno));
-        else if (open_to_all)
-            chmod(node, 0666);
+    mkdir("/dev/net", 0755);
+    for (size_t k = 0; k < ARRAY(nodes); k++) {
+        if (mknod(nodes[k].path, S_IFCHR | nodes[k].mode, makedev(nodes[k].major, nodes[k].minor)) &&
+            errno != EEXIST)
+            say("node %s: %s", nodes[k].path, strerror(errno));
+        else
+            chmod(nodes[k].path, nodes[k].mode);
     }
-    if (f)
-        fclose(f);
 }
 
 static void early_mounts(void)
@@ -1111,21 +1234,6 @@ static void machine_id(void)
         close(fd);
 }
 
-/* uid and gid of a user in /etc/passwd, without NSS in a static binary. */
-static bool user_ids(const char *name, unsigned *uid, unsigned *gid)
-{
-    FILE *f = fopen(path("/etc/passwd"), "re");
-    char line[256];
-    size_t n = strlen(name);
-    bool found = false;
-    while (f && !found && fgets(line, sizeof line, f))
-        found = !strncmp(line, name, n) && line[n] == ':' &&
-                sscanf(line + n, ":%*[^:]:%u:%u:", uid, gid) == 2;
-    if (f)
-        fclose(f);
-    return found;
-}
-
 static void prepare(void)
 {
     if (pid1)
@@ -1133,10 +1241,8 @@ static void prepare(void)
     boot_mark("early-mounts-done");
     for (size_t k = 0; k < ARRAY(directories); k++) {
         mkdir(path(directories[k].path), directories[k].mode);
-        unsigned uid, gid;
-        if (directories[k].owner && pid1 && (!user_ids(directories[k].owner, &uid, &gid) ||
-                                             chown(path(directories[k].path), uid, gid)))
-            say("owner of %s: %s", directories[k].path, directories[k].owner);
+        if (directories[k].uid && pid1 && chown(path(directories[k].path), directories[k].uid, directories[k].gid))
+            say("owner of %s: %s", directories[k].path, strerror(errno));
     }
     boot_mark("directories-done");
     for (size_t k = 0; k < ARRAY(links); k++)
@@ -1498,9 +1604,10 @@ static int client(int argc, char **argv)
         for (int t = 0; block && t < 4500; t++) {
             if (ask(fd, "state", name, reply, sizeof reply))
                 break;
-            if (stopping ? strncmp(reply, "stopping", 8) :
+            /* A restart ends the old one first. */
+            if (strncmp(reply, "stopping", 8) && (stopping ||
                 (strncmp(reply, "waiting", 7) && strncmp(reply, "restarting", 10) &&
-                 strncmp(reply, "starting", 8) && strncmp(reply, "running oneshot", 15)))
+                 strncmp(reply, "starting", 8) && strncmp(reply, "running oneshot", 15))))
                 break;
             usleep(20000);
         }
@@ -1753,7 +1860,7 @@ int main(int argc, char **argv)
             }
         }
         schedule();
-        if (shutting_down && !anything_running())
+        if (shutting_down && (!anything_running() || now() >= shutdown_limit || card_stuck()))
             finish_shutdown();
     }
 }

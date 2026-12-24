@@ -19,7 +19,7 @@ FULL = "v6.23-fullsource"
 SPLIT = "v6.23-source"
 NATIVE = "v6.23-native"
 KERNEL = "d2f7b709ffefe69df998a83dbdfb2ebf0b274598b4c36f8b28fcca90e44f6931"
-SEED = "42cc4a726efe151678d1eafb736f00648fdf75a41c30fae8d8635ab2ffaf8b6f"
+SEED = "5abb9fca7fde0d7f95219822f2a2112784fcb9c260714872d3d49e7b7afe5980"
 
 
 def _isolated(name):
@@ -94,7 +94,7 @@ bird_prepare_provider() {
 
 
 def specialize(source, scratch, release, boot, runtime, *, image=None, selection=None, rescue_key=None,
-               apps_key=None, release_build=False):
+               apps_key=None, release_build=False, pack=False):
     original = source / "fixture/card"
     dev["verify_release"](original, "source-test", False)
     scratch.mkdir()
@@ -125,7 +125,7 @@ def specialize(source, scratch, release, boot, runtime, *, image=None, selection
     payload.finalize_layout(scratch, boot, rows, layout.geometry("A", 32 * 1024 * layout.MIB),
                             (original / "bird-initramfs.cpio.gz").stat().st_size,
                             base=(source / "early/base.cpio.gz").read_bytes(), rescue_key=rescue_key, apps_key=apps_key,
-                            release_build=release_build)
+                            release_build=release_build, pack=pack)
     dev["verify_release"](boot, release, False)
 
 

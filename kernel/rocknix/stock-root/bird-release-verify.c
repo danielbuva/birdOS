@@ -5,11 +5,14 @@
  *       What bird-release-loader.sh checks before it runs the release's own
  *       post-flash.sh: the manifest matches .complete, and the manifest's one
  *       post-flash.sh record matches the file. Prints "BYTES SHA256".
- *   bird-release-verify runtime ROOT RELEASE HOOK_BYTES HOOK_SHA256
+ *   bird-release-verify runtime ROOT RELEASE HOOK_BYTES HOOK_SHA256 [TARGET]
  *       What post-flash.sh's verify_release_runtime checks: the whole manifest
  *       by the same rules, then the size and SHA-256 of mount-storage.sh and
  *       every bird/ file, but only the size of the menu's background. Its
  *       digest is checked once applications are ready (bird-ready.c).
+ *       In a release with bird.sqfs (docs/BIRD_PACK.md) that one file stands
+ *       for the bird/ files, and it is then mounted at TARGET: the file that
+ *       was hashed, not one opened again by name.
  *
  * ROOT is the release folder. Exit 0 only when every check passed. Any other
  * status says nothing: the caller then runs the shell checks, which decide
@@ -41,6 +44,7 @@ static int sha_hex(u8 out[64]);
 
 #ifdef BIRD_RELEASE_VERIFY_HOST
 #include <fcntl.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 static long os_open(const char *path) { return open(path, O_RDONLY); }
@@ -48,6 +52,11 @@ static long os_read(long fd, void *to, u64 n) { return read((int)fd, to, n); }
 static void os_close(long fd) { close((int)fd); }
 static void os_ahead(long fd) { (void)fd; }
 static void os_write(const u8 *p, u64 n) { if (write(1, p, n)) {} }
+/* Mounting needs root, so on the host only the attempt leaves a trace. */
+static int os_mount_pack(long fd, const char *target, const char *picture) {
+    (void)picture;
+    return fd >= 0 && !access(target, F_OK) && !getenv("BIRD_VERIFY_NO_MOUNT");
+}
 /* 1 and the size for a regular file. */
 static int os_regular(long fd, u64 *size) {
     struct stat st;
@@ -122,15 +131,15 @@ static int sha_hex(u8 out[64]) {
     return 1;
 }
 #else
-enum { SYS_openat = 56, SYS_close = 57, SYS_read = 63, SYS_write = 64, SYS_fstat = 80, SYS_exit = 93,
+enum { SYS_ioctl = 29, SYS_umount2 = 39, SYS_mount = 40, SYS_openat = 56, SYS_close = 57, SYS_read = 63, SYS_write = 64, SYS_fstat = 80, SYS_exit = 93,
        SYS_socket = 198, SYS_bind = 200, SYS_accept = 202, SYS_sendto = 206, SYS_readahead = 213 };
 enum { AF_ALG = 38, SOCK_SEQPACKET = 5, MSG_MORE = 0x8000, AT_FDCWD = -100, O_DIRECTORY = 040000 };
-static long call(long nr, long a, long b, long c, long d) {
+static long call5(long nr, long a, long b, long c, long d, long e) {
     register long x0 __asm__("x0") = a;
     register long x1 __asm__("x1") = b;
     register long x2 __asm__("x2") = c;
     register long x3 __asm__("x3") = d;
-    register long x4 __asm__("x4") = 0;
+    register long x4 __asm__("x4") = e;
     register long x5 __asm__("x5") = 0;
     register long x8 __asm__("x8") = nr;
     __asm__ volatile("svc 0" : "+r"(x0)
@@ -138,6 +147,7 @@ static long call(long nr, long a, long b, long c, long d) {
                      : "memory", "cc");
     return x0;
 }
+static long call(long nr, long a, long b, long c, long d) { return call5(nr, a, b, c, d, 0); }
 static long os_open(const char *path) { return call(SYS_openat, AT_FDCWD, (long)path, 0, 0); }
 static long os_read(long fd, void *to, u64 n) { return call(SYS_read, fd, (long)to, (long)n, 0); }
 static void os_close(long fd) { call(SYS_close, fd, 0, 0, 0); }
@@ -157,6 +167,45 @@ static int os_directory(const char *path) {
     if (fd < 0) return 0;
     os_close(fd);
     return 1;
+}
+/* Loop devices as in linux/loop.h. The file stays attached until the pack is
+ * unmounted, and the reads go through the page cache, where the hash left it. */
+enum { LOOP_CONFIGURE = 0x4C0A, LOOP_CTL_GET_FREE = 0x4C82,
+       LO_READ_ONLY = 1, LO_AUTOCLEAR = 4,
+       MS_RDONLY = 1, MS_NOSUID = 2, MS_NODEV = 4, MS_NOATIME = 1024, MS_BIND = 4096, O_CLOEXEC = 02000000 };
+struct loop_config { u32 fd, block; u64 device, inode, rdevice, offset, limit; u32 number, encrypt, key, flags;
+                     u8 name[64], crypt[64], secret[32]; u64 init[2], reserved[8]; };
+_Static_assert(sizeof(struct loop_config) == 304, "struct loop_config");
+static int os_mount_pack(long file, const char *target, const char *picture) {
+    static struct loop_config config;
+    static char name[] = "/dev/loop00", over[64];
+    long control = call(SYS_openat, AT_FDCWD, (long)"/dev/loop-control", O_CLOEXEC, 0), device = -1;
+    u32 i, n, try;
+    if (control < 0) return 0;
+    config.fd = (u32)file;
+    config.flags = LO_READ_ONLY | LO_AUTOCLEAR;
+    /* Someone beside us may take the free one first. */
+    for (try = 0; try < 8 && device < 0; try++) {
+        long free = call(SYS_ioctl, control, LOOP_CTL_GET_FREE, 0, 0);
+        if (free < 0 || free > 99) break;
+        name[9] = (char)(free < 10 ? '0' + free : '0' + free / 10);
+        name[10] = (char)(free < 10 ? 0 : '0' + free % 10);
+        device = call(SYS_openat, AT_FDCWD, (long)name, O_CLOEXEC, 0);
+        if (device >= 0 && call(SYS_ioctl, device, LOOP_CONFIGURE, (long)&config, 0) < 0) {
+            os_close(device);
+            device = -1;
+        }
+    }
+    os_close(control);
+    if (device < 0) return 0;
+    control = call5(SYS_mount, (long)name, (long)target, (long)"squashfs", MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOATIME, 0);
+    os_close(device);                  /* Without a mount this frees it. */
+    if (control < 0) return 0;
+    for (n = 0; target[n] && n < 32; n++) over[n] = target[n];
+    for (i = 0; i < 20; i++) over[n + i] = "/launcher-base.xrgb"[i];
+    if (!target[n] && call5(SYS_mount, (long)picture, (long)over, 0, MS_BIND, 0) >= 0) return 1;
+    call(SYS_umount2, (long)target, 0, 0, 0);
+    return 0;
 }
 static long alg = -1;
 static int sha_open(void) {
@@ -259,17 +308,16 @@ static int join(char *out, const char *root, const u8 *name, u32 n) {
     return 1;
 }
 
-/* Hash an open regular file of exactly `size` bytes. Closes it. */
+/* Hash an open regular file of exactly `size` bytes. Leaves it open. */
 static int hash_file(long fd, u64 size, u8 hex[64]) {
     u64 seen = 0;
     for (;;) {
         long n = os_read(fd, buffer, sizeof(buffer));
-        if (n < 0) { os_close(fd); return 0; }
+        if (n < 0) return 0;
         if (!n) break;
         seen += (u64)n;
-        if (seen > size || !sha_data(buffer, (u64)n)) { os_close(fd); return 0; }
+        if (seen > size || !sha_data(buffer, (u64)n)) return 0;
     }
-    os_close(fd);
     return seen == size && sha_hex(hex);
 }
 
@@ -301,19 +349,20 @@ static const char *const OPTIONAL[] = {
 struct manifest {
     u32 files, runtime, hook;          /* hook: index of the post-flash.sh record */
     u32 picture;                       /* the background's index + 1, or 0 */
+    u32 pack;                          /* the index of bird.sqfs + 1, or 0 */
 };
 
 /* The rules of both awk programs. `strict` is verify_release_runtime's; without
  * it only the loader's three line kinds are judged, as its awk does. */
 static int parse(u64 size, const char *release, int strict, struct manifest *m) {
     u32 schema = 0, selected = 0, policy = 0, source = 0, hooks = 0, storage = 0, bird = 0;
-    u32 contract = 0, catalog = 0, contract_file = 0, required[COUNT(REQUIRED)] = { 0 };
+    u32 contract = 0, catalog = 0, contract_file = 0, packed = 0, beside = 0, required[COUNT(REQUIRED)] = { 0 };
 #ifndef BIRD_RELEASE_SOURCE_INPUTS
     u32 optional = 0;
 #endif
     const u8 *contract_sha = 0, *contract_file_sha = 0;
     u64 at = 0, ignored;
-    m->files = m->runtime = m->hook = m->picture = 0;
+    m->files = m->runtime = m->hook = m->picture = m->pack = 0;
     while (at < size) {
         const u8 *f[8];
         u32 n[8], nf = 0, i;
@@ -333,7 +382,10 @@ static int parse(u64 size, const char *release, int strict, struct manifest *m) 
             if (nf != 2 || !equal(f[1], n[1], "bird-deploy-v1") || schema++) return 0;
         } else if (equal(f[0], n[0], "release")) {
             if (nf != 2 || !equal(f[1], n[1], release) || selected++) return 0;
-        } else if (equal(f[0], n[0], "file")) {
+        } else if (equal(f[0], n[0], "file") || (strict && equal(f[0], n[0], "packed"))) {
+            /* A packed row describes a file inside bird.sqfs. Nothing here
+             * reads it: the pack's own digest stands for all of them. */
+            int inside = n[0] == 6;
             struct entry *e;
             if (!strict && !(nf > 1 && equal(f[1], n[1], "post-flash.sh"))) continue;
             if (nf != 5 || !is_path(f[1], n[1]) || !is_mode(f[2], n[2]) || !is_size(f[3], n[3], &ignored) ||
@@ -343,7 +395,16 @@ static int parse(u64 size, const char *release, int strict, struct manifest *m) 
             e = &files[m->files];
             e->path = f[1]; e->path_len = n[1]; e->size = f[3]; e->size_len = n[3]; e->sha = f[4];
             if (equal(f[1], n[1], "bird/bird-device-contract.tsv")) { contract_file++; contract_file_sha = f[4]; }
-            if (equal(f[1], n[1], "post-flash.sh")) {
+            if (inside) {
+                if (n[1] < 6 || !same(f[1], (const u8 *)"bird/", 5) || equal(f[1], n[1], "bird/launcher-base.xrgb"))
+                    return 0;
+                packed++;
+            } else if (equal(f[1], n[1], "bird.sqfs")) {
+                m->pack = m->files + 1;
+                runtime[m->runtime++] = m->files;
+            } else if (equal(f[1], n[1], "launcher-base.xrgb")) {
+                beside = m->files + 1;
+            } else if (equal(f[1], n[1], "post-flash.sh")) {
                 hooks++;
                 m->hook = m->files;
             } else if (equal(f[1], n[1], "mount-storage.sh")) {
@@ -388,8 +449,11 @@ static int parse(u64 size, const char *release, int strict, struct manifest *m) 
     if (schema != 1 || selected != 1 || hooks != 1) return 0;
     if (!strict) return 1;
     for (u32 i = 0; i < COUNT(REQUIRED); i++) if (required[i] != 1) return 0;
+    /* One form or the other: a folder, or the pack with the background beside it. */
+    if (m->pack ? !packed || !beside || bird || m->picture : packed || beside || !bird) return 0;
+    if (m->pack) m->picture = beside;
     return policy == 1 && source == 1 && contract == 1 && catalog == 1 && contract_file == 1 &&
-           same(contract_sha, contract_file_sha, 64) && storage == 1 && bird >= 1;
+           same(contract_sha, contract_file_sha, 64) && storage == 1;
 }
 
 /* Read the manifest and prove it is the one .complete names. */
@@ -417,13 +481,14 @@ static int verify(int argc, char **argv) {
     const char *root, *release;
     u8 hex[64], line[96];
     u64 size, want, have;
-    long fd, next;
+    long fd, next, pack = -1;
     u32 i, n;
     int hook_mode;
 
     if (argc < 4) return 2;
     hook_mode = equal((const u8 *)argv[1], length(argv[1]), "hook");
-    if (!(hook_mode && argc == 4) && !(equal((const u8 *)argv[1], length(argv[1]), "runtime") && argc == 6)) return 2;
+    if (!(hook_mode && argc == 4) && !(equal((const u8 *)argv[1], length(argv[1]), "runtime") && (argc == 6 || argc == 7)))
+        return 2;
     root = argv[2];
     release = argv[3];
     if (!is_release(release) || !sha_open()) return 77;
@@ -448,10 +513,10 @@ static int verify(int argc, char **argv) {
         const struct entry *e = &files[m.hook];
         if (!equal(e->size, e->size_len, argv[4]) || !equal(e->sha, 64, argv[5])) return 1;
     }
-    {
+    if (!m.pack) {
         char path[PATH_MAX_BYTES];
         if (!join(path, root, (const u8 *)"bird", 4) || !os_directory(path)) return 1;
-    }
+    } else if (argc != 7) return 1;    /* Only a caller that knows the pack. */
     if (!m.runtime) return 1;
     /* Sizes first, as the shell does: a wrong size never costs a hash. */
     for (i = 0; i < m.runtime + !!m.picture; i++) {
@@ -476,10 +541,17 @@ static int verify(int argc, char **argv) {
         }
         is_size(e->size, e->size_len, &want);
         if (have != want || !hash_file(fd, want, hex) || !same(hex, e->sha, 64)) {
-            if (next >= 0) os_close(next);
-            return 1;
+            return 1;                  /* The exit closes what is open. */
         }
+        if (runtime[i] + 1 == m.pack) pack = fd;
+        else os_close(fd);
         have = next_size;
+    }
+    if (m.pack) {
+        const struct entry *over = &files[m.picture - 1];
+        char picture[PATH_MAX_BYTES];
+        if (pack < 0 || !join(picture, root, over->path, over->path_len)) return 1;
+        return !os_mount_pack(pack, argv[6], picture);
     }
     return 0;
 }

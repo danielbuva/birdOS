@@ -672,7 +672,10 @@ static const char *picture_fault(void)
     snprintf(name, sizeof name, "/flash/bird-releases/%s/deploy-manifest.tsv", release);
     size = load(name, manifest, sizeof manifest - 1);
     manifest[size > 0 ? size : 0] = 0;
-    char *row = strstr(manifest, "\nfile\tbird/launcher-base.xrgb\t"), *end = row ? strchr(row + 1, '\n') : NULL;
+    char *row = strstr(manifest, "\nfile\tbird/launcher-base.xrgb\t");
+    if (!row)    /* Beside bird.sqfs, bound to the same place (docs/BIRD_PACK.md). */
+        row = strstr(manifest, "\nfile\tlauncher-base.xrgb\t");
+    char *end = row ? strchr(row + 1, '\n') : NULL;
     if (!end || end - row < 65 || end[-65] != '\t')
         return "not in the manifest";
     if (!digest(PICTURE, have))

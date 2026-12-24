@@ -190,12 +190,13 @@ fi
 # Slow code in Linux's own start, written again with the same results: matching
 # drivers to devices, texts of events nobody listens to, page records, names in
 # the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).
-# start_code=1 turns all six on. Off until A has started with them.
-start_code=0
+# start_code=1 turns all six on. On: the menu comes 20 ms sooner on A (110 ms, n=6
+# against 9, from memory, 2026-12-24), 12 of them from the page records. tree_sum
+# and the last form of tree_names came later and still need their first starts there.
+start_code=1
 driver_match=$start_code
 quiet_events=$start_code
-# On: the menu comes 12 ms sooner on A (n=6 each, 2026-12-24), same memory.
-page_records=1
+page_records=$start_code
 tree_names=$start_code
 tree_sum=$start_code
 sysfs_activate=$start_code
@@ -385,6 +386,14 @@ for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
 done
 [ "$trng" = 0 ] || grep -qx CONFIG_CRYPTO_DEV_SUN8I_CE_TRNG=y .config
 [ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
+# Bug checkers are for the guest (tools/cloud/debug-kernel). Each of them slows
+# every start and every frame, so none may reach a kernel that ships.
+checkers='KASAN|KCSAN|KMSAN|UBSAN|KFENCE|LOCKDEP|PROVE_LOCKING|LOCK_STAT|DEBUG_ATOMIC_SLEEP|DEBUG_SPINLOCK'
+checkers+='|DEBUG_MUTEXES|DEBUG_LIST|DEBUG_SG|DEBUG_OBJECTS|DEBUG_PAGEALLOC|DEBUG_KMEMLEAK|DMA_API_DEBUG|SLUB_DEBUG_ON'
+if grep -E "^CONFIG_($checkers)=" .config >&2; then
+    echo "a bug checker is on in the release kernel" >&2
+    exit 1
+fi
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. Nothing ships it yet: setup has to choose it.

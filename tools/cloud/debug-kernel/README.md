@@ -1,0 +1,56 @@
+# Linux's bug checkers on our kernel, in the emulator
+
+The release's source, patches and configuration, plus the kernel's own checkers, started on the
+emulated RG34XX-SP ([h700-qemu.patch](../h700-qemu.patch)). **Guest only.** `kernel.sh` refuses a
+release configuration with any of them on, so nothing here changes what ships or how fast it starts.
+
+| Kernel | Finds |
+| --- | --- |
+| `asan.config` | memory used wrongly (KASAN), lock order (lockdep), sleeping where it is not allowed, broken lists, timers and DMA use |
+| `kcsan.config` | two CPUs on the same data without a lock (KCSAN) |
+
+Run it after changing a kernel patch or our gamepad driver.
+
+```sh
+# 1. QEMU 8.2.2 with both patches
+patch -p1 < tools/cloud/h700-qemu.patch && patch -p1 < tools/cloud/debug-kernel/h700-keys.patch
+# 2. the release's source with its patches, then the two kernels
+tools/system/kernel.sh --prepare-only INPUTS WORK 0 0 0
+tools/cloud/debug-kernel/build.sh WORK/boot/kernel OUT-asan asan
+tools/cloud/debug-kernel/build.sh WORK/boot/kernel OUT-kcsan kcsan
+# 3. start, drive and power off
+tools/cloud/debug-kernel/run.sh QEMU OUT-asan asan.log
+tools/cloud/debug-kernel/run.sh QEMU OUT-asan lock.log bird_plant=1 lock   # built with `plant`
+```
+
+For the changes that are off, prepare with `... 0 0 1` (early panel wake) and apply
+`tools/system/late-archive.patch`. The other guest checks take these kernels too. A KASAN kernel is
+about 49 MB and too large for `check-bird-boot.py`, so use the KCSAN one there.
+
+**What a run does:** mounts FAT, exFAT, ext4, a squashfs image and an overlay; creates, renames to a
+shorter name and deletes files; sets up the sound card; blanks the screen; presses buttons with
+bounces; runs rumble; reads power, thermal and clock values; unloads and reloads the gamepad driver
+while a program holds it; powers off.
+
+**Not covered:** real timing, caches and memory ordering; Wi-Fi, Bluetooth, USB, the GPU in use,
+sound playing, sleep and the second card; birdOS's own programs (the guest runs `init.c`); and the
+pinned compiler (a distribution's GCC builds these).
+
+## First run, 2026-12-24, build 18's recipe (`295bf331`), guest
+
+All four checkers reported the bug planted for them. Without plants:
+
+| Report | Whose | What it means |
+| --- | --- | --- |
+| lockdep "Invalid wait context" at power off, every KASAN run | upstream `drivers/mfd/axp20x.c`, the same function in plain Linux 7.0.11 | the power-off handler takes a lock that may sleep where sleeping is not allowed. It is the last thing the kernel does |
+| KCSAN `__delay_cycles` / `arch_dup_task_struct`, twice, early in one `check-bird-boot.py` run | upstream arm64 | a delay loop beside a task copy. Not from a birdOS change |
+
+Nothing else was reported: three runs of each kernel as built for the release, one of each with
+`fw_devlink=off`, `check-overlay-upper.py`, `check-random-ready.py` and `check-boot-order.py` (KASAN),
+`check-panel-wake.py` (KASAN, early panel wake and late archive built in) and `check-bird-boot.py`
+(KCSAN, the same two built in). lockdep stops at its first report, so power off is where it last looked.
+
+Two cases of `check-bird-boot.py` did not run as written: its test card is too small for a 23 MB kernel,
+so the later cases ran on a card grown to 220 MiB, and "an archive in pieces, so nobody leaves it" did
+not fit at all. `build-proper.sh` also fails with Ubuntu 24.04's GCC 13: `bird_panel_hook.h` uses `bool`
+without `<stdbool.h>`. The run added the include to its own copy.

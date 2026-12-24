@@ -31,7 +31,8 @@ if not args.sources and (not seed.TREE.is_dir() or not available):
 # in system.cfg and its backup (dani, 2026-12-22). Nothing else differs.
 # a0d3b7b changed it from d6d63598: .config/swap.conf is no longer seeded, as
 # nothing reads it under bird-init. Nothing else differs.
-STORAGE_SHA = "9df578fae375290dbca3110e32517652ed476348782a004357f1ca5ffaa3c2b4"
+# 2026-12-24 changed it from 9df578fa: no orphan_file. Same files, one inode fewer.
+STORAGE_SHA = "9f42705173771952f13a839e491497c8df9c5d3a26d61eadea0504df0726acde"
 
 def source_defaults(inputs, tree):
     """Independent replay of the config subset of tools/system/console.sh."""
@@ -126,10 +127,10 @@ def debug(image, commands):
 def check_exhaustion(blocks, inodes):
     debug(blocks, "write /dev/null /growth\nfallocate /growth 0 60100\n")
     assert seed.usage(blocks)["bytes_available"] < seed.MIB
-    # Near-full still has 63 blocks. Force a real allocation failure too.
+    # Near-full still has 95 blocks. Force a real allocation failure too.
     failed = debug(blocks, "fallocate /growth 60101 60356\n")
     assert "allocate block" in failed.stderr and not seed.usage(blocks)["bytes_available"]
-    failed = debug(inodes, "".join(f"write /dev/null /file{i}\n" for i in range(16314)))
+    failed = debug(inodes, "".join(f"write /dev/null /file{i}\n" for i in range(16315)))
     assert "allocate inode" in failed.stderr and not seed.usage(inodes)["inodes_free"]
     for image, reason in ((blocks, "blocks"), (inodes, "inodes")):
         try:
@@ -154,7 +155,7 @@ with tempfile.TemporaryDirectory() as d:
         seed.build(a, tree)
     with patch.dict(seed.ENV, SOURCE_DATE_EPOCH="1794939800"):
         if args.sources:
-            # Noble's ext4 defaults omit metadata_csum_seed and orphan_file.
+            # Noble's ext4 defaults omit metadata_csum_seed, and orphan_file as we do.
             config = Path(d) / "mke2fs.conf"
             config.write_text("""[defaults]
     base_features = sparse_super,large_file,filetype,resize_inode,dir_index,ext_attr

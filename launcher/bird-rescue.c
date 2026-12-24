@@ -583,10 +583,10 @@ static void note_pieces(const char *path) {
     for (; n; n /= 10) text[--at] = (char)('0' + n % 10);
     note("kernel pieces: ", text + at);
 }
-/* What the loader reads. */
+/* What every start reads whole. */
 static int placed(const char *path) {
-    static const char *const names[3] = { "/KERNEL", "/dtb.img", "/bird-initramfs.cpio.gz" };
-    for (int i = 0; i < 3; i++) {
+    static const char *const names[4] = { "/KERNEL", "/dtb.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
+    for (int i = 0; i < 4; i++) {
         u64 n = length(path), m = length(names[i]);
         if (n > m && same(path + n - m, names[i])) return 1;
     }
