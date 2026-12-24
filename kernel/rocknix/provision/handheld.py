@@ -268,13 +268,13 @@ class Card:
 
 def read_update(path, trust):
     """(description, zip) once a trusted key has signed it."""
-    archive = zipfile.ZipFile(path)
-    sizes = {i.filename: i.file_size for i in archive.infolist()}
-    u.require(0 < sizes.get("build.json", 0) <= 1 << 20 and 0 < sizes.get("build.sig", 0) <= 8192,
-              "not an update file")
     try:
+        archive = zipfile.ZipFile(path)
+        sizes = {i.filename: i.file_size for i in archive.infolist()}
+        u.require(0 < sizes.get("build.json", 0) <= 1 << 20 and 0 < sizes.get("build.sig", 0) <= 8192,
+                  "not an update file")
         body, signature = archive.read("build.json"), archive.read("build.sig")
-    except (OSError, zipfile.BadZipFile):
+    except (OSError, ValueError, zipfile.BadZipFile):
         raise
     except Exception as error:  # each way of packing has errors of its own
         raise ValueError("damaged update file") from error
