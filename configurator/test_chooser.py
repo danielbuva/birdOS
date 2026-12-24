@@ -449,6 +449,7 @@ class Chooser(unittest.TestCase):
 
     def test_background_round_trip(self):
         self.open()
+        self.unfold("background", "menu-layout", "rows-fold", "apps", "themes")
         self.page.locator('input[name=bg][value="color"]').check()
         with ZipFile(io.BytesIO(self.download())) as z:
             cfg = json.loads(z.read("BIRD/bird-config.json"))
@@ -565,13 +566,12 @@ class Chooser(unittest.TestCase):
         self.offer["hidden"] = []
         return ids
 
+    def unfold(self, *ids):
+        for name in ids:
+            self.page.locator("#" + name).evaluate("e => e.open = true")
+
     def clear_choices(self):
-        button = self.page.locator("#groups button")
-        if button.inner_text() == "All":
-            button.click()
-        expect(button).to_have_text("None")
-        button.click()
-        expect(button).to_have_text("All")
+        self.page.locator('#groups [data-all="None"]').click()
         expect(self.page.locator("#groups input:checked")).to_have_count(0)
 
     def test_choice_matrix_uses_exact_parts_and_sizes(self):
@@ -628,15 +628,17 @@ class Chooser(unittest.TestCase):
         self.files["card/card.json"] = data
         self.offer["download"]["sha256"] = hashlib.sha256(data).hexdigest()
         self.open()
+        self.unfold("background", "menu-layout", "rows-fold", "apps", "themes")
         expect(self.page.locator("#apps")).to_be_hidden()
         self.offer["parts"] = dict(self.offer["parts"], apps=True)
         self.page.goto("about:blank")
         self.open("#apps=tiny,gone")
+        self.unfold("apps", "themes")
         expect(self.page.locator("#apps")).to_be_visible()
         boxes = self.page.locator("#app-list input")
         self.assertEqual(boxes.evaluate_all("els => els.map(e => [e.value, e.checked])"), [["aweb", False], ["tiny", True]])
-        expect(self.page.locator("#app-list")).to_contain_text("Pick it for this: fast, but no video")
-        expect(self.page.locator("#app-list")).to_contain_text("Fetches another 5.0 MB on the handheld")
+        expect(self.page.locator("#app-list")).to_contain_text("Fast, but no video")
+        expect(self.page.locator("#app-list")).to_contain_text("Downloads another 5.0 MB on the handheld")
         expect(self.page.locator("#sum-detail")).to_contain_text("1 app")
         if os.environ.get("BIRD_SHOTS"):
             self.page.locator("#apps").screenshot(path=os.environ["BIRD_SHOTS"] + "/page-apps.png")
@@ -662,6 +664,7 @@ class Chooser(unittest.TestCase):
         ids = self.choice_fixture()
         plan = json.loads(self.files["card/card.json"])
         self.open()
+        self.unfold("background", "menu-layout", "rows-fold", "apps", "themes")
         section = self.page.locator("#menu-layout")
         tiles = section.locator("select")
 
@@ -679,14 +682,13 @@ class Chooser(unittest.TestCase):
         self.assertEqual(tiles.nth(0).locator("option:disabled").evaluate_all("els => els.map(e => e.value)"), ["create"])
         self.assertEqual(tiles.nth(8).locator("option:disabled").count(), 0)
 
-        section.locator("summary").click()
         def row(name):
             return section.locator(f'input[value="{name}"]')
         row("menu-manage-hardware-tester").uncheck()
         row("menu-manage-hardware").uncheck()
         row("menu-quit-sleep").uncheck()
         expect(row("menu-manage-hardware-battery")).to_be_disabled()
-        expect(section.locator("summary")).to_have_text("Menu rows (2 hidden)")
+        expect(section.locator("#rows-fold summary")).to_have_text("Hide menu entries (advanced) · 2 hidden")
         expect(self.page.locator("#sum-detail")).to_contain_text("own menu")
         self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth"))
         hidden = ["menu-manage-hardware", "menu-quit-sleep"]
@@ -701,6 +703,7 @@ class Chooser(unittest.TestCase):
                 ("#p=full&hide=menu-gone,menu-quit-sleep", usual, "")):
             self.page.goto("about:blank")
             self.open(fragment)
+            self.unfold("menu-layout", "rows-fold")
             self.assertEqual(order(), tile_order)
             expect(self.page.locator("#status")).to_contain_text(status)
         self.assertFalse(row("menu-quit-sleep").is_checked())
@@ -712,6 +715,7 @@ class Chooser(unittest.TestCase):
     def test_menu_in_saved_settings(self):
         tiles = "manage listen read watch favorites tools recent play quit".split()
         self.open()
+        self.unfold("background", "menu-layout", "rows-fold", "apps", "themes")
         self.upload(dict(OLD, tiles=tiles, hide=["menu-play-ports"]))
         expect(self.page.locator("#plan-status")).to_contain_text("Loaded settings")
         expect(self.page.locator("#plan-diff")).to_contain_text("Same features")
@@ -785,9 +789,9 @@ class Chooser(unittest.TestCase):
             self.assertEqual(len(matching), 1, snapshot)
             attrs = matching[0].rsplit('"', 1)[-1]
             self.assertEqual("[checked]" in attrs, choice["id"] in selected, snapshot)
-        action = "None" if len(selected) == len(choices) else "All"
-        self.assertIn(f'- button "{action}"', [line.strip() for line in snapshot.splitlines()],
-                      snapshot)
+        for action in ("Select all", "Clear all"):
+            self.assertIn(f'- button "{action}"', [line.strip() for line in snapshot.splitlines()],
+                          snapshot)
 
     def test_public_download_all_still_omits_held_parts(self):
         # Unlike the all-seven fixture, this keeps the real public visibility
@@ -803,7 +807,7 @@ class Chooser(unittest.TestCase):
         visible_choices = [c for c in choices if c["id"] in visible]
         self.clear_choices()
         self.assert_choice_tree(visible_choices, set())
-        self.page.locator("#groups").get_by_role("button", name="All", exact=True).click()
+        self.page.locator("#groups").get_by_role("button", name="Select all", exact=True).click()
         self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
             "els => els.map(e => e.value)")), visible)
         self.assert_choice_tree(visible_choices, visible)
@@ -815,8 +819,9 @@ class Chooser(unittest.TestCase):
         self.open()
         self.clear_choices()
         group = self.page.locator("#groups")
-        button = group.get_by_role("button", name="All", exact=True)
-        button.focus()
+        group.get_by_role("button", name="Select all", exact=True).focus()
+        self.page.keyboard.press("Tab")
+        expect(group.get_by_role("button", name="Clear all", exact=True)).to_be_focused()
         selected = set()
         self.assert_choice_tree(choices, selected)
         # Tab moves through real labeled checkboxes in visible order; Space
@@ -834,14 +839,15 @@ class Chooser(unittest.TestCase):
             selected.add(choice["id"])
             self.assert_choice_tree(choices, selected)
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(len(choices))
-        group.get_by_role("button", name="None", exact=True).focus()
+        group.get_by_role("button", name="Clear all", exact=True).focus()
         self.page.keyboard.press("Space")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
         self.assert_choice_tree(choices, set())
-        group.get_by_role("button", name="All", exact=True).focus()
+        group.get_by_role("button", name="Select all", exact=True).focus()
         self.page.keyboard.press("Enter")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(len(choices))
         self.assert_choice_tree(choices, {c["id"] for c in choices})
+        group.get_by_role("button", name="Clear all", exact=True).focus()
         self.page.keyboard.press("Space")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
         self.assert_choice_tree(choices, set())
@@ -863,7 +869,7 @@ class Chooser(unittest.TestCase):
         # The ready-to-download action must also have an accessible name and
         # be activatable by keyboard in the offline fixture.
         with self.page.expect_download() as event:
-            self.page.get_by_role("button", name="Download", exact=True).focus()
+            self.page.locator("#download").focus()
             self.page.keyboard.press("Enter")
         self.assertTrue(event.value.suggested_filename.endswith(".img.gz"))
 
@@ -892,6 +898,7 @@ class Chooser(unittest.TestCase):
         isize = int.from_bytes(compressed[-4:], "little")
         print(f"joined gzip: {len(compressed)} compressed, {len(image)} raw, final ISIZE {isize}")
         expect(self.page.locator("#status")).to_contain_text("Saved your card image")
+        expect(self.page.locator("#done")).to_be_visible()
         n = ids.index("ppsspp")
         self.assertEqual(image[4000], 1 << n | 0xff << len(ids) & 0xff)  # other files keep their space
         self.assertEqual([b >> 7 for b in image[4001:4001+len(ids)]], [int(i == n) for i in range(len(ids))])
@@ -918,6 +925,32 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#status")).to_contain_text("Download failed", timeout=8000)
         self.assertEqual(self.requests.count(name) - before, 3)
         expect(self.page.locator("#progress")).to_be_hidden()
+
+    def test_find_and_undo(self):
+        self.offer.update(self.public)
+        self.open()
+        find, found = self.page.locator("#find"), self.page.locator("#found li")
+        find.fill("snes")
+        expect(found.first).to_contain_text("On every card")
+        find.fill("genesis")
+        expect(found.first).to_contain_text("Mega Drive")
+        find.fill("zzz")
+        expect(found).to_contain_text("Nothing by that name")
+        find.fill("psp")
+        found.first.get_by_role("button", name="Show").click()
+        self.option("psp").uncheck()
+        expect(self.page.locator("#sum-detail")).to_contain_text("without PSP")
+        picked = self.page.locator("#picked li")
+        expect(picked).to_have_count(1)
+        picked.get_by_role("button", name="Put back").click()
+        expect(self.option("psp")).to_be_checked()
+        expect(picked).to_have_count(0)
+        self.unfold("menu-layout")
+        self.page.locator("#tiles select").nth(0).select_option("read")
+        self.option("psp").uncheck()
+        self.page.locator("#start-over").click()
+        expect(picked).to_have_count(0)
+        expect(self.option("psp")).to_be_checked()
 
     def test_no_download_when_the_build_list_is_wrong(self):
         self.card()
