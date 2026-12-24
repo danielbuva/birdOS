@@ -1,0 +1,29 @@
+1500 .
+100 p 01-home
+600 a
+900 p 02-play
+600 d
+500 a
+900 p 03-systems
+500 a
+900 p 04-games
+300 d
+300 d
+300 d
+900 p 05-games-scrolled
+700 y
+1200 p 06-add-to
+600 b
+600 b
+600 b
+700 d
+500 d
+500 d
+500 d
+500 d
+500 d
+500 a
+900 p 07-manage
+600 a
+900 p 08-settings
+800 .
