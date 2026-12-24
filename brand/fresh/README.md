@@ -1,7 +1,17 @@
-# A fresh mascot for birdOS: a quail (proposal, not chosen)
+# A fresh mascot for birdOS: a quail
 
-A California quail, drawn from nothing to compare with Pip the wren in `brand/` and `brand/alt/`. dani
-picks one; then the others go. Nothing here is on the README, the release page, Discord or a handheld.
+A California quail, drawn from nothing to compare with Pip the wren in `brand/` and `brand/alt/`. dani likes
+the quail, but found chick-like versions "too baby-y" and asked for "kind of like bt21 or hello kitty
+characters cute" in other colors (2026-12-24): one bold shape, one even outline, flat color, tiny wide-set
+eyes, the curl, and nobody else's character. Of five in `character.py` dani chose the fifth, whose
+body sweeps up into its feather, in orange, with "slightly more life", and keeps every color.
+
+`quail.py` is that character: poses as numbers, ten named color sets (persimmon is the main one), and a
+feather that says what the bird feels. `python3 quail.py plum` writes every pose in one set.
+`python3 animate.py OUT.mp4 [set]` films the moods as a loop. The wordmark, icons and banner in `build.py`
+still show the first, teal quail; they are redrawn once dani has seen this one. Both
+wrens stay until the final quail is settled. Nothing here is on the README, the release page, Discord or a
+handheld.
 
 - Why a quail: small, quick off the mark, runs with its family, and the curled feather is one odd
   feature that survives at 16 px. In a blind look at 12 silhouettes at 16 px it came first.
