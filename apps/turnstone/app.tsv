@@ -1,0 +1,11 @@
+birdapp	1
+id	turnstone
+number	1
+version	0.1
+name	turnstone
+about	The menu from a seat on an evening train
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	TURNSTONE
+menu	1

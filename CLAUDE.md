@@ -35,6 +35,7 @@ only what the task needs:
 | Linnet, the pressed-flower journal theme: plants, page turn, game cards, cost | [linnet](apps/linnet/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
 | ES-DE and Batocera themes converted ahead of time: what is kept and lost, speed, safety, licenses | [ES_THEMES](docs/ES_THEMES.md) |
+| Turnstone, the view from an evening train: a stop for each press, its cost, credit | [turnstone](apps/turnstone/README.md) |
 | tern, the endless strip theme: buttons, what a scrolling frame costs, why the panel is not panned | [tern](apps/tern/README.md) |
 | Halcyon, the floating island theme: how it moves, its cost, credit | [halcyon](apps/halcyon/README.md) |
 | Treecreeper, the bonsai theme in text characters: it grows as the person plays, its cost | [treecreeper](apps/treecreeper/README.md) |

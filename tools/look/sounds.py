@@ -506,10 +506,28 @@ def duckling():
         extra1=(mix((0, peep), (110, peep)), 2200))
 
 
+def turnstone():
+    """A train: wheels over a rail joint, the door's two notes, a low horn."""
+    def joint(seed):
+        return mix((0, noise(34, 120, 900, seed=seed, decay=9)), (0, tone(40, 130, 80, decay=12)))
+
+    def note(hz, ms=200):
+        return tone(ms, hz, decay=90, partials=((1, 1.0), (2, 0.2)))
+
+    return dict(
+        move=(mix((0, joint(3)), (62, joint(4))), 2800),
+        open=(mix((0, note(659, 180)), (150, note(880, 250))), 2800),
+        back=(mix((0, note(880, 160)), (130, note(659, 250))), 2600),
+        value=(joint(5), 2400),
+        error=(tone(300, 196, wave="triangle", attack=20, decay=200,
+                    partials=((1, 1.0), (1.5, 0.7))), 2400))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern,
-                                 lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo)}
+                                 lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo,
+                                 turnstone)}
 
 
 def sounds(look):
