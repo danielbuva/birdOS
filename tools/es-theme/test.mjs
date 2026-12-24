@@ -44,6 +44,10 @@ const theme = openTheme(files), seen = (view) => { const r = resolve(theme, { na
 assert.equal(theme.kind, 'es-de');
 assert.ok(JSON.stringify(seen('gamelist')).includes('102030'));
 
+// ---- names a stranger may choose that JavaScript knows ----
+const named = { ...files, text: (p) => files.text(p).replace('<view name="gamelist">', '<view name="constructor,__proto__,gamelist">') };
+assert.ok(resolve(openTheme(named), { name: 'snes', theme: 'snes', fullName: 'SNES' }, {}).gamelist.length);
+
 // ---- picture sizes are read before a picture is opened ----
 const png = (w, h) => { const b = Buffer.alloc(33); b.set([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
 assert.deepEqual([...Object.values(pictureSize(png(720, 480)))].slice(0, 2), [720, 480]);

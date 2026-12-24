@@ -342,10 +342,10 @@ BUILD is the signed folder, STORAGE the Docker volume it was built in. The build
 [early-press.c](../bench/early-press.c) and the check's other files go behind the early archive in the emulator's
 memory. Every case prints a line `PASS` or `FAIL`, and the last line is the result. The board has no GPU, so a small
 stand-in takes RetroArch's place and counts how often its game was played. Its clock counts instructions of all
-four cores, so times show the order and not the handheld's speed. About
-ten minutes on a cloud machine with four cores, half of them for filling the card once. The five cases passed there on
-2026-12-24 with build 18's Linux and SYSTEM and main's programs, and a missing switch file and a save that is not
-written each gave `FAIL`. No run on a Mac or with build 20 yet.
+four cores, so times show the order and not the handheld's speed. About ten minutes on a cloud machine with four
+cores, half of them for filling the card once. The five cases passed there on 2026-12-24 with build 18's Linux
+and SYSTEM and main's programs, with `bird/` as a folder and packed, also inside a container. A missing switch
+file and a save that is not written each gave `FAIL`. No run on a Mac or with build 20 yet.
 
 ## Play trace guest
 
