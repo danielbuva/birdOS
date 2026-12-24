@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// A game changes its emulator (docs/SAVE_CARRY.md): who is asked, what is copied, and what a cut,
+/// a full card, a save still in RAM or an older build does to it. Three emulators share one kind
+/// of save, the first is the usual one. Saves are numbers that only grow.
+namespace saves
+
+/// What one emulator has. `srm`: its save on the card. `point`: the save inside its resume point,
+/// `over` the file that the card kept instead. `ram`: a state only RAM has; `stuck`: the card refused it.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Emu { pub srm: u8, pub point: u8, pub over: u8, pub ram: u8, pub stuck: bool }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Carry {
+    pub e1: Emu,
+    pub e2: Emu,
+    pub e3: Emu,
+    /// Which one the person chose. `note`: who the note names, 0 without one.
+    pub now: u8,
+    pub note: u8,
+    /// Who really ran last.
+    pub ran: u8,
+    /// 0 the menu, 1 asking about `from`, 2 the loser is kept, 3 the save is there, 4 it plays.
+    pub at: u8,
+    pub from: u8,
+    pub bat: u8,
+    pub made: u8,
+    /// What each save was played on from.
+    pub on1: u8,
+    pub on2: u8,
+    pub on3: u8,
+    /// Saves in slots and in NAME.bird-N, one bit each. And those a cut took with the RAM.
+    pub kept: u8,
+    pub gone: u8,
+    pub full: bool,
+    pub cuts: u8,
+    pub old_build: bool,
+    /// The newest save when the person last chose another one for this emulator.
+    pub told1: u8,
+    pub told2: u8,
+    pub told3: u8,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Way { Pick { e: u8 }, Go, Bring, Without, Back, Put, Note, Save, Leave, Writes, Refuses, Half, Room { full: bool }, Cut, Build { old: bool } }
+
+@derive(Copy)
+pub struct Bring {
+    pub saves: u8 = 3u8,
+    pub cuts: u8 = 1u8,
+    /// Going back to a build that knows no note.
+    pub back: bool = false,
+    /// Two emulators or three.
+    pub three: bool = true,
+    // The rules. False is a0ec3ccdb or a mistake.
+    /// Without a note RAM is looked at for every emulator.
+    pub ram_too: bool = true,
+    /// Without a note two different saves are a question.
+    pub asks_both: bool = true,
+    /// A noted emulator without a save is no answer.
+    pub looks_on: bool = true,
+    pub keeps: bool = true,
+    pub note_last: bool = true,
+    pub knows_point: bool = true,
+    pub waits_for_room: bool = true,
+    /// No start when the card takes no note.
+    pub needs_note: bool = true,
+}
+
+fn emu(c: Carry, e: u8) -> Emu { if e == 1u8 { c.e1 } else if e == 2u8 { c.e2 } else { c.e3 } }
+fn with_emu(c: Carry, e: u8, x: Emu) -> Carry {
+    let t = c
+    if e == 1u8 { t.e1 = x } else if e == 2u8 { t.e2 = x } else { t.e3 = x }
+    t
+}
+fn mark(set: u8, v: u8) -> u8 { if v == 0u8 { set } else { set | (1u8 << (v - 1u8)) } }
+fn marked(set: u8, v: u8) -> bool { v != 0u8 && (set >> (v - 1u8)) & 1u8 == 1u8 }
+fn before(c: Carry, v: u8) -> u8 { if v == 1u8 { c.on1 } else if v == 2u8 { c.on2 } else if v == 3u8 { c.on3 } else { 0u8 } }
+
+/// The save the game would begin with, as bird_pair_check() finds it.
+fn begins(x: Emu) -> u8 {
+    if x.ram != 0u8 { x.ram } else if x.point != 0u8 && (x.srm == 0u8 || x.point == x.srm || x.over == x.srm) { x.point } else { x.srm }
+}
+/// resume_knows_more()
+fn point_newer(x: Emu) -> bool { x.point != 0u8 && x.point != x.srm && x.over == x.srm }
+
+fn newest(c: Carry) -> u8 {
+    let v = c.made
+    while v != 0u8 && marked(c.gone, v) { v = v - 1u8 }
+    v
+}
+
+/// The save the person expects: the one played last, or the newest there is.
+fn wanted(c: Carry) -> u8 {
+    let v = if c.ran == 0u8 { 0u8 } else { begins(emu(c, c.ran)) }
+    if v == 0u8 { newest(c) } else { v }
+}
+
+fn told(c: Carry) -> u8 { if c.now == 1u8 { c.told1 } else if c.now == 2u8 { c.told2 } else { c.told3 } }
+fn chosen(c: Carry) -> Carry {
+    let t = c
+    if c.now == 1u8 { t.told1 = newest(c) } else if c.now == 2u8 { t.told2 = newest(c) } else { t.told3 = newest(c) }
+    t
+}
+
+/// The game runs. Was the person told, if it is not the newest save?
+fn begin_on(c: Carry) -> Carry {
+    let t = goes_on(c)
+    if t.bat != wanted(c) && t.bat != newest(c) && told(c) < wanted(c) { t.bad = 1u8 }
+    t
+}
+
+fn goes_on(c: Carry) -> Carry {
+    let t = c
+    let x = emu(c, c.now)
+    t.bat = begins(x)
+    t.at = 4u8
+    t.ran = c.now
+    t.from = 0u8
+    // Its older resume point goes to a slot.
+    if x.ram == 0u8 && x.point != 0u8 && x.point != t.bat {
+        t.kept = mark(t.kept, x.point)
+        x.point = 0u8
+        x.over = 0u8
+        t = with_emu(t, c.now, x)
+    }
+    t
+}
+
+/// save-again: every state in RAM goes to the card, if it takes them.
+fn tried(c: Carry) -> Carry {
+    let t = c
+    for e: u8 in 1..4u8 {
+        let x = emu(t, e)
+        if x.ram != 0u8 {
+            if c.full { x.stuck = true } else {
+                x.srm = x.ram
+                x.point = x.ram
+                x.over = 0u8
+                x.ram = 0u8
+                x.stuck = false
+            }
+            t = with_emu(t, e, x)
+        }
+    }
+    t
+}
+
+fn has(m: Bring, x: Emu) -> bool { x.srm != 0u8 || m.knows_point && point_newer(x) || m.ram_too && x.ram != 0u8 }
+
+fn noted(c: Carry) -> Carry {
+    let t = c
+    if c.full { t.at = 0u8 } else { t.note = c.now }
+    t
+}
+
+/// bird-carry up to its question.
+fn decides(m: Bring, c: Carry) -> Carry {
+    let t = c
+    let me = c.now
+    let last = c.note
+    if last == me || last == 0u8 && me == 1u8 { return begin_on(t) }
+    let waits = emu(t, me).ram != 0u8 || last != 0u8 && emu(t, last).ram != 0u8
+    if m.ram_too && last == 0u8 { waits = t.e1.ram != 0u8 || t.e2.ram != 0u8 || t.e3.ram != 0u8 }
+    if waits { t = tried(t) }
+    // The card still refuses this one's state. a0ec3ccdb lets it play and leaves the note, which is then wrong.
+    if emu(t, me).ram != 0u8 {
+        if m.waits_for_room { return t }
+        return goes_on(t)
+    }
+    if last == 0u8 && emu(t, me).srm != 0u8 && !m.asks_both { return finish(t) }
+    if last != 0u8 && m.looks_on && !has(m, emu(t, last)) { last = 0u8 }
+    if last == 0u8 {
+        // The first with more than the card shows, otherwise the one with the newest.
+        let more = false
+        for e: u8 in 1..4u8 {
+            let x = emu(t, e)
+            if e != me && has(m, x) && !more {
+                let knows = x.ram != 0u8 || m.knows_point && point_newer(x)
+                if knows || last == 0u8 || x.srm > emu(t, last).srm { last = e }
+                more = knows
+            }
+        }
+        if last == 0u8 { return finish(t) }
+    }
+    t.from = last
+    let x = emu(t, last)
+    let first = x.ram != 0u8 || m.knows_point && point_newer(x)
+    if !first && (x.srm == 0u8 || x.srm == emu(t, me).srm) { return finish(t) }
+    t.at = 1u8
+    t
+}
+
+/// The note, then the game.
+fn finish(c: Carry) -> Carry {
+    let t = noted(c)
+    if c.full { t } else { begin_on(t) }
+}
+
+@derive(Copy)
+pub struct Carrier { pub r: Bring }
+
+impl verify.Named<Way> for Carrier {
+    fn action_name(_m: Self, a: Way) -> str {
+        match (a) {
+            Way.Pick { e } => "emulator ${e} is chosen",
+            Way.Go => "the game is started",
+            Way.Bring => "asked: bring it along",
+            Way.Without => "asked: start without it",
+            Way.Back => "asked: back to the menu",
+            Way.Put => "the save is put in place",
+            Way.Note => "the note is written",
+            Way.Save => "a save in the game",
+            Way.Leave => "the game is left, its state in RAM",
+            Way.Writes => "the state reaches the card",
+            Way.Refuses => "the card refuses the state",
+            Way.Half => "the card takes the resume point and refuses the save",
+            Way.Room { full } => if full { "the card is full" } else { "space is freed" },
+            Way.Cut => "the power goes",
+            Way.Build { old } => if old { "an older build runs" } else { "the new build runs again" },
+        }
+    }
+}
+
+impl verify.Model<Carry, Way> for Carrier {
+    fn init(_m: Self, mut out: Vec<Carry>) {
+        let none = Emu { srm: 0u8, point: 0u8, over: 0u8, ram: 0u8, stuck: false }
+        out.push(Carry { e1: none, e2: none, e3: none, now: 1u8, note: 0u8, ran: 0u8, at: 0u8, from: 0u8, bat: 0u8, made: 0u8, on1: 0u8, on2: 0u8, on3: 0u8,
+            kept: 0u8, gone: 0u8, full: false, cuts: 0u8, old_build: false, told1: 0u8, told2: 0u8, told3: 0u8, bad: 0u8 })
+    }
+
+    fn actions(m: Self, c: Carry, mut out: Vec<Way>) {
+        if c.bad != 0u8 { return }
+        out.push(Way.Room { full: !c.full })
+        if c.cuts < m.r.cuts { out.push(Way.Cut) }
+        for e: u8 in 1..4u8 {
+            // model.blood has the state that is still on its way as its own game runs again.
+            if emu(c, e).ram != 0u8 && !emu(c, e).stuck && !(c.at == 4u8 && e == c.now) {
+                if !c.full { out.push(Way.Writes) } else { out.push(Way.Refuses) }
+                if c.full { out.push(Way.Half) }
+                break
+            }
+        }
+        if c.at == 0u8 {
+            out.push(Way.Go)
+            for e: u8 in 1..4u8 { if e != c.now && (e != 3u8 || m.r.three) { out.push(Way.Pick { e }) } }
+            if m.r.back { out.push(Way.Build { old: !c.old_build }) }
+        }
+        if c.at == 1u8 {
+            let x = emu(c, c.from)
+            if x.srm != 0u8 && x.ram == 0u8 && !(m.r.knows_point && point_newer(x)) { out.push(Way.Bring) }
+            out.push(Way.Without)
+            out.push(Way.Back)
+        }
+        if c.at == 2u8 { out.push(if m.r.note_last { Way.Put } else { Way.Note }) }
+        if c.at == 3u8 { out.push(if m.r.note_last { Way.Note } else { Way.Put }) }
+        if c.at == 4u8 {
+            if c.made < m.r.saves { out.push(Way.Save) }
+            out.push(Way.Leave)
+        }
+    }
+
+    fn step(m: Self, c: Carry, a: Way) -> Option<Carry> {
+        let t = c
+        match (a) {
+            Way.Pick { e } => { t.now = e },
+            Way.Go => { t = if c.old_build { begin_on(t) } else { decides(m.r, t) } },
+            Way.Bring => {
+                // The save that loses is kept first.
+                let x = emu(c, c.now)
+                if c.full { t.at = 0u8 } else {
+                    if m.r.keeps { t.kept = mark(c.kept, x.srm) }
+                    t.at = 2u8
+                }
+            },
+            Way.Put => {
+                if c.full { t.at = 0u8 } else {
+                    let x = emu(c, c.now)
+                    x.srm = emu(c, c.from).srm
+                    t = with_emu(t, c.now, x)
+                    // The person picked this one, also over a newer one, and it now has two places.
+                    t.told1 = newest(c)
+                    t.told2 = newest(c)
+                    t.told3 = newest(c)
+                    if m.r.note_last { t.at = 3u8 } else { t = begin_on(t) }
+                }
+            },
+            Way.Note => {
+                t = noted(c)
+                if t.at != 0u8 { if m.r.note_last { t = begin_on(t) } else { t.at = 3u8 } }
+            },
+            Way.Without => {
+                if !c.full {
+                    t = chosen(t)
+                }
+                if c.full && !m.r.needs_note {
+                    t = chosen(t)
+                    t = begin_on(t)
+                } else { t = finish(t) }
+            },
+            Way.Back => { t.at = 0u8 },
+            Way.Save => {
+                t.made = c.made + 1u8
+                if t.made == 1u8 { t.on1 = c.bat } else if t.made == 2u8 { t.on2 = c.bat } else { t.on3 = c.bat }
+                t.bat = t.made
+                // Also to the card within ten seconds. Its resume point is then the older one.
+                if !c.full {
+                    let x = emu(c, c.now)
+                    x.srm = t.made
+                    x.ram = 0u8
+                    x.stuck = false
+                    t = with_emu(t, c.now, x)
+                }
+            },
+            Way.Leave => {
+                let x = emu(c, c.now)
+                t.at = 0u8
+                t.bat = 0u8
+                if c.bat != 0u8 && (c.bat != x.srm || c.bat != x.point) {
+                    x.ram = c.bat
+                    x.stuck = false
+                }
+                t = with_emu(t, c.now, x)
+            },
+            Way.Writes | Way.Refuses | Way.Half => {
+                for e: u8 in 1..4u8 {
+                    let x = emu(c, e)
+                    if x.ram != 0u8 && !x.stuck && !(c.at == 4u8 && e == c.now) {
+                        if a == Way.Refuses { x.stuck = true } else {
+                            x.over = if a == Way.Half { x.srm } else { 0u8 }
+                            x.point = x.ram
+                            if a == Way.Writes { x.srm = x.ram }
+                            x.ram = 0u8
+                        }
+                        t = with_emu(t, e, x)
+                        break
+                    }
+                }
+            },
+            Way.Room { full } => { t.full = full },
+            Way.Cut => {
+                // What only RAM had is lost, here and in the game that runs.
+                t.cuts = c.cuts + 1u8
+                for e: u8 in 1..4u8 {
+                    let x = emu(t, e)
+                    x.ram = 0u8
+                    x.stuck = false
+                    t = with_emu(t, e, x)
+                }
+                for v: u8 in 1..4u8 { if v <= c.made && !kept_at(t, v) { t.gone = mark(t.gone, v) } }
+                t.at = 0u8
+                t.from = 0u8
+                t.bat = 0u8
+            },
+            Way.Build { old } => { t.old_build = old },
+        }
+        if t.at == 0u8 { t.from = 0u8 }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, c: Carry, mut broken: Vec<verify.FailureId>) {
+        if c.bad == 1u8 {
+            broken.push(verify.FailureId.invariant("silent", verify.FailureKind.Custom("a game starts with neither the newest save nor the one played last, and nobody said so")))
+        }
+        for v: u8 in 1..4u8 {
+            if v <= c.made && !marked(c.gone, v) && c.bat != v && !kept_at(c, v) && !(c.made > v && (before(c, v + 1u8) == v || c.made > v + 1u8 && before(c, v + 2u8) == v)) {
+                broken.push(verify.FailureId.invariant("lost", verify.FailureKind.Custom("a save nobody played on from is nowhere")))
+                break
+            }
+        }
+    }
+}
+
+fn kept_at(c: Carry, v: u8) -> bool {
+    let there = marked(c.kept, v)
+    for e: u8 in 1..4u8 {
+        let x = emu(c, e)
+        if x.srm == v || x.point == v || x.ram == v { there = true }
+    }
+    there
+}
+
+pub fn run_carry(name: str, r: Bring, holds: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Carrier, Carry, Way>(Carrier { r })
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, .. } { let _x = dbg("${name}: PROVED states=${states}") }
+            assert holds
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, steps[i])}") }
+            }
+            assert !holds
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

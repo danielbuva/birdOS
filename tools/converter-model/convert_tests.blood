@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace converter
+
+test "converter" { run_converter("converter", .{}, true) }
+test "converter, back without saving" { run_converter("converter, back without saving", .{ asks: false }, false) }
+test "converter, saved and still refused" { run_converter("converter, saved and still refused", .{ saved_is_enough: false }, false) }
+test "converter, its own file refused" { run_converter("converter, its own file refused", .{ same_file: false }, false) }
+test "converter, checks its memory" { run_converter("converter, checks its memory", .{ reads_drive: false }, false) }
+test "converter, any backup" { run_converter("converter, any backup", .{ checks_id: false }, false) }
+test "converter, no mark" { run_converter("converter, no mark", .{ marks: false }, false) }
+test "converter, not compared" { run_converter("converter, not compared", .{ compares: false }, false) }
