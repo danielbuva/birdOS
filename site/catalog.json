@@ -123,7 +123,8 @@
   "looks": {
    "xmbird": {
     "picture": "looks/xmbird.png",
-    "measured": null
+    "measured": null,
+    "about": "Icons across and lists down, over a gently moving wave. Your games, settings and favorites are the same"
    }
   },
   "hidden": [

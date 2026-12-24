@@ -240,10 +240,10 @@ def offer(model: dict) -> dict:
     if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
         raise SystemExit("offer: unknown row in later")
     rows = choices(src["choices"], by_id)
-    # Each other menu look: its picture, and what A measured against our menu.
+    # Each other menu look: its picture, what it is, and what A measured against our menu.
     # Until then measured is null and the page says so. Never an estimate.
     for name, look in src["looks"].items():
-        if set(look) != {"picture", "measured"} or not (ROOT / "site" / look["picture"]).is_file() or not (
+        if set(look) != {"picture", "measured", "about"} or not (ROOT / "site" / look["picture"]).is_file() or not (
                 look["measured"] is None or set(look["measured"]) == MEASURES):
             raise SystemExit("offer: a look needs a picture, and measured null or " + ", ".join(sorted(MEASURES)))
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
