@@ -1,11 +1,12 @@
 /* Shared host and minimal QEMU PID 1 test table. */
 static const char *const common_env[] = { "PATH=/usr/bin:/bin", "T=" TROOT, NULL };
 static const struct { const char *what, *where, *type, *opts; unsigned long flags; } mounts[] = { { 0 } };
-static const struct { const char *path; mode_t mode; const char *owner; } directories[] = {
+static const struct { const char *path; mode_t mode; unsigned uid, gid; } directories[] = {
     { "/run", 0755 }, { "/run/bird", 0755 }, { "/run/bird/log", 0750 },
     { "/sys", 0755 }, { "/sys/fs", 0755 }, { "/sys/fs/cgroup", 0755 },
     { "/run/bird/mask", 0755 }, { "/run/bird/mask/masked", 0755 }, { "/storage", 0755 }, { "/storage/.cache", 0755 },
 };
+static const struct { const char *path; unsigned major, minor; mode_t mode; } nodes[] = { { "/dev/uhid", 10, 239, 0600 } };
 static const struct { const char *path, *target; } links[] = { { "/var-run", "run" } };
 static const struct { const char *file, *value; } sysctls[] = { { 0 } };
 static const struct { const char *where, *options; } overlays[] = { { 0 } };
