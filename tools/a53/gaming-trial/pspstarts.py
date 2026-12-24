@@ -6,7 +6,7 @@ rom, build, assets, system = A[3:7]; EXE = '/usr/bin/ppsspp'; C = '/storage/.con
 def bind(a, b): sp.run(['mount', '--bind', a, b], check=True); mounts.append(b)
 def undo(n):
     while len(mounts) > n: sp.run(['umount', mounts[-1]], check=True); mounts.pop()
-def libs(p): return [x.split()[2] for x in sp.run(['ldd', p], capture_output=True, text=True).stdout.splitlines() if '=> /' in x]
+def libs(p): return [x.split()[2] for x in sp.run(['/lib/ld-linux-aarch64.so.1', '--list', p], capture_output=True, text=True).stdout.splitlines() if '=> /' in x]
 try:
     rom != '-' and bind(rom, '/storage/roms/PSP/WipeoutPulse.cso'); base = len(mounts)
     for i in range(int(A[2])):

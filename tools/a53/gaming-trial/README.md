@@ -60,6 +60,8 @@ cards as `vmu0/`; keep a copy on the host.
 
 | Program | Measures |
 | --- | --- |
+| `many-arms.sh`, then `many.py OUT GAMES ARM...`, then `manysum.py DIR SHEETS` on the host | **Before a new emulator replaces the installed one**: many games, each with both, played by a script for 85 s. Speed, the card's own count of sound breaks, crashes, seven pictures a game side by side, the way out and back into the position. A run below 60% speed ends after 24 s. Not yet tried on a unit |
+| `drv.sh DRIVER LABEL START SECONDS COMMAND...` with `thr.py` | One run with another Mesa driver laid over the installed one, and each thread's share of a core, its waits and the memory meanwhile. Not yet tried on a unit |
 | `speed.py GAME LABEL` with `run.so` | **Game speed**: sound samples made per second against the core's rate. Also new pictures and repeats a second, and how many refreshes each picture stayed. `CFGADD` adds RetroArch lines |
 | `opt.py GAME LABEL` with `probe2.so` | Pictures queued in a quiet 20 s, CPU idle, presses, two screens. Shows the option set and hashes of what was loaded |
 | `pace2.py GAME PRESSES f1416`, then `pacing.py FILE` on the host | Press to picture. The checksum of the panel's buffer is off in `pace2.py` (its `Watch` is never started), so use `press.py` |
@@ -84,7 +86,7 @@ cards as `vmu0/`; keep a copy on the host.
 | `sched.c`, `slow.c`, `stall.sh LABEL...`, then `stallsum.py DIR LABEL [MS]` on the host | Soulcalibur from power-on: every switch between threads, a sample of the program counter each ms and card reads, beside graphics calls and reads over 5 ms. The reader takes each gap in the sound and says whether each thread ran, waited for a core or slept |
 | `n64cmp.sh CORE GAME LABEL STEP...`, `n64sum.py DIR` on the host | One N64 game from power-on with today's core or ParaLLEl. Presses follow the **game's own clock**, so a slow core gets them at the same game moments. Speed, pictures, CPU by thread, memory, sound, presses, pictures, battery save. `n64sum.py sheet` puts pictures side by side |
 | `dc.sh CORE LABEL STEP...` | A Dreamcast game from power-on with presses by the game's own clock, for loading times |
-| `psppos.py`, `schedsum.py`, `pspprof.py` | PSP pictures and saved positions; which thread is busy and what it waits in; what PPSSPP's thread runs |
+| `psppos.py`, `schedsum.py`, `pspprof.py` | PSP pictures and saved positions; which thread is busy and what it waits in (`t:S` measures the threads, `rt:P` lists or raises the sound threads, `prof:S` samples; `SET=SECTION/KEY=VALUE` adds a setting the file lacks); what PPSSPP's thread runs |
 | `quiet.sh COMMAND...` | Runs a test muted, and puts mute, volume, governor and its limit back afterwards |
 | `starts.py OUT N LABEL=SYSTEM/FILE=CORE...`, then `startsum.py FILE...` on the host | How long a game takes to start: the first of its system, a new game, the same again. Session, picture, sound, and leaving it |
 | `firsts.py`, read by `firstsum.py` | A game's start from the A button in the menu, program, core, first picture, sound: warm, speaker asleep, out of memory, only packed, right after a restart, or loaded ahead by `preload` |

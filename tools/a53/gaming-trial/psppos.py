@@ -1,6 +1,7 @@
 # On the unit, detached, lab.sh on, shadow.sh on. argv: OUT LABEL BUILD|shipped ROM|- STEP...   One PSP game through the kiosk, driven by the clock, with saved positions (R2).
 # ROM is put over WipeoutPulse.cso. STATE=FILE starts from that position. Steps: @S wait until second S after sound starts   +S wait S more   CODE press   dCODE uCODE hold, release
 # s:NAME picture   c:S every S seconds a picture until the next @   save:NAME position to pos-NAME   b:N N looks at the panel in a row (alternating pictures)   p:N N presses for the time to the next picture   m:S measure S seconds (pictures from probe3.so, sound)
+# x:NAME,S only the sound for S seconds   rt:P sound threads to real-time priority P (0: only list all)   prof:S what every thread runs, by the ms   t:S share of a core of each thread over S seconds
 # A screen that shows two pictures by turns ends the run (flashing in the result). Not watched during and after m:
 # Results: psppos.jsonl, q-LABEL-NAME.gz, pos-NAME, snd-LABEL.f32.gz
 import ctypes, fcntl, glob, gzip, hashlib, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, threading, time
@@ -64,6 +65,17 @@ def dump():
     open(L+'dump3', 'w').close(); q = now()
     while not glob.glob(L+'trace3-*') and now()-q < 20: time.sleep(.1)
     time.sleep(1); T = [r(f) for f in glob.glob(L+'trace3-*')]; os.path.exists(L+'dump3') and os.unlink(L+'dump3'); return max(T, key=len).splitlines() if T else []
+def threads(s):   # for every thread of the emulator: share of one core over s seconds, times a second it went to sleep and was pushed off
+    def c(): return {x: (y[y.index('(')+1:y.rindex(')')], sum(map(int, y[y.rindex(')')+2:].split()[11:13])), *(int(z) for z in re.findall(r'(?m)^(?:non)?voluntary_ctxt_switches:\s+(\d+)', r(x+'/status')))) for x in glob.glob(pid+'/task/*') for y in [r(x+'/stat')] if y}
+    a, t = c(), now(); time.sleep(s); b, u = c(), now(); o['threads'] = sorted(((n, os.path.basename(x), round((y[1]-a.get(x, (0, 0))[1])/os.sysconf('SC_CLK_TCK')/(u-t)*100, 1), *(round((c1-c0)/(u-t)) for c0, c1 in zip(a.get(x, (0,)*4)[2:], y[2:]))) for x, y in b.items() for n in y[:1]), key=lambda x: -x[2])
+def realtime(p):   # the emulator's sound threads to SCHED_FIFO p (0: only list): name, policy, priority, nice before and after
+    def c(): return {t: (r(f'{pid}/task/{t}/comm'), os.sched_getscheduler(int(t)), os.sched_getparam(int(t)).sched_priority, os.getpriority(os.PRIO_PROCESS, int(t))) for t in os.listdir(pid+'/task')}
+    a = c(); bad = []
+    for t, x in a.items():
+        if p and re.search('SDLAudio|pulse|threaded-ml', x[0], re.I):
+            try: os.sched_setscheduler(int(t), os.SCHED_FIFO, os.sched_param(p))
+            except OSError as e: bad.append((x[0], str(e)))
+    b = c(); o['policy'] = [(t, *a.get(t, ()), *b.get(t, ())[1:]) for t in sorted(b, key=int)]; o['refused'] = bad
 def presses(n):   # n of them on PRESS (R by default), for press.py's kind of reading in pspsum4.py; before m:, which takes the trace
     c = int(os.environ.get('PRESS', '311')); o['presses2'] = []
     for i in range(n): o['presses2'].append(boot()); key(c, 1); time.sleep(.08); key(c, 0); time.sleep(.45+(i*7 % 5)*.01)
@@ -80,9 +92,12 @@ try:
     if build == 'shipped': open(L+'psp-orig', 'a').close(); bind(exe, L+'psp-orig'); exe = L+'psp-orig'
     open(L+'pos-wrap', 'w').write(f'#!/bin/sh\nexport LD_PRELOAD={L}probe3.so\nexec {exe} "$@"'+(f' --state={o["state"]}' if o['state'] else '')+'\n'); os.chmod(L+'pos-wrap', 0o755); bind(L+'pos-wrap', '/usr/bin/ppsspp')
     if rom != '-': bind(rom, GAME)
-    if os.environ.get('SKIP'):   # another FrameSkip (auto = 1 with AutoFrameSkip), and SET=KEY=VALUE,... for lines the file has, on a copy of the SYSTEM folder
+    if os.environ.get('SKIP'):   # another FrameSkip (auto = 1 with AutoFrameSkip), and SET=[SECTION/]KEY=VALUE,..., on a copy of the SYSTEM folder
         S = '/storage/.config/ppsspp/PSP/SYSTEM'; sp.run(f'rm -rf {L}sys; cp -a {S} {L}sys', shell=True, check=True); f = L+'sys/ppsspp.ini'; q = open(f, encoding='utf-8-sig').read(); k = os.environ['SKIP']
-        for a, b in [('FrameSkip', '1' if k == 'auto' else k), ('AutoFrameSkip', str(k == 'auto'))]+[x.split('=') for x in os.environ.get('SET', '').split(',') if x]: q, n = re.subn(rf'(?m)^{a} = .*$', f'{a} = {b}', q); assert n == 1, (a, n)
+        for a, b in [('FrameSkip', '1' if k == 'auto' else k), ('AutoFrameSkip', str(k == 'auto'))]+[x.split('=') for x in os.environ.get('SET', '').split(',') if x]:
+            z, _, a = a.rpartition('/'); q, n = re.subn(rf'(?m)^{a} = .*$', f'{a} = {b}', q)   # SECTION/KEY adds a line the file doesn't have
+            if z and not n: q, n = re.subn(rf'(?m)^\[{z}\]$', f'[{z}]\n{a} = {b}', q)
+            assert n == 1, (a, n)
         open(f, 'w').write(q)
         for g in os.environ.get('IDS', '').split(): open(L+f'sys/{g}_ppsspp.ini', 'w').write(q+'\n'+open(L+'sys/controls.ini', encoding='utf-8-sig').read())   # the start script rewrites AutoFrameSkip in the main file
         bind(L+'sys', S); o['skip'] = os.environ['SKIP']
@@ -106,6 +121,9 @@ try:
         elif k == 'c': every = float(v)
         elif k == 's': shot(v)
         elif k == 'x': sound(v)
+        elif k == 'prof': quiet[0] = True; sp.run(f'{L}sched {pid[6:]} {int(v)} | gzip -1 > {L}q-sched.gz', shell=True)   # for pspprof.py
+        elif k == 'rt': realtime(int(v))
+        elif k == 't': quiet[0] = True; threads(float(v))
         elif k == 'b': burst(int(v))
         elif k == 'm': measure(float(v))
         elif k == 'p': presses(int(v))
