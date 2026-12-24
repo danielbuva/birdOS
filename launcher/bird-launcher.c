@@ -5631,7 +5631,7 @@ static void draw_help(const struct launcher_palette *palette) {
     if (random) width += control_group_width(random_label) + gap;
     if (show_back) width += control_group_width(back) + gap;
     /* The strip under the list holds no more. The page's word goes first,
-     * then the random game's: its button says "?". */
+     * then the random game's: its button says "?", then L1 and R1. */
     if (width > HELP_WIDTH_MAX && paged) {
         width -= page_control_width(1) - page_control_width(0);
         page_word = 0;
@@ -5639,6 +5639,12 @@ static void draw_help(const struct launcher_palette *palette) {
     if (width > HELP_WIDTH_MAX && random) {
         width -= control_group_width(random_label) - control_group_width("?");
         random_label = "?";
+    }
+    /* A longer language still over: the shoulder buttons go unnamed. What
+     * runs past the strip would stay on the screen. */
+    if (width > HELP_WIDTH_MAX && paged) {
+        width -= page_control_width(0) + gap;
+        paged = 0;
     }
     x = MENU_FOOTER_X + (MENU_TOP_BAR_WIDTH - width) / 2 +
         MENU_HELP_X_OFFSET;
@@ -7633,14 +7639,20 @@ static int decode_navigation_event(const struct input_event *event,
     if (code_state) return NAVIGATION_EVENT_NONE; /* a press of the code */
     /* The search screen moves in two ways of its own (bird-search.h). */
     if (view == VIEW_SEARCH || view == VIEW_CHOICES) return NAVIGATION_EVENT_NONE;
+#ifdef LOOK_MOVES
+    if (event->type == EV_KEY && event->value == 1 && look_move(event->code, direction, steps))
+        return *steps ? NAVIGATION_EVENT_MOVEMENT : NAVIGATION_EVENT_NONE;
+#endif
     if (event_changes_setting(event)) return NAVIGATION_EVENT_NONE;
     if (event->type == EV_KEY && event->value == 1) {
-        if (event->code == BTN_DPAD_UP || (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_LEFT)) {
+        if ((!LOOK_OWNS_UP_DOWN && event->code == BTN_DPAD_UP) ||
+            (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_LEFT)) {
             *direction = -1;
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
-        if (event->code == BTN_DPAD_DOWN || (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_RIGHT)) {
+        if ((!LOOK_OWNS_UP_DOWN && event->code == BTN_DPAD_DOWN) ||
+            (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_RIGHT)) {
             *direction = 1;
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
@@ -7669,6 +7681,8 @@ static int input_event_is_action_boundary(const struct input_event *event) {
         event->code == BTN_START || event_changes_setting(event))
         return 1;
     if (LOOK_OWNS_LEFT_RIGHT && (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT))
+        return 1;
+    if (LOOK_OWNS_UP_DOWN && (event->code == BTN_DPAD_UP || event->code == BTN_DPAD_DOWN))
         return 1;
     if (event->code == BTN_WEST) return random_scope() != RANDOM_NONE;
     return event->code == BTN_NORTH &&

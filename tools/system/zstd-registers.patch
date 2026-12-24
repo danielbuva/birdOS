@@ -13,7 +13,9 @@ sequence, the original loop goes on from the same state.
 Literals. The four streams go side by side in registers, and the next entry of a stream
 is loaded before its last symbol is stored.
 
-The forms were picked by tools/a53/variants.py from 273, all measured on handheld B at
+Tables. The entries of an FSE table are made four at a time and each is stored as one word.
+
+The forms were picked by tools/a53/variants.py from 320, all measured on handheld B at
 1416 MHz with SYSTEM's own blocks. See docs/CORTEX_A53.md#system-unpacks-faster.
 tools/system/check-zstd.sh compares the decoder with the original on 1,500 frames of
 many shapes, intact, damaged and cut off: same size, bytes or error code, and nothing
@@ -106,7 +108,45 @@ read or written outside either buffer.
  _out:
 --- a/lib/zstd/decompress/zstd_decompress_block.c
 +++ b/lib/zstd/decompress/zstd_decompress_block.c
-@@ -1189,7 +1189,7 @@
+@@ -589,6 +589,29 @@
+     }
+ 
+     /* Build Decoding table */
++#ifdef __aarch64__
++    /* Four entries a round, each written as one word: baseValue, nbBits,
++     * nbAdditionalBits and nextState from the top. A table has at least 32. */
++    {
++        U32 const zeros = ZSTD_countLeadingZeros32(tableSize);
++        ZSTD_seqSymbol* at = tableDecode;
++        ZSTD_seqSymbol* const end = tableDecode + tableSize;
++        ZSTD_STATIC_ASSERT(FSE_MIN_TABLELOG >= 2);
++        do {
++            int k;
++#pragma GCC unroll 4
++            for (k = 0; k < 4; k++) {
++                size_t const symbol = at[k].baseValue;
++                U32 const nextState = symbolNext[symbol];
++                U32 const nbBits = ZSTD_countLeadingZeros32(nextState) - zeros;
++                symbolNext[symbol] = (U16)(nextState + 1);
++                MEM_write64(&at[k], ((U64)baseValue[symbol] << 32) | (nbBits << 24)
++                        | ((U32)nbAdditionalBits[symbol] << 16) | ((nextState << nbBits) - tableSize));
++            }
++            at += 4;
++        } while (at < end);
++    }
++#else
+     {
+         U32 u;
+         for (u=0; u<tableSize; u++) {
+@@ -601,6 +624,7 @@
+             tableDecode[u].baseValue = baseValue[symbol];
+         }
+     }
++#endif
+ }
+ 
+ /* Avoids the FORCE_INLINE of the _body() function. */
+@@ -1189,7 +1213,7 @@
  }
  
  
@@ -115,7 +155,7 @@ read or written outside either buffer.
  ZSTD_initFseState(ZSTD_fseState* DStatePtr, BIT_DStream_t* bitD, const ZSTD_seqSymbol* dt)
  {
      const void* ptr = dt;
-@@ -1611,6 +1611,213 @@
+@@ -1611,6 +1635,213 @@
      return (size_t)(op - ostart);
  }
  
@@ -329,7 +369,7 @@ read or written outside either buffer.
  FORCE_INLINE_TEMPLATE size_t
  DONT_VECTORIZE
  ZSTD_decompressSequences_body(ZSTD_DCtx* dctx,
-@@ -1657,6 +1864,13 @@
+@@ -1657,6 +1888,13 @@
  #  endif
  #endif
  

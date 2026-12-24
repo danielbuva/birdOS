@@ -1,0 +1,4 @@
+# The parts that move, each left out, to show the difference (apps/birdcube/README.md).
+no-tumble -DCUBE_INTRO_MS=0U
+no-burst -DCUBE_BURST_MS=0U
+still -DCUBE_SWAY_MS=0U -DCUBE_INTRO_MS=0U

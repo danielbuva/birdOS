@@ -40,6 +40,33 @@ Spanish and Portuguese (those words use the plain menu's letters).
 Built with `-DLOOK_ANIMATE_AFTER_APPS` the wave stands still and the clock's zone stays unread until applications
 are ready. Both ways are to be measured; dani decides. xmbird is a [look](../../docs/FRONTENDS.md#adding-a-look).
 
+### On a handheld
+
+No time, battery or memory figure of xmbird is measured on a handheld yet. On a computer (gzip -9 of the early
+program, 2026-12-24) it is 302 KB against our menu's 217 KB, and ours also reads a 388 KB wallpaper that xmbird
+does not need. So its early archive is about 300 KB smaller, which by the [measured rate](../../docs/BOOT_STAGES.md#the-initramfs)
+would start it about 13 ms sooner (estimate, not counting what drawing costs).
+
+**Start times** (A or B, no hands, the card untouched): [`tools/look/trial.py`](../../tools/look/trial.py) starts our
+menu, xmbird and xmbird with the wave after applications ready from memory, eight times each in turns, and writes
+a table of the medians, memory among them. It needs a build made from the same source as these programs.
+
+```sh
+BIRDJUMP_KO=... python3 -B tools/look/trial.py BOOT PAYLOAD OUT xmbird      # without a name: every look
+```
+
+**Onto a handheld** as a theme, once a build holds an apps key (`apps.pub` beside the build's key,
+[release.sh](../../tools/system/release.sh)):
+
+```sh
+sh apps/xmbird/build.sh build/xmbird
+python3 -B tools/apps/app.py pack build/xmbird APPS_KEY xmbird-1.birdapp BUILD_KEY
+# copy the package to the unit, then on it:
+bird-store add PATH/xmbird-1.birdapp                                        # then Manage > Appearance > Themes
+```
+
+Battery: the wave draws for a minute after the last press. Its cost needs an unplugged run by hand.
+
 The wave runs for a minute after the last press and only once the card is there, then the
 screen is still and nothing wakes up. [The frontend contract](../../docs/FRONTENDS.md) asks for no
 periodic wake-ups while idle: `check.py` sees the wave as such until the minute is over.

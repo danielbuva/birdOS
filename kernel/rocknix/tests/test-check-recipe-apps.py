@@ -116,6 +116,9 @@ with tempfile.TemporaryDirectory() as tmp:
     following = previous.replace("stage=bird-menu", "stage=bird-zoom")
     (recipe / "bird-zoom.patch").write_text(diff("notes.txt", previous, following))
     previous = following
+    following = previous.replace("stage=bird-zoom", "stage=bird-local")
+    (recipe / "bird-local.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
     (checkout / "game-menu").mkdir()
     (checkout / "game-menu/game-menu.h").write_text("game menu fixture\n")
     os.environ["GAME_MENU"] = str(checkout / "game-menu")
@@ -132,7 +135,7 @@ pad, settings, contract = map(Path, sys.argv[1:])
 assert pad.read_text() == 'pad fixture\\n'
 assert settings.read_text() == 'settings fixture\\n'
 assert contract.read_text() == 'contract fixture\\n'
-assert 'stage=bird-zoom' in Path('notes.txt').read_text()
+assert 'stage=bird-local' in Path('notes.txt').read_text()
 print('generated fixture')
 """)
 

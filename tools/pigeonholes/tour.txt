@@ -1,0 +1,75 @@
+1500 .
+100 p 01-home
+700 r
+500 r
+700 d
+600 l
+600 l
+600 u
+600 a
+900 r
+600 a
+900 p 04-systems
+600 r
+600 a
+1100 p 05-games
+300 r
+200 r
+200 r
+300 d
+300 d
+700 p 05b-bottom
+300 r
+300 r
+900 p 05c-page2
+600 R
+900 p 05d-page3
+600 L
+900 a
+1100 p 06-open
+700 b
+900 b
+600 b
+500 l
+700 a
+1000 p 07-search
+300 a
+300 r
+300 a
+900 p 07b-typed
+700 b
+600 b
+600 b
+600 b
+900 b
+700 r
+700 m
+1000 p 08-recent
+700 m
+600 b
+600 d
+600 r
+600 a
+900 p 09-manage
+600 d
+600 a
+900 p 10-hw
+600 a
+900 p 10b-display
+600 a
+900 p 11-value
+600 r
+700 p 11b-changed
+600 b
+600 b
+600 b
+600 b
+600 b
+900 d
+600 r
+600 r
+600 a
+800 a
+900 p 12-quit
+600 b
+1500 .

@@ -1,0 +1,11 @@
+birdapp	1
+id	chorus
+number	1
+version	0.1
+name	Dawn Chorus
+about	A radio dial: tune through the menu
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	DAWN CHORUS
+menu	1
