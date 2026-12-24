@@ -68,7 +68,7 @@ def program(seed):
         elif k == 8: e(f' lds {g()},fpul'); e(f' float fpul,{f()}')
         elif k == 9: e(f' ftrc {f()},fpul'); e(f' sts fpul,{g()}')
         elif k == 10: e(f' {R.choice(["fcmp/gt", "fcmp/eq"])} {f()},{f()}')
-        elif k == 11: e(f' flds {f()},fpul'); e(f' sts fpul,{g()}')
+        elif k == 11: e(f' flds {f()},fpul'); e(f' sts fpul,{g()}'); e(f' lds {g()},fpul'); e(f' fsts fpul,{f()}')
         elif k == 12: e(' ftrv xmtrx,fv4' if R.random() < .5 else ' fipr fv0,fv8')
         else: e(f' lds {g()},fpul'); e(f' fsca fpul,dr{R.choice([0, 2, 4, 6, 8])}') if R.random() < .6 else e(f' fsrra {f()}')
     def mem(slot=False):

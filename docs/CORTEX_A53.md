@@ -245,6 +245,11 @@ version of the order (63 of 120 programs differed) and a fault in the old core: 
 with a constant took a register that held anything. The patch takes over upstream's
 fix. Not checked: games for Windows CE, which use the SH4's memory management.
 
+How much that check sees: each of the 73 rules that keep the order right was taken out
+in turn. The programs noticed 61, nearly always the first one. The other 12 change
+nothing: the same register is protected by a second rule, or the instruction never
+stands in a piece that is ordered.
+
 To see where a real game spends its time, build a separate core with
 [flycast-block-map](../tools/system/flycast-block-map.patch) (lab only), take sched.c's samples
 and give both to [translated.py](../tools/a53/gaming-trial/translated.py). It shows
