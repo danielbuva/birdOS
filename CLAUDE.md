@@ -129,6 +129,7 @@ only what the task needs:
 | Benchmark against the other RG34XX-SP systems: method, filming, film reader, start graphic (plan) | [CFW_BENCHMARK](docs/CFW_BENCHMARK.md) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md), [one-build design](docs/ONE_BUILD_UPDATE.md) |
 | How long the power button is held to start | [POWER_KEY](docs/POWER_KEY.md) |
+| Starting from the charger to hold the limit while off (study, not built) | [CHARGER_START](docs/CHARGER_START.md) |
 | Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |
 | Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
 | The end of the battery: what happens today, and a design to save and switch off first (not built) | [LOW_BATTERY](docs/LOW_BATTERY.md) |
