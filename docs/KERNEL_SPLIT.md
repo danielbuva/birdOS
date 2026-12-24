@@ -42,6 +42,9 @@ arrived when Linux begins, so that tries maps, caches and missing code on the re
 **With the function names in**, as today's builds have them, 70 ms less are read before the jump (E, 5.61 to 3.95 MB). Without the names the driver files of an
 older build are refused, so a trial on a unit with an older SYSTEM needs a kernel with names.
 
+**Before it may go on a card:** kernel and archive belong together now. If the late code is missing, belongs to another kernel or is damaged on the card itself, U-Boot starts the same two
+files and the unit restarts for ever (emulator: every 3 s). So the build and the updater have to check the pair, by its table and sums, before the card selects it.
+
 **Limits.** The emulator has no caches, so the [module test](../tools/kernel-split/publish/README.md) on A decides first. Early messages with `earlycon` need late code before anything can bring it: such
 a start hangs until the loader's watchdog ends it. Only GCC 14.2 has built it, not the recipe's compiler. No time here is a handheld's.
 

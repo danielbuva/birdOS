@@ -413,6 +413,45 @@ class Themes(console.Handheld):
             self.assertEqual(t.run(card, ["plain"]), 1)
         self.assertIn("restart first", card.console.shown[-1])
 
+    def test_the_look_chosen_with_the_card(self):
+        """Applied at the first power off, once, and never over a choice made here."""
+        self.theme()
+        pending = self.data/t.CHOSEN_LOOK
+
+        def start(text=b"plain"):
+            put(self.data, t.CHOSEN_LOOK, text.ljust(31) + b"\n")
+            card = self.card(True)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(t.run(card, ["start"]), 0)
+            self.assertEqual(card.console.shown, [])
+        for nothing in (b"", b"gone", b"../x", b"\xff"):
+            start(nothing)
+            self.assertFalse(pending.exists(), nothing)
+            self.assertIsNone(self.started())
+        put(self.root, "power/capacity", b"5\n")
+        start()
+        self.assertTrue(pending.exists(), "kept for a charged battery")
+        self.assertIsNone(self.started())
+        put(self.root, "power/capacity", b"80\n")
+        start()
+        self.assertFalse(pending.exists())
+        self.assertEqual(self.started(), ("plain", "1"))
+        self.theme("other", 7)
+        start(b"other")
+        self.assertEqual(self.started(), ("plain", "1"), "what was chosen here stays")
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.copy("v2", 2, 1)  # An update waits for its restart.
+        put(self.data, t.CHOSEN_LOOK, b"plain\n")
+        self.press(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(t.run(self.card(True, running="v1"), ["start"]), 0)
+        self.assertTrue(pending.exists())
+        self.assertIsNone(t.chosen(self.flash))
+        # Choosing on the handheld drops what the card asked for.
+        put(self.data, t.CHOSEN_LOOK, b"other\n")
+        self.choose(False)
+        self.assertFalse(pending.exists())
+
     def own(self, body=b"T"*3000, code="exit 0", number=1):
         """The package that draws converted themes, and one the person converted."""
         folder = self.theme(t.OWN_APP, number)

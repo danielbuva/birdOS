@@ -38,7 +38,7 @@ MODELS = {
         SYSTEM + "ext4-closed-list.patch": ("a", ""),
         SYSTEM + "bird-run.h": ("f", "drop_claim recover"),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", """claim_running card_work claim_settled game_refused_once
-            select_shutdown_mode finish_saves close_game request_reboot request_poweroff player_enter player_may_start
+            select_shutdown_mode finish_saves use_start_look close_game request_reboot request_poweroff player_enter player_may_start
             run_players"""),
         SYSTEM + "bird-players.c": ("f", """uncover nobody in_place after_the_writer cover put_in_place chosen enter only_for_rescue saves_waiting saves_finished
             change_to"""),

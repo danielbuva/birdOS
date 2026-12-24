@@ -319,7 +319,8 @@
       "tools/system/mgba-arrive.patch",
       "tools/system/mgba-bank.patch",
       "tools/system/mgba-fast.patch",
-      "tools/system/mgba-settle.patch"
+      "tools/system/mgba-settle.patch",
+      "tools/system/mgba-small-save.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8"
@@ -343,9 +344,11 @@
     "license": "GPL-2.0-or-later Mupen64Plus Core, RSP HLE, Glide64 and Rice renderers; GLideN64 GPL-2.0; gles2n64 LGPL-3.0; cxd4 CC0; libretro parts MIT; combined GPL-3.0-or-later. Graphics folder without a notice",
     "patches": [
       "tools/system/parallel-angrylion.patch",
+      "tools/system/parallel-aside.patch",
       "tools/system/parallel-backgrounds.patch",
       "tools/system/parallel-colours.patch",
       "tools/system/parallel-commands.patch",
+      "tools/system/parallel-direct.patch",
       "tools/system/parallel-drawing.patch",
       "tools/system/parallel-files.patch",
       "tools/system/parallel-gamma.patch",
@@ -357,6 +360,8 @@
       "tools/system/parallel-rectangles.patch",
       "tools/system/parallel-renderer.patch",
       "tools/system/parallel-repeat.patch",
+      "tools/system/parallel-screen.patch",
+      "tools/system/parallel-small.patch",
       "tools/system/parallel-start.patch",
       "tools/system/parallel-textures.patch"
     ],

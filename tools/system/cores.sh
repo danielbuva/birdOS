@@ -66,7 +66,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-arrive.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0 ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
@@ -80,6 +81,8 @@ cores_prepare_source() {
         gambatte)
             recipe_patch "$recipe/gambatte-refuse.patch" -p1 --fuzz=0
             recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0
+            # The game's clock when the handheld's went back.
+            recipe_patch "$recipe/gambatte-clock.patch" -p1 --fuzz=0
             # The link cable over Wi-Fi: docs/NETPLAY.md.
             recipe_patch "$recipe/gambatte-link.patch" -p1 --fuzz=0 ;;
         puae2021)
@@ -149,7 +152,11 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-readback.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-programs.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-colours.patch" -p1 --fuzz=0
-            rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
+            recipe_patch "$recipe/parallel-direct.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-aside.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-small.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-screen.patch" -p1 --fuzz=0
+            rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
         # Saves go with every other core's, not beside the game among the ROMs.

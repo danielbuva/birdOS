@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""How long the last percents of the battery last, on the handheld (check B32).
+"""How long the last percents of the battery last, and at what voltage, on the handheld (check B32).
 
     systemd-run --unit=bird-battery-end python3 /tmp/battery_end.py record /storage/battery-end.tsv
     python3 battery_end.py report battery-end.tsv      # on any computer, afterwards
 
-record writes one line a minute, and one every ten seconds from 10% down, until
-the console goes off. Each line is on the card before the next wait, so the last
+record writes one line a minute, and one every ten seconds from 20% or 3.6 V down,
+until the console goes off. Each line is on the card before the next wait, so the last
 one is at most ten seconds old. It reads three files and changes nothing else.
 Started again on the same file it goes on below what is there.
 """
@@ -16,7 +16,7 @@ import time
 
 BATTERY = "sys/class/power_supply/battery/"
 HEAD = "seconds\tpercent\tmillivolts\tstatus\n"
-OFF_IN = 180  # seconds a save and an ordinary switch-off get, with room
+OFF_IN = 300  # seconds for the readings, the exit, save and copy at their limits, with room (docs/LOW_BATTERY.md)
 
 
 def record(out, root="/", sleep=time.sleep, clock=lambda: time.clock_gettime(time.CLOCK_BOOTTIME)):
@@ -28,10 +28,11 @@ def record(out, root="/", sleep=time.sleep, clock=lambda: time.clock_gettime(tim
             f.write(HEAD)
         while True:
             percent = int(read("capacity"))
-            f.write(f"{clock():.0f}\t{percent}\t{int(read('voltage_now')) // 1000}\t{read('status')}\n")
+            volts = int(read("voltage_now")) // 1000
+            f.write(f"{clock():.0f}\t{percent}\t{volts}\t{read('status')}\n")
             f.flush()
             os.fsync(f.fileno())
-            sleep(10 if percent <= 10 else 60)
+            sleep(10 if percent <= 20 or volts <= 3600 else 60)
 
 
 def runs(text):
@@ -69,6 +70,14 @@ def report(text):
     enough = [percent for percent, (left, _) in first.items() if left >= OFF_IN]
     lines.append(f"Lowest percentage with {OFF_IN // 60} minutes left: {min(enough)}%." if enough else
                  f"Never {OFF_IN // 60} minutes left in this file.")
+    # The levels the switch-off needs. The voltage is the middle reading four to six minutes before the end.
+    before = sorted(volts for now, _, volts in run if OFF_IN <= end - now <= OFF_IN + 120)
+    if enough and before:
+        low = before[len(before) // 2]
+        high = max(volts for _, percent, volts in run if percent <= min(enough)) + 100
+        lines.append(f"Levels: EMPTY_PERCENT {min(enough)}, EMPTY_LOW_MV {low}, EMPTY_HIGH_MV {high}.")
+    else:
+        lines.append("No levels from this file: it is too short.")
     if run[0][1] < 15:
         lines.append("It started below 15%, so the first row is short.")
     return "\n".join(lines)

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """An N64 game can send the renderer any numbers: it must stay inside its memory with all of them.
 
-    python3 tools/cloud/check-n64-memory.py TREE CORE.so [--renderer gln64] [--program shapes|flat]
+    python3 tools/cloud/check-n64-memory.py TREE CORE.so [--renderer gln64] [--program shapes|flat|direct]
                                             [--first 0] [--runs 100]
 
 Each run is a list of commands for one of Nintendo's two graphics programs: "shapes", which
-nearly every game uses, or "flat", for backgrounds and pieces of pictures. Most of a list is
+nearly every game uses, or "flat", for backgrounds and pieces of pictures. "direct" is lists
+the game gives the drawing chip itself, without a program. Most of a list is
 what a game would send. Between that stand commands with random numbers and addresses, more at
 the ends of what a number can hold. No picture is looked at. The core is built with
 AddressSanitizer, which stops at the first byte read or written outside. The same number
@@ -45,7 +46,7 @@ def beside(name):
     return module
 
 
-drawing, sprites = beside("drawing"), beside("sprites")
+drawing, sprites, direct = beside("drawing"), beside("sprites"), beside("direct")
 MEMORY = 0x800000
 # For these cartridges glN64 has ways of its own
 KNOWN = ("OgreBattle64", "MarioGolf64", "CONKER BFD", "MarioTennis", "Pilot Wings64", "THE LEGEND OF ZELDA", "LEGORacers",
@@ -169,7 +170,38 @@ def flat(at, dice):
     return scene.finish()
 
 
-PROGRAMS = {"shapes": (shapes, 0x3C0000), "flat": (flat, 0x280000)}
+def given(at, dice):
+    """Lists without a program: a cartridge instead of what goes into its memory."""
+    cartridge = direct.Cartridge(at)
+    cartridge.begin(direct.TEXTURE - direct.LISTS + 512)
+    image = 0xFF000000 | 2 << 19 | at.WIDTH - 1
+    color = dice.choice((sprites.RED, sprites.GREEN, sprites.BLUE))
+
+    def place():
+        return dice.randrange(280), dice.randrange(200), dice.randrange(1, 40), dice.randrange(1, 40)
+
+    def corner():
+        return dice.choice((0, 0x3FFF, dice.getrandbits(14), dice.randrange(960)))
+
+    def slanted():
+        kind = dice.randrange(8)
+        numbers = 6 + (16 if kind & 4 else 0) + (16 if kind & 2 else 0) + (4 if kind & 1 else 0)
+        return [(8 | kind) << 24 | dice.getrandbits(1) << 23 | dice.getrandbits(6) << 16 | corner(), corner() << 16 | corner(),
+                *(dice.choice((0, 0xFFFFFFFF, dice.getrandbits(32), dice.randrange(320) << 16)) for _ in range(numbers))]
+
+    for number in range(8):
+        words = [image, at.FB, 0xED000000, 1280 << 12 | 960]
+        for _ in range(dice.randrange(1, 12)):
+            words += dice.choice((
+                lambda: direct.filled(*place(), color), lambda: direct.textured(*place()), slanted, slanted,
+                lambda: direct.triangle(*place(), color), lambda: list(odd(dice, (at.FB, direct.LISTS, direct.TEXTURE)))))()
+        words += direct.DONE
+        cuts = sorted(dice.randrange(1, len(words) // 2) * 8 for _ in range(dice.randrange(3)))
+        cartridge.give(words, cuts=cuts, more=number > 0 and dice.random() < .3)
+    return cartridge
+
+
+PROGRAMS = {"shapes": (shapes, 0x3C0000), "flat": (flat, 0x280000), "direct": (given, 0x280000)}
 
 
 def main():
@@ -177,7 +209,7 @@ def main():
     options.add_argument("tree", type=Path)
     options.add_argument("core", type=Path)
     options.add_argument("--renderer", default="gln64")
-    options.add_argument("--program", choices=PROGRAMS, help="both if left out")
+    options.add_argument("--program", choices=PROGRAMS, help="all if left out")
     options.add_argument("--first", type=int, default=0)
     options.add_argument("--runs", type=int, default=100)
     options.add_argument("--keep", type=Path)
@@ -196,7 +228,11 @@ def main():
             os.mkdir(folder + "/sys")
             cartridge = folder + "/run.z64"
             called = ("BIRD MEMORY", *KNOWN)[seed % (len(KNOWN) + 1)]
-            at.cartridge(cartridge, False, called, areas=make(at, random.Random(seed)))
+            made = make(at, random.Random(seed))
+            if program == "direct":
+                made.write(cartridge, called.encode())
+            else:
+                at.cartridge(cartridge, False, called, areas=made)
             with open(cartridge, "r+b") as file:            # a name of its own, see check-n64-drawing.py
                 name = hashlib.sha1(file.read()).digest()[:8]
                 file.seek(0x10)
