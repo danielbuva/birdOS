@@ -531,6 +531,23 @@ def duckling():
         extra1=(mix((0, peep), (110, peep)), 2200))
 
 
+def turnstone():
+    """A train: wheels over a rail joint, the door's two notes, a low horn."""
+    def joint(seed):
+        return mix((0, noise(34, 120, 900, seed=seed, decay=9)), (0, tone(40, 130, 80, decay=12)))
+
+    def note(hz, ms=200):
+        return tone(ms, hz, decay=90, partials=((1, 1.0), (2, 0.2)))
+
+    return dict(
+        move=(mix((0, joint(3)), (62, joint(4))), 2800),
+        open=(mix((0, note(659, 180)), (150, note(880, 250))), 2800),
+        back=(mix((0, note(880, 160)), (130, note(659, 250))), 2600),
+        value=(joint(5), 2400),
+        error=(tone(300, 196, wave="triangle", attack=20, decay=200,
+                    partials=((1, 1.0), (1.5, 0.7))), 2400))
+
+
 def hummingbird():
     """A charm bracelet: small metal charms touching each other."""
     silver = ((1, 1.0), (2.41, 0.45), (4.12, 0.2), (6.3, 0.07))
@@ -572,6 +589,20 @@ def finch():
         value=(mix((0, chirp(55, 2500, 3300, 0.08, 45))), 2400),
         error=(mix((0, tone(90, 392, decay=35, partials=china)), (120, tone(130, 349, decay=50, partials=china))), 4400))
 
+def goldcrest():
+    """Wooden boxes, one in another: a knock, a lid off, a lid on, and the
+    very high thin call of the smallest bird."""
+    wood = ((1, 1.0), (2.4, 0.35), (4.1, 0.12))
+    return dict(
+        move=(mix((0, tone(34, 660, decay=9, partials=wood)), (0, noise(5, 900, 3000, seed=181, attack=1, decay=2))), 3200),
+        open=(mix((0, tone(50, 523, decay=14, partials=wood)), (45, tone(60, 784, decay=18, partials=wood)),
+                  (90, tone(90, 1175, decay=28, partials=wood))), 4000),
+        back=(mix((0, tone(50, 784, decay=14, partials=wood)), (50, tone(100, 392, decay=30, partials=wood)),
+                  (50, noise(16, 300, 1600, seed=182, attack=1, decay=5))), 4000),
+        value=(tone(50, 988, decay=14, partials=wood), 2900),
+        error=(mix((0, tone(70, 180, decay=22, partials=wood)), (100, tone(90, 160, decay=30, partials=wood))), 5200),
+        extra1=(mix((0, tone(35, 5200, 5600, decay=14)), (60, tone(35, 5200, 5600, decay=14))), 1600))
+
 
 def robin():
     """A garden through the year: a robin's short notes, a small bell and a soft
@@ -588,8 +619,9 @@ def robin():
 
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch, nightingale,
-                                 robin)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
+                                 linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
+                                 nightingale, goldcrest, robin, turnstone)}
 
 
 def sounds(look):
