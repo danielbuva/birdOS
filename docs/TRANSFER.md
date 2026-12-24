@@ -137,7 +137,7 @@ about a handheld.
 
 T1 to T8, when a unit is free. None is installed.
 
-1. **T1 Speed**, in one room: 700 MB, and a port of 2,000 small files, from a phone and a computer. Beside PaperPlane on B. Not slower with the first, faster with the second.
+1. **T1 Speed**, in one room: 700 MB, and a port of 2,000 small files, from a phone and a computer. Beside PaperPlane on a card of its own. Not slower with the first, faster with the second.
 2. **T2 Wi-Fi**: time from the row to the QR code. After B the radio is off and `/run/bird/network-request` is gone.
 3. **T3 A real power cut** while a game, a port and a save are replaced. The old or the new file is there, whole, never half, and a save always has its old one.
 4. **T4 exFAT**: a rename to another spelling of the same name, and a 5 GB file.

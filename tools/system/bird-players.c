@@ -160,13 +160,17 @@ static bool in_place(const char *id)
     return access(PLAYER_NOW, F_OK) ? !strcmp(id, FIRST) : player_read(PLAYER_NOW, on) && !strcmp(on, id);
 }
 
-/* A save on its way to the card is still going to the folders of before. Held
- * until this program ends. */
+/* A save on its way to the card is still going to the folders of before. The
+ * queue first, then the one writer, which can outlive a queue that was killed.
+ * Both are held until this program ends. */
 static void after_the_writer(void)
 {
-    int lock = open("/run/bird/save-queue.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    while (lock >= 0 && flock(lock, LOCK_EX) && errno == EINTR)
-        ;
+    static const char *const locks[] = { "/run/bird/save-queue.lock", "/run/bird/save-writer.lock" };
+    for (int i = 0; i < 2; i++) {
+        int lock = open(locks[i], O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+        while (lock >= 0 && flock(lock, LOCK_EX) && errno == EINTR)
+            ;
+    }
 }
 
 /* The BIOS files of the card show in a player's own folder. An empty file is

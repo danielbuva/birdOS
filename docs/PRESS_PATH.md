@@ -93,7 +93,7 @@ every moment.
 | 4 | The same in a GBA and a PlayStation game | The same |
 | 5 | START in a DS and a PSP game | The same |
 | 6 | Takes 2 to 4 again with the changes that passed | The same |
-| 7 | Takes 2 to 5 on B with PaperPlane, same games and places | The same |
+| 7 | Takes 2 to 5 with PaperPlane on a card of its own, same games and places | The same |
 
 Send the original files. [film.py](CFW_BENCHMARK.md#reading-a-film) reads them: `click` for the press, `change` on
 a patch in the middle of the screen for the picture. A frame is 4.2 ms, and 20 uneven presses bring the median to about 1 to 2.
