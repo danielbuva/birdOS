@@ -9,8 +9,8 @@ stones and a little glitter, on pearl paper. Every charm is drawn by
 [`generate-assets.py`](../../tools/hummingbird/generate-assets.py) from plain shapes, so the art is ours. The letters
 are Fredoka (SIL OFL 1.1). Nothing is taken from any brand.
 
-State: in the source, **on no unit**. Host runs only; the emulated handheld's
-[menu check](../../docs/FRONTENDS.md#adding-one) has not been run.
+State: in the source, **on no unit**. Host runs and the emulated handheld only: the
+[menu check](../../docs/FRONTENDS.md#adding-one) passed on 2026-12-24, in both animation variants.
 
 ## Buttons
 
@@ -65,4 +65,6 @@ accented letters (words that need them use the menu's square letters, and **no o
 python3 -B tools/hummingbird/generate-assets.py          # the charms and letters (--sheet OUT.png to see them)
 python3 -B tools/look/demo.py hummingbird /tmp/out       # film the real menu on a computer, invented titles
 sh apps/hummingbird/build.sh FOLDER                      # the theme's folder
+sh tools/look/build.sh hummingbird /tmp/g -DLOOK_GUEST   # then, in an emulated handheld:
+tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 uaa=22 uaua=11
 ```

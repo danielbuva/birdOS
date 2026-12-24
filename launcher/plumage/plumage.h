@@ -1050,3 +1050,65 @@ static void look_service(void) {
         (void)pl_picture_of(pl_ahead(), 1);
     } else (void)pl_ahead_game();
 }
+
+#ifndef HANDOFF_ACTION_PATH
+static void refresh_menu(void);
+
+/* Every root as it is moved to, then every page of the file whether a root
+ * leads to it or not, then our own pages in its letters. 0: a page came to the
+ * end of a frame's work (PL_WORK), which no theme does. */
+static int pl_try_all(void) {
+    u64 now = 1000U;
+    int most = PL_WORK;
+    view = VIEW_MENU, menu_page = 0U, selection = 0U;
+    refresh_menu();
+    for (u32 i = 0U; i < 2U * current_count(); i++, now += 60U) {
+        selection = i / 2U;
+        pl_compose(now);
+        most = pl_least(most, pl_page.left);
+    }
+    for (u32 i = 0U; i < 3U * pl_pack.place_count; i++) {
+        u32 count, which = i % 3U;
+        const int (*ops)[PL_OP] = pl_screen(&pl_pack.places[i / 3U], which, &count);
+        menu_page = which ? MENU_NODE_PLAY : 0U, selection = 0U;
+        refresh_menu();
+        pl_serial++;
+        pl_page.whole = 1;
+        pl_begin();
+        pl_ops(ops, count, 0);
+        pl_show();
+        most = pl_least(most, pl_page.left);
+    }
+    view = VIEW_SEARCH;
+    pl_compose(now);
+    view = VIEW_MENU;
+    return pl_least(most, pl_page.left) > 0;
+}
+
+/* menu --try FILE: the start file of a theme that nobody signed, before it is
+ * chosen. All that is in it is drawn once, into memory, by the program that
+ * would draw it, as nobody and for five seconds at most. Touches no screen,
+ * button or card. 0: it may be chosen. 1: not a file for us. 2: too much on
+ * a page. 3: still root.
+ * Ended by a signal: it would have done that to the start. */
+static int look_try(const char *path) {
+    static const long limit[4] = {0, 0, 5, 0};
+    long fd = fixed_open(path, O_RDONLY | O_CLOEXEC), bytes, map, screen;
+    if (fd < 0) return 1;
+    bytes = sys_lseek((int)fd, 0, 2);
+    if (bytes < 64 || bytes > PL_START_BYTES) return 1;
+    map = (long)sys_mmap_readonly((int)fd, (u64)bytes);
+    screen = syscall6(222, 0, PLW * PLH * 4L, 3 /* read, write */, 0x22 /* private, of no file */, -1, 0);
+    if ((u64)map >= (u64)-4095L || (u64)screen >= (u64)-4095L) return 1;
+    sys_close((int)fd);
+    (void)syscall6(167, 38, 1, 0, 0, 0, 0);            /* prctl: no new rights */
+    (void)syscall6(159, 0, 0, 0, 0, 0, 0);             /* setgroups: none */
+    (void)syscall6(149, 65534, 65534, 65534, 0, 0, 0); /* setresgid */
+    (void)syscall6(147, 65534, 65534, 65534, 0, 0, 0); /* setresuid */
+    if (!syscall6(174, 0, 0, 0, 0, 0, 0) || !syscall6(175, 0, 0, 0, 0, 0, 0)) return 3;
+    if (syscall6(103, 0, (long)limit, 0, 0, 0, 0)) return 1; /* setitimer */
+    fb = (volatile u8 *)screen, fb_fd = -1;
+    if (!pl_take(-1, (const u8 *)map, (u32)bytes)) return 1;
+    return pl_try_all() ? 0 : 2;
+}
+#endif

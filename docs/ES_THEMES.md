@@ -144,7 +144,10 @@ characters from commercial games, and nearly all show console makers' logos.
   1. Not larger than the build's own start, `start.bird` at most 512 KB. Done in the converter, to be checked on the card too.
   2. An end to the work in a frame. Done.
   3. Before it is chosen, and when an update makes the start anew, the signed program draws every page of the file
-     once, without root rights and with a time limit. To do.
+     once, without root rights and with a time limit. The program's part is done: `menu --try FILE` (`look_try` in
+     [plumage.h](../launcher/plumage/plumage.h)) draws into memory, touches no screen, button or card, and gives up root and stops after five
+     seconds by itself. 0 means it may be chosen, 1 no file for us, 2 more on a page than a frame may draw, 3 it could not give up root; a signal
+     means it would have done that to the start. All 13 themes give 0 (the program for the handheld, under qemu). Calling it is to do in `themes.py`.
   4. When it fails in a start, our menu is given and can be chosen for good. After a hang L2+R2 does it. To do in `themes.py` and the supervisor.
 * A page that converts in the browser, and choosing among several converted themes.
 * Times, memory and battery on a handheld.

@@ -282,6 +282,14 @@
     "moves": false,
     "about": "A departures board of split flaps"
    },
+   "turnstone": {
+    "picture": "looks/turnstone.jpg",
+    "clip": "looks/turnstone.mp4",
+    "measured": null,
+    "like": "a view from a train window",
+    "moves": true,
+    "about": "A seat on an evening train: every press rides one stop past the city"
+   },
    "tern": {
     "picture": "looks/tern.jpg",
     "clip": "looks/tern.mp4",

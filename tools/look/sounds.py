@@ -531,6 +531,23 @@ def duckling():
         extra1=(mix((0, peep), (110, peep)), 2200))
 
 
+def turnstone():
+    """A train: wheels over a rail joint, the door's two notes, a low horn."""
+    def joint(seed):
+        return mix((0, noise(34, 120, 900, seed=seed, decay=9)), (0, tone(40, 130, 80, decay=12)))
+
+    def note(hz, ms=200):
+        return tone(ms, hz, decay=90, partials=((1, 1.0), (2, 0.2)))
+
+    return dict(
+        move=(mix((0, joint(3)), (62, joint(4))), 2800),
+        open=(mix((0, note(659, 180)), (150, note(880, 250))), 2800),
+        back=(mix((0, note(880, 160)), (130, note(659, 250))), 2600),
+        value=(joint(5), 2400),
+        error=(tone(300, 196, wave="triangle", attack=20, decay=200,
+                    partials=((1, 1.0), (1.5, 0.7))), 2400))
+
+
 def hummingbird():
     """A charm bracelet: small metal charms touching each other."""
     silver = ((1, 1.0), (2.41, 0.45), (4.12, 0.2), (6.3, 0.07))
@@ -587,9 +604,24 @@ def goldcrest():
         extra1=(mix((0, tone(35, 5200, 5600, decay=14)), (60, tone(35, 5200, 5600, decay=14))), 1600))
 
 
+def robin():
+    """A garden through the year: a robin's short notes, a small bell and a soft
+    step on the path."""
+    return dict(
+        move=(mix((0, noise(12, 900, 3200, seed=151, attack=1, decay=3)),
+                  (0, tone(30, 1175, decay=8, partials=WOOD))), 2800),
+        open=(mix((0, chirp(85, 2900, 4100, 0.1, 55)), (100, chirp(70, 3600, 3000, 0.14, 70)),
+                  (175, chirp(120, 3200, 4400, 0.08, 45))), 3900),
+        back=(mix((0, chirp(80, 3900, 3000, 0.1, 60)), (95, chirp(140, 3300, 2300, 0.08, 40))), 3500),
+        value=(tone(120, 2093, decay=40, partials=BELL), 2600),
+        error=(mix((0, tone(80, 311, decay=30, partials=WOOD)), (110, tone(110, 262, decay=40, partials=WOOD))), 4800))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch, nightingale, goldcrest)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
+                                 linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
+                                 nightingale, goldcrest, robin, turnstone)}
 
 
 def sounds(look):
