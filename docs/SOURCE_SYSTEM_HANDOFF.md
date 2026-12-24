@@ -702,7 +702,7 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 | B with card B | v0.1.0-alpha.1-if50566a (build 12), slot 2 | 2048 MiB, layout A, DATA p2 |
 | C with card C | v0.1.0-alpha.1-ie59d38d (build 13), slot 0 | 2048 MiB, layout A, DATA p2 |
 
-That table is of 22 December. A now has Loader 2 (`3b970cbb`), B and C `fe50103b`. All are ours for development. dani needs no backup
+That table is of 22 December. A has `1c9d2aa6` with bird-boot since 24 December, B and C `fe50103b`. All are ours for development. dani needs no backup
 or recovery copy of A or B.
 
 Read `kernel/work/device-lab/README.md` before SSH. Verify SID, CID, layout,

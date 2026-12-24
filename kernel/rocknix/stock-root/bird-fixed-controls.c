@@ -101,6 +101,9 @@ typedef signed long s64;
 #define SUSPEND_RESUME_READY "/run/bird/bird-suspend-resume-ready"
 #define POWER_SUSPEND_ACTIVE "/run/power-fake-suspend-active.flag"
 #define BOOT_ID_PATH "/proc/sys/kernel/random/boot_id"
+#ifndef EXIT_PROGRAM
+#define EXIT_PROGRAM "/usr/bin/bird-scope"
+#endif
 #define EXIT_HELPER "/flash/bird/bird-fixed-control-exit.sh"
 #define EMERGENCY_HELPER "/flash/bird/bird-emergency-recover.sh"
 #define KMSG_DEVICE "/dev/kmsg"
@@ -885,7 +888,11 @@ static int run_suspend(const char *source, const char *action,
 }
 
 static void run_exit(void) {
-    int result = spawn_action(EXIT_HELPER, 0, 0);
+    /* No shell between the chord and the game's signal. The script remains
+     * for a SYSTEM without the program, which runs it itself when in doubt. */
+    int result = spawn_action(EXIT_PROGRAM, "exit", 0);
+
+    if (result == SPAWN_EXEC_FAILED) result = spawn_action(EXIT_HELPER, 0, 0);
 
     if (result == SPAWN_DISPATCHED)
         log_text("bird-fixed-controls: content-exit\n");

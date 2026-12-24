@@ -68,6 +68,7 @@ only what the task needs:
 | Panel and other per-unit answers: where they live (proposal) | [UNIT_SETUP](docs/UNIT_SETUP.md) |
 | Deep sleep: policy, latency split, trial steps | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
 | Leaving a game: path, cuts, proposals | [RETURN_PATH](docs/RETURN_PATH.md) |
+| Power off step by step: what it waits for, what was cut, marks | [POWER_OFF](docs/POWER_OFF.md) |
 | SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
 | Handheld checks still owed, by unit | [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
@@ -80,6 +81,7 @@ only what the task needs:
 | How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
+| One press from the button to the picture and the sound: every stage, what can go, ranked, and the film that would settle it | [PRESS_PATH](docs/PRESS_PATH.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
 | Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
 | From a program to the panel: every copy and redraw, and what can go | [FRAME_PATH](docs/FRAME_PATH.md) |

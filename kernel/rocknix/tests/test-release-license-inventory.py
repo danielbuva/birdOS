@@ -76,7 +76,7 @@ rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
 final_assets = json.loads((RECIPE/"final-asset-source-review.json").read_text())
 assert set(final_assets) == {"providers/reader-mupdf.tar", "providers/koreader.zip"}
 assert rows["providers/koreader.zip"]["restriction"] == "unknown"
-assert rows["assets.tgz"]["status"] == "needs-owner-review"
+assert rows["assets.tgz"]["restriction"] == "non-commercial"
 reader_final = json.loads((RECIPE/"reader-final-source-review.json").read_text())
 assert len(reader_final) == 4
 assert rows["providers/drastic.tar.gz"]["status"] == "needs-owner-review"
