@@ -681,6 +681,20 @@ close_game() {
 	return 0
 }
 
+# The look chosen on the page starts from the second start on (docs/CHOICES.md):
+# it is put in place at a power off or restart, so no start waits for it. The
+# file is there until then; after that this is one failed open. Never on a card
+# that stopped answering: whoever waits for that one is stuck too.
+THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
+START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
+use_start_look() {
+	local look=
+	[ -z "$CARD_GIVEN_UP" ] && [ ! -e "$CARD_SILENT" ] || return 0
+	{ read -r look <"$START_LOOK"; } 2>/dev/null || :
+	[ -n "$look" ] || return 0
+	card_work 120 python3 -B "$THEMES" start || :
+}
+
 request_reboot() {
 	local result
 	CARD_GIVEN_UP=
@@ -696,6 +710,7 @@ request_reboot() {
 	read_apps
 	play_note q
 	finish_saves || return $?
+	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
 	else
@@ -725,6 +740,7 @@ request_poweroff() {
 	read_apps
 	play_note q
 	finish_saves || return $?
+	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_poweroff_client
 	else
@@ -1270,7 +1286,6 @@ run_sleep() {
 
 # A theme's row (docs/FRONTENDS.md): start with its menu from now on, or with
 # ours again. It asks, writes the start file and wants a restart.
-THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
 run_theme() {
 	local result=0
 	python3 -B "$THEMES" "$1" || result=$?

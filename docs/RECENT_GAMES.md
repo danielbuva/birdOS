@@ -133,6 +133,7 @@ One-second hold, automatic sleep and the return at start are how [MinUI](https:/
 - **H3** The same in a big Nintendo 64 or Dreamcast game: the save must finish well inside the 6 seconds in which someone may still hold the button. Hold 5 seconds on purpose.
 - **H4** Hold any button while it starts: it stays in the menu, and the next start does too. A port and DOS: saved as they are, then the menu.
 - **H5** Auto sleep 5 minutes on battery: no flash of light before it sleeps, a press wakes it on the same row. On a cable it stays awake. A development build nobody changed shows AUTO SLEEP: OFF.
+- **H6** OFF AFTER 5 minutes, on battery: close the lid on a Game Boy Advance game. The light stays for 5 minutes, then goes out, and Power starts it back into the game. The same once from the menu. Set it to 1 HOUR and close the lid for 20 minutes: opening it brings the game back at once. Set it back to 15.
 
 ## PSP games go on too
 
