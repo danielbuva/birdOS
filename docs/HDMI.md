@@ -129,14 +129,14 @@ debugfs meanwhile: reading them can hang the chip.
 | TV2 | At the menu, plug in | Menu on the TV within about a second, panel dark, sound of a key press from the TV. No edge cut off that matters. Note 4:3 or stretched, then the other with `echo Y > /sys/module/bird_tv/parameters/wide` and a new plug |
 | TV3 | Move through the menu, volume keys | As quick as on the panel, the TV's level changes |
 | TV4 | Unplug | Menu on the panel at once, sound from the speaker at its old level. The panel is not black, not shifted and at 60 Hz |
-| TV5 | In a Game Boy, a PlayStation and a Dreamcast game: plug, play a minute, unplug | The game goes on both times, sound in step, right pitch on both |
+| TV5 | In a Game Boy, a PlayStation and a Dreamcast game: plug, play a minute, unplug | The game goes on both times, sound in step, right pitch on both. If the TV stays silent, note it and unplug: the speaker must play again |
 | TV6 | A film: plug and unplug during it | The same |
 | TV7 | Start a game and leave it with the TV in | The picture stays on the TV. Pitch and speed right |
 | TV8 | Switch the TV to standby and back, and to another input and back | The picture returns by itself within a few seconds |
 | TV9 | Start the handheld with the TV in, once switched on and once in standby | The menu on the panel first, on the TV soon after applications are ready |
 | TV10 | Close the lid with the TV in, then unplug | Goes on while on the TV, then sleeps. Opening wakes it |
 | TV11 | Press the power button with the TV in, then hold it | The press does nothing, holding it switches off |
-| TV12 | Another TV or monitor, one without speakers if there is one | Picture, and sound stays on the speaker without them |
+| TV12 | Another TV or monitor, one without speakers if there is one | Picture, and sound stays on the speaker without them. A TV with speakers that stays silent is a known gap: note which one |
 | TV13 | `cat /sys/kernel/debug/clk/clk_summary` with and without the TV | The panel's clock is the same in both |
 
 If TV4 finds the panel black or shifted, look at nuubOS's

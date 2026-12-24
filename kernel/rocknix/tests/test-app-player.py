@@ -179,11 +179,15 @@ class Player(unittest.TestCase):
         self.assertEqual(p.stdout, f"RetroArch --bird-session gb gambatte {' '.join(self.args)}\n")
         self.assertFalse([f for d in self.args[1:] for f in pathlib.Path(d).iterdir()])
 
-    def test_goes_on(self):
+    def run_bird(self):
+        """The player keeps copies under /run/bird, which only root may make."""
         try:
             pathlib.Path("/run/bird").mkdir(exist_ok=True)
         except PermissionError:
             self.skipTest("needs /run/bird")
+
+    def test_goes_on(self):
+        self.run_bird()
         battery = pathlib.Path(self.args[1], "Game.srm")
 
         def count():
@@ -206,7 +210,7 @@ class Player(unittest.TestCase):
 
     def test_an_older_slot_leaves_the_newer_battery_file(self):
         """Until the game itself saves, on the card is what it saved last (bird-pair.h, BIRD_HELD)."""
-        pathlib.Path("/run/bird").mkdir(exist_ok=True)
+        self.run_bird()
         self.assertEqual(self.play("run 50\nsave\nrun 20\nload\nbattery\n").returncode, 0)
         self.assertEqual(self.battery(), 70)
         self.assertEqual(self.play("battery\n").returncode, 0)     # resumed at 50
@@ -217,7 +221,7 @@ class Player(unittest.TestCase):
     def test_a_refused_copy_in_memory_blocks_nothing(self):
         """The card did not take a state and the game's own save is newer by now: the copy in
         memory goes to a slot, and this session's state is saved (bird_state_refused)."""
-        pathlib.Path("/run/bird").mkdir(exist_ok=True)
+        self.run_bird()
         states = pathlib.Path(self.args[2])
         states.rename(states.with_name("gone"))
         p = self.play("run 50\n")
@@ -235,7 +239,7 @@ class Player(unittest.TestCase):
     def test_a_refused_state_stays(self):
         """It could not go to a slot, so nothing may take its place: not after a restart, and
         ALL SETTINGS would go on without this moment."""
-        pathlib.Path("/run/bird").mkdir(exist_ok=True)
+        self.run_bird()
         self.assertEqual(self.play("run 50\n").returncode, 0)
         states = pathlib.Path(self.args[2])
         for i in range(1, 1000):    # no slot is free
