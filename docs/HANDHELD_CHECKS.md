@@ -203,6 +203,8 @@ Watch for these:
   4. **Whoever has the unit** then reads `/tmp/refresh.json` and runs `bird-dim on`. Passed: `"end":"done"`,
      `"restored":true`, every stay `"missed":0`, `ms.p50` within 0.05 of 1000 / `hz` (16.74, 16.64, 16.69, 16.71,
      20.00, 20.12, so the panel really took the totals) and `switch_ms` under 100 (a full mode switch is over 200).
+  **Ran on A, 2026-12-24 (isolated, build 18, n=1 each):** every number passed: 0 missed at 59.73, 60.10, 59.92, 59.83, 50.00 and
+  49.70 Hz, switches 67 to 74 ms there and 50 to 54 back, mode restored. What dani saw is still open.
 - **B5d Screen rates in games (after B5 passes; trial build with `panel_rates=1` in tools/system/kernel.sh):**
   nothing here needs dani except the lid. No record becomes a default before this.
   1. Start and leave a GBA game 20 times. With `echo 2 >/sys/module/drm/parameters/debug` around one of them, the
