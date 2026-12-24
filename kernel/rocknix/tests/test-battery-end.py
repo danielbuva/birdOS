@@ -37,13 +37,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert set(waits) == {10}  # 12% and down is always the quick pace
     text = out.read_text()
     said = tool["report"](text)
-    assert "Last line: 1%" in said and "Lowest percentage with 4 minutes left: 4%." in said, said
+    assert "Last line: 1%" in said and "Lowest percentage with 5 minutes left: 5%." in said, said
     assert "started below 15%" in said and "went up" not in said
     # Half a last line, an earlier stretch and time on the cable change nothing.
     before = "5\t50\t3900\tDischarging\n65\t49\t3890\tDischarging\n125\t49\t4000\tCharging\n"
     assert tool["report"](tool["HEAD"] + before + text + "99") == said
     assert tool["report"]("") == "No stretch on battery in this file."
-    assert "Levels: EMPTY_PERCENT 4, EMPTY_LOW_MV 3200, EMPTY_HIGH_MV 3260." in said, said
+    assert "Levels: EMPTY_PERCENT 5, EMPTY_LOW_MV 3240, EMPTY_HIGH_MV 3300." in said, said
     # Far from empty it writes once a minute, and a low voltage alone quickens it.
     waits.clear()
     for percent, expected in ((80, 60), (30, 60), (20, 10)):
