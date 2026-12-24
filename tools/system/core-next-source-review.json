@@ -349,6 +349,7 @@
       "tools/system/parallel-files.patch",
       "tools/system/parallel-gamma.patch",
       "tools/system/parallel-lookups.patch",
+      "tools/system/parallel-memory.patch",
       "tools/system/parallel-microcode.patch",
       "tools/system/parallel-renderer.patch",
       "tools/system/parallel-repeat.patch",

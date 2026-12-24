@@ -236,15 +236,17 @@ and no game is needed. Wrong cells of 192, on x86 with OpenGL:
 | The same, two passes | 135 | 58 | 71 |
 | Fog | 145 | 41 | 63 |
 | Texture formats | 25 | 0 | 0 |
+| The same picture with other palettes | 138 | 0 | 0 |
 | How a texture goes on at its edge | 4 | 4 | 8 |
 | Flat pictures | 38 | 38 | 24 |
 | Depth | 64 | 16 | 15 |
-| Everything at once | 118 | 60 | 53 |
+| Everything at once | 112 | 66 | 60 |
 
 [parallel-drawing.patch](../../system/parallel-drawing.patch) repairs this and
 [parallel-lookups.patch](../../system/parallel-lookups.patch) ends the search for a texture before every batch of triangles,
-which had never stopped after the first change. Both come last. Not run on a handheld: whether they cost or save time there
-is open.
+which had never stopped after the first change. [parallel-memory.patch](../../system/parallel-memory.patch) tells palettes
+apart by all their colours, not only the first two of each, and keeps every load inside the memory. The three come last.
+Not run on a handheld: whether they cost or save time there is open.
 
 What is left: sums the chip lets run over and start from zero again, light added until it runs over, soft edges, which are
 cut at half here, unfiltered pictures half a texel off, and the fade between copies of a texture, where the largest is used.
