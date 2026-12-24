@@ -141,15 +141,15 @@ messages, saved places. On A the page tables of a running game tell what is miss
    It runs as soon as a game can start, before `bird-coldplug`, so Wi-Fi, Bluetooth and a
    Bluetooth controller come a second later. If a game is chosen meanwhile, `bird-coldplug`
    waits its usual 4 seconds after the read. `bird-ready last` then reads the core and the file
-   of the game played last, up to 32 MB, and stops when a game starts. A, build 15, 1416 MHz, press to first picture in ms, with a stand-in
-   that did the same as `unpack`:
+   of the game played last, up to 32 MB, and stops when a game starts. A, build 15, 1416 MHz, press to the game's own first frame in ms, with a stand-in
+   that did the same as `unpack`. For Game Boy that frame is a picture, the other two begin with black:
 
    | | Nothing in memory | Files unpacked ahead | Second start |
    | --- | ---: | ---: | ---: |
    | Game Boy | 1087 | 288 | 242 |
    | Game Boy, pressed as the read starts | | 779 | |
-   | SNES, 6 MB, its core and the game not ahead | 1227 | 615 | 346 |
-   | N64, 8 MB, its core and the game not ahead | 1254 | 619 | 265 |
+   | SNES, 6 MB, its core and the game not ahead | 1627 | 781 | 499 |
+   | N64, 8 MB, its core and the game not ahead | 1670 | 819 | 448 |
 
    The read takes 1.0 s, two processes are no faster, since the card is the limit, and only the
    blocks a start really touches (42 MB) save 50 ms of it. Owed on A: the same with the
