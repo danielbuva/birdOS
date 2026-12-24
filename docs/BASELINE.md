@@ -4,7 +4,12 @@ What later phases are compared with. Build 12 is v0.1.0-alpha.1-if50566a,
 installed on A, B and C on 2026-12-22 with identical bytes. Unless a row says
 otherwise the numbers are from **C**, 2 GB, on external power at 70%, menu idle
 and volume 0. Repeat a row under the same conditions before calling a
-difference real. Build 15 starts sooner: [its times](BOOT_STAGES.md#what-build-15-brought).
+difference real.
+
+**Later builds are faster.** Build 15: [its times](BOOT_STAGES.md#what-build-15-brought). Build 18, started
+from memory on A on 2026-12-24 against build 17, medians of ten starts, Linux time (measured): usable menu
+128 ms against 130, storage ready 353 against 427, applications ready 490 against 620. These are trial
+starts, not an installed build.
 
 | Area | What | Build 12 | Before |
 | --- | --- | ---: | ---: |

@@ -52,15 +52,15 @@ pub struct Code {
     /// Knows Loader 2, and next-b.
     pub loader2: bool = true,
     pub nextb: bool = true,
-    /// Proposed, not in any code: accept also drops a build that has only half its description.
-    pub drops_half: bool = false,
+    /// Accept also drops a build that has only half its description (cb8c4bc6).
+    pub drops_half: bool = true,
 }
 
 pub fn main_code() -> Code { .{} }
-pub fn code17() -> Code { .{ names_first: false, replace: false, themes: false, nextb: false } }
+pub fn code17() -> Code { .{ names_first: false, replace: false, themes: false, nextb: false, drops_half: false } }
 pub fn code15() -> Code {
     .{ exchange: false, mark_first: false, aside: false, names_first: false, doomed: false,
-       replace: false, card_check: false, themes: false, loader2: false, nextb: false }
+       replace: false, card_check: false, themes: false, loader2: false, nextb: false, drops_half: false }
 }
 
 /// One run. `v0..v2` are the builds' own code. A computer brings `v2`, the newest.
@@ -278,8 +278,12 @@ pub fn remove(v: Code, c: [u8; 32], b: u8, mut out: Vec<I>) -> bool {
         let rt = get(c, at(b, RT))
         if get(c, at(b, BT)) == 2u8 || rt == 2u8 {
             if !v.drops_half { return false }
-            if get(c, at(b, BT)) != 0u8 { erase(v, mut out, at(b, BT), at(b, BU), true) }
-            if rt != 0u8 { erase(v, mut out, at(b, RT), at(b, RU), false) }
+            if rt == 2u8 {
+                out.push(I.W { f: at(b, RT), v: 3u8 })
+                out.push(I.F { bird: false })
+                erase(v, mut out, at(b, RT), at(b, RU), false)
+            }
+            if get(c, at(b, BT)) == 2u8 { erase(v, mut out, at(b, BT), at(b, BU), true) }
         }
     }
     for f: u8 in [J, SG] {

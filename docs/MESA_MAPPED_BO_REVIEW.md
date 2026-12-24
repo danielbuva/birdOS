@@ -1,4 +1,7 @@
-# Panfrost cached CPU mapping (verified host lifecycle; proposed patch)
+# Panfrost cached CPU mapping (verified host lifecycle; in the recipe for build 19)
+
+Measured on A and taken on 2026-12-24: [result](UPSTREAM_FIXES.md#measure-before-deciding). The review below is
+from before that.
 
 Current Mesa 24.0.9, official archive SHA-256
 51aa686ca4060e38711a9e8f60c8f1efaa516baf411946ed7f2c265cd582ca4c;
@@ -11,7 +14,7 @@ nuubOS at 7be237d327576ab97c873c89740e2e602ea515cb,
 patch SHA-256 74ea946112e5afaf624403893f134dfec2900b651eb093c74fa272538a421952.
 Their source is newer (25.0.6); our file is `src/panfrost/lib/pan_bo.c`.
 MIT source copyright and author attribution retained. Adapt only the
-three mapping-lifetime changes. No build selects this patch.
+three mapping-lifetime changes.
 
 Ordinary release previously unmapped before putting a BO in the cache.
 Move unmap to the common final free, before zeroing the object, unbinding

@@ -4385,7 +4385,7 @@ static u64 hidden_by(const char *choices) {
 }
 
 static int run_card_menu_tests(void) {
-#define ROW(name) (1UL << MENU_NODE_##name)
+#define ROW(name) HIDDEN_BIT(MENU_NODE_##name)
     static char padded[4096];
     const u64 ports = ROW(PLAY_PORTS_PORTMASTER), saves = ROW(MANAGE_CONTENT_SAVES_IMPORT),
               radios = ROW(MANAGE_NETWORK_WIFI) | ROW(MANAGE_NETWORK_BLUETOOTH);
@@ -4613,7 +4613,7 @@ static int run_card_menu_tests(void) {
         setup_test_framebuffer(1U, fake_framebuffer);
         open_test_page(MENU_NODE_MANAGE_SYSTEM_INFORMATION, 0U);
         draw_screen();
-        reserve_text[0] = 0;
+        info_text[MENU_INFO_RESERVE][0] = 0;
         storage_dir_fd = FAKE_FD;
         reset_fake_file(FAKE_FD, zoneinfo, 0);
         refresh_page_info();
@@ -4631,6 +4631,52 @@ static int run_card_menu_tests(void) {
                         pending_launch.kind == PENDING_LAUNCH_NONE &&
                         menu_page == MENU_NODE_MANAGE_SYSTEM_INFORMATION,
                     "pressing the memory row did something");
+    }
+
+    /* The second slot: what the card there holds, or why nothing shows. */
+    {
+        static const struct { const char *file, *row, *note; } said[] = {
+            { "", "CARD 2: NONE", "PUT IN A CARD WITH GAMES" },
+            { "reading\n", "CARD 2: READING", "ITS GAMES APPEAR BY THEMSELVES" },
+            { "files 1234\n", "CARD 2: 1234 FILES", "IN THE LISTS WITH CARD 1" },
+            { "some 7\n", "CARD 2: 7 FILES", "SOME LEFT OUT, SEE REPORT.TXT" },
+            { "format\n", "CARD 2: UNREADABLE", "NEEDS EXFAT, FAT32 OR EXT4" },
+            { "a word of a later build\n", "CARD 2: NONE", "PUT IN A CARD WITH GAMES" },
+            { "files 123456789\n", "CARD 2: FILES", "IN THE LISTS WITH CARD 1" },
+        };
+        int storage = storage_dir_fd, watch = catalog_watch_fd;
+        _Alignas(8) char bytes[sizeof(struct inotify_event) + 16U] = {0};
+        struct inotify_event *event = (struct inotify_event *)bytes;
+        setup_test_framebuffer(1U, fake_framebuffer);
+        open_test_page(MENU_NODE_MANAGE_STORAGE, 0U);
+        draw_screen();
+        storage_dir_fd = FAKE_FD;
+        for (u32 i = 0U; i < sizeof(said) / sizeof(said[0]); i++) {
+            reset_fake_file(FAKE_FD, said[i].file, 0);
+            refresh_page_info();
+            ok &= check(!strcmp(current_selected_text(), said[i].row) && note_is(said[i].note),
+                        said[i].row);
+            ok &= dirty_framebuffer_matches_full(1U, "the second card's row differs from a full render");
+            setup_test_framebuffer(1U, fake_framebuffer);
+            draw_screen();
+        }
+        ok &= check(strcmp(fake_open_path[fake_open_path_count - 1U], "second-card.txt") == 0,
+                    "the second card's row was read from another place");
+        /* Told while the page is open. */
+        event->mask = IN_MOVED_TO;
+        event->len = 16U;
+        strcpy(event->name, SECOND_CARD_STATE);
+        catalog_watch_fd = FAKE_FD;
+        catalog_refresh_ms = 0U;
+        info_text[MENU_INFO_SECOND_CARD][0] = 0;
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = bytes;
+        fake_payload_bytes = sizeof(bytes);
+        ok &= check(service_catalog_watch(POLLIN, 1) && !catalog_refresh_ms &&
+                        info_text[MENU_INFO_SECOND_CARD][0],
+                    "the row did not follow the card");
+        catalog_watch_fd = watch;
+        storage_dir_fd = storage;
     }
     return ok;
 }

@@ -35,7 +35,7 @@ manage.content.saves	SAVES	page
 manage.content.saves.import	IMPORT SAVES	open	import-saves	save-import
 manage.content.recent	RECENT LIST	setting	recent-games
 manage.storage	STORAGE	page
-manage.storage.cards	SD CARDS	later
+manage.storage.cards	CARD 2	info	second-card
 manage.storage.backup	BACKUP & RESTORE	later
 manage.software	SOFTWARE	page
 manage.software.applications	APPLICATIONS	page
@@ -153,5 +153,22 @@ off	OFF
 player	PLAYER
 players	PLAYERS
 reserve-note	KEEPS HEAVY GAMES SMOOTH
+card-none	NONE
+card-none-note	PUT IN A CARD WITH GAMES
+card-reading	READING
+card-reading-note	ITS GAMES APPEAR BY THEMSELVES
+card-files	FILES
+card-files-note	IN THE LISTS WITH CARD 1
+card-some-note	SOME LEFT OUT, SEE REPORT.TXT
+card-same	SAME GAMES
+card-same-note	CARD 1 HAS THEM ALL
+card-empty	NO GAMES
+card-empty-note	NEEDS FOLDERS LIKE SNES OR GBA
+card-format	UNREADABLE
+card-format-note	NEEDS EXFAT, FAT32 OR EXT4
+card-damaged	DAMAGED
+card-damaged-note	CHECK IT ON A COMPUTER
+card-full	TOO MANY
+card-full-note	TOO MANY GAMES FOR ONE LIST
 not-saved	SETTING NOT SAVED
 no-battery	BATTERY SERVICE UNAVAILABLE

@@ -74,6 +74,7 @@ class Slot:
         self.kernel, self.data, self.app, self.block = kernel or Kernel(), data, app, block
         self.top, self.state = run/"second", run/"second-card.json"
         self.lock = run/"second-card.lock"
+        self.said = run/"second-card.txt"
         self._index = index
 
     @property
@@ -112,6 +113,12 @@ class Slot:
         temporary.write_text(json.dumps(value, ensure_ascii=False))
         os.replace(temporary, self.state)
 
+    def say(self, state):
+        """For the row in Manage > Storage. The index writes the rest."""
+        temporary = self.said.with_suffix(".new")
+        temporary.write_text(state + "\n")
+        os.replace(temporary, self.said)
+
     def detach(self):
         for target in reversed(self.kernel.mounts()):
             if target.startswith(f"{self.top}/") or os.path.basename(target) == MARK:
@@ -128,8 +135,9 @@ class Slot:
             card = (self.block/name/"device/cid").read_text().strip()
         except OSError:
             card = seq
-        libraries, readable = [], 0
-        for number, part in enumerate(self.partitions(name)):
+        libraries, readable, damaged = [], 0, False
+        parts = self.partitions(name)
+        for number, part in enumerate(parts):
             place = self.top/f"card{number}"
             place.mkdir(parents=True, exist_ok=True)
             for kind, options in FILESYSTEMS:
@@ -145,7 +153,7 @@ class Slot:
                 found = self.index.find_libraries(place)
             except OSError as error:
                 print(f"second card: {part}: {error}")
-                found = []
+                found, damaged = [], True
             if found:
                 libraries += found
             else:
@@ -175,12 +183,17 @@ class Slot:
                 print(f"second card: {root}/{directory}: {error}")
                 continue
             roots += shown
-        self.write({"seq": seq, "id": card, "readable": bool(readable), "roots": roots})
+        self.write({"seq": seq, "parts": parts, "id": card, "readable": bool(readable), "roots": roots})
+        if not roots:
+            self.say("damaged" if damaged else "empty" if readable else "format")
         print(f"second card: {name} readable={readable} folders={len(roots)}")
 
     def settle(self):
         disk, known = self.disk(), self.known()
-        if not (disk and known and known["seq"] == disk[1]):
+        # The kernel shows a disk a moment before its partitions. Whoever looks
+        # in between finds nothing to read, and then has to look again.
+        if not (disk and known and known["seq"] == disk[1] and known["parts"] == self.partitions(disk[0])):
+            self.say("reading" if disk else "none")
             self.detach()
             if disk:
                 self.attach()

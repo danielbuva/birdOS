@@ -92,8 +92,9 @@ left is reading fewer bytes, in longer runs, while something else happens.
    byte of every 128 KiB of the [files a first game opens](../tools/system/first-game.txt),
    which leaves them unpacked in memory (53 MB of page cache, dropped when memory is short).
    It runs as soon as a game can start, before `bird-coldplug`, so Wi-Fi, Bluetooth and a
-   Bluetooth controller come a second later. If a game is chosen meanwhile, `bird-coldplug`
-   waits its usual 4 seconds after the read. `bird-ready last` then reads the core and the file
+   Bluetooth controller come a second later. A read that hangs holds them back 4 seconds and no
+   longer. If a game is chosen meanwhile, `bird-coldplug` waits its usual 4 seconds after the read.
+   `bird-ready last` then reads the core and the file
    of the game played last, up to 32 MB, and the kiosk that shows every program but RetroArch.
    It stops when a game starts. A, 1416 MHz, press to the game's own first frame, medians of 4 in ms. SNES
    and N64 on build 17 with `bird-ready` itself, 2026-12-24, Game Boy on build 15 with a stand-in. Game Boy

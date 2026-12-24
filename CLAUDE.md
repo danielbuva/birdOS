@@ -3,8 +3,8 @@
 birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
 There is one build, the independent system on `main`, with
 [bird-init](docs/SUPERVISOR.md) as PID 1. There is no systemd variant.
-Units A, B and C are all ours for development. B and C run the build and A
-gets the same one. When the latest build proves stable it
+Units A, B and C are all ours for development. A and C run the build. B runs
+PaperPlane as the baseline to beat, so don't install birdOS on it unless dani says so. When the latest build proves stable it
 replaces the previous one everywhere and is its own recovery build: no
 parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
 build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
@@ -33,6 +33,7 @@ only what the task needs:
 | RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
+| Models of the start, saves, power, updates and the split kernel, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [split kernel](tools/kernel-split/model) |
 | Can a save be lost: model and exFAT power-cut test | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
@@ -180,9 +181,11 @@ security fixes for every component.
   the 70% development cap and the battery trend. Stop on lost margin.
   Keep operation-specific safety margins for writes and recovery.
   See [screen-off charging](DEV_WORKFLOW.md#screen-off-charging).
-- Keep C's CPU mask fixed after the [unexplained restart](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
-  Avoid wake scripts that cycle CPUs, real hotplug and system sleep on C.
-  Use disposable workloads at the existing mask and simulate transitions.
+- C had one [unexplained restart](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence). dani decided on
+  2026-12-24 that it becomes a normal test unit: with build 17, which it now has, a stress run of
+  standby and core switching tries to repeat the restart, and the limit goes if C stays up. Until that run
+  passes, keep its CPU mask fixed: no wake scripts that cycle CPUs, real hotplug or system sleep.
+  Electrical experiments stay out.
 - A new loader, partition layout, boot record, trust model, release or
   production promotion needs dani's decision. The raw loader area is not
   part of ordinary updates.
@@ -203,8 +206,8 @@ run print `skip - reason`. Linux needs `clang`, `lld` and `libclang-rt-dev`.
 CI runs hourly when `main` has an untested commit, and on manual dispatch.
 
 For B and C use the identity-checking wrappers in the private device lab
-guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open and its CPU
-mask fixed.
+guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open, and follow the
+rule above on its CPU mask.
 
 ```sh
 tools/system/build.sh check      # independent system stages, see its README
@@ -222,7 +225,7 @@ configurator live in `site/` and `configurator/`.
 - No fallback kernel, selector or retry journal exists on the card. A failed
   verification stops for host repair. Keep the active release and its SYSTEM
   intact.
-- Each card keeps its own provisioning, identity and data. B and C share the
+- Each card keeps its own provisioning, identity and data. A and C share the
   SYSTEM of one validated build. Verify recovery before retiring the previous
   build.
 - Add workflow hardening only for an observed failure or a direct risk of

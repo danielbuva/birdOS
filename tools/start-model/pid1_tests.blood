@@ -78,12 +78,6 @@ test "proposal: PipeWire when applications are ready, still after the views" {
     assert safe("pipewire late", r)
     assert live("pipewire late", r, 0u8)
 }
-test "proposal: readahead before coldplug" {
-    let r = plain(core_set())
-    r.readahead_first = true
-    assert safe("readahead first", r)
-    assert live("readahead first", r, 0u8)
-}
 
 test "what starts on something that failed" {
     for pair: u8 in 0..4u8 {
@@ -93,12 +87,37 @@ test "what starts on something that failed" {
         assert !safe("broken ${pair}", r)
     }
 }
-// readahead first: a readahead that hangs would hold the drivers back.
-test "proposal: a hung readahead, as today and first" {
-    let r = one(BIRD_READAHEAD, 1u8)
-    assert live("hung readahead today", r, 3u8)
-    r.readahead_first = true
-    assert !live("hung readahead first", r, 3u8)
+// Since bd248bd3 the coldplug waits for the first game's files, and since 5c397c9e
+// PID 1 waits for those, the last game's and the hardware rules only so long.
+pub fn limited() -> u64 { bit(BIRD_READAHEAD) | bit(BIRD_HWDB) | bit(BIRD_LAST_GAME) }
+pub fn hung(i: u8, kind: u8) -> R {
+    let r = one(i, kind)
+    r.play = core_set() | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD)
+    r.no_script = true
+    r
+}
+test "a hung file read holds nothing back, and the power off ends" {
+    for i: u8 in 0..N {
+        if !has(limited(), i) { continue }
+        // Hung, and hung so that not even KILL ends it.
+        for kind: u8 in 0..2u8 {
+            let r = hung(i, if kind == 0u8 { 1u8 } else { 3u8 })
+            assert live("${name(i)} hangs ${kind}", r, 1u8)
+            assert live("${name(i)} hangs ${kind}", r, 3u8)
+            assert live("${name(i)} hangs ${kind}", r, 4u8)
+        }
+    }
+}
+test "planted: the limit is gone" {
+    let r = hung(BIRD_READAHEAD, 1u8)
+    r.no_limit = true
+    assert !live("no limit", r, 3u8)
+}
+test "a file read that ends after its limit" {
+    let r = plain(core_set() | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD))
+    r.no_script = true
+    r.may_be_late = limited()
+    assert safe("late", r)
 }
 
 // ---- Every `after` in the table, taken out one at a time ----
@@ -159,7 +178,7 @@ test "one fault at a time" {
 test "planted: a power off that waits without a limit" {
     let r = one(PIPEWIRE, 3u8)
     r.no_shutdown_limit = true
-    assert !live("no limit", r, 1u8)
+    assert !live("no shutdown limit", r, 1u8)
 }
 // essway restarts, and no longer requires the storage check.
 test "a supervisor that dies comes back" {
@@ -174,4 +193,27 @@ test "a failed storage check leaves the menu served" {
     assert live("automount fails", r, 0u8)
     assert live("automount fails", r, 1u8)
     assert live("automount fails", r, 2u8)
+}
+
+// ---- What the recorded starts added (replay.py) ----
+test "a power off from outside the supervisor, at any moment" {
+    let r = plain(core_set())
+    r.anyone = true
+    assert safe("power off from anywhere", r)
+    assert live("power off from anywhere", r, 1u8)
+}
+// supervisor.sh ends with 0 on a signal. on-failure doesn't bring it back.
+test "a supervisor that ends with status 0 stays away" {
+    let r = one(ESSWAY, 0u8)
+    r.may_quit = bit(ESSWAY)
+    assert safe("essway quits", r)
+    assert !live("essway quits", r, 0u8)
+}
+// Asked for while everything starts. NetworkManager uses iwd without waiting for it:
+// bird-network.sh asks for iwd first and waits, so it is left out here.
+test "network services asked for and stopped at any moment" {
+    let r = plain(core_set() | bit(DBUS) | bit(IWD) | bit(BLUETOOTH))
+    r.press = false
+    r.asks = bit(IWD) | bit(BLUETOOTH)
+    assert safe("network", r)
 }

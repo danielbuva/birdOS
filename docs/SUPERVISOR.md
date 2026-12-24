@@ -1,7 +1,7 @@
 # birdOS supervisor
 
 State: **the only PID 1**. Every SYSTEM build contains bird-init and there is
-no systemd variant. B and C run it since 2026-12-21. udevd and hwdb are still
+no systemd variant. A and C run it (C was first, on 2026-12-21). udevd and hwdb are still
 in SYSTEM, and the button, hotplug, lid and jack checks are
 [open](#milestones). Sections below keep the systemd figures as the baseline.
 
@@ -197,17 +197,23 @@ Four changes on `main` since 2026-12-24, in no build yet:
 - **A card that stops answering no longer holds up power off for ever.** What waits for the card
   runs in a process of its own, and PID 1 watches the card's own counters
   (`/sys/block/mmcblk*/stat`) once a second. It gives up when
-  requests wait and none has finished for 30 s, counted from when they began to wait. While the card is being put away it also
+  requests wait and none has finished for 30 s, counted from when they began to wait. While that card is being put away it also
   gives up when nothing is asked of it for 60 s and there is still no end. Then it asks the kernel to switch off, and if that doesn't return
   within 5 s it restarts through sysrq. A slow card keeps finishing requests and is
   waited for. `/run/bird/log/init` and the kernel's log say which rule ended the wait, but a power
   off loses both; the crash log can keep the kernel's over a restart. An ordinary power off waits
-  for none of this. **The 30 s are a cautious guess.**
+  for none of this. Each slot has its own clocks, and until the cards are put away
+  only the first one's count: a game may still be saving to it. The first card is put away first and alone,
+  without a `sync()`, which would wait for every card, so a stuck [second card](SECOND_CARD.md) costs no
+  save. Only then the second one, if it is mounted. **The 30 s are a cautious guess.**
   [card-pause.py](../tools/system/card-pause.py) measures the longest pause of a card on a
   handheld, only by reading; its head says how.
-- **The menu's supervisor starts again** 1 s after a crash, once `bird-scope recover` is
+- **The menu's supervisor starts again** 1 s after it ended for any reason but a stop or a power off, once `bird-scope recover` is
   done, and also starts when `rocknix-automount` failed. If it keeps crashing the pause doubles, up to 30 s; a
   minute without a crash resets it. If it hangs, nothing notices.
+- **A one-off step that hangs** (`wait_ms`): what comes after it goes on once the limit is over. The step
+  is left running, since a process stuck in a card read can't be killed. Set for the read-ahead (4 s),
+  the last game's files and a user's own hardware rules (10 s each).
 - **`systemctl restart` ends the old one first.** It used to start a second menu supervisor beside
   the first.
 
@@ -267,6 +273,7 @@ the job were missing.
 | `systemd-journald` (+ two sockets, `/dev/log`) | Service stdout and stderr, `syslog()` callers | Each service's output goes to a bounded ring in `/run/bird/log`. `/dev/log` datagram socket kept for `syslog()` callers. Kernel messages already survive a restart through the [crash log](CRASH_LOG.md); service rings stay in RAM | Before any service |
 | `systemd-udevd`, `systemd-udev-trigger`, `bird-coldplug{,-idle}` | wlroots/libinput, SDL, PipeWire, the mount helper, USB host drivers | See [device events](#device-events) | Boot set before services, rest when idle |
 | `bird-crashlog` | Whoever investigates an unexpected restart | Same program after `bird-coldplug`, nice 19. Under the device table, load `ramoops` when idle before it ([crash log](CRASH_LOG.md)) | When idle |
+| `bird-second-card` | The menu's list, when a card with games is in the second slot | New. A shell that looks once after `bird-coldplug` and `bird-last-game`, then again when `bird-dev watch` hears of a card. PID 1 detaches the card before the last unmounts ([second card](SECOND_CARD.md)) | When idle |
 | `systemd-machine-id-commit`, `machine-id.service` | D-Bus, PipeWire | PID 1 commits the per-card ID once, same rule as today | First boot only |
 | `userconfig.service` | Profiles | Same script, first boot only | First boot only |
 | `dbus.socket`, `dbus.service` | WirePlumber's device reservation and Bluetooth monitor, bluetoothd, NetworkManager, iwd | Started on demand when Bluetooth or Wi-Fi is switched on. Verify WirePlumber with no bus first | Off the boot path |

@@ -7,9 +7,9 @@ This is the only list of physical checks. Pages that own a subject hold the step
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
 minimum, 70% cap and C's CPU mask.
 
-Reviewed 2026-12-22 when development [paused](../DEV_PLAN.md#paused-resume-here). A and C run
-[build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) since 2026-12-23, so these checks can run
-on it as it is. B runs PaperPlane: checks written for B move to A. Trials
+Reviewed 2026-12-24. A and C run build 17. A has no older build; C keeps
+[build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
+PaperPlane: checks written for B move to A. Trials
 are off by default and stay out of an ordinary build.
 
 ## Order of work
@@ -54,7 +54,7 @@ Times are guesses.
    and are A and B the printed buttons? Install with a real A.
 2. Hold power until it is off while it says "INSTALLING", turn it on, install again.
 3. Turn it off, hold L2 and R2 while turning it on, and go back to the previous build.
-   Not on A: its previous build [does not start](SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22).
+   A has no previous build now, so not there.
 4. Turn it on and choose a game before the first second is over. It starts, and
    its first sound is at the saved volume.
 5. Close and open the lid in a game: silent when closed, same loudness when open.
@@ -293,6 +293,7 @@ Watch for these:
 - **B36 PortMaster after its own update (a build with the new `control.txt`, needs Wi-Fi):** open PortMaster and say yes to the update it offers. It restarts itself and may look at the system once for some seconds. Its list must still offer ports (not all "incompatible"). Leave, start one port twice and compare the second start with one before the update: no slower. `ls ROMS/Ports/PortMaster/device_info_*.env` may show one file from that first look, no newer one after the ports.
 - **B37 Auto sleep under a sleeping handheld (a build after 17):** set Hardware > Sleep > Auto sleep to 5 min, unplugged. At the menu press power and leave it for 7 minutes: the screen stays dark. Wake it and touch nothing: it sleeps again after 5 to 10 minutes. The same with the lid.
 - **B38 The charge limit while off (build 19 or later, A, about 4 hours, mostly waiting):** limit 70, battery 40 to 55%. (1) Quit > Shutdown with a wall charger in. It must stay off. (2) After 3 hours unplug, then start it and at once read `capacity`, `voltage_now` and `voltage_max` in `/sys/class/power_supply/battery/`. Expect about 4.0 V or less. The percentage is the finding: our gauge's 70% has read 4.10 V, so it may show well under 70. This run also answers B31: before step (1), let it charge to the cap once, unplug, leave the menu open 30 minutes and read the same two values. 4.2 V or near 100% means the voltage did not hold. `voltage_max` must read 4200000. Note a percentage that jumps to 100 while the voltage is near 4.0 V: the gauge counted the low voltage as full. (3) With it off and unplugged, put the cable in: does it start, and does the screen light? Again with the lid shut: about ten seconds after the start it must be asleep. [What it does and why](../tools/system/README.md#the-limit-while-switched-off).
+- **B39 How a game's sound begins (the first build with it, needs ears):** play Crazy Taxi into a race, leave, and start it again five times: no click and no burst before the music, which fades in within about half a second and doesn't break. The same with Soulcalibur, a Game Boy and a SNES game, going on and from the beginning: nothing that matters is missing at the start. [What it does and why](AUDIO_SESSION.md#how-a-games-sound-begins).
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Checks kept with their subject
@@ -309,9 +310,9 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
-| Playtime (not in build 16) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, on no unit |
+| Playtime (in build 17) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, in build 17, not run |
 | File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
-| RomM, own cloud, Tailscale, Syncthing (need the app hooks, not in build 16) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, on no unit |
+| RomM, own cloud, Tailscale, Syncthing (need the app hooks) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, in build 17, not run |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
@@ -319,15 +320,15 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |
 | Games on a second card (C1 to C5, in no build) | [SECOND_CARD](SECOND_CARD.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Backup to a second card (BK1 to BK5, needs the app format) | [backup](../apps/backup/README.md#on-a-handheld) | Host-tested, on no unit |
-| Holding Power, going on at the next start, auto sleep (H1 to H5, not in build 16) | [RECENT_GAMES](RECENT_GAMES.md#going-on-after-power-off) | Host-tested, on no unit |
-| PSP games go on where they were left, and close sooner (PR1 to PR4, not in build 16) | [RECENT_GAMES](RECENT_GAMES.md#psp-games-go-on-too) | Tested with the whole PPSSPP on a computer, on no unit |
-| Super Game Boy and Watara Supervision (not in build 16): a game in `ROMS/SGB` shows its border with straight edges, `ROMS/SUPERVISION` starts, sounds and saves, and a game in `ROMS/GB` still loads its old state | [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#two-more-systems) | Tried on a computer, on no unit |
+| Holding Power, going on at the next start, auto sleep (H1 to H5) | [RECENT_GAMES](RECENT_GAMES.md#going-on-after-power-off) | Host-tested, in build 17, not run |
+| PSP games go on where they were left, and close sooner (PR1 to PR4) | [RECENT_GAMES](RECENT_GAMES.md#psp-games-go-on-too) | Tested with the whole PPSSPP on a computer, in build 17, not run |
+| Super Game Boy and Watara Supervision (in build 17): a game in `ROMS/SGB` shows its border with straight edges, `ROMS/SUPERVISION` starts, sounds and saves, and a game in `ROMS/GB` still loads its old state | [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#two-more-systems) | Tried on a computer, in build 17, not run |
 | Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
 | Shortcuts app (P1, P2, needs the same build) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |
 | Power off after an app was used: no new `Bird/log/bird-init-shutdown.log` entry, and as quick as before. The menu comes back after its supervisor is killed (for build 19) | [SUPERVISOR](SUPERVISOR.md) | Emulator and host test, on no unit |
 | The card's longest pause under load, on A and C, to choose how long power off waits for a stuck card | [card-pause.py](../tools/system/card-pause.py) | Script host-tested, on no unit |
-| Apps and the app store (A1 to A7, not in build 16) | [APPS](APPS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
+| Apps and the app store (A1 to A7) | [APPS](APPS.md#on-a-handheld) | Host-tested and in an ARM guest, in build 17, not run |
 | Achievements without Wi-Fi: start, frames, power cut (R1 to R7) | [ACHIEVEMENTS](ACHIEVEMENTS.md#on-a-handheld) | Host-tested, on no unit |
 | Photos: speed, a real iPhone picture, memory (P1 to P5) | [photos](../apps/photos/README.md#on-a-handheld) | Host-tested, on no unit |
 | LittleGPTracker app | [apps/lgpt](../apps/lgpt/README.md#owed-on-a-handheld) | Built, on no unit |

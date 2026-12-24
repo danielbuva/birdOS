@@ -20,6 +20,9 @@
 #ifndef SECOND_DISK
 #define SECOND_DISK "/sys/class/block/mmcblk1"
 #endif
+#ifndef SECOND_SECONDS
+#define SECOND_SECONDS 20   /* a slow card needs a few, and one that no longer answers never ends */
+#endif
 #ifndef SECOND_ATTACH
 #define SECOND_ATTACH "/usr/bin/python3", "-B", "/flash/bird/bird-second-card.py", "attach"
 #endif
@@ -292,20 +295,33 @@ static int print_owner(const char *path)
  * still shows after the card is gone. */
 static bool second_ready(const char *path)
 {
+    bool silent = false;
     if (!strstr(path, SECOND_MARK) || !access(path, F_OK))
         return true;
     if (!access(SECOND_DISK, F_OK)) {
         pid_t pid = spawn((char *const[]){ SECOND_ATTACH, NULL });
-        if (pid > 0)
+        int fd = pid > 0 ? pidfd_open(pid, 0) : -1;
+        struct pollfd p = { .fd = fd, .events = POLLIN };
+        int64_t end = now_us() + SECOND_SECONDS * (int64_t)SECOND, left;
+        while (fd >= 0 && (left = end - now_us()) > 0 && poll(&p, 1, left / 1000 + 1) < 0 && errno == EINTR)
+            ;
+        silent = fd >= 0 && !p.revents;
+        if (silent)
+            kill(pid, SIGKILL);  /* Not waited for: it may be stuck in a read. */
+        else if (pid > 0)
             waitpid(pid, NULL, 0);
-        if (!access(path, F_OK))
+        if (fd >= 0)
+            close(fd);
+        if (!silent && !access(path, F_OK))
             return true;
     }
     puts("Bird second card unavailable");
     fflush(stdout);
-    pid_t pid = spawn((char *const[]){ PART_SCREEN, "--notice", access(SECOND_DISK, F_OK) ?
-        "SECOND CARD IS NOT IN" : "NOT FOUND ON THE CARD",
-        access(SECOND_DISK, F_OK) ? "THIS GAME IS ON THE OTHER SD CARD.\nPUT IT IN AND CHOOSE THE GAME AGAIN." :
+    bool out = access(SECOND_DISK, F_OK);
+    pid_t pid = spawn((char *const[]){ PART_SCREEN, "--notice", out ? "SECOND CARD IS NOT IN" :
+        silent ? "NO ANSWER FROM CARD 2" : "NOT FOUND ON THE CARD",
+        out ? "THIS GAME IS ON THE OTHER SD CARD.\nPUT IT IN AND CHOOSE THE GAME AGAIN." :
+        silent ? "TAKE THE SECOND SD CARD OUT, PUT IT\nIN AGAIN AND CHOOSE THE GAME AGAIN." :
         "THIS GAME IS NOT ON THE SECOND SD CARD\nTHAT IS IN NOW.", NULL });
     if (pid > 0)
         waitpid(pid, NULL, 0);
