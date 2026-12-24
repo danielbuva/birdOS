@@ -300,7 +300,9 @@ IMAGE is Linux 7.0.11 from allnoconfig with [grow-guest.config](grow-guest.confi
 [update-guest.config](update-guest.config), everything built in. It also serves the two guests
 above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT_DIRECTORY are
 those of the [boot order guest](#boot-order-guest). `--only NAME` checks some of the runs,
-`--keep DIR` leaves the cards and logs.
+`--keep DIR` leaves the cards and logs. `--shuffle` is another check: the guest gets a card with a
+write cache, and the host builds the cards with one or two writes since the last flush missing, or
+one there too early.
 
 With **real signed builds** it is one command, on the Mac too. It needs Docker and nothing else:
 
@@ -477,6 +479,31 @@ The pretend GPU's times mean nothing. Only the path and the counts do.
 Keep sources in one verified cache and builds in `kernel/work` or a
 temporary directory. Remove extracted trees and build directories when a
 result is recorded. Commit hashes and sizes, never binaries.
+
+## exFAT replace check
+
+`check-exfat-replace.py IMAGE` loses power while a save is replaced the way
+[bird-save.h](../system/bird-save.h) does it: a new file, `fsync`, rename over the old one, `fsync`
+of the folder. IMAGE is the Linux of the [update checks](#update-writes) with the exFAT
+driver under test. 24 folders hold a save behind 6 to 17 other files, half of them with a hole
+before it, and each save is replaced twice. The host then builds every card with up to two writes
+since the last flush missing. The save has to be there once, whole, old or new, on blocks marked
+used. The worst cards go on in the guest with three more saves. Under a minute. Result (guest, Linux
+7.0.11, 2026-12-24; in brackets with every write in order, as cards without a write cache store them):
+
+| Driver | Cards | No save of the name | Two of them | On blocks marked free | Later saves, then an older one is read |
+| --- | --- | --- | --- | --- | --- |
+| Builds up to 18 | 3,135 | 39 (8) | 38 (1) | 90 (2) | 0 of 24 |
+| One flush before the old name goes ([proposal](../save-model/README.md#power-cuts)) | 3,116 | 0 | 204 (101) | 75 (1) | 18 of 24 |
+| [exfat-replace.patch](../system/exfat-replace.patch) | 3,026 | 0 | 0 | 0 | none to try |
+
+With two files of one name Linux reads the first one it meets, and a later save replaces only that
+one. The other, older one can come first the next time.
+
+The patch writes two sectors of the folder at the rename and waits for them, where the `fsync` of
+the folder wrote most of that anyway: 390 card writes instead of 333 for 48 saves. Not timed on a
+handheld. States and saves are written by a program of their own after the menu is back. A file that
+its program never synced is replaced as before.
 
 ## exFAT rename check
 
