@@ -5,6 +5,7 @@
  * the game and takes the link down after it. bird-link does the radio work.
  * Installed as /usr/bin/bird-together, run only from its menu row. */
 #include "bird-kit.h"
+#include "bird-player.h"
 #include <arpa/inet.h>
 #include <signal.h>
 #include <stdio.h>
@@ -96,7 +97,8 @@ static void add_game(const char *path)
 static void read_games(void)
 {
     char line[PATH_BYTES];
-    FILE *file = fopen(env_or("BIRD_RECENT", "/storage/bird-data/Bird/state/recent.txt"), "re");
+    char log[128];
+    FILE *file = fopen(env_or("BIRD_RECENT", player_file(log, sizeof(log), "recent.txt")), "re");
     if (!file)
         return;
     while (fgets(line, sizeof(line), file)) {
