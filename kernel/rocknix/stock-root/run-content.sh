@@ -201,7 +201,7 @@ netplay_for() {
 # would take the game's save back to before the link, and undo a trade. So it is
 # put aside, and bird-link returns it only when the link left the save as it was.
 retroarch_netplay() {
-	local role= kind= copy file
+	local role= kind= copy file player own=$RAD_DATA/Bird mark=$RAD_DATA/Bird/state/link-resume
 	RAD_NET=()
 	netplay_for "$RAD_ROM" || return 0
 	IFS= read -r role <"$RAD_NET_DIR/role" && IFS= read -r kind <"$RAD_NET_DIR/kind" || return 1
@@ -219,13 +219,21 @@ retroarch_netplay() {
 		[ -z "${BIRD_PROVIDER_DIR:-}" ] || export \
 			BIRD_PROVIDER_SAVES="$RAD_NET_DIR/guest/saves" BIRD_PROVIDER_STATES="$RAD_NET_DIR/guest/states"
 	else
-		copy=$RAD_DATA/Bird/link-backup/$RAD_CORE/$RAD_TITLE
+		# Each player has a record and copies of their own: the paths in it
+		# show the saves of whoever plays. bird-link.sh knows the same places.
+		player=${BIRD_PLAYER_NOW:-/run/bird/player}
+		if [ -e "$player" ]; then
+			IFS= read -r player <"$player" && [[ $player =~ ^[a-z0-9]+$ ]] || return 1
+			own=$own/players/$player
+			mark=$own/link-resume
+		fi
+		copy=$own/link-backup/$RAD_CORE/$RAD_TITLE
 		rm -rf "$copy" "$copy.resume" && mkdir -p "$copy" "$copy.resume" &&
 			cp -a "$RAD_SAVE/." "$copy/" || return 1
 		# On the card before anything moves: bird-link gives it back after
 		# the game, or at the next start when the power went.
-		mkdir -p "$RAD_DATA/Bird/state" && file=$RAD_DATA/Bird/state/link-resume &&
-			printf '%s\n' "$copy" "$RAD_SAVE" "$RAD_STATE" >"$file" && sync || return 1
+		mkdir -p "${mark%/*}" &&
+			printf '%s\n' "$copy" "$RAD_SAVE" "$RAD_STATE" >"$mark" && sync || return 1
 		for file in "$RAD_STATE"/*.state.auto*; do
 			[ ! -e "$file" ] || mv "$file" "$copy.resume/" || return 1
 		done

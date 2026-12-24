@@ -31,7 +31,7 @@ Play and Recent of the game played last. Settings and lists of games take the wh
 are the scraper's ([SCRAPER](../../docs/SCRAPER.md)); a game without one gets a plain card with its
 name. The Pictures setting Off turns them off here too; its other choices mean nothing here.
 
-**Not there yet:** menu sounds of its own, game clips, the colours of the in-game menu, a smooth
+**Not there yet:** game clips, the colours of the in-game menu, a smooth
 font for Chinese, Japanese, Korean and Russian (those words use the plain menu's letters).
 
 ## Cost
@@ -85,3 +85,7 @@ sh apps/wheelbird/build.sh FOLDER               # the theme's folder, then sign 
 sh tools/look/build.sh wheelbird /tmp/wg -DLOOK_GUEST
 tools/frontend/check.py KERNEL MODULES /tmp/wg/bird-launcher-early /tmp/wg/bird-launcher OUT adaarra=10 uadda=11
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

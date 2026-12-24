@@ -317,6 +317,9 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
+# Our own player for the light consoles (apps/player/README.md), off without its file.
+BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 \
+    -s -fpie -pie -Wl,-z,relro,-z,now
 # The menu's sounds and music (docs/MENU.md). Started only when chosen.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
