@@ -177,6 +177,11 @@ they come from the free memory of that moment.
   so it now begins and ends at whole 4 MB blocks.
 - **Something reads a zone's size too early.** Only the watermarks do, and they are set again after the wait.
 
+A second reader found no fault. In the emulator every record not written yet was filled with a false free block, the walk was slowed to between 0.7 and 1.5 s,
+and four cores took, filled, checked and gave back memory beside it (up to 126,000 requests, none failed). Afterwards every free page was in exactly one list, the sum
+was right and all 8,668 records of reserved memory were as Linux makes them. The same test stops at once when the walk is made to free a block before
+the next one is written. The boot core has about 20 million instructions to do before the wait, the walk under 4 million, so the walk should be done by then on A (E).
+
 **What only A can show:** the gains, and for `power_chip_first` the real bus, sleep and wake. The bus now sleeps after the devices that use it, which is the safer order,
 but no one has tried it. Try each alone from memory with `early_marks=1` in two starts, `records_beside` last.
 
