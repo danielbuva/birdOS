@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Joining over Bluetooth, before the games meet (bird-linkd's host(), knock() and find(), bird-link.sh's
+/// bt_wait). Another pair plays nearby: its host is heard too, its guest knocks at ours.
+namespace game
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum H { Off, Open, Linked, Playing, Locked, Stale }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum G { Off, Searching, Asking, Linked, Playing, NotFound, Refused, Stale }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct J {
+    pub host: H,
+    pub guest: G,
+    /// Others can find our host's radio.
+    pub findable: bool,
+    /// The connection between the two stands; the host has taken it; its yes is on the way.
+    pub link: bool,
+    pub yes: bool,
+    /// Searches left in this try, and whether the other pair's host said no.
+    pub rounds: u8,
+    pub no: bool,
+    /// The host has stood open for this whole round and nothing was lost in it.
+    pub steady: bool,
+    pub wrong: u8,
+    pub joins: u8,
+    pub cuts: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum K {
+    HostOpens, HostLeaves, Joins, GuestLeaves, HearsOurs, HearsOther, RoundEnds, Answers, HearsYes, GivesUp,
+    OtherKnocks, Meet, Cut, HostSees, GuestSees,
+}
+
+@derive(Copy)
+pub struct Join {
+    /// A host whose guest is lost before the game opens again.
+    pub again: bool = true,
+    /// A guest whose relay ended says so.
+    pub sees: bool = true,
+    /// A no from one host does not end the search.
+    pub goes_on: bool = true,
+    /// Leaving lets the relay hide the radio first.
+    pub hides: bool = true,
+}
+
+impl verify.Named<K> for Join {
+    fn action_name(_m: Self, a: K) -> str {
+        match (a) {
+            K.HostOpens => "the host opens",
+            K.HostLeaves => "the host leaves",
+            K.Joins => "the guest starts to search",
+            K.GuestLeaves => "the guest leaves",
+            K.HearsOurs => "the guest hears our host and knocks",
+            K.HearsOther => "the guest hears the other pair's host, which says no",
+            K.RoundEnds => "a search comes to its end",
+            K.Answers => "the host takes the right code and says yes",
+            K.HearsYes => "the guest hears the yes",
+            K.GivesUp => "the guest waits no longer for an answer",
+            K.OtherKnocks => "the other pair's guest knocks with a wrong code",
+            K.Meet => "the games meet",
+            K.Cut => "the radio link is lost, or a lid is closed",
+            K.HostSees => "the host's relay sees that the link is gone",
+            K.GuestSees => "the guest's relay sees that the link is gone",
+        }
+    }
+}
+
+impl verify.Model<J, K> for Join {
+    fn init(m: Self, mut out: Vec<J>) {
+        out.push(J { host: H.Off, guest: G.Off, findable: false, link: false, yes: false, rounds: 0u8, no: false,
+            steady: false, wrong: 0u8, joins: 0u8, cuts: 0u8 })
+    }
+
+    fn actions(m: Self, s: J, mut out: Vec<K>) {
+        if s.host == H.Off { out.push(K.HostOpens) } else { out.push(K.HostLeaves) }
+        if s.guest == G.Off {
+            if s.joins < 3u8 { out.push(K.Joins) }
+        } else { out.push(K.GuestLeaves) }
+        if s.guest == G.Searching {
+            if s.host == H.Open && s.findable { out.push(K.HearsOurs) }
+            if !s.no { out.push(K.HearsOther) }
+            // A host that stood open all the time is heard before the end.
+            if !s.steady { out.push(K.RoundEnds) }
+        }
+        if s.host == H.Open {
+            if s.link { out.push(K.Answers) }
+            out.push(K.OtherKnocks)
+        }
+        if s.guest == G.Asking {
+            if s.link && s.yes { out.push(K.HearsYes) }
+            out.push(K.GivesUp)
+        }
+        if s.host == H.Linked && s.guest == G.Linked && s.link { out.push(K.Meet) }
+        if s.link && s.cuts < 2u8 { out.push(K.Cut) }
+        if !s.link {
+            if s.host == H.Linked || s.host == H.Playing { out.push(K.HostSees) }
+            if s.guest == G.Linked || s.guest == G.Playing { out.push(K.GuestSees) }
+        }
+    }
+
+    fn step(m: Self, s: J, a: K) -> Option<J> {
+        let t = s
+        match (a) {
+            K.HostOpens => {
+                t.host = H.Open
+                t.findable = true
+                t.wrong = 0u8
+            },
+            K.HostLeaves => {
+                t.host = H.Off
+                if m.hides { t.findable = false }
+                t.link = false
+                t.yes = false
+                t.steady = false
+            },
+            K.Joins => {
+                t.guest = G.Searching
+                t.joins = s.joins + 1u8
+                t.rounds = 2u8
+                t.no = false
+                t.steady = s.host == H.Open
+            },
+            K.GuestLeaves => {
+                t.guest = G.Off
+                t.link = false
+                t.yes = false
+            },
+            K.HearsOurs => {
+                t.guest = G.Asking
+                t.link = true
+                t.yes = false
+            },
+            K.HearsOther => {
+                t.no = true
+                if !m.goes_on { t.guest = G.Refused }
+            },
+            K.RoundEnds => {
+                if s.no { t.guest = G.Refused } else {
+                    if s.rounds == 0u8 { t.guest = G.NotFound } else {
+                        t.rounds = s.rounds - 1u8
+                        t.steady = s.host == H.Open
+                    }
+                }
+            },
+            K.Answers => {
+                t.host = H.Linked
+                t.findable = false
+                t.yes = true
+            },
+            K.HearsYes => { t.guest = G.Linked },
+            K.GivesUp => {
+                t.guest = G.Searching
+                t.link = false
+                t.yes = false
+                t.steady = false
+            },
+            K.OtherKnocks => {
+                t.wrong = s.wrong + 1u8
+                if t.wrong == 3u8 {
+                    t.host = H.Locked
+                    t.findable = false
+                    t.link = false
+                    t.steady = false
+                }
+            },
+            K.Meet => {
+                t.host = H.Playing
+                t.guest = G.Playing
+            },
+            K.Cut => {
+                t.cuts = s.cuts + 1u8
+                t.link = false
+                t.yes = false
+                t.steady = false
+            },
+            K.HostSees => {
+                if s.host == H.Playing { t.host = H.Off } else {
+                    if m.again {
+                        t.host = H.Open
+                        t.findable = true
+                    } else { t.host = H.Stale }
+                }
+            },
+            K.GuestSees => { t.guest = if s.guest == G.Playing || m.sees { G.Off } else { G.Stale } },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: J, mut broken: Vec<verify.FailureId>) {
+        if s.host == H.Stale { broken.push(rule("alone", move "the host says linked, but nobody is there and nobody can come")) }
+        if s.guest == G.Stale { broken.push(rule("dead", move "the guest waits for a game over a link that is gone")) }
+        if s.guest == G.Refused && s.steady { broken.push(rule("refused", move "the right code is called wrong while its host stands open")) }
+        if s.findable != (s.host == H.Open) { broken.push(rule("findable", move "others can find a radio that hosts nothing, or not the one that does")) }
+    }
+}

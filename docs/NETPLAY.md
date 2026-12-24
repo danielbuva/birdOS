@@ -148,6 +148,11 @@ no game has run over it on a radio.
   its own name back. The guest offers the code only to handhelds of that name,
   never to other people's devices. Five wrong codes close it, one guest ends the
   search, and each side says linked only after the other has confirmed.
+- A guest that leaves or is lost before the games meet can come again with the
+  same code. The other side is told as soon as the radio reports the loss, not after 2 minutes.
+- A host that refuses the code may belong to two other players nearby, so the
+  guest asks it once and searches on. The price: a code that is really wrong is
+  called wrong after the 12 s search, not at once.
 - Wi-Fi stays off. Bluetooth is switched on for the session and off again if it
   was off (`Bird/state/link-bt-was-off` covers a power cut).
 - A card without the Bluetooth part says it did not start.
@@ -237,12 +242,12 @@ Gambatte's link from working in RetroArch here:
   and left its own save untouched.
 - `tools/cloud/bluetooth_guest.py link` (an emulated AArch64 machine with BlueZ
   5.79 and two emulated adapters): the hosting adapter answers searches and
-  connections, the other finds it, gets in with the code, and 200 KB go through
+  connections, the other finds it, gets in with the code, is killed, gets in again, and 200 KB go through
   the relay and back; then the probe's round trips. It says nothing about the
   radio or the delay. With the probe run first, the relay's connect timed out in
   two runs of three there; the cause is not known.
 - The Bluetooth relay ran on one computer with a local socket for the radio: the
-  code, the five tries, the wait and 1 MB each way. PSP ad hoc and shared Wi-Fi
+  code, the five tries, a guest that is lost and comes again, two hosts at once, the wait and 1 MB each way. PSP ad hoc and shared Wi-Fi
   have met no real PPSSPP session or second machine. The probe's Wi-Fi half ran on one computer.
 
 ## On a handheld
