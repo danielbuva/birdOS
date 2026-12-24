@@ -399,6 +399,66 @@ class Rescue(fixtures.BuildFixture):
         self.assertEqual(self.run_tool("revert"), DONE, self.log)
         self.assertEqual(self.active(), "v2")
 
+    def test_the_screen_picks_the_start_file(self):
+        """Both ways, at every cut, and never without a clear answer."""
+        self.with_panel2()
+        plain = (self.flash/u.SELECTOR).read_bytes()
+        other = plain.replace(b"/dtb.img", b"/update/panel2.img")
+        before = self.card()
+        original, revised = {"BIRD_RESCUE_SCREEN": "0"}, {"BIRD_RESCUE_SCREEN": "1"}
+        for env in ({}, original):
+            self.assertEqual(self.run_tool("screen", **env), BROKEN if not env else REFUSED, self.log)
+            self.assertEqual(self.card(), before)
+        for want, env in ((other, revised), (plain, original)):
+            old = (self.flash/u.SELECTOR).read_bytes()
+            for cut in range(1, 40):
+                (self.flash/u.SELECTOR).write_bytes(old)
+                status = self.run_tool("screen", BIRD_RESCUE_CUT=str(cut), **env)
+                self.assertIn((self.flash/u.SELECTOR).read_bytes(), (plain, other))
+                self.assertEqual(self.active(), "v1")
+                if status == DONE:
+                    break
+                self.assertEqual(status, CUT, self.log)
+            self.assertGreater(cut, 3)
+            self.assertEqual((self.flash/u.SELECTOR).read_bytes(), want)
+            self.assertEqual(self.run_tool("screen", **env), REFUSED, self.log)
+        # A tree that would not start is never chosen.
+        (self.boot/u.PANEL2_TREE).write_bytes(b"rot")
+        self.assertEqual(self.run_tool("screen", **revised), BROKEN)
+        self.assertIn("damaged: "+u.PANEL2_TREE, self.log)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), plain)
+
+    def test_a_build_with_one_tree_has_nothing_to_choose(self):
+        self.refused("", "screen", BIRD_RESCUE_SCREEN="1")
+
+    def test_repair_and_going_back_keep_the_screen(self):
+        self.with_panel2()
+        self.assertEqual(self.run_tool("screen", BIRD_RESCUE_SCREEN="1"), DONE, self.log)
+        chosen = (self.flash/u.SELECTOR).read_bytes()
+        (self.boot/"KERNEL").write_bytes(b"rot")
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+        # A torn start file says nothing, so the repair asks the screen.
+        for answer, want in (("1", chosen), ("0", (self.boot/u.SELECTOR).read_bytes()),
+                             ("-1", (self.boot/u.SELECTOR).read_bytes()), ("1", chosen)):
+            (self.flash/u.SELECTOR).write_bytes(b"torn")
+            self.offer_bundle()
+            self.assertEqual(self.run_tool("repair", "v1", BIRD_RESCUE_SCREEN=answer), DONE, self.log)
+            self.assertEqual((self.flash/u.SELECTOR).read_bytes(), want)
+        # The update keeps it, and so does going back.
+        v2 = self.bundle("v2", 2, 1, panel2=True)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(u.start_file(self.flash), u.PANEL2)
+        self.assertEqual(self.run_tool("revert"), DONE, self.log)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+
+    def test_never_back_to_a_build_that_stays_dark(self):
+        v2 = self.bundle("v2", 2, 1, panel2=True)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(self.run_tool("screen", BIRD_RESCUE_SCREEN="1"), DONE, self.log)
+        self.refused("does not support this screen", "revert")
+
     def test_buttons(self):
         event = lambda kind, code, value: struct.pack("<qqHHi", 0, 0, kind, code, value)
         for events, answer in ((event(1, 305, 1), "A"), (event(1, 304, 1), "B"),

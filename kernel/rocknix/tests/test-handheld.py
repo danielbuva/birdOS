@@ -55,9 +55,10 @@ def add_update(boot, trust):
 
 
 class Handheld(built.BuildFixture):
-    def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None):
+    def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None,
+               panel2=False):
         path = self.root/f"bundle-{release}"
-        built.fixture(path/"boot", path/"runtime", release, list(options))
+        built.fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2)
         add_update(path/"boot", trust or self.trusted)
         if needs is not None:
             shutil.rmtree(path/"runtime/packs")
@@ -220,6 +221,21 @@ class Handheld(built.BuildFixture):
         # Refused without a question, before the clean-up of an install.
         self.assertEqual(self.refused("INSTALL AN EARLIER ONE FIRST"), 0)
         self.assertTrue(stray.is_dir())
+
+    def test_a_build_without_this_screen_deletes_nothing(self):
+        """Gone back on a revised screen: the newer build is still there after the refusal."""
+        self.copy("v2", 2, 1, panel2=True)
+        self.press(True)
+        self.press(False, True)
+        put(self.data, "Bird/runtime/half/file", b"x")
+        self.copy("v3", 3, 1)
+        before = u.inventory(self.flash), u.inventory(self.data)
+        with patch.object(u, "start_file", lambda flash: u.PANEL2):
+            status, shown = self.press()
+        self.assertEqual((status, self.active()), (0, "v1"), shown)
+        self.assertIn("SUPPORT THIS SCREEN", shown[-1])
+        self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
 
     def test_battery_and_space(self):
         self.copy("v2", 2, 1)

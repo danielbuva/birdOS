@@ -100,11 +100,22 @@ class BuildFixture(unittest.TestCase):
         put(self.flash, u.SELECTOR, (boot/u.SELECTOR).read_bytes())
         put(self.flash, "bird-config.json", IMPORTED_CONFIG)
 
-    def bundle(self, release, number, follows, *, key=None, options=("music",)):
+    def bundle(self, release, number, follows, *, key=None, options=("music",), panel2=False):
         path = self.root/f"bundle-{release}"
-        fixture(path/"boot", path/"runtime", release, list(options))
+        fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2)
         u.sign_build(path, key or self.key, number, follows)
         return path
+
+    def with_panel2(self):
+        """The same card as setUp's, of a build for both screens."""
+        for path in (self.v1, *u.paths(self.flash, self.data, "v1")):
+            shutil.rmtree(path)
+        self.v1 = self.bundle("v1", 1, 0, panel2=True)
+        boot, runtime = u.paths(self.flash, self.data, "v1")
+        shutil.copytree(self.v1/"boot", boot)
+        shutil.copytree(self.v1/"runtime", runtime)
+        for name in u.BUILD_MEMBERS:
+            shutil.copyfile(self.v1/name, self.data/"Bird/runtime"/f"v1.{name}")
 
     def assert_config_unchanged(self, flash=None):
         path = (self.flash if flash is None else flash)/"bird-config.json"
@@ -652,6 +663,56 @@ class OneBuild(BuildFixture):
         after = u.inventory(self.root)
         self.assertEqual({k: v for k, v in after.items() if k.startswith(("boot/", "data/"))},
                          {k: v for k, v in before.items() if k.startswith(("boot/", "data/"))})
+
+    def test_a_card_keeps_the_start_file_of_its_screen(self):
+        self.with_panel2()
+        boot = u.paths(self.flash, self.data, "v1")[0]
+        put(self.flash, u.SELECTOR, (boot/u.PANEL2).read_bytes())  # as bird-rescue leaves it
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.PANEL2))
+        # A build that would leave this handheld dark is refused before any change.
+        before = u.inventory(self.flash), u.inventory(self.data)
+        with self.assertRaisesRegex(ValueError, "does not support this handheld's screen"):
+            u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+        shutil.rmtree(self.root/"bundle-v2")
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=True), self.pub)
+        now = (self.flash/u.SELECTOR).read_bytes()
+        self.assertEqual(now, (u.paths(self.flash, self.data, "v2")[0]/u.PANEL2).read_bytes())
+        self.assertIn(b"/bird-releases/v2/"+u.PANEL2_TREE.encode()+b"\n", now)
+        u.revert_build(self.flash, self.data, self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.PANEL2))
+        (boot/u.PANEL2_TREE).write_bytes(b"rot")
+        u.repair_build(self.flash, self.data, self.v1, self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.PANEL2))
+
+    def test_the_known_screen_never_notices(self):
+        self.with_panel2()
+        for bundle in (self.bundle("v2", 2, 1, panel2=True), self.bundle("v3", 3, 2)):
+            u.install_build(self.flash, self.data, bundle, self.pub)
+            u.accept_build(self.flash, self.data, self.pub)
+            self.assertEqual(u.start_file(self.flash), u.SELECTOR)
+            self.assertNotIn(b"panel2", (self.flash/u.SELECTOR).read_bytes())
+
+    def test_only_the_tree_may_differ_between_the_start_files(self):
+        def signed(release, change):
+            path = self.root/f"bad-{release}"
+            fixture(path/"boot", path/"runtime", release, ["music"], panel2=True)
+            change(path/"boot")
+            manifest = path/"boot/deploy-manifest.tsv"
+            rows = [r for r in manifest.read_text().splitlines() if not r.startswith("file\t")]
+            rows += [f"file\t{name}\t644\t{size}\t{sha}" for name, (size, sha) in u.inventory(path/"boot").items()
+                     if name not in ("deploy-manifest.tsv", ".complete")]
+            manifest.write_text("\n".join(rows)+"\n")
+            (path/"boot/.complete").write_text(u.record(manifest)[1])
+            u.sign_build(path, self.key, 2, 1)
+        signed("v2", lambda boot: None)
+        swap = lambda boot, a, b: (boot/u.PANEL2).write_bytes((boot/u.PANEL2).read_bytes().replace(a, b))
+        for change in (lambda boot: swap(boot, b"APPEND", b"APPEND quiet"), lambda boot: swap(boot, b"panel2.img", b"x.img"),
+                       lambda boot: (boot/u.PANEL2).unlink(), lambda boot: (boot/u.PANEL2_TREE).unlink(),
+                       lambda boot: (boot/u.SELECTOR).write_bytes((boot/u.PANEL2).read_bytes())):
+            shutil.rmtree(self.root/"bad-v2")
+            with self.assertRaisesRegex(ValueError, "invalid start file for the revised screen"):
+                signed("v2", change)
 
     def test_altered_bundle(self):
         v2 = self.bundle("v2", 2, 1)

@@ -192,7 +192,7 @@ Install LLVM nm, objcopy and addr2line on PATH or set CROSS_COMPILE
 to their common prefix. The long traces use a host C compiler.
 
 For the full run, fetch `origin main` if the pinned commit is absent.
-Supply `PACKAGE/payload.bin`, a local arm64 `bird-source-boot:2025.02.20`
+Supply `PACKAGE/payload.bin`, a local arm64 `bird-source-boot:2025.02.21`
 image with [these tools](../tools/loader-web/inputs/bird-boot-tools.sha256),
 zstd, UBOOT_TGZ (v2026.01) and the read-only build 15 BOOT directory
 with `extlinux/extlinux.conf`, `KERNEL`, `dtb.img` and `bird-initramfs.cpio.gz`.

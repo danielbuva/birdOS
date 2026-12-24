@@ -22,7 +22,7 @@ import tempfile
 
 PACK = "bird.sqfs"
 PICTURE = "launcher-base.xrgb"
-IMAGE = "bird-source:2025.02.20"
+IMAGE = "bird-source:2025.02.21"
 EPOCH = "1767225600"  # 2026-01-01 UTC, as the early archive.
 # One processor and a fixed order: the same files give the same bytes. BIRD is
 # FAT, where every file may be run, so every file in the pack may be, too.

@@ -265,12 +265,11 @@ before starting anything.
 
 **Open questions phase 2 starts with** (source, 2026-12-22):
 
-- **Panel revisions.** We build one device tree, for the original panel. A unit
-  with the revised panel gets the original panel's set-up commands, so its
-  screen would probably stay dark (inferred, no such unit tried). A, B and C all
-  have the original panel. [Setup finds out once](docs/PROVISIONING.md#which-panel-source-and-host-only)
-  and picks one of two signed trees. The build side is on `main`. Setup, and how updates and repair keep the
-  answer, is [designed](docs/UNIT_SETUP.md) and not built.
+- **Panel revisions.** Units ship with two screens, and A, B and C all have the
+  original. A unit with the revised one would stay dark with today's builds. Written and off (`PANEL2`, for a
+  build after 20): the release carries both trees, a new card [asks once](docs/UNIT_SETUP.md), and updates, repair,
+  going back and themes keep the answer. Next: U1 and U2 of [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) on a known
+  unit, then a unit with that screen.
 - **120 Hz without turning the panel off.** 26 and 52 MHz can share one PLL rate with
   two dividers (156 MHz by 6 and by 3), and doubling the clock of each
   [console record](docs/DISPLAY_REFRESH_PROPOSAL.md#the-records) gives 119.457
@@ -370,7 +369,7 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |
 | If storage fails to mount, the menu stays but does nothing | A, 2026-12-22, with a trial packed wrongly | Fixed on `main` (16f06d2a: a message, then power off), guest only, in build 17 on A |
-| A unit with the revised panel would probably stay dark | Inferred, no unit | [Setup must pick the display tree](docs/PROVISIONING.md#which-panel-source-and-host-only) |
+| A unit with the revised panel would probably stay dark | Inferred, no unit | [Written, off](docs/UNIT_SETUP.md), waits for such a unit |
 | Low Energy pads can pair late or not at all | 8BitDo Ultimate 2 | [Open](docs/BLUETOOTH_LE_PAIRING.md) |
 
 ### Unfinished fixes kept as files
@@ -399,7 +398,8 @@ measurements are in the linked evidence. Reopen one only with a new reason.
    [Options](docs/ONE_BUILD_UPDATE.md#decisions-for-dani).
 2. **An LPDDR3 unit.** The loader for [both memory types](docs/LPDDR3.md)
    passed 60 restarts and 5 power-ons on B, an LPDDR4 unit. No LPDDR3 unit has
-   run it. Getting one is the only real proof before the public release.
+   run it. Getting one is the only real proof before the public release. One bought new
+   in 2026 may settle [the revised screen](docs/UNIT_SETUP.md#what-only-a-unit-can-show) too.
 3. **Save recovery wording.** The newer in-game save wins and the resume point
    moves to a numbered slot, as dani asked on 2026-12-15. Settled on 2026-12-18:
    the two on-screen messages are for development. Before a public release,

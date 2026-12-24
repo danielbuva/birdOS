@@ -41,7 +41,7 @@ if not found or TEST in (hashlib.sha256(base64.b64decode(k)).hexdigest() for k i
 PY
 fi
 export BIRD_SOURCE_VOLUME=${BIRD_SOURCE_VOLUME:?name the volume pair to build in}
-image=bird-source:2025.02.20
+image=bird-source:2025.02.21
 cd "$repo"
 [[ -z $(git status --porcelain --untracked-files=no) ]] || { echo 'commit or drop the local changes first'; exit 1; }
 git fetch -q origin main

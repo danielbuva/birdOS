@@ -7,7 +7,7 @@ set -eu; [ $# -ge 3 ]; what=$1 sdk=$2; mkdir -p "$3"; out=$(cd "$3" && pwd); her
 docker volume inspect "$sdk" >/dev/null
 inner=$(sed '1,/^# INSIDE$/d' "$0")
 docker run --rm --label birdlab=gaming --network none -v "$sdk:/work:ro" -v birdlab-gaming-ra:/r -v "$here/../../system:/recipe:ro" \
-    -v "$out:/o" bird-source:2025.02.20 bash -c "$inner
+    -v "$out:/o" bird-source:2025.02.21 bash -c "$inner
 $what"; exit
 # INSIDE
 set -eo pipefail; ulimit -s 65536; prefix=aarch64-birdos-linux-gnu-
