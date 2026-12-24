@@ -94,15 +94,26 @@ at a time for about 40 ms, which the kernel fix does not, so that should gain mo
 
 ## The FAT read for nothing
 
-**Found on 2026-12-24, fix written, off (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), on no handheld yet.** The same recording shows
+**Found on 2026-12-24, fix written, off (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)). The gain is measured on A, the fix itself is on no handheld yet.** The same recording shows
 506 KB more at 180 to 205 ms of every start, 21 ms of the card, just before the data partition opens. No program asks for them.
 When a file is attached as a loop device, Linux asks its file system for the block size, for discards. FAT answers together with its
 free space, and if nobody has counted that yet, it reads the whole table. Here the files are `bird.sqfs` and SYSTEM, attached read-only, which never discard.
 [loop-read-only.patch](../tools/system/loop-read-only.patch) leaves the question out for a read-only device.
 
 In a test Linux with a FAT of about the same size ([check-loop-fat.c](../tools/cloud/check-loop-fat.c)), attaching the file reads 507 KB before and nothing after.
-The mount option `usefree` has the same effect and shows the gain on A without a new kernel. It is not the fix: it trusts the free space noted on the
+The mount option `usefree` has the same effect and showed the gain on A without a new kernel: parts of build 19 with the folder helper, from memory,
+medians of 8 each, alternated, 2026-12-24, in ms. The 506 KB are gone, no new kernel message.
+
+| | Menu | Storage | Applications ready | Shell takes over |
+| --- | ---: | ---: | ---: | ---: |
+| As before | 92 | 305 | 360 (360–370) | 535 |
+| With `usefree` | 92 | 280 | 340 (330–390) | 515 |
+
+`usefree` is not the fix: it trusts the free space noted on the
 card, which another system may have left wrong, and the updater writes there. The first `df` of BIRD after a start then takes the 21 ms.
+
+**A's card is slower than a new one here.** The check of BIRD reads each folder by itself, about 0.42 ms. A has 31 folders there: 4 of build 18, 4 of 17, 3 of the
+trial, 4 above them, and 16 that macOS left (`.Spotlight-V100`, `.fseventsd`), about 7 ms.
 
 ## Programs laid out by use
 
