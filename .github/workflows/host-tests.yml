@@ -107,7 +107,7 @@ jobs:
             packages: gcc-14-aarch64-linux-gnu
           - which: clang
             runner: ubuntu-26.04
-            packages: clang lld llvm
+            packages: clang lld llvm libc6-dev-arm64-cross
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
