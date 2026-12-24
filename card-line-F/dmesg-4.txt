@@ -1,0 +1,52 @@
+[    0.000000] Kernel command line: boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.1.0-alpha.1-i4c5c0d5 quiet fbcon=map:1 vt.global_cursor_default=0 panic=5 pty.legacy_count=0 8250.nr_uarts=2 video=HDMI-A-1:720x480@60 driver_async_probe=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sunxi-wdt,sun8i-ce,axp20x-adc,sun8i-thermal,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks bird.trial=1
+[    0.000347] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=80000)
+[    0.041539] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.059970] loop: module loaded
+[    0.063795] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.064028] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.064095] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.064213] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.068320] Freeing initrd memory: 828K
+[    0.076426] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.076651] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.085191] Freeing unused kernel memory: 704K
+[    0.085264] Run /init as init process
+[    0.098319] bird-init step=load_modules
+[    0.098589] bird-init step=recovery_mode
+[    0.101112] bird-init step=check_disks
+[    0.110632] mmc0: new high speed SDHC card at address 0001
+[    0.111307] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.112991]  mmcblk0: p1 p2
+[    0.116311] Checking disk(s):  /dev/mmcblk0p1
+[    0.148510] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.149140] bird-init step=mount_flash
+[    0.152116] bird-init step=card_mode
+[    0.152281] bird-init step=release_loader
+[    0.161969] bird-init release=mount_setup
+[    0.163104] bird-init release=inventory
+[    0.164906] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.205677] loop0: detected capacity change from 0 to 496
+[    0.213392] bird-init release=wait_images
+[    0.229040] bird-init release=bind
+[    0.232022] bird-init step=release_loader_done
+[    0.232106] bird-init step=mount_sysroot
+[    0.233394] loop1: detected capacity change from 0 to 558112
+[    0.261704] bird-init step=mount_storage
+[    0.261934] bird-init step=storage_image
+[    0.264153] loop2: detected capacity change from 0 to 524288
+[    0.289666] EXT4-fs (loop2): mounted filesystem <uuid> r/w with ordered data mode. Quota mode: disabled.
+[    0.290715] bird-init step=storage_namespace
+[    0.294327] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.301489] bird-init step=storage_done
+[    0.301930] bird-init step=load_splash
+[    0.302024] bird-init step=check_update
+[    0.303755] bird-init step=prepare_sysroot
+[    0.306219] mmc2: new high speed SDIO card at address 0001
+[    0.328728] bird-init step=done
+[    0.328794] bird-handoff mark=before-handoff
+[    0.329635] bird-handoff mark=before-moves
+[    0.329799] bird-handoff mark=overlays-enter
+[    0.330000] bird-handoff mark=overlays-direct
+[    0.330007] bird-handoff mark=overlays-exit
+[    0.330790] bird-handoff mark=switch-root
+[    2.061071] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
