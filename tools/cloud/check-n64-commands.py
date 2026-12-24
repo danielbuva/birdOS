@@ -397,7 +397,9 @@ def main():
                 draw(scene)
                 cartridge = f"{temporary}/scene.z64"
                 at.cartridge(cartridge, False, "BIRD COMMANDS", areas=scene.finish())
-                frame = at.run(host, core, cartridge, temporary, "opengl", renderer)
+                # GLideN64 as it is when nobody chose otherwise
+                frame = at.run(host, core, cartridge, temporary, "opengl", renderer,
+                               options=["parallel-n64-gliden64-EnableFBEmulation=True"])
                 if word.pictures:
                     microcodes.save(frame, word.pictures / f"{renderer}-{name.replace(' ', '-').replace(',', '')}.png")
                 bad = sprites.compare(frame, scene.wanted)
