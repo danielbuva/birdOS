@@ -6,14 +6,14 @@ f6b13a9410f49b8f  tools/system/bird-init.c:schedule
 9d6c63ffee9967d0  tools/system/bird-init.c:stop
 eade08522050efd1  tools/system/bird-init.c:exited
 989076788cde74bf  tools/system/bird-init.c:timer
-409f7725a1dbebf8  tools/system/bird-init.c:begin_shutdown
-5c0ac358b522d7cd  tools/system/bird-init.c:finish_shutdown
+2d1e5b056558aa0c  tools/system/bird-init.c:begin_shutdown
+7eec404ccf983d01  tools/system/bird-init.c:finish_shutdown
 8b688c1ad1288868  tools/system/bird-init.c:control
 d703e096cbec4077  tools/system/bird-run.h:contracts
 ca03008a50488a67  tools/system/bird-run.h:wait_contract
 cdb14660ad4862ac  tools/system/bird-run.h:wait_views
 d9bd47462e48dae3  tools/system/bird-run.h:session
-de2634bb8079750f  tools/system/bird-init.c:card_stuck
+ad7ecf299b14fba7  tools/system/bird-init.c:card_stuck
 b96ed766ebeb26b0  tools/system/bird-init.c:arm_timer
 ec60b593b63e9efc  kernel/rocknix/stock-root/run-content.sh:wait_application_contract
 d0858b67f3f1f46d  kernel/rocknix/stock-root/run-content.sh:ensure_content_services
