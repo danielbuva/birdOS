@@ -22,6 +22,12 @@
 #ifndef PART_SCREEN
 #define PART_SCREEN "/flash/bird/bird-input-tester"
 #endif
+#ifndef PART_CHOICES
+#define PART_CHOICES DATA "/Bird/choices.txt"
+#endif
+#ifndef PART_ASK
+#define PART_ASK "/usr/bin/bird-ask"
+#endif
 
 enum { PART_DAMAGED = -1, PART_READY, PART_ABSENT };
 
@@ -209,6 +215,49 @@ static void scummvm_extras(void)
     for (size_t i = 0; i < sizeof(extras) / sizeof(*extras); i++)
         if (part_ready(extras[i]) == PART_DAMAGED)
             part_screen(extras[i], PART_DAMAGED);
+}
+
+/* A small emulator stays on every card, and the card can switch it off with a
+ * line "-core-NAME" (or "-openbor") in its choices (docs/CHOICES.md). Then its
+ * games ask. Switching it on blanks that line where it stands, so the file
+ * keeps its size and no other line moves. False: the person went back.
+ * A missing or damaged file, or a screen that can't be shown, stops nothing. */
+static bool emulator_wanted(const char *core)
+{
+    char text[4098], line[48];
+    bool openbor = !strcmp(core, "OpenBOR");
+    int length = snprintf(line, sizeof(line), "-%s%s", openbor ? "" : "core-", openbor ? "openbor" : core);
+    if (length >= (int)sizeof(line) || load(PART_CHOICES, text, sizeof(text)) < 0 ||
+        strncmp(text, "bird-choices 1", 14))
+        return true;
+    for (char *c = line; *c; c++)
+        if (*c == '_')
+            *c = '-';
+    char *at = text;
+    while ((at = strchr(at, '\n')) && !(!strncmp(++at, line, length) && strchr(" \t\r\n", at[length])))
+        ;
+    if (!at)
+        return true;
+    pid_t pid = fork();
+    if (!pid) {
+        execl(PART_ASK, PART_ASK, "confirm", "SWITCHED OFF",
+              "The emulator for this game is switched off on this card. It is still here, so nothing "
+              "has to be downloaded. Other systems that use it come back with it.",
+              "SWITCH ON", "BACK", (char *)NULL);
+        _exit(127);
+    }
+    int status;
+    if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status))
+        return true;
+    if (WEXITSTATUS(status))
+        return WEXITSTATUS(status) != 1;
+    int fd = open(PART_CHOICES, O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+    memset(line, ' ', length);
+    if (fd < 0 || pwrite(fd, line, length, at - text) != length || fsync(fd))
+        puts("Bird emulator stays switched off next time");
+    if (fd >= 0)
+        close(fd);
+    return true;
 }
 
 /* PortMaster's own files, and the 32-bit libraries if the card has them. */

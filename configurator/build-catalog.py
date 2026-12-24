@@ -233,7 +233,9 @@ def offer(model: dict) -> dict:
     if unknown or set(hidden) & set(tried):
         raise SystemExit("offer: unknown or both hidden and tried: " + ", ".join(unknown))
     for o in model["options"]:
-        if o["id"] not in hidden and set(o["requires"]) & set(hidden):
+        # Only the older page offers options with their own needs. Today's offers the
+        # build's parts, and choices() below checks what those need.
+        if parts["zip"] and o["id"] not in hidden and set(o["requires"]) & set(hidden):
             raise SystemExit(f"offer: {o['id']} is shown but needs a hidden option")
     version = VERSION.read_text().strip()
     if download is not None and (
@@ -262,8 +264,28 @@ def offer(model: dict) -> dict:
             raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
             "base_bytes": src["base_bytes"], "choices": rows, "looks": src["looks"],
+            "switches": switches(model["options"], rows, set(hidden), set(tried)),
             # A part whose every system is hidden is hidden with them.
             "hidden": sorted({*hidden, *(r["id"] for r in rows if set(r["covers"]) <= set(hidden))}), "tried": tried}
+
+
+def switches(options: list, rows: list, hidden: set, tried: set) -> list:
+    """The emulators on every card, which a card can switch off (docs/CHOICES.md).
+    The id is the line bird-part.h looks for. A part is left out instead."""
+    in_parts = {i for r in rows for i in r["covers"]}
+    found: dict[str, list] = {}
+    for o in options:
+        sid = core_pack(o["core"]) if "core" in o else o["id"] if o["id"] == "openbor" else None
+        if sid and o["id"] not in in_parts | hidden:
+            found.setdefault(sid, []).append(o)
+    out = []
+    for sid, users in found.items():
+        names = [o["name"] for o in users]
+        out.append({"id": sid, "covers": [o["id"] for o in users],
+                    "name": names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1],
+                    "bios": sorted({b for o in users for b in o.get("bios", [])}),
+                    "untested": not all(o["id"] in tried for o in users)})
+    return sorted(out, key=lambda r: r["name"].lower())
 
 
 def choices(rows: list, by_id: dict) -> list:

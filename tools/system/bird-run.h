@@ -354,15 +354,16 @@ static bool request_parts(const struct game *g)
             part_ready("koreader");
         return ports_ready();
     }
+    /* OpenBOR's runner is the script's, so it has no tuple here. */
     if (!g->tuple)
-        return true;
+        return strncmp(g->path, ROMS "OPENBOR/", sizeof(ROMS "OPENBOR/") - 1) || emulator_wanted("OpenBOR");
     const char *name = !strcmp(g->tuple->program, "koreader") ? "koreader" :
                        !strcmp(g->tuple->program, "ppsspp") ? "ppsspp" :
                        !strcmp(g->tuple->program, "drastic") ? "ds" :
                        !strcmp(g->tuple->core, "fbneo") || !strcmp(g->tuple->core, "mame2003_plus") ? "arcade" :
                        !strcmp(g->tuple->core, "scummvm") ? "scummvm" : NULL;
     if (!name)
-        return true;
+        return emulator_wanted(g->tuple->core);
     int result = part_ready(name);
     if (result != PART_READY)
         part_screen(name, result);
