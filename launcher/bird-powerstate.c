@@ -15,6 +15,7 @@
  */
 
 #include "bird-battery-policy.h"
+#include "bird-timeleft.h"
 
 typedef unsigned short u16;
 typedef unsigned int u32;
@@ -59,6 +60,13 @@ typedef signed long s64;
 #define STANDBY_STATE "/run/bird/standby.state"
 #define LOW_LIGHT_NAME "low-light"
 #define LOW_LIGHT_PATH BATTERY_STATE "/" LOW_LIGHT_NAME
+/* The estimate the menus read, the rate kept over a restart, and the mark
+ * bird-standby leaves when the screen went off. */
+#define LEFT_PATH "/run/bird/battery-left"
+#define LEFT_NEW "/run/bird/battery-left.new"
+#define RATE_PATH BATTERY_STATE "/battery-rate"
+#define RATE_NEW BATTERY_STATE "/battery-rate.new"
+#define SLEPT_PATH "/run/bird/slept"
 #define POWER_LOG "/storage/bird-data/Bird/log/powerstate-latest.log"
 
 struct timespec {
@@ -350,6 +358,81 @@ static void log_power_state(const char *reason) {
     log_text("\n");
 }
 
+static struct bird_left left = {.percent = -1};
+static int left_shown = -2;
+
+static void replace_file(const char *temp, const char *path, const char *text) {
+    long fd = sys_open(temp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    u64 length = string_length(text);
+    long written = sys_write((int)fd, text, length);
+    sys_close((int)fd);
+    if (written == (long)length)
+        syscall6(38 /* renameat */, AT_FDCWD, (long)temp, AT_FDCWD, (long)path, 0, 0);
+}
+
+static char *put_number(char *end, unsigned value) {
+    do *--end = (char)('0' + value % 10U);
+    while (value /= 10U);
+    return end;
+}
+
+/* "seconds steps", as write_rate leaves it. Anything else starts again. */
+static void read_rate(void) {
+    char text[32];
+    long n = read_text(RATE_PATH, text, sizeof(text));
+    unsigned value[2] = {0, 0};
+    int field = 0;
+    for (long i = 0; i < n; i++) {
+        if (text[i] == ' ' && !field) field = 1;
+        else if (text[i] >= '0' && text[i] <= '9' && value[field] < 100000U)
+            value[field] = value[field] * 10U + (unsigned)(text[i] - '0');
+        else return;
+    }
+    if (value[0] >= LEFT_FASTEST && value[0] <= LEFT_SLOWEST && value[1] <= 1000U) {
+        left.seconds = value[0];
+        left.steps = value[1];
+    }
+}
+
+static void write_rate(void) {
+    char text[32], *p = text + sizeof(text);
+    *--p = 0;
+    *--p = '\n';
+    p = put_number(p, left.steps);
+    *--p = ' ';
+    p = put_number(p, left.seconds);
+    replace_file(RATE_NEW, RATE_PATH, p);
+}
+
+/* Whole minutes in one line, and no file while there is no honest number. */
+static void refresh_time_left(void) {
+    struct timespec awake = {0, 0};
+    syscall6(113, 1 /* CLOCK_MONOTONIC */, (long)&awake, 0, 0, 0, 0);
+    int asleep = path_exists(STANDBY_STATE);
+    if (path_exists(SLEPT_PATH)) {
+        syscall6(35, AT_FDCWD, (long)SLEPT_PATH, 0, 0, 0, 0);
+        bird_left_forget(&left);
+    }
+    /* A percent that goes by with the screen off says nothing about use. */
+    if (asleep) {
+        bird_left_forget(&left);
+        return;
+    }
+    if (bird_left_look(&left, capacity, discharging, awake.sec)) write_rate();
+    int minutes = discharging == 1 ? bird_left_minutes(&left, capacity) : -1;
+    if (minutes == left_shown) return;
+    left_shown = minutes;
+    if (minutes < 0) {
+        syscall6(35, AT_FDCWD, (long)LEFT_PATH, 0, 0, 0, 0);
+        return;
+    }
+    char text[16], *p = text + sizeof(text);
+    *--p = 0;
+    *--p = '\n';
+    replace_file(LEFT_NEW, LEFT_PATH, put_number(p, (unsigned)minutes));
+}
+
 static void refresh_power_state(int log_mode) {
     int old_discharging = discharging;
     int old_capacity = capacity;
@@ -362,10 +445,13 @@ static void refresh_power_state(int log_mode) {
      * unreadable gauge leaves it as it was. */
     if (capacity >= 0) low_state = capacity <= limit + low_state;
     show_light();
+    refresh_time_left();
 
     /* One mark per percent, so an empty battery costs at most that much of
-     * the playtime record. */
-    if (old_capacity >= 0 && capacity != old_capacity) bird_playlog('a', 0);
+     * the playtime record, and one when the cable comes or goes. */
+    if (old_capacity >= 0 &&
+        (capacity != old_capacity || (discharging >= 0 && discharging != old_discharging)))
+        bird_playlog('a', 0);
 
     if (log_mode == 2 ||
         (log_mode == 1 && (discharging != old_discharging ||
@@ -863,6 +949,7 @@ static void run(u64 *stack) {
     }
 
     log_policy();
+    read_rate();
     refresh_power_state(2);
     if (discharging == 1) arm_timer(CAPACITY_SECONDS, 0);
     if (native) charge_tick(events[CHARGE].fd, 0);

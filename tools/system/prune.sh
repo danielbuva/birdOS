@@ -106,6 +106,11 @@ drop 'hardware name lists' usr/share/hwdata/pci.ids usr/share/hwdata/usb.ids
 drop 'serif and thin fonts' usr/share/fonts/dejavu/DejaVuSerif* \
     usr/share/fonts/dejavu/DejaVuSans-ExtraLight.ttf
 
+# Only bird-kiosk uses libinput, for keyboards alone, and libinput parses every
+# file of exceptions for mice, touchpads and laptops when it opens its first device.
+test -f usr/share/libinput/10-generic-keyboard.quirks
+find usr/share/libinput -type f ! -name 10-generic-keyboard.quirks -delete
+
 # There is no console login, so nothing loads a keymap or a console font.
 # Keep setfont's default for a diagnostic tty.
 rm -r usr/share/keymaps usr/share/consoletrans usr/share/unimaps

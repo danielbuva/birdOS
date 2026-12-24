@@ -34,7 +34,7 @@ for tool in ("node", "mksquashfs", "openssl", "clang", "mformat", "fsck.fat", "f
         skip(f"{tool} missing")
 
 import card_parts  # noqa: E402
-from image import assemble_files, empty_data  # noqa: E402
+from image import assemble_files, empty_data, put_apps  # noqa: E402
 from layout import geometry  # noqa: E402
 
 RELEASE = "v0.1.0-alpha.1-i0000000"
@@ -42,16 +42,20 @@ PACKS = f"Bird/runtime/{RELEASE}/packs"
 CHOICES = "Bird/choices.txt"
 TILES = "Bird/state/home-tiles"
 APPS = "Bird/apps"
+LANGUAGES = "Bird/languages"
+LANGUAGE = "Bird/state/language"
 NODE = r"""
 const {readFile, writeFile} = require('node:fs/promises');
-const [dir, out, chosen, text, tiles, apps] = process.argv.slice(2);
+const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
 (async () => {
   const plan = JSON.parse(await readFile(dir + '/card.json'));
   const read = async f => { const b = await readFile(dir + '/' + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
   let last = 0, sum = 0;
   const texts = {choices: text, tiles}, ids = apps ? apps.split(',') : [];
+  const codes = lang ? lang.split(',') : [];
+  if (plan.languages) texts.language = codes.length === 1 ? codes[0] : '';
   if (plan.apps) texts.list = birdCompose.apps(plan, ids);
-  const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i)), texts, read, (n, all) => { last = n; sum = all; });
+  const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i), codes.map(c => 'lang:' + c)), texts, read, (n, all) => { last = n; sum = all; });
   if (last !== sum) throw new Error('progress');
   await writeFile(out, Buffer.from(await blob.arrayBuffer()));
 })().catch(e => { console.error(e.message); process.exit(3); });
@@ -122,7 +126,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
     subprocess.run(["openssl", "genrsa", "-out", work/"key", "2048"], check=True, stderr=subprocess.DEVNULL)
-    (data/APPS).mkdir(parents=True)
+    (work/"packages").mkdir()
     for app in ("clock", "radio"):
         source = work/app
         (source/"LICENSES").mkdir(parents=True)
@@ -134,20 +138,49 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
         (source/"app.tsv").write_text(
             f"birdapp\t1\nid\t{app}\nnumber\t3\nversion\t1.3\nname\t{app.title()}\nabout\tTest\nlicense\tMIT\n"
             f"source\thttps://example.org/\nstart\tscreen\tbin/x\nrow\ttools\t{app.upper()}\non\tstart\tflag\tbin/x\n")
-        tool.pack(source, work/"key", data/APPS/f"{app}-3.birdapp")
-    (data/APPS/"installed.tsv").write_bytes(b" "*8191 + b"\n")
+        tool.pack(source, work/"key", work/"packages"/f"{app}-3.birdapp")
+    # And a theme, as the release builds and signs it.
+    subprocess.run(["openssl", "genrsa", "-out", work/"build-key", "2048"], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run([sys.executable, "-B", ROOT/"tools/apps/card-themes.py", work/"themes",
+                    work/"key", work/"build-key", "xmbird"], check=True, stdout=subprocess.DEVNULL)
+    shutil.copy(work/"themes/xmbird-1.birdapp", work/"packages")
+    public = work/"apps.pub"
+    subprocess.run(["openssl", "rsa", "-in", work/"key", "-pubout", "-out", public], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "rsa", "-in", work/"build-key", "-pubout", "-out", work/"build.pub"],
+                   check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "genrsa", "-out", work/"third-key", "2048"], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "rsa", "-in", work/"third-key", "-pubout", "-out", work/"other.pub"],
+                   check=True, stderr=subprocess.DEVNULL)
+    try:
+        put_apps(work/"packages", work/"other.pub", work/"build.pub", data)
+        raise AssertionError("a package of another key went in")
+    except ValueError:
+        pass
+    try:
+        put_apps(work/"packages", public, work/"other.pub", data)
+        raise AssertionError("a theme of another build key went in")
+    except ValueError:
+        pass
+    shutil.rmtree(data/APPS)
+    put_apps(work/"packages", public, work/"build.pub", data)
+    (data/LANGUAGES).mkdir(parents=True)
+    for code in ("es", "pt"):
+        (data/LANGUAGES/f"{code}.birdlang").write_bytes(b"BIRDMENU " + code.encode()*400)
+    (data/LANGUAGE).write_bytes(b" "*15 + b"\n")
     parts = geometry("A", (144 + 2048)*2048)
     assemble_files(work, parts, work/"full.img", host_fs=True, grow=True)
 
     card_parts.CHUNK = 2 << 20  # make several parts of one pack
-    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES, APPS)
-    assert set(plan["packs"]) == set(bodies) and set(plan["apps"]) == {"clock", "radio"}
+    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES, APPS, LANGUAGES, LANGUAGE)
+    assert set(plan["languages"]) == {"es", "pt"}
+    assert set(plan["packs"]) == set(bodies) and set(plan["apps"]) == {"clock", "radio", "xmbird"}
+    assert plan["apps"]["xmbird"]["menu"] == "1" and "menu" not in plan["apps"]["clock"]
     assert sum(p["raw"] for p in plan["parts"]) == (work/"full.img").stat().st_size
     (work/"run.js").write_text((ROOT/"site/compose.js").read_text() + NODE)
 
-    def compose(chosen, text="", ok=True, tiles="", apps=()):
+    def compose(chosen, text="", ok=True, tiles="", apps=(), lang=""):
         out = work/"chosen.img.gz"
-        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles, ",".join(apps)],
+        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles, ",".join(apps), lang],
                                 capture_output=True, text=True)
         assert (result.returncode == 0) == ok, result.stderr
         if not ok:
@@ -159,7 +192,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
         return work/"chosen.img"
 
     everything = files(work/"full.img")
-    blank = compose(bodies, apps=("clock", "radio"))
+    blank = compose(bodies, apps=("clock", "radio", "xmbird"), lang="es,pt")
     assert {k: v for k, v in files(blank).items() if k != APPS + "/installed.tsv"} == {
         k: v for k, v in everything.items() if k != APPS + "/installed.tsv"}
     room, length = plan["list"]
@@ -200,14 +233,17 @@ int main(void) {{
         text = "choices " + " ".join(chosen) + "\n"
         tiles = "quit " + " ".join(chosen) + "\n"
         apps = ["radio"] if "books" in chosen else ["clock", "radio"] if "games" in chosen else []
-        image = compose(chosen, text, tiles=tiles, apps=apps)
+        lang = "es" if "games" in chosen else ""
+        image = compose(chosen, text, tiles=tiles, apps=apps, lang=lang)
         assert handheld_reads(image) == [f"{a} 3 {size_of[a]}" for a in apps]
         want = {k: v for k, v in everything.items()
                 if (not k.startswith(PACKS) or Path(k).stem in chosen) and
-                (not k.endswith(".birdapp") or Path(k).stem[:-2] in apps)}
+                (not k.endswith(".birdapp") or Path(k).stem[:-2] in apps) and
+                (not k.endswith(".birdlang") or Path(k).stem == lang)}
         want[APPS + "/installed.tsv"] = files(image)[APPS + "/installed.tsv"]
         want[CHOICES] = hashlib.sha256(text.encode().ljust(4095) + b"\n").hexdigest()
         want[TILES] = hashlib.sha256(tiles.encode().ljust(127) + b"\n").hexdigest()
+        want[LANGUAGE] = hashlib.sha256(lang.encode().ljust(15) + b"\n").hexdigest()
         assert files(image) == want, chosen
         assert prefix_digest(image, start) == fixed, "choice changed the raw prefix or the BIRD boot volume"
         excludes(image, [body[:4096] for pack, body in bodies.items() if pack not in chosen])
@@ -302,7 +338,8 @@ with tempfile.TemporaryDirectory(prefix="bird-card-signed.") as name:
         fresh_loader=loader, loader_sha256=offline.LOADER, growable=None, output=work/"full.img",
         host_fs=True), work/"made")
     packs = f"Bird/runtime/{RELEASE}/packs"
-    plan = card_parts.split(work/"full.img", work/"parts", RELEASE, packs, CHOICES, TILES)
+    plan = card_parts.split(work/"full.img", work/"parts", RELEASE, packs, CHOICES, TILES, None, LANGUAGES, LANGUAGE)
+    assert {"es", "pt"} <= set(plan["languages"]), "the signed image carries the menu's languages"
     assert set(plan["packs"]) == set(PARTS)
 
     # The page's own code writes the choices.

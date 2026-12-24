@@ -1,0 +1,45 @@
+--- a/src/platform/libretro/ui.cpp
++++ b/src/platform/libretro/ui.cpp
+@@ -338,12 +338,29 @@
+ 	LibretroUi::SetRetroInputStateCallback(cb);
+ }
+ 
+-static void init_easy_rpg() {
++/* birdOS: saves go where every core's saves go, not beside the game among the
++ * ROMs, one folder a game because every game names its saves alike. */
++static std::vector<std::string> save_arguments(std::string game) {
++	const char* save = nullptr;
++	if (!LibretroUi::environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &save) || !save || !*save) {
++		return {};
++	}
++	while (!game.empty() && game.back() == '/') {
++		game.pop_back();
++	}
++	game = game.substr(game.find_last_of('/') + 1);
++	game = game.substr(0, game.find_last_of('.'));
++	std::string folder = std::string(save) + "/" + game;
++	if (!FileFinder::Root().MakeDirectory(folder, true)) {
++		return {};
++	}
++	return { "easyrpg", "--save-path", folder };
++}
++
++static void init_easy_rpg(std::string const& game_path) {
+ 	Player::exit_flag = false;
+ 	LibretroUi::player_exit_called = false;
+-	std::vector<std::string> args;
+-
+-	Player::Init(args);
++	Player::Init(save_arguments(game_path));
+ 
+ 	Input::Init(LibretroUi::cfg_input, "", "");
+ }
+@@ -460,7 +477,7 @@
+ 	}
+ 	FileFinder::SetGameFilesystem(fs);
+ 
+-	init_easy_rpg();
++	init_easy_rpg(game_path);
+ 
+ 	Player::Run();
+ 

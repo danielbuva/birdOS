@@ -1,0 +1,114 @@
+diff --git a/command.h b/command.h
+index b4a3167..9fa3abe 100644
+--- a/command.h
++++ b/command.h
+@@ -448,6 +448,7 @@ bool command_read_memory(command_t *cmd, const char *arg);
+ bool command_write_memory(command_t *cmd, const char *arg);
+ bool command_load_core(command_t *cmd, const char* arg);
+ bool command_bird_menu(command_t *cmd, const char *arg);
++bool command_bird_zoom(command_t *cmd, const char *arg); /* video_driver.c */
+ 
+ static const struct cmd_action_map action_map[] = {
+ #if defined(HAVE_CG) || defined(HAVE_GLSL) || defined(HAVE_SLANG) || defined(HAVE_HLSL)
+@@ -458,6 +459,7 @@ static const struct cmd_action_map action_map[] = {
+    { "GET_CONFIG_PARAM", command_get_config_param, "<param name>" },
+    { "SHOW_MSG",         command_show_osd_msg,     "No argument" },
+    { "BIRD_MENU",        command_bird_menu,        "<game or guide>" }, /* birdOS */
++   { "BIRD_ZOOM",        command_bird_zoom,        "<next, back, left, right, up or down>" }, /* birdOS */
+ #if defined(HAVE_CHEEVOS)
+    /* These functions use achievement addresses and only work if a game with achievements is
+     * loaded. READ_CORE_MEMORY and WRITE_CORE_MEMORY are preferred and use system addresses. */
+diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
+index 07ec90c..2cd634a 100644
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -55,6 +55,8 @@
+ #include "../common/drm_common.h"
+ #include "../../paths.h"
+ #include "../../bird-frame.h"
++#include "../../bird-zoom.h"
++extern struct bird_zoom bird_zoom; /* video_driver.c */
+ #include "../../bird-stats.h"
+ 
+ /* birdOS: called by the GL drivers before each picture goes out, and by the
+@@ -77,7 +79,8 @@ void bird_frame_step(const struct video_viewport *vp,
+    view.screen_h = vp->full_height;
+    view.src_w    = frame_width;
+    view.src_h    = frame_height;
+-   bird_frame_step_at(g_crtc_id ? g_drm_fd : -1, g_crtc_id, &view, menu);
++   /* No frame or effect while zoomed, they would not fit (bird-zoom.h). */
++   bird_frame_step_at(g_crtc_id ? g_drm_fd : -1, g_crtc_id, &view, menu || bird_zoom.level);
+ }
+ 
+ void bird_stats_new_picture(bool fresh)
+diff --git a/gfx/video_driver.c b/gfx/video_driver.c
+index 968e17a..d8ffb27 100644
+--- a/gfx/video_driver.c
++++ b/gfx/video_driver.c
+@@ -2813,6 +2813,32 @@ static void video_viewport_get_scaled_integer(
+ bool bird_frame_whole(void); /* drm_ctx.c */
+ #endif
+ 
++/* birdOS: zoom in a game (bird-zoom.h). */
++#include "../bird-zoom.h"
++#include "../menu/menu_driver.h"
++#include "../command.h"
++struct bird_zoom bird_zoom;
++static bool bird_zoom_menu;
++
++bool command_bird_zoom(command_t *cmd, const char *arg)
++{
++   (void)cmd;
++   if (bird_zoom_word(&bird_zoom, arg))
++      video_driver_apply_state_changes();
++   return true;
++}
++
++/* Once a frame, only while zoomed: RetroArch's own menu takes the usual place,
++ * and the game takes the zoomed one again when it closes. */
++void bird_zoom_step(void)
++{
++   bool menu = (menu_state_get_ptr()->flags & MENU_ST_FLAG_ALIVE) != 0;
++   if (menu == bird_zoom_menu)
++      return;
++   bird_zoom_menu = menu;
++   video_driver_apply_state_changes();
++}
++
+ void video_driver_update_viewport(
+       struct video_viewport* vp, bool force_full, bool keep_aspect, bool y_down)
+ {
+@@ -2911,6 +2937,10 @@ void video_driver_update_viewport(
+       video_viewport_get_scaled_aspect2(vp, vp->full_width, vp->full_height,
+             y_down, device_aspect, video_driver_aspect_ratio);
+    }
++   /* birdOS */
++   if (bird_zoom.level && !force_full && !(menu_state_get_ptr()->flags & MENU_ST_FLAG_ALIVE))
++      bird_zoom_place(&bird_zoom, &vp->x, &vp->y, &vp->width, &vp->height,
++            vp->full_width, vp->full_height, y_down);
+ }
+ 
+ void video_driver_restore_cached(void *settings_data)
+diff --git a/runloop.c b/runloop.c
+index 60e7049..522f5d3 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -7461,6 +7461,9 @@ end:
+  * -1 if we forcibly quit out of the RetroArch iteration loop.
+  **/
+ /* birdOS: one menu for every game. */
++#include "bird-zoom.h"
++extern struct bird_zoom bird_zoom; /* video_driver.c */
++void bird_zoom_step(void);
+ #include "bird-menu.h"
+ 
+ int runloop_iterate(void)
+@@ -7514,6 +7517,8 @@ int runloop_iterate(void)
+ 
+    if (bird_menu_wanted)
+       bird_menu_open(runloop_st, settings);
++   if (bird_zoom.level)
++      bird_zoom_step();
+ 
+    /* Tick deferred shader compilation (one pass per frame) */
+    video_driver_shader_deferred_tick();

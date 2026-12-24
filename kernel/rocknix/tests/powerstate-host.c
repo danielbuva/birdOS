@@ -159,9 +159,15 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
     case 74: return 15;
     case 200: case 27: case 34: case 135: return 0;
     case 35: drop((const char *)a1); return 0;
+    case 38: {
+        int i = find((const char *)a1);
+        if (i < 0) return -2;
+        drop((const char *)a3);
+        strcpy(files[i].path, (const char *)a3);
+        return 0;
+    }
     case 93: longjmp(done, (int)a0 + 1);
     }
-    (void)a3;
     fprintf(stderr, "unexpected syscall %ld\n", number);
     exit(1);
 }
@@ -175,6 +181,8 @@ static void simulate(const char *label, int native, void (*steps)(int),
     clock_ns = timer_count = stopped = queued = led_writes = polls = 0;
     discharging = capacity = -1;
     low_state = 0;
+    left = (struct bird_left){.percent = -1};
+    left_shown = -2;
     restore_owed = 1;
     refused = 0;
     charge = (struct charger){ .settings = {80, 0}, .enabled = -1, .last_capacity = -1,
@@ -325,6 +333,27 @@ static void retried(int tenth) {
     if (tenth == 300) { assert(is(BATTERY "voltage_max", "4200000") && !refused); finish(); }
 }
 
+/* Time left (bird-timeleft.h): a percent every two minutes, a number after
+ * five of them, none on the cable, and a sleep between two isn't counted. */
+static void left_percent(int percent) {
+    char text[8];
+    snprintf(text, sizeof(text), "%d\n", percent);
+    put(BATTERY_CAPACITY, text);
+    event("battery", 0);
+}
+static void time_left(int t) {
+    if (t % 1200 == 0 && t <= 7200) left_percent(30 - t / 1200);
+    if (t == 6100) assert(find("/run/bird/battery-left") < 0);
+    /* 24 percent at two minutes each is 48 minutes, shown to the ten. */
+    if (t == 7300) { assert(is("/run/bird/battery-left", "50")); assert(is(RATE_PATH, "120 5")); }
+    if (t == 7400) put("/run/bird/slept", "");
+    if (t == 9000) left_percent(23);
+    if (t == 9100) { assert(is(RATE_PATH, "120 5")); put(STATUS, "Charging\n"); put(ONLINE, "1\n"); event("axp20x-usb", "1"); }
+    if (t == 9200) { assert(find("/run/bird/battery-left") < 0); finish(); }
+}
+static void kept_rate(void) { unplugged(); put(RATE_PATH, "300 8\n"); }
+static void from_the_start(int t) { if (t == 5) { assert(is("/run/bird/battery-left", "150")); finish(); } }
+
 int main(int argc, char **argv) {
     static const struct {
         const char *name;
@@ -345,6 +374,8 @@ int main(int argc, char **argv) {
         {"reference worker, standby", 0, asleep, unplugged},
         {"first start leaves the policy alone", 1, keeps_governor, first_start},
         {"restart leaves the policy alone", 1, keeps_governor, restarted},
+        {"time left is learned", 1, time_left, unplugged},
+        {"a kept rate shows at once", 1, from_the_start, kept_rate},
     };
     for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
         if (argc > 1 && strcmp(argv[1], cases[i].name)) continue;

@@ -13,6 +13,9 @@ bird-init	-	ours	Kernel, first program. Also answers systemctl and systemd-run	P
 bird-dev	-	ours	PID 1 at start, then resident	Writes the built-in devices' records, runs udevd only around device events	usr/bin/bird-dev
 bird-scope	-	ours	Supervisor, each launch, save and return	Owns a game's processes	usr/bin/bird-scope
 bird-gain	-	ours	bird-volume.sh, boot and each volume key	Sets volume without pactl	usr/bin/bird-gain
+bird-clip, bird-clip-save, bird-clip-ve.ko	-	ours	bird-scope beside a game, only while clips are on; the saver by Menu + B	[Clips](CLIPS.md). Off until C has found the encoder's colour number	usr/bin/bird-clip usr/bin/bird-clip-save
+bird-game-menu	-	ours	RetroArch or the kiosk, when Menu is tapped in a game. Gone when it closes	The menu inside a game ([GAME_MENU](GAME_MENU.md))	usr/bin/bird-game-menu
+bird-chime	-	ours	Supervisor, only with menu sounds chosen	Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music`	usr/bin/bird-chime
 bird-store	-	ours	Supervisor, only when the App store row is opened	Adds, updates and removes apps. Nothing of it runs while it is closed	usr/bin/bird-store
 bird-standby, bird-dim	-	ours	Lid, power key, menu dimming	Software standby	usr/bin/bird-standby usr/bin/bird-dim
 bird-playlimit	-	ours	supervisor.sh, only with the playtime app and a limit set	Screen limits	usr/bin/bird-playlimit
@@ -22,16 +25,16 @@ bird-bluetooth	-	ours	PID 1 once after the coldplug, Manage > Network > Bluetoot
 bird-phone	-	ours	An app or the store, for its own job	Wi-Fi for a job and the form on the phone	usr/bin/bird-phone
 bird-kiosk copy	-	remove	Nobody. Every launch path runs /flash/bird/bird-kiosk	A second copy of the compositor	usr/bin/bird-kiosk
 Audio session	-	ours	The pipewire process, at start	Session and routes inside the daemon	usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so usr/share/pipewire/bird.conf usr/share/alsa-card-profile/mixer/*/bird-*.conf
-Menu languages	-	ours	The menu, only when another language is chosen	Its words, 2 KB each	usr/share/bird-menu/*
 Import saves	-	part	Manage > Content > Saves	Already the save-import part	usr/lib/bird-import/*
 Core identities, first-use copy	-	ours	Each RetroArch launch; first start of a card	One small read for each core; seeds settings	usr/lib/bird/core-id/* usr/bin/userconfig-setup usr/lib/os-release etc/os-release
 ## Games and media
 RetroArch, 64-bit	-	keep	bird-scope, each 64-bit core game	The direct display path. Its settings use KMS, udev and PipeWire, and it no longer links SDL2, Pulse or ALSA. Fontconfig serves only messages without a font file. Wayland stays while the script path can join an open kiosk	usr/bin/retroarch
 RetroArch media module	-	keep	RetroArch, only for a film, recording or camera	Keeps FFmpeg out of every game start	usr/lib/libretroarch-media.so
 Arcade cores	-	part	RetroArch, arcade games	Already the arcade part	usr/lib/libretro/fbneo_libretro.so usr/lib/libretro/mame2003_plus_libretro.so
+ScummVM	-	part	RetroArch, point-and-click games	The scummvm part: core and engine data, about 130 MB packed	usr/lib/libretro/scummvm_libretro.so usr/share/scummvm-core/*
 Other cores	-	keep	RetroArch, one per game	Each is under 5 MB packed, so a part would cost a mount and save little	usr/lib/libretro/*
 MPV, placebo, LuaJIT	-	keep	bird-mpv-player.sh, Listen and Watch	Films and music. Lua serves only MPV's own scripts: check an MPV without it	usr/bin/mpv usr/lib/libplacebo.so* usr/lib/libluajit-5.1.so* usr/config/mpv/* etc/mpv/* usr/share/applications/mpv.desktop usr/share/icons/*
-PPSSPP	-	part	bird-scope, PSP	Already the ppsspp part	usr/bin/ppsspp usr/bin/start_ppsspp.sh usr/config/ppsspp/* usr/share/ppsspp-defaults/* usr/bin/assets
+PPSSPP	-	part	bird-scope, PSP	Already the ppsspp part	usr/bin/ppsspp usr/bin/start_ppsspp.sh usr/config/ppsspp/* usr/share/ppsspp-defaults/*
 DraStic	-	part	bird-scope through start_drastic.sh, DS	Already the ds part. DSperate is the planned replacement	usr/config/drastic/* usr/lib/libdrastouch.so usr/bin/start_drastic.sh
 OpenBOR	-	keep	bird-scope, OpenBOR	About 0.7 MB packed, too small for a part	usr/bin/OpenBOR usr/bin/start_OpenBOR.sh usr/config/openbor/*
 KOReader	-	part	bird-scope, Read	Already the koreader part. Carries its own libraries	usr/lib/koreader/*
@@ -43,7 +46,7 @@ gptokeyb, oga_controls	-	own	OpenBOR starts gptokeyb; PortMaster copies oga_cont
 list-guid, control-gen	-	remove	list-guid: PortMaster's control.txt for an extra pad. control-gen: nobody	control-gen's one caller was replaced. Move list-guid to the PortMaster part	usr/bin/list-guid usr/bin/control-gen* usr/bin/controller_*
 SDL2	sdl2	keep	PPSSPP, DraStic, OpenBOR, ports, and today every RetroArch start	The kiosk games' toolkit. Drop its X11 half with XWayland	usr/lib/libSDL2-2.0.so*
 SDL2 image, mixer, net	sdl2_image sdl2_mixer sdl2_net	part	PortMaster's screens and ports	No program in the base opens them	usr/lib/libSDL2_image* usr/lib/libSDL2_mixer* usr/lib/libSDL2_net*
-SDL2 ttf	sdl2_ttf	part	PPSSPP and PortMaster	Two parts use it, so it can move only when a part may bring a shared file	usr/lib/libSDL2_ttf*
+SDL2 ttf	sdl2_ttf	part	PortMaster	PPSSPP has its own SDL3 and SDL3_ttf inside since 2.0.2	usr/lib/libSDL2_ttf*
 JPEG	jpeg-turbo	part	SDL2 image; MPV's screenshots if its build found it	Goes with SDL2 image after MPV is built without it	usr/lib/libjpeg.so* usr/lib/libturbojpeg.so* usr/bin/cjpeg usr/bin/djpeg usr/bin/jpegtran usr/bin/rdjpgcom usr/bin/wrjpgcom usr/bin/tjbench
 Ogg, Vorbis, VPX	libogg libvorbis libvpx	keep	OpenBOR music and films, ports	Small. vorbisenc has no user in the base	usr/lib/libogg.so* usr/lib/libvorbis*.so* usr/lib/libvpx.so*
 ## Sound

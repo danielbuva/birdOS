@@ -137,6 +137,9 @@ static bool bird_thumbnail_write(const char *p, const struct bird_image *i, cons
 
 #include "bird-save.h"
 #include "bird-pair.h"
+#define bird_recap_leave(claim) ((void)0) /* bird-recap.h, see check-handover.py */
+#define bird_recap_pass(claim, path, state) ((void)0)
+#define bird_recap_films() 0
 #include "bird-handover.h"
 
 

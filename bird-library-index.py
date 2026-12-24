@@ -19,6 +19,8 @@ the library a property of the card instead:
 3. Write ``Bird/state/library.catalog`` atomically, and only when its content
    identity changed. The launcher compares that identity with the catalogue
    compiled into it and reads nothing more when they match.
+4. Follow renamed files in the lists a person keeps (favorites, recent and
+   collections): see ``follow_renames``.
 
 The catalogue model, display names, ordering and binary format all come from
 ``generate-launcher-catalog.py``; this tool only replaces its full-tree walk.
@@ -81,13 +83,22 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "A5200": ("atari5200", "atari 5200", "5200"),
     "A7800": ("atari7800", "atari 7800", "7800"),
     "AMIGA": ("commodore amiga", "amiga500", "amiga1200"),
+    "ARDUBOY": (),
+    "ATARI800": ("atari 800", "atari 8-bit", "eighthundred", "xegs"),
+    "ATARIST": ("atari st", "atari-st"),
     "ATOMISWAVE": ("atomiswave", "awave"),
     "C64": ("commodore 64", "commodore64"),
+    "CAVESTORY": ("cave story",),
+    "SCUMMVM": ("scumm",),
+    "EASYRPG": ("rpg maker", "rpgmaker"),
+    "CHANNELF": ("channel f", "fairchild"),
+    "CHIP8": ("chip-8", "chip 8", "chai", "schip"),
     "COLECO": ("colecovision",),
     "CPC": ("amstradcpc", "amstrad cpc", "amstrad"),
     "CPS1": ("cps-1", "capcom cps1", "capcom cps i"),
     "CPS2": ("cps-2", "capcom cps2", "capcom cps ii"),
     "CPS3": ("cps-3", "capcom cps3", "capcom cps iii"),
+    "DOOM": ("prboom",),
     "DOS": ("msdos", "ms-dos", "dosbox"),
     "DREAMCAST": ("dc", "sega dreamcast"),
     "FBNEO": ("fba", "finalburn", "finalburn neo", "fbalpha", "fb neo"),
@@ -102,6 +113,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "LYNX": ("atarilynx", "atari lynx"),
     "MAME": ("mame2003", "mame2003plus", "mame2003-plus", "mame 2003 plus"),
     "MD": ("megadrive", "mega drive", "genesis", "sega genesis", "smd"),
+    "MEGADUCK": ("mega duck", "duck"),
     "MS": ("sms", "mastersystem", "master system", "sega master system"),
     "MSX": ("msx1", "msx2", "msx2+", "msxturbor"),
     "N64": ("nintendo 64", "nintendo64"),
@@ -110,6 +122,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "NEOCD": ("neogeocd", "neo geo cd", "neo-geo cd"),
     "NEOGEO": ("neo geo", "neo-geo"),
     "NGP": ("ngpc", "neo geo pocket", "neogeo pocket", "neo geo pocket color"),
+    "ODYSSEY2": ("odyssey", "o2em", "videopac", "magnavox odyssey 2"),
     "OPENBOR": (),
     "PCE": ("pcengine", "pc engine", "tg16", "tg-16", "turbografx16", "turbografx-16", "turbografx"),
     "PCECD": ("pcenginecd", "pc engine cd", "tg16cd", "turbografx-cd", "turbografx cd",
@@ -119,17 +132,25 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "PS": ("psx", "ps1", "playstation", "sony playstation"),
     "PSP": ("playstation portable",),
     "Ports": (),
+    "QUAKE": ("tyrquake",),
     "SATURN": ("sega saturn",),
     "SEGACD": ("sega cd", "megacd", "mega cd", "mega-cd", "mdcd"),
+    "SEGAPICO": ("sega pico",),
     "SG1000": ("sg-1000", "sega sg-1000"),
     "SGB": ("super game boy", "supergameboy"),
     "SNES": ("sfc", "super nintendo", "super famicom", "supernintendo",
              "satellaview", "snes-msu1"),
+    "SUPERGRAFX": ("super grafx", "sgfx", "sgx"),
     "SUPERVISION": ("supa", "watara", "watara supervision"),
     "TIC80": ("tic-80",),
+    "UZEBOX": (),
     "VB": ("virtualboy", "virtual boy"),
     "VECTREX": (),
+    "VIRCON32": (),
+    "WASM4": ("wasm-4",),
     "WS": ("wonderswan", "wsc", "wonderswan color", "wonderswancolor", "wswan", "wswanc"),
+    "X68000": ("sharp x68000", "x68k"),
+    "ZX81": ("zx-81", "sinclair zx81"),
     "ZXS": ("zxspectrum", "zx spectrum", "spectrum"),
 }
 MEDIA_ALIASES: dict[str, tuple[str, ...]] = {
@@ -155,9 +176,16 @@ def unique_extension_routes(
     }
 
 
+# Folders people choose: of their endings only these place a loose file, so a
+# shared ending keeps its usual home (.pak OpenBOR, .pce PC Engine, .tzx ZX).
+ROUTE_ONLY = {
+    # A loose Game Boy game belongs in GB.
+    "SGB": (".sgb",), "SUPERGRAFX": (".sgx",), "QUAKE": (), "CAVESTORY": (),
+    "SEGAPICO": (), "EASYRPG": (".easyrpg",), "ATARI800": (".atr", ".xex", ".xfd", ".atx"),
+    "X68000": (".xdf", ".hdf", ".2hd"), "ATARIST": (".msa", ".stx"),
+}
 ROM_ROUTES = unique_extension_routes(
-    # A loose Game Boy game belongs in GB. SGB is a folder people choose.
-    [(system.directory, system.extensions if system.directory != "SGB" else (".sgb",))
+    [(system.directory, ROUTE_ONLY.get(system.directory, system.extensions))
      for system in CATALOG.SYSTEMS]
 )
 MEDIA_ROUTES = unique_extension_routes(
@@ -734,6 +762,147 @@ def append_moves(paths: Paths, moves: list[tuple[str, str]]) -> None:
         os.fsync(handle.fileno())
 
 
+# The lists that hold addresses, under Bird/state and each Bird/players/ID.
+ADDRESS_LISTS = ("favorites.txt", "recent.txt", "collections/*.txt")
+ADDRESS_ROOTS = (("/storage/roms/", "roms"), ("/storage/media/", "media"))
+MARK_BLOCK = 1 << 20
+MARK_WHOLE = 64 << 20   # every cartridge game; larger are disc images and films
+MARK_SAMPLES = 32
+
+
+def address_file(paths: Paths, address: str) -> pathlib.Path | None:
+    """Where on this card an address's file would be."""
+    for prefix, root in ADDRESS_ROOTS:
+        if address.startswith(prefix):
+            parts = address[len(prefix):].split("/")
+            if parts[0] == "ports" and root == "roms":
+                parts[0] = "Ports"
+            if any(part in ("", ".", "..") for part in parts):
+                return None
+            return getattr(paths, root).joinpath(*parts)
+    return None
+
+
+def file_digest(path: pathlib.Path, size: int, gate: ContentGate) -> str:
+    """The whole file, or for a very large one evenly spaced blocks of it."""
+    digest = hashlib.sha256()
+    if size <= MARK_WHOLE:
+        offsets = range(0, size, MARK_BLOCK)
+    else:
+        offsets = [(size - MARK_BLOCK) * index // (MARK_SAMPLES - 1) for index in range(MARK_SAMPLES)]
+    with open(path, "rb") as handle:
+        for offset in offsets:
+            gate.wait()
+            handle.seek(offset)
+            digest.update(handle.read(MARK_BLOCK))
+    return digest.hexdigest()
+
+
+def renamed_to(paths: Paths, address: str, mark: list, files, gate: ContentGate) -> str | None:
+    """The address of the one file that is what `address` was. None if no
+    file is, or more than one: a guess could open another game's save."""
+    prefix, root = next(pair for pair in ADDRESS_ROOTS if address.startswith(pair[0]))
+    top = getattr(paths, root)
+    found = []
+    for folder in files[0 if root == "roms" else 1].values():
+        for path in folder:
+            try:
+                if path.stat().st_size != mark[0]:
+                    continue
+                if file_digest(path, mark[0], gate) != mark[2]:
+                    continue
+            except OSError:
+                continue
+            parts = list(path.relative_to(top).parts)
+            if parts[0] == "Ports" and root == "roms":
+                parts[0] = "ports"
+            found.append(prefix + CATALOG.composed("/".join(parts)))
+    return found[0] if len(found) == 1 else None
+
+
+def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
+    """Lists keep a file's path, so a file renamed on a computer would drop out
+    of them. Each listed file's size and digest are noted while it is there;
+    when it is gone, the one file that matches takes over its lines. `files`
+    (games, media) is None when no folder changed, so nothing can have moved.
+    """
+    bird = paths.data_root / "Bird"
+    lists = []
+    # The first player's, then everybody else's (docs/PLAYERS.md).
+    for folder in [bird / "state", *sorted((bird / "players").glob("*/"))]:
+        for path in sorted(found for pattern in ADDRESS_LISTS for found in folder.glob(pattern)):
+            if path.name.startswith("."):
+                continue
+            try:
+                lists.append((path, path.read_bytes()))
+            except OSError:
+                pass
+    store = paths.library / "address-marks.json"
+    try:
+        old = json.loads(store.read_text(encoding="utf-8"))
+        assert isinstance(old, dict)
+    except (OSError, ValueError, AssertionError):
+        old = {}
+    marks: dict = {}
+    moved: dict[bytes, bytes] = {}
+    for _path, data in lists:
+        for line in data.split(b"\n"):
+            try:
+                address = line.rstrip(b"\r").decode("utf-8")
+            except UnicodeError:
+                continue
+            source = address_file(paths, address)
+            if source is None or address in marks or line.rstrip(b"\r") in moved:
+                continue
+            mark = old.get(address)
+            if not (isinstance(mark, list) and len(mark) == 3):
+                mark = None
+            try:
+                status = source.stat()
+                if mark is None or mark[:2] != [status.st_size, status.st_mtime_ns]:
+                    mark = [status.st_size, status.st_mtime_ns,
+                            file_digest(source, status.st_size, gate)]
+                marks[address] = mark
+                continue
+            except FileNotFoundError:
+                pass
+            except OSError:
+                if mark:
+                    marks[address] = mark
+                continue
+            if mark is None:
+                continue
+            target = renamed_to(paths, address, mark, files, gate) if files else None
+            if target is None:
+                marks[address] = mark
+                continue
+            moved[address.encode("utf-8")] = target.encode("utf-8")
+            marks[target] = mark
+    for path, data in lists:
+        lines, seen = [], set()
+        for line in data.split(b"\n"):
+            bare = line.rstrip(b"\r")
+            new = moved.get(bare, bare)
+            # The new name may be in the list already.
+            if new and new in seen:
+                continue
+            seen.add(new)
+            lines.append(line if new == bare else new)
+        written = b"\n".join(lines)
+        if written == data or not any(line.rstrip(b"\r") in moved for line in data.split(b"\n")):
+            continue
+        try:
+            # The menu may have changed the list meanwhile. The next run sees it.
+            if path.read_bytes() == data:
+                CATALOG.write_atomic(path, written)
+        except OSError:
+            pass
+    if marks != old:
+        CATALOG.write_atomic(store, json.dumps(marks, ensure_ascii=False).encode("utf-8"))
+    append_moves(paths, [(a.decode(), b.decode()) for a, b in moved.items()])
+    return len(moved)
+
+
 def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
                  changed: bool, unlisted: list[str] = ()) -> None:
     lines = [summary]
@@ -822,6 +991,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         second_file = SECOND_CARD
     second = SecondCard(second_file, state, gate, started_ns)
     previous = read_catalog_summary(paths.catalog)
+    files = None
     # Comparing the complete folder set also catches deleted roots. The
     # state is committed last, so an interrupted update cannot pair old
     # folder data with another catalogue and skip the rebuild.
@@ -832,7 +1002,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         changed = False
     else:
         # Twice only when both cards together are more than a list can hold.
-        first = [{name: list(files) for name, files in part.items()} for part in sources]
+        first = [{name: list(found) for name, found in part.items()} for part in sources]
+        files = first
         second.unlisted, second.listed = [], 0
         try:
             systems, categories = build_model(paths, *first, second)
@@ -881,6 +1052,10 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             paths.inventory,
             CATALOG.render_inventory(systems, categories).encode("utf-8"),
         )
+    # Before the folder state: an interrupted run looks for the files again.
+    renamed = follow_renames(paths, files if scanner.new != scanner.old else None, gate)
+    if renamed:
+        print(f"library index followed {renamed} renamed files in lists")
     if (changed or scanner.new != scanner.old or not second.unchanged(state)
             or state.get("catalog_id") != new_id.hex()):
         CATALOG.write_atomic(

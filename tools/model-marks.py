@@ -29,11 +29,14 @@ MODELS = {
         SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover
             bird_job_run bird_write_save"""),
         SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
-        SYSTEM + "bird-save-queue.h": ("f", "next_save write_save drain_saves"),
+        SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),
         SYSTEM + "bird-run.h": ("f", "drop_claim recover"),
-        "kernel/rocknix/stock-root/supervisor.sh": ("s", """claim_settled select_shutdown_mode finish_saves close_game
-            request_reboot request_poweroff"""),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", """claim_running card_work claim_settled game_refused_once
+            select_shutdown_mode finish_saves close_game request_reboot request_poweroff player_enter player_may_start
+            run_players"""),
+        SYSTEM + "bird-players.c": ("f", """uncover nobody in_place after_the_writer cover put_in_place chosen enter only_for_rescue saves_waiting saves_finished
+            change_to"""),
         "tools/system/check-claims-psp.cpp": ("a", ""),
     },
     "tools/power-model": {
@@ -52,6 +55,28 @@ MODELS = {
         PROVISION + "handheld.py": ("p", "settle offer clear_strays apply run"),
         "bird-update.py": ("p", "receive device"),
         "launcher/bird-rescue.c": ("a", ""),
+    },
+    "tools/sound-model": {
+        "kernel/rocknix/stock-root/bird-click.c": ("f", "claim_codec listen play run_clicks click_main"),
+        SYSTEM + "bird-chime.c": ("f", "keep_level note_level apply heard on_datagram on_run_changed on_second_look take_socket"),
+        SYSTEM + "bird-audio.c": ("f", "choose_profile level_routes codec_done wait_for_codec find_cards"),
+        SYSTEM + "bird-gain.c": ("f", "current allowed apply main"),
+        SYSTEM + "bird-standby.c": ("f", "mute unmute restore"),
+        SYSTEM + "bird-amp.h": ("f", "amp_off amp_back"),
+    },
+    "tools/game-model": {
+        "apps/kit/bird-kit.c": ("f", "try_grab fill_queue in_standby"),
+        SYSTEM + "bird-run.h": ("f", "wait_empty clip_start clip_gone clip_stop run_game"),
+        SYSTEM + "bird-switch.h": ("f", "switch_limit confirm_switch"),
+        SYSTEM + "bird-save-queue.h": ("f", "write_films start_saves"),
+        SYSTEM + "bird-clip-save.c": ("f", "leave_game list_clip main"),
+        SYSTEM + "bird-players.c": ("f", "stop_films change_to"),
+        SYSTEM + "bird-menu.h": ("f", "bird_menu_run bird_menu_open"),
+        "kernel/rocknix/stock-root/bird-kiosk.c": ("f", "game_menu_open"),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players run_together tidy_link"),
+        SYSTEM + "bird-linkd.c": ("f", "carry"),
+        SYSTEM + "bird-link.sh": ("s", "saves_written resume_back session stop"),
+        "kernel/rocknix/stock-root/run-content.sh": ("s", "retroarch_netplay"),
     },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),

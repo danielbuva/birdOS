@@ -103,7 +103,8 @@ retroarch_save_profile() {
 		# its new build can misread older states (state-formats.tsv).
 		local LC_ALL=C format=1 parent
 		case $RAD_CORE in
-			*) ;;
+			# ParaLLEl N64 took this name over from a core with other states.
+			mupen64plus_next) format=2 ;;
 		esac
 		RAD_SAVE=$RAD_DATA/Saves/${RAD_CORE}_p2/$RAD_TITLE
 		RAD_STATE=$RAD_DATA/States/${RAD_CORE}_p2_s$format/$RAD_TITLE
@@ -142,6 +143,96 @@ retroarch_save_profile() {
 	} >"$RAD_APPEND" || return 1
 }
 
+# The other cores a folder's games can be played with, beside rocknix_tuple's.
+# Each starts the same files and keeps saves of its own (docs/MENU.md, Emulator
+# and power). The native owner's table and the menu's are generated from this.
+other_cores() {
+	case $1 in
+		GB|GBC) echo mgba ;;
+		MD|SEGACD) echo picodrive ;;
+		MS) echo 'genesis_plus_gx picodrive' ;;
+		GG) echo genesis_plus_gx ;;
+		MAME) echo fbneo ;;
+		FBNEO|CPS1|CPS2|NEOGEO) echo mame2003_plus ;;
+	esac
+}
+
+# The core the player chose for this game, or else for its system, when it is one
+# the folder offers, is installed, saves are kept per core and nobody is linked.
+# Else the given one.
+chosen_core() {
+	local content=$1 default=$2 root=${BIRD_RETROARCH_ROOT:-} folder address core power game=- system=-
+	local file=$root/storage/bird-data/Bird/state/play-choices
+	folder=${content#/storage/roms/}
+	folder=${folder%%/*}
+	# Two handhelds that play together (docs/NETPLAY.md) need the same core.
+	if [ -f "$file" ] && [ -f "$root/storage/bird-data/Bird/state/save-profile" ] &&
+		[ ! -e "${BIRD_NETPLAY_DIR:-$root/run/bird/netplay}/args" ]; then
+		while IFS=$'\t' read -r address core power || [ -n "$address" ]; do
+			case $address in
+				"$content") game=${core:--} ;;
+				"system:$folder") system=${core:--} ;;
+			esac
+		done <"$file"
+		[ "$game" != - ] || game=$system
+		case " $(other_cores "$folder") " in
+			*" $game "*)
+				[ ! -s "$root/usr/lib/libretro/${game}_libretro.so" ] || default=$game
+				;;
+		esac
+	fi
+	printf '%s\n' "$default"
+}
+
+# Play > Together (docs/NETPLAY.md): bird-link left a session for one game.
+# Without its file this is one test a launch. $1 is the game.
+netplay_for() {
+	RAD_NET_DIR=${BIRD_NETPLAY_DIR:-${BIRD_RETROARCH_ROOT:-}/run/bird/netplay}
+	local game=
+	[ -e "$RAD_NET_DIR/args" ] && IFS= read -r game <"$RAD_NET_DIR/game" && [ "$game" = "$1" ]
+}
+
+# Adds the link to the launch that retroarch_direct prepared, and protects the
+# saves: the guest of a two-player game gets the host's save from RetroArch, so
+# its own folders are swapped for ones in RAM. Every other side plays on its
+# real save, with a copy kept from just before.
+#
+# The resume point holds the cartridge's memory too: loaded at the next start it
+# would take the game's save back to before the link, and undo a trade. So it is
+# put aside, and bird-link returns it only when the link left the save as it was.
+retroarch_netplay() {
+	local role= kind= copy file
+	RAD_NET=()
+	netplay_for "$RAD_ROM" || return 0
+	IFS= read -r role <"$RAD_NET_DIR/role" && IFS= read -r kind <"$RAD_NET_DIR/kind" || return 1
+	# Without the save profile nothing says where this game's saves are.
+	[ -n "${RAD_SAVE:-}" ] || return 1
+	mapfile -t RAD_NET <"$RAD_NET_DIR/args"
+	RAD_APPEND="$RAD_APPEND|$RAD_NET_DIR/append.cfg"
+	if [ "$role:$kind" = join:netplay ]; then
+		mkdir -p "$RAD_NET_DIR/guest/saves" "$RAD_NET_DIR/guest/states" || return 1
+		printf 'savefile_directory = "%s"\nsavestate_directory = "%s"\n' \
+			"$RAD_NET_DIR/guest/saves" "$RAD_NET_DIR/guest/states" >"$RAD_NET_DIR/guest.cfg" || return 1
+		RAD_APPEND="$RAD_APPEND|$RAD_NET_DIR/guest.cfg"
+		RAD_NET+=(--sram-mode noload-nosave)
+		# The frontend applies these over every file it reads.
+		[ -z "${BIRD_PROVIDER_DIR:-}" ] || export \
+			BIRD_PROVIDER_SAVES="$RAD_NET_DIR/guest/saves" BIRD_PROVIDER_STATES="$RAD_NET_DIR/guest/states"
+	else
+		copy=$RAD_DATA/Bird/link-backup/$RAD_CORE/$RAD_TITLE
+		rm -rf "$copy" "$copy.resume" && mkdir -p "$copy" "$copy.resume" &&
+			cp -a "$RAD_SAVE/." "$copy/" || return 1
+		# On the card before anything moves: bird-link gives it back after
+		# the game, or at the next start when the power went.
+		mkdir -p "$RAD_DATA/Bird/state" && file=$RAD_DATA/Bird/state/link-resume &&
+			printf '%s\n' "$copy" "$RAD_SAVE" "$RAD_STATE" >"$file" && sync || return 1
+		for file in "$RAD_STATE"/*.state.auto*; do
+			[ ! -e "$file" ] || mv "$file" "$copy.resume/" || return 1
+		done
+		sync || return 1
+	fi
+}
+
 # Run one RetroArch game without ROCKNIX's runemu.sh. That wrapper spends about
 # 1.4 s per launch, mostly asking setsettings.sh for some forty settings that
 # only change when its inputs do. Its output is kept per platform and core, and
@@ -159,8 +250,8 @@ retroarch_direct() {
 	RAD_CACHE=$RAD_ROOT/storage/.cache/bird-retroarch
 	RAD_OUTPUT=$RAD_ROOT/var/log/exec.log
 
-	case "$RAD_CORE" in freej2me*|easyrpg*) return 64 ;; esac
-	case "$RAD_PLATFORM" in atomiswave|scummvm) return 64 ;; esac
+	case "$RAD_CORE" in freej2me*) return 64 ;; esac
+	case "$RAD_PLATFORM" in atomiswave) return 64 ;; esac
 	case "$RAD_ROM" in *.sh) return 64 ;; esac
 	[ -r "$RAD_SYSTEM_CFG" ] && [ -r "$RAD_CONFIG" ] || return 64
 	# Per-game bezels are looked up by ROM name.
@@ -235,6 +326,7 @@ retroarch_direct() {
 	else
 		cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
 	fi
+	retroarch_netplay || return 1
 	read -r -a RAD_OPTIONS <"$RAD_KEY.opts" || :
 	# Same for an unset shader.
 	[ "${RAD_OPTIONS[*]:-}" != '--set-shader /tmp/shaders/' ] || RAD_OPTIONS=()
@@ -254,7 +346,7 @@ retroarch_direct() {
 			;;
 	esac
 	"$RAD_ROOT/usr/bin/retroarch" -L "${BIRD_PROVIDER_DIR:-/tmp/cores}/${RAD_CORE}_libretro.so" \
-		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} --config "$RAD_CONFIG" \
+		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} ${RAD_NET[@]+"${RAD_NET[@]}"} --config "$RAD_CONFIG" \
 		--appendconfig "$RAD_APPEND" "$RAD_ROM" >>"$RAD_OUTPUT" 2>&1
 	RAD_RESULT=$?
 	# Reap the delayed switch first so an exit at three seconds cannot undo
@@ -343,6 +435,9 @@ if [ "${1:-}" = --retroarch ]; then
 	set +u
 	retroarch_direct "$2" "$3" "$4"
 	RESULT=$?
+	# The full wrapper knows nothing of the link and would write a guest's
+	# saves, so a linked game does not fall back to it.
+	if [ "$RESULT" -eq 64 ] && netplay_for "$4"; then exit 1; fi
 	[ "$RESULT" -ne 64 ] || exec /usr/bin/runemu.sh "$4" "-P$2" \
 		"--core=$3" --emulator=retroarch --controllers=""
 	exit "$RESULT"
@@ -884,6 +979,8 @@ select_display_path() {
 		content:1|content:2|content:4|content:5)
 			read -r BIRD_PLATFORM BIRD_EMULATOR BIRD_CORE < <(rocknix_tuple) ||
 				BIRD_EMULATOR=
+			[ "$BIRD_EMULATOR" != retroarch ] ||
+				BIRD_CORE=$(chosen_core "$HOST_PATH" "$BIRD_CORE")
 			;;
 	esac
 	# A compositor still running from another session keeps its own kind so
@@ -1101,6 +1198,42 @@ stop_sway() {
 	publish_runner_state 1 || :
 	resource_unlock
 	return 1
+}
+
+# A core that can't start without a BIOS file the card lacks only drops back to
+# the menu. Name the file instead. Only cores that refuse to start are listed, and
+# any one of the names a core accepts is enough, so no game that would run is held.
+bios_any() {
+	local file
+	for file; do
+		[ ! -e "${BIRD_BIOS_DIR:-/storage/roms/bios}/$file" ] || return 0
+	done
+	return 1
+}
+
+missing_bios() {
+	BIOS_NEEDED=
+	case "$BIRD_CORE" in
+		hatari) bios_any tos.img || BIOS_NEEDED='tos.img' ;;
+		px68k)
+			bios_any keropi/iplrom.dat keropi/iplrom30.dat keropi/iplromco.dat keropi/iplromxv.dat &&
+				bios_any keropi/cgrom.dat keropi/cgrom.tmp || BIOS_NEEDED='keropi/iplrom.dat and keropi/cgrom.dat' ;;
+		o2em) bios_any o2rom.bin c52.bin g7400.bin jopac.bin || BIOS_NEEDED='o2rom.bin' ;;
+		freechaf)
+			bios_any sl31253.bin sl90025.bin && bios_any sl31254.bin || BIOS_NEEDED='sl31253.bin and sl31254.bin' ;;
+		freeintv) bios_any exec.bin && bios_any grom.bin || BIOS_NEEDED='exec.bin and grom.bin' ;;
+		handy) bios_any lynxboot.img || BIOS_NEEDED='lynxboot.img' ;;
+		gearcoleco) bios_any colecovision.rom || BIOS_NEEDED='colecovision.rom' ;;
+		beetle_pce_fast)
+			case "$CONTENT" in
+				*.[cC][uU][eE]|*.[cC][hH][dD]|*.[cC][cC][dD]|*.[mM]3[uU])
+					bios_any syscard3.pce syscard2.pce syscard1.pce gexpress.pce || BIOS_NEEDED='syscard3.pce' ;;
+			esac ;;
+		genesis_plus_gx|picodrive)
+			[ "$BIRD_PLATFORM" != segacd ] ||
+				bios_any bios_CD_U.bin bios_CD_E.bin bios_CD_J.bin || BIOS_NEEDED='bios_CD_U.bin' ;;
+	esac
+	[ -n "$BIOS_NEEDED" ]
 }
 
 prepare_fmsx_bios() {
@@ -2083,15 +2216,23 @@ rocknix_tuple() {
 		/storage/roms/A5200/*)      printf '%s %s %s\n' atari5200 retroarch a5200 ;;
 		/storage/roms/A7800/*)      printf '%s %s %s\n' atari7800 retroarch prosystem ;;
 		/storage/roms/AMIGA/*)      printf '%s %s %s\n' amiga retroarch puae2021 ;;
+		/storage/roms/ARDUBOY/*)    printf '%s %s %s\n' arduboy retroarch arduous ;;
+		/storage/roms/ATARI800/*)   printf '%s %s %s\n' atari800 retroarch atari800 ;;
+		/storage/roms/ATARIST/*)    printf '%s %s %s\n' atarist retroarch hatari ;;
 		/storage/roms/ATOMISWAVE/*) printf '%s %s %s\n' atomiswave retroarch flycast2021 ;;
 		/storage/roms/C64/*)        printf '%s %s %s\n' c64 retroarch vice_x64 ;;
+		/storage/roms/CAVESTORY/*)  printf '%s %s %s\n' cavestory retroarch nxengine ;;
+		/storage/roms/CHANNELF/*)   printf '%s %s %s\n' channelf retroarch freechaf ;;
+		/storage/roms/CHIP8/*)      printf '%s %s %s\n' chip8 retroarch jaxe ;;
 		/storage/roms/COLECO/*)     printf '%s %s %s\n' colecovision retroarch gearcoleco ;;
 		/storage/roms/CPC/*)        printf '%s %s %s\n' amstradcpc retroarch cap32 ;;
 		/storage/roms/CPS1/*)       printf '%s %s %s\n' cps1 retroarch fbneo ;;
 		/storage/roms/CPS2/*)       printf '%s %s %s\n' cps2 retroarch fbneo ;;
 		/storage/roms/CPS3/*)       printf '%s %s %s\n' cps3 retroarch fbneo ;;
+		/storage/roms/DOOM/*)       printf '%s %s %s\n' doom retroarch prboom ;;
 		/storage/roms/DOS/*)        printf '%s %s %s\n' pc retroarch dosbox_pure ;;
 		/storage/roms/DREAMCAST/*)  printf '%s %s %s\n' dreamcast retroarch flycast2021 ;;
+		/storage/roms/EASYRPG/*)    printf '%s %s %s\n' easyrpg retroarch easyrpg ;;
 		/storage/roms/FBNEO/*)      printf '%s %s %s\n' fbneo retroarch fbneo ;;
 		/storage/roms/FC/*)         printf '%s %s %s\n' famicom retroarch nestopia ;;
 		/storage/roms/GB/*)         printf '%s %s %s\n' gb retroarch gambatte ;;
@@ -2104,6 +2245,7 @@ rocknix_tuple() {
 		/storage/roms/LYNX/*)       printf '%s %s %s\n' atarilynx retroarch handy ;;
 		/storage/roms/MAME/*)       printf '%s %s %s\n' mame retroarch mame2003_plus ;;
 		/storage/roms/MD/*)         printf '%s %s %s\n' megadrive retroarch genesis_plus_gx ;;
+		/storage/roms/MEGADUCK/*)   printf '%s %s %s\n' megaduck retroarch sameduck ;;
 		/storage/roms/MS/*)         printf '%s %s %s\n' mastersystem retroarch gearsystem ;;
 		/storage/roms/MSX/*)        printf '%s %s %s\n' msx retroarch fmsx ;;
 		/storage/roms/N64/*)        printf '%s %s %s\n' n64 retroarch mupen64plus_next ;;
@@ -2112,6 +2254,7 @@ rocknix_tuple() {
 		/storage/roms/NEOCD/*)      printf '%s %s %s\n' neocd retroarch neocd ;;
 		/storage/roms/NEOGEO/*)     printf '%s %s %s\n' neogeo retroarch fbneo ;;
 		/storage/roms/NGP/*)        printf '%s %s %s\n' ngpc retroarch beetle_ngp ;;
+		/storage/roms/ODYSSEY2/*)   printf '%s %s %s\n' odyssey2 retroarch o2em ;;
 		/storage/roms/OPENBOR/*)    printf '%s %s %s\n' openbor OpenBOR OpenBOR ;;
 		/storage/roms/PCE/*)        printf '%s %s %s\n' pcengine retroarch beetle_pce_fast ;;
 		/storage/roms/PCECD/*)      printf '%s %s %s\n' pcenginecd retroarch beetle_pce_fast ;;
@@ -2120,16 +2263,25 @@ rocknix_tuple() {
 		/storage/roms/PS/*)         printf '%s %s %s\n' psx retroarch pcsx_rearmed ;;
 		/storage/roms/PSP/*)        printf '%s %s %s\n' psp ppsspp ppsspp-sa ;;
 		/storage/roms/Ports/*)      printf '%s %s %s\n' ports portmaster portmaster ;;
+		/storage/roms/QUAKE/*)      printf '%s %s %s\n' quake retroarch tyrquake ;;
 		/storage/roms/SATURN/*)     printf '%s %s %s\n' saturn retroarch yabasanshiro ;;
+		/storage/roms/SCUMMVM/*)    printf '%s %s %s\n' scummvm retroarch scummvm ;;
 		/storage/roms/SEGACD/*)     printf '%s %s %s\n' segacd retroarch genesis_plus_gx ;;
+		/storage/roms/SEGAPICO/*)   printf '%s %s %s\n' segapico retroarch genesis_plus_gx ;;
 		/storage/roms/SG1000/*)     printf '%s %s %s\n' sg-1000 retroarch gearsystem ;;
 		/storage/roms/SGB/*)        printf '%s %s %s\n' sgb retroarch mgba ;;
 		/storage/roms/SNES/*)       printf '%s %s %s\n' snes retroarch snes9x ;;
+		/storage/roms/SUPERGRAFX/*) printf '%s %s %s\n' supergrafx retroarch beetle_supergrafx ;;
 		/storage/roms/SUPERVISION/*) printf '%s %s %s\n' supervision retroarch potator ;;
 		/storage/roms/TIC80/*)      printf '%s %s %s\n' tic-80 retroarch tic80 ;;
+		/storage/roms/UZEBOX/*)     printf '%s %s %s\n' uzebox retroarch uzem ;;
 		/storage/roms/VB/*)         printf '%s %s %s\n' virtualboy retroarch beetle_vb ;;
 		/storage/roms/VECTREX/*)    printf '%s %s %s\n' vectrex retroarch vecx ;;
+		/storage/roms/VIRCON32/*)   printf '%s %s %s\n' vircon32 retroarch vircon32 ;;
+		/storage/roms/WASM4/*)      printf '%s %s %s\n' wasm4 retroarch wasm4 ;;
 		/storage/roms/WS/*)         printf '%s %s %s\n' wonderswancolor retroarch beetle_wswan ;;
+		/storage/roms/X68000/*)     printf '%s %s %s\n' x68000 retroarch px68k ;;
+		/storage/roms/ZX81/*)       printf '%s %s %s\n' zx81 retroarch 81 ;;
 		/storage/roms/ZXS/*)        printf '%s %s %s\n' zxspectrum retroarch fuse ;;
 		*) return 1 ;;
 	esac
@@ -2630,6 +2782,11 @@ run_selected() {
 		1|2|4|5)
 			[ -n "$BIRD_EMULATOR" ] || return 1
 			[ "$BIRD_CORE" != fmsx ] || prepare_fmsx_bios || return 1
+			if [ "$BIRD_EMULATOR" = retroarch ] && missing_bios; then
+				run_managed /usr/bin/bird-ask message 'BIOS FILE MISSING' \
+					"This game needs $BIOS_NEEDED in the bios folder on the card."
+				return 0
+			fi
 			local OWNED
 			unset BIRD_SAVE_TITLE
 			# A second card's game (docs/SECOND_CARD.md), or one that
@@ -2643,6 +2800,7 @@ run_selected() {
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
 				-f /storage/bird-data/Bird/state/save-profile &&
+				! -e /run/bird/netplay/args &&
 				( $BIRD_CORE != gambatte || -f /storage/.config/retroarch/config/Gambatte/Gambatte.opt ) ]]; then
 				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
 				local RAD_SAVE RAD_STATE RAD_TITLE

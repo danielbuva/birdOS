@@ -24,6 +24,7 @@ static struct entry {
 static int entry_count;
 static char catalogue[STORE_CATALOGUE_TEXT + 1];
 static bool quit;
+static char catalogue_help[96];
 
 /* ---- the connection ---- */
 static struct {
@@ -31,6 +32,7 @@ static struct {
     int hold;                       /* Wi-Fi stays on while this is open */
     struct pollfd from[2];          /* bird-phone's words, the lister's result */
     bool online, joining, listing, news;
+    const char *language_url; /* the Language screen: its list, not the apps' */
     char say[64];
 } net = { .hold = -1, .from = { { .fd = -1 }, { .fd = -1 } } };
 extern char **environ;
@@ -82,7 +84,7 @@ static void net_list(void)
         return;
     if (!(net.lister = fork())) {
         store_tick = NULL;
-        const char *why = store_refresh();
+        const char *why = net.language_url ? language_refresh(net.language_url) : store_refresh();
         if (why && write(out[1], why, strlen(why)) < 0)
             _exit(1);
         _exit(0);
@@ -141,11 +143,11 @@ static const char *size_text(u64 bytes)
     static int turn;
     char *t = text[turn++ & 3];
     if (bytes >= 1000000000ull)
-        snprintf(t, 16, "%.1f GB", (double)bytes / 1e9);
+        snprintf(t, 16, kit_word("%.1f GB"), (double)bytes / 1e9);
     else if (bytes >= 10000000)
-        snprintf(t, 16, "%.0f MB", (double)bytes / 1e6);
+        snprintf(t, 16, kit_word("%.0f MB"), (double)bytes / 1e6);
     else
-        snprintf(t, 16, "%.1f MB", bytes < 100000 ? 0.1 : (double)bytes / 1e6);
+        snprintf(t, 16, kit_word("%.1f MB"), bytes < 100000 ? 0.1 : (double)bytes / 1e6);
     return t;
 }
 
@@ -194,7 +196,7 @@ static bool work_tick(const char *what, u64 done, u64 total)
         kit_text(50, 180, 3, KIT_TEXT, what);
         if (total) {
             kit_progress(224, part, 310);
-            snprintf(line, sizeof(line), "%s OF %s", size_text(done), size_text(total));
+            snprintf(line, sizeof(line), kit_word("%s OF %s"), size_text(done), size_text(total));
             kit_text(50, 260, 2, KIT_QUIET, line);
         }
         work.title = what;
@@ -509,34 +511,35 @@ static void draw_entry(const struct entry *e)
     y = kit_text_wrap(50, 84, 620, 3, KIT_TEXT, *e->about ? e->about : e->app.name) + 14;
 #define LINE(color, ...) (snprintf(line, sizeof(line), __VA_ARGS__), y = kit_text_wrap(50, y, 620, 2, color, line) + 6)
     if (e->installed && add)
-        LINE(KIT_GOOD, "NEW VERSION %s, YOU HAVE %s", e->app.version, e->version);
+        LINE(KIT_GOOD, kit_word("NEW VERSION %s, YOU HAVE %s"), e->app.version, e->version);
     else if (!e->problem || *e->app.version)
-        LINE(KIT_QUIET, "VERSION %s", e->app.version);
+        LINE(KIT_QUIET, kit_word("VERSION %s"), e->app.version);
     if (e->problem)
         LINE(KIT_BAD, "%s", e->problem);
     if (e->least)
-        LINE(KIT_TEXT, e->least == e->most ? "%s, AND A DOWNLOAD OF %s" : "%s, AND A DOWNLOAD OF %s TO %s",
+        LINE(KIT_TEXT, e->least == e->most ? kit_word("%s, AND A DOWNLOAD OF %s") : kit_word("%s, AND A DOWNLOAD OF %s TO %s"),
              size_text(e->bytes), size_text(e->least), size_text(e->most));
     else
         LINE(KIT_TEXT, "%s", size_text(e->bytes));
-    LINE(enough(e) ? KIT_TEXT : KIT_BAD, "%s FREE ON THE CARD%s", size_text(store_free()),
-         enough(e) ? "" : ", NOT ENOUGH");
+    LINE(enough(e) ? KIT_TEXT : KIT_BAD, kit_word("%s FREE ON THE CARD%s"), size_text(store_free()),
+         enough(e) ? "" : kit_word(", NOT ENOUGH"));
     if (*e->place)
-        LINE(KIT_QUIET, "IN THE MENU UNDER %s", place_text(e->place));
+        LINE(KIT_QUIET, kit_word("IN THE MENU UNDER %s"), place_text(e->place));
     if (e->wifi)
         LINE(KIT_QUIET, "NEEDS WI-FI");
     if (*e->pick) {
-        LINE(KIT_TEXT, "TAKE THIS ONE: %s", e->pick);
+        LINE(KIT_TEXT, kit_word("TAKE THIS ONE: %s"), e->pick);
         for (int i = 0; i < entry_count && y < 370; i++)
             if (&entries[i] != e && !strcmp(entries[i].job, e->job))
-                LINE(KIT_QUIET, "OR %s: %s", entries[i].app.name, entries[i].pick);
+                LINE(KIT_QUIET, kit_word("OR %s: %s"), entries[i].app.name, entries[i].pick);
     }
     if (*e->license && y < 385)
-        LINE(KIT_QUIET, "LICENSE %s", e->license);
+        LINE(KIT_QUIET, kit_word("LICENSE %s"), e->license);
 #undef LINE
-    snprintf(line, sizeof(line), "%s%s%sB BACK", e->problem || !enough(e) ? "" : !add && !e->incomplete ? "A OPEN   " :
-             add && !e->installed ? "A ADD   " : add ? "A UPDATE   " : "A FINISH   ",
-             e->installed && !*e->file ? "X REMOVE   " : "", e->installed && e->choice && !*e->file ? "Y DOWNLOADS   " : "");
+    snprintf(line, sizeof(line), kit_word("%s%s%sB BACK"), e->problem || !enough(e) ? "" : !add && !e->incomplete ? kit_word("A OPEN   ") :
+             add && !e->installed ? kit_word("A ADD   ") : add ? kit_word("A UPDATE   ") : kit_word("A FINISH   "),
+             e->installed && !*e->file ? kit_word("X REMOVE   ") : "",
+             e->installed && e->choice && !*e->file ? kit_word("Y DOWNLOADS   ") : "");
     kit_help(line);
 }
 
@@ -559,7 +562,7 @@ static bool add_entry(struct entry e)
     say(&e, why);
     if (why || quit)
         return false;
-    snprintf(text, sizeof(text), "IT IS IN THE MENU UNDER %s.", place_text(e.place));
+    snprintf(text, sizeof(text), kit_word("IT IS IN THE MENU UNDER %s."), place_text(e.place));
     return !e.installed && kit_confirm(e.app.name, text, "OPEN IT", "BACK") && open_app(e.app.id);
 }
 
@@ -568,7 +571,7 @@ static bool remove_entry(const struct entry *e)
     static const char *const choices[] = { "KEEP ITS SETTINGS", "DELETE THEM TOO" };
     char title[40], path[256];
     int settings = 0;
-    snprintf(title, sizeof(title), "REMOVE %s?", e->app.name);
+    snprintf(title, sizeof(title), kit_word("REMOVE %s?"), e->app.name);
     if (!kit_confirm(title, "Files you made with it stay on the card.", "REMOVE", "KEEP IT"))
         return false;
     snprintf(path, sizeof(path), APP_HOMES "/%s", e->app.id);
@@ -642,7 +645,7 @@ static const char *row_value(void *data, int row)
     if (*e->file)
         return e->problem ? e->problem : "ADD FROM CARD";
     if (e->installed && e->offered)
-        snprintf(text, sizeof(text), "UPDATE %s", e->app.version);
+        snprintf(text, sizeof(text), kit_word("UPDATE %s"), e->app.version);
     else
         snprintf(text, sizeof(text), "%s", e->incomplete ? "NOT COMPLETE" : e->installed ? "INSTALLED" :
                  size_text(e->bytes + e->least));
@@ -653,7 +656,7 @@ static void draw_list(struct kit_list *list)
 {
     char line[64];
     kit_page("APP STORE");
-    snprintf(line, sizeof(line), "%s FREE", size_text(store_free()));
+    snprintf(line, sizeof(line), kit_word("%s FREE"), size_text(store_free()));
     kit_text_right(656, 33, 2, KIT_BAR_TEXT, net.joining || net.listing ? "LOOKING FOR NEW APPS" : line);
     list->count = entry_count;
     if (entry_count) {
@@ -734,4 +737,147 @@ static int screen(void)
         posix_spawn(&off, STORE_PHONE, NULL, NULL, (char *const[]){ "bird-phone", "off", NULL }, environ);
     }
     return open_it ? STORE_OPENS : 0;
+}
+
+/* ---- Language: Manage > System (docs/LANGUAGES.md) ---- */
+/* English, which the menu holds, and the released ones, as under `language` in
+ * launcher/menu.tsv; a test holds the two together. A card can't choose a
+ * language its menu doesn't know. */
+static const struct { const char *code, *name; } released[] = {
+    { "", "ENGLISH" }, { "es", "ESPAÑOL" }, { "pt", "BRASIL" },
+};
+#define RELEASED ((int)(sizeof(released) / sizeof(*released)))
+
+static struct {
+    struct store_language offer;
+    bool offered, there, old;
+} tongues[RELEASED];
+static char tongue_chosen[8];
+static const char *tongue_url; /* NULL: this build looks nowhere */
+
+static void load_languages(void)
+{
+    static char list[LANGUAGE_LIST_BYTES];
+    if (!language_list(LANGUAGE_LIST, list))
+        *list = 0;
+    language_chosen(tongue_chosen);
+    for (int i = 0; i < RELEASED; i++) {
+        char content[65];
+        bool english = !*released[i].code;
+        tongues[i].offered = !english && language_offered(list, released[i].code, &tongues[i].offer);
+        tongues[i].there = english || language_content(released[i].code, content);
+        tongues[i].old = !english && tongues[i].there && tongues[i].offered && strcmp(content, tongues[i].offer.hex);
+    }
+}
+
+static const char *language_label(void *data, int row)
+{
+    (void)data;
+    return released[row].name;
+}
+
+static const char *language_value(void *data, int row)
+{
+    (void)data;
+    return tongues[row].old ? "NEW" : !strcmp(tongue_chosen, released[row].code) && tongues[row].there ? "IN USE" :
+           tongues[row].there ? "ON CARD" : tongues[row].offered ? size_text(tongues[row].offer.bytes) : "NOT ON CARD";
+}
+
+static void draw_languages(struct kit_list *list, const char *said)
+{
+    int i = list->selected < 0 || list->selected >= RELEASED ? 0 : list->selected;
+    bool fetch = tongues[i].offered && (!tongues[i].there || tongues[i].old);
+    kit_page("LANGUAGE");
+    list->count = RELEASED;
+    kit_list_draw(list);
+    /* What a press did, or else how looking for the others goes. */
+    if (!said && tongue_url)
+        said = net.joining ? "CONNECTING" : net.listing ? "CHECKING" :
+               !net.online ? *net.say ? net.say : "NO CONNECTION" : net.say;
+    kit_status(said ? said : "");
+    if (!tongues[i].there && !tongues[i].offered)
+        kit_text_center(330, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
+                        "NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
+    snprintf(catalogue_help, sizeof(catalogue_help), kit_word("%s%s%sB BACK"),
+             fetch ? kit_word("A ADD   ") : tongues[i].there ? kit_word("A CHOOSE   ") : "",
+             *released[i].code && tongues[i].there ? kit_word("X REMOVE   ") : "",
+             tongue_url && !net.online && !net.joining ? kit_word("Y LOOK AGAIN   ") : "");
+    kit_help(catalogue_help);
+    kit_show();
+}
+
+/* url names the signed list, or is NULL. */
+static int languages_screen(const char *url)
+{
+    struct kit_list list = { .label = language_label, .value = language_value };
+    const char *said = NULL;
+    if (!kit_open(0))
+        return 1;
+    signal(SIGPIPE, SIG_IGN);
+    kit_watch(net.from, 2, net_ready, NULL);
+    store_tick = work_tick;
+    tongue_url = url;
+    load_languages();
+    for (int i = 0; i < RELEASED; i++)
+        if (!strcmp(tongue_chosen, released[i].code))
+            list.selected = i;
+    if (url) {
+        net.language_url = url;
+        net_join();
+    }
+    draw_languages(&list, NULL);
+    while (!quit) {
+        struct kit_event e = kit_wait_press(-1);
+        int i = list.selected;
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+            break;
+        if (e.type == KIT_POSTED) {
+            net.news = false;
+            load_languages();
+        } else if (kit_list_event(&list, e)) {
+            said = NULL;
+        } else if (e.type == KIT_PRESS && e.code == KIT_A && tongues[i].offered &&
+                   (!tongues[i].there || tongues[i].old)) {
+            if (!net.online) {
+                net_join();
+                said = NULL;
+            } else {
+                work_start(released[i].name);
+                said = language_download(released[i].code, &tongues[i].offer);
+                /* Added: it is the choice, and the menu comes back in it. */
+                if (!said && !(said = language_choose(released[i].code)))
+                    break;
+                load_languages();
+            }
+        } else if (e.type == KIT_PRESS && e.code == KIT_A && tongues[i].there) {
+            if (!(said = language_choose(released[i].code)))
+                break;
+        } else if (e.type == KIT_PRESS && e.code == KIT_X && *released[i].code && tongues[i].there) {
+            char title[40];
+            snprintf(title, sizeof(title), kit_word("REMOVE %s?"), released[i].name);
+            if (kit_confirm(title, "You can add it again later.", "REMOVE", "KEEP IT")) {
+                said = language_remove(released[i].code);
+                load_languages();
+            }
+        } else if (e.type == KIT_PRESS && e.code == KIT_Y && url && !net.listing) {
+            said = NULL;
+            if (net.online)
+                net_list();
+            else
+                net_join();
+        } else {
+            continue;
+        }
+        draw_languages(&list, said);
+    }
+    kit_close();
+    if (net.listing)
+        kill(net.lister, SIGKILL);
+    if (url)
+        net_drop();
+    if (url && !access("/run/bird/network-request", F_OK)) {
+        pid_t off;
+        posix_spawn(&off, STORE_PHONE, NULL, NULL, (char *const[]){ "bird-phone", "off", NULL }, environ);
+    }
+    return 0;
 }

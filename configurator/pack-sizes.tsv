@@ -11,6 +11,7 @@ core-beetle-vb	226741	2
 core-beetle-wswan	1174403	2
 core-cap32	1517154	2
 core-dosbox-pure	2765492	2
+core-easyrpg	11310000	2
 core-fake08	740509	2
 core-fbneo	71935076	2
 core-flycast2021	27876740	2
@@ -35,6 +36,7 @@ core-potator	79465	2
 core-prosystem	211701	2
 core-puae2021	9894212	2
 core-snes9x	2244030	2
+core-scummvm	225166000	216
 core-stella	5989812	2
 core-tic80	1664177	2
 core-vecx	172012	2
@@ -51,3 +53,20 @@ python	18170628	684
 save-import	36369	3
 usb-host	1565624	16
 wifi	8707076	15
+# The cores added 2026-12-24 are cross-compiled with the cloud's gcc, not yet from a SYSTEM.
+core-81	474619	2
+core-arduous	203536	2
+core-atari800	1002721	2
+core-beetle-supergrafx	3803217	2
+core-freechaf	134981	2
+core-hatari	3516139	2
+core-jaxe	68742	2
+core-nxengine	918937	2
+core-o2em	363955	2
+core-prboom	3792641	2
+core-px68k	1432859	2
+core-sameduck	135311	2
+core-tyrquake	966733	2
+core-uzem	139274	2
+core-vircon32	1317079	2
+core-wasm4	199856	2

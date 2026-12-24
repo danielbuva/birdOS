@@ -10,6 +10,7 @@ import shutil
 import struct
 import sys
 import unittest
+from unittest import mock
 import zipfile
 import zlib
 
@@ -19,6 +20,8 @@ D = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(D)
 T, engine, dav = D.T, D.T.engine, D.dav
 import sync_cards as cards  # noqa: E402
+import sync_people as people  # noqa: E402
+import sync_spare as spare  # noqa: E402
 import sync_things as things  # noqa: E402
 
 DS, PSP, DC = "NDS/Pocket Farm.nds", "PSP/Star Rally (USA).iso", "DREAMCAST/Sky City.gdi"
@@ -49,6 +52,16 @@ def iso(code):
     out[20*2048:20*2048 + len(table)] = table
     out[22*2048:22*2048 + 11] = code.encode() + b"|"
     return bytes(out)
+
+
+def damaged():
+    """Files that once stopped every sync: sizes and places no real one has."""
+    good = bytearray(cso(iso("ULUS-10064")))
+    for at, form, value in ((21, "B", 255), (24 + 4*16, "<I", 0x7fffffff), (24 + 4*17, "<I", 0), (24 + 4*17, "<I", 0x7fffffff)):
+        bad = good[:]
+        struct.pack_into(form, bad, at, value)
+        yield bytes(bad)
+    yield b"\0PBP" + struct.pack("<9I", 0x10000, 400, *[40]*7) + bytes(999)
 
 
 def cso(data):
@@ -86,6 +99,7 @@ class Formats(unittest.TestCase):
         with T.tempfile.TemporaryDirectory() as top:
             for data, want in ((iso("ULUS-10064"), "ULUS10064"), (cso(iso("ULUS-10064")), "ULUS10064"),
                                (pbp("NPUG80001"), "NPUG80001"), (iso("ULUS-10"), None), (b"game", None), (b"", None),
+                               *((x, None) for x in damaged()),
                                (b"CISO" + bytes(99), None), (b"\0PBP" + b"\xff"*99, None)):
                 path = Path(top, "game")
                 path.write_bytes(data)
@@ -194,6 +208,70 @@ class Handhelds(D.Base):
 
     def files(self, card, folder):
         return {p.name: p.read_bytes() for p in (card.data/"ROMS/PSP/PSP/SAVEDATA"/folder).iterdir()}
+
+
+class Players(Handhelds):
+    """Another player's saves of these systems lie elsewhere (docs/PLAYERS.md)."""
+    PLACES = {"ROMS/NDS/Pocket Farm.dsv": "nds/Pocket Farm.dsv", engine.PSP_SAVES: "SAVEDATA", engine.VMU: "dc/vmu_save_A1.bin"}
+
+    def fill(self, card, seed):
+        self.psp(card, "ULUS10064DATA00", seed)
+        self.vmu(card, dci("SKYCITY_SYS", seed))
+        (card.data/"ROMS/NDS/Pocket Farm.dsv").write_bytes(dsv(seed))
+
+    def all(self, top):
+        return {p.relative_to(top).as_posix(): p.read_bytes() for p in top.rglob("*") if p.is_file()
+                and p.name[0] != "." and p.suffix not in (".nds", ".iso", ".gdi")}
+
+    def back_up(self, card, person):
+        card = engine.Card(card.data, T.ROUTES, T.INDEX, card.home, card.run, drastic=card.drastic, person=person)
+        store = spare.Spare(self.top/"sd", person)
+        store.begin()
+        result = spare.Backup(card, store, card.home/"cards"/(person.key or "first")).run()
+        store.close()
+        self.assertEqual((result.failed, result.asked), ([], []))
+        return len(result.sent), len(result.fetched)
+
+    def test_there_and_back(self):
+        one, two = self.card("one"), self.card("two")
+        first, sara, there = people.Person("1", "DANI"), people.Person("2", "SARA", key="a"*16), people.Person("5", "SARA", key="a"*16)
+        self.fill(one, 2)
+        for place, own in self.PLACES.items():
+            target = one.data/"Bird/players/2"/own
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(one.data/place, target)
+        self.fill(one, 1)
+        before, hers = self.all(one.data/"ROMS"), self.all(one.data/"Bird/players/2")
+        self.assertEqual(self.back_up(one, first), (3, 0))
+        self.assertEqual(self.back_up(one, sara), (3, 0))
+        self.assertEqual(self.back_up(one, sara), (0, 0))
+        self.assertEqual((self.all(one.data/"ROMS"), self.all(one.data/"Bird/players/2")), (before, hers))
+        # On another handheld she has another number, and the first person there other saves.
+        self.fill(two, 3)
+        before = self.all(two.data/"ROMS")
+        self.assertEqual(self.back_up(two, there), (0, 3))
+        self.assertEqual(self.all(two.data/"ROMS"), before)
+        got = self.all(two.data/"Bird/players/5")
+        vmu = cards.Vmu(got.pop("dc/vmu_save_A1.bin"))
+        self.assertEqual({cards.vmu_name(n): vmu.get(n) for n in vmu.files}, {"SKYCITY_SYS": dci("SKYCITY_SYS", 2)})
+        hers.pop("dc/vmu_save_A1.bin")
+        self.assertEqual(got, hers)
+
+    def test_a_cut_while_hers_is_replaced(self):
+        """The note and the staged save are hers: the first person's next run ends nothing of it."""
+        one = self.card("one")
+        sara = people.Person("2", "SARA", key="a"*16)
+        first, hers = (engine.Card(one.data, T.ROUTES, T.INDEX, one.home, one.run, drastic=one.drastic, person=p) for p in (None, sara))
+        item = hers.look(hers.item(DS, ".dsv"))
+        with mock.patch.object(hers, "settle", side_effect=T.Cut):
+            with self.assertRaises(T.Cut):
+                hers.replace(item, dsv(2), 1.7e9)
+        first.finish()
+        path = one.data/"Bird/players/2/nds/Pocket Farm.dsv"
+        self.assertFalse(path.exists() or (one.data/"ROMS/NDS/Pocket Farm.dsv").exists())
+        hers.finish()
+        self.assertEqual(path.read_bytes(), dsv(2))
+        self.assertFalse((one.data/"ROMS/NDS/Pocket Farm.dsv").exists())
 
 
 class Ways(Handhelds):

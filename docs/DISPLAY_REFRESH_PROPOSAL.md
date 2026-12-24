@@ -75,21 +75,25 @@ panel timing limits and a physical cadence check. Do not infer more
 modes from the fact that the DRM mode list accepted the two currently
 described modelines.
 
-## Console refresh records (opt-in, host only)
+## Console refresh records
 
-**State: experiment, off by default.** `panel_rates=0` in
-[kernel.sh](../tools/system/kernel.sh) keeps both panel descriptions exactly as
-pinned (their stock hashes are checked). `panel_rates=1` appends the records
-below and checks those hashes instead. No unit has shown any of them.
+**State: watched on A, off by default.** `panel_rates=0` in
+[kernel.sh](../tools/system/kernel.sh) keeps both panel descriptions as pinned.
+`panel_rates=1` appends the 60 and 50 Hz records below to the original panel's
+description and checks its hash; the revised panel's file stays as pinned,
+since nobody has watched one. `panel_rates=2` also appends the
+[doubled ones](#twice-the-rate-120-hz-panel-only) and h700-reclock.patch, a
+trial ([check B5c](HANDHELD_CHECKS.md)).
 [bird-refresh.patch](../tools/system/bird-refresh.patch) (RetroArch) and
 [h700-retime.patch](../tools/system/h700-retime.patch) (kernel) are in the
 build either way and do nothing without a record. Every record keeps a clock
-the panel already lists (26 MHz, or 52 MHz for the
-[doubled ones](#twice-the-rate-120-hz-panel-only)) and moves only the front porches, so the switch is a retime with
-the panel on, not the full modeset (panel off and on, about 0.25 s each way by
-dani's estimate) the first records needed. No record becomes a default until
-launch and return are measured on B against `panel_rates=0` (dani,
-2026-12-22).
+the panel already lists and moves only the front porches, so the switch is a
+retime with the panel on, not the full modeset (panel off and on, about 0.25 s
+each way by dani's estimate) the first records needed. The panel took all six
+on A with no missed refresh and no difference dani could see
+([check B5](HANDHELD_CHECKS.md), 2026-12-24). No record becomes a default until
+launch and return are measured in games ([check B5d](HANDHELD_CHECKS.md);
+dani, 2026-12-22).
 
 ### What the cores report
 
@@ -138,13 +142,13 @@ would need the full modeset.
 
 ### Twice the rate, 120 Hz panel only
 
-The original panel lists 52 MHz too, so `panel_rates=1` gives it every record a
+The original panel lists 52 MHz too, so `panel_rates=2` gives it every record a
 second time at that clock, with the same totals: 119.457 Hz for GB and GBA,
 120.203 SNES, 119.847 Mega Drive, 119.650 DS and PC Engine, 100.003 and 99.408
 PAL. The revised panel lists 60 Hz only and gets none.
 
 [h700-reclock.patch](../tools/system/h700-reclock.patch) (applied only with
-`panel_rates=1`) lets 26 and 52 MHz share a 156 MHz parent, divided by 6 or 3.
+`panel_rates=2`) lets 26 and 52 MHz share a 156 MHz parent, divided by 6 or 3.
 Then changing between them moves one divider in vertical blank and never touches
 the PLL, so it can be a retime with the panel on like the others.
 [test-h700-reclock.py](../kernel/rocknix/tests/test-h700-reclock.py) checks the

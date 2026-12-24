@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Builds a look's two menu programs, the one for the early start and the one for
+# after a game, with the flags kernel/rocknix/build-bird-local-binary.sh uses
+# (docs/FRONTENDS.md, Adding a look).
+# usage: tools/look/build.sh LOOK OUT [extra flags...]. CC can be set, and
+# BIRD_LOOK_FLAGS adds flags when this is called from apps/LOOK/build.sh.
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+look=${1:?usage: build.sh LOOK OUT [flags...]}
+out=${2:?usage: build.sh LOOK OUT [flags...]}
+shift 2
+[ -f "$root/launcher/$look/look.h" ] || { echo "no launcher/$look/look.h" >&2; exit 2; }
+mkdir -p "$out"
+CC=${CC:-clang}
+# shellcheck disable=SC2086
+set -- "$@" ${BIRD_LOOK_FLAGS:-}
+# shellcheck disable=SC2086
+compile() {
+	output=$1
+	shift
+	"$CC" --target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections \
+		-fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables \
+		-fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra \
+		-Werror -Wno-unused-function -static -fuse-ld=lld -s -Wl,--gc-sections -Wl,--build-id=none \
+		"-DBIRD_LOOK=\"$look/look.h\"" -DPERSIST_UI_STATE '-DROM_ROOT="/storage/roms"' \
+		'-DLIVE_STORAGE_ROOT="/storage"' \
+		'-DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt"' \
+		'-DFAVORITES_TEMP="/storage/bird-data/Bird/state/favorites.tmp"' \
+		'-DRECENT_PATH="/storage/bird-data/Bird/state/recent.txt"' \
+		'-DRECENT_TEMP="/storage/bird-data/Bird/state/recent.tmp"' \
+		"$@" -o "$output" "$root/launcher/bird-launcher.c"
+}
+compile "$out/bird-launcher" "$@"
+compile "$out/bird-launcher-early" '-DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action"' \
+	'-DSTORAGE_ANCHOR_MARKER="/run/bird/bird-storage-anchor-ready"' \
+	'-DSTORAGE_READY_SIGNAL="/run/bird/bird-storage-ready"' -DDEVICE_WAIT_MS=20000UL "$@"

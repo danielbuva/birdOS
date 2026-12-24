@@ -1,0 +1,88 @@
+--- a/src/joystick/SDL_gamepad.c
++++ b/src/joystick/SDL_gamepad.c
+@@ -105,6 +105,7 @@
+     char *mapping _guarded;
+     SDL_GamepadMappingPriority priority _guarded;
+     struct GamepadMapping_t *next _guarded;
++    struct GamepadMapping_t *same_hash _guarded;
+ } GamepadMapping_t;
+ 
+ typedef struct
+@@ -122,6 +123,10 @@
+ 
+ static SDL_GUID s_zeroGUID;
+ static GamepadMapping_t *s_pSupportedGamepads SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
++// The list stays in insertion order. These find its end and the mappings
++// with one GUID without walking it for every line of the database.
++static GamepadMapping_t *s_pLastGamepad SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
++static GamepadMapping_t *s_pGamepadsByGUID[1024] SDL_GUARDED_BY(SDL_joystick_lock);
+ static GamepadMapping_t *s_pDefaultMapping SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
+ static GamepadMapping_t *s_pXInputMapping SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
+ static MappingChangeTracker *s_mappingChangeTracker SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
+@@ -1364,6 +1369,16 @@
+     return SDL_PrivateAddMappingForGUID(guid, mapping_string, &existing, SDL_GAMEPAD_MAPPING_PRIORITY_DEFAULT);
+ }
+ 
++static GamepadMapping_t **SDL_PrivateGamepadsForGUID(const SDL_GUID *guid)
++{
++    Uint32 hash = 2166136261u;
++
++    for (size_t i = 0; i < sizeof(guid->data); ++i) {
++        hash = (hash ^ guid->data[i]) * 16777619u;
++    }
++    return &s_pGamepadsByGUID[(hash ^ (hash >> 16)) % SDL_arraysize(s_pGamepadsByGUID)];
++}
++
+ /*
+  * Helper function to scan the mappings database for a gamepad with the specified GUID
+  */
+@@ -1383,7 +1398,8 @@
+         SDL_SetJoystickGUIDVersion(&guid, 0);
+     }
+ 
+-    for (mapping = s_pSupportedGamepads; mapping; mapping = mapping->next) {
++    for (mapping = match_version ? *SDL_PrivateGamepadsForGUID(&guid) : s_pSupportedGamepads; mapping;
++         mapping = match_version ? mapping->same_hash : mapping->next) {
+         SDL_GUID mapping_guid;
+ 
+         if (SDL_memcmp(&mapping->guid, &s_zeroGUID, sizeof(mapping->guid)) == 0) {
+@@ -2230,19 +2246,20 @@
+         pGamepadMapping->next = NULL;
+         pGamepadMapping->priority = priority;
+ 
+-        if (s_pSupportedGamepads) {
+-            // Add the mapping to the end of the list
+-            GamepadMapping_t *pCurrMapping, *pPrevMapping;
+-
+-            for (pPrevMapping = s_pSupportedGamepads, pCurrMapping = pPrevMapping->next;
+-                 pCurrMapping;
+-                 pPrevMapping = pCurrMapping, pCurrMapping = pCurrMapping->next) {
+-                // continue;
+-            }
+-            pPrevMapping->next = pGamepadMapping;
++        pGamepadMapping->same_hash = NULL;
++
++        // Add the mapping to the end of the list
++        if (s_pLastGamepad) {
++            s_pLastGamepad->next = pGamepadMapping;
+         } else {
+             s_pSupportedGamepads = pGamepadMapping;
+         }
++        s_pLastGamepad = pGamepadMapping;
++        GamepadMapping_t **ppSameHash = SDL_PrivateGamepadsForGUID(&jGUID);
++        while (*ppSameHash) {
++            ppSameHash = &(*ppSameHash)->same_hash;
++        }
++        *ppSameHash = pGamepadMapping;
+         if (existing) {
+             *existing = false;
+         }
+@@ -4385,6 +4402,8 @@
+         SDL_free(pGamepadMap->mapping);
+         SDL_free(pGamepadMap);
+     }
++    s_pLastGamepad = NULL;
++    SDL_zeroa(s_pGamepadsByGUID);
+ 
+     SDL_FreeVIDPIDList(&SDL_allowed_gamepads);
+     SDL_FreeVIDPIDList(&SDL_ignored_gamepads);

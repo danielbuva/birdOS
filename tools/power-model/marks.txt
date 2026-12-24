@@ -6,7 +6,7 @@ ed7083b23e29f510  tools/system/bird-standby.c:stay_on
 232d41815d4bee9b  tools/system/bird-standby.c:protected
 56778abe9755984a  tools/system/bird-standby.c:saves_complete
 e6ad3129bf42f527  tools/system/bird-standby.c:poweroff
-7d786058527b2059  tools/system/bird-standby.c:standby
+35ee689cd720a6ca  tools/system/bird-standby.c:standby
 d4b22d262e8e027a  tools/system/bird-standby.c:restore
 9922db1535c120a7  tools/system/bird-standby.c:resume
 d594b48ac4ac538e  tools/system/bird-standby.c:main

@@ -1,7 +1,8 @@
 # PaperPlane's emulators against ours
 
 dani, 2026-12-23: PaperPlane's emulators are the comparison for games. Where birdOS is
-behind, learn what their core does and improve ours. PaperPlane stays on B for good.
+behind, learn what their core does and improve ours. It was on B until
+2026-12-24; these numbers stay the baseline.
 The start and menu are in [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md); what we do about it is in
 [the gaming stack](GAMING_STACK.md).
 
@@ -98,7 +99,7 @@ All built for the Cortex-A53 with GCC 14 and glibc 2.41, on Mesa 26.2.4 (ours is
 | --- | --- | --- | --- |
 | N64 | [ParaLLEl N64](https://github.com/libretro/parallel-n64) `7c5fcd0` | Mupen64Plus-Next `7c7f110`, GLideN64 | gln64 plugin, accuracy veryhigh, 640x480 (ours 320x240), Ari64 recompiler, `FORCE_GLES=1`, no patch |
 | Dreamcast | [Flycast VL](https://github.com/libretro/flycast) `4a913e0` | flycast2021 `603814c` | 640x480, synchronous rendering off, DSP off, `-Ofast`, one patch: exact index ranges |
-| PSP | PPSSPP `ad7d299` (v1.20.4-5649), core and standalone | PPSSPP `afbc66a` | 480x272, automatic frame skip 1, simpler effects at low resolution, GPU read-back skipped, 128 ms sound, GPU at top clock |
+| PSP | PPSSPP `ad7d299` (v1.20.4-5649), core and standalone | PPSSPP 2.0.2 (`facf1f4`) in source, 1.20.2 in build 16 | 480x272, automatic frame skip 1, simpler effects at low resolution, GPU read-back skipped, 128 ms sound, GPU at top clock |
 | GBA | gpSP `5819380` | mGBA `0756cfb` | recompiler |
 | SNES | Snes9x `fae2fea` | Snes9x `5a40cd5` | |
 | GB | Gambatte `77f2567` | Gambatte `6924c76` | |
@@ -130,4 +131,4 @@ copy ([licences](PAPERPLANE_BOOT.md#licences)); its Mesa patch says MIT and its 
 ## Repeating it
 
 The recorder, the scripts and a saved position for most games are in the ignored `kernel/work/paperplane/cores`.
-B's version is `pp-84dd3df9`: read the build id first, and measure again if PaperPlane was updated.
+B had `pp-84dd3df9`. PaperPlane left B on 2026-12-24, so a repeat needs a card of its own. Read the build id first.

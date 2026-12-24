@@ -167,7 +167,15 @@ int main(int argc, char **argv)
                     ? pieces(i, work, work_size, frame, size, to[i], room, in_step, out_step)
                     : decoders[i].whole(decoders[i].start(work, work_size), to[i], room, frame, size);
             }
-            if (code[0] != code[1] || memcmp(to[0], to[1], room) || (try < count && code[0] != row[2])) {
+            /* Both write a few bytes too many after a match and overwrite them with the next
+             * one. Those of the last match before the damage stay, and may differ. */
+            size_t same = 0, last = room;
+            while (same < room && to[0][same] == to[1][same])
+                same++;
+            while (last > same && to[0][last - 1] == to[1][last - 1])
+                last--;
+            if (code[0] != code[1] || (failed(code[0]) ? last - same > 32 : same < code[0]) ||
+                (try < count && code[0] != row[2])) {
                 printf("FAIL: seed %llu, try %llu, mode %d: old %zd, new %zd\n", seed, try, mode,
                        (ssize_t)code[0], (ssize_t)code[1]);
                 return 1;

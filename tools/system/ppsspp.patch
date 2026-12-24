@@ -1,57 +1,132 @@
-diff --git a/Common/Serialize/Serializer.cpp b/Common/Serialize/Serializer.cpp
-index 868231d..34fab93 100644
+birdOS in PPSSPP 2.0.2. The fixed folders, the hidden mouse and the sound of a
+second copy come from ROCKNIX's patches 001, 003 and 004 (GPL-2.0-or-later).
+Saves, the resume point, the end of a dry movie queue, a sound reserve that follows
+the game, the console's language from the handheld's menu and drawing every picture
+while a PSP dialog is up are ours. SDL has read the list of controllers already.
+
+So is a shorter start. Until they are needed, a game waits no more for the tables
+of Basis texture packs, the 2048x2048 font of the debug displays and the font of
+the PSP's dialogs, and RAM that was just mapped is not cleared again.
+
+--- a/Common/Net/Resolve.cpp
++++ b/Common/Net/Resolve.cpp
+@@ -49,14 +49,16 @@ void Init() {
+ 	}
+ #endif
+ 	// naett ignores repeat calls the same way WSAStartup does, so there's nothing to track here
+-	// either. HTTPSAvailable is cheap to ask twice - on Linux it's a cached dlopen result.
++	// either.
+ #ifndef HTTPS_NOT_AVAILABLE
+ #if PPSSPP_PLATFORM(ANDROID)
+ 	// Headless has no JVM, and so no HTTPS.
+ 	if (gJvm) {
+ 		naettInit(gJvm);
+ 	}
+-#else
++#elif !PPSSPP_PLATFORM(LINUX)
++	// birdOS: Linux waits for the first request, in HTTPSAvailable. libcurl brings
++	// OpenSSL, and no game needs either to start.
+ 	if (HTTPSAvailable()) {
+ 		naettInit(NULL);
+ 	}
+@@ -70,7 +72,13 @@ bool HTTPSAvailable() {
+ #elif PPSSPP_PLATFORM(ANDROID)
+ 	return gJvm != nullptr;
+ #elif PPSSPP_PLATFORM(LINUX)
+-	return naettCurlLoad() != 0;
++	static const bool available = [] {
++		if (naettCurlLoad() == 0)
++			return false;
++		naettInit(NULL);
++		return true;
++	}();
++	return available;
+ #else
+ 	return true;
+ #endif
 --- a/Common/Serialize/Serializer.cpp
 +++ b/Common/Serialize/Serializer.cpp
-@@ -17,0 +18 @@
+@@ -15,6 +15,7 @@
+ // Official SVN repository and contact information can be found at
+ // http://code.google.com/p/dolphin-emu/
+ 
 +#include "bird-psp.h"
-@@ -417 +418 @@ CChunkFileReader::Error CChunkFileReader::LoadFile(const Path &filename, std::st
+ #include <algorithm>
+ #include <cstdlib>
+ #include <cstring>
+@@ -576,7 +577,7 @@ CChunkFileReader::Error CChunkFileReader::LoadFile(const Path &filename, std::st
+ }
+ 
+ // Takes ownership of buffer.
 -CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz) {
 +CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz, const char *undo) {
-@@ -420 +421 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+ 	INFO_LOG(Log::SaveState, "ChunkReader: Writing %s", filename.c_str());
+ 
+ 	// Compress before opening the file, which truncates it.
+@@ -597,7 +598,7 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+ 		usedType = SerializeCompressType::NONE;
+ 	}
+ 
 -	File::IOFile pFile(filename, "wb");
 +	auto pFile = bird_save_begin(filename.c_str(), false);
-@@ -501,19 +502,3 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+ 	if (!pFile) {
+ 		ERROR_LOG(Log::SaveState, "ChunkReader: Error opening file for write");
+ 		free(buffer);
+@@ -616,26 +617,11 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+ 	char titleFixed[128]{};
+ 	truncate_cpy(titleFixed, title.c_str());
+ 
 -	// Now let's start writing out the file...
+-	bool success = true;
 -	if (!pFile.WriteArray(&header, 1)) {
 -		ERROR_LOG(Log::SaveState, "ChunkReader: Failed writing header");
--		free(write_buffer);
--		return ERROR_BAD_FILE;
--	}
--	if (!pFile.WriteArray(titleFixed, sizeof(titleFixed))) {
+-		success = false;
+-	} else if (!pFile.WriteArray(titleFixed, sizeof(titleFixed))) {
 -		ERROR_LOG(Log::SaveState, "ChunkReader: Failed writing title");
--		free(write_buffer);
--		return ERROR_BAD_FILE;
--	}
--
--	if (!pFile.WriteBytes(write_buffer, write_len)) {
+-		success = false;
+-	} else if (!pFile.WriteBytes(writeData, writeLen)) {
 -		ERROR_LOG(Log::SaveState, "ChunkReader: Failed writing compressed data");
--		free(write_buffer);
--		return ERROR_BAD_FILE;
--	} else if (sz != write_len) {
--		INFO_LOG(Log::SaveState, "Savestate: Compressed %i bytes into %i", (int)sz, (int)write_len);
+-		success = false;
+-	} else if (sz != writeLen) {
+-		INFO_LOG(Log::SaveState, "Savestate: Compressed %i bytes into %i", (int)sz, (int)writeLen);
 -	}
-+	bool complete = bird_save_chunk(pFile, &header, sizeof(header)) &&
++	bool success = bird_save_chunk(pFile, &header, sizeof(header)) &&
 +		bird_save_chunk(pFile, titleFixed, sizeof(titleFixed)) &&
-+		bird_save_chunk(pFile, write_buffer, write_len);
-@@ -520,0 +506,2 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
-+	if (!BirdPublishState(pFile, complete, undo))
-+		return ERROR_BAD_FILE;
-@@ -524,0 +512,2 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
++		bird_save_chunk(pFile, writeData, writeLen);
+ 	free(buffer);
+-	// Buffered writes can still fail here (a full disk.)
+-	if (!pFile.Close() && success) {
+-		ERROR_LOG(Log::SaveState, "ChunkReader: Failed closing file");
+-		success = false;
+-	}
++	success = BirdPublishState(pFile, success, undo);
+ 	if (!success) {
+ 		return ERROR_BAD_FILE;
+ 	}
+@@ -643,3 +629,5 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+ 	INFO_LOG(Log::SaveState, "ChunkReader: Done writing %s", filename.c_str());
+ 	return ERROR_NONE;
+ }
 +
 +#include "bird-psp-write.h"
-diff --git a/Common/Serialize/Serializer.h b/Common/Serialize/Serializer.h
-index e15ffd9..1f94099 100644
 --- a/Common/Serialize/Serializer.h
 +++ b/Common/Serialize/Serializer.h
-@@ -35,0 +36 @@
+@@ -29,6 +29,7 @@
+ // + Sections can be versioned for backwards/forwards compatibility
+ // - Serialization code for anything complex has to be manually written.
+ 
 +#include <cstdint>
-@@ -281 +282 @@ class CChunkFileReader
--	static Error Save(const Path &filename, const std::string &title, const char *gitVersion, T& _class)
-+	static Error Save(const Path &filename, const std::string &title, const char *gitVersion, T& _class, const char *undo = nullptr)
-@@ -289 +290 @@ class CChunkFileReader
--			error = SaveFile(filename, title, gitVersion, buffer, sz);
-+			error = SaveFile(filename, title, gitVersion, buffer, sz, undo);
-@@ -318,0 +320,18 @@ class CChunkFileReader
+ #include <string>
+ #include <cstring>
+ #include <vector>
+@@ -369,7 +370,26 @@ public:
+ 	// Reads only the first size bytes of the state, decompressing no more than that. Not for snappy
+ 	// compressed (old) states.
+ 	static Error LoadFileStart(const Path &filename, u8 *out, size_t size);
+-	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz);
++	// Complete on the card or not there at all. The state it replaces goes to undo, if there is one.
++	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz, const char *undo = nullptr);
++
 +	// A complete state file, not compressed, straight into RAM (bird-psp-write.h).
 +	template<class T>
 +	static bool BirdSave(const std::string &file, const std::string &title, const char *gitVersion, T &_class, uint64_t *total)
@@ -69,210 +144,1209 @@ index e15ffd9..1f94099 100644
 +		return BirdUnmap(data, *total) && ok;
 +	}
 +	static int BirdWriteSave(const char *id);
-+
-@@ -336 +355 @@ class CChunkFileReader
--	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz);
-+	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz, const char *undo);
-@@ -337,0 +357,3 @@ class CChunkFileReader
+ 
+ private:
+ 	struct SChunkHeader
+@@ -388,4 +408,7 @@ private:
+ 	};
+ 
+ 	static Error LoadFileHeader(File::IOFile &pFile, SChunkHeader &header, std::string *title);
 +	static u8 *BirdMap(const std::string &file, const std::string &title, const char *gitVersion, size_t size, uint64_t *total);
 +	static bool BirdUnmap(u8 *data, uint64_t total);
 +	static bool BirdWritePoint(const std::string &claim);
-diff --git a/Core/HW/MediaEngine.cpp b/Core/HW/MediaEngine.cpp
-index f5bf6a0..0f91123 100644
+ };
+--- a/Common/UI/Context.cpp
++++ b/Common/UI/Context.cpp
+@@ -52,15 +52,18 @@ void UIContext::BeginFrame() {
+ 		atlasInvalid_ = false;
+ 	}
+ 
++	uidrawbuffer_->SetCurZ(0.0f);
++	ActivateTopScissor();
++}
++
++// 16 MB, twice, and with a text drawer only the counters and debug text use it.
++void UIContext::LoadFontAtlas() const {
+ 	if (!fontTexture_) {
+ 		AtlasData data = atlasProvider_(draw_, AtlasChoice::Font, 1.0f / g_display.dpi_scale_x, false);
+ 		fontTexture_ = data.texture;
+ 		_dbg_assert_(fontTexture_);
+ 		ui_draw2d.SetFontAtlas(data.atlas);
+ 	}
+-
+-	uidrawbuffer_->SetCurZ(0.0f);
+-	ActivateTopScissor();
+ }
+ 
+ void UIContext::InvalidateAtlas() {
+@@ -98,6 +101,7 @@ void UIContext::RebindTexture() const {
+ }
+ 
+ void UIContext::BindFontTexture() const {
++	LoadFontAtlas();
+ 	// Fall back to the UI texture, in case they have an old atlas.
+ 	if (fontTexture_)
+ 		draw_->BindTexture(0, fontTexture_);
+@@ -279,6 +283,7 @@ static FontID AtlasFontFromStyle(const FontStyle &style) {
+ void UIContext::MeasureText(const FontStyle &style, float scaleX, float scaleY, std::string_view str, float *x, float *y, int align) const {
+ 	_dbg_assert_(str.data() != nullptr);
+ 	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++		LoadFontAtlas();
+ 		float sizeFactor = (float)style.sizePts / 24.0f;
+ 		Draw()->SetFontScale(scaleX * sizeFactor, scaleY * sizeFactor);
+ 		Draw()->MeasureText(AtlasFontFromStyle(style), str, x, y);
+@@ -290,6 +295,7 @@ void UIContext::MeasureText(const FontStyle &style, float scaleX, float scaleY,
+ void UIContext::MeasureTextRect(const FontStyle &style, float scaleX, float scaleY, std::string_view str, float maxWidth, float *x, float *y, int align) const {
+ 	_dbg_assert_(str.data() != nullptr);
+ 	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++		LoadFontAtlas();
+ 		float sizeFactor = (float)style.sizePts / 24.0f;
+ 		Draw()->SetFontScale(scaleX * sizeFactor, scaleY * sizeFactor);
+ 		Draw()->MeasureTextRect(AtlasFontFromStyle(style), str, maxWidth, x, y, align);
+@@ -301,6 +307,7 @@ void UIContext::MeasureTextRect(const FontStyle &style, float scaleX, float scal
+ void UIContext::DrawText(const FontStyle &style, std::string_view str, float x, float y, uint32_t color, int align) {
+ 	_dbg_assert_(str.data() != nullptr);
+ 	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++		LoadFontAtlas();
+ 		// Use the font texture if this font is in that texture instead.
+ 		bool useFontTexture = Draw()->GetFontAtlas()->getFont(AtlasFontFromStyle(style)) != nullptr;
+ 		if (useFontTexture) {
+@@ -326,6 +333,7 @@ void UIContext::DrawTextShadow(const FontStyle &style, std::string_view str, flo
+ 
+ void UIContext::DrawTextRect(const FontStyle &style, std::string_view str, const Bounds &bounds, uint32_t color, int align) {
+ 	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++		LoadFontAtlas();
+ 		// Use the font texture if this font is in that texture instead.
+ 		bool useFontTexture = Draw()->GetFontAtlas()->getFont(AtlasFontFromStyle(style)) != nullptr;
+ 		if (useFontTexture) {
+--- a/Common/UI/Context.h
++++ b/Common/UI/Context.h
+@@ -75,6 +75,7 @@ public:
+ 
+ 	void RebindTexture() const;
+ 	void BindFontTexture() const;
++	void LoadFontAtlas() const;
+ 
+ 	double FrameStartTime() const { return frameStartTime_; }
+ 
+@@ -157,7 +158,7 @@ private:
+ 	Draw::Pipeline *ui_pipeline_ = nullptr;
+ 	Draw::Pipeline *ui_pipeline_notex_ = nullptr;
+ 	Draw::Texture *uitexture_ = nullptr;
+-	Draw::Texture *fontTexture_ = nullptr;
++	mutable Draw::Texture *fontTexture_ = nullptr;
+ 
+ 	DrawBuffer *uidrawbuffer_ = nullptr;
+ 
+--- a/Core/Config.cpp
++++ b/Core/Config.cpp
+@@ -2253,12 +2253,6 @@ void Config::PostLoadCleanup() {
+ 		bSkipBufferEffects = false;
+ 	}
+ 
+-	// Automatically silence secondary instances. Could be an option I guess, but meh.
+-	if (PPSSPP_ID > 1) {
+-		NOTICE_LOG(Log::Audio, "Secondary instance %d - silencing audio", (int)PPSSPP_ID);
+-		iGameVolume = 0;
+-	}
+-
+ 	// Automatically switch away from deprecated setting value.
+ 	if (iTexScalingLevel <= 0) {
+ 		iTexScalingLevel = 1;
+--- a/Core/Dialog/SavedataParam.cpp
++++ b/Core/Dialog/SavedataParam.cpp
+@@ -37,6 +37,11 @@
+ #include "Core/ELF/ParamSFO.h"
+ #include "Core/HW/MemoryStick.h"
+ #include "Core/Util/PPGeDraw.h"
++#include "bird-psp.h"
++// Names of sys/stat.h that the PSP's own list entries use too.
++#undef st_atime
++#undef st_mtime
++#undef st_ctime
+ 
+ #if PPSSPP_PLATFORM(SWITCH)
+ // Defined in Misc.cpp
+@@ -90,16 +95,10 @@ namespace
+ 		return result != 0;
+ 	}
+ 
+-	bool WritePSPFile(const std::string &filename, const u8 *data, SceSize dataSize)
++	// Where the folders of all saves are on the card.
++	std::string BirdSaves()
+ 	{
+-		int handle = pspFileSystem.OpenFile(filename, (FileAccess)(FILEACCESS_WRITE | FILEACCESS_CREATE | FILEACCESS_TRUNCATE));
+-		if (handle < 0)
+-			return false;
+-
+-		size_t result = pspFileSystem.WriteFile(handle, data, dataSize);
+-		pspFileSystem.CloseFile(handle);
+-
+-		return result == dataSize;
++		return GetSysDirectory(DIRECTORY_SAVEDATA).ToString();
+ 	}
+ 
+ 	static PSPFileInfo FileFromListing(const std::vector<PSPFileInfo> &listing, std::string_view filename) {
+@@ -223,6 +222,7 @@ SavedataParam::SavedataParam() { }
+ void SavedataParam::Init() {
+ 	// If the folder already exists, this is a no-op.
+ 	pspFileSystem.MkDir(savePath);
++	BirdFinishSave(BirdSaves());
+ 	// Create a nomedia file to hide save icons form Android image viewer
+ #if PPSSPP_PLATFORM(ANDROID)
+ 	int handle = pspFileSystem.OpenFile(savePath + ".nomedia", (FileAccess)(FILEACCESS_CREATE | FILEACCESS_WRITE), 0);
+@@ -411,7 +411,9 @@ int SavedataParam::DeleteData(SceUtilitySavedataParam* param) {
+ 			sfoFile->WriteSFO(&sfoData, &sfoSize);
+ 
+ 			ClearSFOCache();
+-			WritePSPFile(sfoPath, sfoData, (SceSize)sfoSize);
++			BirdSaveFiles files(BirdSaves(), dirPath.substr(savePath.size()));
++			files.Add(SFO_FILENAME, sfoData, sfoSize);
++			files.Publish();
+ 			delete[] sfoData;
+ 		}
+ 	}
+@@ -569,7 +571,8 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 	}
+ 
+ 	ClearSFOCache();
+-	WritePSPFile(sfopath, sfoData, (SceSize)sfoSize);
++	BirdSaveFiles files(BirdSaves(), dirPath.substr(savePath.size()));
++	files.Add(SFO_FILENAME, sfoData, sfoSize);
+ 	delete[] sfoData;
+ 	sfoData = nullptr;
+ 
+@@ -599,39 +602,37 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 		strncpy(param->saveName, saveDirName.c_str(), 20);
+ 
+ 		if (!fileName.empty()) {
+-			if (!WritePSPFile(filePath, data_, saveSize)) {
+-				ERROR_LOG(Log::sceUtility, "Error writing file %s", filePath.c_str());
+-				delete[] cryptedData;
+-				return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
+-			}
++			files.Add(fileName, data_, saveSize);
+ 		}	
+ 		delete[] cryptedData;
+ 	}
+ 
+ 	// SAVE ICON0
+ 	if (param->icon0FileData.buf.IsValid()) {
+-		std::string icon0path = dirPath + "/" + ICON0_FILENAME;
+-		WritePSPFile(icon0path, param->icon0FileData.buf, param->icon0FileData.size);
++		files.Add(ICON0_FILENAME, param->icon0FileData.buf, param->icon0FileData.size);
+ 	}
+ 	// SAVE ICON1
+ 	if (param->icon1FileData.buf.IsValid()) {
+-		std::string icon1path = dirPath + "/" + ICON1_FILENAME;
+ 		if (param->icon1FileData.size > 0) {
+-			WritePSPFile(icon1path, param->icon1FileData.buf, param->icon1FileData.size);
++			files.Add(ICON1_FILENAME, param->icon1FileData.buf, param->icon1FileData.size);
+ 		}
+ 	}
+ 	// SAVE PIC1
+ 	if (param->pic1FileData.buf.IsValid()) {
+-		std::string pic1path = dirPath + "/" + PIC1_FILENAME;
+-		WritePSPFile(pic1path, param->pic1FileData.buf, param->pic1FileData.size);
++		files.Add(PIC1_FILENAME, param->pic1FileData.buf, param->pic1FileData.size);
+ 	}
+ 	// Save SND
+ 	if (param->snd0FileData.buf.IsValid()) {
+-		std::string snd0path = dirPath + "/" + SND0_FILENAME;
+ 		if (param->snd0FileData.size > 0) {
+-			WritePSPFile(snd0path, param->snd0FileData.buf, param->snd0FileData.size);
++			files.Add(SND0_FILENAME, param->snd0FileData.buf, param->snd0FileData.size);
+ 		}
+ 	}
++	const bool saved = files.Publish();
++	MemoryStick_NotifyWrite();
++	if (!saved) {
++		ERROR_LOG(Log::sceUtility, "Error writing %s", dirPath.c_str());
++		return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
++	}
+ 	return 0;
+ }
+ 
+--- a/Core/EmuThread.cpp
++++ b/Core/EmuThread.cpp
+@@ -19,6 +19,7 @@
+ #include "Common/VR/PPSSPPVR.h"
+ 
+ #include "Core/EmuThread.h"
++#include "Core/SaveState.h"
+ #include "Core/Core.h"
+ #include "Core/System.h"
+ #include "Core/Config.h"
+@@ -65,6 +66,8 @@ static void EmuThreadFunc(GraphicsContext *graphicsContext, Application *applica
+ 		}
+ 	}
+ 
++	SaveState::BirdLeave();
++
+ 	INFO_LOG(Log::System, "emuThreadState was set to QUIT_REQUESTED, left EmuThreadFunc loop. Setting state to STOPPED.");
+ 
+ 	// This normally calls NativeShutdownGraphics()
+--- a/Core/HLE/sceDisplay.cpp
++++ b/Core/HLE/sceDisplay.cpp
+@@ -998,6 +998,12 @@ void __DisplayFlip(int cyclesLate) {
+ 	if (numSkippedFrames >= maxFrameskip || gpu->GetRecorder()->IsActivePending()) {
+ 		skipFrame = false;
+ 	}
++	// A game may draw its picture on one side of the flip and have the PSP's dialog drawn over it on
++	// the other. Skipping then shows the picture without the dialog in turn with one that only ever gets
++	// more dialogs on top, so the screen flashes for as long as the dialog is up.
++	if (PPGeDrawsNow()) {
++		skipFrame = false;
++	}
+ 
+ 	if (skipFrame) {
+ 		// Tell the emulated GPU to skip the next frame.
+--- a/Core/HLE/sceKernelMemory.cpp
++++ b/Core/HLE/sceKernelMemory.cpp
+@@ -329,10 +329,14 @@ void __KernelMemoryInit()
+ 	userMemory.Init(PSP_GetUserMemoryBase(), PSP_GetUserPartitionEnd() - PSP_GetUserMemoryBase(), false);
+ 	volatileMemory.Init(PSP_GetVolatileMemoryStart(), PSP_GetVolatileMemoryEnd() - PSP_GetVolatileMemoryStart(), false);
+ 
+-	Memory::Memset(PSP_GetKernelMemoryBase(), 0, PSP_GetKernelMemoryEnd() - PSP_GetKernelMemoryBase());
++	// Clearing RAM that is new only has the host find 24 MB or more for it before the game starts.
++	const bool clear = !Memory::TakeNewRAM();
++	if (clear)
++		Memory::Memset(PSP_GetKernelMemoryBase(), 0, PSP_GetKernelMemoryEnd() - PSP_GetKernelMemoryBase());
+ 	NotifyMemInfo(MemBlockFlags::WRITE, PSP_GetKernelMemoryBase(), PSP_GetKernelMemoryEnd() - PSP_GetKernelMemoryBase(), "MemInitK");
+ 
+-	Memory::Memset(PSP_GetUserMemoryBase(), 0, PSP_GetUserMemoryEnd() - PSP_GetUserMemoryBase());
++	if (clear)
++		Memory::Memset(PSP_GetUserMemoryBase(), 0, PSP_GetUserMemoryEnd() - PSP_GetUserMemoryBase());
+ 	NotifyMemInfo(MemBlockFlags::WRITE, PSP_GetUserMemoryBase(), PSP_GetUserMemoryEnd() - PSP_GetUserMemoryBase(), "MemInitU");
+ 
+ 	INFO_LOG(Log::sceKernel, "Kernel and user memory pools initialized");
+--- a/Core/HLE/sceUtility.cpp
++++ b/Core/HLE/sceUtility.cpp
+@@ -558,8 +558,46 @@ const std::map<std::string, std::pair<std::string, int>, std::less<>> &GetLangVa
+ 	return langValuesMapping_;
+ }
+ 
++// birdOS: the language chosen in the handheld's menu, for as long as neither language
++// here was changed. -1 for English, which has no file, and for one the PSP doesn't have.
++static int BirdLanguage() {
++	static const int language = [] {
++		static const std::map<std::string_view, int> codes = {
++			{"es", PSP_SYSTEMPARAM_LANGUAGE_SPANISH},
++			{"pt", PSP_SYSTEMPARAM_LANGUAGE_PORTUGUESE},
++			{"fr", PSP_SYSTEMPARAM_LANGUAGE_FRENCH},
++			{"de", PSP_SYSTEMPARAM_LANGUAGE_GERMAN},
++			{"it", PSP_SYSTEMPARAM_LANGUAGE_ITALIAN},
++			{"ru", PSP_SYSTEMPARAM_LANGUAGE_RUSSIAN},
++			{"ja", PSP_SYSTEMPARAM_LANGUAGE_JAPANESE},
++			{"ko", PSP_SYSTEMPARAM_LANGUAGE_KOREAN},
++			{"zh", PSP_SYSTEMPARAM_LANGUAGE_CHINESE_SIMPLIFIED},
++		};
++		// The first word of a small file, or nothing.
++		const auto word = [](const char *path) -> std::string {
++			char text[8] = "";
++			if (FILE *file = fopen(path, "re")) {
++				if (!fgets(text, sizeof(text), file))
++					text[0] = 0;
++				fclose(file);
++			}
++			text[strcspn(text, " \r\n")] = 0;
++			return text;
++		};
++		const std::string code = word("/storage/bird-data/Bird/state/language");
++		// A switch in the menu leaves games their own language.
++		if (code.empty() || word("/storage/bird-data/Bird/state/game-language") == "off")
++			return -1;
++		const auto found = codes.find(code);
++		return found == codes.end() ? -1 : found->second;
++	}();
++	return language;
++}
++
+ int GetPSPLanguage() {
+ 	if (g_Config.iLanguage == -1) {
++		if (g_Config.sLanguageIni == "en_US" && BirdLanguage() != -1)
++			return BirdLanguage();
+ 		const auto &langValuesMapping = GetLangValuesMapping();
+ 		auto iter = langValuesMapping.find(g_Config.sLanguageIni);
+ 		if (iter != langValuesMapping.end()) {
 --- a/Core/HW/MediaEngine.cpp
 +++ b/Core/HW/MediaEngine.cpp
-@@ -233,0 +234,6 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {
+@@ -246,6 +246,12 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {
+ 		mpeg->m_mpegheaderReadPos += size;
+ 	} else {
+ 		size = mpeg->m_pdata->pop_front(buf, buf_size);
 +#ifdef USE_FFMPEG
 +		// FFmpeg's bundled 3.0 read 0 as the end. Newer ones ask again at
 +		// once, forever. The next read clears this after a refill.
 +		if (size <= 0)
 +			return AVERROR_EOF;
 +#endif
-diff --git a/Core/SaveState.cpp b/Core/SaveState.cpp
-index 37c12ca..285c445 100644
+ 		if (size > 0)
+ 			mpeg->m_decodingsize = size;
+ 	}
+--- a/Core/HW/StereoResampler.cpp
++++ b/Core/HW/StereoResampler.cpp
+@@ -36,6 +36,12 @@
+ // How long a dropped excess is crossfaded over, so the skip doesn't click. Shorter than any drop.
+ static const int EXCESS_DROP_FADE = 128;  // 2.9 ms
+ 
++// birdOS, see ReserveFor.
++#define RESERVE_MARGIN 350  // 8 ms
++#define RESERVE_MIN 882  // 20 ms
++#define RESERVE_MAX 3500  // 79 ms
++#define RESERVE_STEP 44  // 1 ms a second
++
+ #define MAX_FREQ_SHIFT  600.0f  // how far off can we be from 44100 Hz
+ #define CONTROL_FACTOR  0.2f // in freq_shift per fifo size offset
+ #define CONTROL_AVG     32.0f
+@@ -59,7 +65,7 @@ static const int EXCESS_DROP_FADE = 128;  // 2.9 ms
+ #include "Core/System.h"
+ 
+ StereoResampler::StereoResampler() noexcept
+-		: maxBufsize_(MAX_BUFSIZE_DEFAULT)
++		: maxBufsize_(MAX_BUFSIZE_EXTRA)
+ 	  , targetBufsize_(TARGET_BUFSIZE_DEFAULT) {
+ 	// Need to have space for the worst case in case it changes.
+ 	buffer_ = new int16_t[MAX_BUFSIZE_EXTRA * 2]();
+@@ -103,13 +109,49 @@ int StereoResampler::TargetBufferSize() {
+ 	return target;
+ }
+ 
++// birdOS: the buffer holds what this game has needed lately. A picture that takes longer, or a
++// thread that comes late, lets the level fall below its average. The deepest fall of the last
++// half minute, one output period and a margin are kept ready. A game that keeps up gets its sound
++// sooner that way, and one that stumbles every few seconds doesn't run dry each time. A fall
++// that no reserve could cover, such as loading, doesn't count. Returns frames at 44.1 kHz.
++int StereoResampler::ReserveFor(float numLeft, float need) {
++	const int before = reserve_.load(std::memory_order_relaxed);
++	if (!before) {
++		levelAvg_ = numLeft;
++	}
++	levelAvg_ += (numLeft - levelAvg_) * need / 44100.0f;
++	missing_ = numLeft < need ? missing_ + need - numLeft : 0.0f;
++	dip_ = std::max(dip_, levelAvg_ - numLeft + missing_);
++	const float most = RESERVE_MAX - RESERVE_MARGIN - need;
++	if (numLeft >= levelAvg_) {
++		// The fall is over, so its depth is known.
++		if (dip_ <= most) {
++			dips_[dipSecond_] = std::max(dips_[dipSecond_], dip_);
++		}
++		dip_ = 0.0f;
++	}
++	int after = before ? before : TARGET_BUFSIZE_DEFAULT;
++	const float peak = *std::max_element(dips_, dips_ + DIP_SECONDS);
++	const int wanted = std::max(RESERVE_MIN, (int)(peak + need) + RESERVE_MARGIN);
++	dipSamples_ += (u32)need;
++	if (dipSamples_ >= 44100) {
++		dipSamples_ = 0;
++		dipSecond_ = (dipSecond_ + 1) % DIP_SECONDS;
++		dips_[dipSecond_] = 0.0f;
++		// Slowly down, so that nothing has to be dropped.
++		after = std::max(wanted, after - RESERVE_STEP);
++	}
++	return std::max(wanted, after);
++}
++
+ void StereoResampler::UpdateBufferSize() {
+ 	targetBufsize_ = TargetBufferSize();
+-	if (g_Config.bExtraAudioBuffering || targetBufsize_ * 2 > MAX_BUFSIZE_DEFAULT) {
+-		maxBufsize_ = MAX_BUFSIZE_EXTRA;
+-	} else {
+-		maxBufsize_ = MAX_BUFSIZE_DEFAULT;
++	const int reserve = reserve_.load(std::memory_order_relaxed);
++	if (reserve && __DisplayGetLagSyncMode() != LagSyncMode::PACING && !g_Config.bExtraAudioBuffering) {
++		targetBufsize_ = reserve;
+ 	}
++	// Always the whole buffer: changing the size while it plays would mix up what is in it.
++	maxBufsize_ = MAX_BUFSIZE_EXTRA;
+ }
+ 
+ // factor is a 0.12-bit fixed point number.
+@@ -216,6 +258,8 @@ int StereoResampler::Mix(s16 *samples, unsigned int numSamples, bool consider_fr
+ 	numLeft -= droppedSamples_;
+ 	droppedSamples_ = 0;
+ 
++	reserve_.store(ReserveFor(numLeft, numSamples * 44100.0f / sample_rate), std::memory_order_relaxed);
++
+ 	// The rate adjustment below can only drain a full buffer slowly (taking around ten seconds from
+ 	// a startup fill down to a small target), so drop a lasting excess in one go. The lowest level
+ 	// over a window only stays high when there's an excess: when emulation bursts a frame of audio
+--- a/Core/HW/StereoResampler.h
++++ b/Core/HW/StereoResampler.h
+@@ -80,6 +80,18 @@ private:
+ 
+ 	int droppedSamples_ = 0;
+ 
++	// birdOS: how far the level fell below its own average, the most in each recent second. See Mix.
++	enum { DIP_SECONDS = 30 };
++	float dips_[DIP_SECONDS]{};
++	int dipSecond_ = 0;
++	u32 dipSamples_ = 0;
++	float dip_ = 0.0f;
++	float missing_ = 0.0f;
++	float levelAvg_ = 0.0f;
++	std::atomic<int> reserve_{};
++
++	int ReserveFor(float numLeft, float need);
++
+ 	// Lowest buffer level seen this window, see Mix.
+ 	int windowMin_ = INT32_MAX;
+ 	u32 windowSamples_ = 0;
+--- a/Core/MemMap.cpp
++++ b/Core/MemMap.cpp
+@@ -23,6 +23,7 @@
+ 
+ #include <algorithm>
+ #include <mutex>
++#include <utility>
+ 
+ #include "Common/CommonTypes.h"
+ #include "Common/MemArena.h"
+@@ -498,6 +499,12 @@ static bool IsPlausibleMemorySize(u32 size) {
+ 	return size != 0 && size <= (u32)MAX_MMAP_SIZE * 3 && (size & 0xFFFFF) == 0;
+ }
+ 
++static bool newRAM;
++
++bool TakeNewRAM() {
++	return std::exchange(newRAM, false);
++}
++
+ bool Init(MemMapSetupFlags flags) {
+ 	_dbg_assert_msg_(g_MemorySize <= MAX_MMAP_SIZE * 3, "ACK - too much memory for three mmap views.");
+ 	for (size_t i = 0; i < ARRAY_SIZE(views); i++) {
+@@ -532,6 +539,7 @@ bool Init(MemMapSetupFlags flags) {
+ 	g_mainSpace.blockShadow = blockShadow;
+ 	memset(g_unmappedBootPage, 0, sizeof(g_unmappedBootPage));
+ 	MemFault_Init();
++	newRAM = true;
+ 	return true;
+ }
+ 
+@@ -546,6 +554,7 @@ bool Reinit() {
+ 	MemMapSetupFlags flags = g_setupFlags;
+ 	Shutdown();
+ 	const bool success = Init(flags);
++	newRAM = false;  // The state being loaded fills it, but a game may start another program later.
+ 	Core_NotifyLifecycle(CoreLifecycle::MEMORY_REINITED);
+ 	return success;
+ }
+--- a/Core/MemMap.h
++++ b/Core/MemMap.h
+@@ -200,6 +200,8 @@ struct RamCompare {
+ 
+ // Init and Shutdown
+ bool Init(MemMapSetupFlags flags);
++// Whether RAM is new since Init and so still zero. True once.
++bool TakeNewRAM();
+ void Shutdown();
+ void DoState(PointerWrap &p, RamCompare *compare = nullptr);
+ 
 --- a/Core/SaveState.cpp
 +++ b/Core/SaveState.cpp
-@@ -17,0 +18 @@
+@@ -40,6 +40,7 @@
+ #include "Common/StringUtils.h"
+ #include "Common/TimeUtil.h"
+ 
 +#include "bird-psp.h"
-@@ -336 +337 @@ int g_screenshotFailures;
--		return PSP_CoreParameter().fileToStart.WithReplacedExtension("").GetFilename();
+ #include "Core/SaveState.h"
+ #include "Core/Config.h"
+ #include "Core/Core.h"
+@@ -189,6 +190,8 @@ static std::vector<std::function<void(bool)>> g_completions;
+ 
+ int g_screenshotFailures;
+ 
++static std::atomic<bool> birdLoading;   // until then the game is not where it was left
++
+ 	CChunkFileReader::Error SaveToRam(std::vector<u8> &data) {
+ 		SaveStart state;
+ 		state.countsAsSave = false;
+@@ -691,7 +694,7 @@ int g_screenshotFailures;
+ 	}
+ 
+ 	std::string GetGamePrefix(const ParamSFOData &paramSFO) {
+-		return GenerateFullDiscId(paramSFO);
 +		return BirdSlotPrefix(PSP_CoreParameter().fileToStart.ToString());
-@@ -346 +347 @@ int g_screenshotFailures;
--		return GetSysDirectory(DIRECTORY_SAVESTATE) / filename;
-+		return (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / filename;
-@@ -414 +415 @@ int g_screenshotFailures;
--				Path backup = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
-+				Path backup = (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
-@@ -417 +418 @@ int g_screenshotFailures;
--				auto saveCallback = [prefix, fn, backup, slot, callback](Status status, std::string_view message) {
-+				auto saveCallback = [prefix, fn, slot, callback](Status status, std::string_view message) {
-@@ -419,2 +419,0 @@ int g_screenshotFailures;
--						DeleteIfExists(backup);
--						File::Rename(backup.WithExtraExtension(".tmp"), backup);
-@@ -424,0 +424,2 @@ int g_screenshotFailures;
-+						if (callback) callback(status, message);
-+						return;
-@@ -429,6 +430 @@ int g_screenshotFailures;
--				if (!backup.empty()) {
--					Save(backup.WithExtraExtension(".tmp"), LOAD_UNDO_SLOT, saveCallback);
--				} else {
--					ERROR_LOG(Log::SaveState, "Saving load undo state failed. Error in the file system.");
--					Load(fn, slot, callback);
--				}
-+				Save(backup, LOAD_UNDO_SLOT, saveCallback);
-@@ -459 +455 @@ int g_screenshotFailures;
+ 	}
+ 
+ 	// The prefix is always based on GenerateFullDiscId. So we can find these by scanning, too.
+@@ -805,7 +808,7 @@ int g_screenshotFailures;
+ 			return false;
+ 		}
+ 
 -		Path fn = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
-+		Path fn = (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
-@@ -478 +473,0 @@ int g_screenshotFailures;
--		Path fnUndo = GenerateSaveSlotPath(gamePrefix, slot, UNDO_STATE_EXTENSION);
-@@ -480,2 +474,0 @@ int g_screenshotFailures;
--			Path shot = GenerateSaveSlotPath(gamePrefix, slot, SCREENSHOT_EXTENSION);
--
-@@ -483 +476 @@ int g_screenshotFailures;
--			auto renameCallback = [fn, fnUndo, prefix, slot, callback](Status status, std::string_view message) {
-+			Save(fn, slot, [prefix, slot, callback](Status status, std::string_view message) {
-@@ -484,0 +478 @@ int g_screenshotFailures;
-+					Path shot = GenerateSaveSlotPath(prefix, slot, SCREENSHOT_EXTENSION);
-@@ -486,2 +480,3 @@ int g_screenshotFailures;
--						DeleteIfExists(fnUndo);
--						RenameIfExists(fn, fnUndo);
-+						Path shotUndo = GenerateSaveSlotPath(prefix, slot, UNDO_SCREENSHOT_EXTENSION);
-+						DeleteIfExists(shotUndo);
-+						RenameIfExists(shot, shotUndo);
-@@ -491,2 +485,0 @@ int g_screenshotFailures;
--					} else {
--						DeleteIfExists(fn);
-@@ -494 +487,3 @@ int g_screenshotFailures;
--					File::Rename(fn.WithExtraExtension(".tmp"), fn);
-+					DeleteIfExists(shot);
-+					ScheduleSaveScreenshot(shot);
-+					Rescan(prefix);
-@@ -496 +491 @@ int g_screenshotFailures;
--				if (callback) {
-+				if (callback)
-@@ -498,10 +493 @@ int g_screenshotFailures;
--				}
--			};
--			// Let's also create a screenshot.
--			if (g_Config.bEnableStateUndo) {
--				Path shotUndo = GenerateSaveSlotPath(gamePrefix, slot, UNDO_SCREENSHOT_EXTENSION);
--				DeleteIfExists(shotUndo);
--				RenameIfExists(shot, shotUndo);
--			}
--			ScheduleSaveScreenshot(shot);
--			Save(fn.WithExtraExtension(".tmp"), slot, renameCallback);
-+			});
-@@ -514 +499,0 @@ int g_screenshotFailures;
--		Rescan(gamePrefix);
-@@ -530,2 +515,7 @@ int g_screenshotFailures;
--			SwapIfExists(shotUndo, shot);
--			SwapIfExists(fnUndo, fn);
++		Path fn = GetSysDirectory(DIRECTORY_SAVESTATE) / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
+ 		if (!fn.empty()) {
+ 			Load(fn, LOAD_UNDO_SLOT, callback);
+ 			return true;
+@@ -863,11 +866,15 @@ int g_screenshotFailures;
+ 		// Do nothing if there's no undo.
+ 		if (File::Exists(fnUndo)) {
+ 			Path fn = GenerateSaveSlotPath(gamePrefix, slot, STATE_EXTENSION);
 +			if (!BirdUndoState(fn.c_str(), fnUndo.c_str()))
 +				return false;
+ 			Path shot = GenerateSaveSlotPath(gamePrefix, slot, SCREENSHOT_EXTENSION);
+ 			Path shotUndo = GenerateSaveSlotPath(gamePrefix, slot, UNDO_SCREENSHOT_EXTENSION);
+ 			// Swap them so they can undo again to redo.  Mistakes happen.
+-			SwapIfExists(shotUndo, shot);
+-			SwapIfExists(fnUndo, fn);
 +			if (File::Exists(shotUndo))
 +				SwapIfExists(shotUndo, shot);
 +			else
 +				RenameIfExists(shot, shotUndo);
-+			Rescan(gamePrefix);
-@@ -558,3 +548 @@ int g_screenshotFailures;
--		bool retval = UndoSaveSlot(gamePrefix, g_Config.iStateUndoLastSaveSlot);
--		Rescan(gamePrefix);
--		return retval;
-+		return UndoSaveSlot(gamePrefix, g_Config.iStateUndoLastSaveSlot);
-@@ -571 +559,2 @@ int g_screenshotFailures;
--		if (!File::GetFilesInDir(GetSysDirectory(DIRECTORY_SAVESTATE), &file, nullptr, 0, prefix)) {
-+		g_files.clear();
-+		if (!File::GetFilesInDir((GetSysDirectory(DIRECTORY_SAVESTATE) / "bird"), &file, nullptr, 0, prefix)) {
-@@ -576 +564,0 @@ int g_screenshotFailures;
--		g_files.clear();
-@@ -608 +596 @@ int g_screenshotFailures;
+ 			Rescan(gamePrefix);
+ 			return true;
+ 		}
+@@ -960,7 +967,7 @@ int g_screenshotFailures;
+ 	}
+ 
+ 	bool HasUndoLoad(std::string_view gamePrefix) {
 -		Path fn = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
-+		Path fn = (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
-@@ -711,2 +699,2 @@ int g_screenshotFailures;
--		std::vector<Operation> copy = g_pendingOperations;
--		g_pendingOperations.clear();
-+		std::vector<Operation> copy;
-+		copy.swap(g_pendingOperations);
-@@ -871 +859,2 @@ int g_screenshotFailures;
--				result = CChunkFileReader::Save(op.filename, title, PPSSPP_GIT_VERSION, state);
-+				result = CChunkFileReader::Save(op.filename, title, PPSSPP_GIT_VERSION, state,
-+					op.slot >= 0 && g_Config.bEnableStateUndo ? op.filename.WithReplacedExtension(".undo.ppst").c_str() : nullptr);
-@@ -967 +956 @@ int g_screenshotFailures;
--		File::CreateFullPath(GetSysDirectory(DIRECTORY_SAVESTATE));
-+		File::CreateFullPath((GetSysDirectory(DIRECTORY_SAVESTATE) / "bird"));
-@@ -994,0 +984,2 @@ int g_screenshotFailures;
++		Path fn = GetSysDirectory(DIRECTORY_SAVESTATE) / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
+ 		return File::Exists(fn) && g_Config.sStateLoadUndoGame == gamePrefix;
+ 	}
+ 
+@@ -1235,8 +1242,6 @@ int g_screenshotFailures;
+ 	// What a save's worker job needs, and its completion after.
+ 	struct SaveJob {
+ 		Path path;
+-		// Where the file is written: path, or for a slot save, a temporary file moved into place after.
+-		Path writePath;
+ 		std::string slotGamePrefix;
+ 		int slot;
+ 		// For a slot save: whether the old state was kept as the slot's undo, and where.
+@@ -1292,7 +1297,6 @@ int g_screenshotFailures;
+ 		INFO_LOG(Log::SaveState, "Saving state to '%s'", op.path.c_str());
+ 		SaveJob job;
+ 		job.path = op.path;
+-		job.writePath = op.slotGamePrefix.empty() ? op.path : op.path.WithExtraExtension(".tmp");
+ 		job.slotGamePrefix = op.slotGamePrefix;
+ 		job.slot = op.slot;
+ 		job.callback = op.callback;
+@@ -1322,20 +1326,10 @@ int g_screenshotFailures;
+ 
+ 		g_saveSnapshots++;
+ 		RunOnWorker([job, title, buffer, size]() {
+-			CChunkFileReader::Error result = CChunkFileReader::SaveFile(job.writePath, title, PPSSPP_GIT_VERSION, buffer, size);
++			// Moves into place complete, and the old state to its undo name in the same step.
++			CChunkFileReader::Error result = CChunkFileReader::SaveFile(job.path, title, PPSSPP_GIT_VERSION, buffer, size,
++				job.keepUndo ? job.undoPath.c_str() : nullptr);
+ 			g_saveSnapshots--;
+-			if (result == CChunkFileReader::ERROR_NONE && !job.slotGamePrefix.empty()) {
+-				if (job.keepUndo) {
+-					DeleteIfExists(job.undoPath);
+-					RenameIfExists(job.path, job.undoPath);
+-				} else {
+-					DeleteIfExists(job.path);
+-				}
+-				if (!File::Rename(job.writePath, job.path)) {
+-					ERROR_LOG(Log::SaveState, "Failed to move '%s' into place", job.writePath.c_str());
+-					result = CChunkFileReader::ERROR_BAD_FILE;
+-				}
+-			}
+ 			PostCompletion([job, result](bool callCallbacks) {
+ 				FinishSave(job, result, callCallbacks);
+ 			});
+@@ -1346,7 +1340,7 @@ int g_screenshotFailures;
+ 	// Keeps the state a slot load replaced, as load undo: the snapshot RunLoad took before loading (which
+ 	// this takes ownership of), compressed and written on the worker.
+ 	static void SaveLoadUndo(const std::string &gamePrefix, u8 *buffer, size_t size) {
+-		Path backup = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
++		Path backup = GetSysDirectory(DIRECTORY_SAVESTATE) / (gamePrefix + "_" + LOAD_UNDO_NAME);
+ 		if (backup.empty()) {
+ 			ERROR_LOG(Log::SaveState, "Saving load undo state failed. Error in the file system.");
+ 			free(buffer);
+@@ -1356,16 +1350,8 @@ int g_screenshotFailures;
+ 		std::string title = g_paramSFO.GetValueString("TITLE");
+ 		g_saveSnapshots++;
+ 		RunOnWorker([backup, title, buffer, size, gamePrefix]() {
+-			Path temp = backup.WithExtraExtension(".tmp");
+-			CChunkFileReader::Error result = CChunkFileReader::SaveFile(temp, title, PPSSPP_GIT_VERSION, buffer, size);
++			CChunkFileReader::Error result = CChunkFileReader::SaveFile(backup, title, PPSSPP_GIT_VERSION, buffer, size);
+ 			g_saveSnapshots--;
+-			if (result == CChunkFileReader::ERROR_NONE) {
+-				DeleteIfExists(backup);
+-				if (!File::Rename(temp, backup)) {
+-					// The undo would load whatever was there before, maybe another game's state.
+-					result = CChunkFileReader::ERROR_BAD_FILE;
+-				}
+-			}
+ 			// Not a callback, so it runs at shutdown too.
+ 			PostCompletion([result, gamePrefix](bool) {
+ 				if (result == CChunkFileReader::ERROR_NONE) {
+@@ -1429,7 +1415,8 @@ int g_screenshotFailures;
+ 		const bool keepUndo = !op.slotGamePrefix.empty() && g_Config.bEnableStateUndo;
+ 		u8 *snapshot = nullptr;
+ 		size_t snapshotSize = 0;
+-		{
++		// A resume point loads into a game that has just started, so a reset is as good.
++		if (!birdLoading) {
+ 			SaveStart current;
+ 			current.countsAsSave = keepUndo;
+ 			if (CChunkFileReader::MeasureAndSavePtr(current, &snapshot, &snapshotSize) != CChunkFileReader::ERROR_NONE) {
+@@ -1723,3 +1710,5 @@ int g_screenshotFailures;
+ 	}
+ 
+ }  // namespace SaveState
 +
 +#include "bird-psp-resume.h"
-diff --git a/Core/SaveState.h b/Core/SaveState.h
-index c8400ba..2cbadc6 100644
 --- a/Core/SaveState.h
 +++ b/Core/SaveState.h
-@@ -43,0 +44,4 @@ namespace SaveState {
+@@ -48,6 +48,10 @@ namespace SaveState {
+ 	void Init();
+ 	void Shutdown();
+ 
 +	// Go on where the game was left (bird-psp-resume.h).
 +	bool BirdResume();
 +	void BirdLeave();
 +
-diff --git a/Core/Util/PortManager.cpp b/Core/Util/PortManager.cpp
-index 0b963a9..761fe7c 100644
---- a/Core/Util/PortManager.cpp
-+++ b/Core/Util/PortManager.cpp
-@@ -43,0 +44,2 @@
-+#include <chrono>
-+#include <condition_variable>
-@@ -47,0 +50,2 @@ std::thread upnpServiceThread;
-+static std::mutex upnpWakeLock;
-+static std::condition_variable upnpWake;
-@@ -480 +484,5 @@ int upnpService(const unsigned int timeout) {
--		sleep_ms(g_Config.bEnableUPnP ? 1 : 500, "upnp-poll");
-+		// Closing the emulator waits for this thread, so it must not sleep through that.
-+		{
-+			std::unique_lock<std::mutex> wait(upnpWakeLock);
-+			upnpWake.wait_for(wait, std::chrono::milliseconds(g_Config.bEnableUPnP ? 1 : 500), [] { return !upnpServiceRunning; });
-+		}
-@@ -536 +544,5 @@ void __UPnPShutdown() {
--		upnpServiceRunning = false;
-+		{
-+			std::lock_guard<std::mutex> guard(upnpWakeLock);
-+			upnpServiceRunning = false;
-+		}
-+		upnpWake.notify_all();
-diff --git a/SDL/SDLMain.cpp b/SDL/SDLMain.cpp
-index 7c138de..fb3aaf7 100644
+ 	// Cycle through the 5 savestate slots
+ 	void PrevSlot();
+ 	void NextSlot();
+--- a/Core/Util/PPGeDraw.cpp
++++ b/Core/Util/PPGeDraw.cpp
+@@ -81,6 +81,8 @@ static u32 dataWritePtr;
+ constexpr u32 dataSize = 0x10000; // should be enough for a frame of gui...
+ 
+ static u8 *g_atlasImageData = nullptr;
++// The size of ppge_atlas.zim, known here so that starting a game doesn't have to unpack it.
++constexpr int ATLAS_SIDE = 2048;
+ 
+ static PSPPointer<u16_le> palette;
+ constexpr u32 paletteSize = sizeof(u16) * 16;
+@@ -238,19 +240,27 @@ void __PPGeSetupListArgs() {
+ 	}
+ }
+ 
+-void __PPGeInit() {
++// The font and pictures of the dialogs, unpacked when the first one is drawn or measured.
++static void LoadAtlas() {
++	if (g_atlasImageData)
++		return;
++
+ 	u8 *imageData[12]{};
+ 	int width[12]{};
+ 	int height[12]{};
+ 	int flags = 0;
+ 
+-	// TODO: Load the atlas on a thread!
+-
+ 	bool loadedZIM = LoadZIM("ppge_atlas.zim", width, height, &flags, imageData);
+ 	if (!loadedZIM) {
+ 		ERROR_LOG(Log::sceGe, "Failed to load ppge_atlas.zim.\n\nPlace it in the directory \"assets\" under your PPSSPP directory.\n\nPPGe stuff will not be drawn.");
+ 	}
+ 
++	if (loadedZIM && (width[0] != ATLAS_SIDE || height[0] != ATLAS_SIDE)) {
++		ERROR_LOG(Log::sceGe, "ppge_atlas.zim is %dx%d", width[0], height[0]);
++		free(imageData[0]);
++		loadedZIM = false;
++	}
++
+ 	if (loadedZIM) {
+ 		size_t atlas_data_size;
+ 		if (!g_ppge_atlas.IsMetadataLoaded()) {
+@@ -261,20 +271,9 @@ void __PPGeInit() {
+ 		}
+ 	}
+ 
+-	u32 atlasSize = height[0] * width[0] / 2;  // it's a 4-bit paletted texture in ram
+-	atlasWidth = width[0];
+-	atlasHeight = height[0];
+-	dlPtr = __PPGeDoAlloc(dlSize, false, "PPGe Display List");
+-	dataPtr = __PPGeDoAlloc(dataSize, false, "PPGe Vertex Data");
+-	__PPGeSetupListArgs();
+-	palette = __PPGeDoAlloc(paletteSize, false, "PPGe Texture Palette");
+-	Memory::Memcpy(palette.ptr, (const void *)paletteData, paletteSize, "PPGe Palette");
+-
++	g_atlasImageData = new u8[g_ppgeAtlasFakeSize]{};
+ 	if (loadedZIM) {
+ 		const u32_le *imagePtr = (u32_le *)imageData[0];
+-		_dbg_assert_(!g_atlasImageData);
+-		g_atlasImageData = new u8[atlasSize];
+-		g_ppgeAtlasFakeSize = atlasSize;
+ 
+ 		// Palettize to 4-bit, the easy way.
+ 		for (int i = 0; i < width[0] * height[0] / 2; i++) {
+@@ -289,6 +288,18 @@ void __PPGeInit() {
+ 
+ 		free(imageData[0]);
+ 	}
++}
++
++void __PPGeInit() {
++	_dbg_assert_(!g_atlasImageData);
++	g_ppgeAtlasFakeSize = ATLAS_SIDE * ATLAS_SIDE / 2;  // it's a 4-bit paletted texture in ram
++	atlasWidth = ATLAS_SIDE;
++	atlasHeight = ATLAS_SIDE;
++	dlPtr = __PPGeDoAlloc(dlSize, false, "PPGe Display List");
++	dataPtr = __PPGeDoAlloc(dataSize, false, "PPGe Vertex Data");
++	__PPGeSetupListArgs();
++	palette = __PPGeDoAlloc(paletteSize, false, "PPGe Texture Palette");
++	Memory::Memcpy(palette.ptr, (const void *)paletteData, paletteSize, "PPGe Palette");
+ 
+ 	// We can't create it here, because Android needs it on the right thread.
+ 	// Avoid creating ever on headless just to be safe.
+@@ -296,7 +307,7 @@ void __PPGeInit() {
+ 	textDrawer = nullptr;
+ 	textDrawerImages.clear();
+ 
+-	INFO_LOG(Log::sceGe, "PPGe drawing library initialized. DL: %08x Data: %08x Atlas (%i) Args: %08x", dlPtr, dataPtr, atlasSize, listArgs.ptr);
++	INFO_LOG(Log::sceGe, "PPGe drawing library initialized. DL: %08x Data: %08x Atlas (%i) Args: %08x", dlPtr, dataPtr, g_ppgeAtlasFakeSize, listArgs.ptr);
+ }
+ 
+ void __PPGeDoState(PointerWrap &p)
+@@ -415,13 +426,19 @@ void __PPGeShutdown() {
+ }
+ 
+ const u8 *PPGeAtlasGetData() {
++	LoadAtlas();
+ 	return g_atlasImageData;
+ }
+ 
++// Frames since a dialog was drawn, up to 2. Not saved: a dialog that is up draws again right away.
++static int framesSinceDraw = 2;
++
+ void PPGeBegin() {
+ 	if (!dlPtr)
+ 		return;
+ 
++	LoadAtlas();
++
+ 	// Reset write pointers to start of command and data buffers.
+ 	dlWritePtr = dlPtr;
+ 	dataWritePtr = dataPtr;
+@@ -469,6 +486,7 @@ void PPGeEnd()
+ 
+ 	if (dataWritePtr > dataPtr) {
+ 		// We actually drew something
++		framesSinceDraw = 0;
+ 		gpu->EnableInterrupts(false);
+ 		NotifyMemInfo(MemBlockFlags::WRITE, dlPtr, dlWritePtr - dlPtr, "PPGe ListCmds");
+ 		u32 list = hleCall(sceGe_user, u32, sceGeListEnQueue, currentMIPS, dlPtr, dlWritePtr, -1, listArgs.ptr);
+@@ -793,6 +811,7 @@ void PPGeMeasureText(float *w, float *h, std::string_view text, float scale, int
+ 		return;
+ 	}
+ 
++	LoadAtlas();
+ 	if (!g_ppge_atlas.IsMetadataLoaded() || g_ppge_atlas.num_fonts < 1) {
+ 		if (w)
+ 			*w = 0;
+@@ -1495,7 +1514,15 @@ void PPGeImage::SetTexture() {
+ 	}
+ }
+ 
++bool PPGeDrawsNow() {
++	return framesSinceDraw < 2;
++}
++
+ void PPGeNotifyFrame() {
++	if (framesSinceDraw < 2) {
++		framesSinceDraw++;
++	}
++
+ 	if (textDrawer) {
+ 		textDrawer->OncePerFrame();
+ 	}
+--- a/Core/Util/PPGeDraw.h
++++ b/Core/Util/PPGeDraw.h
+@@ -108,6 +108,8 @@ void PPGeScissor(int x1, int y1, int x2, int y2);
+ void PPGeScissorReset();
+ 
+ void PPGeNotifyFrame();
++// Whether a dialog was drawn in this frame or the one before.
++bool PPGeDrawsNow();
+ const u8 *PPGeAtlasGetData();
+ 
+ class PPGeImage {
+--- a/Core/Util/PathUtil.cpp
++++ b/Core/Util/PathUtil.cpp
+@@ -103,8 +103,9 @@ Path GetPSPFolderOf(const Path &memStickDirectory) {
+ }
+ 
+ Path GetSysDirectory(PSPDirectories directoryType) {
+-	const Path &memStickDirectory = g_Config.memStickDirectory;
+-	const Path pspDirectory = GetPSPFolderOf(memStickDirectory);
++	// birdOS: settings live with the system's, games, saves and states on the card.
++	const Path memStickDirectory("/storage/roms/psp");
++	const Path pspDirectory("/storage/.config/ppsspp/PSP");
+ 
+ 	switch (directoryType) {
+ 	case DIRECTORY_PSP:
+@@ -114,9 +115,9 @@ Path GetSysDirectory(PSPDirectories directoryType) {
+ 	case DIRECTORY_GAME:
+ 		return pspDirectory / "GAME";
+ 	case DIRECTORY_SAVEDATA:
+-		return pspDirectory / "SAVEDATA";
++		return memStickDirectory / "PSP/SAVEDATA";
+ 	case DIRECTORY_SCREENSHOT:
+-		return pspDirectory / "SCREENSHOT";
++		return Path("/storage/roms/screenshots");
+ 	case DIRECTORY_SYSTEM:
+ 		return pspDirectory / "SYSTEM";
+ 	case DIRECTORY_PAUTH:
+@@ -126,7 +127,7 @@ Path GetSysDirectory(PSPDirectories directoryType) {
+ 	case DIRECTORY_DUMP:
+ 		return pspDirectory / "SYSTEM/DUMP";
+ 	case DIRECTORY_SAVESTATE:
+-		return pspDirectory / "PPSSPP_STATE";
++		return Path("/storage/roms/savestates/psp/ppsspp-sa/bird");
+ 	case DIRECTORY_CACHE:
+ 		return pspDirectory / "SYSTEM/CACHE";
+ 	case DIRECTORY_TEXTURES:
+@@ -152,11 +153,11 @@ Path GetSysDirectory(PSPDirectories directoryType) {
+ 		return pspDirectory / "NAND";
+ 
+ 	case DIRECTORY_MEMSTICK_ROOT:
+-		return g_Config.memStickDirectory;
++		return memStickDirectory;
+ 		// Just return the memory stick root if we run into some sort of problem.
+ 	default:
+ 		ERROR_LOG(Log::FileSystem, "Unknown directory type.");
+-		return g_Config.memStickDirectory;
++		return pspDirectory;
+ 	}
+ }
+ 
+--- a/GPU/Common/ReplacedTexture.cpp
++++ b/GPU/Common/ReplacedTexture.cpp
+@@ -16,6 +16,7 @@
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
+ #include <algorithm>
++#include <mutex>
+ #include <new>
+ 
+ #include "ppsspp_config.h"
+@@ -689,6 +690,10 @@ ReplacedTexture::LoadLevelResult ReplacedTexture::LoadLevelData(VFSFileReference
+ 		buffer.resize(vfs_->Read(openFile, &buffer[0], buffer.size()));
+ 		closeFile();
+ 
++		// Builds its tables: more work than the rest of starting a game, so not before a pack needs them.
++		static std::once_flag basisuInitialized;
++		std::call_once(basisuInitialized, [] { basist::basisu_transcoder_init(); });
++
+ 		basist::ktx2_transcoder transcoder;
+ 		if (!transcoder.init(buffer.data(), (int)buffer.size())) {
+ 			WARN_LOG(Log::TexReplacement, "Error reading KTX file");
+--- a/GPU/Common/TextureReplacer.cpp
++++ b/GPU/Common/TextureReplacer.cpp
+@@ -22,7 +22,6 @@
+ #include <memory>
+ #include <png.h>
+ 
+-#include "ext/basis_universal/basisu_transcoder.h"
+ #include "ext/xxhash.h"
+ 
+ #include "Common/Data/Format/IniFile.h"
+@@ -51,19 +50,10 @@ static const std::string NEW_TEXTURE_DIR = "new/";
+ static const int VERSION = 1;
+ static const double MAX_CACHE_SIZE = 4.0;
+ 
+-// basisu only needs to be initialized once, to build some tables. This global is enough to track that.
+-// Doesn't need to be deinited.
+-static bool basisu_initialized = false;
+-
+ static void ScanForHashNamedFiles(VFSBackend *dir, std::map<ReplacementCacheKey, std::map<int, std::string>> *filenameMap);
+ static void ComputeAliasMap(std::unordered_map<ReplacementCacheKey, std::string> *aliases, const std::map<ReplacementCacheKey, std::map<int, std::string>> &filenameMap);
+ 
+ TextureReplacer::TextureReplacer(Draw::DrawContext *draw) {
+-	if (!basisu_initialized) {
+-		basist::basisu_transcoder_init();
+-		basisu_initialized = true;
+-	}
+-
+ 	// We don't want to keep the draw object around, so extract the info we need.
+ 	// In tests, draw may be null; formats then just default to unsupported.
+ 	if (draw) {
+--- a/SDL/SDLJoystick.cpp
++++ b/SDL/SDLJoystick.cpp
+@@ -23,19 +23,7 @@ SDLJoystick::SDLJoystick(bool init_SDL ) : registeredAsEventHandler(false) {
+ 		SDL_Init(SDL_INIT_JOYSTICK | SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
+ 	}
+ 
+-	const char *dbPath = "gamecontrollerdb.txt";
+-	size_t size;
+-	u8 *mappingData = g_VFS.ReadFile(dbPath, &size);
+-	if (mappingData) {
+-		DEBUG_LOG(Log::System, "loading control pad mappings from '%s'", dbPath);
+-		SDL_IOStream *io = SDL_IOFromConstMem(mappingData, size);
+-		if (SDL_AddGamepadMappingsFromIO(io, true) == -1) {
+-			ERROR_LOG(Log::System, "Failed to read mapping data - corrupt?");
+-		}
+-		delete[] mappingData;
+-	} else {
+-		WARN_LOG(Log::System, "gamecontrollerdb.txt missing?");
+-	}
++	// SDL has read birdOS's list of controllers, which SDL_GAMECONTROLLERCONFIG_FILE names.
+ 	setUpControllers();
+ }
+ 
 --- a/SDL/SDLMain.cpp
 +++ b/SDL/SDLMain.cpp
-@@ -67,0 +68 @@ SDLJoystick *joystick = NULL;
+@@ -38,6 +38,7 @@ SDLJoystick *joystick = NULL;
+ #include "Common/GPU/thin3d.h"
+ #include "Common/Audio/AudioBackend.h"
+ #include "Core/CmdLine.h"
 +#include "Common/Serialize/Serializer.h"
-@@ -854,0 +856,2 @@ static std::atomic<int> emuThreadState((int)EmuThreadState::DISABLED);
-+namespace SaveState { void BirdLeave(); }  // X11 has other plans for the names in its header
+ #include "Core/EmuThread.h"
+ #include "ext/glslang/glslang/Public/ShaderLang.h"
+ #include "Common/Data/Format/PNGLoad.h"
+@@ -2057,9 +2058,7 @@ void UpdateSDLCursor() {
+ 	// In fullscreen while in-game, the cursor auto-hides once the mouse has been still for a
+ 	// moment, and comes back as soon as it's moved again. Same idea as the Windows version.
+ 	// While a button is held the user is interacting, so keep it visible.
+-	const bool buttonDown = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
+-	const bool autoHide = g_Config.bFullScreen && lastUIState == UISTATE_INGAME && !buttonDown;
+-	const bool visible = !autoHide || time_now_d() - g_lastCursorMoveTime < CURSOR_HIDE_DELAY;
++	const bool visible = false;  // birdOS: no mouse
+ 
+ 	static bool cursorVisible = true;
+ 	if (visible != cursorVisible) {
+@@ -2077,6 +2076,9 @@ void UpdateSDLCursor() {
+ #undef main
+ #endif
+ int main(int argc, char *argv[]) {
++	if (argc == 3 && !strcmp(argv[1], "--bird-write-save"))
++		return CChunkFileReader::BirdWriteSave(argv[2]);
 +
-@@ -866,0 +870 @@ static void EmuThreadFunc(GraphicsContext *graphicsContext) {
-+	SaveState::BirdLeave();
-@@ -1405 +1409,2 @@ int main(int argc, char *argv[]) {
--		}
-+		} else if (!strcmp(argv[i], "--bird-write-save") && i + 1 < argc)
-+			return CChunkFileReader::BirdWriteSave(argv[i + 1]);
-diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
-index 8b987cd..4c587e1 100644
+ 	TimeInit();
+ 
+ 	CommandLineOptions cmdLineOptions;
+--- a/UI/DebugOverlay.cpp
++++ b/UI/DebugOverlay.cpp
+@@ -392,8 +392,7 @@ void DrawCrashDump(UIContext *ctx, const Path &gamePath) {
+ 	int y = 20 + System_GetPropertyFloat(SYSPROP_DISPLAY_SAFE_INSET_TOP);
+ 
+ 	ctx->Flush();
+-	if (ctx->Draw()->GetFontAtlas()->getFont(ubuntu24))
+-		ctx->BindFontTexture();
++	ctx->BindFontTexture();
+ 	ctx->Draw()->SetFontScale(1.1f, 1.1f);
+ 	ctx->Draw()->DrawTextShadow(ubuntu24, sy->T_cstr("Game crashed"), x, y, 0xFFFFFFFF);
+ 
 --- a/UI/EmuScreen.cpp
 +++ b/UI/EmuScreen.cpp
-@@ -102,0 +103,6 @@ using namespace std::placeholders;
+@@ -21,6 +21,12 @@
+ 
+ using namespace std::placeholders;
+ 
 +#include <unistd.h>
 +// A locked handheld has no pause menu (birdOS docs/MENU.md, Locking the menu).
 +static bool BirdMenuLocked() {
 +	return access("/storage/bird-data/Bird/state/lock", F_OK) == 0;
 +}
 +
-@@ -395 +401,2 @@ void EmuScreen::bootComplete() {
--		AutoLoadSaveState();
-+		if (!SaveState::BirdResume())
-+			AutoLoadSaveState();
-@@ -564 +571 @@ void EmuScreen::sendMessage(UIMessage me
--	if (message == UIMessage::REQUEST_GAME_PAUSE && screenManager()->topScreen() == this) {
-+	if (message == UIMessage::REQUEST_GAME_PAUSE && screenManager()->topScreen() == this && !BirdMenuLocked()) {
-@@ -686 +693 @@ void EmuScreen::sendMessage(UIMessage me
--				if (!equals(value, "first")) {
-+				if (!equals(value, "first") && !BirdMenuLocked()) {
-@@ -1484 +1491,2 @@ void EmuScreen::update() {
+ #include "Common/System/NativeApp.h"
+ #include "Common/Render/TextureAtlas.h"
+ #include "Common/GPU/OpenGL/GLFeatures.h"
+@@ -492,7 +498,7 @@ void EmuScreen::bootComplete() {
+ 		});
+ 	} else if (!Achievements::HardcoreModeActive() && !bootIsReset_) {
+ 		// Don't auto-load savestates in hardcore mode.
+-		stateLoadStarted = AutoLoadSaveState();
++		stateLoadStarted = SaveState::BirdResume() || AutoLoadSaveState();
+ 	}
+ 	if (!stateLoadStarted) {
+ 		SetAutomationReady();
+@@ -657,7 +663,8 @@ void EmuScreen::sendMessage(UIMessage message, const char *value) {
+ 	// External commands, like from the Windows UI.
+ 	// This happens on the main thread.
+ 	if (message == UIMessage::REQUEST_GAME_PAUSE && screenManager()->topScreen() == this) {
 -		screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
 +		if (!BirdMenuLocked())
 +			screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
+ 	} else if (message == UIMessage::REQUEST_GAME_STOP && value && !strcmp(value, "confirm")) {
+ 		// From a menu or shortcut (like Ctrl+W): ask the way the pause screen's Exit does.
+ 		if (!bootPending_) {
+@@ -1749,7 +1756,8 @@ void EmuScreen::update() {
+ 
+ 	if (pauseTrigger_) {
+ 		pauseTrigger_ = false;
+-		screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
++		if (!BirdMenuLocked())
++			screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
+ 	}
+ 
+ 	if (!PSP_IsInited())
+--- a/UI/NativeApp.cpp
++++ b/UI/NativeApp.cpp
+@@ -700,7 +700,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+ #if !defined(MOBILE_DEVICE) && !defined(_WIN32) && !PPSSPP_PLATFORM(SWITCH)
+ 	g_VFS.Register("", new DirectoryReader(File::GetExeDirectory() / "assets"));
+ 	g_VFS.Register("", new DirectoryReader(File::GetExeDirectory()));
+-	g_VFS.Register("", new DirectoryReader(Path("/usr/local/share/ppsspp/assets")));
++	g_VFS.Register("", new DirectoryReader(Path("/storage/.config/ppsspp/assets")));
+ 	g_VFS.Register("", new DirectoryReader(Path("/usr/local/share/games/ppsspp/assets")));
+ 	g_VFS.Register("", new DirectoryReader(Path("/usr/share/ppsspp/assets")));
+ 	g_VFS.Register("", new DirectoryReader(Path("/usr/share/games/ppsspp/assets")));
+@@ -804,7 +804,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+ #elif PPSSPP_PLATFORM(WINDOWS)
+ 	// ...
+ #else
+-	g_Config.memStickDirectory = GetDefaultDesktopMemStickDirectory();
++	g_Config.memStickDirectory = Path("/storage/roms/psp/");
+ 	if (getenv("HOME") != nullptr) {
+ 		g_Config.defaultCurrentDirectory = Path(getenv("HOME"));
+ 	} else {
+--- a/ext/libkirk/AES.c
++++ b/ext/libkirk/AES.c
+@@ -1284,6 +1284,53 @@ int AES_set_key(AES_ctx *ctx, const u8 *key, int bits)
+ 	return rijndael_set_key((rijndael_ctx *)ctx, key, bits);
+ }
+ 
++#ifdef __aarch64__
++/* The H700 has AES instructions. Starting a game from disc runs its whole program through AES
++ * twice, once for the checksum and once to decrypt it, which took the tables above 0.1 s. */
++#include <arm_neon.h>
++#define WITH_AES __attribute__((target("+crypto")))
++
++typedef struct { uint8x16_t k[AES_MAXROUNDS + 1]; int last; } round_keys;
++
++/* The schedules hold big-endian words. The decrypt one is reversed and mixed, as AESD wants it. */
++static WITH_AES inline round_keys load_keys(const u32 *words, int rounds)
++{
++	round_keys keys;
++	int i;
++	keys.last = rounds;
++	for (i = 0; i <= rounds; i++)
++		keys.k[i] = vrev32q_u8(vreinterpretq_u8_u32(vld1q_u32(words + 4 * i)));
++	return keys;
++}
++
++static WITH_AES inline uint8x16_t encrypt_block(const round_keys *keys, uint8x16_t block)
++{
++	int i;
++	for (i = 0; i < keys->last - 1; i++)
++		block = vaesmcq_u8(vaeseq_u8(block, keys->k[i]));
++	return veorq_u8(vaeseq_u8(block, keys->k[i]), keys->k[i + 1]);
++}
++
++static WITH_AES inline uint8x16_t decrypt_block(const round_keys *keys, uint8x16_t block)
++{
++	int i;
++	for (i = 0; i < keys->last - 1; i++)
++		block = vaesimcq_u8(vaesdq_u8(block, keys->k[i]));
++	return veorq_u8(vaesdq_u8(block, keys->k[i]), keys->k[i + 1]);
++}
++
++WITH_AES void AES_decrypt(AES_ctx *ctx, const u8 *src, u8 *dst)
++{
++	const round_keys keys = load_keys(ctx->dk, ctx->Nr);
++	vst1q_u8(dst, decrypt_block(&keys, vld1q_u8(src)));
++}
++
++WITH_AES void AES_encrypt(AES_ctx *ctx, const u8 *src, u8 *dst)
++{
++	const round_keys keys = load_keys(ctx->ek, ctx->Nr);
++	vst1q_u8(dst, encrypt_block(&keys, vld1q_u8(src)));
++}
++#else
+ void AES_decrypt(AES_ctx *ctx, const u8 *src, u8 *dst)
+ {
+ 	rijndaelDecrypt(ctx->dk, ctx->Nr, src, dst);
+@@ -1293,6 +1340,7 @@ void AES_encrypt(AES_ctx *ctx, const u8 *src, u8 *dst)
+ {
+ 	rijndaelEncrypt(ctx->ek, ctx->Nr, src, dst);
+ }
++#endif
+ 
+ void xor_128(const unsigned char *a, const unsigned char *b, unsigned char *out)
+ {
+@@ -1303,6 +1351,52 @@ void xor_128(const unsigned char *a, const unsigned char *b, unsigned char *out)
+ 	}
+ }
+ 
++#ifdef __aarch64__
++WITH_AES void AES_cbc_encrypt(AES_ctx *ctx, const u8 *src, u8 *dst, int size)
++{
++	const round_keys keys = load_keys(ctx->ek, ctx->Nr);
++	uint8x16_t last = vdupq_n_u8(0);
++	int i;
++	for (i = 0; i < size; i += 16)
++	{
++		last = encrypt_block(&keys, veorq_u8(vld1q_u8(src + i), last));
++		vst1q_u8(dst + i, last);
++	}
++}
++
++/* As below, the first block is always done, and dst may start before src in the same buffer. */
++WITH_AES void AES_cbc_decrypt(AES_ctx *ctx, const u8 *src, u8 *dst, int size)
++{
++	const round_keys keys = load_keys(ctx->dk, ctx->Nr);
++	uint8x16_t last = vdupq_n_u8(0);
++	int i = 0, r;
++	for (; size - i >= 64; i += 64)
++	{
++		/* Four at a time, because AESD's result takes a few cycles. */
++		const uint8x16_t c0 = vld1q_u8(src + i), c1 = vld1q_u8(src + i + 16);
++		const uint8x16_t c2 = vld1q_u8(src + i + 32), c3 = vld1q_u8(src + i + 48);
++		uint8x16_t b0 = c0, b1 = c1, b2 = c2, b3 = c3;
++		for (r = 0; r < keys.last - 1; r++)
++		{
++			b0 = vaesimcq_u8(vaesdq_u8(b0, keys.k[r]));
++			b1 = vaesimcq_u8(vaesdq_u8(b1, keys.k[r]));
++			b2 = vaesimcq_u8(vaesdq_u8(b2, keys.k[r]));
++			b3 = vaesimcq_u8(vaesdq_u8(b3, keys.k[r]));
++		}
++		vst1q_u8(dst + i, veorq_u8(veorq_u8(vaesdq_u8(b0, keys.k[r]), keys.k[r + 1]), last));
++		vst1q_u8(dst + i + 16, veorq_u8(veorq_u8(vaesdq_u8(b1, keys.k[r]), keys.k[r + 1]), c0));
++		vst1q_u8(dst + i + 32, veorq_u8(veorq_u8(vaesdq_u8(b2, keys.k[r]), keys.k[r + 1]), c1));
++		vst1q_u8(dst + i + 48, veorq_u8(veorq_u8(vaesdq_u8(b3, keys.k[r]), keys.k[r + 1]), c2));
++		last = c3;
++	}
++	for (; i < size || i == 0; i += 16)
++	{
++		const uint8x16_t block = vld1q_u8(src + i);
++		vst1q_u8(dst + i, veorq_u8(decrypt_block(&keys, block), last));
++		last = block;
++	}
++}
++#else
+ //No IV support!
+ void AES_cbc_encrypt(AES_ctx *ctx, const u8 *src, u8 *dst, int size)
+ {
+@@ -1356,6 +1450,7 @@ void AES_cbc_decrypt(AES_ctx *ctx, const u8 *src, u8 *dst, int size)
+ 		src += 16;
+ 	}
+ }
++#endif
+ 
+ /* AES-CMAC Generation Function */
+ 
+@@ -1419,6 +1514,19 @@ static void padding(const unsigned char *lastb, unsigned char *pad, int length )
+ 	}
+ }
+ 
++#ifdef __aarch64__
++/* The checksum's state after all blocks but the last. */
++static WITH_AES void cmac_blocks(AES_ctx *ctx, const unsigned char *input, int blocks, unsigned char *state)
++{
++	const round_keys keys = load_keys(ctx->ek, ctx->Nr);
++	uint8x16_t x = vdupq_n_u8(0);
++	int i;
++	for (i = 0; i < blocks; i++)
++		x = encrypt_block(&keys, veorq_u8(x, vld1q_u8(input + 16 * i)));
++	vst1q_u8(state, x);
++}
++#endif
++
+ void AES_CMAC (AES_ctx *ctx, const unsigned char *input, int length, unsigned char *mac )
+ {
+     unsigned char X[16],Y[16], M_last[16], padded[16];
+@@ -1448,12 +1556,16 @@ void AES_CMAC (AES_ctx *ctx, const unsigned char *input, int length, unsigned ch
+         xor_128(padded,K2,M_last);
+     }
+ 
++#ifdef __aarch64__
++    cmac_blocks(ctx, input, n-1, X);
++#else
+     for ( i=0; i<16; i++ ) X[i] = 0;
+     for ( i=0; i<n-1; i++ ) 
+     {
+         xor_128(X,&input[16*i],Y); /* Y := Mi (+) X  */
+ 		AES_encrypt(ctx, Y, X); /* X := AES-128(KEY, Y); */ 
+     }
++#endif
+ 
+     xor_128(X,M_last,Y);
+     AES_encrypt(ctx, Y, X);

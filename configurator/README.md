@@ -14,6 +14,16 @@ per-unit variation out of the picker. The [loader](../kernel/uboot-fast/README.m
 detects RAM at every start. SD card power-up and identity checks
 remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment).
 
+## The page as one visit
+
+One page: what birdOS is, the converter (not available yet), making the card,
+installing, help. The design and the reasons are in
+[the design doc](https://claude.ai/artifact/D8gxgc6Ee8asgZ4RDXaNkg).
+Choices live in the address and in the browser, a copied link always carries
+them, and Back closes what an in-page link opened. Jump targets are in `ANCHOR`
+of [the page](../site/index.html). `test_chooser.py` holds these rules; it needs
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` where Playwright's own browser is missing.
+
 ## What the public page shows
 
 The `offer` block in `options.json` decides it. The rest of the catalog
@@ -25,7 +35,9 @@ stays complete, so switching something on is one line there.
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
 | `parts` | `zip`, the older ZIP of packs, and `add`, `source` and `background`, which need it. Those are off. `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on |
 | `hidden` | Option and the reason. It leaves the list, the presets, old links and opened files |
+| `looks` | For each other menu look (a package with `menu`): its picture in `site/looks/`, `about` in the words of someone using it, and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as the words to show against our menu. One entry adds a look to the row |
 | `tried` | Options tried on a console with birdOS's own build. The rest show as untested |
+| `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page files the rest under "only when making the card" |
 
 With `zip` off, the page offers only what a card can really leave out. Every
 other working system is listed under "On every card". Presets that come out the same show
@@ -38,7 +50,7 @@ version online, cut the finished image with
 release named after the build, and set `download`. The workflow copies them to the
 site and `check-card.py` refuses a missing, changed or oversized file.
 
-Under the choices, "How installing works" gives the four steps of
+Under the choices, "Install" gives the four steps of
 [INSTALL.md](../docs/INSTALL.md), and on a phone it says that writing a card needs a
 computer. Change both together. A download shows its progress, asks before the page is
 closed, and tries a part again after a dropped connection or a server error.
@@ -132,7 +144,7 @@ It can narrow eligible signed updates, never authorize a payload.
 * Keep all resources, including extra legacy catalogs, or supply a sorted
   comma-separated UI language list with `en`. The catalog derives provider
   coverage and saved-only reader support from
-  [the language recipe](../tools/system/languages.py). The 52 choices
+  [the language recipe](../tools/system/languages.py). The 54 choices
   control availability in KOReader and PPSSPP, not preferred language,
   game locale, launcher labels, keyboards, fonts or user content. Re-enable
   resources by recomposing the read-only system, not by replacing profiles.
@@ -213,12 +225,44 @@ and exit to menu.
 | A5200, A7800, COLECO, INTV, VECTREX | Atari 5200/7800, ColecoVision, Intellivision, Vectrex | a5200, prosystem, gearcoleco, freeintv, vecx | 5200.rom, colecovision.rom, exec.bin + grom.bin |
 | SATURN | Saturn | yabasanshiro (libretro) | optional; most games too slow on the H700 |
 | AMIGA, C64, ZXS, CPC, TIC80 | Amiga, C64, ZX Spectrum, Amstrad CPC, TIC-80 (computers group) | puae2021, vice_x64, fuse, cap32, tic80 | kick34005.A500 for most Amiga games |
+| ARDUBOY, CHIP8, WASM4, UZEBOX, VIRCON32 | Arduboy, CHIP-8, WASM-4, Uzebox, Vircon32 | arduous, jaxe, wasm4, uzem, vircon32 | none |
+| MEGADUCK, SUPERGRAFX, SEGAPICO, ATARI800, ZX81 | Mega Duck, SuperGrafx, Sega Pico, Atari 8-bit, ZX81 | sameduck, beetle_supergrafx, genesis_plus_gx, atari800, 81 | none |
+| DOOM, QUAKE, CAVESTORY | the three games' own engines, with the game's files | prboom, tyrquake, nxengine | none |
+| EASYRPG | RPG Maker 2000 and 2003 games | easyrpg | none |
+| SCUMMVM | point-and-click adventures (computers group), its own part that a card can leave out | scummvm | none |
+| ATARIST, X68000, ODYSSEY2, CHANNELF | Atari ST, Sharp X68000, Odyssey 2, Channel F | hatari, px68k, o2em, freechaf | tos.img, keropi/iplrom.dat and cgrom.dat, o2rom.bin, sl31253.bin and sl31254.bin |
 
 Cost: the new cores add 29.5 MB uncompressed to the release SYSTEM until the
 lazy pack mount exists. They cost no boot or menu time: the launcher's
 generated catalog only holds folders that have games, so it is byte-identical
 on a card without them, and `rocknix_tuple` is one more line per folder in a
 `case` that runs once per launch.
+
+The 16 cores added on 2026-12-24 (ARDUBOY down to CHANNELF above, without
+Sega Pico, which Genesis Plus GX already plays) add about 18.5 MB uncompressed,
+about 5.7 MB packed. All 16 cross-compile for the Cortex-A53; CHIP-8, WASM-4
+and Doom also ran frames under emulation. None is built into a SYSTEM or tried
+on a handheld, and their pack sizes are from the cloud's compiler.
+
+ScummVM needs one folder per game with a `Name.scummvm` file in it that holds the game ID. The core also
+takes its themes, fonts and engine files from the system (`scummvm-data.patch`), so a card needs none; a
+`scummvm/theme` or `scummvm/extra` folder in the bios folder still wins.
+
+A game whose core refuses to start without a BIOS file the card lacks now shows the file's name
+instead of dropping back to the menu (`missing_bios` in `run-content.sh`).
+
+ScummVM is much the largest core: 136 MB, and 89 MB of engine data, about 130 MB packed (cross-compiled in
+the cloud, gzip). That is why it is a part of its own, off in every preset. It cross-compiles and loads under
+emulation; no game was started with it.
+
+EasyRPG is one `.zip` or `.easyrpg` per game, about 5 MB packed with the libraries built into it. A game
+that needs the RPG Maker runtime files looks for them in `bios/rtp/2000` and `bios/rtp/2003`; nothing is
+downloaded. Its saves go to the save folder, one folder per game (`easyrpg-saves.patch`). It is built
+without ICU, so text in Japanese or another non-Latin encoding shows wrong. It ran EasyRPG's own test game
+on a computer, not on a handheld.
+
+Not added: Thomson (the theodore core carries Thomson's ROMs, and no permission
+for them was found).
 
 PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
 `pcsx_rearmed32`, so it doesn't need the 32-bit `compat32` libraries.
@@ -236,17 +280,6 @@ PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
   e718324). Reported results on the RG34XX-SP: a handful of light games at
   35 to 60 fps, most at 10 to 25 fps, some at 0 to 5 fps in busy scenes. Not
   shippable, and not a good experience on this chip.
-* **ScummVM.** 190 MB with engine data. Direct launch is possible: one folder
-  per game with a `Name.scummvm` file beside the data holding the game ID. The
-  core rejects an empty file, so pass its folder to autodetect. Seed
-  `bios/scummvm.ini` with the theme and extra paths. Never run on a device.
-* **EasyRPG.** 6 MB. Launch the core directly with `RPG2K_RTP_PATH` and
-  `RPG2K3_RTP_PATH` set to card folders, so nothing downloads. One `.zip` or
-  `.easyrpg` per game. Never fall back to `runemu.sh`. Never run on a device.
-* **Doom (prboom).** 1.7 MB with `prboom.wad` from
-  [libretro-prboom](https://github.com/libretro/libretro-prboom/tree/535b8315e42f22887f36715de3ffc72b34d2dad5),
-  which ROCKNIX omits. The core finds it in `bios/prboom/`. IWADs only, PWAD
-  mods are unsupported. Never run on a device.
 * **3DO, Jaguar, PC-FX, other computers.** In the SYSTEM, but slow on the H700
   (3DO, Jaguar) or niche. Easy to add the same way if wanted.
 
@@ -259,7 +292,7 @@ dani's call. Sizes are uncompressed.
 
 | Candidate | What it runs | Size |
 | --- | --- | --- |
-| ScummVM (standalone, data, libretro core) | point-and-click adventures | 350 MB |
+| ScummVM (standalone and its data; the core is offered above) | point-and-click adventures | 350 MB |
 | DuckStation (standalone) | PlayStation | 82 MB |
 | Wine | Windows games | 558 MB |
 | MAME (current, libretro) | arcade (birdOS uses mame2003_plus and fbneo) | 382 MB |

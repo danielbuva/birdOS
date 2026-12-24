@@ -472,7 +472,7 @@ static const char *amount(unsigned long long n)
 {
     static char out[24];
     if (n >= 1000000000)
-        snprintf(out, sizeof(out), "%llu.%llu GB", n / 1000000000, n / 100000000 % 10);
+        snprintf(out, sizeof(out), kit_word("%llu.%llu GB"), n / 1000000000, n / 100000000 % 10);
     else
         snprintf(out, sizeof(out), "%llu %s", n >= 1000000 ? n / 1000000 : (n + 999) / 1000, n >= 1000000 ? "MB" : "KB");
     return out;
@@ -556,7 +556,8 @@ static void status(void)
     char text[400], when[32] = "";
     int count = marked();
     if (held_count)
-        snprintf(text, sizeof(text), "START puts %d %s here, SELECT forgets %s", held_count, held_count == 1 ? "item" : "items", held_count == 1 ? "it" : "them");
+        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START puts %d item here, SELECT forgets it")
+                                                      : kit_word("START puts %d items here, SELECT forgets them"), held_count);
     else if (count)
         snprintf(text, sizeof(text), "%d marked", count);
     else if (!entry_count)
@@ -829,7 +830,7 @@ static void more(void)
         return;
     char title[64];
     if (several)
-        snprintf(title, sizeof(title), "%d MARKED", several);
+        snprintf(title, sizeof(title), kit_word("%d MARKED"), several);
     else
         snprintf(title, sizeof(title), "%.40s", *name ? name : "HERE");
     int row = kit_choose(title, names, count);

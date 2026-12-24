@@ -8,6 +8,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zlib
 
 
@@ -108,7 +109,7 @@ class Game:
 
     def run(self, stop=None, commands="", interval=0, index=True, keep=0, frames=32,
             auto=True, extra=(), release="", limit=None, delay=False, threaded=None,
-            owner=None, status=0, battery_sync=None, env=(), options=()):
+            owner=None, status=0, battery_sync=None, env=(), options=(), twice=None):
         more, options = options, dict(video_driver="null", audio_driver="null", input_driver="null",
                        input_joypad_driver="null", video_threaded=False, video_vsync=False,
                        config_save_on_exit=False, confirm_quit=False, menu_driver="rgui", history_list_enable=False,
@@ -151,14 +152,44 @@ class Game:
             signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
             resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
 
-        p = subprocess.run([*self.command, "-v", f"--max-frames={frames}", "--config", config,
-                            *extra, "-L", self.core, self.rom], cwd=self.folder, env=env,
-                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, timeout=60,
-                           preexec_fn=constrain if limit is not None else None)
+        command = [*self.command, "-v", f"--max-frames={frames}", "--config", config,
+                   *extra, "-L", self.core, self.rom]
+        if twice:
+            p = self.ask_twice(command, env, *twice)
+        else:
+            p = subprocess.run(command, cwd=self.folder, env=env,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, timeout=60,
+                               preexec_fn=constrain if limit is not None else None)
         self.log = p.stdout.decode(errors="replace")
         assert p.returncode == (-signal.SIGKILL if stop else status), (p.returncode, self.log[-3000:])
         return self.log
+
+    def ask_twice(self, command, env, pause, delay):
+        """TERM a running game. Then TERM it again, `delay` seconds into a
+        stay at file change `pause` of its way out."""
+        paused, out = Path(str(self.steps) + ".paused"), self.folder / "twice.log"
+        paused.unlink(missing_ok=True)
+        if pause:
+            env = dict(env, CHECK_PAUSE=str(pause))
+        with open(out, "wb") as log:
+            p = subprocess.Popen(command, cwd=self.folder, env=env, stdin=subprocess.DEVNULL,
+                                 stdout=log, stderr=subprocess.STDOUT)
+            end = time.monotonic() + 30
+            while b"Geometry:" not in out.read_bytes():
+                assert p.poll() is None and time.monotonic() < end, out.read_bytes()[-3000:]
+                time.sleep(.01)
+            time.sleep(1)
+            p.send_signal(signal.SIGTERM)
+            if pause:
+                while not paused.exists():
+                    assert p.poll() is None and time.monotonic() < end, (pause, out.read_bytes()[-3000:])
+                    time.sleep(.002)
+                time.sleep(delay)
+                assert p.poll() is None
+                p.send_signal(signal.SIGTERM)
+            p.wait(timeout=30)
+        return subprocess.CompletedProcess(command, p.returncode, out.read_bytes())
 
     def files(self):
         return {p.name: p.read_bytes() for p in self.save.iterdir() if p.is_file()}

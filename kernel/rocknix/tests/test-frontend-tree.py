@@ -47,8 +47,7 @@ class Tree(unittest.TestCase):
 
     def expected(self, tiles, leave_out=(), apps=()):
         """The same rules, written a second time from docs/MENU.md."""
-        spare = next(node for node in self.home.children if node.id not in tiles)
-        holder = "play" if spare.id == "favorites" else "manage"
+        spares = [node for node in self.home.children if node.id not in tiles]
         out = []
 
         def below(node):
@@ -56,8 +55,10 @@ class Tree(unittest.TestCase):
                     if child.id not in leave_out and not child.part.startswith("app:")]
             rows = [(c, r) for c, r in rows if r or c.kind != "page"]
             rows += [(label, []) for place, label in apps if place == node.id]
-            if node.id == holder and (spare.kind != "page" or below(spare)):
-                rows.append((spare, below(spare)))
+            for spare in spares:
+                holder = "play" if spare.id in ("favorites", "collections") else "manage"
+                if node.id == holder and (spare.kind != "page" or below(spare)):
+                    rows.append((spare, below(spare)))
             return rows
 
         def write(rows, depth):
@@ -92,7 +93,8 @@ class Tree(unittest.TestCase):
     def test_rows_left_out(self):
         choices = "bird-choices 1\nds\n-menu-manage-system-diagnostics\n-wifi   \n-menu-quit-sleep\n-menu-play\n"
         self.assertEqual(self.rows({"storage/bird-data/Bird/choices.txt": choices}), self.expected(
-            self.usual, ("manage.system.diagnostics", "manage.network.wifi", "quit.sleep")))
+            self.usual, ("manage.system.diagnostics", "manage.network.wifi", "quit.sleep",
+                                                     "play.together")))
 
     def test_apps(self):
         rows = "bird-apps 1\nrow\tclock\ttools\tCLOCK\nrow\tkerf\tcreate.music\tKERF\n"

@@ -10,6 +10,7 @@ recipe_patch() {
     recipe_patch_label "$file"
     patch "$@" <"$file"
 }
+cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed picodrive puae2021 yabasanshiro"
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
 cores_vendor_inputs() {
@@ -62,56 +63,116 @@ cores_prepare_source() {
         mgba)
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/mgba-arrive.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0 ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
+        # Find a game by a number instead of 24,858 names, unpack its files on three
+        # cores while the driver asks for them, and unscramble the graphics on four.
+        fbneo)
+            recipe_patch "$recipe/fbneo-start.patch" -p1 --fuzz=0
+            python3 -B "$recipe/fbneo-names.py" src/dep/generated/driverlist.h ;;
         # Say so when a state was refused. Then keep the sound still on its way and
         # what no register tells, and don't let saving move the machine.
         gambatte)
             recipe_patch "$recipe/gambatte-refuse.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0 ;;
-        puae2021) recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0
+            # The link cable over Wi-Fi: docs/NETPLAY.md.
+            recipe_patch "$recipe/gambatte-link.patch" -p1 --fuzz=0 ;;
+        puae2021)
+            recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/puae-load.patch" -p1 --fuzz=0 ;;
+        vice_x64)
+            sed -i 's/\r$//' libretro/libretro-core.c
+            recipe_patch "$recipe/vice-load.patch" -p1 --fuzz=0 ;;
         nestopia)
-            sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp
+            sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp \
+                source/core/Nst{Cartridge,CartridgeInes,Crc32,ImageDatabase}.cpp source/core/NstImageDatabase.hpp \
+                source/core/api/NstApiCartridge.[ch]pp
             recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/nestopia-start.patch" -p1 --fuzz=0 ;;
         # FM busy time, bus refresh, pads and the sound still on its way.
         genesis_plus_gx)
-            sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] core/vdp_render.c libretro/libretro.c
+            sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] core/vdp_render.c core/loadrom.c core/z80/z80.c libretro/libretro.c
             recipe_patch "$recipe/genesis-state.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/genesis-pixels.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/genesis-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/genesis-start.patch" -p1 --fuzz=0 ;;
         # Each channel's last level and the sound still on its way. Look before a load.
         beetle_pce_fast)
             sed -i 's/\r$//' mednafen/pce_fast/pcecd.h
             recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0 ;;
-        # A game file may be refused, but never end the frontend.
+            recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0 ;;
+        # A game file may be refused, but never end the frontend. No fingerprints of the game.
         snes9x)
             recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/snes9x-pixels.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/snes9x-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/snes9x-start.patch" -p1 --fuzz=0 ;;
         # Load a state right after saving one, as undo does. Tell the driver each
         # draw's vertex range. Unpack large disc reads beside the game, at a steady
         # pace, which pays for the pictures the range adds: they belong together. The
         # new name of the option keeps old saved settings from turning that off.
+        # The console's language follows the menu's, under a new name for the same reason.
+        # The sound channels and the display lists give the same results in fewer cycles.
         flycast2021)
             recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-range.patch" -p1 --fuzz=0
             sed -i 's/"_gdrom_fast_loading"/"_disc_fast_loading"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
-            recipe_patch "$recipe/flycast-ahead.patch" -p1 --fuzz=0 ;;
-        # Copy pictures on the GPU, and don't draw the same one again.
+            recipe_patch "$recipe/flycast-ahead.patch" -p1 --fuzz=0
+            sed -i 's/"_language"/"_console_language"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
+            recipe_patch "$recipe/flycast-language.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/flycast-voices.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/flycast-lists.patch" -p1 --fuzz=0 ;;
+        # ParaLLEl N64. It keeps the name of the core before it, which every card's
+        # catalogue and saves use. Without Angrylion, which has no license file, and
+        # without paraLLEl, which needs Vulkan. GLideN64 wants two files of its folder.
         mupen64plus_next)
-            recipe_patch "$recipe/mupen-blit.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/mupen-repeat.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/parallel-angrylion.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-start.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-gamma.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-repeat.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-microcode.patch" -p1 --fuzz=0
+            sed -i 's/\r$//' mupen64plus-video-gliden64/src/{Graphics/OpenGLContext/GLFunctions.h,PluginAPI.c}
+            recipe_patch "$recipe/parallel-renderer.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-files.patch" -p1 --fuzz=0
+            rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
+        mame2003_plus)
+            recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
+        # Saves go with every other core's, not beside the game among the ROMs.
+        easyrpg) recipe_patch "$recipe/easyrpg-saves.patch" -p1 --fuzz=0 ;;
+        # The engine data is in the system, not on the card. Upstream's Makefile would
+        # also clone its two dependencies, which the lock file already unpacked.
+        scummvm)
+            recipe_patch "$recipe/scummvm-data.patch" -p1 --fuzz=0
+            printf '#!/bin/sh\necho 0\n' >backends/platform/libretro/scripts/configure_submodules.sh ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.
-        stella|fuse|gearsystem) recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0 ;;
+        stella|fuse|gearsystem)
+            recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0
+            if [[ $core = gearsystem ]]; then recipe_patch "$recipe/gearsystem-start.patch" -p1 --fuzz=0; fi
+            if [[ $core = stella ]]; then recipe_patch "$recipe/stella-start.patch" -p1 --fuzz=0; fi ;;
         # A sound thread that can sleep, off by default.
         yabasanshiro)
             sed -i 's/\r$//' yabause/src/yabause.c
             recipe_patch "$recipe/saturn-sound.patch" -p1 --fuzz=0
             recipe_patch "$recipe/saturn-state.patch" -p1 --fuzz=0 ;;
     esac
+    # Compressed disc images, with the same bytes in under half the work.
+    if [[ " $cores_with_discs " = *" $core "* ]]; then python3 -B "$recipe/disc/disc-fast.py" .; fi
+}
+# Read a made-up image through the core's own objects, in the folder it was built in.
+cores_check_disc() {
+    local recipe=$1 probe=$2 header
+    shift 2
+    local -a objects
+    header=$(find . -path '*/include/libchdr/chd.h' -not -path '*libretro-common*')
+    mapfile -t objects < <(find . -type f -name '*.o' | grep -E '/(libchdr|lzma|7zip|zlib|libz|zstd|flac|libretro-common)[^/]*/' | sort)
+    # The unpackers name a few helpers of the core that reading an image never calls.
+    "$CC" -O2 -DINLINE=inline -I"${header%/libchdr/chd.h}" $(find . -name retro_inline.h -printf "-I%h ") "$recipe/disc/check-disc.c" "${objects[@]}" \
+        -Wl,--warn-unresolved-symbols -lm -lpthread -o "$probe"
+    python3 -B "$recipe/disc/check-disc.py" "$@" "$probe"
 }
 # These pre-build source edits were interleaved with the per-core build
 # argument cases. The production callers remain at those same positions.
@@ -125,8 +186,6 @@ cores_build_source_edits() {
             # Restore the matching allocation, draw and deletion methods.
             sed -i '/^void PostProcessor::Init()/,$ {s|/\*||g; s|\*/||g;}' core/rend/gles/postprocess.cpp
             echo '53c6c56a7374f323a7085f73faf7ff12935b039e060a1ec4087160bc27aeb547  core/rend/gles/postprocess.cpp' | sha256sum -c - ;;
-        mupen64plus_next)
-            sed -i '/include <string>/a #include <cstdint>' mupen64plus-rsp-paraLLEl/rsp_disasm.{cpp,hpp} ;;
     esac
 }
 # The source-preparation audit can source these exact functions without
@@ -244,6 +303,35 @@ train() {
     build "-fprofile-use=$counts -fprofile-partial-training -Wno-missing-profile"
     play "$@" | cmp "$counts.first" -
 }
+# What EasyRPG needs and the system doesn't have, built into the core. The rest
+# (pixman, expat, PNG, zlib, FreeType, libsndfile) is the system's own.
+easyrpg_libraries() {
+    local deps=$PWD/deps/install toolchain=/work/root/host/share/buildroot/toolchainfile.cmake
+    mkdir -p "$deps/include" "$deps/lib"
+    # The toolchain file only looks in the system root: add ours after it.
+    printf 'list(APPEND CMAKE_FIND_ROOT_PATH "%s")\n' "$deps" >deps/find.cmake
+    dep() { # name source options...
+        local name=$1 source=$2
+        shift 2
+        cmake -S "$source" -B "deps/build-$name" -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/deps/find.cmake" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_TESTING=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$deps" \
+            -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$deps" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "$@"
+        cmake --build "deps/build-$name" -j4
+        cmake --install "deps/build-$name"
+    }
+    dep fmt deps/fmt -DFMT_TEST=OFF -DFMT_DOC=OFF
+    dep ogg deps/ogg
+    dep vorbis deps/vorbis
+    dep samplerate deps/libsamplerate -DLIBSAMPLERATE_EXAMPLES=OFF
+    dep mpg123 deps/mpg123/ports/cmake -DBUILD_PROGRAMS=OFF -DBUILD_LIBOUT123=OFF
+    # inih has no CMake project. CFLAGS are split into words on purpose.
+    "$CC" $CFLAGS -fPIC -c deps/inih/ini.c -o deps/inih/ini.o
+    "$AR" rcs "$deps/lib/libinih.a" deps/inih/ini.o
+    cp deps/inih/ini.h "$deps/include/"
+    # Without ICU: a game's text in another encoding than Latin shows wrong.
+    dep lcf deps/liblcf -DLIBLCF_WITH_ICU=OFF -DLIBLCF_UPDATE_MIMEDB=OFF
+}
 one() (
     core=$1
     target="$base/core-${core//_/-}"
@@ -254,10 +342,28 @@ one() (
     output=${core}_libretro
     metadata=$output
     args=()
+    # These carry tens to hundreds of thousands of addresses to correct. As a plain
+    # table they are 36 MB of the first four. Packed (RELR) that is under 1 MB, but
+    # up to 13 MB of pages were still read, unpacked, changed and copied at every
+    # game start. Linked for an address of their own, where nothing else lies, the C
+    # library leaves them alone (0001-no-packed-relocations-at-offset-zero.patch). Only
+    # one core is ever loaded, so one address does for all. If it is taken, they
+    # load elsewhere as before.
+    fixed=
+    case "$core" in
+        fbneo|mame2003_plus|genesis_plus_gx|stella|flycast2021|mgba|beetle_wswan|puae2021)
+            fixed="-Wl,-z,pack-relative-relocs -Wl,-Ttext-segment=0x1000000000"
+            export LDFLAGS=$fixed ;;
+    esac
     case "$core" in
         a5200|cap32|dosbox_pure|freeintv|neocd|pokemini|prosystem) ;;
+        atari800|freechaf|nxengine|o2em|prboom|px68k|tyrquake) ;;
+        81|hatari|jaxe|uzem) args=(-f Makefile.libretro) ;;
+        sameduck) args=(-C libretro) ;;
+        # The Makefile wants the archive mode inside AR, and a later assignment wins.
+        scummvm) args=(-C backends/platform/libretro platform=unix FORCE_OPENGLES2=1 "AR=$AR cru") ;;
         fmsx) args=(-f /recipe/msx.mk) ;;
-        puae2021) args=("LDFLAGS=-Wl,--no-undefined -lm -lpthread") ;;
+        puae2021) args=("LDFLAGS=-Wl,--no-undefined $fixed -lm -lpthread") ;;
         beetle_pce_fast)
             output=${core/beetle/mednafen}_libretro
             metadata=$output
@@ -276,7 +382,7 @@ one() (
             fast="-Ofast -march=armv8-a+crc+fp+simd -mcpu=cortex-a53 -flto -frename-registers -ftree-vectorize -fomit-frame-pointer -fno-ident"
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-                "-DCMAKE_C_FLAGS=$fast -ffast-math" "-DCMAKE_SHARED_LINKER_FLAGS=$fast -ffast-math"
+                "-DCMAKE_C_FLAGS=$fast -ffast-math" "-DCMAKE_SHARED_LINKER_FLAGS=$fast -ffast-math $fixed"
             args=(-C build mgba_libretro) ;;
         nestopia|snes9x) args=(-C libretro) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
@@ -294,15 +400,38 @@ one() (
             output=flycast_libretro
             metadata=$output
             cores_build_source_edits "$core"
-            args=(platform=H700 LDFLAGS_END=-Wl,--no-undefined ARCH=aarch64 HAVE_OPENMP=0 HAVE_LTCG=0 FORCE_GLES=1 GIT_VERSION="${sha:0:7}") ;;
+            args=(platform=H700 "LDFLAGS_END=-Wl,--no-undefined $fixed" ARCH=aarch64 HAVE_OPENMP=0 HAVE_LTCG=0 FORCE_GLES=1 GIT_VERSION="${sha:0:7}") ;;
         mupen64plus_next)
-            export CFLAGS="$CFLAGS -DHAVE_UNISTD_H -Wno-error=incompatible-pointer-types"
-            cores_build_source_edits "$core"
-            args=(platform=H700 GL_LIB=-lGLESv2 GLES3=1 "GIT_VERSION=\" ${sha:0:7}\"") ;;
+            output=parallel_n64_libretro
+            metadata=$output
+            args=(platform=unix ARCH=aarch64 FORCE_GLES=1 GLES3=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0 HAVE_THR_AL=0
+                  "GIT_VERSION=\" ${sha:0:7}\"") ;;
         vecx) args=(-f Makefile.libretro HAS_GPU=1 HAS_GLES=1) ;;
         yabasanshiro)
             export CFLAGS="$CFLAGS -Wno-implicit-function-declaration"
             args=(-C yabause/src/libretro FORCE_GLES=1 platform=rockpro64 HAVE_NEON=0) ;;
+        easyrpg)
+            easyrpg_libraries
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_PROJECT_INCLUDE="$PWD/deps/find.cmake" -DCMAKE_PREFIX_PATH="$PWD/deps/install" \
+                -DCMAKE_BUILD_TYPE=Release -DPLAYER_TARGET_PLATFORM=libretro -DBUILD_SHARED_LIBS=ON \
+                -DPLAYER_AUDIO_RESAMPLER=samplerate \
+                -DPLAYER_WITH_{HARFBUZZ,LHASA,NLOHMANN_JSON,OPUS,WILDMIDI,FLUIDSYNTH,FLUIDLITE,XMP}=OFF
+            args=(-C build) ;;
+        arduous)
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+            args=(-C build) ;;
+        vircon32)
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DPLATFORM=EMUELEC -DENABLE_OPENGLES2=1 -DOPENGL_LIBRARIES=GLESv2 \
+                -DOPENGL_INCLUDE_DIR="$BUILD_SYSROOT/usr/include" -DCMAKE_BUILD_TYPE=Release
+            args=(-C build) ;;
+        wasm4)
+            # The runtime calls libm and upstream does not link it.
+            cmake -S runtimes/native -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DLIBRETRO=ON -DCMAKE_C_STANDARD_LIBRARIES=-lm -DCMAKE_BUILD_TYPE=Release
+            args=(-C build) ;;
         tic80)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DBUILD_DEMO_CARTS=OFF -DBUILD_EDITORS=OFF -DBUILD_LIBRETRO=ON -DBUILD_PLAYER=OFF \
@@ -313,12 +442,6 @@ one() (
                 -DCMAKE_BUILD_TYPE=Release
             args=(-C build) ;;
         *) exit 2 ;;
-    esac
-    # These four carry hundreds of thousands of relative relocations: 36 MB
-    # of fbneo, mame2003_plus, genesis_plus_gx and stella is that table alone,
-    # read and unpacked at every game start. Packed (RELR) it is under 1 MB.
-    case "$core" in
-        fbneo|mame2003_plus|genesis_plus_gx|stella) export LDFLAGS=-Wl,-z,pack-relative-relocs ;;
     esac
     build() {
         make -j4 CC="$CC${1:+ $1}" CXX="$CXX${1:+ $1}" AR="$AR" RANLIB="$RANLIB" "${args[@]}"
@@ -335,6 +458,7 @@ one() (
         snes9x) train Frame.sfc ;;
         *) build ;;
     esac
+    if [[ " $cores_with_discs " = *" $core "* ]]; then cores_check_disc /recipe "$work/check-disc" "${loader[@]}"; fi
     case "$core" in
         beetle_ngp|mgba) check_flash "$core" ;;
         puae2021)
@@ -365,10 +489,24 @@ one() (
     "$STRIP" -o "$dest/${core}_libretro.so" "$so"
     chmod 0755 "$dest/${core}_libretro.so"
     install -m 644 "$info" "$dest/${core}_libretro.info"
+    # Themes, fonts and engine files. Upstream's own list, copied instead of zipped.
+    if [[ $core = scummvm ]]; then
+        mkdir -p "$work/shim" "$work/pack/usr/share/scummvm-core"
+        printf '#!/bin/sh\ncp -a "$3"/. "$BIRD_DATA"\n' >"$work/shim/zip"
+        chmod 755 "$work/shim/zip"
+        PATH="$work/shim:$PATH" BIRD_DATA="$work/pack/usr/share/scummvm-core" \
+            bash backends/platform/libretro/scripts/bundle_datafiles.sh "$PWD/backends/platform/libretro" "$PWD" bundle
+        test -s "$work/pack/usr/share/scummvm-core/theme/scummmodern.zip"
+        test -s "$work/pack/usr/share/scummvm-core/extra/fonts.dat"
+    fi
     cd "$dest"
     "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Machine:.*AArch64'
-    # A linker without RELR support ignores the option in silence.
-    if [[ -n ${LDFLAGS-} ]]; then "${prefix}readelf" -SW "$core"_libretro.so | grep -qF ' .relr.dyn '; fi
+    # A linker without RELR support ignores the option in silence, and so does a
+    # Makefile that sets its own flags.
+    if [[ -n $fixed ]]; then
+        "${prefix}readelf" -SW "$core"_libretro.so | grep -qF ' .relr.dyn '
+        "${prefix}readelf" -lW "$core"_libretro.so | grep -qE ' LOAD +0x0+ 0x0*1000000000 '
+    fi
     "${prefix}nm" -D --defined-only "$core"_libretro.so >"$work/exports"
     for symbol in api_version init deinit get_system_info load_game run serialize unserialize; do
         grep -q " retro_$symbol$" "$work/exports"

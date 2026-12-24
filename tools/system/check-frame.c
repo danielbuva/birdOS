@@ -13,13 +13,14 @@
 static char choices[512];
 #define BIRD_FRAME_CHOICES choices
 #include "bird-frame.h"
+#include "bird-menu-plane.h"
 
 enum { CRTC = 50, GAME = 31, PRIMARY = 32, ABOVE = 33 };
 static struct
 {
    unsigned calls, sets, offs, live;
-   int x, y, w, h;
-   bool on, refuse, no_plane;
+   int x, y, w, h, left, top;      /* left, top: of the menu's picture on a TV */
+   bool on, refuse, no_plane, menu;
    void *map;
 } fake;
 
@@ -73,7 +74,7 @@ int drmIoctl(int fd, unsigned long request, void *data)
    {
       struct drm_mode_create_dumb *dumb = data;
       dumb->handle = 7;
-      dumb->pitch = (dumb->width * 2 + 63) & ~63u;
+      dumb->pitch = (dumb->width * dumb->bpp / 8 + 63) & ~63u;
       dumb->size = (uint64_t)dumb->pitch * dumb->height;
       fake.live++;
    }
@@ -84,9 +85,14 @@ int drmIoctl(int fd, unsigned long request, void *data)
 int drmModeAddFB2(int fd, uint32_t w, uint32_t h, uint32_t format, const uint32_t handles[4],
       const uint32_t pitches[4], const uint32_t offsets[4], uint32_t *fb, uint32_t flags)
 {
-   assert(format == DRM_FORMAT_RGBA4444);
+   assert(format == (fake.menu ? DRM_FORMAT_XRGB8888 : DRM_FORMAT_RGBA4444));
    *fb = 9;
    return 0;
+}
+int drmPrimeHandleToFD(int fd, uint32_t handle, uint32_t flags, int *file)
+{
+   *file = 77;
+   return fake.refuse ? -1 : 0;
 }
 int drmModeRmFB(int fd, uint32_t fb) { return 0; }
 int drmModeSetPlane(int fd, uint32_t plane, uint32_t crtc, uint32_t fb, uint32_t flags,
@@ -102,8 +108,14 @@ int drmModeSetPlane(int fd, uint32_t plane, uint32_t crtc, uint32_t fb, uint32_t
    }
    if (fake.refuse)
       return -1;
+   if (fake.menu)
+   {
+      assert(sx >> 16 == (uint32_t)(x - fake.left) && sy >> 16 == (uint32_t)(y - fake.top) && sw == w << 16 && sh == h << 16);
+      goto seen;
+   }
    assert(crtc == CRTC && x >= 0 && y >= 0 && x + w <= 720 && y + h <= 480);
    assert(sx == (uint32_t)x << 16 && sy == (uint32_t)y << 16 && sw == w << 16 && sh == h << 16);
+seen:
    fake.sets++;
    fake.on = true;
    fake.x = x, fake.y = y, fake.w = w, fake.h = h;
@@ -281,6 +293,36 @@ int main(int argc, char **argv)
    fake.refuse = true;
    bird_frame_step_at(card, CRTC, &gb, false);
    CHECK(!fake.on && !fake.live && bird_frame.chosen < 0);
+   reset(NULL);
+
+   /* The in-game menu takes the frame's plane, and gives it back. */
+   reset("shell grid *\n");
+   CHECK(bird_frame_read("/storage/roms/GB/a.gb"));
+   bird_frame_step_at(card, CRTC, &gb, false);
+   CHECK(fake.on && fake.live == 1);
+   fake.menu = true;
+   CHECK(bird_menu_plane_open(card, CRTC, 720, 480) == 77);
+   CHECK(!fake.on && fake.live == 1);              /* nothing is seen before it was drawn */
+   CHECK(bird_menu_plane_show(140, 32, 440, 416) && fake.on && fake.x == 140 && fake.w == 440);
+   CHECK(bird_menu_plane_show(0, 0, 720, 480) && fake.w == 720);
+   bird_menu_plane_close();
+   CHECK(!fake.on && !fake.live && !bird_menu_plane_show(0, 0, 720, 480));
+   fake.menu = false;
+   bird_frame_step_at(card, CRTC, &gb, false);
+   CHECK(fake.on && fake.w == 720 && fake.live == 1);
+   /* In the middle of a TV, as big as on the panel. */
+   reset(NULL);
+   fake.menu = true;
+   fake.left = 280, fake.top = 120;
+   CHECK(bird_menu_plane_open(card, CRTC, 1280, 720) == 77);
+   CHECK(bird_menu_plane_show(140, 32, 440, 416) && fake.x == 420 && fake.y == 152);
+   bird_menu_plane_close();
+   /* No plane, no buffer to lend, or a screen too small: RetroArch's own menu then. */
+   CHECK(bird_menu_plane_open(card, CRTC, 640, 480) < 0);
+   fake.refuse = true;
+   CHECK(bird_menu_plane_open(card, CRTC, 720, 480) < 0 && !fake.live);
+   fake.refuse = false, fake.no_plane = true;
+   CHECK(bird_menu_plane_open(card, CRTC, 720, 480) < 0 && !fake.live);
    reset(NULL);
 
    /* Effects only where they fit between the game's pixels. */

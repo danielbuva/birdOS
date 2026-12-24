@@ -19,6 +19,7 @@ phase lead keeps this table true.
 | Console rates and 120 Hz ([DISPLAY_REFRESH](../../docs/DISPLAY_REFRESH_PROPOSAL.md)) | `--arm 59.73`, `--arm 119.46` | play-trace, with stays in ms so rates compare. The probe judges lateness by the session's own interval. [refresh-look](#a-look-at-another-refresh-isolated-lab-only) for the switch itself | |
 | RetroArch late reading ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#late-reading)) | `--arm late` | Probe: `read_to_next_queued_dispatch_ms`, the time from reading the pad to the picture. `runner_evidence` keeps the delay, slowest frame, lead and late flips that the frontend logs, and the report refuses a run without GPU times. play-trace for late pictures | |
 | Kiosk commit time | `--arm lead0` | [kiosk-latency](#kiosk-frame-queue-client-isolated-lab-only) | |
+| Keymap the kiosk hands out, with and without letters | | [kiosk-keymap.py](kiosk-keymap.py) | |
 | Kiosk without its own copy ([FRAME_PATH](../../docs/FRAME_PATH.md#the-kiosk-change)) | `--arm scanout` | kiosk-latency for the wait, play-trace for GPU awake and late pictures | |
 | Films on the video decoder ([VIDEO_DECODE](../../docs/VIDEO_DECODE.md#trial-on-b)) | `--arm decoder` | play-trace for core time and wakeups, MPV's own count of dropped pictures | The decoder's own clock and power |
 | RetroArch's cost per frame ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | [frame-cost](#cost-of-a-frame-offline): instructions and bytes, exact on any host | Time and cache misses: play-trace on B |
@@ -265,6 +266,30 @@ about half a minute, so take a few hundred frames.
 
 `test-a53-cycles.py` compares 34 sequences with A's numbers when
 `QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
+
+## Trying many forms of one function
+
+`variants.py` takes a hot function with a few choices written into it (`#if K_COPY == 1`),
+builds the combinations, throws out every one with a different result, asks the model above
+what each would cost and climbs to the best. Then a handheld runs them **all**, not only the
+best three, so it also finds what the model got wrong. Choices the model can't judge, such as
+prefetches, are marked and measured too.
+
+```sh
+python3 -B tools/a53/variants.py search spec.json --out "$out/forms" --plugin "$out/cycles.so" --qemu "$qemu/build/qemu-aarch64"
+python3 -B tools/a53/variants.py pack "$out/forms" --why "$out/why" --to "$out/kit"
+# on the unit, the kit under /tmp:  python3 -B try_all.py --hours 3
+python3 -B tools/a53/variants.py read "$out/forms" runs.jsonl --unit B --save
+```
+
+[try_all.py](try_all.py) runs a kit for hours with nobody there. It writes one line after each run, waits while the
+battery is under 22%, a sensor is over 72 °C or a game runs, goes on after a stop, holds the clock and
+puts it back. `read` compares each run with the present form in the same round, and shows what each choice alone changes.
+`--save` adds the best measured and the best estimated form to `predictions.jsonl`, so every later search
+says how far off the estimates usually are.
+
+The forms are ideas of whoever writes them. The loop finds out which of them pay together. It changes nothing in
+a recipe: the winner goes into the source by hand, without the choices, and through its own correctness check.
 
 ## Split U-Boot text
 

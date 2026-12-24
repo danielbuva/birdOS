@@ -18,8 +18,8 @@ static long read_small_file(const char *path, char *text, u64 size);
 static u32 list_count(u32 list);
 static int list_known(u32 list);
 
-/* The most rows a page can have: fixed ones, every app and a root without a tile. */
-#define MENU_ROWS_MAX (MENU_PAGE_MAX + MENU_APPS + 1U)
+/* The most rows a page can have: fixed ones, every app and the roots without a tile. */
+#define MENU_ROWS_MAX (MENU_PAGE_MAX + MENU_APPS + MENU_ROOTS - MENU_TILES)
 
 /* Kid and kiosk mode (docs/MENU.md, Locking the menu). */
 #define MENU_LOCK_KIOSK 1U
@@ -28,8 +28,15 @@ static u32 menu_lock; /* 0: everything */
 
 /* A bit a node this card leaves out. Roots always stay, so the bits start
  * behind them. The first bit: the card has been asked. */
-#define HIDDEN_BIT(node) (1UL << ((node) - MENU_ROOTS))
-static u64 menu_hidden;
+/* Two words. Shifts by a constant only: a 128-bit shift by a variable is a
+ * library call, and the launcher has no library. */
+typedef unsigned __int128 menu_mask;
+static inline __attribute__((always_inline)) menu_mask hidden_bit(u32 bit) {
+    u64 one = 1UL << (bit & 63U);
+    return bit < 64U ? (menu_mask)one : (menu_mask)one << 64;
+}
+#define HIDDEN_BIT(node) hidden_bit((node) - MENU_ROOTS)
+static menu_mask menu_hidden;
 /* Rows of installed apps are the nodes after the fixed ones. */
 static u32 menu_node_count = MENU_NODE_COUNT;
 static char app_rows_text[8193];
@@ -105,21 +112,20 @@ static __attribute__((noinline, minsize)) u32 next_app(u32 page, u32 node) {
     return 0U;
 }
 
-/* The root that has no tile, or 0. */
-static __attribute__((noinline, minsize)) u32 spare_root(void) {
-    for (u32 root = 1U, tile; root <= MENU_ROOTS; root++) {
-        for (tile = 0U; tile < MENU_TILES && home_tile[tile] != root; tile++) {}
-        if (tile == MENU_TILES) return root;
-    }
-    return 0U;
+static __attribute__((noinline, minsize)) int root_has_no_tile(u32 node) {
+    u32 tile = 0U;
+    if (!node || node > MENU_ROOTS) return 0;
+    while (tile < MENU_TILES && home_tile[tile] != node) tile++;
+    return tile == MENU_TILES;
 }
 
 /* Every root stays in reach: one without a tile is the last row of a page. */
 static __attribute__((noinline, minsize)) u32 menu_parent(u32 node) {
     if (menu_lock == MENU_LOCK_KIDS && node == MENU_NODE_FAVORITES) return 0U;
-    if (menu_node[node].parent || !node || node != spare_root())
+    if (menu_node[node].parent || !root_has_no_tile(node))
         return menu_node[node].parent;
-    return node == MENU_NODE_FAVORITES ? MENU_NODE_PLAY : MENU_NODE_MANAGE;
+    return node == MENU_NODE_FAVORITES || node == MENU_NODE_COLLECTIONS
+               ? MENU_NODE_PLAY : MENU_NODE_MANAGE;
 }
 
 /* Nine different roots, Manage and Quit among them: without those nobody could
@@ -135,7 +141,6 @@ static __attribute__((noinline, minsize)) int tiles_are_valid(const u8 *tile) {
 
 static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 index) {
     const struct menu_node *node = &menu_node[index];
-    u32 spare;
     if (node_is_hidden(index)) return 0;
     if (node->kind == MENU_KIND_LIST)
         return list_count(node->target) || !list_known(node->target);
@@ -143,16 +148,18 @@ static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 inde
     for (u32 child = node->first; child < node->first + node->count; child++)
         if (menu_node_leads_somewhere(child)) return 1;
     if (next_app(index, 0U)) return 1;
-    spare = spare_root();
-    return spare && menu_parent(spare) == index &&
-           menu_node_leads_somewhere(spare);
+    for (u32 root = 1U; root <= MENU_ROOTS; root++)
+        if (root_has_no_tile(root) && menu_parent(root) == index &&
+            menu_node_leads_somewhere(root))
+            return 1;
+    return 0;
 }
 
 /* Fills row with the nodes of a page in screen order and returns how many. Home
  * shows its nine tiles, except Create and Tools while they hold no app; muted
  * gets a bit for each other row that leads nowhere. */
 static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, u32 *muted) {
-    u32 count = 0U, spare = spare_root();
+    u32 count = 0U;
     *muted = 0U;
     if (!page && menu_lock == MENU_LOCK_KIDS) {
         row[0] = MENU_NODE_FAVORITES;
@@ -177,8 +184,10 @@ static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, 
         if (menu_node_leads_somewhere(child)) row[count++] = (u8)child;
     for (u32 app = 0U; (app = next_app(page, app));)
         if (menu_node_leads_somewhere(app)) row[count++] = (u8)app;
-    if (spare && menu_parent(spare) == page && menu_node_leads_somewhere(spare))
-        row[count++] = (u8)spare;
+    for (u32 root = 1U; root <= MENU_ROOTS; root++)
+        if (root_has_no_tile(root) && menu_parent(root) == page &&
+            menu_node_leads_somewhere(root))
+            row[count++] = (u8)root;
     return count;
 }
 
@@ -243,7 +252,8 @@ static __attribute__((noinline, minsize)) u32 find_app_page(const char *name, u3
             u32 i = 0U;
             if (menu_node[node].kind != MENU_KIND_PAGE &&
                 (menu_node[node].kind != MENU_KIND_LIST ||
-                 menu_node[node].target < MENU_LIST_LISTEN))
+                 menu_node[node].target < MENU_LIST_LISTEN ||
+                 menu_node[node].target > MENU_LIST_WATCH))
                 continue;
             while (i < length && key[i] == (name[i] == '.' ? '-' : name[i])) i++;
             if (i == length && !key[i] && node != MENU_NODE_QUIT &&
@@ -358,39 +368,81 @@ static __attribute__((noinline, minsize)) void read_app_rows(void) {
 static const u8 *menu_glyphs;
 static u32 menu_wide_glyphs;
 
-/* Puts every text of the menu in one language (docs/MENU.md, Languages). The
- * file belongs to one build: any other one leaves all as it was. The texts in
- * use stay whole while the next ones are read. Rows of installed apps keep the
- * name they brought. */
-static __attribute__((noinline, minsize, unused)) int read_menu_language(const char *path) {
-    static char texts[2][MENU_TEXT_BYTES + 1U];
-    static u32 side;
-    char *at = texts[side];
-    long size = read_small_file(path, at, sizeof(texts[0]));
-    u32 id = 0U, count = 0U;
-    if (size <= 12 || !string_starts_with(at, "BIRDMENU")) return 0;
-    for (u32 i = 12U; i-- > 8U;) id = id << 8 | (u8)at[i];
-    long end = 12; /* after the last text; the rest is glyphs */
-    while (end < size && count < MENU_TEXT_COUNT) count += !at[end++];
-    if (id != MENU_TEXT_IDENTITY || count != MENU_TEXT_COUNT || at[end - 1]) return 0;
-    u32 glyph_bytes = (u32)(size - end);
-    u32 narrow = glyph_bytes ? (u8)at[end] : 0U;
-    if (narrow > 31U || (glyph_bytes && (glyph_bytes < 1U + narrow * 8U ||
-                                         (glyph_bytes - 1U - narrow * 8U) % 24U)))
-        return 0;
-    menu_glyphs = glyph_bytes ? (const u8 *)at + end : 0;
-    menu_wide_glyphs = glyph_bytes ? (glyph_bytes - 1U - narrow * 8U) / 24U : 0U;
-    side ^= 1U;
-    at += 12;
-#define NEXT_TEXT(slot) do { slot = at; while (*at++) {} } while (0)
-    for (u32 i = 0U; i < MENU_NODE_COUNT; i++) NEXT_TEXT(menu_node[i].label);
+static u32 menu_u32(const char *at) {
+    u32 value = 0U;
+    for (u32 i = 4U; i--;) value = value << 8 | (u8)at[i];
+    return value;
+}
+
+/* Where each text of the menu is kept, in the order of menu_text_key. */
+static __attribute__((noinline, minsize)) void menu_text_slots(const char ***slot) {
+    u32 n = 0U;
+    for (u32 i = 0U; i < MENU_NODE_COUNT; i++) slot[n++] = &menu_node[i].label;
     for (u32 i = 0U; i < SETTING_COUNT; i++)
         for (u32 j = 0U; j < menu_setting[i].count; j++) {
-            NEXT_TEXT(menu_setting[i].choice[j].label);
-            NEXT_TEXT(menu_setting[i].choice[j].note);
+            slot[n++] = &menu_setting[i].choice[j].label;
+            slot[n++] = &menu_setting[i].choice[j].note;
         }
-    for (u32 i = 0U; i < WORD_COUNT; i++) NEXT_TEXT(menu_word[i]);
-#undef NEXT_TEXT
+    for (u32 i = 0U; i < WORD_COUNT; i++) slot[n++] = &menu_word[i];
+}
+
+/* Puts every text of the menu in one language (docs/LANGUAGES.md), or back in
+ * English for path 0. A text the file doesn't have stays English, and a file
+ * that is missing or damaged leaves all as it was. The texts in use stay whole
+ * while the next ones are read. Rows of installed apps keep the name they
+ * brought. */
+static __attribute__((noinline, minsize, unused)) int read_menu_language(const char *path) {
+    static char texts[2][MENU_TEXT_BYTES + 1U];
+    static const char *english[MENU_TEXT_COUNT];
+    static const char *found[2U * MENU_TEXT_COUNT];
+    static const char **slot[MENU_TEXT_COUNT];
+    static u32 side, ready;
+    char *file = texts[side];
+    const char *keys = 0, *at = 0, *end = 0;
+    u32 count = 0U, glyph_bytes = 0U, narrow = 0U;
+    if (path) {
+        long size = read_small_file(path, file, sizeof(texts[0]));
+        if (size <= 24 || !string_starts_with(file, "BIRDLANG")) return 0;
+        u32 bytes = menu_u32(file + 8);
+        if (bytes < 4U || bytes > (u32)size - 20U) return 0;
+        end = file + 20 + bytes;
+        count = menu_u32(file + 20);
+        if (count > 2U * MENU_TEXT_COUNT || 4U + 4U * count > bytes) return 0;
+        keys = file + 24;
+        at = keys + 4U * count;
+        for (u32 i = 0U; i < count; i++) {
+            found[i] = at;
+            while (at < end && *at) at++;
+            if (at++ == end) return 0;
+        }
+        glyph_bytes = (u32)(end - at);
+        narrow = glyph_bytes ? (u8)*at : 0U;
+        if (narrow > 31U || (glyph_bytes && (glyph_bytes < 1U + narrow * 8U ||
+                                             (glyph_bytes - 1U - narrow * 8U) % 24U)))
+            return 0;
+    }
+    if (!ready) {
+        menu_text_slots(slot);
+        for (u32 i = 0U; i < MENU_TEXT_COUNT; i++) english[i] = *slot[i];
+        ready = 1U;
+    }
+    for (u32 i = 0U; i < MENU_TEXT_COUNT; i++) {
+        u32 key = menu_text_key[i], low = 0U, high = count;
+        const char *text = english[i];
+        while (key && low < high) {
+            u32 middle = (low + high) / 2U, other = menu_u32(keys + 4U * middle);
+            if (other == key) {
+                text = found[middle];
+                break;
+            }
+            if (other < key) low = middle + 1U;
+            else high = middle;
+        }
+        *slot[i] = text;
+    }
+    menu_glyphs = glyph_bytes ? (const u8 *)at : 0;
+    menu_wide_glyphs = glyph_bytes ? (glyph_bytes - 1U - narrow * 8U) / 24U : 0U;
+    if (path) side ^= 1U;
     return 1;
 }
 

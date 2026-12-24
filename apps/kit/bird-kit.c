@@ -6,6 +6,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
+#define BIRD_LOOK_READER
 #include "bird-kit.h"
 #include "qrcodegen.h"
 #include "../../launcher/bird-device-contract.h"
@@ -40,6 +41,9 @@
 #ifndef KIT_DIM_AFTER
 #define KIT_DIM_AFTER (getenv("KIT_DIM_AFTER") ? atoi(getenv("KIT_DIM_AFTER")) : (int)MENU_DIM_AFTER_MS)
 #endif
+#ifndef KIT_LOOK
+#define KIT_LOOK (getenv("KIT_LOOK") ? getenv("KIT_LOOK") : BIRD_LOOK_FILE)
+#endif
 #define QR_DIM_AFTER 5          /* times that: a phone reads it from a lit panel */
 #define PAD_NAME "H700 Gamepad"
 #define PAD_EVENT 4             /* where it is unless the kernel changes */
@@ -47,10 +51,13 @@
 #define REPEAT_EVERY 70
 #define KEYBOARDS 4
 
+struct bird_look kit_look = BIRD_LOOK_OURS;
 static uint32_t canvas[KIT_W * KIT_H];
 static volatile uint32_t *panel;
 static short dirty_from[KIT_H], dirty_to[KIT_H];
 static bool dirty, qr_shown;
+static void (*on_show)(void);
+static bool grab_wanted, grabbed;
 
 /* ---- Drawing ---- */
 
@@ -92,6 +99,13 @@ void kit_show(void)
     }
     __sync_synchronize();
     dirty = false;
+    if (on_show)
+        on_show();
+}
+
+void kit_on_show(void (*shown)(void))
+{
+    on_show = shown;
 }
 
 bool kit_damage(int *x, int *y, int *w, int *h)
@@ -133,70 +147,85 @@ void kit_fill(int x, int y, int w, int h, uint32_t color)
 
 /* The letters, shared with the Wi-Fi screen. */
 typedef uint8_t u8;
+typedef uint16_t u16;
 typedef uint32_t u32;
 #define rectangle paint
 #define string_length(s) ((int)strlen(s))
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "../../launcher/bird-label.h"
+#include "../../launcher/bird-words.h"
 #pragma GCC diagnostic pop
 #undef rectangle
 #undef string_length
 
-/* One character of UTF-8, and past it. Broken bytes count one each. */
-static uint32_t decode(const char **text)
+/* ---- The person's language (docs/LANGUAGES.md) ---- */
+
+/* A whole file with a 0 after it, or NULL. */
+static char *whole(const char *path, long *size)
 {
-    const unsigned char *s = (const unsigned char *)*text;
-    int more = s[0] >= 0xf0 && s[0] < 0xf8 ? 3 : s[0] >= 0xe0 ? 2 : s[0] >= 0xc2 ? 1 : 0;
-    uint32_t c = more ? s[0] & (0x3f >> more) : s[0] < 0x80 ? s[0] : 0xfffd;
-    if (s[0] >= 0xf8)
-        more = 0, c = 0xfffd;
-    for (int i = 1; i <= more; i++) {
-        if ((s[i] & 0xc0) != 0x80) {
-            *text += 1;
-            return 0xfffd;
-        }
-        c = c << 6 | (s[i] & 0x3f);
+    FILE *file = fopen(path, "re");
+    char *text = NULL;
+    if (!file)
+        return NULL;
+    if (!fseek(file, 0, SEEK_END) && (*size = ftell(file)) >= 0 && *size < 1 << 20 &&
+        !fseek(file, 0, SEEK_SET) && (text = malloc((size_t)*size + 1))) {
+        *size = (long)fread(text, 1, (size_t)*size, file);
+        text[*size] = 0;
     }
-    *text += 1 + more;
-    return c;
+    fclose(file);
+    return text;
 }
 
-/* The letter drawn for a character, or 0 for one that takes no room. */
-static int letter(uint32_t c)
+/* What the menu's setting says, and that language's words. English has none, and
+ * then nothing is read but the setting. */
+static void words_start(void)
 {
-    static const char latin[] = /* U+00C0 to U+017F */
-        "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy"
-        "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiIiJjKkkLlLlLlLlLlNnNnNnnNnOoOoOoOo"
-        "RrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
-    if (c >= 0x20 && c < 0x7f)
-        return (int)c;
-    if (c >= 0xc0 && c < 0xc0 + sizeof(latin) - 1)
-        return latin[c - 0xc0];
-    if ((c >= 0x300 && c < 0x370) || c == 0xfe0f || c == 0x200d || c == 0xad)
-        return 0;               /* accents of their own, as macOS writes names */
-    switch (c) {
-    case 0xa0: case 0x2009: case 0x202f: return ' ';
-    case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: case 0x2212: return '-';
-    case 0x2018: case 0x2019: case 0x2032: return '\'';
-    case 0x201c: case 0x201d: case 0x201e: return '"';
-    case 0xb7: case 0x2022: case 0x2026: return '.';
-    case '\n': case '\t': return ' ';
+    static bool done;
+    const char *folder = getenv("KIT_WORDS"), *chosen = getenv("KIT_LANGUAGE");
+    char code[8] = "", path[256];
+    long size = 0;
+    if (done)
+        return;
+    done = true;
+    if (!folder)
+        folder = "/storage/bird-data/Bird/languages";
+    if (chosen)
+        snprintf(code, sizeof(code), "%s", chosen);
+    else {
+        FILE *file = fopen("/storage/bird-data/Bird/state/language", "re");
+        if (file) {
+            if (!fgets(code, sizeof(code), file))
+                *code = 0;
+            fclose(file);
+        }
     }
-    return '?';
+    code[strcspn(code, "\r\n ")] = 0;
+    if (!*code || strchr(code, '/') || strchr(code, '.'))
+        return;
+    snprintf(path, sizeof(path), "%s/%s.birdlang", folder, code);
+    char *file = whole(path, &size);
+    if (file && !words_file(file, size))
+        free(file);
+}
+
+const char *kit_word(const char *english)
+{
+    words_start();              /* also for a message without the screen */
+    return english ? words_of(english) : NULL;
 }
 
 static int letters(const char *text)
 {
     int n = 0;
     while (*text)
-        n += letter(decode(&text)) != 0;
+        n += words_columns(words_decode(&text));
     return n;
 }
 
 int kit_text_width(const char *text, int scale)
 {
-    return letters(text) * 6 * scale;
+    return letters(words_of(text)) * 6 * scale;
 }
 
 /* At most n letters. Returns the x after them. */
@@ -204,25 +233,29 @@ static int draw_letters(int x, int y, int scale, uint32_t color, const char *tex
 {
     int from = x;
     while (*text && n > 0) {
-        int c = letter(decode(&text));
-        if (!c)
+        uint32_t c = words_decode(&text);
+        int cells = words_columns(c);
+        if (!cells)
             continue;
-        if (c != ' ')
-            label_character(x, y, (u8)c, scale, color);
-        x += 6 * scale;
-        n--;
+        if (cells > n)
+            break;
+        words_character(x, y, c, scale, color);
+        x += cells * 6 * scale;
+        n -= cells;
     }
-    kit_changed(from, y, x - from, 9 * scale);
+    /* A mark stands above the letters, a wide one reaches below them. */
+    kit_changed(from, y - scale, x - from, 13 * scale);
     return x;
 }
 
 void kit_text(int x, int y, int scale, uint32_t color, const char *text)
 {
-    draw_letters(x, y, scale, color, text, KIT_W);
+    draw_letters(x, y, scale, color, words_of(text), KIT_W);
 }
 
 void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *text)
 {
+    text = words_of(text);
     int room = (w + scale) / (6 * scale), all = letters(text);
     if (all <= room) {
         draw_letters(x, y, scale, color, text, all);
@@ -234,12 +267,32 @@ void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *te
 
 void kit_text_right(int right, int y, int scale, uint32_t color, const char *text)
 {
-    kit_text(right - kit_text_width(text, scale) + scale, y, scale, color, text);
+    text = words_of(text);
+    draw_letters(right - letters(text) * 6 * scale + scale, y, scale, color, text, KIT_W);
 }
 
 void kit_text_center(int y, int scale, uint32_t color, const char *text)
 {
-    kit_text((KIT_W - kit_text_width(text, scale) + scale) / 2, y, scale, color, text);
+    text = words_of(text);
+    draw_letters((KIT_W - letters(text) * 6 * scale + scale) / 2, y, scale, color, text, KIT_W);
+}
+
+static int hint_letters(int x, int y, uint32_t color, const char *text, int bytes)
+{
+    char part[128];
+    snprintf(part, sizeof(part), "%.*s", bytes, text);
+    return draw_letters(x, y, 2, color, part, letters(part));
+}
+#define HINT_PIXEL(x, y, color) paint(x, y, 1, 1, color)
+#define HINT_LETTERS hint_letters
+#include "../../launcher/bird-hint.h"
+
+void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
+{
+    text = words_of(text);
+    hint_draw(x, y, color, behind, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5),
+              kit_look.buttons ? kit_look.button_text : color, text);
+    kit_changed(x - 7, y - 5, letters(text) * 12 + 14, HINT_BUTTON);
 }
 
 /* Bytes and letters of the line that starts at text and has room for n letters. */
@@ -250,7 +303,7 @@ static int line_end(const char *text, int room, int *shown)
     while (*at && *at != '\n') {
         const char *before = at;
         bool space = *at == ' ';
-        int one = letter(decode(&at)) != 0;
+        int one = words_columns(words_decode(&at));
         if (space) {
             word = at;
             at_word = n;
@@ -276,8 +329,9 @@ static int line_end(const char *text, int room, int *shown)
 int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
 {
     int room = (w + scale) / (6 * scale);
-    if (room < 1)
-        room = 1;
+    if (room < 2)
+        room = 2;
+    text = words_of(text);
     while (*text) {
         int shown, bytes = line_end(text, room, &shown);
         draw_letters(x, y, scale, color, text, shown);
@@ -408,6 +462,8 @@ static void *outer_data;
 
 void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
 {
+    words_start();
+    bird_look_read(&kit_look, KIT_LOOK);
     outer_wait = wait;
     outer_data = data;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
@@ -495,12 +551,18 @@ static void open_keyboards(void)
 
 bool kit_open(int flags)
 {
-    struct sigaction action = { .sa_handler = on_signal };
     int fd = open(KIT_FB, O_RDWR | O_CLOEXEC);
     if (fd < 0)
         return false;
-    void *map = mmap(NULL, sizeof(canvas), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    bool ok = kit_open_on(fd, flags);
     close(fd);
+    return ok;
+}
+
+bool kit_open_on(int fd, int flags)
+{
+    struct sigaction action = { .sa_handler = on_signal };
+    void *map = mmap(NULL, sizeof(canvas), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (map == MAP_FAILED)
         return false;
     pad = open_pad();
@@ -509,6 +571,7 @@ bool kit_open(int flags)
         return false;
     }
     panel = map;
+    bird_look_read(&kit_look, KIT_LOOK);
     for (int i = 0; i < 4; i++) {
         static const int axis[4] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
         struct input_absinfo info = { .minimum = -32768, .maximum = 32767 };
@@ -532,6 +595,7 @@ bool kit_open(int flags)
     memset(held, 0, sizeof(held));
     repeat_code = 0;
     dropped = false;
+    words_start();
     sigaction(SIGTERM, &action, NULL);
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);
@@ -545,6 +609,7 @@ void kit_close(void)
     kit_show();
     if (panel)
         kit_light();
+    grab_wanted = grabbed = false;
     outer_wait = NULL;
     if (panel)
         munmap((void *)panel, sizeof(canvas));
@@ -688,8 +753,39 @@ static void keyboard_event(const struct input_event *e)
         repeat_code = 0;
 }
 
+static bool nothing_held(void)
+{
+    unsigned char keys[KEY_CNT / 8] = {0};
+    if (ioctl(pad, EVIOCGKEY(sizeof(keys)), keys) < 0)
+        return false;
+    for (size_t i = 0; i < sizeof(keys); i++)
+        if (keys[i])
+            return false;
+    return true;
+}
+
+/* Who saw a button go down has to see it come up, so only between two presses. */
+static void try_grab(void)
+{
+    if (!nothing_held() || ioctl(pad, EVIOCGRAB, 1))
+        return;
+    if (nothing_held()) {
+        grab_wanted = false;
+        grabbed = true;
+    } else
+        ioctl(pad, EVIOCGRAB, 0);
+}
+
+void kit_grab(void)
+{
+    grab_wanted = true;
+    try_grab();
+}
+
 static void pad_event(const struct input_event *e)
 {
+    if (e->type == EV_SYN && grab_wanted)
+        try_grab();
     if (e->type == EV_SYN && e->code == SYN_DROPPED) {
         dropped = true;         /* events were lost: let go of everything */
         for (int i = 0; i < KIT_BUTTONS; i++)
@@ -711,6 +807,13 @@ static void pad_event(const struct input_event *e)
     }
 }
 
+static bool in_standby(void)
+{
+    char path[256];
+    snprintf(path, sizeof(path), "%s/standby.state", KIT_RUN);
+    return !access(path, F_OK);
+}
+
 /* Reads one device's next events. False: it is gone. */
 static bool fill_queue(int fd, int source)
 {
@@ -721,15 +824,15 @@ static bool fill_queue(int fd, int source)
         return false;
     queued = (int)(n / (ssize_t)sizeof(*queue));
     queue_at = 0;
+    /* Standby takes the buttons from everybody, but not from who has them alone:
+     * what is pressed in a bag does nothing here. */
+    if (!source && grabbed && in_standby()) {
+        queue[0] = (struct input_event){ .type = EV_SYN, .code = SYN_DROPPED };
+        queue[1] = (struct input_event){ .type = EV_SYN, .code = SYN_REPORT };
+        queued = 2;
+    }
     queue_source = source;
     return true;
-}
-
-static bool in_standby(void)
-{
-    char path[256];
-    snprintf(path, sizeof(path), "%s/standby.state", KIT_RUN);
-    return !access(path, F_OK);
 }
 
 /* Tells when standby ends, or when something else lit the panel. */
@@ -885,13 +988,19 @@ void kit_page(const char *title)
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     qr_shown = false;
     kit_fill(50, 18, 620, 46, KIT_BAR);
-    kit_text_cut(66, 26, 590, 3, KIT_BAR_TEXT, title);
+    kit_text_cut(66, 26, 590, 3, KIT_BAR_TEXT, words_of(title));
 }
 
 static void one_line(int y, uint32_t color, const char *text)
 {
     kit_fill(0, y - 4, KIT_W, 26, KIT_BACK);
-    kit_text_cut(50, y, 620, 2, color, text);
+    kit_text_cut(50, y, 620, 2, color, words_of(text));
+}
+
+static void hint_line(int y, const char *text)
+{
+    kit_fill(0, y - 5, KIT_W, 27, KIT_BACK);
+    kit_hint(50, y, KIT_BAR, KIT_BACK, text);
 }
 
 void kit_status(const char *text)
@@ -901,7 +1010,7 @@ void kit_status(const char *text)
 
 void kit_help(const char *text)
 {
-    one_line(440, KIT_BAR, text);
+    hint_line(440, text);
 }
 
 void kit_progress(int y, int done, int all)
@@ -941,10 +1050,10 @@ void kit_list_row(struct kit_list *l, int row)
     if (value && *value) {
         char copy[64];          /* label() may reuse value()'s buffer */
         snprintf(copy, sizeof(copy), "%s", value);
-        kit_text_right(658, text_y, l->scale, on ? KIT_BAR_TEXT : KIT_QUIET, copy);
+        kit_text_right(658, text_y, l->scale, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
         room -= kit_text_width(copy, l->scale) + 6 * l->scale;
     }
-    kit_text_cut(62, text_y, room, l->scale, on ? KIT_BAR_TEXT : KIT_TEXT, l->label(l->data, row));
+    kit_text_cut(62, text_y, room, l->scale, on ? KIT_ACTIVE_TEXT : KIT_TEXT, l->label(l->data, row));
 }
 
 void kit_list_draw(struct kit_list *l)
@@ -1182,7 +1291,11 @@ static int text_height(const char *text, int w, int scale)
 
 static bool box_ask(const char *title, const char *text, const char *yes, const char *no)
 {
-    char line[64];
+    char line[128];
+    title = words_of(title);
+    text = words_of(text);
+    yes = words_of(yes);
+    no = no ? words_of(no) : NULL;
     int h = 46 + text_height(title, BOX_W - 48, 3) + text_height(text, BOX_W - 48, 2) + 46;
     int y = h < KIT_H - 20 ? (KIT_H - h) / 2 : 10;
     uint32_t *under = box_open(y, h);
@@ -1191,7 +1304,7 @@ static bool box_ask(const char *title, const char *text, const char *yes, const 
     if (no)
         snprintf(line, sizeof(line), "A %s   B %s", yes, no);
     else
-        snprintf(line, sizeof(line), "A OK");
+        snprintf(line, sizeof(line), "%s", kit_word("A OK"));
     kit_text(BOX_X + 24, y + h - 34, 2, KIT_ACTIVE, line);
     bool answer = false;
     for (;;) {
@@ -1222,13 +1335,13 @@ int kit_choose(const char *title, const char *const *items, int count)
     int rows = count < 8 ? count : 8, selected = 0, top = 0, h = 66 + rows * 36 + 10;
     int y = (KIT_H - h) / 2;
     uint32_t *under = box_open(y, h);
-    kit_text_cut(BOX_X + 24, y + 20, BOX_W - 48, 3, KIT_QUIET, title);
+    kit_text_cut(BOX_X + 24, y + 20, BOX_W - 48, 3, KIT_QUIET, words_of(title));
     for (;;) {
         for (int i = 0; i < rows; i++) {
             bool on = top + i == selected;
             kit_fill(BOX_X + 12, y + 60 + i * 36, BOX_W - 24, 34, on ? KIT_ACTIVE : KIT_PANEL);
-            kit_text_cut(BOX_X + 24, y + 66 + i * 36, BOX_W - 48, 3, on ? KIT_BAR_TEXT : KIT_TEXT,
-                         items[top + i]);
+            kit_text_cut(BOX_X + 24, y + 66 + i * 36, BOX_W - 48, 3, on ? KIT_ACTIVE_TEXT : KIT_TEXT,
+                         words_of(items[top + i]));
         }
         struct kit_event e = kit_wait_press(-1);
         if (leave(e) || (e.type == KIT_PRESS && e.code == KIT_B)) {
@@ -1282,7 +1395,7 @@ void kit_keys_key(struct kit_keys *k, int row, int column)
 {
     int h = key_height(k), y = k->y + row * (h + KEY_GAP), x, w;
     bool on = row == k->row && column == k->column;
-    uint32_t ink = on ? KIT_BAR_TEXT : KIT_TEXT;
+    uint32_t ink = on ? KIT_ACTIVE_TEXT : KIT_TEXT;
     if (row < 4) {
         w = KEY_WIDE;
         x = KEYS_X + column * (w + KEY_GAP);
@@ -1402,7 +1515,7 @@ bool kit_ask(const char *title, const char *hint, char *text, size_t size, int f
     int length = (int)strlen(text), at = length;
     bool hidden = false, full = false;
     kit_page(title);
-    kit_text_cut(50, 76, 620, 2, KIT_QUIET, hint ? hint : "");
+    kit_text_cut(50, 76, 620, 2, KIT_QUIET, hint ? words_of(hint) : "");
     kit_keys_draw(&keys);
     kit_help(flags & KIT_SECRET ? "A TYPE  B DELETE  Y PAGE  X HIDE  START DONE"
                                 : "A TYPE  B DELETE  Y PAGE  X SPACE  START DONE");

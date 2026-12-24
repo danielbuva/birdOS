@@ -255,13 +255,15 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
+PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player PLAYER_NOW=$TMP/player ADOPTION_PID=
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
 AFTER_GAME= AFTER_PID=
 uptime_now() { echo 1.00; }
 transition_boost() { :; }
 LIBRARY_CHANGED=$TMP/changed
+CLIP_SAVED=$TMP/clip-saved
 port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
 usleep() { :; }
 CONTENT_DECLINED=75 REQUEST=$TMP/request
@@ -337,6 +339,104 @@ awk 'NF && $2 == "0a1b2c3d" && $3 ~ /^[0-9]+$/ && $4 > 1700000000 {
 	rest = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ ?/, "", rest); print $1 ":" rest }' "$PLAY_LOG" >"$TMP/marks"
 printf '%s\n' 'g:/storage/roms/GB/A Game.gb' 'e:5' 'g:app:portmaster' 'e:5' | cmp - "$TMP/marks"
 [ -f "$PLAYING" ] && [ ! -s "$PLAYING" ]
+# Someone other than the first person (docs/PLAYERS.md). Without a choice on the
+# card no program runs. A failure starts nothing at all, not even PortMaster.
+mkdir -p "$TMP/Bird/state" "$TMP/Bird/players/2"
+INPUT_TESTER=$TMP/notice
+cat >"$PLAYERS" <<'EOF'
+#!/bin/sh
+echo "players $*" >>"$CALLS"
+exit "$(cat "$CALLS.players")"
+EOF
+cat >"$INPUT_TESTER" <<'EOF'
+#!/bin/sh
+echo "notice $2" >>"$CALLS"
+EOF
+chmod 0755 "$PLAYERS" "$INPUT_TESTER"
+start_save_adoption() { echo adoption >>"$CALLS"; }
+: >"$CALLS"
+player_enter
+[ ! -s "$CALLS" ] && [ -z "$PLAYER$PLAYER_LOST" ]
+echo 2 >"$PLAYER_CHOICE"
+echo 2 >"$PLAYER_NOW"
+echo 0 >"$CALLS.players"
+player_enter >/dev/null
+[ "$(cat "$CALLS")" = 'players enter' ] && [ "$PLAYER" = 2 ]
+rm -f "$PLAY_LOG"
+run_content "$REQUEST" >/dev/null || :
+awk 'NF { rest = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ ?/, "", rest); print $1 ":" rest }' "$PLAY_LOG" >"$TMP/marks"
+printf '%s\n' 'u:2' 'g:/storage/roms/GB/A Game.gb' 'e:5' | cmp - "$TMP/marks"
+awk 'NF && ($2 != "0a1b2c3d" || $3 !~ /^[0-9]+$/ || $4 <= 1700000000) { exit 1 }' "$PLAY_LOG"
+# A switch to another game goes into that person's list.
+SWITCH_NEXT=$TMP/next SWITCH_STOP=$TMP/stop RECENT_LOG=$TMP/Bird/state/recent.txt LAUNCHER=x OUR_LAUNCHER=y
+printf '1\ngambatte\nB\n/storage/roms/GB/B.gb\n' >"$SWITCH_NEXT"
+take_switch >/dev/null
+[ ! -e "$RECENT_LOG" ] && grep -qx '/storage/roms/GB/B.gb' "$TMP/Bird/players/2/recent.txt"
+# Ports keep one set of saves, so a guest starts none.
+PLAYER=guest
+printf '3\n-\nTower\n/storage/roms/Ports/Tower.sh\n' >"$REQUEST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null
+run_content --portmaster >/dev/null
+[ "$(cat "$CALLS")" = 'notice NOT FOR GUESTS
+notice NOT FOR GUESTS' ]
+printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+grep -q '^runner ' "$CALLS"
+echo 1 >"$CALLS.players"
+: >"$CALLS"
+player_enter >/dev/null
+[ -z "$PLAYER" ] && [ "$PLAYER_LOST" = 1 ]
+run_content "$REQUEST" >/dev/null
+run_content --portmaster >/dev/null
+[ "$(cat "$CALLS")" = 'players enter
+notice WHO IS PLAYING?
+notice WHO IS PLAYING?' ]
+# The screen puts it right. The copy of older saves ends before it and goes on after.
+echo 0 >"$CALLS.players"
+# A request over USB runs beside the supervisor and has to look for itself.
+player_known; [ "$PLAYER" = 2 ]
+rm "$PLAYER_NOW"; player_known; [ "$PLAYER" = - ]
+rm "$PLAYER_CHOICE"; player_known; [ -z "$PLAYER" ]
+sleep 30 &
+ADOPTION_PID=$!
+WAS=$ADOPTION_PID
+: >"$CALLS"
+run_players >/dev/null
+[ "$(cat "$CALLS")" = 'players 
+adoption' ] && [ -z "$PLAYER$PLAYER_LOST$ADOPTION_PID" ] && ! kill -0 "$WAS" 2>/dev/null
+rm -f "$PLAY_LOG"
+# The menu's row reaches it by both ways.
+[ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
+grep -Eq '^		10\|.*\|27\|28\) return 0 ;;' "$SUPERVISOR"
+
+# A link belongs to the game that Play > Together starts. One left by a supervisor
+# that died is ended before any other game, whose saves it would switch off.
+(
+	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
+	mkdir -p "$TMP/link/state"
+	printf '#!/bin/sh\necho "link $*" >>"%s"\n[ "$1" = tidy ] || rm -rf "%s"\n' "$CALLS" "$TMP/link/run" >"$TMP/link/program"
+	printf '#!/bin/sh\nmkdir -p "%s" && : >"%s/args"\nexit 23\n' "$TMP/link/run" "$TMP/link/run" >"$TMP/link/screen"
+	chmod +x "$TMP/link/program" "$TMP/link/screen"
+	LINK=$TMP/link/program TOGETHER=$TMP/link/screen NETPLAY_DIR=$TMP/link/run PLAYER= PLAYER_LOST=
+	printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
+	: >"$CALLS"
+	run_together >/dev/null
+	[ "$(sed 's/ .*//' "$CALLS" | tr '\n' ' ')" = 'runner link ' ]
+	"$TOGETHER" || :
+	: >"$CALLS"
+	run_content "$REQUEST" >/dev/null || :
+	[ "$(head -n 2 "$CALLS" | sed 's/ .*//' | tr '\n' ' ')" = 'link runner ' ]
+	PLAYER_CHOICE=$TMP/link/state/player
+	: >"$CALLS"
+	tidy_link; wait
+	[ ! -s "$CALLS" ]
+	: >"$TMP/link/state/link-resume"
+	tidy_link; wait
+	[ "$(cat "$CALLS")" = 'link tidy' ]
+)
+
 # A limit runs the gate, a watcher that is stopped again, and the fold. A
 # refusal starts nothing and notes nothing.
 cat >"$PLAY_LIMITER" <<'EOF'
@@ -507,7 +607,7 @@ for RESULT in 10 13 23 24; do
 	HEALTH_REASON=
 done
 crashes '' 100 101
-for RESULT in 0 1 9 25 139; do chosen; done
+for RESULT in 0 1 9 29 139; do chosen; done
 [ "$MENU_CRASHES" -eq 2 ]
 # Refused, with a save unfinished: the menu came back and crashed again.
 crashes 'screen 60s --notice;off;screen 60s --notice;off;' 1 2 3 4
@@ -576,6 +676,7 @@ grep -A2 -Fx 'choose_launcher' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'choose_l
 eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p' "$SUPERVISOR")"
 LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py
 LIBRARY_CHANGED=$TMP/changed
+CLIP_SAVED=$TMP/clip-saved
 PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
 mkdir "$PORTS_FOLDER"
 : >"$LIBRARY_INDEX"
@@ -590,6 +691,12 @@ portmaster '5:runner --portmaster;'
 printf '%s\n' '#!/bin/sh' 'echo "runner $*" >>"$CALLS"' ': >"$PORTS_FOLDER/New Port.sh"' >"$RUNNER"
 export PORTS_FOLDER
 portmaster '0:runner --portmaster;index /storage/bird-data;'
+portmaster '0:runner --portmaster;'
+# A clip saved in a game: Watch is brought up to date behind the menu, once.
+start_library_index() { echo "index later" >>"$CALLS"; }
+: >"$CLIP_SAVED"
+portmaster '0:runner --portmaster;index later;'
+[ ! -e "$CLIP_SAVED" ]
 portmaster '0:runner --portmaster;'
 # An installed app: the list is renewed only when the app says so.
 CONTENT_CLIENT=$TMP/client APP_STORE=$TMP/store APP_REQUEST=$REQUEST REQUEST=$TMP/app-request
@@ -646,7 +753,13 @@ grep -Fq '18) consume_handoff_action && run_bluetooth ;;' "$SUPERVISOR"
 grep -Fq '18) run_bluetooth ;;' "$SUPERVISOR"
 grep -Fq '24) consume_handoff_action && run_licenses ;;' "$SUPERVISOR"
 grep -Fq '24) run_licenses ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24) return 0 ;;' "$SUPERVISOR"
+grep -Fq '25) consume_handoff_action && run_together ;;' "$SUPERVISOR"
+grep -Fq '25) run_together ;;' "$SUPERVISOR"
+grep -Fq '26) consume_handoff_action && run_collection_name ;;' "$SUPERVISOR"
+grep -Fq '26) run_collection_name ;;' "$SUPERVISOR"
+grep -Fq '28) consume_handoff_action && run_theme picture ;;' "$SUPERVISOR"
+grep -Fq '28) run_theme picture ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"
@@ -842,6 +955,17 @@ systemctl --force ${action#request_}"
 		[ "$(cat "$EVENTS")" = "$went" ] && diff -r "$CLAIM" "$KEPT" || exit 1
 		[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ -e "$CLAIM/$part" ] || exit 1
 	done
+	# Whose it is (docs/PLAYERS.md). What the folder says itself comes first.
+	reset_shutdown_case
+	rm -r "$TMP/kept"
+	PLAYER=2 run_shutdown_case "$action" >"$TMP/out"
+	[ "$(cat "$KEPT/player")" = 2 ] || exit 1
+	reset_shutdown_case
+	rm -r "$TMP/kept"; echo 1 >"$CLAIM/player"
+	PLAYER=2 run_shutdown_case "$action" >"$TMP/out"
+	[ "$(cat "$KEPT/player")" = 1 ] || exit 1
+	rm "$CLAIM/player" "$KEPT/player"
+	reset_shutdown_case
 	# The same ID from another start is another game's.
 	reset_shutdown_case
 	mv "$KEPT" "$TMP/kept/0badcafe-${KEPT##*-}"; printf 'newer' >"$CLAIM/0.data"
@@ -956,6 +1080,18 @@ notice bl_power=0 A SAVE IS NOT ON THE CARD' ] && [ "$(cat "$TMP/bl_power")" = 0
 	[ "$SECONDS" -lt 10 ] && diff -r "$CLAIM" "$KEPT" || exit 1
 	[ "$(sed -n '$p' "$EVENTS")" = "systemctl --force ${action#request_}" ]
 	rm -r "$CLAIM" "$TMP/kept"
+	# Nobody's folders are in place: no writer, and the kept save says so. The first
+	# is the supervisor's own request, the second one over USB.
+	for who in "1 " " -"; do
+		reset_shutdown_case
+		mkdir "$CLAIM"; : >"$CLAIM/job"
+		(BIRD_TEST_CLAIM=$CLAIM BIRD_TEST_WRITE=works CONTENT_CLIENT=$FAKE_BIN/writer
+		PLAYER_LOST=${who% *} PLAYER=${who#* }
+		export BIRD_TEST_CLAIM BIRD_TEST_WRITE; run_shutdown_case "$action") >/dev/null
+		! grep -q '^write' "$EVENTS" && [ -e "$CLAIM/job" ] && [ -e "$KEPT/job" ] || exit 1
+		[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ "$(cat "$KEPT/player")" = - ] || exit 1
+		rm -r "$CLAIM" "$TMP/kept"
+	done
 	# Every waiting save adds its own time.
 	reset_shutdown_case
 	printf '#!/bin/sh\nsleep 2.5\nrm -r "$BIRD_TEST_CLAIM" "$BIRD_TEST_CLAIM"-*\n' >"$FAKE_BIN/slow-writer"
@@ -1207,6 +1343,7 @@ grep -A1 -F '= ordered ] || { backlight_power 4; panel_sleep; }' "$SUPERVISOR" |
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"
 grep -Fq -- '--request-reboot) REQUEST_MODE=reboot ;;' "$SUPERVISOR"
 grep -Fqx 'if [ -z "$REQUEST_MODE" ]; then' "$SUPERVISOR"
+sed -n '/^if \[ -n "$REQUEST_MODE" \]/,/^fi/p' "$SUPERVISOR" | grep -B9 request_poweroff | grep -Fqx '	player_known'
 
 # Exercise the real dispatch prefix, stopping before boot log rotation.
 sed -e '/^\[ -d \/run\/bird \]/,$d' \

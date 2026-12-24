@@ -52,6 +52,24 @@ def build(core, n):
 
 
 OLD, MID = 1, 2
+CHOOSE = r'''
+#define main scope_main
+#include "bird-scope.c"
+#undef main
+int main(int argc, char **argv)
+{
+    static struct game g;
+    (void)argc;
+    strcpy(g.path, argv[1]);
+    for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
+        if (!strcmp(tuples[i].folder, "GB"))
+            g.tuple = &tuples[i];
+    g.app = RETROARCH;
+    apply_choice(&g);
+    printf("%s %s %s\n", g.tuple->core, g.tuple->saves, perf_override ? perf_override : "-");
+    return 0;
+}
+'''
 NOW = int(time.time()) - 100000
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -79,6 +97,32 @@ with tempfile.TemporaryDirectory() as tmp:
                     ROOT / "tools/system/bird-scope.c", *SYSTEMD_LIBS], check=True)
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-fsyntax-only", "-DBIRD_SPLIT", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f"-I{tmp}", ROOT / "tools/system/bird-scope.c"], check=True)
+    # A core or a power mode chosen for one game (bird-choice.h) changes the
+    # row the launch uses, and with it the save folder. The split build takes a
+    # core without looking for its file.
+    others = subprocess.run(["bash", ROOT / "tools/system/content-tuples.sh",
+                             ROOT / "kernel/rocknix/stock-root/run-content.sh", "others"],
+                            check=True, capture_output=True, text=True).stdout
+    assert '{ "GB", "gb", "mgba", "retroarch", "mgba_p2", "mgba_p2_s' in others
+    (tmp / "content-others.h").write_text(others)
+    (tmp / "choose.c").write_text(CHOOSE)
+    chooser, pet = tmp / "chooser", f"{data}/ROMS/GB/Pet & Go.gb"
+    subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-w", "-DBIRD_SPLIT", f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"',
+                    f"-I{tmp}", f'-I{ROOT / "tools/system"}', "-o", chooser, tmp / "choose.c",
+                    *SYSTEMD_LIBS], check=True)
+    for profile, line, expected in (
+            (True, "", "gambatte gambatte_p2 -"),
+            (True, "system:GB\tmgba\t-\n", "mgba mgba_p2 -"),
+            (False, "system:GB\tmgba\tsaver\n", "gambatte gambatte_p2 saver"),
+            (True, "system:GB\tsnes9x\t-\n", "gambatte gambatte_p2 -"),
+            (True, f"system:GB\tmgba\tsaver\n{pet}\tgambatte\t-\n", "gambatte gambatte_p2 saver"),
+            (True, f"{pet}\tmgba\tperformance", "mgba mgba_p2 performance")):
+        (data / "Bird/state").mkdir(parents=True, exist_ok=True)
+        (data / "Bird/state/play-choices").write_text(line)
+        (data / "Bird/state/save-profile").write_text("bird-saves-v1\n" if profile else "no\n")
+        said = subprocess.run([chooser, pet], check=True, timeout=30, capture_output=True, text=True).stdout
+        assert said == expected + "\n", (line, said)
+
     (tmp / "cut.c").write_text(CUT)
     subprocess.run([CC, "-shared", "-fPIC", "-o", shim, tmp / "cut.c", "-ldl"], check=True)
 
@@ -305,7 +349,7 @@ with tempfile.TemporaryDirectory() as tmp:
         old_card()
         begin = time.monotonic()
         subprocess.run(["bash", "-uc", hook + "\nstart_save_adoption"], check=True,
-                       env=dict(os.environ, LIBRARY_INDEX_DELAY=delay, LOG_DIR=str(run), CONTENT_CLIENT=str(client)))
+                       env=dict(os.environ, PLAYER="", PLAYER_LOST="", LIBRARY_INDEX_DELAY=delay, LOG_DIR=str(run), CONTENT_CLIENT=str(client)))
         assert delay == "0" or time.monotonic() - begin < .4
         while not marker.exists():
             assert time.monotonic() - begin < 20
@@ -313,8 +357,17 @@ with tempfile.TemporaryDirectory() as tmp:
         adopted_card()
     (run / "save-adoption.log").unlink()
     subprocess.run(["bash", "-uc", hook + "\nstart_save_adoption; wait"], check=True,
-                   env=dict(os.environ, LIBRARY_INDEX_DELAY="0", LOG_DIR=str(run), CONTENT_CLIENT=str(client)))
+                   env=dict(os.environ, PLAYER="", PLAYER_LOST="", LIBRARY_INDEX_DELAY="0", LOG_DIR=str(run), CONTENT_CLIENT=str(client)))
     assert not (run / "save-adoption.log").exists()
+    # Nor for someone else, whose folders show at the same paths (docs/PLAYERS.md).
+    marker.unlink()
+    for who in ({"PLAYER": "2", "PLAYER_LOST": ""}, {"PLAYER": "", "PLAYER_LOST": "1"}):
+        subprocess.run(["bash", "-uc", hook + "\nstart_save_adoption; wait"], check=True,
+                       env=dict(os.environ, **who, LIBRARY_INDEX_DELAY="0", LOG_DIR=str(run), CONTENT_CLIENT=str(client)))
+    (run / "player").write_text("2\n")
+    subprocess.run([client, "adopt"], check=True)
+    assert not marker.exists() and not (run / "save-adoption.log").exists()
+    (run / "player").unlink()
 
     # An unknown save profile is left alone. A new card only gets the marker.
     old_card()

@@ -217,6 +217,8 @@ bool bird_record_handover(const char *path, const void *state, size_t size,
       ok   = save && bird_thumbnail_pack(thumbnail, &job.image, save->fd);
       ok   = bird_save_end(save, ok, NULL);
    }
+   if (ok)
+      bird_recap_leave(bird_pending);
    job.crc = BIRD_JOB_CRC(&job);
    snprintf(file, sizeof(file), "%s/job", bird_pending);
    if (ok && bird_save_buffer(file, &job, sizeof(job), false))
@@ -307,6 +309,7 @@ static int bird_job_run(const char *claim)
    }
    if (ok)
    {
+      bird_recap_pass(claim, path, tail->crc);
       snprintf(file, sizeof(file), "%s/job", claim);
       if (!lstat(file, &st))
          bird_claim_supersede(path, &st.st_mtim, NULL);
@@ -332,6 +335,8 @@ int bird_write_save(const char *id)
    struct dirent *e;
    DIR *dir;
    int lock, result;
+   if (!strcmp(id, "films"))
+      return bird_recap_films();
    if (!bird_claim_id(id))
       return 2;
    signal(SIGTERM, SIG_IGN);

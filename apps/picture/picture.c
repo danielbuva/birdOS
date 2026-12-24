@@ -20,17 +20,22 @@
  * rocknix_tuple() in run-content.sh for what plays in RetroArch; the test compares. */
 static const struct { const char *folder, *name; } all[] = {
     {"32X", "sega32x"}, {"A2600", "atari2600"}, {"A5200", "atari5200"}, {"A7800", "atari7800"},
-    {"AMIGA", "amiga"}, {"ATOMISWAVE", "atomiswave"}, {"C64", "c64"}, {"COLECO", "colecovision"},
-    {"CPC", "amstradcpc"}, {"CPS1", "cps1"}, {"CPS2", "cps2"}, {"CPS3", "cps3"}, {"DOS", "pc"},
+    {"AMIGA", "amiga"}, {"ARDUBOY", "arduboy"}, {"ATARI800", "atari800"}, {"ATARIST", "atarist"},
+    {"ATOMISWAVE", "atomiswave"}, {"C64", "c64"}, {"CAVESTORY", "cavestory"}, {"SCUMMVM", "scummvm"}, {"EASYRPG", "easyrpg"},
+    {"CHANNELF", "channelf"}, {"CHIP8", "chip8"}, {"COLECO", "colecovision"}, {"CPC", "amstradcpc"},
+    {"CPS1", "cps1"}, {"CPS2", "cps2"}, {"CPS3", "cps3"}, {"DOOM", "doom"}, {"DOS", "pc"},
     {"DREAMCAST", "dreamcast"}, {"FBNEO", "fbneo"}, {"FC", "famicom"}, {"GB", "gb"}, {"GBA", "gba"},
     {"GBC", "gbc"}, {"GG", "gamegear"}, {"GW", "gameandwatch"}, {"HBMAME", "arcade"},
     {"INTV", "intellivision"}, {"LYNX", "atarilynx"}, {"MAME", "mame"}, {"MD", "megadrive"},
-    {"MS", "mastersystem"}, {"MSX", "msx"}, {"N64", "n64"}, {"NAOMI", "naomi"}, {"NEOCD", "neocd"},
-    {"NEOGEO", "neogeo"}, {"NGP", "ngpc"}, {"PCE", "pcengine"}, {"PCECD", "pcenginecd"},
-    {"PICO", "pico-8"}, {"POKEMINI", "pokemini"}, {"PS", "psx"}, {"SATURN", "saturn"},
-    {"SEGACD", "segacd"}, {"SG1000", "sg-1000"}, {"SGB", "sgb"}, {"SNES", "snes"},
-    {"SUPERVISION", "supervision"}, {"TIC80", "tic-80"},
-    {"VB", "virtualboy"}, {"VECTREX", "vectrex"}, {"WS", "wonderswancolor"}, {"ZXS", "zxspectrum"},
+    {"MEGADUCK", "megaduck"}, {"MS", "mastersystem"}, {"MSX", "msx"}, {"N64", "n64"},
+    {"NAOMI", "naomi"}, {"NEOCD", "neocd"}, {"NEOGEO", "neogeo"}, {"NGP", "ngpc"},
+    {"ODYSSEY2", "odyssey2"}, {"PCE", "pcengine"}, {"PCECD", "pcenginecd"}, {"PICO", "pico-8"},
+    {"POKEMINI", "pokemini"}, {"PS", "psx"}, {"QUAKE", "quake"}, {"SATURN", "saturn"},
+    {"SEGACD", "segacd"}, {"SEGAPICO", "segapico"}, {"SG1000", "sg-1000"}, {"SGB", "sgb"},
+    {"SNES", "snes"}, {"SUPERGRAFX", "supergrafx"}, {"SUPERVISION", "supervision"},
+    {"TIC80", "tic-80"}, {"UZEBOX", "uzebox"}, {"VB", "virtualboy"}, {"VECTREX", "vectrex"},
+    {"VIRCON32", "vircon32"}, {"WASM4", "wasm4"}, {"WS", "wonderswancolor"}, {"X68000", "x68000"},
+    {"ZX81", "zx81"}, {"ZXS", "zxspectrum"},
 };
 #define ALL (int)(sizeof(all) / sizeof(*all))
 
@@ -519,13 +524,13 @@ static void draw(const char *failed)
         kit_status(failed);
         kit_help("A OPEN  B BACK");
     } else if (at == PAGE) {
-        snprintf(head, sizeof(head), "PICTURE: %s", list_label(NULL, open_row));
+        snprintf(head, sizeof(head), kit_word("PICTURE: %s"), list_label(NULL, open_row));
         kit_page(head);
         kit_list_draw(&page);
         kit_status(*failed ? failed : note());
         kit_help(page.selected == ONE_GAME ? "A OPEN  B BACK" : "A CHANGE  Y RESET  B BACK");
     } else if (at == GAMES) {
-        snprintf(head, sizeof(head), "ONE GAME: %s", list_label(NULL, open_row));
+        snprintf(head, sizeof(head), kit_word("ONE GAME: %s"), list_label(NULL, open_row));
         kit_page(head);
         kit_list_draw(&games_list);
         kit_status(failed);

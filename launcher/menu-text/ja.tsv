@@ -1,4 +1,4 @@
-# The menu in Japanese: the English text, a tab, this language (docs/MENU.md, Languages).
+# The menu in Japanese: the English text, a tab, this language (docs/LANGUAGES.md).
 # An id and a colon before the English text is for one row or word only.
 #
 # Rows
@@ -34,6 +34,7 @@ RECENT LIST	履歴
 UPDATES	更新
 HOME TILES	ホーム項目
 PICTURES	画像
+START PICTURE	起動画像
 THEMES	テーマ
 DISPLAY	画面
 INPUT TESTER	ボタンテスト
@@ -44,15 +45,6 @@ LANGUAGE	言語
 INFORMATION	情報
 DIAGNOSTICS	診断
 IMPORT SAVES	セーブ取込
-TILE 1	項目 1
-TILE 2	項目 2
-TILE 3	項目 3
-TILE 4	項目 4
-TILE 5	項目 5
-TILE 6	項目 6
-TILE 7	項目 7
-TILE 8	項目 8
-TILE 9	項目 9
 MENU DIMMING	自動減光
 CHARGE LIMIT	充電上限
 PASSTHROUGH	直接給電
@@ -64,6 +56,7 @@ RESUME GAME	再開
 STORAGE	容量
 CARD 2	SD 2
 RAM RESERVE	RAM予約
+manage.players:PLAYERS	プレイヤー
 LICENSES	ライセンス
 PROBLEM REPORT	不具合報告
 #
@@ -129,8 +122,6 @@ word.play:PLAY	起動
 CANCEL	中止
 BACK	戻る
 PAGE	頁
-FAV	お気に
-DEL	削除
 REPLACE	置換
 KEEP	維持
 QUEUED	予約
@@ -154,6 +145,10 @@ CHECK IT ON A COMPUTER	PCで確認してください
 TOO MANY	多すぎ
 TOO MANY GAMES FOR ONE LIST	一覧に入りきりません
 KEEPS HEAVY GAMES SMOOTH	重いゲームも快適に
+TIME LEFT	残り時間
+A GUESS FROM HOW YOU PLAY	あなたの遊び方から推定
+STILL LEARNING FROM YOUR USE	使い方を学習中
+CHARGING	充電中
 SETTING NOT SAVED	設定を保存できません
 BATTERY SERVICE UNAVAILABLE	電池情報が使えません
 SEARCH	検索
@@ -166,3 +161,51 @@ LOCK MODE	ロック
 KIOSK	展示
 KIDS	子供
 HOLD L1 L2 R1 R2, SELECT LOCKS	L1L2R1R2 SELECTでロック
+COLLECTIONS	コレクション
+ADD TO	追加先
+EDIT	編集
+RANDOM	ランダム
+ADD	追加
+REMOVE	外す
+NEW COLLECTION	新規作成
+1	1
+2	2
+3	3
+4	4
+5	5
+6	6
+7	7
+8	8
+EMULATOR	エミュ
+AS SYSTEM	機種の設定
+DEFAULT	標準
+ONLY ONE	ひとつだけ
+AS IN SETTINGS	設定と同じ
+AS ITS SYSTEM	機種と同じ
+EACH KEEPS ITS OWN SAVES	セーブは別々に保存
+SOME GAMES FAIL ON THE OTHER	動かないゲームもあります
+START: EMULATOR, POWER	START：エミュと電源
+TOGETHER	いっしょに
+UNLOCK CODE	解除コード
+CODE	コード
+WRONG CODE	コードが違います
+L1 L2 R1 R2 SELECT UNLOCKS	L1L2R1R2 SELECTで解除
+UNLOCKING ASKS FOR 4 BUTTONS	解除には4ボタン
+USE IN GAMES	ゲームも
+GAMES FOLLOW WHERE THEY CAN	対応ゲームも同じ言語
+GAMES KEEP THEIR OWN LANGUAGE	ゲームは元の言語のまま
+
+# Sounds, screensaver and clips
+GAME CLIPS	ゲーム動画
+MENU SOUND	メニュー音
+SCREENSAVER	画面保護
+THE MENU IS SILENT	メニューは無音
+CLICKS	操作音
+A CLICK FOR EVERY PRESS	押すたびに音
+BIRD/MUSIC, OR OUR TUNE	BIRD/MUSICか内蔵曲
+BOTH	両方
+CLICKS AND MUSIC	操作音と音楽
+ONLY THE MENU DIMS	暗くなるだけ
+AT 1 MIN, DIMS AT 5 MIN	1分後、5分で減光
+ONLY THE PICTURE	画像だけ
+A SHORT VIDEO BESIDE THE LIST	一覧の横に短い動画

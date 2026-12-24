@@ -85,8 +85,8 @@ every OpenGL ES process, the kiosk and its client both. See
 [mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
 [on the GPU](../../docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
 [mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
-driver, by the list in [mesa-start.txt](mesa-start.txt) and [start-order.awk](start-order.awk).
-A start then reads 1.3 instead of 3.3 MB of it from SYSTEM (x86-64, shaders cached).
+driver, after the list in [mesa-start.txt](mesa-start.txt). See
+[laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
 [mesa-mapped-bo.patch](mesa-mapped-bo.patch) keeps a buffer mapped while it waits to be used again
 ([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
 
@@ -687,8 +687,17 @@ global RELR flag: from a RAM root FBNeo's load went from 137 to 127 ms and
 the others stayed within their spread. It did not include card reads, where
 these files are now 19, 10 and 4 MB shorter to unpack. Needs a unit: cold
 first launch of an arcade and a Mega Drive game, before and after.
-[One line in the C library](buildroot.patch) skips such a table when a library lies where it was
-linked for. No core is linked that way yet: the eight heaviest follow after their trial on a unit.
+
+**An address of their own (2026-12-23, on `claude/project-thread-cjmaol`, its line in the C library on main).** Packed or
+not, the same pages were still read, unpacked, changed and copied at every start. On build 15 that is
+3,350 pages of 4 KB for FBNeo, 2,964 for MAME 2003-Plus, 1,517 for Flycast and 184 to 296 for mGBA,
+Genesis Plus GX, Stella, PUAE and Beetle WonderSwan. The recipe links these eight for one address, and
+[one line in the C library](buildroot.patch) skips the table when a library lies where it was linked for.
+If the place is taken, it loads elsewhere as before. ARM64 build with Ubuntu's GCC 13 and LLD, glibc 2.41, under
+QEMU's user mode on this x86 host, so counts and not times: page faults while loading 3,195 to 19 (MAME 2003-Plus)
+and 1,644 to 20 (Genesis Plus GX, before its option tables were cut). Those 12 and 6 MB also no longer
+count as the game's own memory. Address randomization is lost for these cores only. Owed on a unit:
+cold and warm start and memory of an arcade, a Dreamcast and a Mega Drive game.
 
 Looked at and kept: the SSH client and util-linux tools (the Terminal app is a
 command line), PipeWire's spare modules (audio checks need a guest first),
@@ -1272,8 +1281,8 @@ tools/system/build.sh system-full-test
 ```
 
 This adds seven locked codec and SDL packages after the base so optional
-headers cannot change the baseline compile. It stages PPSSPP with the
-source FFmpeg, OpenBOR, Box64, gptokeyb, inputfilter, control-gen, list-guid,
+headers cannot change the baseline compile. It stages PPSSPP with SDL3 and
+SDL3_ttf linked in and the source FFmpeg, OpenBOR, Box64, gptokeyb, inputfilter, control-gen, list-guid,
 oga_controls and the DraStic touch shim. Buildroot must finalize SDL before
 checking each executable with the target loader. OpenBOR must omit the
 SDK RPATH. Check /work/providers/manifest.sha256 and /work/console-full.
@@ -1355,7 +1364,7 @@ tools/system/build.sh system-native
 tools/system/build.sh system-native-test
 ```
 
-The native stage selects 21 of the 28 provider inputs before download
+The native stage selects 6 of the 14 provider inputs before download
 and builds the same seven SDL and codec extensions. It skips the Box
 trees, x86 guests, legacy library bundle, proprietary DraStic, PortMaster
 archive and GUI source, and old KOReader import. Keep the native reader,
@@ -1527,11 +1536,11 @@ tools/system/build.sh system-full-test
 The list selects **availability**. English remains the offline fallback.
 It never sets a player's preferred UI or game language. Use en for
 English alone. Use all for the original multilingual repertoire, including
-languages unique to one provider. languages.py maps 52 private choices to
+languages unique to one provider. languages.py maps 54 private choices to
 the pinned identifiers. Each active reader menu choice and each PPSSPP INI
 has a route. A choice may have only one provider. Preserve an untranslated
 provider's English fallback. Use the internal key duri for the PPSSPP entry
-dr_ID. Spanish keeps both PPSSPP variants and Hebrew keeps both directions.
+dr_ID. Spanish keeps both PPSSPP variants.
 Keep Belarusian, Danish, Indonesian and Malay catalogs for saved reader
 preferences without activating hidden menu items. Eight more reader
 catalogs without menu entries or a corresponding PPSSPP resource remain
@@ -1562,14 +1571,11 @@ on boot, new processes at idle or changes to installed trust.
   Vietnamese menus offer the primary ID. The full menu stays unchanged.
   The full manifest gained one path, the same 185008-byte file, with
   no change in compressed size or the ext4 seed.
-* PPSSPP enumerates its available INI files. Preserve the existing path in
-  /usr/config. Generate a first-use template with hard-linked file bodies
-  and a link for assets/lang. The existing cp now installs that link. The
-  empty-profile rsync also links missing dictionaries. Older real language
-  directories, user overrides and game-language settings stay untouched.
-  Those directories can still contain the old set. Re-enabling a language
-  in SYSTEM restores its availability for linked profiles. Do not replace
-  arbitrary user-managed directories on upgrade.
+* PPSSPP enumerates its available INI files in /usr/config/ppsspp/assets,
+  so the languages in SYSTEM are the ones it offers. First use copies only
+  the settings and cheats. Cards from before build 18 hold a copy of the old
+  assets, which PPSSPP asks only for a file that SYSTEM lacks. Do not delete
+  it on upgrade. It can hold the owner's own translations.
 * RetroArch and the cores retain their compiled languages, including
   option fallback independent of catalog selection. The launcher still
   uses its own embedded labels. Preserve C.UTF-8, numeric locale, keyboard
@@ -1581,6 +1587,8 @@ on boot, new processes at idle or changes to installed trust.
   sharing fonts. Desktop translation, active preference propagation and
   physical glyph coverage are separate acceptance work.
   Avoid forwarding UI choice through LANG or an unconditional INI edit.
+  A game's console follows the menu's language since build 20, see
+  [Languages](../../docs/LANGUAGES.md#in-games).
   KOReader also derives keyboard and font defaults from its preference.
   PPSSPP's GetPSPLanguage uses sLanguageIni when GameLanguage is auto.
   RetroArch forwards user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
@@ -1589,7 +1597,7 @@ on boot, new processes at idle or changes to installed trust.
 See the [reader measurements](../a53/README.md#prepared-language-catalogs).
 
 Optional offline host reproduction, with the four existing SHA-pinned
-archives `providers/{ko.tgz,koreader-translations.tgz,ppsspp.tgz,reader-luajit.tar}`
+archives `providers/{ko.tgz,koreader-translations.tgz,ppsspp-2.0.2.tar.xz,reader-luajit.tar}`
 under the local source directory (no automatic fetch):
 
 ```sh
@@ -1763,7 +1771,7 @@ headers can affect feature detection. The subsequent **image** order
 is independent. Buildroot keeps optional packages installed in its
 target, so the fakeroot hook now chooses which runtime libraries go
 with each provider set. The base and packs roots need none of the
-seven extra packages. Native keeps SDL2_ttf for PPSSPP and the Ogg,
+seven extra packages. Native keeps SDL2_ttf and the Ogg,
 Vorbis decoder and VPX libraries for OpenBOR. Full and multilib keep
 every extension for ports, including dynamic lookup. Check literal
 library references before splitting the packs. Revisit the choices on

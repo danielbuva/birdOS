@@ -196,17 +196,73 @@ build**. Every page of SYSTEM goes through `ZSTD_decompressSequences`, the
 largest function of a start ([BOOT_AUDIT](BOOT_AUDIT.md)). GCC kept its state
 in memory because one helper takes its address.
 [zstd-registers.patch](../tools/system/zstd-registers.patch) adds a loop with
-the state in registers for all but the last few sequences.
+the state in registers for all but the last few sequences, loads what a round
+needs in the round before it, and copies matches from less than 16 bytes back
+without leaving the loop. The literals' four streams go side by side.
+
+| SYSTEM's start-up blocks | Cycles a byte | |
+| --- | ---: | --- |
+| Linux's own | 13.5 | measured on A and B |
+| Sequences in registers, by hand | 10.6 | measured on A and B |
+| The best of 135 forms of the sequences | 6.7% less than that | measured on B |
+| The best of 138 forms of the literals | 4.3% less than that | measured on B |
+| The two, written out without switches | another 1.8% | estimated |
+| The best of 47 forms of the decoding tables | about 1.6% less | measured on B |
 
 [check-zstd.sh](../tools/system/check-zstd.sh) compares both decoders on 1,500
 frames, whole and in pieces, intact, damaged and cut off, with unmapped pages
-against both buffers. 480,000 decodes agreed (emulated). It also rejects three
-decoders broken on purpose.
+against both buffers. 60,000 decodes of the present patch agreed (emulated).
 
 Owed before it is switched on: the guest's count to applications ready, memory,
 then ten against ten starts on A from memory with the same kernel otherwise.
 Part of the unpacking runs beside other work, so only applications ready
 decides. Also the time to a first game, which unpacks the most.
+
+## Discs read faster
+
+An emulator of a disc system reads a compressed image (CHD) in blocks of eight
+sectors. For each it unpacks the block, rebuilds the error correction bytes that
+chdman leaves out, and checks the CRC of all 19,584 bytes. Eight cores carry their
+own copy of the reader. [disc-fast.py](../tools/system/disc/disc-fast.py) changes
+every copy when a core's sources are prepared, or the build ends:
+
+| Step | Before | After | Cycles |
+| --- | --- | --- | --- |
+| LZMA | C, one bit after another | 7-Zip's own ARM64 assembly in an order for this processor | 29% fewer cycles |
+| Error correction | a table entry for each byte, 9,000 a sector | all columns together, 16 bytes at a time | 22 times fewer |
+| CRC | a table entry for each byte | folded 16 bytes at a time | 16 times fewer |
+| The whole block | 2.3 million cycles | 0.8 million | 63% fewer |
+
+All measured on B, 12 rounds, spread under 0.2% for the whole block. The estimate had said 64%.
+The game gets the same bytes, and a damaged block is still refused.
+[check-disc.py](../tools/system/disc/check-disc.py) makes three images with good and
+damaged blocks, works their error correction out the slow way and reads them through
+each core's own objects at the end of its build.
+
+On main, in no build yet. Owed on a handheld: the time to load a Dreamcast and a PlayStation game with both cores.
+
+## Dreamcast: sound channels and display lists
+
+Two functions run in every Dreamcast game on its busiest thread. In a fight of Soulcalibur
+sound took 5.9% of that thread and display lists 4.3% (measured on A, with what belongs to them).
+The loop above built 121 forms of the first and 38 of the second:
+
+| | Before | After (estimates) |
+| --- | ---: | ---: |
+| One sample of the sound chip, about 12 of 64 channels playing | 2,795 cycles | 1,560 |
+| 32 bytes of a display list | 47 cycles | 31 |
+
+What pays in [the channels](../tools/system/flycast-voices.patch): a word with one bit for each
+playing channel instead of a look at all 64, volumes kept until the envelope moves, an envelope as one
+addition with an end, and no call when nothing changes. In
+[the lists](../tools/system/flycast-lists.patch): one comparison for three rare cases, the whole
+function in the place that translated code calls, and variables reached without the library's table of
+addresses.
+
+[check-flycast-fast.py](../tools/cloud/check-flycast-fast.py) runs old and new side by side with random
+registers, lists and saved states. A Dreamcast program that plays random notes and sends random
+lists gave the same sound and the same saved state in the whole core, apart from the pointers in it that
+move at every start (all emulated). In no build yet. Owed: B's measurement, then Soulcalibur's fight.
 
 ## A kernel for this processor only
 

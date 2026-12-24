@@ -67,6 +67,10 @@ static bool bird_record_seal(const void *state, size_t *length, struct bird_reco
 }
 
 #include "bird-close.h"
+/* bird-recap.h. check-handover.py tries a session with a film. */
+#define bird_recap_leave(claim) ((void)0)
+#define bird_recap_pass(claim, path, state) ((void)0)
+#define bird_recap_films() 0
 #include "bird-handover.h"
 
 bool bird_record_commit(const char *path, const void *state, size_t size,

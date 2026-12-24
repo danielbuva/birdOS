@@ -677,6 +677,22 @@ static void draw_row(int row, const char *label, const char *value, bool shown_s
     bird_screen_draw(fb, FB_STRIDE, 108, ROW_Y(row) + 12, line, 3, ink);
 }
 
+static int hint_letters(int x, int y, unsigned color, const char *text, int bytes)
+{
+    char part[BIRD_SCREEN_COLUMNS * 2];
+    snprintf(part, sizeof(part), "%.*s", bytes, text);
+    bird_screen_draw(fb, FB_STRIDE, x, y, part, 2, color);
+    return x + bytes * 12;
+}
+#define HINT_PIXEL(x, y, color) fb[(unsigned)(y) * FB_STRIDE + (unsigned)(x)] = (color)
+#define HINT_LETTERS hint_letters
+#include "bird-hint.h"
+
+static void draw_hint(int y, unsigned color, unsigned behind, const char *text)
+{
+    hint_draw(108, y, color, behind, hint_mix(color, behind, 5), color, text);
+}
+
 /* Rows only change when a press or BlueZ changes them. */
 static void draw(void)
 {
@@ -698,7 +714,10 @@ static void draw(void)
         draw_row(2 + r, name, d->connected ? "CONNECTED" : "PAIRED", selected == 2 + i);
     }
     bird_screen_fill(fb, FB_STRIDE, 88, 380, 544, 36, PANEL);
-    bird_screen_draw(fb, FB_STRIDE, 108, 391, status ? status : hint(), 2, PAPER);
+    if (status)
+        bird_screen_draw(fb, FB_STRIDE, 108, 391, status, 2, PAPER);
+    else
+        draw_hint(391, PAPER, PANEL, hint());
     __sync_synchronize();
     changed = false;
 }
@@ -856,7 +875,7 @@ static int screen(void)
     bird_screen_fill(fb, FB_STRIDE, 0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
     bird_screen_fill(fb, FB_STRIDE, 88, 54, 544, 52, PAPER);
     bird_screen_draw(fb, FB_STRIDE, 108, 70, "NETWORK / BLUETOOTH", 3, PANEL);
-    bird_screen_draw(fb, FB_STRIDE, 108, 432, "A CHOOSE   X FORGET   B BACK", 2, MUTED);
+    draw_hint(432, MUTED, 0x000a0e14U, "A CHOOSE   X FORGET   B BACK");
     draw();
     busy = true;            /* B leaves even while the bus opens */
     if (screen_on && !open_bus())

@@ -35,7 +35,7 @@ case $# in
     0) ;;
     6)
         [[ $1 == --prepare-only && $2 == /* && $3 == /* &&
-           $4 =~ ^[01]$ && $5 =~ ^[01]$ && $6 =~ ^[01]$ ]] || exit 2
+           $4 =~ ^[012]$ && $5 =~ ^[01]$ && $6 =~ ^[01]$ ]] || exit 2
         # tools/cloud/check-recipe.py verifies the immutable cache first.
         prepare_only=1
         inputs=$2
@@ -108,7 +108,7 @@ recipe_patch "$recipe/small-tables.patch" -p1 --fuzz=0
 recipe_patch "$recipe/rodata-blocks.patch" -p1 --fuzz=0
 # A mode that only moves the panel's front porches at the same clock is a
 # retime: new totals in vertical blank, no panel off and on
-# (docs/DISPLAY_REFRESH_PROPOSAL.md). Nothing qualifies without panel_rates=1.
+# (docs/DISPLAY_REFRESH_PROPOSAL.md). The console records below are such modes.
 recipe_patch "$recipe/h700-retime.patch" -p1 --fuzz=0
 # Which panel a unit has is settled once, when its card is set up, so a start
 # no longer reads the panel's ID (docs/PROVISIONING.md).
@@ -153,6 +153,20 @@ python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
+# Parts a start and a game hardly run, built for size: about 0.2 of 5.9 MB that
+# every start reads before the menu. Only what is linked into the kernel, not
+# modules such as Wi-Fi's. The start itself runs no more instructions. Sound's
+# and sockets' own paths, memory, files, the card, the screen, the buttons and
+# the device tree keep -O2. Off until the complete guest and A have run it
+# (docs/KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size).
+small_parts=0
+if [ "$small_parts" = 1 ]; then
+    for part in net/{bpf,ethtool,ipv4,ipv6,netfilter,netlink,packet,sched,switchdev} sound/{soc,usb} \
+        drivers/{crypto,extcon,firmware,hwmon,iio,leds,mailbox,media,misc,net,nvmem,perf,phy,pmdomain,power} \
+        drivers/{pwm,reset,rtc,soc,spi,spmi,thermal,usb,watchdog}; do
+        sed -i '1i KBUILD_CFLAGS_KERNEL += -Os' "$part/Makefile"
+    done
+fi
 # Linux may start while the card still copies the early archive, if the loader
 # and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card
 # does it yet. With another loader nothing waits. The selector's words may only
@@ -161,9 +175,9 @@ late_archive=0
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
 fi
-# SYSTEM unpacks 28% faster on A with zstd's sequence decoder kept in registers
-# (docs/CORTEX_A53.md#system-unpacks-faster). Off until complete starts from memory
-# on A show applications ready sooner. An AArch64 builder also runs the comparison.
+# SYSTEM unpacks about a third faster with zstd's two busiest functions written for
+# this processor (docs/CORTEX_A53.md#system-unpacks-faster). Off until complete starts
+# from memory on A show applications ready sooner. An AArch64 builder also runs the comparison.
 zstd_registers=0
 if [ "$zstd_registers" = 1 ]; then
     cp -r lib/zstd "$checks/zstd-before"
@@ -242,6 +256,10 @@ driver=$joy/rocknix-singleadc-joypad.c
 cp "$recipe/h700-gamepad.c" "$driver"
 cp "$contract/bird-device-contract.h" "$joy"
 echo 'obj-y += rocknix-singleadc-joypad.o' >>"$joy/Makefile"
+# The video engine's encoder for clips (docs/CLIPS.md). A module that only the
+# recorder loads, so a start and a game without clips never see it.
+cp "$recipe/bird-clip-ve.c" "$recipe/bird-clip-ve.h" "$recipe/bird-clip-regs.h" drivers/misc/
+echo 'obj-m += bird-clip-ve.o' >>drivers/misc/Makefile
 mkdir external-firmware
 cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels external-firmware/
 # Console refresh records, opt-in (dani, 2026-12-22). Each console rate a
@@ -252,34 +270,37 @@ cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels exter
 # (Genesis Plus GX); DS, and the PC Engine core's 59.82; 50 Hz PAL (Nestopia,
 # PCSX ReARMed, snes9x PAL); PAL Mega Drive. Each record keeps the 26 MHz
 # clock and moves only the front porches, so h700-retime.patch switches with
-# new totals and the panel on. Off by default until launch and return are
-# measured on B against a build without records (dani, 2026-12-22).
-# The original panel also lists 120 Hz, so it gets every record at twice the
-# clock too: the same totals, 119.457 Hz for GBA, 100.003 for PAL.
-# h700-reclock.patch runs both clocks from one parent rate, so 60 and 120 Hz
-# also switch with the panel on. The revised panel lists 60 Hz only.
-if [ "$panel_rates" = 1 ]; then
-    recipe_patch "$recipe/h700-reclock.patch" -p1 --fuzz=0
-    for panel in external-firmware/panels/anbernic,rg34xx-sp{,-v2}-panel.panel; do
-        for hz in 16777216/280896 21477272/357366 53693175/896040 33513982/560190 50 \
-            53203424/1070460; do
-            python3 -B "$recipe/panel-timing.py" trial "$panel" "$hz" "$panel.new"
-            mv "$panel.new" "$panel"
-            [[ $panel != *-v2-* ]] || continue
-            python3 -B "$recipe/panel-timing.py" trial "$panel" "$hz" "$panel.new" --index 1 --times 2
-            mv "$panel.new" "$panel"
-        done
+# new totals and the panel on. panel_rates=1 was watched on A at every rate
+# (docs/HANDHELD_CHECKS.md B5) and stays off until launch and return are
+# measured (B5d). Only the original panel gets records; nobody has watched
+# them on the revised one, which lists 60 Hz only.
+# panel_rates=2 is the 120 Hz trial (B5c): the original panel also lists 120 Hz,
+# so it gets every record at twice the clock too (the same totals, 119.457 Hz
+# for GBA, 100.003 for PAL), and h700-reclock.patch runs both clocks from one
+# parent rate, so 60 and 120 Hz also switch with the panel on.
+original=external-firmware/panels/anbernic,rg34xx-sp-panel.panel
+revised=external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
+[ "$panel_rates" != 2 ] || recipe_patch "$recipe/h700-reclock.patch" -p1 --fuzz=0
+if [ "$panel_rates" != 0 ]; then
+    for hz in 16777216/280896 21477272/357366 53693175/896040 33513982/560190 50 \
+        53203424/1070460; do
+        python3 -B "$recipe/panel-timing.py" trial "$original" "$hz" "$original.new"
+        mv "$original.new" "$original"
+        [ "$panel_rates" = 2 ] || continue
+        python3 -B "$recipe/panel-timing.py" trial "$original" "$hz" "$original.new" --index 1 --times 2
+        mv "$original.new" "$original"
     done
-    sha256sum -c - <<'EOF'
-57a3bdf925bbe36e17cd2d9d46ee894322974d29a40777a9632bec3b9fd57ab8  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
-67ae27ac2f37f54c7adc51677e02786943fa5f746b90d44a660851a2b6373d7d  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
-EOF
-else
-    sha256sum -c - <<'EOF'
-929432ef1971f7332c8bd3cad6837c1bb6d0a8d5f7176e206e1eea554a8b2c09  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
-3ecd82f153a07ce86097a6cf3326484b235a9d6c5556e5ad56299a490096d3c2  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
-EOF
 fi
+case $panel_rates in
+    0) original_sha=929432ef1971f7332c8bd3cad6837c1bb6d0a8d5f7176e206e1eea554a8b2c09 ;;
+    1) original_sha=e5cfba44b0c0d6a0f306b9789e4fd320167d6231bf5cbc42318ced2c20f3a744 ;;
+    2) original_sha=57a3bdf925bbe36e17cd2d9d46ee894322974d29a40777a9632bec3b9fd57ab8 ;;
+    *) exit 2 ;;
+esac
+sha256sum -c - <<EOF
+$original_sha  $original
+3ecd82f153a07ce86097a6cf3326484b235a9d6c5556e5ad56299a490096d3c2  $revised
+EOF
 if [ "$prepare_only" = 1 ]; then
     echo "Kernel source preparation passed (panel_rates=$panel_rates panel_light=$panel_light panel_early=$panel_early)"
     exit 0

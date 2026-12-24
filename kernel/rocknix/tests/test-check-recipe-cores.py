@@ -107,22 +107,51 @@ with tempfile.TemporaryDirectory() as tmp:
     after_options = before.replace("stage=raw", "stage=options")
     after_state = after_options.replace("stage=options", "stage=state")
     core_archive("nestopia", "nestopia-lr", ".",
-                 {"source/core/NstApu.cpp": before.replace("\n", "\r\n"),
-                  "source/core/NstVideoFilterNone.cpp": before.replace("\n", "\r\n")}, revision)
+                 {f"source/core/{name}": before.replace("\n", "\r\n") for name in (
+                     "NstApu.cpp", "NstVideoFilterNone.cpp", "NstCartridge.cpp", "NstCartridgeInes.cpp",
+                     "NstCrc32.cpp", "NstImageDatabase.cpp", "NstImageDatabase.hpp",
+                     "api/NstApiCartridge.cpp", "api/NstApiCartridge.hpp")}, revision)
     (recipe / "core-options.sh").write_text('#!/bin/bash\nset -eu\n[[ $1 == nestopia ]]\nsed -i s/stage=raw/stage=options/ source/core/NstApu.cpp\n')
     (recipe / "nestopia-state.patch").write_text(diff("source/core/NstApu.cpp", after_options, after_state))
     (recipe / "nestopia-pixels.patch").write_text(diff("source/core/NstVideoFilterNone.cpp", before, after_options))
+    (recipe / "nestopia-start.patch").write_text("".join(
+        diff(f"source/core/{name}", before, after_options) for name in ("NstCrc32.cpp", "api/NstApiCartridge.hpp")))
 
     core_archive("fbneo", "fbneo-lr", ".",
-                 {"src/burner/libretro/Makefile": "FLAGS=-static-libgcc -static-libstdc++\n"}, revision)
-    core_archive("mupen64plus_next", "mupen64plus_next-lr", ".",
-                 {f"mupen64plus-rsp-paraLLEl/rsp_disasm.{ext}": "#include <string>\n" for ext in ("cpp", "hpp")}
-                 | {"notes.txt": before}, revision)
-    blit = before.replace("stage=raw", "stage=blit")
-    repeat = blit.replace("stage=blit", "stage=repeat")
-    (recipe / "mupen-blit.patch").write_text(diff("notes.txt", before, blit))
-    (recipe / "mupen-repeat.patch").write_text(diff("notes.txt", blit, repeat))
+                 {"src/burner/libretro/Makefile": "FLAGS=-static-libgcc -static-libstdc++\n",
+                  "src/dep/generated/driverlist.h": before}, revision)
+    # The real one, which numbers the names in the real list, asserts 20,000 of them.
+    (recipe / "fbneo-names.py").write_text(
+        "import sys\nfrom pathlib import Path\nlist = Path(sys.argv[1])\n"
+        "list.write_text(list.read_text().replace('stage=patched', 'stage=numbered'))\n")
+    (recipe / "fbneo-start.patch").write_text(diff(
+        "src/dep/generated/driverlist.h", before, before.replace("stage=raw", "stage=patched")))
+    GLIDEN = "mupen64plus-video-gliden64/src/"
+    GL_FUNCTIONS = GLIDEN + "Graphics/OpenGLContext/GLFunctions.h"
+    core_archive("mupen64plus_next", "parallel-n64", ".",
+                 {f"mupen64plus-{part}/part.c": "\n" for part in (
+                     "core", "video-angrylion", "video-paraLLEl", "rsp-paraLLEl")}
+                 | {"notes.txt": before}
+                 | dict.fromkeys((GL_FUNCTIONS, GLIDEN + "PluginAPI.c"), before.replace("\n", "\r\n")), revision)
+    without = before.replace("stage=raw", "stage=without")
+    (recipe / "parallel-angrylion.patch").write_text(diff("notes.txt", before, without))
+    started = before.replace("stage=raw", "stage=start")
+    (recipe / "parallel-start.patch").write_text(diff("notes.txt", without, started))
+    bright = before.replace("stage=raw", "stage=gamma")
+    (recipe / "parallel-gamma.patch").write_text(diff("notes.txt", started, bright))
+    again = before.replace("stage=raw", "stage=repeat")
+    (recipe / "parallel-repeat.patch").write_text(diff("notes.txt", bright, again))
+    known = before.replace("stage=raw", "stage=microcode")
+    (recipe / "parallel-microcode.patch").write_text(diff("notes.txt", again, known))
+    renderer = before.replace("stage=raw", "stage=renderer")
+    (recipe / "parallel-renderer.patch").write_text(
+        diff("notes.txt", known, renderer) + diff(GL_FUNCTIONS, before, renderer))
+    files = before.replace("stage=raw", "stage=files")
+    (recipe / "parallel-files.patch").write_text(
+        diff("notes.txt", renderer, files) + diff(GLIDEN + "PluginAPI.c", before, files))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
+    (recipe / "disc").mkdir()
+    (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
 
     # The archive helper adds the distribution-test directory. Its
     # remaining path matches the production ROCKNIX extraction globs.
@@ -150,6 +179,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert out.stdout.splitlines()[-1] == "picodrive-lr " + revision
     assert "patches/0001-test.patch" in out.stderr and "patches/aarch64/0001-test.patch" in out.stderr
     assert (work / "notes.txt").read_text() == arm
+    assert (work / "disc-fast").exists()
     assert (work / "pico/a/version").read_text() == "outer slot\n"
     assert (work / "pico/a/deeper/version").read_text() == "inner slot\n"
 
@@ -173,15 +203,19 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("nestopia")
     stage_core(inputs, work, vendor, "nestopia", recipe)
     assert (work / "source/core/NstApu.cpp").read_bytes() == after_state.encode()
+    assert not (work / "disc-fast").exists()
     assert (work / "source/core/NstVideoFilterNone.cpp").read_bytes() == after_options.encode()
     work = fresh("fbneo")
     stage_core(inputs, work, vendor, "fbneo", recipe)
     assert (work / "src/burner/libretro/Makefile").read_text() == "FLAGS=-static-libgcc\n"
-    work = fresh("mupen")
+    assert (work / "src/dep/generated/driverlist.h").read_text() == before.replace("stage=raw", "stage=numbered")
+    work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "notes.txt").read_text() == repeat
-    for ext in ("cpp", "hpp"):
-        assert (work / f"mupen64plus-rsp-paraLLEl/rsp_disasm.{ext}").read_text() == "#include <string>\n#include <cstdint>\n"
+    assert (work / "notes.txt").read_text() == files
+    assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()
+    assert (work / GLIDEN / "PluginAPI.c").read_bytes() == files.encode()
+    assert sorted(p.name for p in work.glob("mupen64plus-*")) == [
+        "mupen64plus-core", "mupen64plus-video-gliden64", "mupen64plus-video-paraLLEl"]
 
     # Real CLI verifies *all* selected root/submodule archives before any
     # work directory, regardless of the first missing/mismatched one.

@@ -1,0 +1,52 @@
+2500 .
+100 p 01-home
+700 r
+800 r
+800 r
+900 d
+800 u
+800 l
+150 p 02-turning
+700 p 03-turned
+900 r
+900 a
+220 p 04-diving
+330 p 05-squares
+250 p 06-settling
+900 p 07-play
+500 d
+600 a
+1500 p 08-systems
+600 d
+600 a
+1500 p 09-games
+400 d
+400 d
+900 p 10-scrolled
+700 y
+1200 p 11-add-to
+600 b
+900 b
+600 b
+600 b
+900 d
+900 d
+800 l
+900 r
+900 p 12-manage
+600 a
+1600 p 13-manage-screen
+500 d
+400 d
+400 d
+500 a
+900 p 14-appearance
+600 a
+900 p 15-value-changed
+700 b
+700 b
+900 u
+900 u
+900 u
+1500 .
+5000 .

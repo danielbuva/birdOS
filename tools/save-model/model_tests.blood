@@ -48,3 +48,17 @@ pub fn keeping(new_names: bool) -> Rules {
     .{ full: 1u8, see_failed: true, supersede: true, battery_dies: true, crash: true, cuts: true, late: true, late_kept: true,
         copy_first: true, keeps: true, new_names }
 }
+
+// ---- A state the card refused is tried again, since eaf3b5be ----
+test "tried again" { run("again", 3u8, again(1u8, true, true), true) }
+test "tried again, completely full" { run("again, completely full", 3u8, again(2u8, true, true), true) }
+test "never tried again" { run("never again", 3u8, again(1u8, false, true), true) }
+test "tried again, every one of them" { run("again, all", 3u8, again(1u8, true, false), false) }
+pub fn again(full: u8, retry: bool, retry_newest: bool) -> Rules {
+    let r = before_leaving(full)
+    r.battery_dies = true
+    r.card_order = true
+    r.retry = retry
+    r.retry_newest = retry_newest
+    r
+}

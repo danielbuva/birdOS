@@ -1,6 +1,6 @@
 # Benchmark against the other RG34XX-SP systems
 
-**State, 2026-12-24: a plan and two tools. Nothing has been run or published,
+**State, 2026-12-24: a plan, two tools and a [desk comparison](#where-birdos-stands-before-the-run). Nothing has been run or published,
 and no card has been written.** The run waits for the release build of birdOS.
 A card is written only after dani names that exact card and says go.
 
@@ -9,6 +9,66 @@ filmed in slow motion, the [converter](CONVERTER.md) tested along the way, and
 the four priorities covered: latency, memory, battery, storage. ROCKNIX is the
 release current at the run. Outputs: the raw logs and films, a
 [start graphic](#graphic) and a [Reddit write-up](CFW_BENCHMARK_POST.md).
+
+## Where birdOS stands before the run
+
+Desk work, 2026-12-24: web pages and our own documents, no handheld. None of it
+is the benchmark. A release note or a project's own page is that project's claim.
+
+### What the others released lately
+
+| System | Latest found | What is new that a player would see | Source |
+| --- | --- | --- | --- |
+| PaperPlane | 0.1.0 (2026-12-21) is the only tagged release. Source at `574cab4` has offline achievements, a quick switcher and a fix for a flash on leaving a game. Its site shows an update screen offering 0.2.0, which is not released in the source | 0.1.0: themes, scraper with video previews, game switcher, suspend to RAM, HDMI, Bluetooth, Syncthing, Tailscale, four menu languages. RG34XX-SP is now listed as supported | [repository](https://github.com/PaperPlaneOS/paperplane), [site](https://paperplane.gg/) |
+| muOS | 2606.0 Andromeda. 2612 is in development, no date | Achievements, network play, open-folder themes, Bluetooth (they call it preliminary). In 2612: achievements cached for offline play, lower clocks while asleep on the charger | [2606.0](https://muos.dev/release/current/2606_0), [2612](https://muos.dev/release/progress/2612) |
+| Knulli | Scarab 20260511 | Full support for Anbernic's revised H700 models, Syncthing, RetroArch 1.22.2 | [article](https://retrohandhelds.gg/knulli-scarab-makes-one-of-the-best-handheld-firmwares-even-better/) |
+| ROCKNIX | 20261202. A news site reports a 20261208 build with Linux 7.3.5 for H700, not confirmed as stable | Newer kernel, DSperate 4.3.0 for DS | [article](https://androidpctv.com/rocknix-20261208/) |
+| StockOS Modification | 4.1.0 (20261129) | Offline achievements, Bluetooth headphone fix, "speeds up boot and game loading" (no numbers) | [changelog](https://newreleases.io/project/github/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification/release/20261129) |
+| Anbernic stock | The update announced 2026-06-05 (the plan's image is V1.0.6, 260526) | Stability and low-battery fixes, new themes | [article](https://retrohandhelds.gg/anbernic-releases-an-update-for-its-entire-rg-xx-h700-lineup/) |
+| spruceOS (an extra) | 4.7.0 (article of 2026-12-06) | Cheat downloads, ScreenScraper art, netplay app, ten more languages, experimental 3DS | [article](https://retrohandhelds.gg/spruceos-4-7-is-here-with-more-device-support-more-features-and-more-quality-updates/) |
+
+A search also turned up [RGOS 20261216](https://github.com/RGOS-CFW/RGOS/releases/tag/20261216).
+Its page could not be read, so whether it runs on this handheld is open. Check
+on the day.
+
+### Where birdOS is ahead, measured
+
+| What | birdOS | The other | How sure |
+| --- | --- | --- | --- |
+| Start to a usable menu, from the chip's counter | about 500 ms on A with its trial loader (369 to Linux, n=8, plus 131, n=1). 970 on C, build 15 | PaperPlane says 1.5 to 1.6 s on RG SP and RG34XX to its menu's first frame | **Ours is a menu in screen memory, not yet light.** Only the film can compare |
+| Press to picture, light systems | 22.9 ms Mega Drive, 23.1 SNES (B, build 12, n=20 and 11) | PaperPlane 60.8 and 63.5 | Both measured on B, [same kind of scene](PAPERPLANE_GAMES.md#press-to-picture) |
+| Press to picture, Crazy Taxi | 44.0 ms | PaperPlane 119.9 | the same |
+| Second start of a Game Boy game | 185 ms to sound, 242 to picture (A, build 15, n=3, [study](GAME_LAUNCH.md)) | PaperPlane says 0.2 s | About level. Their end point is not defined |
+| What it plays and holds | 52 system folders, DS, Saturn, arcade, music, films, books | PaperPlane 24, no media | From source. Many of ours never tried on a handheld |
+
+BaseOS states 1.7 s from power-on to starting its frontend, with no menu yet on
+screen ([compared](BASEOS_BOOT.md)).
+
+### Where someone else is still better
+
+| What | Theirs | birdOS |
+| --- | --- | --- |
+| Can be downloaded | All of them | No public image yet ([alpha list](ALPHA.md#what-blocks-each-release)) |
+| N64 speed, press to picture in N64 | PaperPlane: F-Zero X 99.7 to 99.9% speed, 55 ms | 56 to 57% on `main`, 140 ms (build 12). Owner: the gaming thread |
+| First game right after power-on | PaperPlane 758 to 841 ms from A to picture (B, n=4) | Game Boy 1087 ms with nothing read ahead (A, build 15, n=3; another unit, so only a pointer). Owners: first game and boot threads |
+| Memory in use at the menu | PaperPlane 56 MB | 120 MB, much of it a choice of 2 MB pages ([why](PAPERPLANE_BOOT.md)). A player doesn't see it |
+
+### The gaps nobody is working on
+
+Ranked by how much a player would notice. "Nobody" means no thread that was
+working or waiting for review on 2026-12-24 had it as its subject.
+
+| # | Gap | What the player sees | What would move it |
+| ---: | --- | --- | --- |
+| 1 | **The revised screen, and 512 MB or 1 GB models** | Probably a black screen on the revised panel, and LPDDR3 has never been run. Knulli says it supports the revised models | Panel choice at setup is [designed](UNIT_SETUP.md), not built, and can be written without the hardware. Proof needs such a unit |
+| 2 | **A closed lid after 15 minutes** | birdOS switches off, so opening it is a full start and a game load. PaperPlane says it suspends to RAM. (Latest source goes back into the game; installed builds show the menu) | [Deep sleep](DEEP_SLEEP.md) is written, host-tested only, and waits for dani at B |
+| 3 | **Battery life** | No number in hours, ours or measured for anyone else. A player asks this first | The plan's [battery runs](#extras), which need a handheld unplugged for hours |
+| 4 | **TV output** | None in any build. The others offer HDMI | Written, host-tested. Needs a TV for the [device checks](HDMI.md#device-checks) |
+| 5 | **Joining Wi-Fi** | Barely tested, on very few networks, and box art, ports and updates all need it | [Checks](WIFI.md) on a handheld with a few routers, hidden and open ones too |
+
+Smaller, also with no owner: cheat downloads (spruceOS), a picture in the
+switcher between games (PaperPlane; ours shows a name and is [off](GAME_SWITCH.md)),
+and Chinese.
 
 ## Systems
 
@@ -25,7 +85,7 @@ on 2026-12-24. **Pin again on the day**, and write down file name and SHA-256.
 | 5 | Knulli | Scarab 20260511, `knulli-h700-rg34xx-sp-scarab-20260511.img.gz` | [knulli-linux](https://github.com/knulli-cfw/knulli-linux/releases) |
 | 6 | ROCKNIX | 20261202, H700 DDR4 image | [releases](https://github.com/ROCKNIX/distribution/releases) |
 | 7 | BaseOS + NextUI | BaseOS 1.7.2, `baseos-rg34xxsp-…img.zip`; NextUI as current on the day | [releases](https://github.com/pvaibhav/BaseOS/releases/latest) |
-| 8 | PaperPlane | latest release on the day (0.1.0 [measured on B](PAPERPLANE_BOOT.md#measured-on-b-2026-12-22)) | [releases](https://github.com/getpaperplane/paperplane/releases) |
+| 8 | PaperPlane | latest release on the day (0.1.0 [measured on B](PAPERPLANE_BOOT.md#measured-on-b-2026-12-22)) | [releases](https://github.com/PaperPlaneOS/paperplane/releases) |
 
 MinUI and NextUI on top of stock are extras. birdOS goes first, so the filming
 sheet is rehearsed on the system we know.
@@ -48,8 +108,8 @@ it "BaseOS + NextUI" everywhere, with both versions.
 
 ## The unit and the card
 
-- **Handheld A, with a benchmark card.** B keeps PaperPlane and birdOS never
-  goes on it. C has its CPU restrictions and starts about 80 ms slower. A's own
+- **Handheld A, with a benchmark card.** B runs birdOS for the optimizer since
+  2026-12-24. C is an ordinary test unit again and starts about 80 ms slower. A's own
   card is set aside. No other work may use A during the run.
 - **One card for every system**, its brand and size written down. A card reader
   other than the Mac's built-in slot, or eject "blue" first.
