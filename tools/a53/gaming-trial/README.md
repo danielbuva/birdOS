@@ -60,7 +60,8 @@ cards as `vmu0/`; keep a copy on the host.
 
 | Program | Measures |
 | --- | --- |
-| `many.py OUT GAMES ARM...`, then `manysum.py DIR SHEETS` on the host | **Before a new emulator replaces the installed one**: many games, each with both, played by a script for 85 s. Speed, the card's own count of sound breaks, crashes, seven pictures a game side by side, the way out and back into the position. A run below 60% speed ends after 24 s |
+| `many-arms.sh`, then `many.py OUT GAMES ARM...`, then `manysum.py DIR SHEETS` on the host | **Before a new emulator replaces the installed one**: many games, each with both, played by a script for 85 s. Speed, the card's own count of sound breaks, crashes, seven pictures a game side by side, the way out and back into the position. A run below 60% speed ends after 24 s |
+| `drv.sh DRIVER LABEL START SECONDS COMMAND...` with `thr.py` | One run with another Mesa driver laid over the installed one, and each thread's share of a core, its waits and the memory meanwhile. Not yet tried on a unit |
 | `speed.py GAME LABEL` with `run.so` | **Game speed**: sound samples made per second against the core's rate. Also new pictures and repeats a second, and how many refreshes each picture stayed. `CFGADD` adds RetroArch lines |
 | `opt.py GAME LABEL` with `probe2.so` | Pictures queued in a quiet 20 s, CPU idle, presses, two screens. Shows the option set and hashes of what was loaded |
 | `pace2.py GAME PRESSES f1416`, then `pacing.py FILE` on the host | Press to picture. The checksum of the panel's buffer is off in `pace2.py` (its `Watch` is never started), so use `press.py` |

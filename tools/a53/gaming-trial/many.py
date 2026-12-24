@@ -5,7 +5,7 @@
 # Then it leaves the way a person does, starts again and must go on from its position. Below 60% speed at 25 s a run ends there.
 # OUT gets: speed every 2 s and pictures a second (RetroArch, from run.so), dry = the sound card's own count, crash lines, the leave and the way back in.
 # shots/GAME-ARM-SECOND: a quarter-size picture of the panel. For the PSP also shots/…-speed, the corner with PPSSPP's own speed (iShowStatusFlags = 6). manysum.py reads all of it.
-import ctypes, fcntl, glob, json, mmap, os, re, signal, struct, subprocess as sp, sys, time
+import ctypes, fcntl, glob, gzip, json, mmap, os, re, signal, struct, subprocess as sp, sys, time
 L = '/run/bird-lab/'; P = '/run/bird/'; REC = P+'content-session.pid'; ROMS = '/storage/roms/'; STATES = '/storage/bird-data/States/'; PSPS = ROMS+'savestates/'
 out, games, arms = sys.argv[1], sys.argv[2], sys.argv[3:]; now = time.monotonic; held = {}; mounts = []; signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
 START, A, SELECT = 315, 304, 314; STICK = 1; SHOTS = 12, 24, 40, 54, 70, 84
@@ -63,12 +63,16 @@ def panel():
     finally: os.close(f)
 
 
-def write(name, shot, corner=False):
+def corner(shot):   # the upper right corner, every pixel. Cut at once: 42 whole pictures would hold 58 MB
+    if shot: d, w, h, p = shot; return b''.join(d[y*p+w*2:y*p+w*4] for y in range(48)), w//2, 48, (w-w//2)*4
+
+
+def write(name, shot, whole=False):   # packed: /run has to hold some hundred of them
     if not shot: return
     d, w, h, p = shot
-    if corner: rows = [d[y*p+w*2:y*p+w*4] for y in range(48)]; w, h = w//2, 48   # the upper right corner, every pixel
+    if whole: rows = [d]
     else: rows = [b''.join(d[y*p+x:y*p+x+4] for x in range(0, w*4, 8)) for y in range(0, h, 2)]; w, h = w//2, h//2
-    with open(L+'shots/'+name, 'ab') as f: f.write((json.dumps(dict(w=w, h=h))+'\n').encode()+b''.join(rows))
+    with gzip.open(L+'shots/'+name+'.gz', 'ab', 1) as f: f.write((json.dumps(dict(w=w, h=h))+'\n').encode()+b''.join(rows))
 
 
 def launch(rel):
@@ -101,7 +105,7 @@ def play(o, name, psp):
             if c and last and c[4]: speed.append(round((c[0]-last[0])/c[4]/(t-at)*100, 1)); o['pictures'] = o.get('pictures', [])+[round((c[2]-last[2])/(t-at), 1)]
             last, at, s = c, t, tick*2
             if s in SHOTS: shots.append((s, panel()))
-            if psp: corners.append(panel())
+            if psp: corners.append(corner(panel()))
             if s == 24 and speed and sorted(speed)[len(speed)//2] < 60: o['stopped'] = 'below 60%'; break
             if 25 < s < 55: tap(START if i % 4 == 0 else A); i += 1
             if s == 56: stick(True)
