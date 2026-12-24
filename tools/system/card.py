@@ -31,6 +31,8 @@ dev["EXPECTED_INPUTS"].clear()
 dev["EXPECTED_INPUTS"].update(INPUT_PATHS)
 dev["OPTIONAL_SOURCE_KERNEL_INPUTS"].clear()
 digest = dev["sha256_file"]
+# 1 leaves out of dtb.img what Linux only reads to skip it (small_tree.py). Has run on no handheld.
+SMALL_TREE = 0
 
 
 def source_input_header():
@@ -75,6 +77,9 @@ def display(card, dtb, hdmi):
     # The audio session routes HDMI sound itself (docs/HDMI.md).
     if hdmi == "on":
         install(dtb, target)
+    if SMALL_TREE:
+        import small_tree
+        target.write_bytes(small_tree.shrink(target.read_bytes())[0])
 
 
 def native_player(path):

@@ -49,7 +49,7 @@ func copyOf(t *testing.T, name string) imageCard {
 	if out, err := exec.Command("cp", "--sparse=always", name, to).CombinedOutput(); err != nil {
 		t.Fatal(string(out))
 	}
-	c, err := openCard(to, true)
+	c, err := openCardImage(to, true)
 	if err != nil {
 		t.Fatal(err)
 	}

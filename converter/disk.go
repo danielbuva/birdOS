@@ -24,6 +24,7 @@ type Card interface {
 	io.ReaderAt
 	io.WriterAt
 	Sync() error
+	Close() error
 	Size() int64
 }
 
@@ -34,15 +35,13 @@ type imageCard struct {
 
 func (c imageCard) Size() int64 { return c.size }
 
-// openCard takes ordinary files only. Real cards are not switched on yet:
-// docs/CONVERTER.md lists what has to be true first.
-func openCard(path string, write bool) (imageCard, error) {
+func openCardImage(path string, write bool) (imageCard, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return imageCard{}, err
 	}
 	if !info.Mode().IsRegular() {
-		return imageCard{}, fmt.Errorf("%s is not a card image. This version does not touch real cards", path)
+		return imageCard{}, fmt.Errorf("%s is not a card image, and not the name of a card such as disk6", path)
 	}
 	flags := os.O_RDONLY
 	if write {
@@ -67,6 +66,20 @@ func merge(spans []Span) []Span {
 		}
 		if n := len(out); n > 0 && s.Off <= out[n-1].end() {
 			out[n-1].Len = max(out[n-1].end(), s.end()) - out[n-1].Off
+		} else {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// near also joins spans with little between them. Reading on is faster than
+// starting again, on every card.
+func near(spans []Span) []Span {
+	out := spans[:0]
+	for _, s := range spans {
+		if n := len(out); n > 0 && s.Off-out[n-1].end() <= 64<<10 {
+			out[n-1].Len = s.end() - out[n-1].Off
 		} else {
 			out = append(out, s)
 		}
@@ -354,7 +367,7 @@ func look(r io.ReaderAt, size int64) (*Contents, error) {
 	}
 	// Behind the last partition: a table's copy at the very end, or nothing.
 	c.Used = append(c.Used, Span{at, size - at})
-	c.Used = merge(c.Used)
+	c.Used = near(merge(c.Used))
 	return c, nil
 }
 

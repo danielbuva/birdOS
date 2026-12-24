@@ -73,6 +73,15 @@ emulated start went on as before. Smaller inode read-ahead (`inode_readahead_blk
 | 7 | **The codec powers up in the early archive** | nothing to applications, up to 0.2 s to a first game's sound | Overlap | It takes 0.27 s, needs no card, and its driver is ready at 104. A small program would open it and hold it until PipeWire is there. Listen for a click | Sound's owner |
 | 8 | **A small program takes the menu over**, not `supervisor.sh` | unknown, first measure | Rethink | Bash reads itself and 30 KB of script before it can see a choice. Add a mark at "adopted" to the bench, so "a game can start" is what we measure | Supervisor thread |
 
+**Row 1 is written, off, on no handheld** (2026-12-24). It turned out smaller than the row says: [two_lines.py](../kernel/rocknix/provision/two_lines.py)
+lets the hook's own mount worker go on with SYSTEM, `/storage` and the folders. The loader has checked that text before it runs, so
+`mount-storage.sh` need not move, and `/init`, PID 1 and `supervisor.sh` stay as they are. The file check of BIRD stays in front.
+A failed check takes every mount back, and a step that fails is done again the old way. Switch: `TWO_LINES` in `payload.py`.
+[check-two-lines.py](../tools/cloud/check-two-lines.py) starts the real early archive both ways: same mounts, and nine kinds of damage stop both with
+the same reason and nothing left mounted. SYSTEM is a stand-in there. **The gain is open:** the emulator's four cores share one clock, so
+it shows only 5 ms of overlap (n=3 each). On A the steps that leave the line took 64 ms. A can try it from memory with 18's files on the
+card and the changed hook in the early archive.
+
 **Order I suggest:** build 18's marks on A first, as planned. Then 2, because it is small and independent. Then 1, which decides how much 4 is still worth. Then 3 with 5.
 
 **What must stay:** the release check before PID 1, the watchdog that is only disarmed when the mount has moved, the menu has answered and

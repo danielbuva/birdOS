@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Two switches in kernel.sh for the Cortex-A53, both off: support for other processors'
+"""Switches in kernel.sh that no build may have on: the delay test's, and two for the Cortex-A53, support for other processors'
 features left out, and zstd's sequence decoder in registers. The first may change only
 the listed symbols, from the values our kernel has today."""
 from pathlib import Path
@@ -28,7 +28,8 @@ for path in sorted(TRIM.glob("expected/tier*.config")):
         found = re.search(rf"^(?:CONFIG_{symbol}=(\w+)|# CONFIG_{symbol} is not set)$", text, re.M)
         assert found and (found[1] or "n") == before, (path.name, symbol)
 
-for switch, step in (("only_a53", "bird-only-a53.config"), ("zstd_registers", "zstd-registers.patch")):
+for switch, step in (("only_a53", "bird-only-a53.config"), ("zstd_registers", "zstd-registers.patch"),
+                     ("delay_test", "bird-delay.patch"), ("early_marks", "early-marks.patch")):
     assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0"], switch
     before, trial = RECIPE.split(f'if [ "${switch}" = 1 ]; then', 1)
     trial, after = trial.split("\nfi\n", 1)

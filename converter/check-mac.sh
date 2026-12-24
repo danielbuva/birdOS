@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The whole way on a Mac, on card images attached as drives. Never touches a
+# real card: the only drives it names are the ones it attached itself.
+#   check-mac.sh PROGRAM FOLDER     FOLDER holds birdos.img.gz and *.card.gz
+set -eu
+APP=$1 FROM=$2
+export BIRD_TEST_IMAGES=1
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/bird-converter.XXXXXX")
+DISK=
+say() { printf '%s\n' "$*"; }
+fail() { say "FAIL: $*"; exit 1; }
+release() { [ -z "$DISK" ] || hdiutil detach "/dev/$DISK" -force >/dev/null 2>&1 || :; DISK=; }
+trap 'release; rm -rf "$WORK"' EXIT
+trap 'exit 1' INT TERM
+attach() { # FILE [OPTION]
+	DISK=$(hdiutil attach -imagekey diskimage-class=CRawDiskImage -nobrowse ${2:-} "$1" | awk 'NR == 1 { sub("/dev/", "", $1); print $1 }')
+	case $DISK in disk[0-9]*) ;; *) DISK=; fail "can't attach $1" ;; esac
+}
+code() { "$APP" look "$DISK" | tee "$WORK/look" >&2; sed -n 's/^To change this card, call it //p' "$WORK/look"; }
+gone() { # the card has to leave by itself, before macOS mounts it
+	sleep 4
+	mount | grep -q "^/dev/${DISK}s" && fail "macOS mounted $DISK after it was written"
+	diskutil info "$DISK" >/dev/null 2>&1 && say "note: $DISK is still attached, not mounted"
+	release
+}
+
+for packed in "$FROM"/*.card.gz; do
+	name=$(basename "$packed" .card.gz)
+	say "== $name"
+	gzip -dc "$packed" > "$WORK/card.img"
+	attach "$WORK/card.img"
+	BIRD_TEST_IMAGES=0 "$APP" look "$DISK" 2>/dev/null && fail "an attached image is taken for a card"
+	"$APP" convert "$DISK" "$FROM/birdos.img.gz" "$WORK/b" 2>/dev/null && fail "written without a look"
+	CODE=$(code)
+	"$APP" convert "$CODE" "$FROM/birdos.img.gz" "$WORK/b" >/dev/null
+	gone
+	attach "$WORK/card.img" -nomount
+	"$APP" back "$CODE" "$WORK/b" 2>/dev/null && fail "an old name still works"
+	CODE=$(code)
+	grep -q '^birdos' "$WORK/look" || fail "this is no birdOS card"
+	"$APP" back -report "$WORK/report" "$CODE" "$WORK/b"
+	sed -n 2,3p "$WORK/report"
+	gone
+	attach "$WORK/card.img" -nomount
+	"$APP" compare "$DISK" "$WORK/b"
+	release
+	rm -f "$WORK/b" "$WORK/b.txt" "$WORK/b.compare.txt" "$WORK/report" "$WORK/card.img"
+	say "ok - $name"
+done
+say "ok - all"
