@@ -263,7 +263,8 @@ unless it says measured.
    ([study](APPS_READY_PATH.md#what-could-change-ranked)). After build 18's marks from A, which show what is left there.
    [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer. The two lines are written, off, and pass in the emulator, which can't show their gain.
 5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
-   the full second attempt must stay at 400 kHz.
+   the full second attempt must stay at 400 kHz. [Keeping the ROM's card session](BOOT_ROM.md#written-splcard-session) is
+   written since (2026-12-24, about 10 ms by estimate) and takes over most of this.
 6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so dani.
 
 **Linux's own work before the menu** ([study](LINUX_BEFORE_MENU.md), gains on A are estimates unless it says measured), in the order it gets done:
@@ -323,6 +324,8 @@ instructions says little here, because most of the time is the card's):
 - **`spl:card-25mhz`**: the card's set-up leaves 400 kHz once the card has its address, about 4 ms (estimate, by its clocks). Any
   wrong answer there ends in the full second attempt at 400 kHz. 85 linked set-up replays, and 42 RAM set-up traces
   are unchanged ([what is covered](../kernel/uboot-fast/README.md#build)). On no unit.
+- **`spl:card-session`**, better than the line above: the card stays as the boot ROM left it, about 10 ms (estimate), 6
+  beyond `card-25mhz`. Source and linked replay only ([what it does and what is proven](BOOT_ROM.md#written-splcard-session)). On no unit.
 - **The small cuts go in with those two** (dani, 2026-12-23), each worth well under a millisecond by its count:
   - three lookups of absolute image positions that always miss (6,792 instructions). Our packager must then guarantee
     offsets, and the bounds checks of all three targets stay

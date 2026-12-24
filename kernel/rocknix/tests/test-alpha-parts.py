@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as d:
             directory = name in ("usr/lib/koreader", "usr/share/box86", "usr/share/box64",
                                  "usr/config/PortMaster", "usr/config/ppsspp",
                                  "usr/share/ppsspp-defaults", "usr/config/drastic",
-                                 "usr/lib/bird-import")
+                                 "usr/lib/bird-import", "usr/share/scummvm-core")
             put(full, name+"/payload" if directory else name, part.encode()).chmod(0o751)
     put(full, "usr/bin/retroarch32")
     put(full, "usr/lib32/libc.so.6")
@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as d:
     invalid = dict(parts, ppsspp=(packed, "bad-codec", deps, roots))
     # What a game or book starts from has SYSTEM's codec (docs/CHOICES.md).
     assert {name for name, row in p.items() if row["compression"] == "zstd"} == {
-        "koreader", "portmaster-runtime", "ppsspp", "arcade"}
+        "koreader", "portmaster-runtime", "ppsspp", "arcade", "scummvm"}
     assert plan(full, mixed)["parts"]["ppsspp"] == dict(p["ppsspp"], compression="zstd")
     fail(lambda: plan(full, invalid), "unsupported part compression")
 

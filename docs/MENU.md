@@ -127,6 +127,20 @@ isn't on the card is not shown, and a system with one core says **Only one**.
 
 On no unit. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.
 
+## Time left
+
+On no unit. **Manage > Hardware > Battery** starts with TIME LEFT, and the title bar of the
+[menu in a game](GAME_MENU.md) shows the same number beside the percent. `bird-powerstate` times each percent that goes
+by while awake and off the cable ([bird-timeleft.h](../launcher/bird-timeleft.h)) and writes whole minutes, to the
+nearest ten, to `/run/bird/battery-left`. It shows nothing until it has timed five percent, nothing on the cable, and
+from one hour on only whole hours: the chip can't measure what is drawn. The learned rate is kept over a restart
+(`Bird/state/battery-rate`), so a much heavier game than usual is followed only percent by percent.
+
+## Start picture
+
+On no unit. **Manage > Appearance > Start picture** (action 28) chooses the picture behind the menu:
+[a picture of your own](START_PICTURE.md).
+
 ## Players
 
 On no unit. **Manage > Players** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).
@@ -186,11 +200,16 @@ program plays: `bird-click` (`kernel/rocknix/stock-root/bird-click.c`, 4 KB, no 
 
 | Step | When | |
 | --- | --- | --- |
-| `post-flash.sh` starts it | Release check passed and BIRD-DATA mounted, about 225 ms after Linux starts (estimate) | Only if `Bird/state/click-level` is there |
+| `post-flash.sh` starts it | Release check passed and BIRD-DATA mounted, about 225 ms after Linux starts (estimate) | Only if `Bird/state/click-level` is there. It writes the pid file at once |
 | It takes the menu's socket | At once | Presses wait there |
-| It sets the mixer as last heard, opens the codec | About 270 ms more (measured on C) | A press that waited sounds now |
+| It opens the codec without waiting, sets the mixer as last heard | About 270 ms more (measured on C with an older kernel; on A with build 18 [2 to 45 ms](AUDIO_SESSION.md#start-up)) | A press that waited sounds now |
 | `bird-chime` asks for the socket | When the sound service is up | It lets go at the next half second without a press, 3 s at the latest |
 | PipeWire opens the card | Once `bird-click` is gone (`BIRD_CODEC_JOB`) | It stays powered, so nothing should pop |
+
+The speaker has one holder at the start. `post-flash.sh` writes `/run/bird-click.pid` before the program is even
+copied, so the sound service never starts its own wake beside it. `bird-click` never waits for a speaker that is
+taken: it leaves the mixer alone and goes. It removes the file however it ends, and a number left by one that died
+no longer runs, so the speaker is then woken as usual.
 
 A press can be made at about 380 ms and the codec is ready at about 495, so a very early click is up to about 115 ms
 late, never missing (estimate). It also lets go at once for a game or an app, and after 8 seconds whatever happens.
@@ -314,8 +333,9 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 ## Languages
 
 **Manage > System > Language**. English is built in. Every other language is one file the card may or may not hold,
-and a press passes over the ones it doesn't. The design, the file and how to add texts are in
-[LANGUAGES](LANGUAGES.md).
+and left and right pass over the ones it doesn't. A on the row opens the Language screen (`bird-store languages`, the
+address `languages` of an `open-app` request), where one is also downloaded or removed; a frontend can open it the same
+way and reads the choice again afterwards. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
 
 ## Locking the menu
 

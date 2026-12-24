@@ -41,11 +41,11 @@ static long call6(long n, long a, long b, long c, long d, long e, long f)
 #include "../../../tools/system/bird-mixer.h"
 
 /* AArch64 numbers. */
-enum { SYS_unlinkat = 35, SYS_openat = 56, SYS_close = 57, SYS_read = 63, SYS_write = 64,
+enum { SYS_unlinkat = 35, SYS_openat = 56, SYS_close = 57, SYS_read = 63,
        SYS_faccessat = 48, SYS_exit = 93, SYS_clock_gettime = 113, SYS_socket = 198, SYS_bind = 200,
-       SYS_recvfrom = 207, SYS_getpid = 172 };
-enum { HERE = -100, READ = 0, WRITE = 1, RDWR = 2, CREATE = 0100, TRUNCATE = 01000, CLOSE_ON_EXEC = 02000000,
-       DONT_WAIT = 0x40, BROKEN_PIPE = -32 };
+       SYS_recvfrom = 207, SYS_fcntl = 25 };
+enum { HERE = -100, READ = 0, RDWR = 2, CLOSE_ON_EXEC = 02000000,
+       DONT_WAIT = 0x40, BROKEN_PIPE = -32, NO_WAIT = 04000, SET_FLAGS = 4 };
 
 #define PERIOD 240U /* 5 ms: a click is heard within 20 of its press */
 #define PERIODS 4U
@@ -141,15 +141,25 @@ static void exactly(struct hw_params *p, unsigned parameter, uint32_t value)
     at->flags = 4U; /* an integer */
 }
 
-static long open_codec(unsigned card)
+/* The playback side, or -1 when somebody else has it: never waited for. The
+ * sound service may have opened the card already, and then it is left alone. */
+static long claim_codec(unsigned card)
+{
+    char path[] = "/dev/snd/pcmC0D0p";
+    path[sizeof("/dev/snd/pcmC") - 1] = (char)('0' + card);
+    long fd = call(SYS_openat, HERE, path, RDWR | NO_WAIT | CLOSE_ON_EXEC, 0);
+    if (fd >= 0 && call(SYS_fcntl, fd, SET_FLAGS, RDWR, 0) < 0) { /* writes do wait */
+        call(SYS_close, fd, 0, 0, 0);
+        return -1;
+    }
+    return fd < 0 ? -1 : fd;
+}
+
+/* 0 when the codec is set up to be written to. */
+static long set_up(long fd)
 {
     static struct hw_params hw;
     static struct sw_params sw;
-    char path[] = "/dev/snd/pcmC0D0p";
-    path[sizeof("/dev/snd/pcmC") - 1] = (char)('0' + card);
-    long fd = call(SYS_openat, HERE, path, RDWR | CLOSE_ON_EXEC, 0);
-    if (fd < 0)
-        return -1;
     for (unsigned i = 0; i < 3; i++)
         for (unsigned w = 0; w < 8; w++)
             hw.masks[i].bits[w] = ~0U;
@@ -167,11 +177,9 @@ static long open_codec(unsigned card)
     sw.avail_min = sw.start_threshold = PERIOD;
     sw.stop_threshold = 1UL << 62; /* a late period is silence, not a stop */
     if (call(29, fd, PCM_HW_PARAMS, &hw, 0) < 0 || call(29, fd, PCM_SW_PARAMS, &sw, 0) < 0 ||
-        call(29, fd, PCM_PREPARE, 0, 0) < 0) {
-        call(SYS_close, fd, 0, 0, 0);
+        call(29, fd, PCM_PREPARE, 0, 0) < 0)
         return -1;
-    }
-    return fd;
+    return 0;
 }
 
 struct presses { struct click click; unsigned long pressed, asked; };
@@ -218,50 +226,47 @@ static void play(long pcm, long socket, long run)
     }
 }
 
-int click_main(int argc, char **argv)
+static void run_clicks(const char *state, long run)
 {
     static const struct { uint16_t family; char path[11]; } address = { 1, "\0bird-chime" };
     static struct mixer_file level;
-    long folder, socket, card, pcm, run, pid_file, bytes;
-    char pid[24];
-    int digits = sizeof(pid);
-    if (argc != 2)
-        return 2;
-    folder = call(SYS_openat, HERE, argv[1], 040000 /* a folder */ | CLOSE_ON_EXEC, 0);
+    long folder, socket, card, pcm, bytes;
+    folder = call(SYS_openat, HERE, state, 040000 /* a folder */ | CLOSE_ON_EXEC, 0);
     if (folder < 0 || !clicks_chosen(folder))
-        return 0;
+        return;
     bytes = read_file(folder, "click-level", &level, sizeof(level));
     call(SYS_close, folder, 0, 0, 0); /* nothing on the card stays open */
     /* Without the level it was last heard at, nothing is played. */
     if (!mixer_file_good(&level, bytes))
-        return 0;
+        return;
     /* The socket first: what is pressed from here on is kept for us. */
     socket = call(SYS_socket, 1, 2 /* datagram */ | CLOSE_ON_EXEC, 0, 0);
     if (socket < 0 || call(SYS_bind, socket, &address, sizeof(address.family) + sizeof(address.path), 0) < 0)
-        return 0;
-    long self = call(SYS_getpid, 0, 0, 0, 0);
-    pid[--digits] = '\n';
-    do
-        pid[--digits] = (char)('0' + self % 10);
-    while ((self /= 10) && digits);
-    pid_file = call6(SYS_openat, HERE, (long)"/run/bird-click.pid", WRITE | CREATE | TRUNCATE | CLOSE_ON_EXEC, 0644, 0, 0);
-    if (pid_file >= 0) {
-        call(SYS_write, pid_file, pid + digits, sizeof(pid) - digits, 0);
-        call(SYS_close, pid_file, 0, 0, 0);
-    }
-    /* Held: this program's own root goes away at the hand-over to PID 1. */
-    run = call(SYS_openat, HERE, "/run", 040000 | CLOSE_ON_EXEC, 0);
+        return;
     card = codec();
-    if (card >= 0) {
+    if (card < 0)
+        return;
+    /* The speaker before its mixer: a card somebody else plays on is not touched. */
+    pcm = claim_codec((unsigned)(card & 255));
+    if (pcm >= 0) {
         mixer_restore((int)(card >> 8), &level);
-        call(SYS_close, card >> 8, 0, 0, 0);
-        pcm = open_codec((unsigned)(card & 255));
-        if (pcm >= 0) {
+        if (!set_up(pcm)) {
             play(pcm, socket, run);
             call(29, pcm, PCM_DROP, 0, 0);
-            call(SYS_close, pcm, 0, 0, 0);
         }
+        call(SYS_close, pcm, 0, 0, 0);
     }
+    call(SYS_close, card >> 8, 0, 0, 0);
+}
+
+int click_main(int argc, char **argv)
+{
+    if (argc != 2)
+        return 2;
+    /* Held: this program's own root goes away at the hand-over to PID 1. */
+    long run = call(SYS_openat, HERE, "/run", 040000 | CLOSE_ON_EXEC, 0);
+    run_clicks(argv[1], run);
+    /* post-flash.sh wrote it. However this ends, the codec is free again. */
     if (run >= 0)
         call(SYS_unlinkat, run, "bird-click.pid", 0, 0);
     return 0;

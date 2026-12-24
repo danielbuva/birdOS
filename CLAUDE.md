@@ -29,6 +29,9 @@ only what the task needs:
 | Clock, calendar, alarms and timer; calculator; the command line; the photo viewer; button shortcuts; game picture | [clock](apps/clock/README.md), [calculator](apps/calculator/README.md), [terminal](apps/terminal/README.md), [photos](apps/photos/README.md), [shortcuts](apps/shortcuts/README.md), [picture](apps/picture/README.md) |
 | Bezels, scanlines and LCD grid: the display plane, what it costs, checks | [PICTURE_FRAMES](docs/PICTURE_FRAMES.md) |
 | xmbird, the cross-menu theme: what it shows, its cost, its legal points, how to build and film it | [xmbird](apps/xmbird/README.md) |
+| Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
+| Zoom in a game | [ZOOM](docs/ZOOM.md) |
+| A picture of one's own behind the menu at start | [START_PICTURE](docs/START_PICTURE.md) |
 | The menu inside a game (Menu button), and how a frontend themes our own screens | [GAME_MENU](docs/GAME_MENU.md) |
 | Performance display over a game, and notes pinned to a game | [PERFORMANCE_DISPLAY](docs/PERFORMANCE_DISPLAY.md), [notes](apps/notes/README.md) |
 | The last two minutes as a short film after a week away; a tune kept from a game into Listen (both off) | [LAST_TIME](docs/LAST_TIME.md), [KEEP_SONG](docs/KEEP_SONG.md) |
@@ -49,6 +52,7 @@ only what the task needs:
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [bird-boot](kernel/bird-boot/README.md) (experiment), [LPDDR3 units](docs/LPDDR3.md) |
 | The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md), [brief for the Codex run](docs/FIRST_STAGE_BRIEF.md) |
+| Is every technique for a faster start used up? Each stage and its floor, what was judged, what never was (study) | [BOOT_TECHNIQUES](docs/BOOT_TECHNIQUES.md) |
 | What the boot ROM does, what of it depends on us, and early memory set-up (study) | [BOOT_ROM](docs/BOOT_ROM.md) |
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
 | Every instruction from reset to a ready app, counted, with ranked findings (audit) | [BOOT_AUDIT](docs/BOOT_AUDIT.md) |

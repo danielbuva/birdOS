@@ -186,7 +186,8 @@ Watch for these:
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
   3. Restart: how long is English visible before the words change? Play a game and come back: Spanish from the first picture.
-- **M2 Does the boot ROM use the clock's words?** The public H616 ROM does not ([BOOT_ROM](BOOT_ROM.md)): `rom-facts.py` shows whether that is this chip's ROM. Read only: copy the boot ROM with `sunxi-fel` and search it for 0x07000100 to 0x0700013c. Until then [the tiles stay out of them](MENU.md#the-first-picture).
+  4. A on Language: choose another on the screen, and the menu comes back in it on the same row. X removes one. Downloading needs a published release.
+- **M2 Does the boot ROM use the clock's words?** **Answered on A, 2026-12-24: no.** `rom-facts.py` found the ROM that [BOOT_ROM](BOOT_ROM.md) read, and it never touches 0x07000100 to 0x0700013c. Whether [the tiles](MENU.md#the-first-picture) move there is the menu work's call.
 - **B2b Rows of parts left out:** with a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, PORTMASTER and IMPORT SAVES are gone, and so is the page Saves. Still right on the first frame after a game.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
 - **B4 Heat (f7158aa):** both trips bind on B, and the 60 °C step [slows nothing](GAMING_STACK.md#hardware-facts-that-shape-policy). Left: thirty minutes of a heavy game with the clock logged. Under 70 °C it stays at 1416 MHz; above, it drops and comes back.
@@ -368,6 +369,9 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
 | Remote access, SSH and SFTP (R1 to R7, in no build) | [REMOTE_ACCESS](REMOTE_ACCESS.md#on-a-handheld) | Host-tested with a real sshd, on no unit |
 | RomM, own cloud, Tailscale, Syncthing (need the app hooks) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, in build 17, not run |
+| RPG Maker games (in no build): a `.easyrpg` game starts with music and sound, saves, finds the save after a restart, and leaves to the menu | [configurator](../configurator/README.md) | Ran on a computer only |
+| ScummVM (in no build): a game with a `Name.scummvm` file starts with its theme and fonts, the pointer is usable with the stick, saving in the game and going back to the menu work, and a card without the part shows no ScummVM games | [configurator](../configurator/README.md) | Built in the cloud, on no unit |
+| Missing BIOS message (in no build): an Atari ST or Lynx game without its file shows the name, A goes back to the menu; with the file it starts | `run-content.sh`, `missing_bios` | Screen seen under emulation only |
 | New game systems (in no build): for each folder, a game starts, has sound, saves, loads a state and leaves to the menu; 3D speed of Vircon32 and Quake; Atari ST and X68000 key controls with only the buttons; Doom and Cave Story find their files | [configurator](../configurator/README.md) table | Built in the cloud, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |
@@ -401,6 +405,11 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |
 | Game notes (NT1 to NT3, needs the in-game menu) | [notes](../apps/notes/README.md#on-a-handheld) | Host-tested, on no unit |
 | Menu sounds, music, screensaver and clips (MS1 to MS10, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
+| Screen colours app (S1 to S6, needs the app). No unit has read the panel's colour registers yet | [screen](../apps/screen/README.md#on-a-handheld) | Host-tested, on no unit |
+| Battery history app (H1 to H3, needs the app) | [battery](../apps/battery/README.md#on-a-handheld) | Host-tested, on no unit |
+| Time left: unplugged play until a number shows, compare it with what the battery then lasts, gone on the cable, not moved by a sleep, the same in a game (for build 20) | [MENU](MENU.md#time-left) | Host-tested, on no unit |
+| Zoom in a game (Z1 to Z4, needs the next RetroArch) | [ZOOM](ZOOM.md#on-a-handheld) | Patch compiles on a computer, on no unit |
+| Start picture (SP1 to SP4, for build 20) | [START_PICTURE](START_PICTURE.md#on-a-handheld) | Host-tested, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

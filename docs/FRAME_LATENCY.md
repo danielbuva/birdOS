@@ -58,7 +58,7 @@ flip.
 
 ### Late reading
 
-**State: in source, off, host and guest only.** After a flip the loop now
+**State: in source, off. [First run on C](#trial-on-a-unit-check-b6): 2 to 5 ms sooner with presses that came too early, one picture late in 28,000 in play.** After a flip the loop now
 sleeps first and reads the pad when the slowest recent frame would still be
 ready for the next flip.
 [bird-pace.h](../tools/system/bird-pace.h) decides when,
@@ -181,15 +181,15 @@ thread to reach its speed. That is what the [trial](#trial-on-a-unit-check-b6) i
 
 [late.py](../tools/a53/gaming-trial/late.py) runs it with B19, and what the short queue does to GBA and PlayStation,
 from memory, with build 17 or newer. It writes a game's own override file inside `shadow.sh`'s copy, so the card stays as it is.
-One launch takes about 75 s: 40 presses, 40 s of play with the card's sound counter, then 0.7 s of eight busy processes.
+One launch takes about 95 s: 26 s to settle, 40 presses, 40 s of play with the card's sound counter, then 0.7 s of eight busy processes.
 
 ```sh
 bash shadow.sh on; bash lab.sh on; echo probe2.so >mode
-bash quiet.sh python3 -B late.py late   >>late.jsonl    # GB, SNES, FC, MD, PCE, GG: off late late off, about 30 minutes
-bash quiet.sh python3 -B late.py hidden >>late.jsonl    # FC, SNES: off hidden both both hidden off, 15 minutes
-bash quiet.sh python3 -B late.py queue  >>late.jsonl    # GBA, PS: off short shortlate shortlate short off, 15 minutes
-bash quiet.sh python3 -B late.py sound  >>late.jsonl    # GB, SNES at 48 ms of sound: off sound sound off, 10 minutes
-bash quiet.sh python3 -B late.py shrink >>late.jsonl    # GBA, PS: off shrink shrinklate shrinklate shrink off, 15 minutes
+bash quiet.sh python3 -B late.py late   >>late.jsonl    # GB, SNES, FC, MD, PCE, GG: off late late off, about 40 minutes
+bash quiet.sh python3 -B late.py hidden >>late.jsonl    # FC, SNES: off hidden both both hidden off, 20 minutes
+bash quiet.sh python3 -B late.py queue  >>late.jsonl    # GBA, PS: off short shortlate shortlate short off, 20 minutes
+bash quiet.sh python3 -B late.py sound  >>late.jsonl    # GB, SNES at 48 ms of sound: off sound sound off, 13 minutes
+bash quiet.sh python3 -B late.py shrink >>late.jsonl    # GBA, PS: off shrink shrinklate shrinklate shrink off, 20 minutes
 bash lab.sh off; bash shadow.sh off
 python3 -B latesum.py late.jsonl                        # on the host: a row for each launch, then PASS or FAIL
 ```
@@ -204,7 +204,32 @@ python3 -B latesum.py late.jsonl                        # on the host: a row for
 - `no GPU time` means Panfrost gave no fence and the delay stayed off: that is a bug. A lead that ends at 4000 us says the commit is slower than assumed.
 - A core that passes goes into `bird-session.h` beside the short queue. Then ten minutes in a heavy scene of each, and dani plays.
 
-**Not run yet:** build 12 has no `bird-pace.patch`. RetroArch's own automatic
+**First run, on C, build 17, 2026-12-24 (measured by the gaming thread, two starts each way, 40 presses a start):** sooner, but less than
+the model says, and not free. No core is switched on.
+
+| Core | Press to picture, two starts as installed | With late reading | Sooner | By the marks |
+| --- | --- | --- | ---: | --- |
+| Gambatte | 24.8, 23.6 | 20.0, 21.5 | 4.1 | Pass |
+| Gearsystem | 23.9, 26.5 | 21.5, 21.2 | 3.3 | Pass |
+| Beetle PCE Fast | 25.7, 25.0 | 20.7, 20.3 | 5.1 | Late pictures, sound count |
+| Nestopia | 23.8, 24.5 | 20.3, 21.7 | 3.4 | Late pictures, sound count |
+| Genesis Plus GX | 23.9, 24.8 | 21.7, 21.7 | 2.9 | Too little |
+| Snes9x | 24.9, 25.3 | 24.1, 22.4 | 2.1 | Too little, late pictures, sound count |
+
+Read again from the traces, two things in the trial itself were wrong:
+
+- **The late pictures were the busy burst, not play.** Seven of the eight fall at 40.0 s, on the first picture of the eight busy processes: the
+  game had to share its core and handed over after 17.3 to 21.3 ms. They were counted as play. In play it is one picture in about 28,000 (Snes9x,
+  handed over after 14.0 ms and still shown a refresh late). The six marks above still have the old count.
+  The burst says something true all the same: there is less room when birdOS works beside a game, such as when a save is written.
+- **The presses probably came too early.** They began 6 s into the game, and the slow pictures of a start are remembered for 17 s. Later, in play,
+  the wait was as long as planned: Gambatte handed over 13.9 ms after a flip instead of 1.9, the others 13.4 to 14.0 instead of 3.3 to 10.2.
+  So a settled game should gain more than the table says. The script now lets a game settle for 26 s.
+
+`latesum.py` now prints for each launch how long after a flip the next picture was handed over, and for every late picture when it was and
+whether the game or the kernel was slow. `late6` is late reading that never waits more than 6 ms.
+
+RetroArch's own automatic
 delay, which ours replaces, took Kirby from 23.7 to 13.5 ms press to picture on
 B, but gave 4 and 4 late pictures around the 0.7 s burst against 0 and 0. That is
 the gain to expect and the fault ours has to avoid.

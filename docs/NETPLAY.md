@@ -164,13 +164,20 @@ USB, since Wi-Fi is the thing under test.
 | Step | A | C | Note |
 | --- | --- | --- | --- |
 | 1. Wi-Fi | `bash bird-link.sh host 1234`, then `./bird-linkprobe serve udp` | `bash bird-link.sh join 1234`, then `./bird-linkprobe ping udp 10.42.42.1` | This also answers whether the chip can host. Then `bash bird-link.sh stop` on both |
-| 2. Bluetooth | `bird-bluetooth on`, `./bird-linkprobe serve bt` (prints its address, `page_scan` and `inquiry_scan`) | `bird-bluetooth on`, `./bird-linkprobe scan`, then `./bird-linkprobe ping bt ADDRESS` | If it cannot connect, note the error, both state lines and whether `scan` saw A |
+| 2. Bluetooth | `bird-bluetooth on`, `./bird-linkprobe serve bt` (prints its address; `page_scan` and `inquiry_scan` must be 1) | `bird-bluetooth on`, `timeout 30 bird-bluetooth scan 8`, then `./bird-linkprobe ping bt ADDRESS` | If it cannot connect, note the error, both state lines and whether the scan saw A |
 | 3. Under load | 2 again | with a pad connected to C | |
 | 4. | 2 again, with headphones playing on A | | |
 
 Each run is 30 s; do three. Keep Bluetooth if, in step 3, p95 is under 50 ms and
 under 1 in 100 packets take over two frames. Keep it for the cable only if p50
 is under 16 ms.
+
+**Two tries on A and C got no round trip.** In the second, A accepted the old
+call for being reachable and stayed unreachable (`page_scan=0`), and C's search
+hung in the kernel for seven minutes. Both are replaced: being found is now
+asked of the kernel's management socket, which BlueZ's daemon uses itself
+([bird-mgmt.h](../tools/system/bird-mgmt.h)), and the search is
+`bird-bluetooth scan`, ended after 20 s. A third try is owed.
 
 ## The link cable patch
 
@@ -189,6 +196,12 @@ Gambatte's link from working in RetroArch here:
   Gambatte and a test ROM of ours: over the cable both bytes arrived, waiting by
   interrupt and by polling. Over netplay the guest joined, got the host's state
   and left its own save untouched.
+- `tools/cloud/bluetooth_guest.py link` (an emulated AArch64 machine with BlueZ
+  5.79 and two emulated adapters): the hosting adapter answers searches and
+  connections, the other finds it, gets in with the code, and 200 KB go through
+  the relay and back; then the probe's round trips. It says nothing about the
+  radio or the delay. With the probe run first, the relay's connect timed out in
+  two runs of three there; the cause is not known.
 - The Bluetooth relay ran on one computer with a local socket for the radio: the
   code, the five tries, the wait and 1 MB each way. PSP ad hoc and shared Wi-Fi
   have met no real PPSSPP session or second machine. The probe's Wi-Fi half ran on one computer.

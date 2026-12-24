@@ -1,0 +1,187 @@
+SPDX-License-Identifier: GPL-2.0+
+RG34XX-SP legacy SPL only, after card-waits. The ROM leaves its card
+selected (transfer state, 4 lines, default speed) with its OCR at
+0x55198 and RCA at 0x551a4. Ask the card to confirm that, take it to
+standby and set it up from there, without CMD0 or the power-up wait.
+Any other answer runs today's setup.
+
+diff --git a/arch/arm/mach-sunxi/board.c b/arch/arm/mach-sunxi/board.c
+index 432b1c10..e5f5cf33 100644
+--- a/arch/arm/mach-sunxi/board.c
++++ b/arch/arm/mach-sunxi/board.c
+@@ -471,6 +471,12 @@ u32 spl_mmc_boot_mode(struct mmc *mmc, const u32 boot_device)
+ 
+ void board_init_f(ulong dummy)
+ {
++	extern u32 bird_rom_word[2];
++
++	/* card-session: what the ROM knows of its card, before anything */
++	bird_rom_word[0] = readl((void *)0x55198);
++	bird_rom_word[1] = readl((void *)0x551a4);
++
+ 	sunxi_sram_init();
+ 
+ 	/* Enable non-secure access to some peripherals */
+diff --git a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
+index 17d45a6e..c3d67aab 100644
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -28,6 +28,8 @@
+ #include <linux/printk.h>
+ #include <div64.h>
+ #include "mmc_private.h"
++#include <asm/arch/spl.h>
++#include <asm/spl.h>
+ 
+ #if !defined(CONFIG_XPL_BUILD) || CONFIG_IS_ENABLED(DM_MMC)
+ #error "card-waits is for the legacy SPL only"
+@@ -38,6 +40,14 @@
+  */
+ bool bird_full_waits;
+ 
++/* card-session: the ROM has just read this stage and left the card
++ * selected. Its OCR and RCA words, copied first thing in board_init_f,
++ * are claims: the card has to confirm them or it is set up from CMD0.
++ * bird_session: this setup is going on from what the ROM left.
++ */
++bool bird_session;
++u32 bird_rom_word[2] __section(".data");
++
+ static void bird_wait(uint us)
+ {
+ 	udelay(bird_full_waits ? us : 50);
+@@ -2580,6 +2590,10 @@ static int mmc_startup(struct mmc *mmc)
+ 		MMC_CMD_ALL_SEND_CID; /* cmd not supported in spi */
+ 	cmd.resp_type = MMC_RSP_R2;
+ 	cmd.cmdarg = 0;
++	if (bird_session) {
++		cmd.cmdidx = MMC_CMD_SEND_CID;
++		cmd.cmdarg = mmc->rca << 16;
++	}
+ 
+ 	err = mmc_send_cmd_quirks(mmc, &cmd, NULL, MMC_QUIRK_RETRY_SEND_CID, 4);
+ 	if (err)
+@@ -2592,7 +2606,7 @@ static int mmc_startup(struct mmc *mmc)
+ 	 * For SD cards, get the Relative Address.
+ 	 * This also puts the cards into Standby State
+ 	 */
+-	if (!mmc_host_is_spi(mmc)) { /* cmd not supported in spi */
++	if (!mmc_host_is_spi(mmc) && !bird_session) {
+ 		cmd.cmdidx = SD_CMD_SEND_RELATIVE_ADDR;
+ 		cmd.cmdarg = mmc->rca << 16;
+ 		cmd.resp_type = MMC_RSP_R6;
+@@ -2620,6 +2634,9 @@ static int mmc_startup(struct mmc *mmc)
+ 	mmc->csd[1] = cmd.response[1];
+ 	mmc->csd[2] = cmd.response[2];
+ 	mmc->csd[3] = cmd.response[3];
++	/* CSD version 2 is what block addressing means */
++	if (bird_session && cmd.response[0] >> 30 != 1)
++		return -EIO;
+ 
+ 	if (mmc->version == MMC_VERSION_UNKNOWN) {
+ 		int version = (cmd.response[0] >> 26) & 0xf;
+@@ -2886,6 +2903,50 @@ static void mmc_set_initial_state(struct mmc *mmc)
+ 	mmc_set_clock(mmc, 0, MMC_CLK_ENABLE);
+ }
+ 
++/* Take the card as the ROM left it, up to standby, where mmc_startup()
++ * begins. No CMD0, no power-up wait, the same clocks as a full setup.
++ */
++static bool bird_claims(void)
++{
++	/* booted from this card, which is ready and block addressed */
++	return (bird_rom_word[1] & 0xffff) &&
++	       (bird_rom_word[0] & (OCR_BUSY | OCR_HCS)) == (OCR_BUSY | OCR_HCS) &&
++	       sunxi_get_boot_device() == BOOT_DEVICE_MMC1;
++}
++
++/* One try only: the words are not believed a second time. */
++static void bird_drop_session(void)
++{
++	bird_session = false;
++	bird_rom_word[1] = 0;
++}
++
++static bool bird_adopt(struct mmc *mmc)
++{
++	struct mmc_cmd cmd;
++
++	if (mmc_set_clock(mmc, 25000000, MMC_CLK_ENABLE))
++		return false;
++	mmc->rca = bird_rom_word[1] & 0xffff;
++	mmc->ocr = bird_rom_word[0];
++	mmc->high_capacity = 1;
++	mmc->version = SD_VERSION_2;
++
++	cmd.cmdidx = MMC_CMD_SEND_STATUS;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = mmc->rca << 16;
++	/* transfer state, ready for data, unlocked, no error bit */
++	if (mmc_send_cmd(mmc, &cmd, NULL) ||
++	    (cmd.response[0] & 0xfff99f08) != 0x900 ||
++	    sd_select_bus_width(mmc, 1))
++		return false;
++
++	cmd.cmdidx = MMC_CMD_SELECT_CARD;
++	cmd.resp_type = MMC_RSP_NONE;
++	cmd.cmdarg = 0;
++	return !mmc_send_cmd(mmc, &cmd, NULL);
++}
++
+ static int mmc_power_on(struct mmc *mmc)
+ {
+ #if CONFIG_IS_ENABLED(DM_MMC) && CONFIG_IS_ENABLED(DM_REGULATOR)
+@@ -3009,6 +3070,14 @@ int mmc_get_op_cond(struct mmc *mmc, bool quiet)
+ retry:
+ 	mmc_set_initial_state(mmc);
+ 
++	if (!bird_full_waits && bird_claims()) {
++		bird_session = true;
++		if (bird_adopt(mmc))
++			return 0;
++		bird_drop_session();
++		goto retry;
++	}
++
+ 	mmc_send_init_stream(mmc);
+ 
+ 	/* Reset the Card */
+@@ -3161,7 +3230,9 @@ retry:
+ 	if (!err)
+ 		err = mmc_complete_init(mmc);
+ 	if (!bird_full_waits) {
+-		bird_full_waits = true;
++		/* A refused session is followed by today's first, short try. */
++		bird_full_waits = !bird_session || !err;
++		bird_drop_session();
+ 		if (err) {
+ 			mmc->has_init = 0;
+ 			mmc->init_in_progress = 0;
+diff --git a/drivers/mmc/mmc_private.h b/drivers/mmc/mmc_private.h
+index 357d0368..8f5ca428 100644
+--- a/drivers/mmc/mmc_private.h
++++ b/drivers/mmc/mmc_private.h
+@@ -13,6 +13,8 @@
+ #include <mmc.h>
+ 
+ extern bool bird_full_waits;
++extern bool bird_session;
++extern u32 bird_rom_word[2];
+ 
+ int mmc_send_status(struct mmc *mmc, unsigned int *status);
+ int mmc_poll_for_busy(struct mmc *mmc, int timeout);
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+index 72e2f94f..31fb9503 100644
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -48,6 +48,10 @@ static bool bird_timeout(ulong start, uint limit)
+ {
+ 	ulong now = get_timer(0);
+ 
++	/* A doubtful session costs little before the full setup. */
++	if (bird_session && limit > 20)
++		limit = 20;
++
+ 	return now - start > limit || (bird_pio && now - bird_failed >= 5000);
+ }
+ 

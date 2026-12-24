@@ -409,7 +409,7 @@ adoption' ] && [ -z "$PLAYER$PLAYER_LOST$ADOPTION_PID" ] && ! kill -0 "$WAS" 2>/
 rm -f "$PLAY_LOG"
 # The menu's row reaches it by both ways.
 [ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
-grep -Eq '^		10\|.*\|27\) return 0 ;;' "$SUPERVISOR"
+grep -Eq '^		10\|.*\|27\|28\) return 0 ;;' "$SUPERVISOR"
 
 
 # A limit runs the gate, a watcher that is stopped again, and the fold. A
@@ -582,7 +582,7 @@ for RESULT in 10 13 23 24; do
 	HEALTH_REASON=
 done
 crashes '' 100 101
-for RESULT in 0 1 9 28 139; do chosen; done
+for RESULT in 0 1 9 29 139; do chosen; done
 [ "$MENU_CRASHES" -eq 2 ]
 # Refused, with a save unfinished: the menu came back and crashed again.
 crashes 'screen 60s --notice;off;screen 60s --notice;off;' 1 2 3 4
@@ -732,7 +732,9 @@ grep -Fq '25) consume_handoff_action && run_together ;;' "$SUPERVISOR"
 grep -Fq '25) run_together ;;' "$SUPERVISOR"
 grep -Fq '26) consume_handoff_action && run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '26) run_collection_name ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27) return 0 ;;' "$SUPERVISOR"
+grep -Fq '28) consume_handoff_action && run_theme picture ;;' "$SUPERVISOR"
+grep -Fq '28) run_theme picture ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"

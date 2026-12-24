@@ -34,6 +34,7 @@ RECENT LIST	ИСТОРИЯ
 UPDATES	ОБНОВЛЕНИЯ
 HOME TILES	БЛОКИ
 PICTURES	КАРТИНКИ
+START PICTURE	ФОТО ПРИ ПУСКЕ
 THEMES	ТЕМЫ
 DISPLAY	ЭКРАН
 INPUT TESTER	ТЕСТ КНОПОК
@@ -144,6 +145,10 @@ CHECK IT ON A COMPUTER	ПРОВЕРЬТЕ НА КОМПЬЮТЕРЕ
 TOO MANY	СЛИШКОМ
 TOO MANY GAMES FOR ONE LIST	СЛИШКОМ МНОГО ИГР
 KEEPS HEAVY GAMES SMOOTH	ТЯЖЕЛЫЕ ИГРЫ ПЛАВНЕЕ
+TIME LEFT	ОСТАЛОСЬ
+A GUESS FROM HOW YOU PLAY	ОЦЕНКА ПО ВАШЕЙ ИГРЕ
+STILL LEARNING FROM YOUR USE	ЕЩЕ ИЗУЧАЕТ ВАШУ ИГРУ
+CHARGING	ЗАРЯЖАЕТСЯ
 SETTING NOT SAVED	НЕ СОХРАНЕНО
 BATTERY SERVICE UNAVAILABLE	НЕТ ДАННЫХ О БАТАРЕЕ
 SEARCH	ПОИСК
@@ -189,7 +194,6 @@ UNLOCKING ASKS FOR 4 BUTTONS	ДЛЯ СНЯТИЯ НУЖНЫ 4 КНОПКИ
 USE IN GAMES	И В ИГРАХ
 GAMES FOLLOW WHERE THEY CAN	ИГРЫ МЕНЯЮТСЯ, ГДЕ МОГУТ
 GAMES KEEP THEIR OWN LANGUAGE	У ИГР СВОЙ ЯЗЫК
-MORE LANGUAGES	ДРУГИЕ ЯЗЫКИ
 
 # Sounds, screensaver and clips
 GAME CLIPS	РОЛИКИ

@@ -410,7 +410,7 @@ portmaster-runtime, which waits for task 44.
 | ours | 16 | ≈0.0 MB | 16 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
-| part | 30 | ≈476 MB | 4 |
+| part | 31 | ≈476 MB | 5 |
 | remove | 27 | ≈53.7 MB | 5 |
 
 ### Started by PID 1 and birdOS's own programs
@@ -443,6 +443,7 @@ portmaster-runtime, which waits for task 44.
 | RetroArch, 64-bit | ? | bird-scope, each 64-bit core game | keep | The direct display path. Its settings use KMS, udev and PipeWire, and it no longer links SDL2, Pulse or ALSA. Fontconfig serves only messages without a font file. Wayland stays while the script path can join an open kiosk |
 | RetroArch media module | ? | RetroArch, only for a film, recording or camera | keep | Keeps FFmpeg out of every game start |
 | Arcade cores | ≈111 MB | RetroArch, arcade games | part | Already the arcade part |
+| ScummVM | ? | RetroArch, point-and-click games | part | The scummvm part: core and engine data, about 130 MB packed |
 | Other cores | ≈104 MB | RetroArch, one per game | keep | Each is under 5 MB packed, so a part would cost a mount and save little |
 | MPV, placebo, LuaJIT | ≈2.1 MB | bird-mpv-player.sh, Listen and Watch | keep | Films and music. Lua serves only MPV's own scripts: check an MPV without it |
 | PPSSPP | ≈57.2 MB | bird-scope, PSP | part | Already the ppsspp part |

@@ -56,6 +56,7 @@ manage.appearance.tiles.7	7	setting	tile-7
 manage.appearance.tiles.8	8	setting	tile-8
 manage.appearance.tiles.9	9	setting	tile-9
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
+manage.appearance.picture	START PICTURE	open	start-picture
 manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
 manage.appearance.sound	MENU SOUND	setting	menu-sound
 manage.appearance.saver	SCREENSAVER	setting	screensaver
@@ -68,6 +69,7 @@ manage.hardware.audio	AUDIO	later
 manage.hardware.controls	CONTROLS	later
 manage.hardware.tester	INPUT TESTER	open	input-tester		recent
 manage.hardware.battery	BATTERY	page
+manage.hardware.battery.left	TIME LEFT	info	time-left
 manage.hardware.battery.limit	CHARGE LIMIT	setting	charge-limit
 manage.hardware.battery.passthrough	PASSTHROUGH	setting	passthrough
 manage.hardware.battery.power	POWER	setting	power-mode
@@ -84,7 +86,6 @@ manage.players	PLAYERS	open	players
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
 manage.system.gamelanguage	USE IN GAMES	setting	game-language
-manage.system.morelanguages	MORE LANGUAGES	later
 manage.system.lock	LOCK MODE	setting	lock-mode
 manage.system.code	UNLOCK CODE	setting	lock-code
 manage.system.information	INFORMATION	page
@@ -212,6 +213,9 @@ off	OFF
 player	PLAYER
 players	PLAYERS
 reserve-note	KEEPS HEAVY GAMES SMOOTH
+left-note	A GUESS FROM HOW YOU PLAY
+left-learning	STILL LEARNING FROM YOUR USE
+left-charging	CHARGING
 card-none	NONE
 card-none-note	PUT IN A CARD WITH GAMES
 card-reading	READING
