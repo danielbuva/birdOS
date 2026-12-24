@@ -79,6 +79,11 @@
   #look-mine[hidden] { display: none; }
   #look-find { font: inherit; width: 100%; max-width: 22rem; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); margin-bottom: .6rem; }
   #look-kinds, #look-tags { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
+  @media (max-width: 40rem) {
+    #look-kinds, #look-tags { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .25rem; -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
+    #look-kinds button, #look-tags button { flex: none; white-space: nowrap; }
+    #look-kinds::after, #look-tags::after { content: ""; flex: 0 0 2rem; }
+  }
   #look-kinds button, #look-tags button, #look-mine button { font: inherit; font-size: .85rem; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--fg); padding: .45rem .8rem; cursor: pointer; }
   #look-kinds button[aria-pressed="true"], #look-tags button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   #look-tags button[aria-pressed="false"] { border-style: dashed; }
@@ -1069,7 +1074,8 @@
       shown = el("video", { src: look.clip, poster: picture, playsinline: "", "aria-label": "The " + a.name + " menu, moving. Press to pause." });
       shown.muted = shown.loop = true;
       shown.addEventListener("click", function () { if (this.paused) this.play(); else this.pause(); });
-    } else shown = el("img", { src: picture, alt: "The " + (id ? a.name : "birdOS") + " menu" });
+    } else if (picture) shown = el("img", { src: picture, alt: "The " + (id ? a.name : "birdOS") + " menu" });
+    else shown = el("p", { "class": "meta" }, "No picture yet");
     var close = el("button", { type: "button", "class": "btn secondary" }, "Close");
     close.addEventListener("click", function () { box.close(); });
     box.replaceChildren(shown, el("h3", { id: "look-view-name" }, id ? a.name : "birdOS"),
@@ -1126,7 +1132,7 @@
       }).filter(Boolean));
       if (kinds.length > 2) kinds.forEach(function (k) {
         var b = el("button", { type: "button", "data-kind": k[0] }, k[1]);
-        b.addEventListener("click", function () { if (k[0]) lookKind = k[0]; else clearLooks(); filterLooks(); });
+        b.addEventListener("click", function () { if (k[0]) lookKind = k[0]; else clearLooks(); filterLooks(); showFound(); });
         $("look-kinds").append(b);
       });
       LOOK_TAGS.forEach(function (t) {
@@ -1139,12 +1145,13 @@
           // A look is one or the other.
           if (lookTags.has(t[0])) lookTags.delete({ dark: "light", light: "dark" }[t[0]]);
           filterLooks();
+          showFound();
         });
         $("look-tags").append(b);
       });
       if (ids.length > 5) {
         var mine = el("button", { type: "button", "data-kind": "picked" });
-        mine.addEventListener("click", function () { lookKind = lookKind === "picked" ? "" : "picked"; filterLooks(); });
+        mine.addEventListener("click", function () { lookKind = lookKind === "picked" ? "" : "picked"; filterLooks(); showFound(); });
         $("look-kinds").append(mine);
       }
       var measured = ids.filter(function (id) { return lookOf(id).measured; });
@@ -1177,7 +1184,7 @@
         var first = viewable().find(function (id) { return !shown.includes(id); });
         if (first) box.querySelector('[data-look="' + first + '"] button.shot').focus();
       });
-      $("look-age").addEventListener("change", function () { filterLooks(); });
+      $("look-age").addEventListener("change", function () { filterLooks(); showFound(); });
       var ages = ids.map(function (id) { return lookOf(id).ages; }).filter(function (a, i, all) { return a && all.indexOf(a) === i; })
         .sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); });
       ages.forEach(function (a) { $("look-age").append(el("option", { value: a }, a)); });
@@ -1225,6 +1232,11 @@
   function showPicked() {
     if (lookNarrowed()) return;
     document.querySelectorAll("#theme-list .lookcard").forEach(function (c) { if (chosenApps.has(c.dataset.look)) c.hidden = false; });
+  }
+  // After a tap on a filter, its first results are on the screen, names and all.
+  function showFound() {
+    var first = $("theme-list").querySelector(".lookcard:not([hidden])");
+    if (first && first.getBoundingClientRect().bottom > window.innerHeight * .75) ($("look-count").hidden ? $("look-kinds") : $("look-count")).scrollIntoView({ block: "start" });
   }
   function filterLooks() {
     var box = $("theme-list");
@@ -1627,7 +1639,7 @@
     Object.keys(all).forEach(function (id) {
       var theme = !!all[id].menu;
       out.push({ name: all[id].name,
-        check: true, words: all[id].about + " " + (theme ? (lookOf(id).about || "") + " " + (lookOf(id).like || "") + " " + (lookOf(id).easy ? "easy to read big large text letters eyes vision accessibility " : "") + (lookOf(id).ages ? "kids children child ages age " + lookOf(id).ages + " " : "") + (lookOf(id).moves === true ? "moving moves animated animation motion " : lookOf(id).moves === false ? "still " : "") : "") + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + "",
+        check: true, words: all[id].about + " " + (theme ? lookWords(id) + (lookOf(id).easy ? " letters eyes vision accessibility" : "") + (lookOf(id).ages ? " child age" : "") + (lookOf(id).moves === true ? " moving moves animated animation motion " : " still ") : "") + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + "",
         where: (theme ? "Menu look" + (untriedLook(id) ? ", untested" : "") : "App") + (chosenApps.has(id) ? ", picked" : ", not picked") +
           (theme && lookOf(id).about ? ". " + lookOf(id).about : ""),
         fold: theme ? "themes" : "apps", at: '#' + (theme ? "theme" : "app") + '-list input[value="' + id + '"]' });

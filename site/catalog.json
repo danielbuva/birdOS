@@ -128,7 +128,7 @@
     "tags": [
      "dark"
     ],
-    "words": "minimal simple plain",
+    "words": "minimal simple plain mode",
     "measured": null,
     "like": "a widening home screen",
     "moves": false,
@@ -141,6 +141,7 @@
     "tags": [
      "dark"
     ],
+    "words": "mode",
     "measured": null,
     "like": "",
     "moves": true,
@@ -153,6 +154,7 @@
     "tags": [
      "dark"
     ],
+    "words": "mode",
     "measured": null,
     "like": "stadium scoreboards",
     "moves": false,
@@ -166,7 +168,7 @@
      "dark",
      "old"
     ],
-    "words": "retro",
+    "words": "retro mode",
     "measured": null,
     "like": "the cube menus of early 2000s consoles",
     "moves": true,
@@ -180,7 +182,7 @@
      "dark",
      "old"
     ],
-    "words": "retro",
+    "words": "retro teletext tv mode",
     "measured": null,
     "like": "television text pages",
     "moves": false,
@@ -208,7 +210,7 @@
      "light",
      "old"
     ],
-    "words": "retro",
+    "words": "retro mode",
     "measured": null,
     "like": "early 1990s computers",
     "moves": false,
@@ -246,7 +248,7 @@
      "colourful",
      "big"
     ],
-    "words": "cute toddler little child  poor eyesight",
+    "words": "cute toddler little child  poor eyesight mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -275,6 +277,7 @@
      "light",
      "colourful"
     ],
+    "words": "mode",
     "measured": null,
     "like": "subway maps",
     "moves": false,
@@ -287,6 +290,7 @@
     "tags": [
      "light"
     ],
+    "words": "mode",
     "measured": null,
     "like": "crossword puzzles",
     "moves": false,
@@ -299,6 +303,7 @@
     "tags": [
      "dark"
     ],
+    "words": "mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -313,7 +318,7 @@
      "colourful",
      "big"
     ],
-    "words": "cute toddler little child  poor eyesight",
+    "words": "cute toddler little child  poor eyesight mode cartoon",
     "measured": null,
     "like": "",
     "moves": false,
@@ -328,7 +333,7 @@
      "dark",
      "calm"
     ],
-    "words": "minimal simple plain  peaceful cozy",
+    "words": "minimal simple plain  peaceful cozy mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -342,6 +347,7 @@
      "dark",
      "old"
     ],
+    "words": "mode",
     "measured": null,
     "like": "the system the handheld is sold with",
     "moves": false,
@@ -367,7 +373,7 @@
      "light",
      "calm"
     ],
-    "words": "cute pink cozy peaceful cozy",
+    "words": "cute pink cozy peaceful cozy mode",
     "measured": null,
     "like": "",
     "moves": true,
@@ -394,6 +400,7 @@
     "tags": [
      "light"
     ],
+    "words": "mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -406,6 +413,7 @@
     "tags": [
      "dark"
     ],
+    "words": "mode cartoon",
     "measured": null,
     "like": "mecha anime",
     "moves": false,
@@ -421,7 +429,7 @@
      "dark",
      "calm"
     ],
-    "words": "minimal simple plain ocean peaceful cozy",
+    "words": "minimal simple plain ocean peaceful cozy mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -435,7 +443,7 @@
      "light",
      "colourful"
     ],
-    "words": "cute pink",
+    "words": "cute pink mode",
     "measured": null,
     "like": "charm bracelets of the early 2000s",
     "moves": false,
@@ -449,7 +457,7 @@
      "light",
      "old"
     ],
-    "words": "cute retro",
+    "words": "cute retro mode",
     "measured": null,
     "like": "pocket organizers",
     "moves": false,
@@ -462,7 +470,7 @@
     "tags": [
      "dark"
     ],
-    "words": "retro movie cinema",
+    "words": "retro movie cinema mode",
     "measured": null,
     "like": "computer screens in films",
     "moves": false,
@@ -476,6 +484,7 @@
      "light",
      "colourful"
     ],
+    "words": "aquarium mode",
     "measured": null,
     "like": "glossy water styles of the mid-2000s",
     "moves": false,
@@ -489,7 +498,7 @@
      "light",
      "calm"
     ],
-    "words": "peaceful cozy",
+    "words": "peaceful cozy mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -503,7 +512,7 @@
      "light",
      "calm"
     ],
-    "words": "peaceful cozy",
+    "words": "peaceful cozy plant mode",
     "measured": null,
     "like": "a flower press journal",
     "moves": false,
@@ -542,6 +551,7 @@
      "light",
      "old"
     ],
+    "words": "mode",
     "measured": null,
     "like": "two-screen handhelds",
     "moves": false,
@@ -554,6 +564,7 @@
     "tags": [
      "dark"
     ],
+    "words": "mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -567,7 +578,7 @@
     "tags": [
      "colourful"
     ],
-    "words": "cute",
+    "words": "cute cartoon",
     "measured": null,
     "like": "",
     "moves": false,
@@ -582,7 +593,7 @@
      "dark",
      "calm"
     ],
-    "words": "stars space sky peaceful cozy",
+    "words": "stars space sky peaceful cozy mode",
     "measured": null,
     "like": "old star atlases",
     "moves": false,
@@ -596,7 +607,7 @@
      "dark",
      "old"
     ],
-    "words": "retro",
+    "words": "retro mode",
     "measured": null,
     "like": "the glowing menus of 2000s consoles",
     "moves": true,
@@ -610,7 +621,7 @@
      "dark",
      "calm"
     ],
-    "words": "cute  peaceful cozy",
+    "words": "cute  peaceful cozy mode",
     "measured": null,
     "like": "",
     "moves": true,
@@ -624,7 +635,7 @@
      "dark",
      "big"
     ],
-    "words": "poor eyesight",
+    "words": "poor eyesight mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -637,6 +648,7 @@
     "tags": [
      "dark"
     ],
+    "words": "mode cartoon",
     "measured": null,
     "like": "magical girl anime",
     "moves": false,
@@ -652,7 +664,7 @@
      "light",
      "old"
     ],
-    "words": "cute retro",
+    "words": "cute retro mode",
     "measured": null,
     "like": "the channel grids of motion-control consoles",
     "moves": true,
@@ -665,6 +677,7 @@
     "tags": [
      "dark"
     ],
+    "words": "mode",
     "measured": null,
     "like": "doll's houses",
     "moves": true,
@@ -678,6 +691,7 @@
      "dark",
      "colourful"
     ],
+    "words": "mode",
     "measured": null,
     "like": "neon sunset themes",
     "moves": false,
@@ -691,7 +705,7 @@
      "dark",
      "calm"
     ],
-    "words": "snow winter peaceful cozy",
+    "words": "snow winter peaceful cozy mode",
     "measured": null,
     "like": "",
     "moves": true,
@@ -704,7 +718,7 @@
     "tags": [
      "dark"
     ],
-    "words": "retro",
+    "words": "retro mode",
     "measured": null,
     "like": "pinball tables",
     "moves": false,
@@ -730,6 +744,7 @@
     "tags": [
      "dark"
     ],
+    "words": "mode",
     "measured": null,
     "like": "cover shelves",
     "moves": false,
@@ -756,7 +771,7 @@
      "colourful",
      "big"
     ],
-    "words": "poor eyesight",
+    "words": "poor eyesight cartoon",
     "measured": null,
     "like": "action anime",
     "moves": false,
@@ -771,7 +786,7 @@
     "tags": [
      "dark"
     ],
-    "words": "retro",
+    "words": "retro mode",
     "measured": null,
     "like": "departure boards",
     "moves": false,
@@ -784,6 +799,7 @@
     "tags": [
      "dark"
     ],
+    "words": "mode cartoon",
     "measured": null,
     "like": "comic books",
     "moves": false,
@@ -824,7 +840,7 @@
     "tags": [
      "dark"
     ],
-    "words": "minimal simple plain",
+    "words": "minimal simple plain mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -838,7 +854,7 @@
      "dark",
      "calm"
     ],
-    "words": "peaceful cozy",
+    "words": "peaceful cozy plant mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -851,6 +867,7 @@
     "tags": [
      "dark"
     ],
+    "words": "mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -864,7 +881,7 @@
      "dark",
      "old"
     ],
-    "words": "retro",
+    "words": "retro mode",
     "measured": null,
     "like": "music players on 1990s computers",
     "moves": true,
@@ -877,7 +894,7 @@
     "tags": [
      "light"
     ],
-    "words": "cute",
+    "words": "cute mode",
     "measured": null,
     "like": "",
     "moves": false,
@@ -893,7 +910,7 @@
      "dark",
      "calm"
     ],
-    "words": "pink peaceful cozy",
+    "words": "pink peaceful cozy mode",
     "measured": null,
     "like": "a lava lamp",
     "moves": false,
@@ -907,7 +924,7 @@
      "light",
      "old"
     ],
-    "words": "retro",
+    "words": "retro mode",
     "measured": null,
     "like": "click-wheel music players",
     "moves": true,
@@ -921,7 +938,7 @@
      "dark",
      "old"
     ],
-    "words": "retro",
+    "words": "retro mode",
     "measured": null,
     "like": "the cross menus of 2000s consoles",
     "moves": true,
