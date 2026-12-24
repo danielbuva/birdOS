@@ -3,15 +3,19 @@
 #include <fcntl.h>
 #include <linux/input.h>
 #include <linux/loop.h>
+#include <linux/netlink.h>
 #include <sound/asound.h>
 #include <poll.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/klog.h>
+#include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -122,6 +126,177 @@ static void read_all(const char *dir)
     while (wait(0) > 0) {}
 }
 
+/* Saves, replaced the way bird-save.h does it. A save is one byte value
+ * throughout, so a reader can tell a whole old or new one from anything else. */
+#define SAVES "/exfat/saves"
+static int bad_saves;
+
+static int save_size(int n) { return 700 + (n % 9) * 4096; }
+
+static int replace(const char *name, int n, int value)
+{
+    char stage[600], target[600], data[40000];
+    int size = save_size(n);
+    snprintf(target, sizeof target, SAVES "/%s", name);
+    snprintf(stage, sizeof stage, SAVES "/.%s.%d.new", name, getpid());
+    memset(data, value, size);
+    int fd = open(stage, O_CREAT | O_EXCL | O_WRONLY, 0644);
+    if (fd < 0) return -1;
+    if (write(fd, data, size) != size || fsync(fd)) { close(fd); unlink(stage); return -1; }
+    close(fd);
+    if (rename(stage, target)) { unlink(stage); return -1; }
+    int dir = open(SAVES, O_RDONLY | O_DIRECTORY);
+    if (fsync(dir)) printf("folder sync failed\n");
+    close(dir);
+    return 0;
+}
+
+/* The value of a whole save, or -1. */
+static int read_save(const char *name, int n)
+{
+    char path[600], data[40001];
+    snprintf(path, sizeof path, SAVES "/%s", name);
+    int fd = open(path, O_RDONLY), size = save_size(n);
+    if (fd < 0) return -1;
+    ssize_t got = read(fd, data, sizeof data);
+    close(fd);
+    if (got != size) return -1;
+    for (int i = 1; i < size; i++)
+        if (data[i] != data[0]) return -1;
+    return (unsigned char)data[0];
+}
+
+static void save_name(char *out, size_t room, const char *kind, int n)
+{
+    snprintf(out, room, "%s game number %03d with a long name (World).srm", kind, n);
+}
+
+static void check(const char *name, int n, int want, const char *when)
+{
+    int got = read_save(name, n);
+    if (got < 0 || (want >= 0 && got != want)) {
+        if (bad_saves++ < 10) printf("BAD SAVE %s: %s read %d, want %d\n", when, name, got, want);
+    }
+}
+
+static void saves_test(void)
+{
+    char name[200];
+    enum { MANY = 200, SHARED = 12, OWN = 40 };
+    mkdir(SAVES, 0755);
+    /* many files, each replaced five times */
+    for (int round = 1; round <= 5; round++)
+        for (int n = 0; n < MANY; n++) {
+            save_name(name, sizeof name, "many", n);
+            if (replace(name, n, round)) bad_saves++;
+        }
+    for (int n = 0; n < MANY; n++) { save_name(name, sizeof name, "many", n); check(name, n, 5, "after many"); }
+    printf("STEP saves many bad=%d\n", bad_saves);
+
+    /* two programs in one folder, on their own saves and on the same ones,
+     * while a third reads and lists */
+    for (int n = 0; n < SHARED; n++) { save_name(name, sizeof name, "shared", n); replace(name, n, 1); }
+    pid_t writer[2];
+    for (int w = 0; w < 2; w++)
+        if (!(writer[w] = fork())) {
+            bad_saves = 0;
+            for (int round = 0; round < 25; round++) {
+                for (int n = 0; n < SHARED; n++) {
+                    save_name(name, sizeof name, "shared", n);
+                    if (replace(name, n, 10 + w)) bad_saves++;
+                }
+                for (int n = 0; n < OWN; n += 4) {
+                    save_name(name, sizeof name, w ? "second" : "first", n);
+                    if (replace(name, n, round)) bad_saves++; else check(name, n, round, "own");
+                }
+            }
+            _exit(bad_saves > 0);
+        }
+    int status, running = 2, reads = 0, listed = 0;
+    while (running) {
+        for (int n = 0; n < SHARED; n++, reads++) { save_name(name, sizeof name, "shared", n); check(name, n, -1, "read while replaced"); }
+        DIR *d = opendir(SAVES);
+        while (d && readdir(d)) listed++;
+        if (d) closedir(d);
+        for (int w = 0; w < 2; w++)
+            if (writer[w] && waitpid(writer[w], &status, WNOHANG) == writer[w]) {
+                if (!WIFEXITED(status) || WEXITSTATUS(status)) bad_saves++;
+                writer[w] = 0; running--;
+            }
+    }
+    printf("STEP saves two-writers reads=%d listed=%d bad=%d\n", reads, listed > 0, bad_saves);
+
+    /* a full card: a replacement may fail, and then the old save stays */
+    int fd = open("/exfat/filler", O_CREAT | O_WRONLY, 0644), chunk = 1 << 20;
+    char *fill = calloc(1, chunk);
+    while (chunk >= 512) if (write(fd, fill, chunk) != chunk) chunk /= 2;
+    close(fd);
+    free(fill);
+    static int value[MANY];
+    int done = 0, refused = 0;
+    for (int n = 0; n < MANY; n++) value[n] = 5;
+    for (int round = 6; round <= 8; round++) {
+        for (int n = 0; n < MANY; n++) {
+            save_name(name, sizeof name, "many", n);
+            if (replace(name, n, round)) refused++; else value[n] = round, done++;
+            check(name, n, value[n], "full card");
+        }
+        /* room for a few, so some succeed on a card that is all but full */
+        struct stat st;
+        if (!stat("/exfat/filler", &st) && truncate("/exfat/filler", st.st_size - round * 65536)) {}
+    }
+    printf("STEP saves full replaced=%d refused=%d bad=%d\n", done, refused, bad_saves);
+
+    /* case only, and onto a longer and a shorter file */
+    replace("Case.srm", 3, 1); replace("case.SRM", 3, 2); check("Case.srm", 3, 2, "case");
+    unlink("/exfat/filler");
+
+    /* from the card again, not from the cache */
+    sync();
+    if (umount("/exfat") || mount("/dev/mmcblk0p2", "/exfat", "exfat", 0, 0)) bad_saves++;
+    for (int n = 0; n < MANY; n++) { save_name(name, sizeof name, "many", n); check(name, n, value[n], "remounted"); }
+    for (int n = 0; n < SHARED; n++) { save_name(name, sizeof name, "shared", n); check(name, n, -1, "remounted"); }
+    printf("STEP saves remounted bad=%d\n", bad_saves);
+}
+
+/* Take most of the free memory, fill it, read it back and give it up, so the
+ * page records made at start are all used and freed again. */
+static void memory_test(void)
+{
+    char line[200];
+    long kb = 0, wrong = 0;
+    FILE *f = fopen("/proc/meminfo", "r");
+    while (f && fgets(line, sizeof line, f))
+        if (sscanf(line, "MemAvailable: %ld", &kb) == 1) break;
+    if (f) fclose(f);
+    size_t size = (size_t)kb / 10 * 7 * 1024;
+    for (int round = 0; round < 2; round++) {
+        uint64_t *m = mmap(0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (m == MAP_FAILED) { wrong++; break; }
+        for (size_t i = 0; i < size / 8; i += 512) m[i] = i ^ round;
+        for (size_t i = 0; i < size / 8; i += 512) wrong += m[i] != (i ^ round);
+        munmap(m, size);
+    }
+    printf("STEP memory MiB=%zu wrong=%ld\n", size >> 20, wrong);
+}
+
+/* Events must still reach a listener, and still be harmless with none. */
+static void events_test(void)
+{
+    const char *uevent = "/sys/class/input/event0/uevent";
+    put(uevent, "change");
+    int s = socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK, NETLINK_KOBJECT_UEVENT);
+    struct sockaddr_nl at = { .nl_family = AF_NETLINK, .nl_groups = 1 };
+    int bound = bind(s, (struct sockaddr *)&at, sizeof at);
+    put(uevent, "change");
+    struct pollfd p = { s, POLLIN, 0 };
+    char msg[4096];
+    int got = poll(&p, 1, 2000) > 0 && recv(s, msg, sizeof msg, 0) > 0;
+    close(s);
+    put(uevent, "change");
+    printf("STEP events bound=%d heard=%d\n", !bound, got);
+}
+
 static void files_test(void)
 {
     const char *dirs[] = { "/fat", "/exfat", "/ext", "/sq", "/merged" };
@@ -142,6 +317,7 @@ static void files_test(void)
     churn("/merged");
     printf("STEP files %d\n", umount("/merged") + umount("/sq"));
     ioctl(l, LOOP_CLR_FD, 0); close(l); close(img); close(ctl);
+    saves_test();
     printf("STEP unmounts %d %d %d\n", umount("/fat"), umount("/exfat"), umount("/ext"));
 }
 
@@ -200,6 +376,8 @@ int main(void)
     { char cmd[2048] = ""; int c = open("/proc/cmdline", O_RDONLY); if (read(c, cmd, sizeof cmd - 1) < 0) {} close(c);
       if (strstr(cmd, "bird_plant=1")) { put("/proc/bird_plant", strstr(cmd, "bird_plant=1 lock") ? "lock" : "go"); printf("STEP planted\n"); } }
 
+    memory_test();
+    events_test();
     files_test();
     sound_test();
     char *buf = malloc(1 << 20);
@@ -221,6 +399,8 @@ int main(void)
     printf("STEP rumble keys=%d\n", press(600, 1));
     put("/sys/devices/platform/rocknix-singleadc-joypad/rumble_enable", "0");
 
+    walk("/sys/firmware/devicetree/base", 6);
+    walk("/sys/devices", 6);
     walk("/sys/class/power_supply", 2);
     walk("/sys/class/thermal", 2);
     walk("/sys/class/backlight", 2);

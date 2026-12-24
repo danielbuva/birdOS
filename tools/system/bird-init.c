@@ -113,18 +113,20 @@ static bool pid1, shutting_down;
 #define SHUTDOWN_LIMIT_MS 60000
 #endif
 static long long shutdown_limit;
-/* One clock for a card that stopped answering, from the start of the power off:
- * it gives up when requests wait and none has finished for this long. A slow
- * card finishes some. 30 s until our cards' longest pause is measured
+/* A card that stopped answering during a power off: requests wait, and none has
+ * finished for this long. A slow card finishes some. 30 s until our cards' longest pause is measured
  * (tools/system/card-pause.py). */
 #ifndef CARD_STUCK_MS
 #define CARD_STUCK_MS 30000
 #endif
-#define CARD_IDLE_MS 60000  /* Nothing is even asked of it, and still no end. */
+#define CARD_IDLE_MS 60000  /* It is being put away, nothing is asked of it, and still no end. */
 #ifndef CARDS
 #define CARDS "mmcblk0", "mmcblk1"
 #endif
-static long long card_asked, card_moved;
+static long long card_asked;    /* looked at */
+static long long card_moved;    /* finished something */
+static long long card_waits;    /* requests wait and none has finished */
+static long long card_away;     /* being put away: from here on something is asked of it */
 static int shutdown_how;
 static int epfd, sigfd, timerfd, ctlfd, logfd = -1;
 static long long boot_ns;
@@ -659,7 +661,7 @@ static void begin_shutdown(int how)
     shutdown_how = how;
     say("shutdown %s", how == RB_POWER_OFF ? "poweroff" : "reboot");
     save_oops();
-    card_asked = card_moved = now();
+    card_asked = card_moved = card_waits = now();
     shutdown_limit = card_moved + SHUTDOWN_LIMIT_MS * MS;
     for (size_t i = N; i-- > 0;)
         stop((int)i);
@@ -676,7 +678,7 @@ static const char *card_stuck(void)
     static bool seen;
     long long t = now();
     if (!card_moved)
-        card_asked = card_moved = t;
+        card_asked = card_moved = card_waits = t;
     if (t - card_asked < 1000 * MS)
         return why;
     card_asked = t;
@@ -697,14 +699,19 @@ static const char *card_stuck(void)
     }
     if (seen && done != before)
         card_moved = t;
+    /* A request that comes after a quiet minute has only begun to wait. */
+    if (seen && (done != before || !waiting))
+        card_waits = t;
     seen = true;
     before = done;
     const char *had = why;
-    why = waiting && t - card_moved >= CARD_STUCK_MS * MS ? "requests wait and the card finishes none" :
-          !waiting && t - card_moved >= CARD_IDLE_MS * MS ? "nothing is asked of the card and still no end" : NULL;
+    long long quiet = card_away > card_moved ? card_away : card_moved;
+    long long since = waiting ? card_waits : quiet;
+    why = waiting && t - since >= CARD_STUCK_MS * MS ? "requests wait and the card finishes none" :
+          !waiting && card_away && t - since >= CARD_IDLE_MS * MS ? "nothing is asked of the card and still no end" : NULL;
     if (why && why != had) {
         char line[160];
-        say("gave up on the card: %s for %lld s", why, (t - card_moved) / (1000 * MS));
+        say("gave up on the card: %s for %lld s", why, (t - since) / (1000 * MS));
         snprintf(line, sizeof line, "<2>bird-init: gave up on the card: %s\n", why);
         if (pid1)
             write_file("/dev/kmsg", line);  /* The crash log keeps it over a restart. */
@@ -897,6 +904,7 @@ static void finish_shutdown(void)
     for (int ms = 0; ms < SHUTDOWN_KILL_MS && remaining_processes() && !card_stuck(); ms += 10)
         usleep(10000);
 
+    card_away = now();
     pid_t card = fork();
     if (card <= 0) {
         put_card_away();

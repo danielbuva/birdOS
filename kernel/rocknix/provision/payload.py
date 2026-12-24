@@ -19,7 +19,7 @@ from storage_seed import digest, ENV, TREE
 # 1 opens the data partition beside the whole release check (two_lines.py). Has run on no handheld.
 TWO_LINES = 0
 # 1 lets a signed build have bird/ as one file (packed.py, docs/BIRD_PACK.md). Has run on no handheld.
-PACK_BIRD = 0
+PACK_BIRD = 1
 
 
 def run(*cmd, **kwargs):

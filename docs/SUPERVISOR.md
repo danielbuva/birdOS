@@ -196,9 +196,9 @@ Four changes on `main` since 2026-12-24, in no build yet:
   no order of writing or cut after the power off can change anything.
 - **A card that stops answering no longer holds up power off for ever.** What waits for the card
   runs in a process of its own, and PID 1 watches the card's own counters
-  (`/sys/block/mmcblk*/stat`) on one clock from the start of the power off. It gives up when
-  requests wait and none has finished for 30 s, or when nothing is even asked of the card for
-  60 s and there is still no end. Then it asks the kernel to switch off, and if that doesn't return
+  (`/sys/block/mmcblk*/stat`) once a second. It gives up when
+  requests wait and none has finished for 30 s, counted from when they began to wait. While the card is being put away it also
+  gives up when nothing is asked of it for 60 s and there is still no end. Then it asks the kernel to switch off, and if that doesn't return
   within 5 s it restarts through sysrq. A slow card keeps finishing requests and is
   waited for. `/run/bird/log/init` and the kernel's log say which rule ended the wait, but a power
   off loses both; the crash log can keep the kernel's over a restart. An ordinary power off waits
