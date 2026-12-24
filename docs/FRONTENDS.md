@@ -244,7 +244,7 @@ any look.
 
 | File | What |
 | --- | --- |
-| `launcher/NAME/look.h` | Macros only: `LOOK_NAME "NAME"`, `LOOK_CODE "NAME/NAME.h"`, and where wanted `LOOK_OWNS_LEFT_RIGHT 1`, `LOOK_OWNS_UP_DOWN 1`, `LOOK_PICTURES 1`, `LOOK_FILM_COST(wave)` |
+| `launcher/NAME/look.h` | Macros only: `LOOK_NAME "NAME"`, `LOOK_CODE "NAME/NAME.h"`, and where wanted `LOOK_OWNS_LEFT_RIGHT 1`, `LOOK_OWNS_UP_DOWN 1`, `LOOK_PICTURES 1`, `LOOK_MOVES 1` (a grid: `look_move` says where the D-pad goes), `LOOK_FILM_COST(wave)` |
 | `launcher/NAME/NAME.h` | The look. It is included near the end of `bird-launcher.c`, so it sees the launcher's state and functions |
 | `tools/NAME/` | `tour.txt` for the film, your generators (fonts, icons), and nothing shared |
 | `apps/NAME/` | `app.tsv`, `build.sh` and `README.md`, as [xmbird's](../apps/xmbird/build.sh) |
@@ -282,6 +282,7 @@ The clock with time zones, the smooth letters and the icons are in xmbird's file
 sh tools/look/build.sh NAME /tmp/out                 # both programs; add -DLOOK_ANIMATE_AFTER_APPS for the other variant
 python3 -B tools/look/demo.py NAME /tmp/out          # film it on a computer with tools/NAME/tour.txt
 sh tools/look/check-default.sh origin/main           # the default programs are unchanged
+# tools/NAME/trial-variants: lines "LABEL FLAG..." for more builds in the joint start-time trial
 sh tools/look/build.sh NAME /tmp/g -DLOOK_GUEST      # then tools/frontend/check.py, as under Adding one
 ```
 

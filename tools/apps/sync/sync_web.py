@@ -176,11 +176,20 @@ def candidates(typed, ports=(8080,)):
     return out
 
 
+HOME = ("local", "lan", "home", "internal", "localdomain", "home.arpa", "fritz.box", "ts.net")
+
+
 def exposed(origin):
-    """True when saves and the sign-in would cross the internet unencrypted."""
+    """True when saves and the sign-in would cross the internet unencrypted.
+    The network answers what address a name has, so a name of the internet
+    counts as the internet even when it points into the home."""
     at = urlsplit(origin)
     if at.scheme == "https":
         return False
+    name = at.hostname.rstrip(".")
+    if "." in name and ":" not in name and not name.replace(".", "").isdigit() \
+            and not name.endswith(tuple("." + x for x in HOME)):
+        return True
     for *_, address in socket.getaddrinfo(at.hostname, None):
         ip = ipaddress.ip_address(address[0].split("%")[0])
         # 100.64/10 is what Tailscale hands out, and that is encrypted.

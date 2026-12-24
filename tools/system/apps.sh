@@ -83,6 +83,8 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-menu.patch"
     # Zoom in a game, after the frame's plane and the menu (docs/ZOOM.md).
     recipe_git_apply "$recipe/bird-zoom.patch"
+    # Commands only from this handheld (docs/NETPLAY.md#who-can-reach-it).
+    recipe_git_apply "$recipe/bird-local.patch"
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .

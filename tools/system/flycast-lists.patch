@@ -1,0 +1,111 @@
+32 bytes of a display list in about a third fewer cycles, with the same result.
+
+A game sends its lists through the store queues, a million times a second in a
+heavy one. One comparison replaces three, the function sits in the one translated
+code calls, and its variables are reached directly.
+tools/cloud/check-flycast-fast.py compares the two.
+
+--- a/core/hw/pvr/pvr_mem.cpp
++++ b/core/hw/pvr/pvr_mem.cpp
+@@ -230,6 +230,9 @@
+ }
+ 
+ #if HOST_CPU!=CPU_ARM
++#if defined(__aarch64__)
++#define TAWriteSQ TAWriteSQ_other	// ta.cpp takes the display lists itself
++#endif
+ extern "C" void DYNACALL TAWriteSQ(u32 address,u8* sqb)
+ {
+    u32 address_w = address & 0x01FFFFE0;
+--- a/core/hw/pvr/ta.cpp
++++ b/core/hw/pvr/ta.cpp
+@@ -10,6 +10,11 @@
+ 	Render/TA thread -> ta data -> draw lists -> draw
+ */
+ 
++#if defined(__aarch64__)
++#include <arm_neon.h>
++extern "C" void DYNACALL TAWriteSQ_other(u32 address, u8* sqb);
++#endif
++
+ #if HOST_CPU == CPU_X86
+ #include <xmmintrin.h>
+ struct simd256_t
+@@ -69,7 +74,7 @@
+ 
+ #define ta_cur_state  (ta_fsm[2048])
+ 
+-u8 ta_fsm[2049];	//[2048] stores the current state
++__attribute__((visibility("hidden"))) u8 ta_fsm[2049];	//[2048] stores the current state
+ u32 ta_fsm_cl=7;
+ 
+ static void fill_fsm(ta_state st, s8 pt, s8 obj, ta_state next, u32 proc=0, u32 sz64=0)
+@@ -274,8 +279,36 @@
+ 	ta_cur_state=TAS_NS;
+ }
+ 
++#if defined(__aarch64__)
++static NOINLINE void ta_thd_data32_slow(void* data);
++
++static INLINE void ta_thd_data32_i(void* data)
++{
++	u8* dst = ta_tad.thd_data;
++	// One comparison sends three rare cases the long way: the first 32 bytes of a pass,
++	// a full buffer, and no list at all (then both pointers are 0).
++	if (unlikely((size_t)(dst - ta_tad.thd_root) - 32 >= TA_DATA_SIZE - 32))
++		return ta_thd_data32_slow(data);
++
++	uint8x16_t low = vld1q_u8((const u8*)data);
++	uint8x16_t high = vld1q_u8((const u8*)data + 16);
++	u32 pcw = vgetq_lane_u32(vreinterpretq_u32_u8(low), 0);
++	vst1q_u8(dst, low);
++	vst1q_u8(dst + 16, high);
++	ta_tad.thd_data = dst + 32;
++
++	// ParaType is bits 29 to 31, the part of obj_ctrl that counts bits 2 to 6
++	u32 trans = ta_fsm[(ta_cur_state << 8) | (pcw >> 29 << 5) | ((pcw >> 2) & 31)];
++	ta_cur_state = trans;
++	if (unlikely(trans & 0xF0))
++		ta_handle_cmd(trans);
++}
++
++static NOINLINE void ta_thd_data32_slow(void* data)
++#else
+ static INLINE
+ void DYNACALL ta_thd_data32_i(void* data)
++#endif
+ {
+    if (ta_ctx == NULL)
+    {
+@@ -316,6 +349,17 @@
+ 	ta_thd_data32_i(data);
+ }
+ 
++#if defined(__aarch64__)
++// Store queue writes from translated code. Nearly all of them are display lists.
++extern "C" void DYNACALL TAWriteSQ(u32 address, u8* sqb)
++{
++	if (likely((address & 0x01800000) == 0))
++		ta_thd_data32_i(&sqb[address & 0x20]);
++	else
++		TAWriteSQ_other(address, sqb);
++}
++#endif
++
+ void ta_vtx_data(u32* data, u32 size)
+ {
+ 	while(size>4)
+--- a/core/hw/pvr/ta_ctx.h
++++ b/core/hw/pvr/ta_ctx.h
+@@ -245,8 +245,9 @@
+ 	}
+ };
+ 
+-extern TA_context* ta_ctx;
+-extern tad_context ta_tad;
++// Hidden: every 32 bytes of a display list need these, without a detour through the GOT
++extern __attribute__((visibility("hidden"))) TA_context* ta_ctx;
++extern __attribute__((visibility("hidden"))) tad_context ta_tad;
+ 
+ extern TA_context*  vd_ctx;
+ extern rend_context vd_rc;
