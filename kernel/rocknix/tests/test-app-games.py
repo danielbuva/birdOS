@@ -67,4 +67,36 @@ with tempfile.TemporaryDirectory() as temp:
     assert app.end() == 0
     assert sorted(p.name for p in roms.rglob("*") if p.is_file()) == ["Good.gb"]
     assert not (temp/"Out.gb").exists()
+
+    # A full card says so, not that the download failed. Needs a mount.
+    full = temp/"full"
+    full.mkdir()
+    if subprocess.run(["mount", "-t", "tmpfs", "-o", "size=4k", "none", full],
+                      capture_output=True).returncode == 0:
+        try:
+            (temp/"big.gb").write_bytes(b"x" * 100000)
+            (temp/"catalog.tsv").write_text("\t".join(("GB", "Big.gb", "100000",
+                hashlib.sha256((temp/"big.gb").read_bytes()).hexdigest(), "MIT", "Big", "someone",
+                (temp/"big.gb").as_uri(), "-")) + "\n")
+            shots = []
+            for name, folder, url in (("full", full, (temp/"big.gb").as_uri()),
+                                      ("failed", temp/"other", (temp/"gone.gb").as_uri())):
+                (temp/"catalog.tsv").write_text("\t".join(("GB", "Big.gb", "100000",
+                    hashlib.sha256((temp/"big.gb").read_bytes()).hexdigest(), "MIT", "Big",
+                    "someone", url, "-")) + "\n")
+                app = kit.App([temp/"games"], cwd=temp, env={
+                    "BIRD_ROMS": str(folder), "BIRD_CHANGED": str(changed),
+                    "BIRD_GAMES_ONLINE": "1"})
+                for button in ("a", "a"):
+                    app.press(button, settle=0.5)
+                assert not list((folder/"GB").iterdir())
+                app.shot(temp/(name + ".png"))
+                shots.append((temp/(name + ".png")).read_bytes())
+                for button in ("b", "b"):
+                    app.press(button, settle=0.3)
+                assert app.end() == 0
+            # A full card does not get the words for any other failed download.
+            assert shots[0] != shots[1]
+        finally:
+            subprocess.run(["umount", full], check=True)
 print("PASS free games: the list, a checked download, and a wrong file is not kept")

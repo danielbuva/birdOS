@@ -24,7 +24,7 @@ One colour for each month, darker at night, the date and the Clock app's time an
 battery, the setting's value at the right, a game's picture at the lower right. Search, "Add
 to" and a game's emulator and power have their own screens in the same look.
 
-**Not there yet:** menu sounds of its own (the theme can't bring a sound program), game clips,
+**Not there yet:** menu sounds of its own ([it can bring them](../../docs/FRONTENDS.md#a-looks-sounds), none made yet), game clips,
 pictures in rows or behind, the colours of the in-game menu (a `look` file), accented letters in
 Spanish and Portuguese (those words use the plain menu's letters).
 
