@@ -22,6 +22,10 @@ birdos	same	Bird/state/{rest}
 birdos	same	Saves/{rest}
 birdos	same	States/{rest}
 birdos	same	MEDIA/{rest}
+birdos	same	Bird/players/{rest}
+birdos	same	Bird/notes/{rest}
+birdos	same	Bird/unsaved/{rest}
+birdos	same	Bird/sync/{rest}
 birdos	own	Bird/{rest}
 muos	is	MUOS/info/
 muos	is	MUOS/save/

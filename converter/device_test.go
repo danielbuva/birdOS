@@ -68,7 +68,7 @@ func TestDevice(t *testing.T) {
 			if bad, err := compareCard(card, b, report, quiet); err != nil || bad == 0 {
 				t.Errorf("a birdOS card is the old one: %d, %v", bad, err)
 			}
-			must(t, goBackOn(card, job.Backup, "", false, quiet))
+			must(t, goBackOn(card, job.Backup, "", loseBird, quiet))
 			equalUsed(t, was, card)
 			if bad, err := compareCard(card, b, report, quiet); err != nil || bad != 0 {
 				text, _ := os.ReadFile(report)

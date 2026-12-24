@@ -67,7 +67,7 @@ left is reading fewer bytes, in longer runs, while something else happens.
 
 ## Folders on the data partition
 
-**Found on 2026-12-24, fix written, off (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), on no handheld yet.**
+**Found on 2026-12-24. The fix is on for the build after 20 (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a), installed nowhere.**
 [card-line](../tools/bench/card-line.c) wrote down on A what the card does in each millisecond of a start. Between the menu and
 applications (92 to 375 ms) it is busy most of the time and brings about 3.5 MB, much of it in single reads of exactly 128 KB, 6 ms each.
 Those are folders. When Linux's exFAT looks at the first name in a folder it asks for the whole cluster, up to 128 KB, and
@@ -85,8 +85,8 @@ page. In a test Linux on a new volume with 128 KB clusters ([check-exfat-folders
 | A folder with 120 games | 256 KB | 132 KB |
 | The last of 3,000 games | 642 KB | 518 KB |
 
-The large folder needs one request more than before, all others fewer or the same. **What A has to show:** the gain. [folder-first](../tools/bench/folder-first.c)
-shows a part of it without a new kernel: it brings the first 4 KB of each folder into memory in the form that makes Linux leave out the 128.
+The large folder needs one request more than before, all others fewer or the same. Before the fix had run on A, [folder-first](../tools/bench/folder-first.c)
+showed a part of it without a new kernel: it brings the first 4 KB of each folder into memory in the form that makes Linux leave out the 128.
 
 On A with the parts of build 19, started from memory, medians of 8, 2026-12-24: applications ready at 360 ms instead of 375, storage at 304 instead of 312,
 menu unchanged at 92. Reads of 128 KB until 375 ms fall from 11 to 4, the whole from 3.86 to 3.23 MB. The helper itself reads one sector
@@ -98,7 +98,7 @@ full volumes, memory dropped in between, clusters from 512 bytes to 128 KB. In 6
 
 ## The FAT read for nothing
 
-**Found on 2026-12-24, fix written, off (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)). The gain is measured on A, the fix itself is on no handheld yet.** The same recording shows
+**Found on 2026-12-24. The fix is on for the build after 20 (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a), installed nowhere.** The same recording shows
 506 KB more at 180 to 205 ms of every start, 21 ms of the card, just before the data partition opens. No program asks for them.
 When a file is attached as a loop device, Linux asks its file system for the block size, for discards. FAT answers together with its
 free space, and if nobody has counted that yet, it reads the whole table. Here the files are `bird.sqfs` and SYSTEM, attached read-only, which never discard.
@@ -122,6 +122,24 @@ note stays wrong until somebody asks, or until the start's `fsck.fat` corrects i
 
 **A's card is slower than a new one here.** The check of BIRD reads each folder by itself, about 0.42 ms. A has 31 folders there: 4 of build 18, 4 of 17, 3 of the
 trial, 4 above them, and 16 that macOS left (`.Spotlight-V100`, `.fseventsd`), about 7 ms.
+
+## All three together, on A
+
+The two fixes above and [`/storage` without its empty list](STORAGE.md#storage-without-orphan_file) (`closed_list`) in one kernel, against the same kernel without them.
+2026-12-24, parts of build 19 with drivers side by side and `early_warm=2`, from memory, eight starts each, nobody beside it, 70 % and 46 °C. Medians (ranges):
+
+| | Without | With the three |
+| --- | ---: | ---: |
+| Menu, ms | 92 (91–98) | 92 (91–94) |
+| Storage ready, ms | 312 (308–362) | **240 (239–242)** |
+| Applications ready, ms | 380 (360–420) | **300 (290–300)** |
+| Shell takes over the menu, ms | 560 (550–590) | **500 (480–510)** |
+| Read at 180 to 205 ms, KB | 669 | 98 |
+| Read while `/storage` opens, KB | 428 | 186 |
+| Reads of 120 KB or more until 375 ms | 18 | 10 |
+| All reads until 375 ms | 183, 3,672 KB | 222, 3,392 KB |
+
+The whole falls little because work that waited now fits in front of the 375 ms. No new kernel message, no recovery of `/storage`, and the card check afterwards found nothing.
 
 ## Programs laid out by use
 
