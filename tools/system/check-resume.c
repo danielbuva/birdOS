@@ -51,7 +51,7 @@ int bird_keep_slot(void) { return free_slot; }
 static bool pending, later;
 bool bird_state_pending(const char *path) { assert(!strcmp(path, "Game.state.auto")); return pending; }
 void bird_keep_later(void) { later = true; }
-int bird_state_keep(const char *path, int slot)
+int bird_state_refused(const char *path, int slot)
 {
    assert(!strcmp(path, "Game.state.auto") && slot == free_slot);
    kept++;
@@ -67,6 +67,8 @@ int bird_state_keep(const char *path, int slot)
 #define runloop_msg_queue_push(msg, ...) do { assert(*(msg)); notifications++; } while (0)
 #define HAVE_PIPEWIRE
 bool pwire_resumed; /* the sound driver's */
+static int films; /* bird-recap.h */
+static void bird_recap_ready(bool loaded) { films += loaded; }
 #include "bird-resume.h"
 
 static void content_load_state_cb(retro_task_t *task, void *record,

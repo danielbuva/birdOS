@@ -1,0 +1,173 @@
+# Is every technique for a faster start used up?
+
+Study, 2026-12-24, for dani's question, and the trials that followed the same day. On paper, on a computer and in the emulator. **Nothing here ran on a handheld and
+nothing here is installed.** **M** measured on A, **G** counted in the emulator or on a computer, **E** an estimate.
+
+**No, not all.** Most of the large ones are found, and many of those are written but not switched on yet. Fourteen techniques had
+never been judged here. dani asked for all of them to be tried, and [the table below](#never-judged-before-today) says how far each one is. The four best: **a smaller kernel**
+(32 ms, built), a tighter packing on two cores (19, or about 16 on the smaller kernel), the ROM's card session (10) and drivers side by side (up to 5).
+They overlap with each other and with the kernel split. What is already written or planned and waiting is worth more: about 125 to 160 ms (E).
+
+Left out because dani said no: a faster card clock and deep sleep. RAM training stays live.
+
+## Each stage and its floor
+
+A, a restart, build 18 with `bird-boot`. "Written" is code on main that is off or unproven, or a planned split.
+
+| Stage | Today, ms | With what is written, E | Floor, E | What sets the floor |
+| --- | ---: | ---: | ---: | --- |
+| Holding the power button | 128 | 128 | 128 | The power chip's shortest setting ([POWER_KEY](POWER_KEY.md)) |
+| Power chip switches the rails on | **not known** | not known | not known | In none of our numbers, see 6 below |
+| Boot ROM | 27.8 M | 27.8 | 11 to 25 | Its 12 MHz reads and the card's own answer ([BOOT_ROM](BOOT_ROM.md)) |
+| Clocks and rails | 5.8 | 5.8 | 5 | Settling times |
+| RAM training | 22.4 M | 22.4 | 22.4 | Stays by rule. Trained once would be about 6 |
+| Card set-up | 11 | 7 | 1 | Nothing, if the ROM's session is kept |
+| Reading the loader | 6.5 | 6.5 | 5 | 125 KB at 23.8 MB/s |
+| BL31 and the jump | 3 | 3 | 1 | Work |
+| **Kernel and early archive** | **292 M** | 155 to 185 | 125 | **Bytes.** The card sends 23.8 MB/s and its bus is at the limit |
+| Linux before its clock | 18.2 M | 13 | 9 | Memory being written |
+| Linux to the usable menu | 130 M, 110 with `start_code` (M) | 95 to 100 | 70 | Drivers, one after the other, and waits inside the power chip |
+| **Usable menu, sum** | **about 517, 495 with build 19** | **335 to 370** | **250 to 265** | |
+| First light on the panel | later than the menu | with it | 223 original, 274 revised | [The panel's own waits](MENU_BEFORE_LINUX.md) |
+| Applications ready, after Linux's clock | 480 M | 290 to 310 | about 200 | Card reads one after the other |
+| First Game Boy picture, pressed as the menu appears | about 1650 | 1200 to 1300 | about 800 | 10.6 MB of files, 0.45 s of card ([GAME_LAUNCH](GAME_LAUNCH.md#the-first-game-after-power-on)) |
+
+- The sum counts the 18 ms before Linux's clock starts. The 499 ms in [bird-boot's results](../kernel/bird-boot/README.md#on-a) leaves them out.
+- A switch-on takes 18 to 22 ms more than a restart on A (M).
+- **Nothing is left** in the button hold, the clocks and rails, RAM training under today's rule, the card's bus speed, and the panel's waits.
+- **Most is left** in the kernel's bytes, in what applications wait for, and in the first game's files. All three have a plan.
+
+## Never judged before today
+
+Ranked by what they could give for their risk.
+
+| # | Technique | Gain, E | Verdict | Risk | What proves it |
+| ---: | --- | ---: | --- | --- | --- |
+| 1 | **Build the rarely used parts of the kernel for size**, and leave out two unused system calls and code for newer processors | **32 ms**, everything (G) | **Built, off.** `small_parts`, `unused_calls_off` and `only_a53` in kernel.sh | Low to medium: hot drivers must stay fast for games | G: 0.76 MB less, no more work at the start, a game's calls even or cheaper ([numbers](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size)). Owed: eight starts from memory on A, and frame times on C |
+| 2 | **Keep the ROM's card session** | about 10 ms, everything | **Try**, with the next first stage | Medium: a loader file, dani's typed words | Written and replayed in the emulator as [`spl:card-session`](BOOT_ROM.md#written-splcard-session), off, in no loader |
+| 3 | **Start drivers side by side** (Android, i.MX: `driver_async_probe`) | up to 5 ms to the menu | **Written, off.** `drivers_beside` in kernel.sh, no loader file | Low by what was tested | G: [below](#drivers-side-by-side). Owed: eight starts from memory on A |
+| 4 | **Brotli instead of zstd** for the kernel, unpacked by two cores | 19 ms (G), less after the kernel split | **Ready to be timed on A** | Medium: new code in the loader | G: [below](#brotli) |
+| 5 | **Loader's idle cores do Linux's pure memory work** while the card reads (page records, clearing) | up to 10 ms | After the kernel split, not before | High: loader and kernel must agree on Linux's inner formats | Every record compared in the emulator, as for `page_records` |
+| 6 | **The power chip's switch-on order.** The AXP717 has a "fast power on" order in registers `2B` to `2F` | unknown, a guess is 5 to 60 ms | **Measure only**, no write | High: a wrong order means no start until the battery is off | A film from the press to the first light, minus the 128 ms and the counter. If the rest is small, this is closed |
+| 7 | **A card that wakes faster** | 0 to 20 ms on A, perhaps 100 on another card | **Measure.** Costs nothing | None | A needs 18 to 22 ms more after a switch-on, B needed about 120 (M, older loader). The card is a guess for the reason. Same unit, two cards, the loader's own marks |
+| 8 | **Enter Linux with caches on**, as its EFI start does | 1 to 1.5 ms | Small, with another loader change | Medium | The first slice is 2.3 ms for 0.5 million instructions (M, G) |
+| 9 | **Smaller bounce buffer** (`swiotlb=512`) | 0.25 to 0.5 ms | **Ready for A**, one word on the kernel's line, no build | Low | G: starts with every device in place, and the boot core runs 37.1 instead of 37.8 million instructions |
+| 10 | **Check files when they are used** (dm-verity, fs-verity) instead of before the mount | under 5 ms to applications once [the pack](BIRD_PACK.md) is on | **No** | A damaged release would show up in the middle of use | G: build 18's small files pack to 246 KB, 10 ms of card, and a start needs part of them anyway |
+| 11 | **EROFS** instead of squashfs for SYSTEM | nothing that larger blocks in squashfs don't give too | **No** | Whole update chain | G: [below](#erofs) |
+| 12 | **A player kept ready behind the menu** (Android's zygote, CRIU) | at most about 90 ms of a second game start, nothing for the first one, which waits for the same bytes | **Not by default.** One number is open: what it holds in memory at the menu | Two owners of the screen, and memory at all times | M: [the second start's parts](GAME_LAUNCH.md#the-second-start-about-185-ms-to-sound-and-242-to-picture-m): hand-over 11 ms, new process and settings 27, libraries 24, Mesa's search 30. A whole Game Boy game holds 43 MB. The [light player](PLAYING_GAMES.md) gives more for less |
+| 13 | **Snapshot of a started system** (cameras, "snapshot boot") | 0 to 30 ms at best | **No.** [Counted now](#a-snapshot). Look again after the kernel split | High: made again for each card and build | - |
+| 14 | **Link-time or profile-guided kernel** (LTO, AutoFDO) | not known | **Being tried on Dot's machine**, for games and for the start | Medium | Bytes, instructions before the menu and `play-calls.c`, against the same recipe |
+
+Starting from other storage than the card is closed too: we know of no eMMC or flash chip on this board, and nothing reads one.
+
+### Drivers side by side
+
+`drivers_beside=1` lets twelve drivers start on other cores: pins, DMA, card, thermal sensor, watchdog, crypto, the power chip's ADC, the panel and the display's bus and clocks.
+Buttons, sound, display, serial ports and USB keep their turn, because they hand out numbers that programs know. With all drivers (`=*`) USB came late and numbers moved.
+`driver_async_probe=` on the kernel's line brings today's order back without a new build.
+
+The boot core runs 5.2 of 37.9 million instructions less, so up to about 5 ms (E). The emulator can't show time. What was tested there on 2026-12-24 (G):
+
+| Test | Result |
+| --- | --- |
+| 40 starts with real threads | Every device number as today. Only regulators change theirs, in both orders, and nothing uses them |
+| [check-boot-order.py](../tools/cloud/check-boot-order.py) `--all-devices`, buses 1, 5 and 40 times slower | The 23 numbers we rely on and every other one match |
+| 25 starts where each probe waits up to 5 ms at random and some drivers ask to come back later | The same devices as today's order with the same delays, 25 of 25 |
+| Each listed driver made to fail for good | The same devices missing as today, 14 of 14 (two that Linux never starts side by side were still listed then) |
+| Sleep and wake up to the devices' own calls | Every call answers 0. The order varies more than today, but among the 19 devices checked against pins, I2C, DMA, regulators, ADC and PWM none that sleeps before its supplier today slept after it. One exception with random delays: the GPU after the pins, which it doesn't use |
+
+### Brotli
+
+Main's kernel, 15.1 MB unpacked, after [branch.py](../kernel/bird-boot/README.md#a-smaller-kernel-file) (G):
+
+| | Bytes | Card time |
+| --- | ---: | ---: |
+| zstd 19, as planned | 5,564,316 | 234 ms |
+| **Brotli 11, two pieces of equal packed size** | **5,121,995** | **215 ms** |
+
+On build 18's kernel zstd 22 with a long window won 5 KB, and one Brotli piece 54 KB more than two. xz is smaller still, about 4.8 MB, but too slow to hide behind the read (E).
+Unpacking takes 1.5 times zstd's instructions and six times its wrong branch guesses, so one core would finish after the read. Two cores, one piece each, start as soon as their piece arrives.
+The pieces have to be equal **packed**, not unpacked: with uneven ones a PC waited 26 ms after the read, with equal ones 0.7. Brotli's built-in word list
+(123 KB) isn't needed, so the loader stays small.
+
+[unpack-race.c](../tools/a53/unpack-race.c) times both formats on a handheld, from memory and with the bytes arriving at the card's speed. **Its result on A decides.**
+It needs 18.6 ms of reading less to stay a gain, so the wait after the read has to be well below that. The packing of the early archive in front of the kernel shifts when the second core starts.
+
+### EROFS
+
+The 51 MB of files behind the first game, packed on a computer (G):
+
+| | MB |
+| --- | ---: |
+| squashfs, 128 KB blocks, as now | 17.54 |
+| squashfs, 512 KB blocks | 16.87 |
+| EROFS, 64 KB | 17.49 |
+| EROFS, 128 KB | 17.18, with sharing 17.01 |
+| EROFS, 512 KB | 16.74 |
+
+At the same block size it saves 2 to 3 percent, about 20 ms of card, and larger squashfs blocks save the same without a new format.
+Larger blocks also read more for each small file, which is why SYSTEM has [128 KB](SD_CARD.md).
+
+### A snapshot
+
+[LOADER_STUDY](LOADER_STUDY.md#questioned-and-left) had only an estimate. At the usable menu, 64 MB of build 18's memory is in use, without
+the packed kernel's copy. It packs to **8.9 MB** with zstd 19, against 6.7 for kernel and archive (G). Leaving out the page records and
+rebuilding them brings it to about 7.8. So a snapshot costs 45 to 90 ms more of the card to save up to 126 ms of Linux, and the display,
+the power chip and the card must still be woken and checked. The kernel split wins more without storing the state of one certain start.
+
+### A smaller kernel from the compiler
+
+Linux 7.0.11 with build 18's exact settings, built here with Ubuntu's GCC 13.3 and **without our patches**, so read the differences, not the
+totals. The mixed kernel adds one line, `subdir-ccflags-y += -Os`, to the Makefiles of `drivers`, `sound`, `net` and `fs`.
+Packed with `branch.py` and zstd 19. Each started in the emulator up to the first program (G):
+
+| Kernel | Packed bytes | Card time saved | Instructions from `start_kernel` to the first program, all cores |
+| --- | ---: | ---: | ---: |
+| As today | 5,511,735 | | 216 million |
+| Without code for newer processors (`only_a53`, [written before](CORTEX_A53.md#a-kernel-for-this-processor-only)) | 5,484,436 | 1.1 ms | 215 |
+| **and drivers, sound, network, file systems with `-Os`** | **4,989,366** | **22 ms** | **220** |
+| and everything with `-Os` | 4,627,298 | 37 ms | 254 |
+
+Everything for size gives back about 10 of its 37 ms in slower code (E), and would slow every game a little. The mixed kernel keeps most of the gain and runs
+only 2 percent more. Bootlin and Android both advise against `-Os` for a fast start, but
+[their](https://bootlin.com/doc/training/boot-time/boot-time-slides.pdf) boards read fast and unpack slowly. Ours waits for the card.
+This was the first test, and it exempted nothing. [The patch that came out of it](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size) keeps `-O2` for the kernel, memory, scheduler, card, graphics, sound's data path and buttons.
+
+The Cortex-A53 has none of what was left out: pointer signing, BTI, guarded stacks, permission overlays, activity counters, branch records,
+range flushes, hardware access flags, SVE, SME, memory tags. Today every function carries instructions for it that do nothing.
+
+## Judged before, not opened again
+
+| Technique | Verdict | Where |
+| --- | --- | --- |
+| No U-Boot proper (Falcon mode) | Done, `bird-boot` | [README](../kernel/bird-boot/README.md) |
+| Unpack while reading, card writes to RAM itself, caches on in the loader | Done | [BOOT_STAGES](BOOT_STAGES.md) |
+| zstd against LZ4 and gzip | zstd: our card is the slow part, so LZ4 loses | [BOOT_STAGES](BOOT_STAGES.md) |
+| Quiet console, no removable waits, no device links, RCU, page records late | Done or on for 19 | [LINUX_BEFORE_MENU](LINUX_BEFORE_MENU.md) |
+| Code ordered by first use, in the kernel and in Mesa | On for 19 | [optimizer's tools](../tools/a53/README.md) |
+| Only the needed fifth of the kernel before the jump | Largest gain left, being built | [KERNEL_SPLIT](KERNEL_SPLIT.md) |
+| Archive arrives while Linux starts | Written, off | [LOADER_STUDY](LOADER_STUDY.md) |
+| Drivers as modules | Paused, the split gives more | [BOOT_STAGES](BOOT_STAGES.md) |
+| Read ahead what the last start read | Done | [SD_CARD](SD_CARD.md) |
+| One packed file, two lines after the menu | Written, waits for A | [BIRD_PACK](BIRD_PACK.md), [APPS_READY_PATH](APPS_READY_PATH.md) |
+| Menu or background before Linux | No | [MENU_BEFORE_LINUX](MENU_BEFORE_LINUX.md) |
+| 1.8 V card modes | The board can't | [SD_CARD](SD_CARD.md#the-bus-is-at-its-limit) |
+| No early archive | Loses the menu that works without a card | [BOOT_STAGES](BOOT_STAGES.md) |
+| BaseOS and PaperPlane | Nothing of theirs is faster and missing here | [BASEOS_BOOT](BASEOS_BOOT.md), [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md) |
+| systemd, udev and SELinux tuning, service order | We have none of them on this path | [SUPERVISOR](SUPERVISOR.md) |
+
+## Where the list comes from
+
+- Tim Bird's state of boot time, [ELC 2026](https://hosted-files.sched.co/osselcna2026/e4/Boot-Time-Status-Bird-ELC-2026-v2.pdf)
+  and [LPC 2024](https://lpc.events/event/18/contributions/1698/attachments/1650/3461/Boot-Time-Initiatives-Bird-LPC2024.pdf)
+- [Boot time optimization for embedded devices, LPC 2025](https://lpc.events/event/19/contributions/2231/attachments/1731/3789/LPC%202025%20Boot%20time%20optimization%20for%20embedded%20devices.pdf):
+  side-by-side probing took an Android phone's drivers from 900 to 450 ms. Ours take far less, so the gain is far smaller
+- [Android's boot time page](https://source.android.com/docs/core/perf/boot-times)
+- [AXP717 datasheet](https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf), registers `24` and `2B` to `2F`
+- [Faster memory map on arm64](https://lkml.indiana.edu/2602.2/03592.html): in Linux since 6.10, so we have it
+
+- [Bootlin's boot time course](https://bootlin.com/doc/training/boot-time/boot-time-slides.pdf) and a copy of
+  [eLinux's boot time howto](https://zipper1957.gitbooks.io/elinux/content/en/dev_portals/Boot_Time/Boot-up_Time_Reduction_Howto/Boot-up_Time_Reduction_Howto.html).
+  Their preset delay loop, disk, PCI and flash items don't exist on this chip
+
+eLinux's own list of talks could not be read from here. A technique named only there may be missing.

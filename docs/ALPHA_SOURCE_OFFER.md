@@ -1,50 +1,183 @@
-# Explicit input preflight for the alpha source offer
+# Source code and license texts for a download
 
-**Host / analysis, task 49 (partial, after task 42 review):** the existing
-source inventory can generate a local preparation plan for every explicit
-lock. It does not fetch, unpack, copy, sign, bundle, upload or authorize
-publication.
+What goes with a birdOS download: the source of what is in it, the license
+texts on the console and a credit for DraStic. Nothing here publishes or
+uploads anything, and none of it is a lawyer's ruling.
 
-Run from a clean checkout:
+State, 24 December: integrated on `main`, host-tested. **No system build, no
+full bundle from a real build and no handheld has run it yet.**
+
+## The source bundle
+
+One command, from a clean checkout, after the build:
 
 ```sh
-set --
-for review in tools/system/*source-review.json; do
-    set -- "$@" --review "$review"
-done
-python3 -B tools/system/release-license-inventory.py "$@" --source-offer-plan
+python3 -B tools/system/source-bundle.py OUT --commit REV \
+    --fetch --volume bird-source-2025.02.20
 ```
 
-If the exact inputs have already been collected privately, name that
-directory with `--source-offer-cache /path/to/private/input-cache` instead.
-Its paths are the exact lock coordinates (e.g. `core/...`, `boot/...`,
-`providers/...`, `ports/...`), not local output paths. The program checks
-SHA-256 and the regular-file identity, rejects links and unreadable,
-missing or changed inputs with a nonzero exit status, and only sums
-successfully verified input bytes. It never reads archive members or
-runs a recipe. The full audit is included with the plan, without exposing
-the cache directory or its contents. This is a check of already available
-private input bytes; it is not a request to acquire unauthorized content.
+`OUT` must be new. It gets:
 
-Reviewed source archives and standalone notices with no separately recorded
-restriction are **candidates**, not approved redistribution. Unknown,
-unreviewed, restricted, non-commercial, mixed/prebuilt, firmware and
-signed/data/assets stay held with reasons even if the locked bytes match.
-Conditional inputs wait for selection and review. Held input bytes are
-counted separately. The verified candidate byte count is the sum of the
-raw locked input files, not an assembled corresponding-source bundle size:
-`final_bundle_bytes` remains null and `can_publish` remains false.
+| In `OUT` | What |
+| --- | --- |
+| `birdos/birdos-<commit>.tar.gz` | birdOS itself at that commit, with every patch, recipe and lock |
+| `locked/` | every archive the locks name, checked against its SHA-256, under its lock name |
+| `buildroot/base`, `extension`, `armhf` | Buildroot's own `legal-info`: manifests, sources, patches, license files, configuration |
+| `config/linux.config` | the kernel configuration as built |
+| `apps/<id>/` | with `--app ID`, an app's recipe and sources |
+| `MANIFEST.tsv`, `README.md` | each file, where it came from, its license and checksum |
+| `MISSING.txt` | only when something is absent. The command then exits 1 |
 
-**Open before a real source offer:** match the exact selected SYSTEM/pack
-and loader output inventories with their Buildroot legal-info (including
-host/extension and separately staged inputs); bind the exact ordered
-upstream/local patches, complete notices, build/config instructions and
-any source generation/relinking offerings to the candidate. The review
-rows currently describe patch and evidence paths as human-reviewed
-strings, not a complete machine-readable list of extractable members.
-Do not infer permission from a reviewed notice or a successful cache
-check, and do not copy opaque/restricted archives into a public bundle.
-The source-offer command still needs a candidate-scoped input/material
-manifest and owner decisions before collecting approved materials and
-reporting the finished bundle size. See [ALPHA_SOURCE_INVENTORY](ALPHA_SOURCE_INVENTORY.md)
-and [DISTRIBUTION_READINESS](DISTRIBUTION_READINESS.md).
+`--fetch` downloads archives that are not in the input cache. `--volume` takes
+`legal-info` and the kernel configuration out of the build's Docker volumes.
+Without a Mac, name them with `--legal-info NAME=DIR` and `--linux-config`.
+
+Left out on purpose, and listed as such in `MANIFEST.tsv`: DraStic, PortMaster
+and KOReader's release archive (finished programs we pass on; KOReader's source
+is a lock of its own), the three Realtek firmware files (no source exists), and
+RetroArch's `sounds/` folder inside `patches.tgz` (see below).
+
+A release build (`release.sh` with the empty `release` file beside the key)
+runs the command itself into `<out>/source` and prints `DO NOT PUBLISH` when
+it is incomplete.
+
+With a real build's legal-info and library lists nothing is expected to be
+missing.
+
+## Old port libraries
+
+`providers/compat.tar.gz` holds old libraries that only downloaded PortMaster
+ports load; nothing birdOS ships opens them. Apart from ROCKNIX's libxml2 and
+SDL2 (the image leaves that SDL2 out), every one is byte for byte the file in
+an Ubuntu 19.10 arm64 package. [compat.tsv](../tools/system/compat.tsv) says
+which, [compat.lock](../tools/system/compat.lock) pins their sources, the
+bundle carries them and the image takes their license texts from them. Nothing
+was dropped. libxml2 is matched by version (2.11.5), not byte for byte.
+
+Ubuntu 19.10 ended in 2020, so these libraries get no security fixes (OpenSSL
+is 1.1.1c). Replacing them is work for after build 19.
+
+## Box64 and Box86
+
+Box64 and Box86 ship x86 programs ready-built in their repositories. The image
+now replaces the two kinds that need source, `bash` (GPL-3.0) and the GCC
+libraries, with files from Ubuntu packages ([x86.tsv](../tools/system/x86.tsv),
+[x86-libs.sh](../tools/system/x86-libs.sh)), whose sources are locked. The
+bundle repacks the two archives without the originals.
+
+The eight packages ([x86.lock](../tools/system/x86.lock)) are finished programs,
+and `build.sh` downloads them on the Mac in every build. dani allowed these
+eight on 2026-12-24; the rule for everything else stays official source only.
+
+| File | x86-64 | i386 |
+| --- | --- | --- |
+| `bash` 5.1.16 | Ubuntu 22.04 | Ubuntu 22.04 |
+| `libstdc++.so.5` | 22.04 | 22.04 |
+| `libstdc++.so.6`, `libgcc_s.so.1` | 26.04 | 20.04 |
+
+22.04 does not fit the last row: on x86-64 it is older than what Box64 ships
+and drops `GLIBCXX_3.4.31` to `3.4.34`, and on i386 it calls four C library
+functions Box86 has no wrapper for. The chosen files keep every versioned
+symbol of the ones they replace and call nothing unwrapped, except that the
+x86-64 `libstdc++.so.5` has 17 template symbols fewer. These are checks of
+the files on a computer, not a run under Box64.
+
+OpenSSL, libpng, mbedTLS and libunwind stay as shipped. Their licenses need
+their text, not their source, and the image takes it from Ubuntu's sources.
+
+**Ports to try on C.** PortMaster's own list names two that run through Box:
+
+| Port | Runs through | Needs |
+| --- | --- | --- |
+| Deponia | Box64 | The bought Linux game files |
+| Airline Tycoon Deluxe | Box86 | The bought game files |
+
+Other ports may use Box without saying so. Without a bought game,
+`box64 /usr/bin/bash-x64 -c 'echo $BASH_VERSION'` and the same with `box86`
+and `bash-x86` show that the new shell and `libgcc_s` load.
+
+## Apps
+
+`--app ID` adds what an app's `upstream.tsv` pins; for Go programs (Syncthing,
+Tailscale) every module `go.mod` requires, checked against `go.sum`. The
+browser copies Ubuntu libraries, so also give
+`--ubuntu browser=<built package>/LICENSES/ubuntu-sources.txt`; their sources
+come from the same Ubuntu snapshot day as the build. For the full set:
+
+```sh
+for a in apps/*/app.tsv; do set -- "$@" --app "$(basename "${a%/app.tsv}")"; done
+```
+
+SunVox is closed freeware that its author allows anyone to pass on. Moonlight's
+libraries taken from Ubuntu are permissive and need no source. Not yet run: a
+build of the browser or of the Syncthing package with these changes. Still
+needed before Brattoi ships: its author's OK for the logo.
+
+## License texts and credits on the console
+
+`tools/system/licenses.py` runs in the `system` step. It takes the notice files
+out of the locked archives and Buildroot's `legal-info`, adds
+[credits.txt](../tools/system/credits.txt), `LICENSING.md` and `LICENSE`, and
+writes `/usr/share/bird-licenses`. A part without a notice is listed in
+`01 MISSING.txt` there, and a release build fails on it. From the archives
+fetched on a computer: 139 files, 2.6 MB, about 0.6 MB compressed.
+
+On the console: **Manage > System > Information > Licenses**. It shows the
+system's texts; an app's stay in its own `LICENSES` folder on the card. The viewer,
+`bird-licenses`, loads nothing until opened.
+
+Once a download is offered, the page links the credits and the source of that
+version on the releases page, and names Exophase. Until then it shows none of
+the three. Uploading
+the bundle there is a step dani starts.
+
+## Review of `assets.tgz`
+
+219 MB, pinned by ROCKNIX (`f3262695…`). `assets.sh` copies 1,927 files, 25 MB.
+
+| Part | License | Note |
+| --- | --- | --- |
+| Menu icons and fonts (`glui`, `ozone`, `xmb/monochrome`, `rgui`, `pkg`) | CC BY 4.0, fonts carry their own | Fine with credit |
+| Menu sounds, 1.4 MB, mostly `bgm.ogg` | CC BY-NC 3.0 (ViRiX Dreamcore) | Non-commercial. Off by default |
+| Wallpapers under `rgui/wallpaper` | Mostly stated (CC BY, CC BY-SA, CC0, Pixabay, Unsplash). Five (`gadsby_blue`, `gadsby_fires`, `gadsby_lines`, `c1902`, `jcpenny`) name an author and no license; `mystery_blocks` is a CC BY 2.0 photo that shows Nintendo imagery | The five are no longer copied. `mystery_blocks` stays, only used if a user picks it |
+
+Separately, ROCKNIX's `patches.tgz` carried clips of game and console sounds
+into the image (`usr/share/libretro/sounds`). Nothing used them. The build no
+longer copies them, and the bundle repacks the archive without them.
+
+## What build 20 added
+
+Checked on 24 December: the 33 new core archives and the three PPSSPP archives
+were fetched and searched for notices. Six cores had none found, which would
+have stopped a release build (Hatari, Uzem and four copies of libretro-common);
+`licenses.py` now takes them from the file that states the license. Each look
+is a package of its own and carries the license of the font it uses.
+
+## To run on the Mac
+
+1. Build as usual. The `system` step must compile `bird-licenses` and must not
+   print `license texts are missing`.
+2. Run the command above, with the apps, and read `MISSING.txt`. Expected:
+   nothing missing.
+3. On a handheld, open Manage > System > Information > Licenses and page
+   through one long text.
+
+Checked on 24 December on a computer: the command fetched every lock and app
+source (2.2 GB) except MuPDF's, tar's and WebKit's, whose sites were not
+reachable, and a notice was found in every fetched archive. The legal-info,
+the kernel configuration and the browser's library list come only from a build.
+
+## Open question for dani
+
+Where did the default menu background
+(`firmware/assets/bird-launcher-backdrop.png`) come from? Its origin is not
+recorded. The menu sounds (CC BY-NC) stay while birdOS is free.
+
+Permission for DraStic is still unasked; that message is dani's to send. The
+lawyer questions stay in [DISTRIBUTION_READINESS](DISTRIBUTION_READINESS.md).
+
+## Checks
+
+`kernel/rocknix/tests/test-source-bundle.py`. The per-lock review records and
+the older preflight, `release-license-inventory.py --source-offer-plan`, are
+described in [ALPHA_SOURCE_INVENTORY](ALPHA_SOURCE_INVENTORY.md).

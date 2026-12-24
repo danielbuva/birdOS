@@ -1,0 +1,390 @@
+Start a GBA game while its file still comes in from the card.
+
+mGBA copied the whole cartridge and summed it before the game ran: 16 MB read, copied
+and read again. The core now tells the frontend that it leaves the data where it is, and
+runs on it when the frontend says the same (persistent_data). The sum, which only a few
+things need, comes with the game (a zip knows it) or is made on a thread. Who needs it
+waits: hacks of the three Pokemon games that change their header's meaning, one pirate
+cartridge that is known only by its sum, a patch, a cheat file and a saved position. The
+pirate cartridge gets its hardware when the sum is there, and the game begins again.
+A position made before the sum is there waits for it, so its content is as before.
+A clock or rumble chip made a second copy of the whole cartridge to change six bytes in
+it. Those go straight into data that bird-arrive.h says is ours.
+Test: tools/cloud/check-arrive.py.
+
+diff --git a/include/mgba/internal/gba/cart/unlicensed.h b/include/mgba/internal/gba/cart/unlicensed.h
+index f9adbee..8ff8bd9 100644
+--- a/include/mgba/internal/gba/cart/unlicensed.h
++++ b/include/mgba/internal/gba/cart/unlicensed.h
+@@ -60,6 +60,7 @@ void GBAUnlCartInit(struct GBA*);
+ void GBAUnlCartReset(struct GBA*);
+ void GBAUnlCartUnload(struct GBA*);
+ void GBAUnlCartDetect(struct GBA*);
++bool GBAUnlCartSettle(struct GBA*);
+ void GBAUnlCartWriteSRAM(struct GBA*, uint32_t address, uint8_t value);
+ void GBAUnlCartWriteROM(struct GBA*, uint32_t address, uint16_t value);
+ 
+diff --git a/include/mgba/internal/gba/gba.h b/include/mgba/internal/gba/gba.h
+index 65e994d..3ccd8e1 100644
+--- a/include/mgba/internal/gba/gba.h
++++ b/include/mgba/internal/gba/gba.h
+@@ -96,6 +96,9 @@ struct GBA {
+ 	size_t pristineRomSize;
+ 	size_t yankedRomSize;
+ 	uint32_t romCrc32;
++	void* romSum;
++	uint32_t knownRomCrc32;
++	bool romWritable;
+ 	struct VFile* romVf;
+ 	struct VFile* biosVf;
+ 	struct VFile* mbVf;
+@@ -172,6 +175,12 @@ void GBASetBreakpoint(struct GBA* gba, struct mCPUComponent* component, uint32_t
+                       uint32_t* opcode);
+ void GBAClearBreakpoint(struct GBA* gba, uint32_t address, enum ExecutionMode mode, uint32_t opcode);
+ 
++// birdOS: the sum of the whole cartridge is made on a thread while the game starts.
++// romCrc32 is right once this returned.
++uint32_t GBARomCrc32(struct GBA* gba);
++// True if the sum shows that the cartridge is another one than its header says.
++// The game has to start again then. Without wait, only once the sum is there.
++bool GBARomSettle(struct GBA* gba, bool wait);
+ bool GBALoadROM(struct GBA* gba, struct VFile* vf);
+ bool GBALoadSave(struct GBA* gba, struct VFile* sav);
+ void GBAYankROM(struct GBA* gba);
+diff --git a/src/gba/cart/unlicensed.c b/src/gba/cart/unlicensed.c
+index a0f18fc..bd30383 100644
+--- a/src/gba/cart/unlicensed.c
++++ b/src/gba/cart/unlicensed.c
+@@ -37,7 +37,7 @@ void GBAUnlCartDetect(struct GBA* gba) {
+ 	}
+ 
+ 	struct GBACartridge* cart = (struct GBACartridge*) gba->memory.rom;
+-	if (GBAVFameDetect(&gba->memory.unl.vfame, gba->memory.rom, gba->memory.romSize, gba->romCrc32)) {
++	if (GBAVFameDetect(&gba->memory.unl.vfame, gba->memory.rom, gba->memory.romSize, gba->romSum ? 0 : gba->romCrc32)) {
+ 		gba->memory.unl.type = GBA_UNL_CART_VFAME;
+ 		return;
+ 	}
+@@ -64,6 +64,19 @@ void GBAUnlCartDetect(struct GBA* gba) {
+ 	}
+ }
+ 
++// birdOS: one cartridge can only be told by its sum, which comes after its start.
++bool GBAUnlCartSettle(struct GBA* gba) {
++	struct GBAVFameCart cart = gba->memory.unl.vfame;
++	if (!gba->memory.rom || !GBAVFameDetect(&cart, gba->memory.rom, gba->memory.romSize, gba->romCrc32)) {
++		return false;
++	}
++	if (gba->memory.unl.type == GBA_UNL_CART_VFAME && cart.cartType == gba->memory.unl.vfame.cartType) {
++		return false;
++	}
++	GBAUnlCartDetect(gba);
++	return true;
++}
++
+ void GBAUnlCartReset(struct GBA* gba) {
+ 	if (gba->memory.unl.type == GBA_UNL_CART_MULTICART) {
+ 		gba->memory.unl.multi.bank = 0;
+@@ -210,6 +223,9 @@ void GBAUnlCartDeserialize(struct GBA* gba, const struct GBASerializedState* sta
+ 
+ 	LOAD_32(flags, 0, &state->hw.unlCartFlags);
+ 	enum GBAUnlCartType type = GBASerializedUnlCartFlagsGetType(flags);
++	if (type != unl->type) {
++		GBARomSettle(gba, true);
++	}
+ 	if (type != unl->type) {
+ 		mLOG(GBA_STATE, WARN, "Save state expects different bootleg type; not restoring bootleg state");
+ 		return;
+diff --git a/src/gba/core.c b/src/gba/core.c
+index 8450f0d..9eadfce 100644
+--- a/src/gba/core.c
++++ b/src/gba/core.c
+@@ -701,6 +701,7 @@ static void _GBACoreChecksum(const struct mCore* core, void* data, enum mCoreChe
+ 	const struct GBA* gba = (const struct GBA*) core->board;
+ 	switch (type) {
+ 	case mCHECKSUM_CRC32:
++		GBARomCrc32(core->board);
+ 		memcpy(data, &gba->romCrc32, sizeof(gba->romCrc32));
+ 		break;
+ 	case mCHECKSUM_MD5:
+diff --git a/src/gba/gba.c b/src/gba/gba.c
+index c30bd94..99088f7 100644
+--- a/src/gba/gba.c
++++ b/src/gba/gba.c
+@@ -21,6 +21,8 @@
+ #include <mgba-util/string.h>
+ #include <mgba-util/vfs.h>
+ 
++#include <pthread.h>
++
+ #ifdef USE_ELF
+ #include <mgba-util/elf-read.h>
+ #endif
+@@ -107,6 +109,9 @@ static void GBAInit(void* cpu, struct mCPUComponent* component) {
+ 	gba->rumble = NULL;
+ 
+ 	gba->romVf = NULL;
++	gba->romSum = NULL;
++	gba->knownRomCrc32 = 0;
++	gba->romWritable = false;
+ 	gba->mbVf = NULL;
+ 	gba->biosVf = NULL;
+ 
+@@ -137,7 +142,22 @@ static void GBAInit(void* cpu, struct mCPUComponent* component) {
+ 	gba->irqEvent.priority = 0;
+ }
+ 
++#define GBA_ROM_SUM_PIECE 0x10000
++
++struct GBARomSum {
++	pthread_t thread;
++	const void* rom;
++	size_t size;
++	uint32_t crc32;
++	bool done;
++	bool stop;
++};
++
+ void GBAUnloadROM(struct GBA* gba) {
++	if (gba->romSum) {
++		__atomic_store_n(&((struct GBARomSum*) gba->romSum)->stop, true, __ATOMIC_RELAXED);
++		GBARomCrc32(gba);
++	}
+ 	GBAMemoryClearAGBPrint(gba);
+ 	if (gba->memory.unl.type) {
+ 		GBAUnlCartUnload(gba);
+@@ -422,6 +442,59 @@ void GBAUnloadMB(struct GBA* gba) {
+ 	}
+ }
+ 
++static void* _romSum(void* context) {
++	struct GBARomSum* sum = context;
++	size_t at;
++	size_t size;
++	for (at = GBA_ROM_SUM_PIECE; at < sum->size && !__atomic_load_n(&sum->stop, __ATOMIC_RELAXED); at += size) {
++		size = sum->size - at < GBA_ROM_SUM_PIECE ? sum->size - at : GBA_ROM_SUM_PIECE;
++		sum->crc32 = crc32(sum->crc32, (const uint8_t*) sum->rom + at, size);
++	}
++	__atomic_store_n(&sum->done, true, __ATOMIC_RELEASE);
++	return NULL;
++}
++
++static void _startRomSum(struct GBA* gba) {
++	if (gba->knownRomCrc32) {
++		gba->romCrc32 = gba->knownRomCrc32;
++		return;
++	}
++	struct GBARomSum* sum = gba->pristineRomSize > GBA_ROM_SUM_PIECE ? calloc(1, sizeof(*sum)) : NULL;
++	if (sum) {
++		// The start now: the game's writes to its clock land there.
++		sum->crc32 = doCrc32(gba->memory.rom, GBA_ROM_SUM_PIECE);
++		sum->rom = gba->memory.rom;
++		sum->size = gba->pristineRomSize;
++		if (pthread_create(&sum->thread, NULL, _romSum, sum) == 0) {
++			gba->romSum = sum;
++			gba->romCrc32 = 0;
++			return;
++		}
++		free(sum);
++	}
++	gba->romCrc32 = doCrc32(gba->memory.rom, gba->pristineRomSize);
++}
++
++uint32_t GBARomCrc32(struct GBA* gba) {
++	struct GBARomSum* sum = gba->romSum;
++	if (sum) {
++		pthread_join(sum->thread, NULL);
++		gba->romCrc32 = sum->crc32;
++		gba->romSum = NULL;
++		free(sum);
++	}
++	return gba->romCrc32;
++}
++
++bool GBARomSettle(struct GBA* gba, bool wait) {
++	struct GBARomSum* sum = gba->romSum;
++	if (!sum || (!wait && !__atomic_load_n(&sum->done, __ATOMIC_ACQUIRE))) {
++		return false;
++	}
++	GBARomCrc32(gba);
++	return GBAUnlCartSettle(gba);
++}
++
+ bool GBALoadROM(struct GBA* gba, struct VFile* vf) {
+ 	if (!vf) {
+ 		return false;
+@@ -472,7 +545,7 @@ bool GBALoadROM(struct GBA* gba, struct VFile* vf) {
+ 	}
+ 	gba->yankedRomSize = 0;
+ 	gba->memory.romMask = toPow2(gba->memory.romSize) - 1;
+-	gba->romCrc32 = doCrc32(gba->memory.rom, gba->pristineRomSize);
++	_startRomSum(gba);
+ 	if (popcount32(gba->memory.romSize) != 1) {
+ 		// This ROM is either a bad dump or homebrew. Emulate flash cart behavior.
+ #ifndef FIXED_ROM_BUFFER
+@@ -552,6 +625,7 @@ void GBALoadBIOS(struct GBA* gba, struct VFile* vf) {
+ }
+ 
+ void GBAApplyPatch(struct GBA* gba, struct Patch* patch) {
++	GBARomCrc32(gba);
+ 	size_t patchedSize = patch->outputSize(patch, gba->memory.romSize);
+ 	if (!patchedSize || patchedSize > GBA_SIZE_ROM0) {
+ 		return;
+diff --git a/src/gba/memory.c b/src/gba/memory.c
+index aa01fdc..1abd053 100644
+--- a/src/gba/memory.c
++++ b/src/gba/memory.c
+@@ -144,7 +144,9 @@ void GBAMemoryReset(struct GBA* gba) {
+ 		gba->isPristine = false;
+ 	}
+ 
+-	if (gba->memory.hw.devices & HW_GPIO) {
++	// Clock and rumble write only their own six bytes. Those can go into data that
++	// is ours to change, so that the cartridge needn't be copied for them.
++	if ((gba->memory.hw.devices & HW_GPIO) && !gba->romWritable) {
+ 		_pristineCow(gba);
+ 	}
+ 
+@@ -1902,6 +1904,7 @@ void _pristineCow(struct GBA* gba) {
+ 		return;
+ 	}
+ #if !defined(FIXED_ROM_BUFFER) && !defined(__wii__)
++	GBARomCrc32(gba);
+ 	void* newRom = anonymousMemoryMap(GBA_SIZE_ROM0);
+ 	memcpy(newRom, gba->memory.rom, gba->memory.romSize);
+ 	memset(((uint8_t*) newRom) + gba->memory.romSize, 0xFF, GBA_SIZE_ROM0 - gba->memory.romSize);
+diff --git a/src/gba/overrides.c b/src/gba/overrides.c
+index 5669681..9a29834 100644
+--- a/src/gba/overrides.c
++++ b/src/gba/overrides.c
+@@ -427,7 +427,7 @@ void GBAOverrideApplyDefaults(struct GBA* gba, const struct Configuration* overr
+ 		if (isPokemon) {
+ 			size_t i;
+ 			for (i = 0; !isKnownPokemon && i < sizeof(pokemonTable) / sizeof(*pokemonTable); ++i) {
+-				isKnownPokemon = gba->romCrc32 == pokemonTable[i];
++				isKnownPokemon = GBARomCrc32(gba) == pokemonTable[i];
+ 			}
+ 		}
+ 
+diff --git a/src/gba/serialize.c b/src/gba/serialize.c
+index a307a51..a441b4d 100644
+--- a/src/gba/serialize.c
++++ b/src/gba/serialize.c
+@@ -137,7 +137,7 @@ bool GBADeserialize(struct GBA* gba, const struct GBASerializedState* state) {
+ 		error = true;
+ 	}
+ 	LOAD_32(ucheck, 0, &state->romCrc32);
+-	if (ucheck != gba->romCrc32) {
++	if (!gba->romSum && ucheck != gba->romCrc32) {
+ 		mLOG(GBA_STATE, WARN, "Savestate is for a different version of the game");
+ 	}
+ 	LOAD_32(check, 0, &state->cpu.cycles);
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+index 6bd6409..01ef3b3 100644
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -90,6 +90,7 @@ static int16_t *audioSampleBuffer = NULL;
+ static size_t audioSampleBufferSize;
+ static void* data;
+ static size_t dataSize;
++static bool dataLent;
+ static void* savedata;
+ static struct mAVStream stream;
+ static bool sensorsInitDone;
+@@ -1286,6 +1287,9 @@ void retro_set_environment(retro_environment_t env) {
+ 	environCallback = env;
+ 	libretroVFSInit(env);
+ 
++	static const struct retro_system_content_info_override content[] = { { "gba", false, true }, { NULL } };
++	environCallback(RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE, (void*) content);
++
+ #ifdef M_CORE_GB
+ 	const struct GBColorPreset* presets;
+ 	size_t listSize = GBColorPresetList(&presets);
+@@ -1534,6 +1538,15 @@ int16_t cycleturbo(bool a, bool b, bool l, bool r) {
+ 	return buttons;
+ }
+ 
++// birdOS: once the sum of the cartridge is there, the game may have to start again.
++static void _settleRom(bool wait) {
++#ifdef M_CORE_GBA
++	if (core->platform(core) == mPLATFORM_GBA && GBARomSettle(core->board, wait)) {
++		retro_reset();
++	}
++#endif
++}
++
+ void retro_run(void) {
+ 	if (deferredSetup) {
+ 		_doDeferredSetup();
+@@ -1541,6 +1554,7 @@ void retro_run(void) {
+ 	uint16_t keys;
+ 	bool skipFrame = false;
+ 
++	_settleRom(false);
+ 	inputPollCallback();
+ 
+ 	bool updated = false;
+@@ -1979,9 +1993,17 @@ bool retro_load_game(const struct retro_game_info* game) {
+ 	}
+ 
+ 	if (game->data) {
+-		data = anonymousMemoryMap(game->size);
++		// birdOS: the frontend keeps the cartridge where it is, so don't copy it.
++		// Its end may still be on the way from the card: what touches that waits.
++		const struct retro_game_info_ext* ext = NULL;
++		dataLent = environCallback(RETRO_ENVIRONMENT_GET_GAME_INFO_EXT, &ext) && ext && ext->persistent_data && ext->data == game->data;
+ 		dataSize = game->size;
+-		memcpy(data, game->data, game->size);
++		if (dataLent) {
++			data = (void*) game->data;
++		} else {
++			data = anonymousMemoryMap(game->size);
++			memcpy(data, game->data, game->size);
++		}
+ 		rom = VFileFromMemory(data, game->size);
+ #ifdef ENABLE_VFS
+ 	} else {
+@@ -2003,7 +2025,9 @@ bool retro_load_game(const struct retro_game_info* game) {
+ 	core = mCoreFindVF(rom);
+ 	if (!core) {
+ 		rom->close(rom);
+-		mappedMemoryFree(data, game->size);
++		if (!dataLent) {
++			mappedMemoryFree(data, game->size);
++		}
+ 		return false;
+ 	}
+ 	mCoreInitConfig(core, NULL);
+@@ -2054,6 +2078,13 @@ bool retro_load_game(const struct retro_game_info* game) {
+ 	memset(savedata, 0xFF, GBA_SIZE_FLASH1M);
+ 
+ 	_reloadSettings();
++#ifdef M_CORE_GBA
++	if (dataLent && game->meta && !strncmp(game->meta, "bird-arrive", 11) && core->platform(core) == mPLATFORM_GBA) {
++		struct GBA* gba = core->board;
++		gba->romWritable = true;
++		sscanf(game->meta + 11, " crc32=%x", &gba->knownRomCrc32);
++	}
++#endif
+ 	core->loadROM(core, rom);
+ 	deferredSetup = true;
+ 
+@@ -2126,7 +2157,9 @@ void retro_unload_game(void) {
+ 	}
+ 	mCoreConfigDeinit(&core->config);
+ 	core->deinit(core);
+-	mappedMemoryFree(data, dataSize);
++	if (!dataLent) {
++		mappedMemoryFree(data, dataSize);
++	}
+ 	data = 0;
+ 	mappedMemoryFree(savedata, GBA_SIZE_FLASH1M);
+ 	savedata = 0;
+@@ -2147,6 +2180,7 @@ bool retro_serialize(void* data, size_t size) {
+ 	if (deferredSetup) {
+ 		_doDeferredSetup();
+ 	}
++	_settleRom(true);
+ 	struct VFile* vfm = VFileMemChunk(NULL, 0);
+ 	mCoreSaveStateNamed(core, vfm, SAVESTATE_SAVEDATA | SAVESTATE_RTC);
+ 	if ((ssize_t) size > vfm->size(vfm)) {

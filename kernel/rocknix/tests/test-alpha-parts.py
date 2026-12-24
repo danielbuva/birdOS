@@ -35,7 +35,7 @@ def fail(fn, reason):
 menu = [line.split("\t") for line in (ROOT/"launcher/menu.tsv").read_text().splitlines()]
 named = {row[3]: row[4] for row in menu if len(row) > 4 and row[2] == "open" and row[4]}
 assert named == {"portmaster": "portmaster-runtime", "bluetooth": "bluetooth", "wifi": "wifi",
-                 "import-saves": "save-import"}, named
+                 "together": "wifi", "import-saves": "save-import"}, named
 assert {"portmaster-runtime", "save-import"} <= parts.keys()
 
 
@@ -47,14 +47,13 @@ with tempfile.TemporaryDirectory() as d:
             directory = name in ("usr/lib/koreader", "usr/share/box86", "usr/share/box64",
                                  "usr/config/PortMaster", "usr/config/ppsspp",
                                  "usr/share/ppsspp-defaults", "usr/config/drastic",
-                                 "usr/lib/bird-import")
+                                 "usr/lib/bird-import", "usr/share/scummvm-core")
             put(full, name+"/payload" if directory else name, part.encode()).chmod(0o751)
     put(full, "usr/bin/retroarch32")
     put(full, "usr/lib32/libc.so.6")
     put(full, "usr/lib/libretro/fbneo_libretro.info")
     put(full, "usr/lib/python3.13/site.py")
     put(full, "usr/config/ppsspp/assets/lang/en_US.ini")
-    (full/"usr/share/ppsspp-defaults/lang").symlink_to("/usr/config/ppsspp/assets/lang")
     (full/"usr/share/box86/alias").symlink_to("payload")
     (full/"usr/lib/koreader/empty").mkdir(mode=0o750)
     (full/"usr/lib/koreader/hardlink").hardlink_to(full/"usr/lib/koreader/payload")
@@ -106,7 +105,7 @@ with tempfile.TemporaryDirectory() as d:
     invalid = dict(parts, ppsspp=(packed, "bad-codec", deps, roots))
     # What a game or book starts from has SYSTEM's codec (docs/CHOICES.md).
     assert {name for name, row in p.items() if row["compression"] == "zstd"} == {
-        "koreader", "portmaster-runtime", "ppsspp", "arcade"}
+        "koreader", "portmaster-runtime", "ppsspp", "arcade", "scummvm"}
     assert plan(full, mixed)["parts"]["ppsspp"] == dict(p["ppsspp"], compression="zstd")
     fail(lambda: plan(full, invalid), "unsupported part compression")
 

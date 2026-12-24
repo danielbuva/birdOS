@@ -249,6 +249,7 @@ int main(void)
 	took = wait_for(RUN "bird-storage-anchor-ready", 500);
 	nap(1);
 	say("holds the card after %.0f ms%s", took, took >= 0 && *text_of(RUN "bird-storage-anchor-ready", text, sizeof text) ? "" : " WRONG");
+	close(open(RUN "application-contract-ready", O_WRONLY | O_CREAT, 0644));
 	mkdir("/sysroot/storage", 0755);
 	if (mount("/storage", "/sysroot/storage", 0, MS_MOVE, 0)) say("move the card: %s, WRONG", strerror(errno));
 	/* The root moves and the early files go, as switch_root does it. */

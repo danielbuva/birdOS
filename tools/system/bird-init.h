@@ -154,8 +154,11 @@ static const struct service services[] = {
      * first plays on a dummy output until the speaker appears. */
     { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts bird-dev",
       .argv = ARGV("/usr/bin/busybox", "sh", "-c",
-                   "aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null & "
-                   "export BIRD_CODEC_JOB=$!; "
+                   /* bird-click, with menu clicks on, already holds it. */
+                   "h=; [ ! -f /run/bird-click.pid ] || read h </run/bird-click.pid; "
+                   "[ -n \"$h\" ] && kill -0 $h 2>/dev/null || { "
+                   "aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null & h=$!; }; "
+                   "export BIRD_CODEC_JOB=$h; "
                    "exec /usr/bin/pipewire -c bird.conf"),
       .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV,
       .ready_path = "/var/run/0-runtime-dir/pulse/native" },
@@ -211,6 +214,12 @@ static const struct service services[] = {
      * The second card waits for it, but not for a read that hangs. */
     { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-readahead", .nice = 19, .idle_io = true,
       .ignore_failure = true, .wait_ms = 10000, .argv = ARGV("/usr/bin/bird-ready", "last") },
+    /* The menu's sounds and music, when the person chose them (docs/MENU.md).
+     * After applications are ready and their files are in memory. The menu
+     * restarts it when the choice changes; without the file it is skipped. */
+    { .name = "bird-chime", .kind = SIMPLE, .after = "bird-last-game", .ignore_failure = true,
+      .if_exists = "/storage/bird-data/Bird/state/menu-sound", .argv = ARGV("/usr/bin/bird-chime"),
+      .restart = ON_FAILURE, .restart_ms = 2000, .stop_ms = 1000, .env = PW_ENV },
     /* The drivers of the USB ports for accessories are modules. Loading them
      * reads kmod from the card, so applications come first. bird-dev-watch
      * hears of what is plugged in. The USB cable's port is in the kernel. */

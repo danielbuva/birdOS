@@ -93,12 +93,12 @@ static void bird_resume_keep(enum bird_pair_result why)
       return;
    }
    first = bird_keep_slot();
-   slot  = bird_state_keep(resume_path, first);
+   slot  = bird_state_refused(resume_path, first);
    if (slot < 0)
       return;
-   if (first > 0)
+   if (first > 0 && slot)
       configuration_set_int(settings, settings->ints.state_slot, slot);
-   snprintf(msg, sizeof(msg), why == BIRD_PAIR_BATTERY_NEWER ?
+   snprintf(msg, sizeof(msg), !slot ? "The resume point couldn't be loaded." : why == BIRD_PAIR_BATTERY_NEWER ?
          "Started from your in-game save. The resume point didn't match and is in state slot %d." :
          "The resume point couldn't be loaded. It is kept in state slot %d.", slot);
    RARCH_WARN("[State] %s\n", msg);
@@ -169,6 +169,7 @@ void bird_resume_apply(void)
    if (bird_resume == BIRD_RESUME_FAILED && *resume_path)
       bird_resume_keep(why);
 failed:
+   bird_recap_ready(bird_resume == BIRD_RESUME_IDLE); /* bird-recap.h */
    if (bird_resume == BIRD_RESUME_FAILED)
    {
       const char *msg = msg_hash_to_str(MSG_FAILED_TO_LOAD_STATE);

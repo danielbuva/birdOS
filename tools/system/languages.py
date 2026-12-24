@@ -13,7 +13,7 @@ CATALOGS = {
     "cs": ("cs", "cz_CZ"), "de": ("de", "de_DE"),
     "es": ("es", "es_ES es_LA"), "fa": ("fa", "fa_IR"),
     "fi": ("fi", "fi_FI"), "fr": ("fr", "fr_FR"),
-    "he": ("he", "he_IL he_IL_invert"), "hr": ("hr", "hr_HR"),
+    "he": ("he", "he_IL"), "hr": ("hr", "hr_HR"),
     "hu": ("hu", "hu_HU"), "it": ("it_IT", "it_IT"),
     "ja": ("ja", "ja_JP"), "ko": ("ko_KR", "ko_KR"),
     "nl": ("nl_NL", "nl_NL"), "pl": ("pl", "pl_PL"),
@@ -32,6 +32,7 @@ CATALOGS = {
     "az": ("", "az_AZ"), "jv": ("", "jv_ID"), "lo": ("", "lo_LA"),
     "duri": ("", "dr_ID"), "ku": ("", "ku_SO"),
     "th": ("", "th_TH"), "tl": ("", "tg_PH"),
+    "km": ("", "km_KH"), "nn": ("", "nn_NO"),
     # Keep these reader catalogs for existing preferences. The upstream
     # menu does not offer them, so do not synthesize menu entries.
     "be": ("be", "be_BY"), "da": ("da", "da_DK"),

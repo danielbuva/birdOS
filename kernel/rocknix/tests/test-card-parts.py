@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 
 ROOT = Path(__file__).resolve().parents[3]
 PROVISION = ROOT/"kernel/rocknix/provision"
@@ -33,7 +34,7 @@ for tool in ("node", "mksquashfs", "openssl", "clang", "mformat", "fsck.fat", "f
         skip(f"{tool} missing")
 
 import card_parts  # noqa: E402
-from image import assemble_files, empty_data  # noqa: E402
+from image import assemble_files, empty_data, put_apps  # noqa: E402
 from layout import geometry  # noqa: E402
 
 RELEASE = "v0.1.0-alpha.1-i0000000"
@@ -41,16 +42,20 @@ PACKS = f"Bird/runtime/{RELEASE}/packs"
 CHOICES = "Bird/choices.txt"
 TILES = "Bird/state/home-tiles"
 APPS = "Bird/apps"
+LANGUAGES = "Bird/languages"
+LANGUAGE = "Bird/state/language"
 NODE = r"""
 const {readFile, writeFile} = require('node:fs/promises');
-const [dir, out, chosen, text, tiles, apps] = process.argv.slice(2);
+const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
 (async () => {
   const plan = JSON.parse(await readFile(dir + '/card.json'));
   const read = async f => { const b = await readFile(dir + '/' + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
   let last = 0, sum = 0;
   const texts = {choices: text, tiles}, ids = apps ? apps.split(',') : [];
+  const codes = lang ? lang.split(',') : [];
+  if (plan.languages) texts.language = codes.length === 1 ? codes[0] : '';
   if (plan.apps) texts.list = birdCompose.apps(plan, ids);
-  const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i)), texts, read, (n, all) => { last = n; sum = all; });
+  const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i), codes.map(c => 'lang:' + c)), texts, read, (n, all) => { last = n; sum = all; });
   if (last !== sum) throw new Error('progress');
   await writeFile(out, Buffer.from(await blob.arrayBuffer()));
 })().catch(e => { console.error(e.message); process.exit(3); });
@@ -121,7 +126,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
     subprocess.run(["openssl", "genrsa", "-out", work/"key", "2048"], check=True, stderr=subprocess.DEVNULL)
-    (data/APPS).mkdir(parents=True)
+    (work/"packages").mkdir()
     for app in ("clock", "radio"):
         source = work/app
         (source/"LICENSES").mkdir(parents=True)
@@ -133,20 +138,49 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
         (source/"app.tsv").write_text(
             f"birdapp\t1\nid\t{app}\nnumber\t3\nversion\t1.3\nname\t{app.title()}\nabout\tTest\nlicense\tMIT\n"
             f"source\thttps://example.org/\nstart\tscreen\tbin/x\nrow\ttools\t{app.upper()}\non\tstart\tflag\tbin/x\n")
-        tool.pack(source, work/"key", data/APPS/f"{app}-3.birdapp")
-    (data/APPS/"installed.tsv").write_bytes(b" "*8191 + b"\n")
+        tool.pack(source, work/"key", work/"packages"/f"{app}-3.birdapp")
+    # And a theme, as the release builds and signs it.
+    subprocess.run(["openssl", "genrsa", "-out", work/"build-key", "2048"], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run([sys.executable, "-B", ROOT/"tools/apps/card-themes.py", work/"themes",
+                    work/"key", work/"build-key", "xmbird"], check=True, stdout=subprocess.DEVNULL)
+    shutil.copy(work/"themes/xmbird-1.birdapp", work/"packages")
+    public = work/"apps.pub"
+    subprocess.run(["openssl", "rsa", "-in", work/"key", "-pubout", "-out", public], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "rsa", "-in", work/"build-key", "-pubout", "-out", work/"build.pub"],
+                   check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "genrsa", "-out", work/"third-key", "2048"], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "rsa", "-in", work/"third-key", "-pubout", "-out", work/"other.pub"],
+                   check=True, stderr=subprocess.DEVNULL)
+    try:
+        put_apps(work/"packages", work/"other.pub", work/"build.pub", data)
+        raise AssertionError("a package of another key went in")
+    except ValueError:
+        pass
+    try:
+        put_apps(work/"packages", public, work/"other.pub", data)
+        raise AssertionError("a theme of another build key went in")
+    except ValueError:
+        pass
+    shutil.rmtree(data/APPS)
+    put_apps(work/"packages", public, work/"build.pub", data)
+    (data/LANGUAGES).mkdir(parents=True)
+    for code in ("es", "pt"):
+        (data/LANGUAGES/f"{code}.birdlang").write_bytes(b"BIRDMENU " + code.encode()*400)
+    (data/LANGUAGE).write_bytes(b" "*15 + b"\n")
     parts = geometry("A", (144 + 2048)*2048)
     assemble_files(work, parts, work/"full.img", host_fs=True, grow=True)
 
     card_parts.CHUNK = 2 << 20  # make several parts of one pack
-    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES, APPS)
-    assert set(plan["packs"]) == set(bodies) and set(plan["apps"]) == {"clock", "radio"}
+    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES, APPS, LANGUAGES, LANGUAGE)
+    assert set(plan["languages"]) == {"es", "pt"}
+    assert set(plan["packs"]) == set(bodies) and set(plan["apps"]) == {"clock", "radio", "xmbird"}
+    assert plan["apps"]["xmbird"]["menu"] == "1" and "menu" not in plan["apps"]["clock"]
     assert sum(p["raw"] for p in plan["parts"]) == (work/"full.img").stat().st_size
     (work/"run.js").write_text((ROOT/"site/compose.js").read_text() + NODE)
 
-    def compose(chosen, text="", ok=True, tiles="", apps=()):
+    def compose(chosen, text="", ok=True, tiles="", apps=(), lang=""):
         out = work/"chosen.img.gz"
-        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles, ",".join(apps)],
+        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles, ",".join(apps), lang],
                                 capture_output=True, text=True)
         assert (result.returncode == 0) == ok, result.stderr
         if not ok:
@@ -158,7 +192,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
         return work/"chosen.img"
 
     everything = files(work/"full.img")
-    blank = compose(bodies, apps=("clock", "radio"))
+    blank = compose(bodies, apps=("clock", "radio", "xmbird"), lang="es,pt")
     assert {k: v for k, v in files(blank).items() if k != APPS + "/installed.tsv"} == {
         k: v for k, v in everything.items() if k != APPS + "/installed.tsv"}
     room, length = plan["list"]
@@ -199,14 +233,17 @@ int main(void) {{
         text = "choices " + " ".join(chosen) + "\n"
         tiles = "quit " + " ".join(chosen) + "\n"
         apps = ["radio"] if "books" in chosen else ["clock", "radio"] if "games" in chosen else []
-        image = compose(chosen, text, tiles=tiles, apps=apps)
+        lang = "es" if "games" in chosen else ""
+        image = compose(chosen, text, tiles=tiles, apps=apps, lang=lang)
         assert handheld_reads(image) == [f"{a} 3 {size_of[a]}" for a in apps]
         want = {k: v for k, v in everything.items()
                 if (not k.startswith(PACKS) or Path(k).stem in chosen) and
-                (not k.endswith(".birdapp") or Path(k).stem[:-2] in apps)}
+                (not k.endswith(".birdapp") or Path(k).stem[:-2] in apps) and
+                (not k.endswith(".birdlang") or Path(k).stem == lang)}
         want[APPS + "/installed.tsv"] = files(image)[APPS + "/installed.tsv"]
         want[CHOICES] = hashlib.sha256(text.encode().ljust(4095) + b"\n").hexdigest()
         want[TILES] = hashlib.sha256(tiles.encode().ljust(127) + b"\n").hexdigest()
+        want[LANGUAGE] = hashlib.sha256(lang.encode().ljust(15) + b"\n").hexdigest()
         assert files(image) == want, chosen
         assert prefix_digest(image, start) == fixed, "choice changed the raw prefix or the BIRD boot volume"
         excludes(image, [body[:4096] for pack, body in bodies.items() if pack not in chosen])
@@ -228,3 +265,114 @@ int main(void) {{
     assert "damaged" in compose(["games"], ok=False)
     compose(["books"])  # never fetched, so its damage does not matter
     print("ok - unknown packs, long choices and damaged parts are refused")
+
+
+def extract(image, out):
+    """Copy the DATA volume of a card image into a folder."""
+    with open(image, "rb") as f:
+        data = card_parts.Data(f)
+
+        def walk(folder, clusters):
+            folder.mkdir(exist_ok=True)
+            for name, (_, attributes, first, size, flat) in data.listing(clusters).items():
+                chain = data.chain(first, size, flat) if size else []
+                if attributes & 0x10:
+                    walk(folder/name, chain)
+                    continue
+                with open(folder/name, "wb") as to:
+                    for i, cluster in enumerate(chain):
+                        block = data.read(data.at(cluster), data.cluster)[:size - i*data.cluster]
+                        # Storage is mostly zeros. Keep the copy sparse.
+                        to.write(block) if block.strip(b"\0") else to.seek(len(block), 1)
+                    to.truncate(size)
+        walk(out, data.root_clusters())
+
+
+# The same path with a signed build: sign it with parts, make the image the way
+# a release would, choose in the page's code, and hand the card that comes out to
+# the updater.
+sys.path.insert(0, str(ROOT/"kernel/rocknix/tests"))
+import offline  # noqa: E402
+import image as imager  # noqa: E402
+from layout import STORAGE  # noqa: E402
+fixture = importlib.import_module("test-offline").fixture
+
+PARTS = {"koreader": [], "portmaster-runtime": [], "compat32": ["portmaster-runtime"], "arcade": [], "ppsspp": []}
+EXTRA = "ds"
+
+with tempfile.TemporaryDirectory(prefix="bird-card-signed.") as name:
+    work = Path(name)
+    key, pub = work/"key", work/"key.pub"
+    subprocess.run(["openssl", "genrsa", "-out", key, "3072"], check=True, capture_output=True)
+    subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-out", pub], check=True)
+
+    def signed(release, number, needs, extras=()):
+        """A small build with these parts, signed by the command a release uses."""
+        bundle = work/release
+        fixture(bundle/"boot", bundle/"runtime", release, ["music"])
+        shutil.rmtree(bundle/"runtime/packs")
+        (bundle/"runtime/components.json").unlink()  # a build with parts has none
+        (bundle/"runtime/packs").mkdir()
+        for part in needs:
+            (bundle/"runtime"/offline.pack_file(part)).write_bytes(f"{part} of {release}\n".encode()*5000)
+        layout = work/f"{release}.json"
+        layout.write_text(json.dumps({"parts": {
+            part: {"packed": True, "requires": wants, "extra": part in extras} for part, wants in needs.items()}}))
+        offline.main(["build-sign", "--build", str(number), "--follows", str(number-1),
+                      "--packs", str(layout), str(bundle), str(key)])
+        return bundle
+
+    first = signed(RELEASE, 1, PARTS)
+    seed, loader = work/"seed", work/"loader"
+    with seed.open("wb") as f:
+        f.truncate(256 << 20)
+        f.seek(1080)
+        f.write(b"\x53\xefuser settings")
+    loader.write_bytes(b"not a loader\n"*100)
+    # Only the pinned storage and loader are stand-ins.
+    imager.SOURCE_SEED = imager.digest(seed)
+    imager.stage_source_loader = lambda source, sha, to, start: shutil.copyfile(source, to)
+    (work/"made").mkdir()
+    imager.assemble(types.SimpleNamespace(
+        layout="A", sectors=(144 + 2048)*2048, boot_mib=imager.BOOT_MIB, signed=pub, build=first, storage=seed,
+        fresh_loader=loader, loader_sha256=offline.LOADER, growable=None, output=work/"full.img",
+        host_fs=True), work/"made")
+    packs = f"Bird/runtime/{RELEASE}/packs"
+    plan = card_parts.split(work/"full.img", work/"parts", RELEASE, packs, CHOICES, TILES, None, LANGUAGES, LANGUAGE)
+    assert {"es", "pt"} <= set(plan["languages"]), "the signed image carries the menu's languages"
+    assert set(plan["packs"]) == set(PARTS)
+
+    # The page's own code writes the choices.
+    chosen = ["arcade", "compat32", "portmaster-runtime"]
+    (work/"run.js").write_text(
+        (ROOT/"site/plans.js").read_text().replace("window.birdPlans", "globalThis.birdPlans")
+        + (ROOT/"site/compose.js").read_text() + NODE)
+    text = subprocess.run(["node", "-e", "globalThis.window = globalThis;" + (ROOT/"site/plans.js").read_text()
+                           + f";process.stdout.write(birdPlans.choiceFile({json.dumps(sorted(PARTS))}, "
+                             f"{json.dumps(chosen)}, []))"], check=True, capture_output=True, text=True).stdout
+    subprocess.run(["node", work/"run.js", work/"parts", work/"card.img.gz", ",".join(chosen), text,
+                    "play quit\n", ""], check=True)
+    with open(work/"card.img", "wb") as f:
+        subprocess.run(["bsdcat", work/"card.img.gz"], stdout=f, check=True)
+
+    flash, data = work/"flash", work/"card-data"
+    flash.mkdir()
+    bird = geometry("A", (144 + 2048)*2048)["BIRD"].start*512
+    subprocess.run(["mcopy", "-i", f"{work/'card.img'}@@{bird}", "-s", "::*", flash], check=True)
+    extract(work/"card.img", data)
+    held = lambda release: sorted(p.stem for p in (data/f"Bird/runtime/{release}/packs").glob("*.birdpack"))
+    assert held(RELEASE) == chosen
+    assert offline.installed_build(flash, data, pub)["release"] == RELEASE
+    print("ok - the card the page makes from a signed build passes the updater's check")
+
+    # An update holds every part. The card takes the ones it chose, and no part
+    # that is new to it and marked extra.
+    second = signed("v0.1.0-alpha.2-i1111111", 2, {**PARTS, EXTRA: []}, extras=[EXTRA])
+    offline.install_build(flash, data, second, pub)
+    release = "v0.1.0-alpha.2-i1111111"
+    assert held(release) == chosen, held(release)
+    assert offline.installed_build(flash, data, pub)["release"] == release
+    offline.accept_build(flash, data, pub)
+    assert not (data/f"Bird/runtime/{RELEASE}").exists()
+    assert (data/STORAGE).stat().st_size == 256 << 20
+    print("ok - that card updates with the parts it chose")

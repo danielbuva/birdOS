@@ -15,6 +15,10 @@
 #define FIRST_LAUNCHER "/opt/bird/bird-launcher"
 #define FIRST_APPS DATA "/Bird/apps/installed.tsv"
 #endif
+#ifndef FIRST_STATE
+#define FIRST_STATE DATA "/Bird/state"
+#define FIRST_PSP "/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini.bird-link"
+#endif
 #define FIRST_CLAIM BIRD_RUN "/first-game"
 #define FIRST_FRAME BIRD_RUN "/bird-first-frame-ready"
 #define FIRST_ACTION BIRD_RUN "/bird-launch-action"
@@ -44,17 +48,31 @@ static bool first_menu_left(int timeout)
     return left;
 }
 
+/* While one of these is there, supervisor.sh has work to do before a game. */
+static const char *const first_shells[] = {
+    /* Somebody else's folders, or a guest without ports (player_enter). */
+    FIRST_STATE "/player", BIRD_RUN "/player",
+    /* Two linked handhelds, and what a cut link left to put back (tidy_link). */
+    BIRD_RUN "/netplay", FIRST_STATE "/link-resume", FIRST_STATE "/link-bt-was-off", FIRST_PSP,
+};
+
 /* Our own menu drew and then asked for a game. Another menu writes its name
- * into the marker. A port, and apps that take part in every game, need the
- * shell from the first moment. */
+ * into the marker. The shell keeps a port, music, films and books, a game on
+ * the second card, which may have to be attached or asked for on the screen,
+ * and every game while an app takes part in them. The playtime app is one of
+ * those, and without it there is no screen limit. */
 static bool first_plain(void)
 {
     static char apps[65536];
     char text[8192];
     struct stat st;
     if (stat(FIRST_FRAME, &st) || st.st_size || load(FIRST_ACTION, text, sizeof(text)) < 0 ||
-        strcmp(text, "10\n") || load(FIRST_REQUEST, text, sizeof(text)) <= 0 || *text == '3')
+        strcmp(text, "10\n") || load(FIRST_REQUEST, text, sizeof(text)) <= 0 ||
+        !strchr("1245", *text) || text[1] != '\n' || strstr(text, SECOND_MARK))
         return false;
+    for (size_t i = 0; i < sizeof(first_shells) / sizeof(*first_shells); i++)
+        if (!missing(first_shells[i]))
+            return false;
     if (load(FIRST_APPS, apps, sizeof(apps)) < 0)
         return missing(FIRST_APPS);
     return !strstr(apps, "\tplay-log\n") && !strstr(apps, "\tafter-game\t");

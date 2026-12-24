@@ -302,6 +302,9 @@ for ((i=0;i<700;i++)); do systemctl -q is-active NetworkManager && break; sleep 
 p=$(head -1 /sys/fs/cgroup/bird/iwd/cgroup.procs)
 echo "network up after $i tenths; iwd waits in $(cat /proc/$p/wchan)"
 for unit in dbus NetworkManager iwd systemd-resolved systemd-timesyncd; do systemctl is-active "$unit"; done
+# Names are looked up and never announced (console.sh).
+grep -qx LLMNR=resolve /usr/lib/systemd/resolved.conf.d/00-bird.conf
+grep -qx MulticastDNS=resolve /usr/lib/systemd/resolved.conf.d/00-bird.conf
 timeout 3 iwctl device list
 nmcli -t -f DEVICE,STATE device | grep -qx 'gadget:unmanaged'
 mkdir -p /tmp/sdio/{drivers/rtw88_8821cs,devices/mmc2:0001:1}
@@ -499,6 +502,9 @@ LD_BIND_NOW=1 /usr/bin/retroarch --version
 test -x /usr/bin/bird-scope
 test -x /usr/bin/bird-gain
 test -x /usr/bin/bird-store
+test -x /usr/bin/bird-clip
+test -x /usr/bin/bird-clip-save
+test -x /usr/bin/bird-game-menu
 test -x /usr/bin/bird-standby
 test -x /usr/bin/bird-crashlog
 test -x /usr/bin/bird-dim
@@ -637,9 +643,10 @@ for name in ("libopenal.so.1", "libSDL2_gfx-1.0.so.0"):
     if [ ! -d /storage/.config/ppsspp ]; then
         cp -rf /usr/share/ppsspp-defaults /storage/.config/ppsspp
     fi
-    lang=/storage/.config/ppsspp/assets/lang
+    # PPSSPP reads its assets from SYSTEM, so an update replaces both.
+    test ! -e /storage/.config/ppsspp/assets
+    lang=/usr/config/ppsspp/assets/lang
     test -s "$lang/en_US.ini"
-    test "$lang" -ef /usr/config/ppsspp/assets/lang
     # Each startup gets an empty translation repository. A failed load
     # inside a running process would preserve its previous translation.
     probe=/flash/bird/check-ppsspp
@@ -906,8 +913,14 @@ def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None, la
             if enter.count(line) != 1:
                 raise ValueError("unexpected card fixture")
             enter = enter.replace(line, b"")
-    enter = enter.replace(b"SHIPPED_HANDOVER", shipped_handover(
-        recipe["oracle"], boot / "overlay/card/bird-initramfs.cpio.gz"))
+    # /init runs without set -e, and reads what the hand-over answers. Its
+    # fallback (2) is for a device in doubt and may not pass here.
+    ask = b"\n/opt/bird/bird-hand-over /sysroot\nBIRD_HAND_OVER=$?\n"
+    tail = shipped_handover(recipe["oracle"], boot / "overlay/card/bird-initramfs.cpio.gz")
+    if tail.count(ask) != 1:
+        raise ValueError("unexpected hand-over call")
+    enter = enter.replace(b"SHIPPED_HANDOVER", tail.replace(
+        ask, b"\nset +e" + ask + b'set -e\n[ "$BIRD_HAND_OVER" -le 1 ]\n'))
     release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(prepare, enter))
     if release != expected:
         raise ValueError("only the private source fixture can enter this guest")
@@ -1033,6 +1046,8 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
         buf.extend(record("bird/check-gain", (boot / "check-gain").read_bytes(), 0o100755))
         for name in ("check-scope.py", "check-run.py", "check-behind-menu.py"):
             buf.extend(record("bird/" + name, Path(__file__).with_name(name).read_bytes()))
+        # For its restart request. Under another name, so that nothing starts it.
+        buf.extend(record("bird/check-supervisor.sh", (STOCK / "supervisor.sh").read_bytes(), 0o100755))
         if not native:
             buf.extend(record("bird/check-cartridge.py", Path(__file__).with_name("check-saves.py").read_bytes()))
         if multilib:

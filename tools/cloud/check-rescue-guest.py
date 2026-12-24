@@ -38,6 +38,7 @@ MIB = 1 << 20
 FAT_AT, FAT_SIZE, DATA_SIZE = 16*MIB, 128*MIB, 480*MIB
 CARD_SIZE = 1024*MIB  # QEMU's SD card needs a power of two.
 MEMORY = 1024  # MiB
+LOG = "Bird/log/rescue.txt"  # What the rescue tool did, on BIRD-DATA.
 
 INIT = r"""#!/bin/busybox sh
 b=/bin/busybox
@@ -312,7 +313,7 @@ def files(text):
             _, sha, name = line.split(maxsplit=2)
             if not name.startswith("f/holes/"):
                 found[name] = sha
-    log = found.pop("d/Bird/log/rescue.txt", None)
+    log = found.pop("d/"+LOG, None)
     return found, log
 
 

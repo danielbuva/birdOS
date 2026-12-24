@@ -1,0 +1,9 @@
+{"what": "Game Boy sound resampler vectorized", "unit": "A", "predicted": -26, "measured": -25}
+{"what": "Gambatte laid out from a profile", "unit": "A", "predicted": -33, "measured": -31}
+{"what": "zstd sequences: state in registers, start-up blocks", "unit": "A", "predicted": -21.5, "measured": -22.3}
+{"what": "zstd sequences: K_TOP=1 K_MATCH=2 K_SMALL=1 K_EARLY=2 names=-frename-registers", "unit": "B", "predicted": -7.24, "measured": -6.65}
+{"what": "zstd sequences: K_TOP=1 K_MATCH=2 K_SMALL=1 K_EARLY=2 level=-O3 names=-frename-registers ifs=-fno-if-conversion -fno-if-conversion2", "unit": "B", "predicted": -7.5, "measured": -6.57}
+{"what": "zstd literals: H_SHAPE=2 H_BACK=1 H_PF=1 level=-O3 web=-fweb", "unit": "B", "predicted": -3.51, "measured": -4.33, "blind": true}
+{"what": "zstd literals: H_SHAPE=2 H_BACK=1 level=-O3 loops=-falign-loops=8 -falign-jumps=8 web=-fweb", "unit": "B", "predicted": -3.9, "measured": -2.37}
+{"what": "zstd tables, on top of the best of both: T_FSE=3 T_UNR=4 T_SPREAD=2 H_PF=1", "unit": "B", "predicted": -1.6, "measured": -4.1, "blind": true}
+{"what": "zstd tables, on top of the best of both: T_FSE=1 T_UNR=4 T_SPREAD=2", "unit": "B", "predicted": -2.05, "measured": -1.98}

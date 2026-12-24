@@ -6,6 +6,8 @@ Nothing is published until dani says so. To install it, see
 
 ## Known problems
 
+- **A console with the newer screen may stay black.** birdOS has only run on the first
+  screen type. If yours stays black, put your original card back and tell us.
 - **Only 2 GB consoles have been tested.** The 512 MB model and the newer 1 GB
   model use a different kind of memory (LPDDR3). birdOS is built to start on
   them, but nobody has tried. If yours stays black, put your original card back
@@ -15,9 +17,8 @@ Nothing is published until dani says so. To install it, see
 - **Bluetooth controllers can connect late or not at all** right after pairing,
   most often newer Low Energy ones such as the 8BitDo Ultimate 2. Pairing is in
   Manage > Network > Bluetooth, where nobody has paired a controller on a console yet.
-- **Joining Wi-Fi is barely tested.** With the fixes for the next build, one
-  console joined one network from Manage > Network > Wi-Fi. PortMaster needs it to download
-  games.
+- **Joining Wi-Fi is barely tested**, on very few networks. PortMaster needs it to
+  download games.
 - **The console may restart by itself.** We saw it once and do not know why.
 - **There is no TV output yet.**
 - **Many game systems were never tried on a console with this version.** Tell us
@@ -25,6 +26,20 @@ Nothing is published until dani says so. To install it, see
 - **Resume points can fail** in some Atari 2600, ZX Spectrum and Amiga games.
   Save inside the game as well.
 - **A later version may need a fresh install.** Back up BIRD-DATA first.
+- **If a computer says the card needs repair, copy your saves off it first.** A repair
+  can empty files.
+
+## What to try
+
+Play the way you normally would. These help us most:
+
+- Turn it on and off, and close and open the lid in a game.
+- Save in a game, turn the console off, and check the save is there.
+- Play at least one game on every system you care about.
+- Use your own headphones, controller, Wi-Fi and memory card.
+- Install the next version with Manage > Software > Updates.
+
+Tell us what felt slow, too. Speed is what birdOS is for.
 
 ## Report a problem
 
@@ -33,7 +48,7 @@ Tell us in the Discord, or open a
 
 1. Which birdOS version you use, for example 0.1.0-alpha.1. It is in the name of
    the file you downloaded.
-2. What you did, what you expected and what happened.
+2. What you did, what you expected and what happened, and whether it happens every time.
 3. How much memory your console has, and your card's brand and size.
 4. A photo or video, if it helps.
 
@@ -72,66 +87,136 @@ The rest of this page is for the people building birdOS.
   later: nobody starts on them yet.
 - **One signature covers every optional part of a build.** What a person chose is not
   signed. Changing it can only add or drop parts we signed ([design](CHOICES.md)).
+- **Apps are part of the alpha** (dani, 2026-12-24). Create and Tools are on Home only
+  once they hold an app the person added.
 - **There is no release date.** We get it ready and release when dani says so.
 
 ## What blocks each release
 
-Checked against `main` at `0968506` on 2026-12-23, and the handoff of `17b68bc`, from documents and code. No build
-or handheld was run for this list. It is the one list: change it here when a line
-is proven or a new blocker turns up.
+This is the one list: change it here when a line is proven or a new blocker turns up.
+The alpha part was checked against `main` at `361fcf1` on 2026-12-24, from documents, code and
+the release and configurator host tests. No system build or handheld was run for it. Beta and full
+release were last checked on 2026-12-23.
 
 ### Alpha
 
-**Proven**
+**Where the builds stand.** C runs build 17, A and B run build 18. Build 19 is built and checked on
+the Mac and is on no unit. Build 20, which holds most of the newest features, has not been built as a
+whole. The alpha is none of these: it is one later build, signed with the release keys.
 
-| What | By what |
+**Proven already:** install, keep and go back through the updater (on C, and builds 13 to 15 on A and
+C); a card image that grows to fill its card (card A, with a permission fix made afterwards); L2 + R2
+going back (card A); the crash log; the image privacy sweep, once, on a test image of build 10.
+
+"Threads" below are the project's work threads, by title.
+
+#### Must be done before anyone else installs it
+
+| # | What | State | Owner | Proven by | Only dani? |
+| --- | --- | --- | --- | --- | --- |
+| M1 | **Say what the alpha holds**, and freeze it. Each new menu row or feature also has to be tried or hidden (M5) | Not frozen: dani chose to keep adding for now (2026-12-24) | dani | A commit named as the alpha | Yes |
+| M2 | That commit builds as a whole and passes the complete start in the emulator | Build 19 does. Build 20 is not built | Replace startup with a birdOS supervisor | Every stage and guest start passes | No |
+| M3 | **No save lost to a power cut during an update or Keep**, also after a disk repair on a computer | Fixed on `main`. Builds 17 and 18 still have faults in Keep. With `main`'s updater Keep of build 18 passes, and repair fails at [one cut, on its own log](SOURCE_SYSTEM_HANDOFF.md). That log is changed on `main`, in no build yet | Design updates and recovery for one build | The power-cut check of the alpha build itself, with no `FAIL`, keep included | No |
+| M4 | **No save lost to a power cut in play or on leaving a game** (exFAT rename, late writes) | Fixed on `main` and in build 19. On no unit | Replace startup with a birdOS supervisor | The alpha's kernel on A: save and return to the menu, timed | No |
+| M5 | **Everything a tester can see was used once on a handheld, or is hidden** | Since the [tester pass](TESTER_PASS.md): new systems, collections, search, players, kid mode, the in-game menu, sounds, filters, network play, remote access and more, none seen by a person | Try every app like a tester, then each feature's thread | [TESTER_PASS](TESTER_PASS.md) and [HANDHELD_CHECKS](HANDHELD_CHECKS.md) | Partly: looking, listening, buttons |
+| M6 | No open security fault that lets someone on the network or a download reach a tester's console | [Reviewed](SECURITY.md), fixes in build 20 | Check birdOS's security before release | Open row 1 of the review closed | No |
+| M7 | **Release key and offline spare** | Not made | dani | `release.sh` accepts the keys folder | Yes |
+| M8 | The public image, made with the release keys, holds nothing private | No image was ever made with a release key | Replace startup with a birdOS supervisor | [check-card-image-privacy.py](../tools/cloud/check-card-image-privacy.py) on exactly that image | No |
+| M9 | **That image can update itself**: install, keep, go back, a power cut on a real card, and one update over Wi-Fi | The updater works with development keys. Over Wi-Fi ran on no unit, and the first image must carry it | Design updates and recovery for one build | [On C](ONE_BUILD_UPDATE.md#on-c) and [over Wi-Fi](ONE_BUILD_UPDATE.md#over-wi-fi), with the release build | For the power cut and buttons |
+| M10 | **A stranger's path works on a new card**: Raspberry Pi Imager, first start, copy games, saves, an update | Never done. There is no spare card or card reader | A thread prepares, dani does it | [INSTALL](INSTALL.md) followed word for word | Yes |
+| M11 | **A way back**: L2 + R2 to the previous build, and the original card for a black screen | Going back worked on A. Repair of a damaged build ran only in the emulator | Design updates and recovery for one build | Steps 3 of [what needs a person](HANDHELD_CHECKS.md#what-needs-a-person) | Yes, holds the buttons |
+| M12 | **Source and license texts** go with the download | On `main`. The [bundle command](ALPHA_SOURCE_OFFER.md) never ran on a real build. Files added since the license review (systems, sounds, filters, fonts, themes, menu designs) are unchecked, also for names and looks copied from other products | Prepare licenses and source download | `MISSING.txt` absent, no `01 MISSING.txt` on the console | No |
+| M13 | The default menu background's origin is known, or it is replaced | Origin not recorded | dani | A license line, or our own picture | Yes |
+| M14 | Testers are told what was never run: the newer screen and the LPDDR3 consoles (512 MB, 1 GB) | Done, in [known problems](#known-problems). No such unit exists here | | Only the hardware can prove they work | No |
+| M15 | The configurator makes the download a person chose (dani, 2026-12-22) | Works in host tests. No build with parts ran on a handheld; the download is off | Make the birdOS page easy to use | [Steps 3 to 7](CHOICES.md#order-to-build-it) | No |
+| M16 | A few themes (dani, 2026-12-22) | Adding and choosing one is on `main`, on no unit. Styles not picked | dani picks | One look on a handheld | Yes, the pick |
+| M17 | [Apps and the app store](#apps-in-the-alpha) (dani, 2026-12-24) | Store off, no apps key, no app ran on a handheld | Try every app like a tester | Checks A1 to A7, then each listed app once | The key and publishing |
+
+M15 to M17 are there because dani asked for them, not because a tester could be harmed without them.
+
+#### Should be done
+
+| What | State |
 | --- | --- |
-| Updates on the console: install, keep, go back | [On C](ONE_BUILD_UPDATE.md#on-c), on A for build 13, and builds 13 to 15 on A and C through Tools > Update |
-| A power cut during install, go back or repair | Build 16's check of every card write, on the Mac. Keep is not safe yet, see below |
-| One image grows to fill a card | Card A, 2026-12-22, with a permission fix made afterwards. Other sizes pass host tests |
-| L2 + R2 card mode and going back | Card A. Repair of a damaged build ran only in a guest |
-| Rescue tool and updater take a release key and a spare | Host and guest ([limits](ONE_BUILD_UPDATE.md#signing-keys)) |
-| The crash log tells a crash from a restart | A, B and C. Holding the power key is not tried ([trial](CRASH_LOG.md#device-trial)) |
-| An image privacy sweep exists and has passed once | [check-card-image-privacy.py](../tools/cloud/check-card-image-privacy.py), on a signed test image of build 10 |
+| Host tests green on GitHub | The last two hourly runs failed. The latest one failed on a stale release page catalogue, whose test passes at `361fcf1` |
+| A second brand of card | Only the cards in A, B and C |
+| Join Wi-Fi and pair a controller on a handheld | One Wi-Fi join, no pad ([checks 8 and 9](HANDHELD_CHECKS.md#what-needs-a-person)) |
+| macOS and Windows with the card: the BIRD drive, their disk checkers | Not tried |
+| Confirm the alpha still ships loader `fe50103b` | A runs the faster `next-b`. A loader never changes by update, so testers would keep the one in the image |
+| HDMI stays hidden until tried | [Device checks](HDMI.md#device-checks) not run |
+| Box64 and Box86 with the replaced x86 files | Checked as files only |
+| Ask for DraStic permission | Not sent. The alpha does not wait for the answer |
 
-**Known open work.** Small is under a day of one thread's work, medium one to three
-days, large more. Sizes are estimates and leave out waiting for a person.
+#### Can wait
 
-| Work | Size |
+An LPDDR3 and a newer-screen unit, support for that screen ([design](UNIT_SETUP.md)), the loader design,
+BIRD size, automatic fallback, a lawyer's answers, identical clean builds, another download host and
+the cause of C's one restart.
+
+#### dani's part, shortest first
+
+**From anywhere, a few minutes**
+
+1. Later, when the features are enough: say what the alpha holds (M1).
+2. Say where the menu background came from, or have it replaced (M13).
+3. Optional: send the DraStic request. Only if those apps are listed: Habbening's OK for the Brattoi
+   logo, and RetroAchievements listing "birdOS-Offline".
+
+**At the Mac, about ten minutes**
+
+4. Make the release key and the spare ([commands](ONE_BUILD_UPDATE.md#signing-keys)) and the apps key and
+   its spare. Back them up apart. Never in the repository.
+
+**To buy**
+
+5. A spare microSD card of another brand and a USB card reader. A 512 MB or 1 GB console is optional.
+
+**One sitting beside the handhelds**, once the alpha build and its image are on the Mac. About 50
+minutes by the guesses in [HANDHELD_CHECKS](HANDHELD_CHECKS.md#what-needs-a-person), plus the new card
+and the apps.
+
+6. New card: write the image with Raspberry Pi Imager and follow [INSTALL](INSTALL.md) (M10).
+7. On it: install an update, cut its power once while it says "INSTALLING", go back with L2 + R2
+   (checks 1 to 3, M9 and M11).
+8. Everyday use (checks 4, 5 and 14 to 17), then headphones, a controller and Wi-Fi (checks 7 to 9).
+9. Open each new menu row and each listed app once (M5 and M17).
+
+**Last:** pick the theme styles when they are offered (M16), then say when to publish and open the
+invite. Nothing is published before that.
+
+#### Apps in the alpha
+
+The store, the package format and the menu's side are on `main` ([APPS](APPS.md)). The store is
+still switched off. In order:
+
+| Step | Who |
 | --- | --- |
-| **Keep can cost saves after a power cut.** The [safer deletion](SOURCE_SYSTEM_HANDOFF.md) is on `main` and in build 18's commits. Left: build 18's own power-cut check | Small |
-| **A power cut while a save is replaced can leave no save of that name**, and in build 17 and 18 still can. [Fixed on `main`](../tools/cloud/README.md#exfat-replace-check) in the exFAT driver, for the build after 18. Left: that build's kernel, and the time of a save on A | Small |
-| **An update on a card with a write cache** could store its steps out of order. [Fixed on `main`](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes), for the build after 18. A's and C's cards have no such cache | Small |
-| Build 17 (`9d5b19a8`): signed, and its power-cut check passed. On A since 24 December, kept. On C since 24 December, not kept yet. It finishes a cut Keep on the console, but **don't run Keep with it**. Build 16 does not go on A | Small |
-| The configurator: packs from one build, start them on C, time them, the updater with a chosen set, parts on the release page, then turn the download on ([steps 3 to 7](CHOICES.md#order-to-build-it)) | Large |
-| A few themes. Adding and choosing one is on `main`, not on a handheld. The themes themselves wait for dani's pick of styles | Large |
-| Release build and public image: two release keys, the empty `release` file beside them, `image.py --signed` with the trust file. No image has been made with a release key | Medium |
-| Source offer, license texts and a credit for Exophase in the image and the download. One archive (`assets.tgz`) is unreviewed and no command makes the complete bundle yet ([plan](ALPHA_SOURCE_OFFER.md)) | Medium to large |
-| Host tests on GitHub are green again on `8637971a` (24 December). Some are still skipped there for missing packages | Small |
-| Every app and menu row testers can see has been used once on a handheld, or is hidden. Most new apps have never run on one | Medium to large |
+| Make the apps key and its spare | dani |
+| Build the alpha with `apps.pub` beside the build's key ([release.sh](../tools/system/release.sh)), so it trusts the packages | A build |
+| Open the store: its `menu.tsv` row from `later` to `open app:store` | One line, once the key exists |
+| Build every package with the system's own compiler, its musl compiler and Docker, and make the list (`app.py catalogue`). No one command does this yet | A thread, on a machine with the system's SDK |
+| Publish the packages and `apps.tsv` as the GitHub release `apps` | dani says when |
+| Store checks A1 to A7 ([APPS](APPS.md#on-a-handheld)), then each app once on a handheld, or leave it out of the list | A person with a unit |
 
-**Unknown until the test is run**
+An app left out of `apps.tsv` is not offered, so one that isn't ready does not hold the alpha.
 
-| Question | Test |
-| --- | --- |
-| Is every save safe after a cut during Keep with the safer deletion, also after a repair on a computer? In the worst case tried with build 17, `fsck.exfat -y` emptied 60 of 120 saves | The same cut and repair runs on the new build. macOS and Windows disk checkers are not tried. Until then, copy the saves off before a computer sees the card |
-| Does a stranger's path work? | Write the public image with Raspberry Pi Imager to a new card, follow [INSTALL](INSTALL.md) on a console: first start fills the card, copied games appear, saves work, an update installs |
-| Does the exact build work in daily use? | [HANDHELD_CHECKS](HANDHELD_CHECKS.md#what-needs-a-person) 1 to 5 and 14 to 17 on it |
-| What do Windows and macOS do with the visible BIRD drive? | macOS was checked on a card. Copying files to BIRD by hand, and Windows, were not |
+**Built on 2026-12-24 from `main`, with a throwaway key.** 21 recipes make a package, the store's
+own code adds all 21 to a folder card, and their rows show in the emulated menu. The browser was not
+rebuilt (hours; a package was built on 2026-12-23). Where the system's SDK or musl compiler is named
+below, Ubuntu's compiler stood in, so those packages are not ones to publish. **No app has run on a
+handheld.**
 
-**Only dani**
-
-- Create the release key and the spare on the Mac ([commands](ONE_BUILD_UPDATE.md#signing-keys)) and keep them backed up apart.
-- Pick the theme styles.
-- Say when to publish, and open the Discord invite.
-- Before the apps that need them ship: Habbening's OK for the Brattoi logo, RetroAchievements listing
-  "birdOS-Offline", and a key for signing apps (without one the store adds none).
-- The DraStic permission request is worth sending, but the alpha does not wait for the answer.
-
-**The alpha can wait for** two identical clean builds, power cuts during updates on
-real cards, HDMI, an LPDDR3 test and the BIRD size for the public release. An
-interrupted update on an alpha card can be fixed by installing again, after copying
-BIRD-DATA.
+| App | Built with | Before it goes on the list, beyond its handheld try |
+| --- | --- | --- |
+| Clock, Photos, Game picture, Shortcuts, Terminal | Its own recipe | |
+| Moonlight | Its own recipe | A PC with Sunshine |
+| Kerf, SunVox | Its own recipe | |
+| LittleGPTracker | Its own recipe, after a fix (the container lacked Pillow) | Silent until a person adds drum samples |
+| Brattoi | Its own recipe, after a fix (took the build host's libraries) | The logo's OK for birdOS |
+| File sharing, Files, Playtime, Scraper | Stand-in for musl | Screen limits do not cover installed apps |
+| Backup, Own cloud, RomM, Radio, Syncthing, Tailscale | Stand-in for the SDK | A real server or account |
+| Achievements | Ubuntu's compiler and libcurl | An SDK build of RetroArch and PPSSPP with its patches, and RetroAchievements told about birdOS-Offline |
+| Web browser | Not rebuilt | Never drawn on the real graphics chip |
 
 ### Beta
 
@@ -184,6 +269,9 @@ the alpha waits for it. This is why:
 | Bad build | Write the older image again | Go back with L2 + R2, unless the new build stops too early for that |
 | Lost or leaked key | New image and a reinstall for everyone | A lost key is replaced by an update signed with the other. A leaked key can sign builds until each console has updated |
 | Fits | A few testers and a few builds | Frequent builds |
+
+A release build can also [fetch the file over Wi-Fi](ONE_BUILD_UPDATE.md#over-wi-fi) when the person asks
+for it. The first alpha's image has to carry that for the second to arrive this way. It has not run on a handheld.
 
 The updater must be in the image testers flash. The first image test on card A
 does not need it, because that tests the first start and filling the card.

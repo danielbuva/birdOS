@@ -368,6 +368,51 @@ index["main"](["--no-normalize", str(card)])
                     self.assertEqual(user.read_bytes(), b"original content")
                     self.assertEqual(new_user.read_bytes(), b"new content")
 
+    def test_lists_follow_renamed_files(self) -> None:
+        state = self.card / "Bird" / "state"
+        snes = self.card / "ROMS" / "SNES"
+        songs = self.card / "MEDIA" / "LISTEN"
+        for folder in (state / "collections", snes, songs):
+            folder.mkdir(parents=True, exist_ok=True)
+        big = b"a" * 200000
+        (snes / "Old.sfc").write_bytes(big)
+        (snes / "Twin.sfc").write_bytes(b"twin")
+        (songs / "song.mp3").write_bytes(b"song")
+        favorites = state / "favorites.txt"
+        favorites.write_text("system:SNES\n/storage/roms/SNES/Old.sfc\n")
+        rpg = state / "collections" / "rpg.txt"
+        rpg.write_text("/storage/roms/SNES/Twin.sfc\n/storage/roms/SNES/Old.sfc\n"
+                       "/storage/media/LISTEN/song.mp3\n/storage/roms/SNES/never-there.sfc\n")
+        friend = self.card / "Bird" / "players" / "2" / "collections"
+        friend.mkdir(parents=True)
+        (friend / "mine.txt").write_text("/storage/roms/SNES/Old.sfc\n")
+        run_index(str(self.card))
+
+        # A rename, a move into a folder, and a game copied twice before the
+        # first copy went: that one is a guess, so its line stays.
+        (snes / "RPG").mkdir()
+        (snes / "Old.sfc").rename(snes / "RPG" / "New name.sfc")
+        (snes / "Other.sfc").write_bytes(b"a" * 100000 + b"b" + b"a" * 99999)
+        (snes / "Copy 1.sfc").write_bytes(b"twin")
+        (snes / "Copy 2.sfc").write_bytes(b"twin")
+        (snes / "Twin.sfc").unlink()
+        (songs / "song.mp3").rename(songs / "Song.mp3.mp3")
+        output = run_index(str(self.card))
+
+        self.assertIn("followed 2 renamed files", output)
+        new = "/storage/roms/SNES/RPG/New name.sfc"
+        self.assertEqual(favorites.read_text(), f"system:SNES\n{new}\n")
+        self.assertEqual(rpg.read_text(),
+                         f"/storage/roms/SNES/Twin.sfc\n{new}\n"
+                         "/storage/media/LISTEN/Song.mp3.mp3\n/storage/roms/SNES/never-there.sfc\n")
+        self.assertEqual((friend / "mine.txt").read_text(), f"{new}\n")
+        moves = (self.card / "Bird" / "library" / "moves.tsv").read_text()
+        self.assertIn(f"/storage/roms/SNES/Old.sfc\t{new}\n", moves)
+        # One copy goes, and what is left is no guess any more.
+        (snes / "Copy 2.sfc").unlink()
+        run_index(str(self.card))
+        self.assertTrue(rpg.read_text().startswith("/storage/roms/SNES/Copy 1.sfc\n"))
+
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
         touch(self.card / "ROMS/GBA/C.gba")
@@ -551,6 +596,32 @@ index["main"](["--no-normalize", str(card)])
         data = self.catalog.read_bytes()
         counts = struct.unpack_from("<IIII", data, 20)
         self.assertEqual(counts, (0, 0, 0, 0))
+
+    def test_scummvm_folder_without_a_hook_still_shows(self) -> None:
+        games = self.card / "ROMS/SCUMMVM"
+        touch(games / "Beneath a Steel Sky/sky.dsk")
+        touch(games / "Flight of the Amazon Queen/queen/queen.1")     # unpacked twice deep
+        (games / "Own").mkdir(parents=True)
+        (games / "Own/mine.scummvm").write_text("monkey")
+        touch(games / "Own/monkey.000")
+        (games / "Still copying").mkdir()
+        run_index(str(self.card))
+        hooks = sorted(p.relative_to(games).as_posix() for p in games.rglob("*.scummvm"))
+        self.assertEqual(hooks, ["Beneath a Steel Sky/Beneath a Steel Sky.scummvm",
+                                 "Flight of the Amazon Queen/queen/Flight of the Amazon Queen.scummvm",
+                                 "Own/mine.scummvm"])
+        self.assertEqual((games / "Own/mine.scummvm").read_text(), "monkey")
+        data = self.catalog.read_bytes()
+        self.assertEqual(struct.unpack_from("<IIII", data, 20)[1], 3)
+        age_tree(self.card)
+        run_index(str(self.card))
+        self.assertEqual(sorted(p.relative_to(games).as_posix() for p in games.rglob("*.scummvm")), hooks)
+
+    def test_scummvm_hooks_respect_a_kept_layout(self) -> None:
+        touch(self.card / "ROMS/SCUMMVM/Game/data")
+        touch(self.card / "Bird/library/keep-layout")
+        run_index(str(self.card))
+        self.assertEqual(list((self.card / "ROMS/SCUMMVM").rglob("*.scummvm")), [])
 
     def test_header_output_compiles_the_same_identity(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")

@@ -1,0 +1,57 @@
+birdOS
+Copyright (c) 2026 Daniel Valdecantos and contributors
+
+birdOS's own code is free software under the GNU General Public License,
+version 2 or later. There is NO WARRANTY. The license follows these credits.
+The other parts keep their own licenses: see their files in this list.
+
+Source code
+The complete source of a published version is offered where it is downloaded:
+https://github.com/danielbuva/birdOS/releases
+
+birdOS is free and never sold. Some parts it carries may only be passed on
+without charge.
+
+Credits
+DraStic, the Nintendo DS emulator, is by Exophase. It is closed software and
+its author has not given birdOS permission to include it.
+ROCKNIX: system files, patches and settings (GPL 2). https://rocknix.org
+Linux, U-Boot, Trusted Firmware-A and the packages Buildroot builds.
+RetroArch and its assets by the libretro project; each core by its authors.
+KOReader, PPSSPP, OpenBOR, mpv, Box64 and Box86 by ptitSeb, PortMaster.
+QR codes: QR Code generator by Project Nayuki (MIT).
+PDF guides: bird-page (AGPL-3.0-or-later, our code) with MuPDF by Artifex.
+The letters of game guides: Spleen, BSD-2-Clause, its notice:
+
+Copyright (c) 2018-2026, Frederic Cambus
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+Realtek wireless firmware, redistributed unmodified.
+
+RetroArch assets (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)
+Fonts and their licenses are listed under "RetroArch assets". The menu sounds
+are by ViRiX Dreamcore (CC BY-NC 3.0, davidm@virixcore.net).
+The menu wallpapers and their authors are listed under "RetroArch assets";
+jdgleaver drew or modified most of them.

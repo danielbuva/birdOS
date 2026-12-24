@@ -14,11 +14,14 @@ State: in the source, host-tested, on no unit. dani set the nine roots and the t
 | **Watch** | **Create** | **Tools** |
 | **Recent** | **Manage** | **Quit** |
 
-Our menu lists them from top to bottom in that order, nine rows on one screen.
+Our menu lists them from top to bottom in that order, on one screen. Create and Tools are
+there only once they hold an app the person added (dani, 2026-12-24), so a new card shows
+seven rows and these two come in between Watch and Recent.
 
-- **Nothing opens an empty page.** A page or list without rows is not shown. A root keeps
-  its place so the others don't move: it is drawn quietly and A does nothing. Create and
-  Tools are like that until their first app exists.
+- **Nothing opens an empty page.** A page or list without rows is not shown. Create and Tools
+  are left off Home too. Any other root keeps its place so the rows don't move as the card
+  changes: it is drawn quietly and A does nothing. On a cold start the app rows are read behind
+  the first picture, so Create and Tools appear a moment after it; the selection stays on its root.
 - **A list still being read says LOADING.** If it turns out empty, the menu steps back.
 
 ## The file
@@ -29,7 +32,7 @@ screen. A dot in the id puts a row on the page before it.
 | Kind | A does |
 | --- | --- |
 | `page` | Opens the rows below it |
-| `list` | Opens a list from the card: systems, ports, favorites, recent, listen, read, watch |
+| `list` | Opens a list from the card: systems, ports, favorites, recent, search, listen, read, watch, collections |
 | `open` | Ends the menu with an [action](SUPERVISOR.md); the supervisor runs the app and comes back |
 | `setting` | Changes the value in place |
 | `info` | Nothing. The row shows a fact |
@@ -78,6 +81,71 @@ stays there as a plan; the app that fills it brings the real row.
   The lines stay in the person's files and count again after a reinstall.
 - **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 32 rows and 8 KB.
 
+## Search
+
+Host-tested, on no unit ([M8](HANDHELD_CHECKS.md)). **Play > Search** finds games by name. The screen holds what was typed, four results and a keyboard of letters and
+digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
+
+- **Matching:** every word typed must be somewhere in the name. Signs are left out, so PACMAN finds PAC-MAN. Names that begin with the first
+  word come first, then names with a word that does, then the rest, each in library order. 18 letters at most.
+- **Keyboard:** the D-pad moves, A types, B erases, and leaves once nothing is typed. Up from the top row and Down from the bottom row go to the results.
+- **Results:** Up and Down move, L1 and R1 turn pages, A plays, Y marks a favorite, B goes back to the letters. The system of the lit game stands above the help line.
+- **After a game** the same search and the same row are there again. The Menu button leads to Recent and back.
+- **Cost:** nothing until the screen is opened. A letter reads every name once: under a millisecond for a few thousand games (estimate, not measured on a unit).
+  The program grows by the code and 200 KB of untouched memory. No index, no file.
+- The slot menu and `tools/frontend/plain.c` have no Search row.
+
+## Emulator and power
+
+Host-tested, on no unit ([M9](HANDHELD_CHECKS.md)). **Start** on a system in Play > Systems, or on a game in any list (also
+Favorites, Recent and a search result), opens two rows: the emulator and the power mode. Left, Right or A change the lit
+one, which is saved at once. B goes back. The line under the systems list says so.
+
+| Folder | Usual core | Also offered |
+| --- | --- | --- |
+| GB, GBC | gambatte | mgba |
+| MD, SEGACD | genesis_plus_gx | picodrive |
+| MS | gearsystem | genesis_plus_gx, picodrive |
+| GG | gearsystem | genesis_plus_gx |
+| MAME | mame2003_plus | fbneo |
+| FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
+
+The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names. A core that
+isn't on the card is not shown, and a system with one core says **Only one**.
+
+- **Saves.** Each core has its own `Saves/` and `States/` folders, so it never reads what another wrote. A game that goes
+  to the other core starts without the first one's saves, and finds them again after going back. Without managed saves
+  (`bird-saves-v1`) the choice of core is ignored, and so it is while two handhelds [play together](NETPLAY.md), which need the same one. Arcade cores expect different ROM sets, so a game may not start on the other.
+- **Order.** The game's own line, then its system's, then the usual core and [the power mode in settings](GAMING_STACK.md),
+  field by field. A game whose emulator says **As system** follows the system.
+- **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`.
+  The address is the game's path or `system:` and its folder. A line that chooses nothing is removed.
+- **Cost.** Nothing at start. The menu reads the file when the page opens, a launch reads it once.
+- A locked menu (Kiosk, Kids) has no such page.
+
+## Together
+
+On no unit. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.
+
+## Time left
+
+On no unit. **Manage > Hardware > Battery** starts with TIME LEFT, and the title bar of the
+[menu in a game](GAME_MENU.md) shows the same number beside the percent. `bird-powerstate` times each percent that goes
+by while awake and off the cable ([bird-timeleft.h](../launcher/bird-timeleft.h)) and writes whole minutes, to the
+nearest ten, to `/run/bird/battery-left`. It shows nothing until it has timed five percent, nothing on the cable, and
+from one hour on only whole hours: the chip can't measure what is drawn. The learned rate is kept over a restart
+(`Bird/state/battery-rate`), so a much heavier game than usual is followed only percent by percent.
+
+## Start picture
+
+On no unit. **Manage > Appearance > Start picture** (action 28) chooses the picture behind the menu:
+[a picture of your own](START_PICTURE.md).
+
+## Players
+
+On no unit. **Manage > Players** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).
+Favorites and Recent are the chosen player's. The row is not there in a locked menu, like the rest of Manage.
+
 ## Game pictures
 
 Host-tested, on no unit (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
@@ -107,6 +175,58 @@ For all of them:
   beside the list: at most 288 by 272. A larger one counts as none. So does a system whose table is over 512 KB (16,000 games).
 - **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
 
+## Sounds, screensaver and clips
+
+Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS10).
+
+| Row | Choices | File in `Bird/state` |
+| --- | --- | --- |
+| Menu sound | Off, Clicks, Music, Both | `menu-sound` |
+| Screensaver | Off, On | `screensaver` |
+| Game clips (only with the scraper) | Off, On | `game-clips` |
+
+**Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
+datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
+skips the service. It starts after applications are ready ([the first press](#the-first-press) covers the time before), and lets go of the sound device when a game starts, in
+standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
+our own tune when there are none. The tune and the clicks are made by the program from numbers
+(`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
+
+### The first press
+
+With Clicks or Both, the first press after the picture is heard (dani, 2026-12-24). Host-tested with a stand-in sound
+chip, on no unit (MS8 to MS10). The sound service only comes once applications are ready, so until then a second
+program plays: `bird-click` (`kernel/rocknix/stock-root/bird-click.c`, 4 KB, no libraries).
+
+| Step | When | |
+| --- | --- | --- |
+| `post-flash.sh` starts it | Release check passed and BIRD-DATA mounted, about 225 ms after Linux starts (estimate) | Only if `Bird/state/click-level` is there. It writes the pid file at once |
+| It takes the menu's socket | At once | Presses wait there |
+| It opens the codec without waiting, sets the mixer as last heard | [2 to 45 ms](AUDIO_SESSION.md#start-up) more (A, build 18) | A press that waited sounds now |
+| `bird-chime` asks for the socket | When the sound service is up | It lets go at the next half second without a press, 3 s at the latest |
+| PipeWire opens the card | Once `bird-click` is gone (`BIRD_CODEC_JOB`) | It stays powered, so nothing should pop |
+
+The speaker has one holder at the start. `post-flash.sh` writes `/run/bird-click.pid` before the program is even
+copied, so the sound service never starts its own wake beside it. `bird-click` never waits for a speaker that is
+taken: it leaves the mixer alone and goes. It removes the file however it ends, and a number left by one that died
+no longer runs, so the speaker is then woken as usual.
+
+A press can be made at about 380 ms. With A's build 18 figures the codec takes samples from about 270 to 280
+(estimate), so the first press should be on time. When the speaker is really audible after power-up has not been
+measured (MS8). It also lets go at once for a game or an app, and after 8 seconds whatever happens.
+
+`click-level` is the codec's mixer as it was when `bird-chime` last saw it, so volume and route are the person's. It
+is removed when clicks are turned off, and when sound goes to a TV or a headset. With no file, nothing is started:
+the start with sounds off tests for it once.
+
+**Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) or
+"BIRDOS", at a new place every 10 seconds. The first press only ends it. The screen still dims, 5 minutes after the
+last press instead of 1, and auto sleep counts from the same moment as before. A locked Kids menu shows the name only.
+
+**Clips:** when the highlight has rested a second on a game with its picture beside the list, the clip takes the
+picture's place and repeats. Any press stops it, so nothing is read or drawn while a person scrolls. The menu decodes
+no video: it draws frames the [scraper](SCRAPER.md#clips) made earlier.
+
 ## Settings are rows, not apps
 
 A setting that is a choice belongs in the tree. The menu draws it like every other row, so
@@ -117,6 +237,10 @@ the card is written after it. If that fails the old value comes back.
 
 L2 and R2 go to the first game of the last or next letter in a list of games, songs, books or films.
 L1 and R1 turn a page.
+
+A name too long for its row ends in two dots, as a long side label does; the lit row then moves. The line of button
+hints stays inside its strip: when it is full it first drops the word beside L1 and R1, then closes up, then drops L1
+and R1, and only then shortens the random game's word to "?".
 
 An app is for what needs its own screen: typing a Wi-Fi password, pairing, testing buttons,
 an update. The battery app is no longer used by this menu. Its two settings moved into the tree
@@ -136,12 +260,12 @@ when the file does.
 | `app:portmaster`, `app:clock/timer` | An app, or one of several rows of an installed one |
 | `menu-play-ports` | A page of this tree |
 
-Playlists will get a line of their own once the catalogue has them. It has none today.
+A playlist is a [collection](COLLECTIONS.md) of songs.
 
 **Recent** ([its page](RECENT_GAMES.md)): opening a game, song, book, film or app puts it
 first. It is never there twice. Moving through menus and changing settings don't count.
 
-**Favorites:** Y adds or removes the selected row, on a game, song, book, film, album,
+**Favorites:** Y opens "Add to", where Favorites is the first row and [collections](COLLECTIONS.md) follow. It takes a game, song, book, film, album,
 system, app or page. Not on the roots, and under Manage and Quit only on the
 input tester. Places come first in the order they were added, then games in library
 order. Up to 128 places, any number of games. B from something opened there leads back to it.
@@ -154,10 +278,10 @@ show this page like any other.
 
 ## Tiles
 
-**Manage > Appearance > Home tiles** changes any of the nine. There are ten roots: the nine
-above and Favorites. A tile that takes a root another tile has swaps with it.
+**Manage > Appearance > Home tiles** changes any of the nine, on rows 1 to 9. There are eleven roots: the nine
+above, Favorites and Collections. A tile that takes a root another tile has swaps with it.
 
-- **The root without a tile stays in reach.** Favorites is then the last row of Play, any
+- **A root without a tile stays in reach.** Favorites and Collections are then the last rows of Play, any
   other root the last row of Manage.
 - **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
 - `Bird/state/home-tiles` holds the nine ids on one line, such as
@@ -188,7 +312,7 @@ offset 0, which reaches the first eight). Who else uses that block, read in the 
 
 | Who | What it uses there |
 | --- | --- |
-| Boot ROM | **Unknown.** Its CPU wake-up flag and address are outside the block, at 0x070005c0 and 0x070005c4 (U-Boot 2026.01, `fel_utils.S`, H616). No listing or register list of the H616 ROM was found, so nothing shows that it leaves these words alone |
+| Boot ROM | Not touched in the public H616 ROM ([BOOT_ROM](BOOT_ROM.md#what-depends-on-us)); that A has that ROM is unchecked. Its CPU wake-up flag and address are outside the block, at 0x070005c0 and 0x070005c4 (U-Boot 2026.01, `fel_utils.S`, H616). |
 | Allwinner's own first stage (stock firmware) | 0x108 on an older chip, the A23: 0x5aa5a55a there starts USB recovery ([Chen-Yu Tsai](https://www.mail-archive.com/linux-sunxi@googlegroups.com/msg34500.html)). Not read for the H700, so other words are open |
 | PaperPlane and other firmware | Not checked. A card of theirs in the same handheld could read or change the word |
 | BL31 (upstream, H616 port) | None. CPU entry and power are at 0x07000400 and up, 0x08100000 and 0x09010000 |
@@ -213,24 +337,43 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 
 ## Languages
 
-Host-tested, on no unit ([M5](HANDHELD_CHECKS.md)). **Manage > System > Language**: English, Spanish or Brazilian Portuguese.
-The whole menu changes with the press. Names of games, folders and installed apps stay as they are, and so do
-the screens outside the menu: Wi-Fi, Bluetooth, the input tester, updates, messages and the apps.
+**Manage > System > Language**. English is built in. Every other language is one file the card may or may not hold,
+and left and right pass over the ones it doesn't. A on the row opens the Language screen (`bird-store languages`, the
+address `languages` of an `open-app` request), where one is also downloaded or removed; a frontend can open it the same
+way and reads the choice again afterwards. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
 
-- **English costs nothing.** The program holds English only. Another language is one file of 2 KB in SYSTEM,
-  `/usr/share/bird-menu/es`, read once the card is there. The menu after a game knows the language from the menu before it: in
-  English it reads nothing more, in another language it reads that file before its first picture.
-- **A cold start draws its first picture in English**, because no file can be read yet, and changes when the card is there, like
-  changed [tiles](#tiles). On A that is about 0.3 s later, and the screen lights in between (estimate). [The register](#the-first-picture) that would
-  cure the tiles has room for a language too.
-- **The texts** are in [launcher/menu-text](../launcher/menu-text), one file for each language: the English text, a tab, the translation. The words the
-  menu says besides its rows are the last part of `menu.tsv`. The generator refuses a missing text, one that doesn't fit, one the menu no longer has, and a mark on
-  a word in the help line, which has no room for it.
-- **To add a language:** its file, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the launcher's font.
-  The console build writes the files with `generate-launcher-menu.py --languages`.
-- **A file of another build** changes nothing: it carries the identity of the English texts. The menu then stays as it was and says that the setting was not saved.
-- **Chinese is not possible this way.** Its characters don't fit five by seven dots, so it needs a second way to draw text and a font.
-- Both translations are ours and no native speaker has read them.
+## Locking the menu
+
+Kid and kiosk mode (dani, 2026-12-24). Host-tested, on no unit (M7).
+
+**Hold L1, L2, R1 and R2 and press Select**, anywhere in the menu, to lock it. The same buttons unlock it.
+**Manage > System > Lock mode** says which of the two the buttons turn on:
+
+| | Kiosk (the usual one) | Kids |
+| --- | --- | --- |
+| Home | Play, Listen, Read, Watch, Recent, Quit | Favorites, Quit |
+| Can play | Everything | What a grown-up made a favorite, and what is inside it |
+| Recent and the Menu button | Yes | No |
+| Manage, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
+| Y (Add to) | Off | Off |
+
+So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. [Search](#search) is not there in Kids, and a favorite of it does nothing.
+
+- **The mode in force** is one word, `kids` or `kiosk`, in `Bird/state/lock`. No file means unlocked. Anything else in it
+  locks as a kiosk, so a damaged file doesn't open the settings. It survives a restart. Deleting the file on a computer unlocks too.
+- **Other programs** that must not run while locked (a switcher, remote access) look for that file.
+- **Cost:** a cold start reads that file once, when the card is there, before anything queued can start. A return from a game reads
+  nothing: the mode travels in the return record. Nothing is added before the first picture, so for the moment until the card is
+  there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Manage can be changed in that time.
+- **Inside a game** the menus are locked too: RetroArch's (its hold-button shortcuts to save, load and quit stay), the
+  PSP pause menu and the DS menu button. The [game switcher](GAME_SWITCH.md) is off in Kids.
+- **Unlock code** (Manage > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,
+  the D-pad, L1 or R1. Unlocking then asks for the same four after the chord. A wrong one stays locked, Select or Menu gives up.
+  It is kept in `Bird/state/lock-code`. It stops a child who has seen the buttons, not someone with a computer.
+- **A forgotten code:** hold L2+R2 as it starts (the card shows up on a computer) and delete `Bird/state/lock` and
+  `Bird/state/lock-code`.
+- **Not locked yet:** the menus of ports. A theme that isn't our menu doesn't know the chord. The themes are under
+  Manage, so a locked menu can't switch to one.
 
 ## For another frontend
 
@@ -239,11 +382,13 @@ a page on this card and holds the rules of point 1. Read the `.tsv` when it isn'
 [FRONTENDS](FRONTENDS.md#adding-one). Keep these the same:
 
 1. Labels, order and trails, the hidden rows, and the rule for the root without a tile.
-2. Addresses in `favorites.txt` and `recent.txt`, and lines you don't know stay in the file.
+2. Addresses in `favorites.txt`, `recent.txt` and `collections/NAME.txt`, and lines you don't know stay in the file.
 3. The files of the settings.
 4. The rows of installed apps, with their rules.
 5. The language, with `read_menu_language()` in the tree's header. The letters with a mark are small letters in the texts.
-6. Exit status as the action. Node numbers hold within one build only: keep them in `/run`,
+6. [The lock](#locking-the-menu): `menu_lock = read_menu_lock()` once the card is there, before anything can start.
+   Just before it `read_person()` from `launcher/bird-person.h`, and Favorites and Recent through `person_path()`: [whose lists](PLAYERS.md).
+7. Exit status as the action. Node numbers hold within one build only: keep them in `/run`,
    never on the card.
 
 The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the tree yet.

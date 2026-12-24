@@ -19,6 +19,7 @@ phase lead keeps this table true.
 | Console rates and 120 Hz ([DISPLAY_REFRESH](../../docs/DISPLAY_REFRESH_PROPOSAL.md)) | `--arm 59.73`, `--arm 119.46` | play-trace, with stays in ms so rates compare. The probe judges lateness by the session's own interval. [refresh-look](#a-look-at-another-refresh-isolated-lab-only) for the switch itself | |
 | RetroArch late reading ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#late-reading)) | `--arm late` | Probe: `read_to_next_queued_dispatch_ms`, the time from reading the pad to the picture. `runner_evidence` keeps the delay, slowest frame, lead and late flips that the frontend logs, and the report refuses a run without GPU times. play-trace for late pictures | |
 | Kiosk commit time | `--arm lead0` | [kiosk-latency](#kiosk-frame-queue-client-isolated-lab-only) | |
+| Keymap the kiosk hands out, with and without letters | | [kiosk-keymap.py](kiosk-keymap.py) | |
 | Kiosk without its own copy ([FRAME_PATH](../../docs/FRAME_PATH.md#the-kiosk-change)) | `--arm scanout` | kiosk-latency for the wait, play-trace for GPU awake and late pictures | |
 | Films on the video decoder ([VIDEO_DECODE](../../docs/VIDEO_DECODE.md#trial-on-b)) | `--arm decoder` | play-trace for core time and wakeups, MPV's own count of dropped pictures | The decoder's own clock and power |
 | RetroArch's cost per frame ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | [frame-cost](#cost-of-a-frame-offline): instructions and bytes, exact on any host | Time and cache misses: play-trace on B |
@@ -30,7 +31,8 @@ phase lead keeps this table true.
 | Thread placement ([SCHEDULING](../../docs/SCHEDULING.md)) | `--place` | play-trace | |
 | Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
 | Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
-| Games ahead of the light, sound at their own rate ([PLAYING_GAMES](../../docs/PLAYING_GAMES.md)) | step 0, no build | [light-race](#drawing-ahead-of-the-light-isolated-lab-only): late lines and the time left. [codec-rate](#a-tone-at-a-games-own-rate-isolated-lab-only): the codec's real rate, gaps, and clicks from a recording | `bird-play` itself brings `--arm play` in step 1 |
+| Games ahead of the light, sound at their own rate ([PLAYING_GAMES](../../docs/PLAYING_GAMES.md)) | step 0, no build | [light-race](#drawing-ahead-of-the-light-isolated-lab-only): late lines and the time left. [codec-rate](#a-tone-at-a-games-own-rate-isolated-lab-only): the codec's real rate, gaps, and clicks from a recording | |
+| The small player ([bird-play](../../apps/player/README.md)) | `Bird/dev/small-player`, or the kit's mounts | Its own last line in `exec.log`: first picture and sound from power-on, late pictures, sound breaks. [check-player.py](../system/check-player.py): the same bytes as RetroArch. [guest/run.py](../../apps/player/guest/run.py): every refresh | Time and power, until C has run it |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
 | Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
 | [First loader stage](../../docs/FIRST_STAGE_RESULTS.md) | a loader digest | `layout.py` for SPL and proper, [first_stage.py](#split-u-boot-text) for linked work, card transfers and BL31 messages, `tune.py profile` for the first proper marker and its seven intervals | No breakdown on old loaders. The final interval includes BL31 and early proper. |
@@ -265,6 +267,30 @@ about half a minute, so take a few hundred frames.
 
 `test-a53-cycles.py` compares 34 sequences with A's numbers when
 `QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
+
+## Trying many forms of one function
+
+`variants.py` takes a hot function with a few choices written into it (`#if K_COPY == 1`),
+builds the combinations, throws out every one with a different result, asks the model above
+what each would cost and climbs to the best. Then a handheld runs them **all**, not only the
+best three, so it also finds what the model got wrong. Choices the model can't judge, such as
+prefetches, are marked and measured too.
+
+```sh
+python3 -B tools/a53/variants.py search spec.json --out "$out/forms" --plugin "$out/cycles.so" --qemu "$qemu/build/qemu-aarch64"
+python3 -B tools/a53/variants.py pack "$out/forms" --why "$out/why" --to "$out/kit"
+# on the unit, the kit under /tmp:  python3 -B try_all.py --hours 3
+python3 -B tools/a53/variants.py read "$out/forms" runs.jsonl --unit B --save
+```
+
+[try_all.py](try_all.py) runs a kit for hours with nobody there. It writes one line after each run, waits while the
+battery is under 22%, a sensor is over 72 °C or a game runs, goes on after a stop, holds the clock and
+puts it back. `read` compares each run with the present form in the same round, and shows what each choice alone changes.
+`--save` adds the best measured and the best estimated form to `predictions.jsonl`, so every later search
+says how far off the estimates usually are.
+
+The forms are ideas of whoever writes them. The loop finds out which of them pay together. It changes nothing in
+a recipe: the winner goes into the source by hand, without the choices, and through its own correctness check.
 
 ## Split U-Boot text
 
@@ -535,6 +561,11 @@ clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu
     -fuse-ld=lld -mcpu=cortex-a53 -O2 -Wall -Werror -Wno-sign-compare -Ilauncher \
     tools/a53/refresh-look.c -o "$scratch/refresh-look"
 ```
+
+`--console` shows each console's rate in turn
+([check B5](../../docs/HANDHELD_CHECKS.md)). Those modes need not be in the
+panel's file: a mode that only moves mode 0's front porches is made on the spot,
+on the original panel only.
 
 The upper white block moves on every refresh, the lower one on every second
 refresh. At a real 120 Hz the upper one is clearly smoother. The twelve cells at

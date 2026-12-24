@@ -65,6 +65,53 @@ The card runs in High Speed: 50 MHz, four bits, 25 MB/s in theory, 23.8 MB/s
 pin banks H and I. No driver or device tree option changes that. What is
 left is reading fewer bytes, in longer runs, while something else happens.
 
+## Programs laid out by use
+
+**Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB
+of packed blocks. RetroArch is 3.5 MB of that and Panfrost 2.6 MB, because both keep the code
+of a start in small pieces between code it never runs, and one byte of a block brings all
+128 KiB. English menu words even lay in the translations: the linker folds a word into the
+tail of a foreign sentence.
+
+[start-order.awk](../tools/system/start-order.awk) puts the functions of a start into one
+stretch, the section `.start`, by the lists [retroarch-start.txt](../tools/system/retroarch-start.txt),
+[mesa-start.txt](../tools/system/mesa-start.txt) and [psp-start.txt](../tools/system/psp-start.txt). The translations get a section of their
+own, `.later`, and address fix-ups are packed. Nothing is left out, no function changes.
+
+| One start, x86-64 | Blocks touched | Packed | Memory for them |
+| --- | ---: | ---: | ---: |
+| RetroArch before | 63 of 133 | 3.3 MB | 7.8 MB |
+| RetroArch now | 30 of 129 | 1.5 MB | 3.7 MB |
+| Panfrost before | 73 of 109 | 3.3 MB | 9.0 MB |
+| Panfrost now, shaders cached | 35 of 105 | 1.3 MB | 4.4 MB |
+| Panfrost now, shaders new | 45 of 109 | 1.7 MB | 5.5 MB |
+
+Counted with `mincore` after a start with read-ahead off, each program alone, blocks packed
+with zlib 9. **PPSSPP** is larger: 21 MB of code, of which a start runs 1.6 MB. Those functions lay in 121 of
+168 blocks, about 7 MB packed, and now in 25, ten of them only for x86. Here the functions of a callgrind recording were
+counted, because this kernel reads ahead for code in any case. Behind them come whole files that a
+real game uses and the tiny test game doesn't, 4.8 MB in all. Code that nothing calls is left out, 1.5 MB. The kiosk and every other GPU program use the same driver.
+
+`bird-ready unpack` reads both programs too. [start-blocks.py](../tools/system/start-blocks.py)
+finds the blocks worth reading from those sections and the build adds them to the list, so it
+reads 3.0 instead of 10.0 MB of the two and keeps 10.5 instead of 30.1 MB of page cache.
+
+**Record a list again** when RetroArch or Mesa changes version, or when the settings pick
+another driver. A stale name costs nothing, a missing one costs a block.
+
+1. Build RetroArch on x86-64 with `-O2 -ffunction-sections`, for C and C++, and Mesa with
+   `-Dgallium-drivers=panfrost,kmsro -Dtools=drm-shim -Dplatforms=wayland`.
+2. Run a game with `--max-frames=30` in a headless Weston under
+   `valgrind --tool=callgrind --demangle=no`, on Mesa's stand-in for the GPU:
+   [no-gpu.c](../tools/cloud/no-gpu.c). Once with an empty shader cache, once with a full one.
+3. [start-list.py](../tools/cloud/start-list.py) turns each recording into names.
+
+For PPSSPP: build it and SDL as `providers.sh` does, on x86-64, and start the disc that
+[check-psp-resume.py](../tools/cloud/check-psp-resume.py) makes, under the same callgrind for 90 seconds.
+
+RetroArch's list also names whole files for what this run cannot see: PipeWire, pads,
+messages, saved places. On A the page tables of a running game tell what is missing.
+
 ## Needs C
 
 1. **The new kernel.** `bird-bench.py boot` and a cold first game launch,
@@ -94,7 +141,7 @@ left is reading fewer bytes, in longer runs, while something else happens.
    It runs as soon as a game can start, before `bird-coldplug`, so Wi-Fi, Bluetooth and a
    Bluetooth controller come a second later. A read that hangs holds them back 4 seconds and no
    longer. If a game is chosen meanwhile, `bird-coldplug` waits its usual 4 seconds after the read.
-   `bird-ready last` then reads the core and the file
+   `bird-ready last` then reads the program and the file
    of the game played last, up to 32 MB, and the kiosk that shows every program but RetroArch.
    It stops when a game starts. A, 1416 MHz, press to the game's own first frame, medians of 4 in ms. SNES
    and N64 on build 17 with `bird-ready` itself, 2026-12-24, Game Boy on build 15 with a stand-in. Game Boy
@@ -111,7 +158,17 @@ left is reading fewer bytes, in longer runs, while something else happens.
    Which blocks of a program [laid out by use](../tools/system/start-order.awk) count is worked out from its sections at each
    build, by [start-blocks.py](../tools/system/start-blocks.py). It stops the build if a new version has left its list behind.
    `unpack` takes 0.9 to 1.0 s and `last` 0.3 to 0.5 s. `last` ends within 1 ms of a game's start. `unpack`
-   goes on for what the game itself needs next and ends before its first frame. Nothing is left running.
+   goes on for what the game itself needs next and ends before its first frame. Nothing is left running. Two
+   processes are no faster, since the card is the limit, and only the blocks a start really touches (42 MB) save 50 ms.
+
+   PSP on A, build 17 with its own PPSSPP, the lines `PSP` and `kiosk` of the list, a stand-in again,
+   medians in ms. The whole list takes 2.3 s to read and holds 58 MB until memory is short:
+
+   | | Nothing in memory | Files unpacked ahead |
+   | --- | ---: | ---: |
+   | First buffer of the kiosk | 652 | 131 |
+   | Sound opens | 930 | 348 |
+   | First picture of the game | 1969 | 1300 |
 
    **Its idle priority has no effect on SYSTEM.** That is a loop device over the page cache, and the kernel's loop
    worker reads the card at normal priority, whatever the reader's is ([loop.c](https://github.com/torvalds/linux/blob/v7.0/drivers/block/loop.c#L391)

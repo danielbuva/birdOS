@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The saves around Play > Together: what a linked game starts from, and what is left when it
+/// ends, when the power goes, or when the supervisor dies. Numbers say how far a save has got.
+namespace game
+
+/// What belongs to the player who is not playing now.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Kept { pub newest: u8, pub save: u8, pub resume: u8, pub aside: u8, pub then: u8, pub traded: bool }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct T {
+    pub other: Kept,
+    pub who: u8,
+    /// Who put the resume point aside.
+    pub whose: u8,
+    /// 0 the menu, 1 a game alone, 2 linked on its own save (host, or a cable), 3 linked as the guest.
+    pub at: u8,
+    pub newest: u8,
+    /// The cartridge's save on the card, the resume point, and the one put aside for a link.
+    pub save: u8,
+    pub resume: u8,
+    pub aside: u8,
+    /// The save when it was put aside.
+    pub then: u8,
+    /// Progress in memory on its way to the card: how far, and whether the card refused it.
+    pub claim: u8,
+    pub refused: bool,
+    /// The player saved in the game too, not only by leaving it.
+    pub both: bool,
+    /// /run/bird/netplay names the guest's session of a supervisor that died.
+    pub stale: bool,
+    /// The game that runs alone has its saves off.
+    pub unsaved: bool,
+    pub traded: bool,
+    pub turns: u8,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum D { Alone, Ends, EndsSaved, Writes, Refuses, Retries, LinkOwn, LinkGuest, Saves, LinkEnds, PowerCut, SupervisorDies, Change }
+
+@derive(Copy)
+pub struct Linked {
+    /// bird-link waits for the writer, and refuses what the card refused.
+    pub waits: bool = true,
+    /// A resume point left aside by a power cut goes back at the next start (bird-link tidy).
+    pub gives_back: bool = true,
+    /// A link nobody owns is ended before the next game.
+    pub ends_stale: bool = true,
+    /// The resume point is put aside at all.
+    pub puts_aside: bool = true,
+    /// Each player has a record and copies of their own.
+    pub apart: bool = true,
+}
+
+pub fn max(a: u8, b: u8) -> u8 { if a > b { a } else { b } }
+
+pub fn ended(s: T, saved: bool) -> T {
+    let t = s
+    t.at = 0u8
+    t.unsaved = false
+    if s.unsaved {
+        t.bad = 3u8
+        return t
+    }
+    // The writer takes one after the other, so an earlier one is through by now.
+    t.newest = s.newest + 1u8
+    t.claim = t.newest
+    t.refused = false
+    t.both = saved
+    t.traded = false
+    t
+}
+
+/// The resume point comes back if the link left the save alone.
+pub fn back(s: T) -> T {
+    let t = s
+    if s.aside != 0u8 && s.save == s.then && s.resume == 0u8 {
+        t.resume = s.aside
+        t.aside = 0u8
+        if s.whose != s.who { t.bad = 5u8 }
+    }
+    t
+}
+
+impl verify.Named<D> for Linked {
+    fn action_name(_m: Self, a: D) -> str {
+        match (a) {
+            D.Alone => "the game starts alone",
+            D.Ends => "it ends, its progress is in memory",
+            D.EndsSaved => "it ends after a save in the game, its progress is in memory",
+            D.Writes => "the writer brings it to the card",
+            D.Refuses => "the card refuses it",
+            D.Retries => "the writer tries it again",
+            D.LinkOwn => "the game starts linked, on its own save",
+            D.LinkGuest => "the game starts linked, as the guest",
+            D.Saves => "the linked game saves, a trade maybe",
+            D.LinkEnds => "the linked game ends",
+            D.PowerCut => "the power goes",
+            D.Change => "the other player is chosen",
+            D.SupervisorDies => "the supervisor dies in the linked game",
+        }
+    }
+}
+
+impl verify.Model<T, D> for Linked {
+    fn init(m: Self, mut out: Vec<T>) {
+        let other = Kept { newest: 1u8, save: 1u8, resume: 0u8, aside: 0u8, then: 0u8, traded: false }
+        out.push(T { other, who: 0u8, whose: 0u8, at: 0u8, newest: 1u8, save: 1u8, resume: 1u8, aside: 0u8, then: 0u8, claim: 0u8, refused: false, both: false,
+            stale: false, unsaved: false, traded: false, turns: 0u8, bad: 0u8 })
+    }
+
+    fn actions(m: Self, s: T, mut out: Vec<D>) {
+        if s.bad != 0u8 { return }
+        if s.at == 0u8 && s.turns < 5u8 {
+            out.push(D.Alone)
+            if !m.waits || s.claim == 0u8 { out.push(D.LinkOwn) }
+            out.push(D.LinkGuest)
+        }
+        if s.at == 1u8 {
+            out.push(D.Ends)
+            out.push(D.EndsSaved)
+        }
+        if s.claim != 0u8 && !s.refused {
+            out.push(D.Writes)
+            out.push(D.Refuses)
+        }
+        if s.claim != 0u8 && s.refused { out.push(D.Retries) }
+        if s.at == 2u8 && !s.traded { out.push(D.Saves) }
+        if s.at == 2u8 || s.at == 3u8 {
+            out.push(D.LinkEnds)
+            out.push(D.SupervisorDies)
+        }
+        if s.turns < 5u8 { out.push(D.PowerCut) }
+        // Never while a save is only in memory (tools/save-model/players.py has the change itself).
+        if s.at == 0u8 && s.claim == 0u8 && s.turns < 5u8 { out.push(D.Change) }
+    }
+
+    fn step(m: Self, s: T, a: D) -> Option<T> {
+        let t = s
+        match (a) {
+            D.Alone => {
+                t.at = 1u8
+                t.turns = s.turns + 1u8
+                t.unsaved = s.stale && !m.ends_stale
+                t.stale = false
+                // It starts from what is newest: memory, the resume point if it fits the save, the save.
+                if s.traded && s.claim == 0u8 && s.resume != 0u8 && s.resume < s.save { t.bad = 1u8 }
+            },
+            D.Ends => { t = ended(s, false) },
+            D.EndsSaved => { t = ended(s, true) },
+            D.Writes => {
+                if s.claim < s.save { t.bad = 1u8 }
+                if s.both { t.save = s.claim }
+                t.resume = s.claim
+                t.claim = 0u8
+            },
+            D.Refuses => { t.refused = true },
+            D.Retries => { t.refused = false },
+            D.LinkOwn => {
+                t.at = 2u8
+                t.turns = s.turns + 1u8
+                // Without the last progress: what is saved now stands beside it.
+                if s.claim != 0u8 { t.bad = 2u8 }
+                if t.aside != 0u8 && (t.whose != t.who || t.save == t.then && t.aside > t.save) { t.bad = 4u8 }
+                t.whose = t.who
+                if m.puts_aside {
+                    t.aside = t.resume
+                    t.resume = 0u8
+                }
+                t.then = t.save
+                t.stale = false
+            },
+            D.LinkGuest => {
+                t.at = 3u8
+                t.turns = s.turns + 1u8
+                t.stale = false
+            },
+            D.Saves => {
+                t.newest = s.newest + 1u8
+                t.save = t.newest
+                t.traded = true
+            },
+            D.LinkEnds => {
+                t.at = 0u8
+                if s.at == 2u8 { t = back(t) }
+            },
+            D.PowerCut => {
+                t.at = 0u8
+                t.turns = s.turns + 1u8
+                t.claim = 0u8
+                t.refused = false
+                t.stale = false
+                t.unsaved = false
+                if m.gives_back { t = back(t) }
+            },
+            D.Change => {
+                t.turns = s.turns + 1u8
+                t.stale = false
+                t.other = Kept { newest: s.newest, save: s.save, resume: s.resume, aside: s.aside, then: s.then, traded: s.traded }
+                t.who = 1u8 - s.who
+                t.newest = s.other.newest
+                t.save = s.other.save
+                t.resume = s.other.resume
+                t.traded = s.other.traded
+                if m.apart {
+                    t.aside = s.other.aside
+                    t.then = s.other.then
+                    t.whose = t.who
+                } else {
+                    t.other.aside = 0u8
+                    t.other.then = 0u8
+                }
+                t = back(t)
+            },
+            D.SupervisorDies => {
+                // The runner goes on to its end, but nobody ends the link.
+                t.at = 0u8
+                t.stale = s.at == 3u8
+                if s.at == 2u8 { t = back(t) }
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: T, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(rule("undone", move "older progress lands on what the link saved")) }
+        if s.bad == 2u8 { broken.push(rule("old-save", move "a linked game starts without the last progress")) }
+        if s.bad == 3u8 { broken.push(rule("saves-off", move "a game alone had its saves off")) }
+        if s.bad == 4u8 { broken.push(rule("thrown-away", move "the only copy of a resume point is thrown away")) }
+        if s.bad == 5u8 { broken.push(rule("stranger", move "a player gets the other's resume point")) }
+    }
+}

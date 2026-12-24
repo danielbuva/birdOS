@@ -87,6 +87,40 @@ looked around once, so the join waits up to about 7 s for any network to be list
 name and IWD's copies of its password. It talks to NetworkManager only when the stack is up. Profiles that something
 else wrote are not listed and not touched. `wifi-join`, `wifi-saved` and `wifi-forget` run only on a press.
 
+## A radio that didn't answer at start
+
+Linux asks the soldered-in radio for itself once, while it starts. If that one
+try goes unanswered, `dmesg` says `mmc2: Failed to initialize a non-removable
+card`, there is no `/sys/bus/sdio/devices/mmc2:0001:1`, and nothing asks again
+until the next start: a host marked `non-removable` is scanned once
+(`drivers/mmc/core/core.c`, `mmc_rescan`, Linux 7.0.11). Our deferred power-up
+keeps the same delays and the same single try, so it does not prevent this. The
+failed try also switches off `vcc-wifi`, which nothing else claims, so
+Bluetooth has no chip either (read from the source and device tree, not seen).
+Never seen on A, B or C. [muOS met it](https://github.com/MustardOS/internal/commit/31453974)
+(Aleksei Reuk) on its own kernel and power cycles the chip; we took the idea,
+no code.
+
+The recovery is `recover_wifi_chip` in `bird-network.sh`: it binds the radio's
+controller (`4021000.mmc`, which has nothing else on it) to its driver again,
+which runs the power sequence and the scan again. It runs when a person asks
+for Wi-Fi (the screen or PortMaster) and, as `bird-network.sh chip`, before
+`bird-bluetooth` loads its driver. Nothing runs at start for it, and with the
+chip there it is a test of two paths. One try for each request. Each time it
+runs, a line goes to `/storage/bird-data/Bird/log/wifi-chip.log`, so that file
+existing is how we know the fault happens. A unit whose Wi-Fi nobody uses
+writes nothing.
+
+A radio that is there but whose driver did not bind (a firmware download that
+timed out, seen once) is the other case, `retry_wifi_driver`, and unchanged.
+
+Tried in QEMU's Orange Pi PC (32-bit, the same `sunxi-mmc` driver from 7.0.11
+with our transform, `non-removable`, `mmc-pwrseq-simple`, the slot empty at
+start): the card put in later stayed unseen until `bird-network.sh chip`, then
+appeared as `mmc2` again, and a second call did nothing. QEMU has no SDIO card,
+so an SD card stood in for the radio. The host test covers the script. Owed on
+a handheld: [B41](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+
 ## Against the priorities
 
 - **Latency.** Nothing runs at boot or in the menu: no service, scan or
@@ -115,6 +149,14 @@ else wrote are not listed and not touched. `wifi-join`, `wifi-saved` and `wifi-f
 - **Correctness and data.** The password never appears in argv, the log or
   any file but the 0600 profile. The log says what happened, never which
   network. A failed join leaves the saved networks exactly as they were.
+
+## What others on the network can see
+
+Our own code opens no port on Wi-Fi unless sharing, SSH, network play or a sync
+app is on, and each says so on its screen. Builds up to 19 also answer name
+questions (LLMNR and mDNS) with the handheld's name; from 20 on the resolver
+only asks and never answers. A file in `/storage/.config/resolved.conf.d`
+changes that for one card.
 
 ## What was questioned and left for later
 
@@ -146,7 +188,8 @@ else wrote are not listed and not touched. `wifi-join`, `wifi-saved` and `wifi-f
   Where `nmcli` exists it also reads the written profile with
   `nmcli --offline` and checks it holds the same name and password
   (passes with NetworkManager 1.46; the device has 1.51.4).
-  Also IWD's copies stepping aside and coming back, and `wifi-start`.
+  Also IWD's copies stepping aside and coming back, `wifi-start`, and the
+  missing radio: left alone while there, bound again when not, noted.
 - `kernel/rocknix/tests/test-wifi-screen-c.sh`: a simulated kernel feeds the
   growing list (truncated answers, busy radio, security kinds). It also drives the real screen with
   scripted presses and a fake helper, checks the arguments, that the password

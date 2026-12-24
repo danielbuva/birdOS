@@ -3,6 +3,7 @@
  * settings transactions or per-input readers. The kernel releases all
  * our input grabs even if the worker is killed. */
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -26,6 +27,7 @@
 #include <unistd.h>
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
+#include "bird-player.h"
 #include "bird-playlog.h"
 
 #define RUN "/run/bird"
@@ -37,6 +39,7 @@
 #define STAY_ON RUN "/stay-on"
 #define SESSION RUN "/content-session.pid"
 #define AWAKE RUN "/stay-awake"
+#define SMALL_PLAYER "/storage/bird-data/Bird/dev/small-player"
 #define SCOPE "/usr/bin/bird-scope"
 #define GAIN "/usr/bin/bird-gain"
 #define SYSTEMCTL "/usr/bin/systemctl"
@@ -359,9 +362,24 @@ static int command(int ms, bool cancel, char *out, char *const args[])
 
 #define run(ms, cancel, ...) command(ms, cancel, NULL, (char *const[]){ __VA_ARGS__, NULL })
 
+/* The small player (apps/player) plays straight to the sound chip. Paused with it open, an
+ * alarm would stay silent. It takes it back by itself once it goes on. */
+static void sound_away(void)
+{
+    struct sockaddr_in to = { .sin_family = AF_INET, .sin_port = htons(55355), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    struct timespec turns = { 0, 40000000 };
+    int fd = exists(SMALL_PLAYER) ? socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0) : -1;
+    if (fd < 0)
+        return;
+    if (sendto(fd, "BIRD_SOUND_AWAY", 15, MSG_DONTWAIT, (struct sockaddr *)&to, sizeof(to)) == 15)
+        nanosleep(&turns, NULL);
+    close(fd);
+}
+
 static void pause_app(void)
 {
     if (exists(SESSION) && !waking()) {
+        sound_away();
         int result = run(2000, true, SCOPE, "pause");
         paused = result == 0;
         if (result == 2)
@@ -778,10 +796,10 @@ static bool saves_complete(void)
  * it was left, but RetroArch can't do that for DOS. */
 static bool last_game(char *line, size_t size)
 {
-    char osd[16];
+    char osd[16], log[192];
     if (!exists(SESSION) || !get(OSD, osd, sizeof(osd)))
         return false;
-    int fd = open(CHOICES "/recent.txt", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = open(player_file(log, sizeof(log), "recent.txt"), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return false;
     off_t end = lseek(fd, 0, SEEK_END);
@@ -878,8 +896,13 @@ static bool standby(enum policy policy, struct settings s)
     watch(!awake);
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
-    if (!off)
+    if (!off) {
         bird_playlog('s', 1); /* the screen is off, with or without sound */
+        /* bird-powerstate doesn't count a sleep towards the battery's rate. */
+        int slept = open("/run/bird/slept", O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+        if (slept >= 0)
+            close(slept);
+    }
     if (awake) {
         play_on();
         /* Woken, or the button is now held, before the app let go. */
@@ -988,8 +1011,9 @@ int main(int argc, char **argv)
         return 2;
     bool button = argc == 3 && !strcmp(argv[2], "power");
     bool lid = argc == 4 && !strcmp(argv[2], "lid");
+    bool still = lid && !strcmp(argv[3], "still"); /* our own, see the end */
     off = argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "hold");
-    if (!button && !off && !(lid && (!strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
+    if (!button && !off && !(lid && (still || !strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
         return 2;
 
     umask(077);
@@ -1002,7 +1026,7 @@ int main(int argc, char **argv)
     int dispatch = lock(RUN "/standby.lock", 0);
     if (dispatch < 0)
         return 1;
-    if ((button || off) && exists(LID))
+    if (((button || off) && exists(LID)) || (still && !exists(LID)))
         return 0;
     int owner = lock(RUN "/standby.owner", LOCK_NB);
     if (owner < 0 && errno != EWOULDBLOCK)
@@ -1037,12 +1061,21 @@ int main(int argc, char **argv)
     close(dispatch);
     if (standby(saved.policy, s))
         return 0;
+    /* Nobody woke it: switching off failed. */
+    bool failed = off && (!waking() || held());
     if (!restore())
         return 1;
     if (!off)
         bird_playlog('w', 0);
-    clear_flags();
+    if (failed) {
+        unlink(BUTTON);
+        unlink(WAKE);
+    } else
+        clear_flags();
     close(owner);
     report();
+    /* The lid may have been shut meanwhile, and nothing would say so again. */
+    if (failed && exists(LID))
+        execl("/usr/bin/bird-standby", argv[0], argv[1], "lid", "still", NULL);
     return 0;
 }

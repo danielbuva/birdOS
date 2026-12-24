@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -57,6 +58,9 @@ static int fake_trace_snapshot;
 static u64 fake_trace_clock_ns;
 static const char *fake_trace_boot_id;
 static const char *fake_trace_bl_power;
+static int fake_switch, fake_switch_asked, *fake_switched;
+static int fake_menu, fake_clip;
+static unsigned fake_keys_let_through; /* by the last key mask */
 static int fake_sway;
 static int fake_family;
 static int fake_worker; /* 1: cannot start, else its exit status */
@@ -113,6 +117,33 @@ static int shown(const char *want) {
     return 0;
 }
 
+/* One button of the pad, as the kernel reports it. */
+static void pad(struct control_state *state, int code, int value) {
+    struct input_event key = {0};
+    key.type = EV_KEY;
+    key.code = (unsigned short)code;
+    key.value = value;
+    handle_gamepad(&key, state);
+}
+
+/* One event of the pad through the descriptor, with its time. */
+static void pad_at(struct control_state *state, long ms, int code, int value) {
+    struct input_event key = {0};
+    struct suspend_state suspend = {0};
+    struct input_source source = {-1, "pad"};
+    int ends[2];
+    key.seconds = ms / 1000;
+    key.microseconds = ms % 1000 * 1000;
+    key.type = EV_KEY;
+    key.code = (unsigned short)code;
+    key.value = value;
+    if (pipe(ends) || write(ends[1], &key, sizeof(key)) != sizeof(key)) abort();
+    close(ends[1]);
+    source.fd = ends[0];
+    (void)process_source(&source, SOURCE_GAMEPAD, state, &suspend);
+    close(ends[0]);
+}
+
 static int check(int condition, const char *message) {
     if (condition) return 1;
     fprintf(stderr, "fixed-controls C test failure: %s\n", message);
@@ -159,6 +190,14 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                       (int)a2 & O_ACCMODE);
         return fd < 0 ? -ENOENT_LINUX : fd;
     }
+    if (number == 48 && !strcmp((const char *)a1, SWITCH_ENABLED)) {
+        fake_switch_asked++;
+        return fake_switch ? 0 : -ENOENT_LINUX;
+    }
+    if (number == 48 && !strcmp((const char *)a1, MENU_ENABLED))
+        return fake_menu ? 0 : -ENOENT_LINUX;
+    if (number == 48 && !strcmp((const char *)a1, CLIP_ENABLED))
+        return fake_clip ? 0 : -ENOENT_LINUX;
     if (number == 48) return fake_sway ? 0 : -ENOENT_LINUX;
     if (number == 198) {
         if ((int)a1 != (SOCK_DGRAM | O_CLOEXEC)) return -EBADF_LINUX;
@@ -191,6 +230,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                      !strcmp(args[1], "up") ? "45" : "35", fake_panel, fake_worker);
         } else if (!strcmp((const char *)a0, OSD_PROGRAM))
             snprintf(command, sizeof(command), "printf '[%s]' >>%s/sent", args[1], fake_panel);
+        else if (!strcmp((const char *)a0, CLIP_PROGRAM))
+            snprintf(command, sizeof(command), "printf '[clip]' >>%s/sent", fake_panel);
         else
             return -ENOENT_LINUX;
         return (long)execv("/bin/sh", shell);
@@ -269,6 +310,15 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         *(u64 *)a2 = (u64)fake_lid_switch;
         return 0;
     }
+    if (number == 29 && a0 < 1000 && (u64)a1 == EVIOCSMASK) {
+        const struct input_mask *mask = (const struct input_mask *)a2;
+        const u64 *bits = (const u64 *)mask->codes;
+        if (mask->type != EV_KEY) return -EBADF_LINUX;
+        fake_keys_let_through = 0;
+        for (u32 word = 0; word < mask->codes_size / 8U; word++)
+            fake_keys_let_through += (unsigned)__builtin_popcountll(bits[word]);
+        return 0;
+    }
     if (number == 29 && fake_discovery && a0 >= 1000) {
         int index = (int)a0 - 1000;
         if ((u64)a1 == EVIOCSMASK) {
@@ -336,6 +386,12 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             (strcmp(args[2], "close") &&
              (!fake_standby_attempted || strcmp(args[2], "open"))))
             return -ENOENT_LINUX;
+        return (long)execve("/usr/bin/true", args, (char *const *)a2);
+    }
+    if (number == 221 && !strcmp((const char *)a0, EXIT_PROGRAM) && fake_switched) {
+        char *const *args = (char *const *)a1;
+        if (!args[1] || strcmp(args[1], "switch") || args[2]) return -ENOENT_LINUX;
+        ++*fake_switched;
         return (long)execve("/usr/bin/true", args, (char *const *)a2);
     }
     if (number == 221)
@@ -497,6 +553,43 @@ int main(int argc, char **argv) {
     ok &= check(state.emergency_latched,
                 "late Menu edge did not upgrade held exit chord to recovery");
     clear_gamepad_state(&state);
+
+    /* Menu held and Select tapped goes to another game, once for each hold and
+     * only while the trial file is there. */
+    fake_switched = mmap(0, sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (fake_switched == MAP_FAILED) return 2;
+    pad(&state, BTN_SELECT, 1);
+    pad(&state, BTN_MODE, 1);
+    pad(&state, BTN_SELECT, 2);
+    pad(&state, BTN_SELECT, 0);
+    ok &= check(!fake_switch_asked, "Select before Menu asked for a game switch");
+    pad(&state, BTN_SELECT, 1);
+    ok &= check(fake_switch_asked == 1 && !*fake_switched, "a game switch without its file");
+    clear_gamepad_state(&state);
+    fake_switch = 1;
+    pad(&state, BTN_MODE, 1);
+    pad(&state, BTN_SELECT, 1);
+    pad(&state, BTN_SELECT, 0);
+    pad(&state, BTN_SELECT, 1);
+    ok &= check(*fake_switched == 1 && !state.exit_latched, "not one game switch for a hold of Menu");
+    pad(&state, BTN_START, 1);
+    ok &= check(state.emergency_latched, "a game switch took the emergency chord away");
+    clear_gamepad_state(&state);
+    pad(&state, BTN_MODE, 1);
+    pad(&state, BTN_SELECT, 1);
+    pad(&state, BTN_MODE, 0);
+    pad(&state, BTN_SELECT, 0);
+    pad(&state, BTN_MODE, 1);
+    pad(&state, BTN_SELECT, 1);
+    ok &= check(*fake_switched == 3, "no second game switch after Menu was let go");
+    clear_gamepad_state(&state);
+    pad(&state, BTN_START, 1);
+    pad(&state, BTN_MODE, 1);
+    pad(&state, BTN_SELECT, 1);
+    ok &= check(*fake_switched == 3 && state.emergency_latched, "a game switch from the emergency chord");
+    clear_gamepad_state(&state);
+    munmap(fake_switched, sizeof(int));
+    fake_switched = 0;
 
     ok &= check(brightness_raw_target(125, 2499, -1) == 75,
                 "five-percent brightness did not step down to three percent");
@@ -820,6 +913,69 @@ int main(int argc, char **argv) {
         run_volume(1);
         ok &= check(shown("[volume]"), "Sway volume helper");
         fake_sway = 0;
+
+        /* Menu alone opens the in-game menu, once its file is there. */
+        {
+            struct control_state menu = {0};
+            put_text(OSD_TARGET, "retroarch\n");
+            pad_at(&menu, 1000, BTN_MODE, 1);
+            pad_at(&menu, 1100, BTN_MODE, 0);
+            ok &= check(shown("") && !fake_keys_let_through, "a menu without its file");
+            fake_menu = 1;
+            pad_at(&menu, 1000, BTN_MODE, 1);
+            ok &= check(fake_keys_let_through == 128, "Menu held does not see the other buttons");
+            pad_at(&menu, 1100, BTN_MODE, 0);
+            ok &= check(shown("2<BIRD_MENU game>") && fake_keys_let_through == 3,
+                        "a tap on Menu in RetroArch");
+            put_text(OSD_TARGET, "kiosk\n");
+            pad_at(&menu, 1999, BTN_MODE, 1);
+            pad_at(&menu, 2400, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>"), "a tap on Menu under the kiosk");
+            pad_at(&menu, 3000, BTN_MODE, 1);
+            pad_at(&menu, 3100, BTN_Y, 1);
+            pad_at(&menu, 3200, BTN_Y, 0);
+            pad_at(&menu, 3300, BTN_MODE, 0);
+            ok &= check(shown("1<GUIDE\n>"), "Menu and Y for the guide, and only that");
+            /* Held for long, or together with anything else. */
+            pad_at(&menu, 4000, BTN_MODE, 1);
+            pad_at(&menu, 4501, BTN_MODE, 0);
+            pad_at(&menu, 5000, BTN_MODE, 1);
+            pad_at(&menu, 5050, 311, 1);
+            pad_at(&menu, 5100, BTN_MODE, 0);
+            pad_at(&menu, 6000, BTN_SELECT, 1);
+            pad_at(&menu, 6050, BTN_MODE, 1);
+            pad_at(&menu, 6100, BTN_MODE, 0);
+            pad_at(&menu, 6150, BTN_SELECT, 0);
+            pad_at(&menu, 7000, BTN_MODE, 1);
+            pad_at(&menu, 7050, BTN_SELECT, 1);
+            pad_at(&menu, 7060, BTN_SELECT, 0);
+            pad_at(&menu, 7100, BTN_MODE, 0);
+            pad_at(&menu, 8000, BTN_Y, 1);
+            pad_at(&menu, 8050, BTN_B, 1);
+            ok &= check(shown(""), "a menu that nobody asked for");
+            pad_at(&menu, 9000, BTN_MODE, 1);
+            handle_volume(&press, &menu);
+            forget("/sent");
+            pad_at(&menu, 9100, BTN_MODE, 0);
+            ok &= check(shown(""), "brightness opened the menu");
+            /* At the main menu nobody shows a game. */
+            forget(OSD_TARGET);
+            pad_at(&menu, 9500, BTN_MODE, 1);
+            pad_at(&menu, 9600, BTN_MODE, 0);
+            ok &= check(shown(""), "a tap at the main menu");
+            /* The last 30 seconds need no menu. */
+            fake_menu = 0;
+            pad_at(&menu, 10000, BTN_MODE, 1);
+            pad_at(&menu, 10100, BTN_B, 1);
+            pad_at(&menu, 10200, BTN_MODE, 0);
+            ok &= check(shown(""), "a clip while nothing is recorded");
+            fake_clip = 1;
+            pad_at(&menu, 11000, BTN_MODE, 1);
+            pad_at(&menu, 11100, BTN_B, 1);
+            pad_at(&menu, 11200, BTN_MODE, 0);
+            ok &= check(shown("[clip]"), "Menu and B did not keep the clip");
+            fake_clip = 0;
+        }
         {
             static const struct { const char *text; u64 level; } saved[] = {
                 {"", 50}, {"audio.volume=0\n", 0}, {"audio.volume=7", 7},

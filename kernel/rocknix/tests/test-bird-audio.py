@@ -56,7 +56,7 @@ pipewire = services["pipewire"]
 assert "exec /usr/bin/pipewire -c bird.conf" in pipewire, pipewire
 assert '.after = "bird-mounts bird-dev"' in pipewire, pipewire
 command = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', pipewire[pipewire.index("ARGV("):pipewire.index(".restart")]))
-assert re.search(r"/dev/null & export BIRD_CODEC_JOB=\$!; .*exec /usr/bin/pipewire", command), command
+assert re.search(r"/dev/null & h=\$!; \}; export BIRD_CODEC_JOB=\$h; .*exec /usr/bin/pipewire", command), command
 assert 'getenv("BIRD_CODEC_JOB")' in (SYSTEM / "bird-audio.c").read_text()
 assert "bird-codec" not in services
 # Applications are ready without sound.
@@ -151,7 +151,9 @@ static const int batch[] = { """ + ", ".join(batches) + """ };
 #define BATCHES (int)(sizeof(batch) / sizeof(*batch))
 struct result { int holes, first, left, lost; float step; };
 
-/* A graph cycle of 512 frames against size a batch at 48 kHz. gap: the time
+static int cycle = 512, half = 1536, room = 3072;   /* of 64 ms */
+
+/* A graph cycle against size a batch at 48 kHz. gap: the time
  * between batches once the recording ends, or from the start without it. */
 static struct result play(bool gate, bool recorded, int size, int gap, int phase, int seconds)
 {
@@ -161,10 +163,10 @@ static struct result play(bool gate, bool recorded, int size, int gap, int phase
     double due = 0;
     bool sounding = false;
     float last = 0;
-    for (int64_t t = phase; t < seconds * 1000000LL; t += 10667) {
+    for (int64_t t = phase; t < seconds * 1000000LL; t += cycle * 125 / 6) {
         b.full = false;
         while (due <= t) {
-            if (ring + size > 3072) {   /* a full ring makes the game wait */
+            if (ring + size > room) {   /* a full ring makes the game wait */
                 b.full = true;
                 break;
             }
@@ -173,22 +175,22 @@ static struct result play(bool gate, bool recorded, int size, int gap, int phase
             due = recorded && next < BATCHES ? batch[next] : due + gap;
         }
         float out[512];
-        bool hold = b.on && pwire_begin_hold(&b, 48000, ring, 512, 1536);
+        bool hold = b.on && pwire_begin_hold(&b, 48000, ring, cycle, half);
         if (b.on && !hold)
         {
-            uint32_t skip = pwire_begin_skip(&b, 48000, ring, 1536);
+            uint32_t skip = pwire_begin_skip(&b, 48000, ring, half);
             ring -= skip;
             r.lost += skip;
         }
-        int n = hold ? 0 : ring < 512 ? ring : 512;
+        int n = hold ? 0 : ring < cycle ? ring : cycle;
         ring -= n;
-        for (int i = 0; i < 512; i++)
+        for (int i = 0; i < cycle; i++)
             out[i] = i < n ? 0.5f : 0.0f;
         if (b.on && n && b.steady < 7200)
             r.lost += n;
         if (b.on && n)
             pwire_begin_shape(&b, 48000, out, n, 1);
-        for (int i = 0; i < 512; i++) {
+        for (int i = 0; i < cycle; i++) {
             if (out[i] != 0 && r.first < 0)
                 r.first = t / 1000 + i / 48;
             if (sounding && out[i] == 0 && last != 0)
@@ -235,6 +237,16 @@ int main(void)
     b.full = true;
     assert(!pwire_begin_hold(&b, 48000, 1500, 512, 1536));
     struct result now = play(true, true, 557, 11610, 0, 3);
+    /* 48 ms, for light systems: a game that keeps up loses nothing there either. */
+    cycle = 256, half = 1152, room = 2688;
+    for (int phase = 0; phase < 5333; phase += 97) {
+        static const int light[][2] = { { 803, 16742 }, { 799, 16639 }, { 800, 16666 }, { 960, 20000 } };
+        for (int i = 0; i < 4; i++) {
+            struct result low = play(true, false, light[i][0], light[i][1], phase, 3);
+            assert(!low.lost && !low.holes && low.step < 0.001f && low.left <= 1152 + 800 + 960);
+        }
+    }
+    cycle = 512, half = 1536, room = 3072;
     printf("sound begins %d ms after the first batch when Flycast goes on\\n", now.first);
     printf("one that keeps up begins at most %d, %d, %d, %d, %d ms later than without\\n",
            most[0], most[1], most[2], most[3], most[4]);
@@ -249,4 +261,42 @@ int main(void)
 assert re.findall(r"begin\.on\s*=\s*true", added) == ["begin.on     = true"]
 resume = (SYSTEM / "bird-resume.h").read_text()
 assert 'Resume applied.\\n");\n#ifdef HAVE_PIPEWIRE\n      pwire_resumed = true;' in resume
+# Buffers below 64 ms are for the handheld's own outputs only.
+settle = re.search(r"^static void pwire_settle\(.*?^\}", added, re.M | re.S)[0]
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "settle.c"
+    source.write_text("""#include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+struct string_list { struct { const char *data; } elems[2]; size_t size; };
+typedef struct { struct string_list *devicelist; } core;
+typedef struct { core *pw; unsigned latency; bool settled; } pipewire_audio_t;
+""" + settle + """
+static unsigned with(const char *second, unsigned latency)
+{
+    struct string_list list = { { { "alsa_output.platform-5096000.codec" }, { second } }, second ? 2 : 1 };
+    core pw = { &list };
+    pipewire_audio_t audio = { &pw, latency, false };
+    pwire_settle(&audio);
+    list.elems[0].data = "bluez_output.later";   /* a new connection keeps the size */
+    pwire_settle(&audio);
+    return audio.latency;
+}
+int main(void)
+{
+    assert(with(NULL, 48) == 48 && with(NULL, 64) == 64 && with("alsa_output.platform-hdmi", 48) == 48);
+    assert(with("bluez_output.00_11", 48) == 64 && with("alsa_output.usb-Headset", 48) == 64);
+    assert(with("bluez_output.00_11", 80) == 80);
+    core none = { NULL };
+    pipewire_audio_t audio = { &none, 48, false };
+    pwire_settle(&audio);
+    assert(audio.latency == 48);
+    return 0;
+}
+""")
+    probe = Path(tmp) / "settle"
+    subprocess.run([os.environ.get("CC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror", "-o", probe, source], check=True)
+    subprocess.run([probe], check=True)
 print("PASS bird-audio")

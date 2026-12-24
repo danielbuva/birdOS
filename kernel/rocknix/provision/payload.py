@@ -228,14 +228,26 @@ def trust_apps(public, card, rows):
     rows.append(["file", name, "644", str((card/name).stat().st_size), digest(card/name)])
 
 
+# Where a release build looks for a newer one, once a person asks it to
+# (docs/ONE_BUILD_UPDATE.md#over-wi-fi). pages.yml puts the file there.
+NEWEST = "https://danielbuva.github.io/birdOS/update/newest"
+
+
+def look_online(card, rows):
+    """A development build has no such file, so its Updates page never asks."""
+    name = "update/newest"
+    (card/name).write_text(NEWEST+"\n")
+    rows.append(["file", name, "644", str((card/name).stat().st_size), digest(card/name)])
+
+
 def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None, apps_key=None,
                     release_build=False, pack=False):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
     rescue_key is a PEM file of the public keys (release and offline spare) a
     layout A release trusts for repairs. release_build is for people: it only
-    changes what a setting is until someone chooses (Auto sleep). pack makes
-    bird/ one file as the last step."""
+    changes what a setting is until someone chooses (Auto sleep), and lets
+    Updates look online. pack makes bird/ one file as the last step."""
     overlay = work/"overlay"
     init_script = overlay/"bird-init-shell" if (overlay/"bird-init-shell").is_file() else overlay/"init"
     hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
@@ -250,6 +262,8 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
             trust_updates(rescue_key, card, rows)
             if apps_key is not None:
                 trust_apps(apps_key, card, rows)
+            if release_build:
+                look_online(card, rows)
     elif rescue_key is not None:
         raise ValueError("the rescue tool supports layout A only")
     change(contract, "/dev/mmcblk0p6", device)
@@ -278,7 +292,10 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
     for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h", "bird-menu-dim.h",
                  "bird-battery-policy.h", "menu.generated.h", "bird-menu-tree.h",
-                 "bird-pictures.h"):
+                 "bird-pictures.h", "bird-search.h",
+                 "bird-choices.h", "emulators.generated.h",
+                 "bird-person.h", "bird-menu-extras.h",
+                 "bird-collections.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
     shutil.copyfile(ROOT/"apps/scraper/bird-art.h", private/"bird-art.h")
     if release_build:

@@ -40,3 +40,30 @@ test "before fe670bca: the wait gives up" { let r = before_leaving(1u8)
 pub fn before_leaving(full: u8) -> Rules {
     .{ full, see_failed: true, supersede: true, crash: true, cuts: true, sync_cut: true, copy_first: true, late: true, late_kept: true }
 }
+
+// ---- A start refuses the copy in RAM, with nothing on the card: every later leaving saved no state ----
+test "a refused copy in RAM blocks saving" { let r = before_leaving(1u8)
+    r.refused_copy = false
+    run("refused copy", 3u8, r, false) }
+
+// ---- Power off with a save the card refused, since 1be0e771 ----
+test "power off keeps what was not written" { run("off keeps", 3u8, keeping(true), true) }
+test "power off, a game's number for a name" { run("off, number for a name", 3u8, keeping(false), false) }
+pub fn keeping(new_names: bool) -> Rules {
+    .{ full: 1u8, see_failed: true, supersede: true, battery_dies: true, crash: true, cuts: true, late: true, late_kept: true,
+        copy_first: true, keeps: true, new_names }
+}
+
+// ---- A state the card refused is tried again, since eaf3b5be ----
+test "tried again" { run("again", 3u8, again(1u8, true, true), true) }
+test "tried again, completely full" { run("again, completely full", 3u8, again(2u8, true, true), true) }
+test "never tried again" { run("never again", 3u8, again(1u8, false, true), true) }
+test "tried again, every one of them" { run("again, all", 3u8, again(1u8, true, false), false) }
+pub fn again(full: u8, retry: bool, retry_newest: bool) -> Rules {
+    let r = before_leaving(full)
+    r.battery_dies = true
+    r.card_order = true
+    r.retry = retry
+    r.retry_newest = retry_newest
+    r
+}

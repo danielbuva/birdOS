@@ -3,7 +3,7 @@ name: Release page
 on:
   push:
     branches: [main]
-    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "tools/system/VERSION", "tools/system/alpha-parts.py", ".github/workflows/pages.yml"]
+    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "tools/system/VERSION", "tools/system/credits.txt", "tools/system/alpha-parts.py", ".github/workflows/pages.yml"]
   release:
     types: [published]
   workflow_dispatch:
@@ -37,6 +37,9 @@ jobs:
           print("download=" + str(o["download"] is not None).lower())
           print("release=" + (o["download"] or {}).get("release", ""))
           ' >> "$GITHUB_OUTPUT"
+      - name: Add the credits the page links to
+        if: steps.offer.outputs.download == 'true'
+        run: cp tools/system/credits.txt site/credits.txt
       - name: Add the default menu background
         if: steps.offer.outputs.background == 'true'
         run: cp firmware/assets/bird-launcher-backdrop.png site/default-background.png
@@ -60,6 +63,22 @@ jobs:
           gh release download '${{ steps.offer.outputs.release }}' --repo "$GITHUB_REPOSITORY" \
             --dir site/card --pattern card.json --pattern '[0-9]*.gz' --pattern '[0-9]*.bin'
           python3 configurator/check-card.py site/card
+      # Consoles of a release build look here when someone asks them to
+      # (docs/ONE_BUILD_UPDATE.md, "Over Wi-Fi"). It names the update file. "languages" beside it lists the
+      # language files of that release (docs/LANGUAGES.md).
+      - name: Say which update is the newest
+        if: steps.offer.outputs.download == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir site/update
+          gh release download '${{ steps.offer.outputs.release }}' --repo "$GITHUB_REPOSITORY" \
+            --dir site/update --pattern newest --pattern languages
+          unzip -p site/update/newest where | {
+            read -r url; read -r size
+            test "$(curl -fsSLI "$url" | tr -d '\r' | awk 'tolower($1) == "content-length:" { n = $2 } END { print n }')" = "$size"
+          }
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

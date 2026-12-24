@@ -1,0 +1,120 @@
+Know the games that brought their own graphics program.
+
+glN64 tells such a program by the CRC-32 of its first 4 KB. Since that sum comes from the
+shared encoding_crc32(), it starts from the wrong value, so not one of them is ever found:
+Diddy Kong Racing, Jet Force Gemini, Perfect Dark, Conker, Wave Race 64, Shadows of the
+Empire. Each was read as the common program its text names. On A, Diddy Kong Racing was a
+blue screen and Perfect Dark torn shapes. GLideN64, in the same tree, starts it right.
+
+Behind that, the triangles of Diddy Kong Racing and Jet Force Gemini were read and never
+drawn. They are now, each corner with its own place in the texture, as in GLideN64. And
+Shadows of the Empire writes its corners as Wave Race does, which GLideN64 found out later.
+
+Upstream's master of 2026-12-23 has the same mistakes. Test: tools/cloud/check-n64-microcodes.py.
+
+diff --git a/gles2n64/src/GBI.c b/gles2n64/src/GBI.c
+index dbf8355..77fc03c 100644
+--- a/gles2n64/src/GBI.c
++++ b/gles2n64/src/GBI.c
+@@ -46,7 +46,7 @@ SpecialMicrocodeInfo specialMicrocodes[] =
+    { F3D,		false,	0x4AED6B3B, "Fast3D" }, /* Vivid Dolls [ALECK64] */
+ 
+ 	{ F3DWRUS,	false,	0xd17906e2, "RSP SW Version: 2.0D, 04-01-96" },
+-	{ F3DSWSE,	false,	0x94c4c833, "RSP SW Version: 2.0D, 04-01-96" },
++	{ F3DWRUS,	false,	0x94c4c833, "RSP SW Version: 2.0D, 04-01-96" }, /* Shadows of the Empire, as in GLideN64 */
+ 	{ F3DEX,	true,	0x637b4b58, "RSP SW Version: 2.0D, 04-01-96" },
+ 	{ F3D,		true,	0x54c558ba, "RSP SW Version: 2.0D, 04-01-96" }, // Pilot Wings
+    { F3D,		true,	0x302bca09, "RSP SW Version: 2.0G, 09-30-96" }, // GoldenEye
+@@ -224,7 +224,8 @@ MicrocodeInfo *GBI_DetectMicrocode( uint32_t uc_start, uint32_t uc_dstart, uint1
+    current->type = NONE;
+ 
+    // See if we can identify it by CRC
+-   uc_crc = encoding_crc32(0xffffffff, &gfx_info.RDRAM[uc_start & 0x1FFFFFFF], 4096);
++   /* The table holds plain CRC-32 sums: this function takes 0 to begin one. */
++   uc_crc = encoding_crc32(0, &gfx_info.RDRAM[uc_start & 0x1FFFFFFF], 4096);
+    LOG(LOG_MINIMAL, "UCODE CRC=0x%x\n", uc_crc);
+ 
+    for (i = 0; i < sizeof( specialMicrocodes ) / sizeof( SpecialMicrocodeInfo ); i++)
+diff --git a/gles2n64/src/gSP_gles2n64.c b/gles2n64/src/gSP_gles2n64.c
+index f9f4719..cb67afe 100644
+--- a/gles2n64/src/gSP_gles2n64.c
++++ b/gles2n64/src/gSP_gles2n64.c
+@@ -874,8 +874,7 @@ void gln64gSPSetVertexNormaleBase( uint32_t base )
+ void gln64gSPDMATriangles( uint32_t tris, uint32_t n )
+ {
+    unsigned int i;
+-   int32_t v0, v1, v2;
+-   struct SPVertex *pVtx;
++   unsigned int slot = INDEXMAP_SIZE;
+    DKRTriangle *triangles;
+    uint32_t address = RSP_SegmentToPhysical( tris );
+ 
+@@ -884,37 +883,50 @@ void gln64gSPDMATriangles( uint32_t tris, uint32_t n )
+ 
+    triangles = (DKRTriangle*)&gfx_info.RDRAM[address];
+ 
+-   for (i = 0; i < n; i++)
++   for (i = 0; i < n; i++, triangles++)
+    {
+-      int mode = 0;
++      unsigned int k;
++      const uint32_t corner[3] = { triangles->v0, triangles->v1, triangles->v2 };
++      const int16_t s[3] = { triangles->s0, triangles->s1, triangles->s2 };
++      const int16_t t[3] = { triangles->t0, triangles->t1, triangles->t2 };
++      uint32_t mode = 0;
++
++      if (corner[0] >= INDEXMAP_SIZE || corner[1] >= INDEXMAP_SIZE || corner[2] >= INDEXMAP_SIZE)
++         continue;
++
+       if (!(triangles->flag & 0x40))
++         mode = gSP.viewport.vscale[0] > 0 ? G_CULL_BACK : G_CULL_FRONT;
++
++      /* Draw what was collected before another side is hidden, or when there is no room. */
++      if ((gSP.geometryMode & G_CULL_BOTH) != mode || slot + 3 > VERTBUFF_SIZE)
+       {
+-         if (gSP.viewport.vscale[0] > 0)
+-            mode |= G_CULL_BACK;
+-         else
+-            mode |= G_CULL_FRONT;
++         OGL_DrawTriangles();
++         slot = INDEXMAP_SIZE;
+       }
+-
+-      if ((gSP.geometryMode&G_CULL_BOTH) != mode)
++      if ((gSP.geometryMode & G_CULL_BOTH) != mode)
+       {
+          gSP.geometryMode &= ~G_CULL_BOTH;
+          gSP.geometryMode |= mode;
+          gSP.changed |= CHANGED_GEOMETRYMODE;
+       }
+ 
+-      v0 = triangles->v0;
+-      v1 = triangles->v1;
+-      v2 = triangles->v2;
+-      OGL.triangles.vertices[v0].s = _FIXED2FLOAT( triangles->s0, 5 );
+-      OGL.triangles.vertices[v0].t = _FIXED2FLOAT( triangles->t0, 5 );
+-      OGL.triangles.vertices[v1].s = _FIXED2FLOAT( triangles->s1, 5 );
+-      OGL.triangles.vertices[v1].t = _FIXED2FLOAT( triangles->t1, 5 );
+-      OGL.triangles.vertices[v2].s = _FIXED2FLOAT( triangles->s2, 5 );
+-      OGL.triangles.vertices[v2].t = _FIXED2FLOAT( triangles->t2, 5 );
+-      triangles++;
++      /* Triangles share corners, but each has its own place in the texture. So every
++       * corner gets a copy, behind the ones the game loaded. */
++      for (k = 0; k < 3; k++)
++      {
++         struct SPVertex *vtx = &OGL.triangles.vertices[slot + k];
++         *vtx = OGL.triangles.vertices[corner[k]];
++         vtx->s = _FIXED2FLOAT( s[k], 5 );
++         vtx->t = _FIXED2FLOAT( t[k], 5 );
++      }
++      OGL_AddTriangle( slot, slot + 1, slot + 2 );
++      slot += 3;
+    }
+ 
+    OGL_DrawTriangles();
++   if (depthBuffer.current)
++      depthBuffer.current->cleared = false;
++   gDP.colorImage.height = (uint32_t)(MAX( gDP.colorImage.height, (uint32_t)gDP.scissor.lry ));
+ }
+ 
+ void gln64gSP1Quadrangle( int32_t v0, int32_t v1, int32_t v2, int32_t v3)

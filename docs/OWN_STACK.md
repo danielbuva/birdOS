@@ -95,7 +95,7 @@ A newer Mesa is [not the answer](MESA.md) by itself.
 
 ### 3. `bird-play`
 
-Step 0 is two lab programs with nothing installed, on A because B keeps PaperPlane: one draws just ahead of the panel's light,
+Step 0 is two lab programs with nothing installed, on A or B: one draws just ahead of the panel's light,
 one plays straight into the codec. They decide whether the design holds. GBA follows as the first core.
 [Bars and ways back](PLAYING_GAMES.md#build-order) are set for each step. RetroArch plays every core that has not moved.
 

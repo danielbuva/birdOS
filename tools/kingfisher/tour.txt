@@ -1,0 +1,56 @@
+1200 .
+300 p 01-home
+1200 r
+900 r
+900 d
+500 p 02-moved
+900 l
+900 l
+900 u
+900 a
+1500 p 03-play
+500 a
+1200 p 04-search
+500 a
+400 r
+400 a
+1200 p 05-typed
+700 b
+600 b
+900 b
+900 d
+500 a
+900 p 06-systems
+700 a
+1200 p 07-games
+500 d
+500 d
+600 y
+900 p 08-add
+700 b
+700 b
+700 b
+900 b
+1200 d
+700 d
+700 r
+700 r
+900 p 09-quit-tile
+600 a
+1200 p 10-quit
+700 b
+900 l
+900 a
+900 p 11-manage
+500 d
+500 d
+500 d
+600 a
+900 p 12-appearance
+500 d
+500 d
+500 r
+900 p 13-value
+600 b
+900 b
+3000 .

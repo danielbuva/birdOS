@@ -24,10 +24,11 @@ var birdCompose = (function () {
     }));
   }
 
-  // Apps are cut out of the image like packs, as app:ID.
+  // Apps and languages are cut out of the image like packs, as app:ID and lang:CODE.
   function pieces(plan) {
     var all = Object.assign({}, plan.packs);
     Object.keys(plan.apps || {}).forEach(function (id) { all["app:" + id] = plan.apps[id]; });
+    Object.keys(plan.languages || {}).forEach(function (id) { all["lang:" + id] = plan.languages[id]; });
     return all;
   }
 
@@ -63,7 +64,7 @@ var birdCompose = (function () {
     });
   }
 
-  // chosen: packs, and apps as app:ID. texts is { choices, tiles, list }: what
+  // chosen: packs, apps as app:ID and languages as lang:CODE. texts is { choices, tiles, list, language }: what
   // goes into those files of the card.
   // read(file) resolves to an ArrayBuffer. Resolves to the .img.gz as a Blob.
   function compose(plan, chosen, texts, read, progress) {

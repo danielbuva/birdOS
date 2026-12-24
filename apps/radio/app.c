@@ -630,7 +630,7 @@ static const char *home_value(void *data, int row)
     if (row == R_SLEEP) {
         if (!minutes)
             return "OFF";
-        snprintf(text, sizeof(text), "%d MIN", minutes);
+        snprintf(text, sizeof(text), kit_word("%d MIN"), minutes);
         return text;
     }
     return row == R_LAST ? "LAST" : NULL;

@@ -117,6 +117,12 @@ if [[ $selected = false ]]; then
     while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
 fi
 [[ $cmd != check ]] || exit 0
+# The x86 files that replace Box64's and Box86's own (x86.tsv).
+case $cmd in
+    fetch-providers|providers|fetch-armhf|apps-armhf)
+        mkdir -p x86
+        while read -r hash file url; do archive "$hash" "x86/$file" "$url"; done < <(grep -v '^#' "$here/x86.lock") ;;
+esac
 case $cmd in
     fetch-armhf|apps-armhf)
         while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources" ;;
@@ -126,12 +132,22 @@ case $cmd in
         while read -r hash file url; do
             if [[ $cmd == *native-apps ]]; then
                 case "$file" in
-                    ppsspp.tgz|openbor.tgz|oga.tgz|psp-*.tgz|cheat.db) ;;
+                    ppsspp-*|openbor.tgz|oga.tgz|cheat.db) ;;
                     *) continue ;;
                 esac
             fi
             archive "$hash" "providers/$file" "$url"
         done <"$here/$list.sources"
+        # The license texts of the old port libraries (compat.tsv). Their
+        # full sources are fetched by source-bundle.py.
+        if [[ $list == providers && $cmd != *native-apps ]]; then
+            mkdir -p providers/compat
+            while read -r hash file url; do
+                case "$file" in
+                    *.debian.tar.*|*.diff.gz|libogg_*.tar.gz|libxml2-*) archive "$hash" "providers/compat/$file" "$url" ;;
+                esac
+            done < <(grep -v '^#' "$here/compat.lock")
+        fi
         if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
 esac
 case "$cmd" in
@@ -172,15 +188,16 @@ case "$cmd" in
         # The app store draws with the app kit (docs/APPS.md), and so does
         # bird-playlimit, which counts with the playtime app's code.
         extra+=(-v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro"
-                -v "$repo/apps/playtime:/kit/apps/playtime:ro")
+                -v "$repo/apps/playtime:/kit/apps/playtime:ro" -v "$repo/apps/game-menu:/kit/apps/game-menu:ro"
+                -v "$repo/apps/guide:/kit/apps/guide:ro" -v "$repo/apps/notes:/kit/apps/notes:ro"
+                -v "$repo/tools/phone:/kit/tools/phone:ro" -v "$repo/apps/scraper:/kit/apps/scraper:ro"
+                -v "$repo/apps/player:/kit/apps/player:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")
         done
         # Wi-Fi for a job and the phone form (docs/TRANSFER.md).
-        extra+=(-v "$repo/tools/phone:/phone:ro")
-        # The menu's words in other languages (docs/MENU.md).
-        extra+=(-v "$repo/generate-launcher-menu.py:/kit/generate-launcher-menu.py:ro") ;;
+        extra+=(-v "$repo/tools/phone:/phone:ro") ;;
 esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in
@@ -263,7 +280,7 @@ if [[ $cmd = system*-test ]]; then
                 sed -n "/I18n.cpp.o:/,+4p" build.ninja |
                     grep -E "^  (FLAGS|DEFINES|INCLUDES) =" | cut -d= -f2- >/tmp/flags
                 /work/root/host/bin/aarch64-linux-g++ @/tmp/flags /recipe/check-ppsspp.cpp \
-                    -o /tmp/probe -s -Llib -Wl,--start-group -lCommon -lnative -lcityhash \
+                    -o /tmp/probe -s -Llib -Wl,--start-group -lCommon -lcityhash \
                     -lxxhash -llibzip -lz -Wl,--end-group -ldl -lpthread
                 cat /tmp/probe' >"$guest/check-ppsspp"
     fi
@@ -400,8 +417,11 @@ if [[ $cmd = fetch* ]]; then
 fi
 docker run --platform linux/arm64 --rm --pull never --network "$network" --init \
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
-    -v "$repo/kernel/rocknix/stock-root:/bird:ro" \
+    -v "$repo/kernel/rocknix/stock-root:/bird:ro" -e "BIRD_GUIDE_PAGES=${BIRD_GUIDE_PAGES:-1}" \
     -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
+    -v "$repo/apps/game-menu:/game-menu:ro" -e GAME_MENU=/game-menu \
+    -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
+    -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     -v "$repo/tools/a53/bluez-probe.c:/tools/a53/bluez-probe.c:ro" \
     -v "$repo/tools/a53/core-probe.c:/tools/a53/core-probe.c:ro" \

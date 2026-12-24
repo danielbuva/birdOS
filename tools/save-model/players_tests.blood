@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace saves
+
+pub fn two(full: u8) -> Pair {
+    Pair { m: M { moves: 2u8, r: .{ full, see_failed: true, supersede: true, battery_dies: true, crash: true, cuts: true,
+        sync_cut: true, copy_first: true, late: true, late_kept: true, retry: true } } }
+}
+
+test "two players, full for states" { run_pair("two players, full for states", two(1u8), true) }
+test "two players, completely full" { run_pair("two players, completely full", two(2u8), true) }
+
+// Each rule left out has to be found.
+test "players: every refused state tried again" { let p = two(1u8)
+    p.m.r.retry_newest = false
+    run_pair("retries all", p, false) }
+test "players: no change waits" { let p = two(1u8)
+    p.wait = 0u8
+    run_pair("no wait", p, false) }
+test "players: a refused or cut state is not waited for" { let p = two(1u8)
+    p.wait = 1u8
+    run_pair("waits for jobs only", p, false) }
+test "players: starts though not in place" { let p = two(0u8)
+    p.refuse = false
+    run_pair("no refusal", p, false) }
+test "players: a new supervisor does not look" { let p = two(0u8)
+    p.again = false
+    run_pair("not again", p, false) }
+test "players before 8af34d3c: a save waits and nobody is in place" { let p = two(0u8)
+    p.writer_looks = false
+    p.enter_locks = false
+    run_pair("before 8af34d3c", p, false) }
+test "players: the writer does not look" { let p = two(0u8)
+    p.writer_looks = false
+    run_pair("the writer does not look", p, false) }
+test "players: folders change under a writer" { let p = two(0u8)
+    p.enter_locks = false
+    run_pair("no lock", p, false) }
+test "players: the folders are taken from a stuck writer" { let p = two(0u8)
+    p.stuck_stays = false
+    run_pair("taken from a stuck writer", p, false) }

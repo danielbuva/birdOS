@@ -6,9 +6,9 @@ namespace saves
 /// What /run/bird holds of one closed session. `st`: 0 nothing, 1 `job`, 2 `failed`,
 /// 3 a recovery copy (0.data without either), 4 superseded by a newer publication.
 /// `keep`: the state it replaces goes to a slot first.
-/// `ver` progress in the state, `bat` its battery.
+/// `ver` progress in the state, `bat` its battery. `id`: which game of this start left it, 0 unless `keeps`.
 @derive(Eq, Ord, Hash, Copy)
-pub struct Claim { pub st: u8, pub ver: u8, pub bat: u8, pub at: u8, pub keep: bool }
+pub struct Claim { pub st: u8, pub ver: u8, pub bat: u8, pub at: u8, pub keep: bool, pub id: u8 = 0u8 }
 
 @derive(Eq, Ord, Hash, Copy)
 pub struct S {
@@ -31,12 +31,20 @@ pub struct S {
     /// The state on the card didn't fit, but an earlier one was still on its way there:
     /// the next save moves it to a slot.
     pub later: bool,
+    /// The state couldn't be used and had to stay where it is, so this game saves none.
+    pub stuck: bool,
     /// Progress made so far, and the next time stamp.
     pub made: u8,
     pub tick: u8,
     pub full: u8,
     /// Newest in-game save a closed session left behind.
     pub saved: u8,
+    /// With `keeps`: games since the start (3 is any later one), the progress that a power off copied to
+    /// Bird/unsaved for the first and the second, and whether the person was told that a copy failed.
+    pub games: u8,
+    pub kept1: u8,
+    pub kept2: u8,
+    pub told: bool,
     /// Set by the step that broke a promise, for `check`.
     pub bad: u8,
 }
@@ -60,6 +68,8 @@ pub enum A {
     /// The writer is killed with its claim still there: 0 the replaced state is in its slot,
     /// 1 the new one is on the card too, 2 and older failed copies are marked.
     WriteCut { how: u8 },
+    /// `bird-scope save-again`: what the card refused goes into the queue once more.
+    Retry,
 }
 
 /// Which safeguards the model keeps. The defaults are the code before this model; the code
@@ -97,6 +107,18 @@ pub struct Rules {
     /// The wait for an earlier state may give up. The closing state then stays in RAM (fe670bca).
     pub late: bool = false,
     pub late_kept: bool = false,
+    /// Power off copies what could not be written to the card, or says so and goes on when asked again (1be0e771).
+    pub keeps: bool = false,
+    /// The copy's name has the start in it. A game's number comes back after a start.
+    pub new_names: bool = true,
+    /// The Players screen has refused states tried again (eaf3b5be, fafc4b65).
+    pub retry: bool = false,
+    /// Only the newest of them, and not while a newer copy waits.
+    pub retry_newest: bool = true,
+    /// A refused copy in RAM needs no file on the card to make way.
+    pub refused_copy: bool = true,
+    /// Look for an older state that takes a newer one's place on the card.
+    pub card_order: bool = false,
 }
 
 @derive(Copy)
@@ -106,7 +128,8 @@ pub fn empty() -> Claim { Claim { st: 0u8, ver: 0u8, bat: 0u8, at: 0u8, keep: fa
 
 pub fn start_state() -> S {
     S { file: false, fver: 0u8, fbat: 0u8, fold: 0u8, fat: 0u8, bat: 0u8, srm: false, slot: 0u8, a: empty(), b: empty(),
-        running: false, live: 0u8, livebat: 0u8, later: false, made: 0u8, tick: 1u8, full: 0u8, saved: 0u8, bad: 0u8 }
+        running: false, live: 0u8, livebat: 0u8, later: false, stuck: false, made: 0u8, tick: 1u8, full: 0u8, saved: 0u8,
+        games: 0u8, kept1: 0u8, kept2: 0u8, told: false, bad: 0u8 }
 }
 
 pub fn visible(m: M, s: S, c: Claim) -> bool {
@@ -146,6 +169,7 @@ pub fn begin(m: M, s: S) -> S {
     let old = if c.st != 0u8 { s.bat } else { s.fold }
     t.running = true
     t.later = false
+    t.stuck = false
     // Matching battery, or a publication that stopped halfway: the state is newer.
     if have && (!m.r.pair_check || bat == s.bat || (old == s.bat && c.st == 0u8) || (c.st == 3u8 && s.bat < bat)) {
         t.live = ver
@@ -155,7 +179,16 @@ pub fn begin(m: M, s: S) -> S {
     } else {
         t.live = s.bat
         t.livebat = s.bat
-        if next_job(m, s) != 0u8 { t.later = true } else { t = aside(t) }
+        if next_job(m, s) != 0u8 {
+            t.later = true
+        } else if c.st != 0u8 && m.r.refused_copy {
+            // The copy in RAM goes to a slot if it fits. The next save replaces it, and the file.
+            if s.full == 0u8 && c.ver > t.slot { t.slot = c.ver }
+        } else if c.st != 0u8 && !s.file {
+            t.stuck = true
+        } else {
+            t = aside(t)
+        }
     }
     // The promise: nobody goes on from less than the newest state that fits the battery.
     if t.live < held(s) { t.bad = 1u8 }
@@ -165,7 +198,26 @@ pub fn begin(m: M, s: S) -> S {
 
 pub fn put_claim(s: S, c: Claim) -> S {
     let t = s
-    if t.a.st == 0u8 { t.a = c } else { t.b = c }
+    let own = c
+    own.id = s.games
+    t.told = false
+    if t.a.st == 0u8 { t.a = own } else { t.b = own }
+    t
+}
+
+/// supervisor.sh's claim_settled(). A copy that has its name already is not made again.
+pub fn keep_copy(m: M, s: S, c: Claim) -> S {
+    let t = s
+    if c.st != 2u8 && c.st != 3u8 { return t }
+    let there = if m.r.new_names { 0u8 } else if c.id == 1u8 { s.kept1 } else if c.id == 2u8 { s.kept2 } else { 0u8 }
+    if there != 0u8 {
+        if there != c.ver { t.bad = 6u8 }
+    } else if s.full != 0u8 {
+        if !s.told { t.bad = 6u8 }
+    } else if !m.r.new_names {
+        if c.id == 1u8 { t.kept1 = c.ver }
+        if c.id == 2u8 { t.kept2 = c.ver }
+    }
     t
 }
 
@@ -200,8 +252,10 @@ pub fn leave(m: M, s: S) -> S {
             t.bat = s.livebat
             t.srm = true
         }
+        if s.stuck { return t }
         return put_claim(t, Claim { st: 1u8, ver: s.live, bat: s.livebat, at, keep: s.later })
     }
+    if s.stuck { return t }
     // A battery file that could not be written: saved before leaving, and a copy kept in RAM.
     put_claim(t, Claim { st: 3u8, ver: s.live, bat: s.livebat, at, keep: s.later })
 }
@@ -218,6 +272,7 @@ pub fn leave_sync(m: M, s: S) -> S {
         t.bat = s.livebat
         t.srm = true
     }
+    if s.stuck { return t }
     if s.later { t = aside(t) }
     if s.full == 0u8 { return publish(m, t, Claim { st: 1u8, ver: s.live, bat: s.livebat, at, keep: s.later }) }
     put_claim(t, Claim { st: 3u8, ver: s.live, bat: s.livebat, at, keep: s.later })
@@ -240,7 +295,7 @@ pub fn somewhere(s: S, ver: u8) -> bool {
 
 /// bird_auto_save() while the game runs: not while an earlier state waits.
 pub fn interval(m: M, s: S) -> S {
-    if next_job(m, s) != 0u8 { return s }
+    if s.stuck || next_job(m, s) != 0u8 { return s }
     let t = s
     if s.full < 2u8 {
         t.bat = s.livebat
@@ -294,6 +349,19 @@ pub fn rank(v: u8, x: u8, y: u8, z: u8) -> u8 {
     n
 }
 
+/// The progress that would be left if only the card was.
+pub fn on_card(s: S) -> u8 { if s.file && s.fbat == s.bat { s.fver } else { 0u8 } }
+
+/// requeue_failed().
+pub fn requeue(m: M, s: S) -> S {
+    let t = s
+    let a_waits = s.a.st != 0u8 && s.a.st != 4u8
+    let b_waits = s.b.st != 0u8 && s.b.st != 4u8
+    if s.a.st == 2u8 && !(m.r.retry_newest && b_waits && s.b.at > s.a.at) { t.a.st = 1u8 }
+    if s.b.st == 2u8 && !(m.r.retry_newest && a_waits && s.a.at > s.b.at) { t.b.st = 1u8 }
+    t
+}
+
 /// Which claim the writer takes next: 1 `a`, 2 `b`, 0 none.
 pub fn next_job(m: M, s: S) -> u8 {
     if s.a.st == 1u8 && s.b.st == 1u8 {
@@ -340,6 +408,7 @@ impl verify.Named<A> for M {
             A.LeaveCut { copy } => if copy { "the closing game is killed after its state is in RAM" } else { "the closing game is killed after its battery save" },
             A.LeaveLate => "leave the game, and the wait for the earlier state gives up",
             A.SyncCut { how } => if how == 0u8 { "the game is killed while it saves before leaving" } else if how == 1u8 { "the game is killed after its closing state is in RAM" } else if how == 2u8 { "the game is killed as it has saved before leaving" } else { "the game is killed after it saved before leaving, its copy still in RAM" },
+            A.Retry => "refused states go into the queue again",
             A.WriteCut { how } => if how == 0u8 { "the writer is killed after the replaced state is in its slot" } else if how == 1u8 { "the writer is killed as the state gets on the card" } else { "the writer is killed after the state is on the card" },
         }
     }
@@ -360,7 +429,7 @@ impl verify.Model<S, A> for M {
             out.push(A.Leave)
             if next_job(m, s) == 0u8 { out.push(A.LeaveSync) } else if m.r.late { out.push(A.LeaveLate) }
             if m.r.crash { out.push(A.Crash) }
-            if m.r.cuts {
+            if m.r.cuts && !s.stuck {
                 out.push(A.Interval)
                 if next_job(m, s) == 0u8 && battery_ok(m, s) {
                     out.push(A.SyncCut { how: 0u8 })
@@ -384,18 +453,20 @@ impl verify.Model<S, A> for M {
         if next_job(m, s) != 0u8 {
             if s.full == 0u8 { out.push(A.WriteOk) } else { out.push(A.WriteFail) }
         }
+        if m.r.retry && !s.running && requeue(m, s) != s { out.push(A.Retry) }
         if m.r.full != 0u8 {
             for how: u8 in 0..(m.r.full + 1u8) { if how != s.full { out.push(A.Fill { how }) } }
         }
         if m.r.battery_dies { out.push(A.BatteryDies) }
         let claims = s.a.st != 0u8 || s.b.st != 0u8
-        if !s.running && (!claims || !m.r.refuse_off) { out.push(A.PowerOff) }
+        if !s.running && (!claims || !m.r.refuse_off || (m.r.keeps && next_job(m, s) == 0u8)) { out.push(A.PowerOff) }
     }
 
     fn step(m: Self, s: S, a: A) -> Option<S> {
         let t = s
         match (a) {
-            A.Start => { t = begin(m, s) },
+            A.Start => { t = begin(m, s)
+                if m.r.keeps && s.games < 3u8 { t.games = s.games + 1u8 } },
             A.Play => { t.made = s.made + 1u8
                 t.live = s.made + 1u8 },
             A.InGameSave => { t.livebat = s.live
@@ -444,6 +515,7 @@ impl verify.Model<S, A> for M {
                 // It notes the copy in the slot, so the next writer makes no second one.
                 if first { t.a.keep = false } else { t.b.keep = false }
             },
+            A.Retry => { t = requeue(m, s) },
             A.WriteOk => { t = write(m, s, true) },
             A.WriteFail => { t = write(m, s, false) },
             A.Fill { how } => { t.full = how },
@@ -452,14 +524,31 @@ impl verify.Model<S, A> for M {
                 t.a = empty()
                 t.b = empty()
                 t.running = false
+                t.games = 0u8
+                t.told = false
                 // A save made in the game and left behind must be on the card by now.
                 if m.r.has_battery && s.bat < s.saved { t.bad = 4u8 } },
             A.PowerOff => {
-                if s.a.st != 0u8 || s.b.st != 0u8 { t.bad = 3u8 }
+                if m.r.keeps {
+                    t = keep_copy(m, keep_copy(m, s, s.a), s.b)
+                    // Refused once, with a word on the screen.
+                    if t.bad == 6u8 && s.full != 0u8 && !s.told {
+                        t = s
+                        t.told = true
+                        return Option.Some { value: renumber(t) }
+                    }
+                    t.games = 0u8
+                    t.told = false
+                } else if s.a.st != 0u8 || s.b.st != 0u8 { t.bad = 3u8 }
                 t.a = empty()
                 t.b = empty() },
         }
-        if !t.running { t.later = false }
+        let wrote = if a is A.WriteCut { .. } { true } else { a == A.WriteOk }
+        if m.r.card_order && wrote && on_card(t) < on_card(s) { t.bad = 7u8 }
+        if !t.running {
+            t.later = false
+            t.stuck = false
+        }
         Option.Some { value: renumber(t) }
     }
 
@@ -475,6 +564,12 @@ impl verify.Model<S, A> for M {
         }
         if s.bad == 5u8 {
             broken.push(verify.FailureId.invariant("dropped-state", verify.FailureKind.Custom("a game was left and its state is nowhere")))
+        }
+        if s.bad == 7u8 {
+            broken.push(verify.FailureId.invariant("card-back", verify.FailureKind.Custom("an older state took a newer one's place on the card")))
+        }
+        if s.bad == 6u8 {
+            broken.push(verify.FailureId.invariant("not-kept", verify.FailureKind.Custom("switched off without a save, and nobody was told")))
         }
         if s.bad == 3u8 {
             broken.push(verify.FailureId.invariant("dropped", verify.FailureKind.Custom("switched off with a save only in RAM")))

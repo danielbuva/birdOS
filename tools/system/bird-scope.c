@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <linux/magic.h>
 #include <sys/file.h>
+#include <sys/mman.h>
 #include <sys/vfs.h>
 #include <poll.h>
 #include <signal.h>
@@ -164,26 +165,45 @@ static bool native_elsewhere(const struct scope *s)
     return found || !d;
 }
 
-/* ACTIVE while the exact directory holds a process. An emptied directory is
- * collected, as CollectMode=inactive-or-failed would. */
-static int native_inspect(const struct scope *s)
+/* GONE only when the path holds no group of this invocation and no other name
+ * does either. ACTIVE stands for "it is still there". */
+static int native_there(const struct scope *s, const char *path)
 {
-    char path[160], text[64];
     struct stat st;
-    if (!native_path(s->name, NULL, path, sizeof(path)))
-        return UNKNOWN;
     if (stat(path, &st))
         return errno == ENOENT && !native_elsewhere(s) ? GONE : UNKNOWN;
     if ((uint64_t)st.st_ino != native_inode(s))
         return native_elsewhere(s) ? UNKNOWN : GONE;
-    char events[160];
-    int fd = native_path(s->name, "cgroup.events", events, sizeof(events)) ?
-             open(events, O_RDONLY | O_CLOEXEC) : -1;
-    ssize_t n = fd < 0 ? -1 : read(fd, text, sizeof(text) - 1);
-    if (fd >= 0)
-        close(fd);
-    if (n <= 0)
+    return ACTIVE;
+}
+
+/* ACTIVE while the exact directory holds a process. An emptied directory is
+ * collected, as CollectMode=inactive-or-failed would. */
+static int native_inspect(const struct scope *s)
+{
+    char path[160], events[160], text[64];
+    if (!native_path(s->name, NULL, path, sizeof(path)) ||
+        !native_path(s->name, "cgroup.events", events, sizeof(events)))
         return UNKNOWN;
+    ssize_t n;
+    /* The game's owner collects an emptied group and may do so right here.
+     * Linux takes the files away before the folder, so the open or the read
+     * fails while the path still stands. Look again, for 50 ms at most. */
+    for (int tries = 0;; tries++) {
+        int there = native_there(s, path);
+        if (there != ACTIVE)
+            return there;
+        int fd = open(events, O_RDONLY | O_CLOEXEC);
+        n = fd < 0 ? -1 : read(fd, text, sizeof(text) - 1);
+        int why = n < 0 ? errno : 0;
+        if (fd >= 0)
+            close(fd);
+        if (n > 0)
+            break;
+        if (tries == 50 || (why != ENOENT && why != ENODEV))
+            return UNKNOWN;
+        usleep(1000);
+    }
     text[n] = 0;
     if (strstr(text, "populated 0")) {
         rmdir(path);
@@ -346,7 +366,8 @@ static int inspect(struct scope *s, int sig)
         if (result != ACTIVE || !sig)
             return result;
         if ((sig == SIGTERM && !thaw(s)) || !native_signal(s, sig))
-            return UNKNOWN;
+            /* The game may have left, and its group been collected, just now. */
+            return native_inspect(s) == GONE ? GONE : UNKNOWN;
         printf("content_scope=%s invocation=" SD_ID128_FORMAT_STR " action=%s\n",
                s->name, SD_ID128_FORMAT_VAL(s->id), sig == SIGTERM ? "term" : "kill");
         fflush(stdout);
@@ -398,7 +419,7 @@ out:
 #endif
 #define LEASE BIRD_RUN "/standby.scope"
 struct lease {
-    char unit[64], invocation[33];
+    char unit[64], invocation[33], token[34]; /* boot, pid and start of its owner */
     dev_t dev;
     ino_t ino;
 };
@@ -462,6 +483,7 @@ static bool foreground(struct scope *s, struct lease *l)
         return false;
     if (sscanf(l->unit, "bird-content-%*8[0-9a-f]-%*10[0-9]-%12[0-9]", tick) != 1)
         return false;
+    snprintf(l->token, sizeof(l->token), "%s-%s-%s", prefix, pid, start);
     snprintf(expected, sizeof(expected), "bird-content-%s-%s-%s.scope", prefix, pid, tick);
     return !strcmp(expected, l->unit) && identity(s, l->unit, l->invocation);
 }
@@ -734,6 +756,62 @@ static int launch(struct scope *s)
 #include "bird-run.h"
 #include "bird-first.h"
 
+/* The exit chord, started by bird-fixed-controls without a shell in between
+ * (docs/RETURN_PATH.md). It ends the game that is on record, waits until it is
+ * gone and answers like the script: 0 ended, 1 not, 2 unknown. The script
+ * keeps every other case: a record still being published or in doubt, and one
+ * whose owner died. The log lies on the card, so it comes last. */
+#ifndef EXIT_SCRIPT
+#define EXIT_SCRIPT "/flash/bird/bird-fixed-control-exit.sh"
+#endif
+#define EXIT_LOG LOGS "/content-exit-latest.log"
+#define NOT_TRIED 3
+static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t)
+{
+    int reply = memfd_create("exit", MFD_CLOEXEC);
+    if (reply < 0 || dup2(reply, 1) < 0)
+        return NOT_TRIED;
+    int fd = open(GOVERNOR, O_WRONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        (void)!write(fd, "performance\n", 12);
+        close(fd);
+    }
+    printf("Bird foreground exit request uptime=%lld.%02ld\n", (long long)t->tv_sec, t->tv_nsec / 10000000);
+    int result = complete(s, true);
+    printf("content_scope=%s invocation=%s state=%s\n", l->unit, l->invocation,
+           result == GONE ? "empty" : result == ACTIVE ? "not-empty" : "query-unknown metadata=preserved");
+    fflush(stdout);
+    int log = open(EXIT_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    for (off_t at = 0; log >= 0 && sendfile(log, reply, &at, 1 << 16) > 0;)
+        ;
+    return result == GONE ? 0 : result == ACTIVE ? 1 : 2;
+}
+
+static int exit_chord(struct scope *s)
+{
+    struct lease l = {0}, now = {0};
+    struct scope again = {0};
+    struct timespec t = {0};
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    int result = native && foreground(s, &l) ? end_foreground(s, &l, &t) : NOT_TRIED;
+    if (result == NOT_TRIED)
+        goto script;
+    if (result)
+        return result;
+    /* A live owner removes its own record on the way to the menu. */
+    for (int i = 0; foreground(&again, &now) && !strcmp(now.unit, l.unit) &&
+                    !strcmp(now.invocation, l.invocation); i++) {
+        if (i == 5)
+            goto script;
+        usleep(20000);
+    }
+    return 0;
+script:
+    execl(EXIT_SCRIPT, EXIT_SCRIPT, (char *)NULL);
+    perror(EXIT_SCRIPT);
+    return 2;
+}
+
 int main(int argc, char **argv)
 {
     struct scope s = {0};
@@ -743,6 +821,10 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "resume"))
         return hook_paused(false), standby_lock() >= 0 && thaw(NULL) ? ACTIVE : UNKNOWN;
     native = native_detect();
+    if (argc == 2 && !strcmp(argv[1], "exit"))
+        return exit_chord(&s);
+    if (argc == 2 && !strcmp(argv[1], "switch"))
+        return switch_game(&s);
     if (argc == 3 && !strcmp(argv[1], "run"))
         return run_game(argv[2]);
     if (argc == 2 && !strcmp(argv[1], "first"))
@@ -759,8 +841,8 @@ int main(int argc, char **argv)
         return !strcmp(argv[2], "ports") ? !ports_ready() : part_ready(argv[2]) != PART_READY;
     if (argc == 2 && !strcmp(argv[1], "recover"))
         return recover();
-    if (argc == 2 && !strcmp(argv[1], "save"))
-        return drain_saves();
+    if (argc == 2 && (!strcmp(argv[1], "save") || !strcmp(argv[1], "save-again")))
+        return drain_saves(argv[1][4]);
     if (argc == 2 && !strcmp(argv[1], "adopt"))
         return adopt_all();
     if (argc == 4 && !strcmp(argv[1], "adopt")) {

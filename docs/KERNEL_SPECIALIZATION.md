@@ -435,6 +435,44 @@ Lab kernels for initcall reports should be built with names.
 `TRIM_UNUSED_KSYMS` leaves only the exports this build's own modules use. MODVERSIONS stays, because a trial from
 memory runs a new kernel with the installed modules, and a module that doesn't fit must be refused.
 
+## Rarely run parts for size
+
+`small_parts=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. Every start reads the whole
+kernel before the menu, so [one patch](../tools/system/small-parts.patch) builds what a start and a game hardly run with `-Os`:
+drivers, sound, network, file systems and a few parts a game never calls. The patch lists what keeps `-O2`: graphics, card, buttons, sound's data path,
+sockets, squashfs, exFAT, ext4, FAT, overlays and the files behind open, read, poll and pipes. Modules, the scheduler, memory and `lib/` are not touched.
+
+Two more switches go with it, also off. `unused_calls_off=1` leaves out BPF_SYSCALL and io_uring. `only_a53=1` leaves out
+code for [newer processors](CORTEX_A53.md#a-kernel-for-this-processor-only). Counted on 2026-12-24 in the cloud with GCC 13.3 (the build uses 14.4), main's
+recipe and patches, packed with `branch.py` and zstd 19. Card time at 23.8 MB/s:
+
+| Kernel | Packed bytes | Less | Card time | Boot core to the first program |
+| --- | ---: | ---: | ---: | ---: |
+| As today | 5,564,316 | | | 37.8 million |
+| `small_parts=1` | 5,154,393 | 409,923 | **17 ms** | 37.6 |
+| and `unused_calls_off=1` and `only_a53=1` | 4,806,460 | 757,856 | **32 ms** | 36.5 |
+
+Every device keeps its number in three starts each. [play-calls.c](../tools/a53/play-calls.c) makes the calls a game makes and counts them in the emulator.
+Instructions for each call:
+
+| | Today | `small_parts` | All three |
+| --- | ---: | ---: | ---: |
+| Button event | 4,612 | 4,763 | 4,524 |
+| Message to the compositor | 5,545 | 5,546 | 5,261 |
+| Wait for an event | 2,760 | 2,762 | 2,599 |
+| 48 KB from memory | 19,245 | 19,250 | 19,099 |
+| Buffer for the GPU | 107,169 | 107,558 | 103,857 |
+| Open a file on FAT | 4,357 | 4,551 | 4,325 |
+| Network packet | 7,935 | 8,859 | 8,507 |
+
+So with all three only the network packet costs more, 7 percent. Everything else is even or lower.
+
+**Who needs what is left out:** of the 887 arm64 programs in build 18's SYSTEM, only `ip` and systemd's shared library contain a `bpf()` call, and none contains
+io_uring's. systemd isn't PID 1 here and CGROUP_BPF is already out. Packet filters and seccomp filters (the browser's closed box) don't
+use the call and stay. **Not searched:** programs outside SYSTEM, which are ports with their own libraries, PortMaster and Tailscale. A program that asks for either gets "not available", as on an older Linux.
+
+Owed: the complete guest, then eight starts each way from memory on A, a game's frame times on C before and after, and a file copy over Wi-Fi and USB.
+
 ## Overlays without a write
 
 `known_upper=1` in [kernel.sh](../tools/system/kernel.sh), on for the next build, **installed nowhere** (not in build 16). `bird-mounts` puts six
@@ -609,7 +647,7 @@ two rows; exact pinned public source files for additional rows):
 | --- | --- |
 | PCSX-ReARMed (`228c14e1`) | H700 selects ARM64 ari64 and NEON GPU. The private anonymous allocator already advises large pages for allocations of at least 2 MiB (`libpcsxcore/psxmem.c`). This covers nominal main RAM plus 64 KiB, nominal GPU memory plus 4 KiB, and the 16 MiB ARM64 pointer lookup allocation (`libpcsxcore/new_dynarec/pcsxmem.c`, `plugins/gpulib/gpu.c`). Smaller BIOS/scratch allocations do not qualify. The separate nominal 16 MiB code area is not evidence of additional large-page coverage. |
 | Flycast 2021 (`603814c9`) | The libretro virtual-memory allocator uses shared mapped backing and mirrored views (`core/libretro/vmem_utils.cpp`). Dreamcast RAM/VRAM/ARAM total nominally 26 MiB (16+8+2); the backing has 56 MiB logical capacity. Capacity is not RSS. The active sizes are multiples of 2 MiB, but reservation alignment is only 64 KiB and the views do not prove 2 MiB eligibility. No large-page advice was found in the reviewed core sources; the separate nominal 16 MiB code cache is not evidence of additional coverage. |
-| PPSSPP (`afbc66a3`) | `Core/MemMap.h:75–83` declares 32/64 MiB RAM, 2 MiB VRAM and 16 KiB scratch; `Core/MemMap.cpp:86–111,138–185,306–317` splits the ordinary RAM views (31+1 or 31+31+2 MiB) and reuses backing offsets for aliases. Unique normal backing is 34/66 MiB plus scratch (optional null page 64 KiB), not the sum of virtual views. `Common/MemArenaPosix.cpp:54–98,112–128,138–159` shares a temporary shm/file backing and places the view base on a 4 GiB virtual boundary; reservation capacity is not RSS. No large-page advice in the reviewed mapping path. |
+| PPSSPP (read in 1.20.2, `afbc66a3`) | `Core/MemMap.h:75–83` declares 32/64 MiB RAM, 2 MiB VRAM and 16 KiB scratch; `Core/MemMap.cpp:86–111,138–185,306–317` splits the ordinary RAM views (31+1 or 31+31+2 MiB) and reuses backing offsets for aliases. Unique normal backing is 34/66 MiB plus scratch (optional null page 64 KiB), not the sum of virtual views. `Common/MemArenaPosix.cpp:54–98,112–128,138–159` shares a temporary shm/file backing and places the view base on a 4 GiB virtual boundary; reservation capacity is not RSS. No large-page advice in the reviewed mapping path. |
 | Mupen64Plus-Next (`7c7f1106`) | `mupen64plus-core/src/device/memory/memory.c:221–310` first attempts a 512 MiB POSIX backing arena (allocation/virtual capacity, not RSS) aligned to 64 KiB for RDRAM host-pointer import, then falls back to compressed ordinary allocation. `main/main.c:1421–1437,1682–1692` selects 4/8 MiB of active RDRAM depending on title/expansion setting; `device/rdram/rdram.c:126–141` zeros exactly that capacity at power-on. No large-page advice in reviewed data allocation path. |
 
 **Additional Mupen data-only analysis, `9729e94`:** the selected H700

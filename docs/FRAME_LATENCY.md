@@ -1,5 +1,7 @@
 # Frame latency
 
+The whole way in one table, sound included, with everything that can still go: [PRESS_PATH](PRESS_PATH.md).
+
 From a button press to light on the panel, on each of the three ways a
 picture reaches the screen: what each step costs, what changed, and what is
 left. Started 2026-12-22. Labels as in [GAMING_STACK](GAMING_STACK.md):
@@ -18,7 +20,7 @@ shortens it.
 | --- | --- | --- |
 | Contact to interrupt | 0.03 to 0.06 ms (estimate) | Keep, it rejects noise |
 | Pad driver, press | 0.30 ms guest median, was 7.88 | Installed since 2026-12-21 ([input latency](INPUT_LATENCY.md)) |
-| Sticks | 4.93 ms guest median, was 8.53 | Installed |
+| Sticks | 3.15 ms guest median | Installed. [Half of that while held](INPUT_LATENCY.md#sticks) waits |
 | Reader wakes | One wakeup; a game that reads once a frame waits 0 to 16.7 ms for its next read | [Late reading](#late-reading) is the lever |
 
 ## Menu: launcher straight to the framebuffer
@@ -56,7 +58,7 @@ flip.
 
 ### Late reading
 
-**State: in source, off, host and guest only.** After a flip the loop now
+**State: in source, off. [First run on C](#trial-on-a-unit-check-b6): 2 to 5 ms sooner with presses that came too early, one picture late in 28,000 in play.** After a flip the loop now
 sleeps first and reads the pad when the slowest recent frame would still be
 ready for the next flip.
 [bird-pace.h](../tools/system/bird-pace.h) decides when,
@@ -98,7 +100,7 @@ core.
   minutes. A miss although the frame was on time raises the lead by 0.5 ms
   instead, to 4 ms at most.
 - **Stays out of** menus, pause, fast and slow motion, rewind, the video thread
-  and three images.
+  and three images. For those see [the queue that shrinks](#the-queue-that-shrinks).
 
 The model replays ten minutes for each row with the same frame costs, timer
 delays and commit times for both
@@ -110,12 +112,12 @@ prints all fifteen). Press to flip, median and p99 in ms, then late flips:
 | Light core, 4 to 5 ms a frame | 24.9, 33.1, 0 | 15.0, 23.2, 0 |
 | Middling core, 8 to 11 ms | 24.9, 33.1, 0 | 20.7, 28.9, 0 |
 | Heavy core, 12.5 to 15 ms | 24.9, 33.1, 0 | 24.9, 33.1, 0 |
-| Fills the frame | 26.0, 48.9, 2141 | 26.0, 48.9, 2141 |
+| Fills the frame | 26.0, 48.9, 2112 | 26.0, 48.9, 2112 |
 | A 10 ms frame every 5 s | 24.9, 33.1, 0 | 21.6, 29.7, 0 |
 | A 5 to 13 ms frame about once a minute | 24.9, 33.1, 0 | 18.3, 29.3, 6 |
 | An 11 ms frame every 25 s | 24.9, 33.1, 0 | 22.2, 30.8, 5 |
 | 20 s light, 20 s heavy, in turn | 24.9, 33.1, 0 | 21.8, 30.2, 5 |
-| 1% of kernel flips take 2.5 ms | 24.9, 33.1, 0 | 16.1, 24.2, 3 |
+| 1% of kernel flips take 2.5 ms | 24.9, 33.1, 0 | 16.1, 24.2, 2 |
 | A 0.7 s busy burst every 30 s | 24.9, 33.1, 11 | 23.9, 33.1, 16 |
 
 The median and p99 are never worse. **Late flips are not always equal:** a
@@ -137,37 +139,109 @@ later, turns it on for that core alone. No rebuild. It is not a configurator
 option: nobody loses anything by it, so it becomes the default for each core
 that passes and is removed if none does.
 
-### Trial on B (check B6)
+### The queue that shrinks
 
-As the earlier [queue test](GAMING_STACK.md#retroarch-frame-queue-on-b), with
-the CPU at the lowest clock any mode uses for the core.
+**State: in source, off, host only.** Every core but six keeps three images, because some of its pictures take
+longer than a refresh. The third image hides those, and costs a whole refresh on every press, also in the
+minutes when no picture is slow. Now it can be there only while it is needed.
 
-1. Keep a copy of `/storage/.config/retroarch/config/Gambatte/Gambatte.cfg` if
-   there is one, and write these lines to it:
+It is late reading continued below zero ([bird-pace.h](../tools/system/bird-pace.h)). With the spare image
+the loop starts a picture up to one refresh before the flip that late reading would start from. That head start
+is as long as the slowest picture of the last 17 s needs and no longer. It shrinks by 0.08 ms a picture, so sound
+follows. After a late picture it is long enough at once, and stays so for 32 s, twice as long each
+time. At a head start of nothing the game runs with two images. With automatic delay on as well it goes on into late reading.
 
-   ```
-   video_frame_delay_auto = "true"
-   video_frame_delay = "0"
-   ```
+- Asked for with `video_threaded = "false"` and `video_max_swapchain_images = "4"`, RetroArch's largest value,
+  in a core's override. 2 and 3 mean what they always did.
+- A single stall longer than any queue hides, such as 60 ms from the card, is late anyway and doesn't grow the queue.
+- In the menu, pause, fast and slow motion it stays at three images. So does a game that shows some pictures twice
+  (N64 at 30 a second), which has nothing to gain here.
 
-   Off is the same launch without the file. Same for Nestopia and Gearsystem,
-   by their folder names.
-2. Two launches and 40 injected presses each, off and on, ABBA. Start pressing
-   20 s in, since the delay needs 2 s of warmup and then climbs for a few more.
-   Expect about 26 to 16 ms at the median.
-3. On exit `/var/log/exec.log` has one line, `Bird late reading: delay ... us,
-   slowest frame ... us, lead ... us, late flips N`. "no GPU time" means Panfrost
-   gave no fence and the delay stayed off: report that, it is a bug.
-4. Reject for a core if p99 between flips passes 16.7 ms in normal play, late
-   flips exceed off by more than a handful in ten minutes, or sound underruns.
-   A lead that ends at 4000 us says the commit is slower than assumed.
-5. The 0.7 s burst of eight busy processes: at most one extra late flip each.
-6. Then Snes9x, Genesis Plus GX and Beetle PCE Fast with their heavy scenes. A
-   game with no room shows a delay near 0 and must play as before.
-7. Put the old override back. Cores that pass go into `bird-session.h` beside
-   the short queue.
+Same model as above ([`table`](../kernel/rocknix/tests/check-frame-pace.c) prints it). Press to flip, median and p99
+in ms, then late flips in ten minutes:
 
-**Not run yet:** build 12 has no `bird-pace.patch`. RetroArch's own automatic
+| Ten minutes of | Three images | Two images | The queue that shrinks | With late reading |
+| --- | --- | --- | --- | --- |
+| Light core, 4 to 5 ms a frame | 41.6, 49.8, 0 | 24.9, 33.1, 0 | 24.9, 33.1, 0 | 15.0, 23.2, 0 |
+| Middling core, 8 to 11 ms | 41.6, 49.8, 0 | 24.9, 33.1, 0 | 24.9, 33.1, 0 | 20.8, 29.0, 0 |
+| Fills the frame | 41.6, 49.8, 0 | 26.0, 48.9, 2112 | 26.6, 35.2, 0 | 26.6, 35.2, 0 |
+| Longer than a frame, CPU and GPU together | 41.6, 49.8, 0 | 49.9, 66.3, 35399 | 29.0, 37.1, 0 | 29.0, 37.1, 0 |
+| A 20 ms frame every 5 s | 41.6, 49.8, 0 | 25.0, 33.2, 118 | 31.9, 40.0, 0 | 31.9, 40.0, 0 |
+| Two frames of 18 ms in a row every 2 s | 41.6, 49.8, 0 | 25.2, 48.7, 590 | 29.2, 37.4, 0 | 29.2, 37.4, 0 |
+| A 15 to 28 ms frame about once a minute | 41.6, 49.8, 0 | 24.9, 33.1, 8 | 29.8, 42.4, 6 | 28.7, 42.4, 6 |
+| 30 s light, 30 s with every 20th frame 20 ms | 41.6, 49.7, 0 | 25.4, 46.6, 900 | 29.4, 38.1, 4 | 29.0, 38.1, 4 |
+| A 0.7 s busy burst every 30 s | 41.6, 49.8, 0 | 24.9, 33.1, 11 | 28.4, 37.3, 5 | 28.5, 37.6, 6 |
+| A 60 ms stall every 40 s | 41.6, 49.8, 15 | 24.9, 33.1, 15 | 24.9, 33.1, 15 | 15.1, 23.3, 15 |
+
+**The price:** a slow picture that comes out of nowhere is seen once, where three images hide it: at
+most 6 in ten minutes here. The model doesn't know the memory traffic of a real game, or a core that needs the video
+thread to reach its speed. That is what the [trial](#trial-on-a-unit-check-b6) is for, GBA and PlayStation first.
+
+### Trial on a unit (check B6)
+
+[late.py](../tools/a53/gaming-trial/late.py) runs it with B19, and what the short queue does to GBA and PlayStation,
+from memory, with build 17 or newer. It writes a game's own override file inside `shadow.sh`'s copy, so the card stays as it is.
+One launch takes about 95 s: 26 s to settle, 40 presses, 40 s of play with the card's sound counter, then 0.7 s of eight busy processes.
+
+```sh
+bash shadow.sh on; bash lab.sh on; echo probe2.so >mode
+bash quiet.sh python3 -B late.py late   >>late.jsonl    # GB, SNES, FC, MD, PCE, GG: off late late off, about 40 minutes
+bash quiet.sh python3 -B late.py hidden >>late.jsonl    # FC, SNES: off hidden both both hidden off, 20 minutes
+bash quiet.sh python3 -B late.py queue  >>late.jsonl    # GBA, PS: off short shortlate shortlate short off, 20 minutes
+bash quiet.sh python3 -B late.py sound  >>late.jsonl    # GB, SNES at 48 ms of sound: off sound sound off, 13 minutes
+bash quiet.sh python3 -B late.py shrink >>late.jsonl    # GBA, PS: off shrink shrinklate shrinklate shrink off, 20 minutes
+bash lab.sh off; bash shadow.sh off
+python3 -B latesum.py late.jsonl                        # on the host: a row for each launch, then PASS or FAIL
+```
+
+- **`shrink` needs a RetroArch built from `main` after 2026-12-24.** An older one takes 4 for three images and says so by a gain of nothing.
+- 1416 MHz, muted, USB power. Each game needs one saved position in play (`pace2.py GAME 1 prep` makes one), at a place where START pauses
+  and the paused picture stands still. `touch stop` ends it after the launch under way.
+- `GAME=off,late,late,off` in place of a block's name runs one game.
+- **Passes** if the median is at least 3 ms sooner (8 ms to a changed picture for the hidden frame), the slowest tenth no slower, p99 between flips
+  no longer than a refresh, at most one more late flip, at most one more in the burst, and no new sound gap or dry card. `sound` has only the last
+  two to pass: how much sooner it is heard is [press-sound.c's](AUDIO_SESSION.md#measuring-it-on-a-unit) to say.
+- `no GPU time` means Panfrost gave no fence and the delay stayed off: that is a bug. A lead that ends at 4000 us says the commit is slower than assumed.
+- A core that passes goes into `bird-session.h` beside the short queue. Then ten minutes in a heavy scene of each, and dani plays.
+
+**First run, on C, build 17, 2026-12-24 (measured by the gaming thread, two starts each way, 40 presses a start):** sooner, but less than
+the model says, and not free. No core is switched on.
+
+| Core | Press to picture, two starts as installed | With late reading | Sooner | By the marks |
+| --- | --- | --- | ---: | --- |
+| Gambatte | 24.8, 23.6 | 20.0, 21.5 | 4.1 | Pass |
+| Gearsystem | 23.9, 26.5 | 21.5, 21.2 | 3.3 | Pass |
+| Beetle PCE Fast | 25.7, 25.0 | 20.7, 20.3 | 5.1 | Late pictures, sound count |
+| Nestopia | 23.8, 24.5 | 20.3, 21.7 | 3.4 | Late pictures, sound count |
+| Genesis Plus GX | 23.9, 24.8 | 21.7, 21.7 | 2.9 | Too little |
+| Snes9x | 24.9, 25.3 | 24.1, 22.4 | 2.1 | Too little, late pictures, sound count |
+
+Read again from the traces, two things in the trial itself were wrong:
+
+- **The late pictures were the busy burst, not play.** Seven of the eight fall at 40.0 s, on the first picture of the eight busy processes: the
+  game had to share its core and handed over after 17.3 to 21.3 ms. They were counted as play. In play it is one picture in about 28,000 (Snes9x,
+  handed over after 14.0 ms and still shown a refresh late). The six marks above still have the old count.
+  The burst says something true all the same: there is less room when birdOS works beside a game, such as when a save is written.
+- **The presses probably came too early.** They began 6 s into the game, and the slow pictures of a start are remembered for 17 s. Later, in play,
+  the wait was as long as planned: Gambatte handed over 13.9 ms after a flip instead of 1.9, the others 13.4 to 14.0 instead of 3.3 to 10.2.
+  So a settled game should gain more than the table says. The script now lets a game settle for 26 s.
+
+**The short queue on C, the same day** (build 17, two starts each way, 40 presses a start). Press to picture:
+
+| Game | Three images, as installed | Two images | Two and late reading |
+| --- | --- | --- | --- |
+| V-Rally 3 (GBA) | 40.2, 42.8 | 26.8, 24.7 | 24.0, 23.5 |
+| Vagrant Story (PlayStation) | 38.0, 40.4 | 26.4, 26.1 | 25.8, 25.4 |
+
+13 to 16 ms sooner, with no late picture in play in any of the 12 starts. In the busy burst V-Rally 3 lost 4 or 5 pictures with two images and
+none with three. Its slowest frame takes 16.7 ms, so it has no room to spare. That is the case [the queue that shrinks](#the-queue-that-shrinks) is
+made for: it takes the third image back when it is needed. It isn't tried yet, because it needs a newer RetroArch. Late reading found no room in either game.
+Heavier games follow with the fixed short queue. Nothing is switched on for these cores.
+
+`latesum.py` now prints for each launch how long after a flip the next picture was handed over, and for every late picture when it was and
+whether the game or the kernel was slow. `late6` is late reading that never waits more than 6 ms.
+
+RetroArch's own automatic
 delay, which ours replaces, took Kirby from 23.7 to 13.5 ms press to picture on
 B, but gave 4 and 4 late pictures around the 0.7 s burst against 0 and 0. That is
 the gain to expect and the fault ours has to avoid.
@@ -628,7 +702,7 @@ than any kiosk timing can win back. They are
 ## What is left, in order
 
 1. Why WipEout Pulse and Mario Kart DS miss pictures (above). Then the kiosk's wait with a steady port.
-2. RetroArch: the [late reading trial](#trial-on-b-check-b6),
+2. RetroArch: the [late reading trial](#trial-on-a-unit-check-b6),
    then the same queue test for the cores not yet measured. The
    [plane driver](PLANE_DISPLAY.md) removes the GPU's share of each frame, which
    leaves room for a longer delay. It is an experiment that waits for B.

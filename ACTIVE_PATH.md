@@ -200,7 +200,7 @@ Nothing reads systemd unit files, nor user units in
    snapshot, zero visible-region mismatches, stable unused X bytes and exact
    matching bound hashes.
 9. **Fixed controls and power:** the separate controls and power workers own
-   system volume, brightness, lid/power suspend and the low-battery LED policy.
+   system volume, brightness, lid/power suspend and the green or red power light.
    The kernel/PMIC owns charging state; the launcher only observes and displays
    it. The launcher alone [dims an idle menu](docs/IDLE_POWER.md#menu-dimming);
    every other brightness writer first takes its RAM record. The controls worker installs a persistent `/dev/input` watch before one
@@ -231,7 +231,7 @@ Nothing reads systemd unit files, nor user units in
     The developer flag `Bird/dev/ordered-shutdown` on BIRD-DATA stops every
     service in reverse order first. Both modes end with the same
     [final stage](docs/SUPERVISOR.md#installed-test-build-on-c): TERM, up to
-    10 s for programs to exit, KILL, sync and unmount. The real data mount lives at `/run/bird-data`,
+    21 s for programs to exit, KILL, sync and unmount. The real data mount lives at `/run/bird-data`,
     outside the `/storage` loop filesystem backed by a file on that partition. A bind alias
     publishes it at `/storage/bird-data`, permitting shutdown to unmount nested
     aliases, then the loop filesystem, and finally remount the data partition,
@@ -305,8 +305,12 @@ that verified mode the early payload omits the duplicate XRGB page and returns
 to the retained 262,144-byte compressed-overlay ceiling. The final-root asset
 remains present in either mode for recovery after content. No mode introduces
 a runtime PNG or BMP decoder.
-The builder allows 610,000 release / 670,000 profile bytes for the final
-launcher and 620,000 / 680,000 for the early launcher. The optional cartridge
+The builder allows 646,000 release / 678,000 profile bytes for the final
+launcher and 644,000 / 688,000 for the early launcher. The early launcher is read
+before the first picture and stays the menu until the first game, so it can't drop
+features; instead code that runs rarely is marked `minsize` (and `noinline`, so it
+isn't folded into a fast caller). Mark new setup, storage and settings code the same
+way; drawing and navigation stay at `-O2`. The optional cartridge
 shelf has 16,000 extra bytes. Other limits are 786,432
 compressed early-overlay bytes with the native fallback or 262,144 bytes with
 verified U-Boot reuse, 2,100,000 physical framebuffer bytes for a cold Phase 5A

@@ -49,6 +49,14 @@ A rootless build uses another compiler than the pinned Buildroot SDK. Its
 bytes and sizes are evidence about the recipe, not the canonical output.
 Say so wherever a result is recorded.
 
+## Does a core start a game
+
+[core-try.py](core-try.py) loads one libretro core built on the PC with one file and saves a picture. On
+2026-12-24 it showed ScummVM, EasyRPG, Atari ST (EmuTOS), Atari 8-bit, Quake, ZX81, Uzebox, Arduboy,
+CHIP-8, WASM-4 and Doom drawing. Not shown drawing: X68000, Odyssey 2 and Channel F (no free BIOS), Cave
+Story, SuperGrafx, Sega Pico and Mega Duck (no free test content fetched), Vircon32 (needs the GPU).
+LibreQuake's `full` release does not start in our Quake core as it ships.
+
 ## Recipe source-preparation audit
 
 From a Linux host with GNU tar/patch, rsync, host C/C++ compilers, Python
@@ -585,3 +593,14 @@ this observer into SYSTEM or add work to boot.
 `check-themes-guest.py` chooses an added [theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) on a FAT and exFAT card.
 Every start boots the archive that the card's own selector names. It covers going back, a crash in the start and later, an update and
 a removal of the theme, a damaged archive and power cuts while choosing. About five minutes.
+
+## PPSSPP's sound buffer
+
+`check-psp-sound.py PPSSPP-TREE` plays eight made-up games through the tree's own `StereoResampler.cpp`, steady ones and
+ones that stumble. It counts how often the sound runs dry and how much of it is held. Ten seconds, no PSP file needed.
+
+## What a game's start runs
+
+`no-gpu.c` and `start-list.py` record the functions of a RetroArch start on Panfrost, without
+a GPU, for the layout of both programs:
+[Programs laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).

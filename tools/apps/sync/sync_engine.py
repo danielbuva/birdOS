@@ -95,6 +95,7 @@ class Item:
     remote: object = None       # the store's own handle on this game
     note: str = ""              # why a store can't take it
     label: str = ""             # what a person calls it, where the name is a code
+    person: object = None       # whose it is, when several share the handheld
 
     @property
     def name(self):
@@ -104,7 +105,7 @@ class Item:
 
     @property
     def said(self):
-        return self.label or self.name
+        return (f"{self.person.name}: " if self.person else "") + (self.label or self.name)
 
     @property
     def system(self):
@@ -184,22 +185,31 @@ def playing(run=RUN, own=()):
                (n.startswith("unsaved-") and os.path.exists(run/n/"job")) for n in names)
 
 
-class Card:
-    """The games and saves on the birdOS card."""
+# Where another player's part of these lies in their own folder (docs/PLAYERS.md).
+THEIRS = {"ROMS/NDS": "nds", PSP_SAVES: "SAVEDATA", VMU: "dc/vmu_save_A1.bin", "Bird/sync/kept": "sync/kept",
+          "Bird/sync/stage": "sync/stage"}
 
-    def __init__(self, data, routes, index, home, run=RUN, own=(), drastic=DRASTIC):
+
+class Card:
+    """The games on the birdOS card, and one person's saves."""
+
+    def __init__(self, data, routes, index, home, run=RUN, own=(), drastic=DRASTIC, person=None):
         ios.profile(data)
-        self.own, self.drastic = own, drastic
+        self.own, self.drastic, self.person = own, drastic, person
         self.routes = {**routes, **{f: (core, None) for f, (_, core) in OTHERS.items()}}
         self.data, self.index, self.home, self.run = data, index, home, run
         self.trouble = {}       # {system or title: why its saves stay as they are}
         self._games = None
         self.library = ios.Library(data, index)
-        self.kept = data/"Bird/sync/kept"
-        self.stage = data/"Bird/sync/stage"
-        self.journal = home/"replacing.json"
+        self.kept = data/self.at("Bird/sync/kept")
+        self.stage = data/self.at("Bird/sync/stage")
+        self.journal = (home/"players"/person.key if person and person.folder else home)/"replacing.json"
         self._titles = None
         self.second = {}        # {title: where a game on the second card is}
+
+    def at(self, place):
+        """Where this person's part of a place is."""
+        return f"{self.person.folder}/{THEIRS.get(place, place)}" if self.person and self.person.folder else place
 
     # -- games
     def titles(self, folder):
@@ -287,7 +297,7 @@ class Card:
             try:
                 if folder == "DREAMCAST":
                     self.vmu()
-                elif folder == "NDS" and os.path.lexists(self.drastic):
+                elif folder == "NDS" and not self.at("") and os.path.lexists(self.drastic):
                     top = self.data/"ROMS/NDS"
                     ios.check(top.is_dir() and self.drastic.is_dir() and os.path.samefile(top, self.drastic) or
                               not any(p.suffix == ".dsv" for p in self.drastic.glob("*")),
@@ -302,15 +312,16 @@ class Card:
     def item(self, title, suffix):
         folder, _, name = title.partition("/")
         core, owner = self.routes[folder]
-        path = {"NDS": f"ROMS/NDS/{Path(title).stem}{suffix}", "PSP": f"{PSP_SAVES}/{name}", "DREAMCAST": VMU}.get(
-            folder, f"Saves/{owner}/{title}/{Path(title).stem}{suffix}")
-        return Item(title, suffix, path, core)
+        path = {"NDS": f"{self.at('ROMS/NDS')}/{Path(title).stem}{suffix}", "PSP": f"{self.at(PSP_SAVES)}/{name}",
+                "DREAMCAST": self.at(VMU)}.get(
+                    folder, f"{self.at('Saves')}/{owner}/{title}/{Path(title).stem}{suffix}")
+        return Item(title, suffix, path, core, person=self.person)
 
     # -- PSP: every folder of a game
     def folders(self):
         """{disc code: [folder]}. A folder counts when it says it is a save, so
         games, homebrew and data a game installed are left out."""
-        out, top = {}, self.data/PSP_SAVES
+        out, top = {}, self.data/self.at(PSP_SAVES)
         for path in sorted(top.iterdir()) if top.is_dir() else ():
             code = path.name[:9]
             if not cards.DISC.fullmatch(code) or path.is_symlink() or not path.is_dir():
@@ -342,7 +353,7 @@ class Card:
     # -- Dreamcast: one card for all games
     def vmu(self):
         try:
-            return cards.Vmu(ios.safe(self.data, VMU).read_bytes())
+            return cards.Vmu(ios.safe(self.data, self.at(VMU)).read_bytes())
         except FileNotFoundError:
             return cards.Vmu(cards.vmu_blank())
 
@@ -385,11 +396,12 @@ class Card:
             if folder in OTHERS:
                 yield from self.others(folder)
                 continue
-            top = self.data/"Saves"/owner/folder
+            saves = self.data/self.at("Saves")/owner
+            top = saves/folder
             if not top.is_dir():
                 continue
             for path in ios.walk(top):
-                title = path.parent.relative_to(self.data/"Saves"/owner).as_posix()
+                title = path.parent.relative_to(saves).as_posix()
                 suffix = ios.save_suffix(path.name)
                 if suffix in MAIN and path.name == Path(title).stem + suffix:
                     yield self.look(self.item(title, suffix))
@@ -399,7 +411,7 @@ class Card:
             return
         suffix, titles = OTHERS[folder][0], []
         if folder == "NDS":
-            top = self.data/"ROMS/NDS"
+            top = self.data/self.at("ROMS/NDS")
             for path in sorted(top.iterdir()) if top.is_dir() else ():
                 if path.name.endswith(suffix) and path.name[0] != "." and path.is_file():
                     stem = path.name.removesuffix(suffix)
@@ -533,14 +545,14 @@ class Card:
             for name, (content, at) in cards.unpack(data, when).items():
                 folder, _, name = name.partition("/")
                 ios.check(folder.startswith(item.name), "the save of another game")
-                ios.safe(self.data, f"{PSP_SAVES}/{folder}/{name}")
+                ios.safe(self.data, f"{self.at(PSP_SAVES)}/{folder}/{name}")
                 if not name.startswith("."):
                     folders.setdefault(folder, {})[name] = (content, at or when)
             ios.check(folders and all("PARAM.SFO" in files for files in folders.values()), "not a PSP save")
             # A folder only this handheld has stays, and goes along next time.
             old, _ = self.tree(item.name)
             old = {f: {n.partition("/")[2]: d for n, (d, _) in old.items() if n.startswith(f + "/")} for f in folders}
-            return [(f"{PSP_SAVES}/{f}", files, when) for f, files in sorted(folders.items())
+            return [(f"{self.at(PSP_SAVES)}/{f}", files, when) for f, files in sorted(folders.items())
                     if {n: d for n, (d, _) in files.items()} != old[f]]
         if item.system == "DREAMCAST":
             ios.check(data[4:16] == cards.vmu_raw(item.name), "the save of another game")
@@ -549,7 +561,7 @@ class Card:
                 all_ = Item("DREAMCAST/card", ".bin", "", "")
                 self.keep(all_, ".bin", card, time.time(), "here")
                 self.prune(all_)
-            return [(VMU, cards.with_save(card or cards.vmu_blank(), data), time.time())]
+            return [(item.path, cards.with_save(card or cards.vmu_blank(), data), time.time())]
         return [(item.path, data, when)]
 
     def whole(self, item):
@@ -607,7 +619,7 @@ class Card:
                 sync_dir(at)
                 at = at.parent
         self.journal.unlink(missing_ok=True)
-        sync_dir(self.home)
+        sync_dir(self.journal.parent)
         for name, *_ in note:
             self.clear(self.stage/name)
             self.clear(self.stage/(name + "-old"))
@@ -633,6 +645,11 @@ class Result:
     left: list = field(default_factory=list)        # nothing to do, with the reason in .why
     same: int = 0
     note: str = ""              # one more thing to say
+
+    def add(self, other):
+        for name in ("sent", "fetched", "asked", "failed", "left"):
+            getattr(self, name).extend(getattr(other, name))
+        self.same += other.same
 
 
 def agreed(home, item):

@@ -6,7 +6,10 @@ joins the parts again. A pack nobody chose becomes zeros, and its directory
 entry and allocation bits are cleared, so its space is ordinary free space.
 Nothing moves and the browser needs no file system code (docs/CHOICES.md).
 
-Usage: card_parts.py IMAGE OUT NAME PACK_DIRECTORY CHOICES_FILE TILES_FILE [APPS_DIRECTORY]
+Usage: card_parts.py IMAGE OUT NAME PACK_DIRECTORY CHOICES_FILE TILES_FILE [APPS_DIRECTORY [LANGUAGES_DIRECTORY LANGUAGE_FILE]]
+An APPS_DIRECTORY of - means none. LANGUAGES_DIRECTORY is Bird/languages with every
+CODE.birdlang the page may offer, and LANGUAGE_FILE is Bird/state/language, 16 bytes of
+spaces and a newline. A language is cut like a pack, and the browser writes its code into the file.
 Paths are inside DATA: Bird/runtime/RELEASE/packs, Bird/choices.txt and
 Bird/state/home-tiles. The browser fills the last two, so they must be there as
 spaces and a newline, 4096 and 128 bytes. APPS_DIRECTORY is Bird/apps with every app the
@@ -144,7 +147,7 @@ def about(data, clusters, length, file):
                            **({"menu": app["menu"]} if app.get("menu") else {}))
 
 
-def split(image, out, name, pack_directory, choices, tiles, apps=None):
+def split(image, out, name, pack_directory, choices, tiles, apps=None, languages=None, language=None):
     out.mkdir()
     with open(image, "rb") as f:
         total = f.seek(0, 2)
@@ -156,7 +159,12 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None):
             _, shelf = data.find(apps)
             folders.append((shelf, ".birdapp"))
             folder = folder + shelf
-        for key, path in (("choices", choices), ("tiles", tiles), *([("list", f"{apps}/installed.tsv")] if apps else ())):
+        if languages:
+            _, tongues = data.find(languages)
+            folders.append((tongues, ".birdlang"))
+            folder = folder + tongues
+        for key, path in (("choices", choices), ("tiles", tiles), *([("list", f"{apps}/installed.tsv")] if apps else ()),
+                          *([("language", language)] if languages else ())):
             (_, _, _, size, _), clusters = data.find(path)
             require(len(clusters) == 1 and 0 < size <= 65536, f"{path} must fit one cluster")
             rooms[key] = [data.at(clusters[0]), size]
@@ -173,7 +181,10 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None):
             require(clusters == list(range(start, start+len(clusters))), f"{entry} is in pieces")
             begin = data.at(start)
             key = entry[:-len(suffix)]
-            if suffix != SUFFIX:
+            if suffix == ".birdlang":
+                require(1 < len(key) < 16 and key.isascii() and key.isalpha(), f"unexpected {entry}")
+                key = "lang:" + key
+            elif suffix != SUFFIX:
                 key, fact = about(data, clusters, length, entry)
                 require(key not in facts, f"{key} is there twice")
                 facts[key] = fact
@@ -220,13 +231,15 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None):
                 packs={k: p for k, p in places.items() if ":" not in k})
     if apps:
         plan["apps"] = {k: places["app:" + k] | fact for k, fact in facts.items()}
+    if languages:
+        plan["languages"] = {k[5:]: v for k, v in places.items() if k.startswith("lang:")}
     (out/"card.json").write_text(json.dumps(plan, separators=(",", ":"))+"\n")
     return plan
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (7, 8):
+    if len(sys.argv) not in (7, 8, 10):
         sys.exit(__doc__)
-    result = split(sys.argv[1], Path(sys.argv[2]), *sys.argv[3:])
+    result = split(sys.argv[1], Path(sys.argv[2]), *[None if a == "-" else a for a in sys.argv[3:]])
     print(f"{len(result['parts'])} parts, {sum(p['bytes'] for p in result['parts'])} bytes, "
           f"{len(result['packs'])} packs")

@@ -61,6 +61,8 @@ twice. Without the limit the drivers never load.
 - **A game `bird-run` declines and `run-content.sh` starts has no such wait.** It is safe only because it starts
   PipeWire, and PipeWire starts after `bird-mounts`. Take that `after` entry away and the model finds the script's game
   reading views that are not there. The entry now carries correctness: keep it, or give the script a wait of its own.
+- **The small player** ([apps/player](../../apps/player/README.md), off) starts without PipeWire, so only `bird-run`'s own wait keeps it
+  from starting before the views. That holds, and without that wait the model finds it.
 - **It does not wait for ever.** A hung `bird-mounts` gives 30 s, then a message and the menu, for every RetroArch game
   (worst case 60 s with a contract that is just as slow). The script's path blocks in `systemctl start pipewire` instead,
   for up to 90 s (read from the code).
@@ -130,6 +132,9 @@ Needed: `bird-dev-watch` after `bird-dev`, PipeWire after `bird-dev` and after `
 there to keep quiet until a game can start.
 
 ## Not modelled
+
+`bird-click` (menu clicks on): PipeWire is up without it and only opens the codec once it has ended, at the latest 8 s after its
+copy from BIRD is done, or at once when the menu leaves for a game. Until then a client plays on the dummy output, as it does behind the `aplay` job.
 
 Time, processor and card contention. The kernel's late archive. Shell internals (`supervisor.sh`, `bird-ready`, the mount
 scripts are single steps). More than one press. Cards with their own files that

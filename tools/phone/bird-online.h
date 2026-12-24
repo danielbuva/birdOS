@@ -71,8 +71,10 @@ static bool online_start(struct online *online)
     const char *const argv[] = {BIRD_PHONE, "online", NULL};
     memset(online, 0, sizeof(*online));
     online->pid = online_spawn(argv, &online->hold, &online->out);
-    if (online->pid < 0)
+    if (online->pid < 0) {
         online->status = ONLINE_NO_WIFI;
+        online->pid = 0; /* nothing runs: a caller must not wait for it */
+    }
     return online->pid > 0;
 }
 
@@ -129,7 +131,7 @@ static void online_trouble(const char *title, int status)
 }
 
 /* The code to scan on the left, what to do on the right. */
-static void online_draw(const char *title, const char *host, const char *code, bool open, const char *text)
+__attribute__((unused)) static void online_draw(const char *title, const char *host, const char *code, bool open, const char *text)
 {
     char link[96], shown[16];
     snprintf(link, sizeof(link), "http://%s/#%s", host, code);

@@ -23,7 +23,7 @@
 #define WATCHDOG_16S	0xb1
 #define WATCHDOG_HALF_S	1
 
-#define LED_PIN		11		/* port I */
+#define LED_PIN		12		/* port I: the green power light */
 #define PORT_I		(SUNXI_PIO_BASE + 8 * 0x24)
 
 /* bird-bench.py reads U-Boot's slots. Ours mean the same or happen at once. */
@@ -35,6 +35,10 @@ static u64 ticks[T_COUNT];
 #define SPL_MARKS	0x00020068UL
 #define SPL_COUNT	6
 #define SPL_COMPLETE	0x31535042u
+/* How it fared with the boot ROM's card session (card-session.patch, bird_card_note.h). */
+#define CARD_NOTE	0x000200a0UL
+#define CARD_WORDS	9		/* the magic, then what Linux is told */
+#define CARD_MAGIC	0x31534342u
 
 bool bird_safe;				/* the panel wake asks. Never set: that start is U-Boot's. */
 static struct choice choice;
@@ -256,6 +260,19 @@ static int spl_report(void *tree, int node)
 	return fdt_setprop(tree, node, "bird,spl-ticks", cells, sizeof(cells));
 }
 
+/* A first stage without the session leaves zeros here, and the tree stays as it was. */
+static int card_report(void *tree, int node)
+{
+	fdt32_t cells[CARD_WORDS - 1];
+	int i;
+
+	if (readl(CARD_NOTE) != CARD_MAGIC)
+		return 0;
+	for (i = 1; i < CARD_WORDS; i++)
+		cells[i - 1] = cpu_to_fdt32(readl(CARD_NOTE + 4 * i));
+	return fdt_setprop(tree, node, "bird,spl-card", cells, sizeof(cells));
+}
+
 /*
  * What Linux is told, in two parts. Searching and editing the tree takes
  * several million instructions, so all of it happens while the card reads the
@@ -316,7 +333,7 @@ static int tell_linux(void)
 	      fdt_setprop(tree, node, "bird,boot-safe", safe, sizeof(safe)) ||
 	      fdt_setprop(tree, node, "bird,boot-cpu", cells, CPU_REPORT) ||
 	      fdt_setprop(tree, node, "bird,boot-ticks", cells, sizeof(cells)) ||
-	      spl_report(tree, node);
+	      spl_report(tree, node) || card_report(tree, node);
 	cells[0] = cpu_to_fdt64(choice_bytes);
 	cells[1] = cpu_to_fdt64(kernel.bytes);
 	cells[2] = cpu_to_fdt64(archive.bytes);

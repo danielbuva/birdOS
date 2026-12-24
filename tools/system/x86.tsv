@@ -1,0 +1,26 @@
+# The x86 files ports run under Box64 and Box86. A row with a package replaces
+# the file that project ships (x86-libs.sh), from the Ubuntu package locked in
+# x86.lock. A row with "-" stays as shipped: its license needs only its text.
+# bash and libstdc++ 5 are 22.04's. libstdc++ 6 and libgcc are 26.04's for
+# x86-64 and 20.04's for i386: 22.04's would drop symbols ports may use
+# (x86-64) or call glibc functions Box86 has no wrapper for (i386).
+# Sources are in compat.lock. file	sha256	package	path	source	source version
+x86-64/bash-x64	2c336c63e26881d2f02f34379024e7c314bce572c08cbaa319bacbbec29f93ed	bash_5.1-6ubuntu1_amd64.deb	bin/bash	bash	5.1-6ubuntu1
+x86-64/libstdc++.so.6	5bb0d21308f123b6ad46c6f35b42cedfcb8d6d439a53aa3dae04d880aaffdde3	libstdc++6_16-20260322-1ubuntu1_amd64.deb	usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35	gcc-16	16-20260322-1ubuntu1
+x86-64/libgcc_s.so.1	9d339ecb409578d6a5d587e6c537a8f9589b8a13fefba30d167433a4b5758bee	libgcc-s1_16-20260322-1ubuntu1_amd64.deb	usr/lib/x86_64-linux-gnu/libgcc_s.so.1	gcc-16	16-20260322-1ubuntu1
+x86-64/libstdc++.so.5	83cf455850da3c2d58ea28f8c06d1018ef1b0b88b7d4dc2446db00e4905e3927	libstdc++5_3.3.6-30ubuntu2_amd64.deb	usr/lib/x86_64-linux-gnu/libstdc++.so.5.0.7	gcc-3.3	1:3.3.6ds1-30ubuntu2
+i386/bash-x86	e7122907f5ef28b27002ec8c8b47ac947fd002e96fd4f8b93756319005bb52c8	bash_5.1-6ubuntu1_i386.deb	bin/bash	bash	5.1-6ubuntu1
+i386/libstdc++.so.6	5402533bc534d89a0b2d0c15088433566142af2d3f495cd0f220932e9c7bc449	libstdc++6_10-20200411-0ubuntu1_i386.deb	usr/lib/i386-linux-gnu/libstdc++.so.6.0.28	gcc-10	10-20200411-0ubuntu1
+i386/libgcc_s.so.1	87508dde7bcc2be293d1fa324eaa00a69e82e18586e24e93b184ff74ddf86e75	libgcc-s1_10-20200411-0ubuntu1_i386.deb	lib/i386-linux-gnu/libgcc_s.so.1	gcc-10	10-20200411-0ubuntu1
+i386/libstdc++.so.5	c9e6aec5a6ed401cf889e5e5c88d9f4b761b876eaeb4714482e8d5022b43e9e1	libstdc++5_3.3.6-30ubuntu2_i386.deb	usr/lib/i386-linux-gnu/libstdc++.so.5.0.7	gcc-3.3	1:3.3.6ds1-30ubuntu2
+x86-64/libssl.so.1.0.0	-	-	-	openssl	1.1.1f-1ubuntu2
+x86-64/libcrypto.so.1.0.0	-	-	-	openssl	1.1.1f-1ubuntu2
+x86-64/libssl.so.1.1	-	-	-	openssl	1.1.1f-1ubuntu2
+x86-64/libcrypto.so.1.1	-	-	-	openssl	1.1.1f-1ubuntu2
+x86-64/libpng12.so.0	-	-	-	libpng	1.2.54-1ubuntu1
+i386/libpng12.so.0	-	-	-	libpng	1.2.54-1ubuntu1
+x86-64/libmbedcrypto.so.7	-	-	-	mbedtls	2.28.0-1build1
+x86-64/libmbedtls.so.14	-	-	-	mbedtls	2.28.0-1build1
+x86-64/libmbedx509.so.1	-	-	-	mbedtls	2.28.0-1build1
+x86-64/libunwind.so.8	-	-	-	libunwind	1.3.2-2build2
+i386/libunwind.so.8	-	-	-	libunwind	1.3.2-2build2

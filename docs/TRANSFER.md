@@ -92,6 +92,7 @@ Not yet: a second card, looking into text files and pictures (photos have [their
 ```
 bird-phone online      joins the saved network, prints "ready ADDRESS open|locked", and "lost" if it goes
 bird-phone ask FORM    a QR code here, a form there, the answers on its output
+bird-phone form FORM   the same, for a caller that draws the screen: the code comes out as a line
 bird-phone off         after an app was ended by force
 ```
 
@@ -101,6 +102,10 @@ turns Wi-Fi off. The kernel frees a lock however a program ends, so the radio ca
 `bird-scope hook wifi` and then `bird-scope hook online` for apps [that asked for it](APPS.md#hooks). It waits for the online ones only.
 Before the network goes down, on every path, it runs `bird-scope hook stop wifi`.
 C programs use [bird-online.h](../tools/phone/bird-online.h).
+
+`form` is for a program that already owns the panel, such as [game notes](../apps/notes/README.md) over a paused game. It prints
+`page HOST CODE open|locked` for each new code, `phone` when a phone has opened the form, and `answers` followed by a line for each
+field. Closing its input ends it.
 
 A form is one line for each field, tabs between:
 
@@ -120,7 +125,7 @@ Up to 16 fields. The answers come back as `name TAB value`. Wi-Fi stays 5 second
 
 | Test | |
 | --- | --- |
-| `test-file-transfer.py` | 128 checks: who gets in, what may be written, a cut at every step |
+| `test-file-transfer.py` | 161 checks: who gets in, what may be written, a cut at every step |
 | `test-file-transfer-page.py` | 46 dropped files, on the page (needs node) and on the handheld's side. ZIPs with deflate, stored and 64-bit |
 | `test-files.py` | 76 checks: each job, stopping, downloads, a damaged ZIP, the screen |
 | `test-bird-phone.py` | 40 checks: Wi-Fi on once for any number of jobs, and off however they end |
@@ -132,7 +137,7 @@ about a handheld.
 
 T1 to T8, when a unit is free. None is installed.
 
-1. **T1 Speed**, in one room: 700 MB, and a port of 2,000 small files, from a phone and a computer. Beside PaperPlane on B. Not slower with the first, faster with the second.
+1. **T1 Speed**, in one room: 700 MB, and a port of 2,000 small files, from a phone and a computer. Beside PaperPlane on a card of its own. Not slower with the first, faster with the second.
 2. **T2 Wi-Fi**: time from the row to the QR code. After B the radio is off and `/run/bird/network-request` is gone.
 3. **T3 A real power cut** while a game, a port and a save are replaced. The old or the new file is there, whole, never half, and a save always has its old one.
 4. **T4 exFAT**: a rename to another spelling of the same name, and a 5 GB file.

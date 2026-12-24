@@ -18,6 +18,9 @@
    "menu": true,
    "apps": false
   },
+  "later": [
+   "menu-layout"
+  ],
   "base_bytes": 171024384,
   "choices": [
    {
@@ -96,6 +99,17 @@
    },
    {
     "requires": [],
+    "id": "scummvm",
+    "part": "scummvm",
+    "bytes": 130000000,
+    "name": "ScummVM",
+    "desc": "Point-and-click adventures.",
+    "covers": [
+     "sys-scummvm"
+    ]
+   },
+   {
+    "requires": [],
     "id": "save-import",
     "part": "save-import",
     "bytes": 16384,
@@ -106,6 +120,217 @@
     ]
    }
   ],
+  "looks": {
+   "amber": {
+    "picture": "looks/amber.jpg",
+    "clip": "looks/amber.mp4",
+    "measured": null,
+    "like": "",
+    "moves": true,
+    "about": "Rounded tiles over a slowly turning disk of dust, with amber lists"
+   },
+   "birdcube": {
+    "picture": "looks/birdcube.jpg",
+    "clip": "looks/birdcube.mp4",
+    "measured": null,
+    "like": "the cube menus of early 2000s consoles",
+    "moves": true,
+    "about": "A glass cube that turns a quarter at a time"
+   },
+   "birdtext": {
+    "picture": "looks/birdtext.jpg",
+    "clip": "looks/birdtext.mp4",
+    "measured": null,
+    "like": "television text pages",
+    "moves": false,
+    "about": "Television text pages in eight colours, a number for every row"
+   },
+   "bladebird": {
+    "picture": "looks/bladebird.jpg",
+    "clip": "looks/bladebird.mp4",
+    "measured": null,
+    "like": "the blade dashboards of 2005",
+    "moves": false,
+    "about": "Coloured blades that sweep in from the side, one for each part of the menu"
+   },
+   "bowerbird": {
+    "picture": "looks/bowerbird.jpg",
+    "clip": "looks/bowerbird.mp4",
+    "measured": null,
+    "like": "early 1990s computers",
+    "moves": false,
+    "about": "A desktop with icons and windows"
+   },
+   "chorus": {
+    "picture": "looks/chorus.jpg",
+    "clip": "looks/chorus.mp4",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A radio dial: tune between stations, then turn a drum of names"
+   },
+   "condor": {
+    "picture": "looks/condor.jpg",
+    "clip": "looks/condor.mp4",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "easy": true,
+    "about": "The biggest letters the screen can carry, black on yellow"
+   },
+   "dipper": {
+    "picture": "looks/dipper.jpg",
+    "clip": "looks/dipper.mp4",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Panels that swell out of the edge of the screen"
+   },
+   "familiar": {
+    "picture": "looks/familiar.jpg",
+    "clip": "looks/familiar.mp4",
+    "measured": null,
+    "like": "the system the handheld is sold with",
+    "moves": false,
+    "about": "A row of pictures, systems as cards and box art beside the list"
+   },
+   "halcyon": {
+    "picture": "looks/halcyon.jpg",
+    "clip": "looks/halcyon.mp4",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A quiet sea and one small island that grows into the menu"
+   },
+   "jotter": {
+    "picture": "looks/jotter.jpg",
+    "clip": "looks/jotter.mp4",
+    "measured": null,
+    "like": "pocket organizers",
+    "moves": false,
+    "about": "Black ink on pale green, tabs across the top and a ruled list"
+   },
+   "kestrel": {
+    "picture": "looks/kestrel.jpg",
+    "clip": "looks/kestrel.mp4",
+    "measured": null,
+    "like": "computer screens in films",
+    "moves": false,
+    "about": "A film computer in thin glowing frames"
+   },
+   "lifelist": {
+    "picture": "looks/lifelist.jpg",
+    "clip": "looks/lifelist.mp4",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A book of birds: a plate on the left page, the menu on the right"
+   },
+   "lookout": {
+    "picture": "looks/lookout.jpg",
+    "clip": "looks/lookout.mp4",
+    "measured": null,
+    "like": "slide viewers",
+    "moves": false,
+    "about": "A round card of bird slides clicked past a lens"
+   },
+   "lorikeet": {
+    "picture": "looks/lorikeet.jpg",
+    "clip": "looks/lorikeet.mp4",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "One strong colour for each console, with box art and details"
+   },
+   "nightjar": {
+    "picture": "looks/nightjar.jpg",
+    "clip": "looks/nightjar.mp4",
+    "measured": null,
+    "like": "the glowing menus of 2000s consoles",
+    "moves": true,
+    "about": "Lights circling in the dark and shelves of small turning things"
+   },
+   "owlet": {
+    "picture": "looks/owlet.jpg",
+    "clip": "looks/owlet.mp4",
+    "measured": null,
+    "like": "",
+    "moves": true,
+    "about": "A rainy window with a small owl beside a large list"
+   },
+   "pigeonholes": {
+    "picture": "looks/pigeonholes.jpg",
+    "clip": "looks/pigeonholes.mp4",
+    "measured": null,
+    "like": "the channel grids of motion-control consoles",
+    "moves": true,
+    "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
+   },
+   "roost": {
+    "picture": "looks/roost.jpg",
+    "clip": "looks/roost.mp4",
+    "measured": null,
+    "like": "",
+    "moves": true,
+    "about": "Starlings at dusk fly into the shape of what you pick"
+   },
+   "stopover": {
+    "picture": "looks/stopover.jpg",
+    "clip": "looks/stopover.mp4",
+    "measured": null,
+    "like": "departure boards",
+    "moves": false,
+    "about": "A departures board of split flaps"
+   },
+   "turnstone": {
+    "picture": "looks/turnstone.jpg",
+    "clip": "looks/turnstone.mp4",
+    "measured": null,
+    "like": "a view from a train window",
+    "moves": true,
+    "about": "A seat on an evening train: every press rides one stop past the city"
+   },
+   "tern": {
+    "picture": "looks/tern.jpg",
+    "clip": "looks/tern.mp4",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "An endless strip of columns, with the next ones peeking in"
+   },
+   "treecreeper": {
+    "picture": "looks/treecreeper.jpg",
+    "clip": "looks/treecreeper.mp4",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A tree drawn in text characters that grows as you play"
+   },
+   "warbler": {
+    "picture": "looks/warbler.jpg",
+    "clip": "looks/warbler.mp4",
+    "measured": null,
+    "like": "music players on 1990s computers",
+    "moves": true,
+    "about": "A small yellow bird on a music player with green digits"
+   },
+   "wheelbird": {
+    "picture": "looks/wheelbird.jpg",
+    "clip": "looks/wheelbird.mp4",
+    "measured": null,
+    "like": "click-wheel music players",
+    "moves": true,
+    "about": "White lists that slide sideways, and a shelf of tilted covers for games"
+   },
+   "xmbird": {
+    "picture": "looks/xmbird.jpg",
+    "clip": "looks/xmbird.mp4",
+    "measured": null,
+    "like": "the cross menus of 2000s consoles",
+    "moves": true,
+    "about": "Icons across and lists down, over a gently moving wave"
+   }
+  },
   "hidden": [
    "bios-guide",
    "bluetooth",
@@ -117,6 +342,8 @@
    "portmaster",
    "rom-folders",
    "save-import",
+   "scummvm",
+   "sys-scummvm",
    "usb-host",
    "wifi"
   ],
@@ -177,6 +404,10 @@
    {
     "id": "favorites",
     "name": "Favorites"
+   },
+   {
+    "id": "collections",
+    "name": "Collections"
    }
   ],
   "tiles": [
@@ -195,6 +426,12 @@
    "quit"
   ],
   "rows": [
+   {
+    "id": "menu-play-search",
+    "name": "Search",
+    "root": "play",
+    "depth": 0
+   },
    {
     "id": "menu-play-systems",
     "name": "Systems",
@@ -250,6 +487,24 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-appearance-picture",
+    "name": "Start picture",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-sound",
+    "name": "Menu sound",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-saver",
+    "name": "Screensaver",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-hardware",
     "name": "Hardware",
     "root": "manage",
@@ -280,6 +535,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-hardware-battery-left",
+    "name": "Time left",
+    "root": "manage",
+    "depth": 2
+   },
+   {
     "id": "menu-manage-hardware-battery-limit",
     "name": "Charge limit",
     "root": "manage",
@@ -294,6 +555,12 @@
    {
     "id": "menu-manage-hardware-battery-power",
     "name": "Power",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-battery-light",
+    "name": "Red light at",
     "root": "manage",
     "depth": 2
    },
@@ -322,6 +589,12 @@
     "depth": 2
    },
    {
+    "id": "menu-manage-players",
+    "name": "Players",
+    "root": "manage",
+    "depth": 0
+   },
+   {
     "id": "menu-manage-system",
     "name": "System",
     "root": "manage",
@@ -334,6 +607,24 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-system-gamelanguage",
+    "name": "Use in games",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-system-lock",
+    "name": "Lock mode",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-system-code",
+    "name": "Unlock code",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-system-information",
     "name": "Information",
     "root": "manage",
@@ -342,6 +633,12 @@
    {
     "id": "menu-manage-system-information-reserve",
     "name": "RAM reserve",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-system-information-licenses",
+    "name": "Licenses",
     "root": "manage",
     "depth": 2
    },
@@ -369,6 +666,10 @@
     "root": "quit",
     "depth": 0
    }
+  ],
+  "languages": [
+   "es",
+   "pt"
   ]
  },
  "groups": [
@@ -422,6 +723,10 @@
    "core": "picodrive",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".32x"
+   ],
    "requires": []
   },
   {
@@ -436,6 +741,11 @@
    "core": "stella",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".a26",
+    ".bin",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -452,6 +762,10 @@
     "5200.rom"
    ],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".a52"
+   ],
    "requires": []
   },
   {
@@ -466,6 +780,10 @@
    "core": "prosystem",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".a78"
+   ],
    "requires": []
   },
   {
@@ -482,6 +800,82 @@
     "kick34005.A500"
    ],
    "status": "untested",
+   "types": [
+    ".adf",
+    ".lha",
+    ".hdf",
+    ".m3u"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-arduboy",
+   "group": "consoles",
+   "name": "Arduboy",
+   "desc": "RetroArch arduous core.",
+   "packs": [
+    "core-arduous"
+   ],
+   "folder": "ARDUBOY",
+   "core": "arduous",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".hex",
+    ".zip"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-atari800",
+   "group": "consoles",
+   "name": "Atari 800",
+   "desc": "RetroArch atari800 core.",
+   "packs": [
+    "core-atari800"
+   ],
+   "folder": "ATARI800",
+   "core": "atari800",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".atr",
+    ".xex",
+    ".xfd",
+    ".dcm",
+    ".atx",
+    ".car",
+    ".rom",
+    ".com",
+    ".bin",
+    ".m3u",
+    ".zip"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-atarist",
+   "group": "consoles",
+   "name": "Atari St",
+   "desc": "Hatari. Needs a TOS ROM (tos.img); the free EmuTOS works as one.",
+   "packs": [
+    "core-hatari"
+   ],
+   "folder": "ATARIST",
+   "core": "hatari",
+   "bios": [
+    "tos.img"
+   ],
+   "status": "untested",
+   "types": [
+    ".st",
+    ".msa",
+    ".stx",
+    ".dim",
+    ".ipf",
+    ".m3u",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -498,6 +892,9 @@
     "dc/awbios.zip"
    ],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -512,6 +909,74 @@
    "core": "vice_x64",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".d64",
+    ".t64",
+    ".crt",
+    ".prg",
+    ".tap"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-cavestory",
+   "group": "consoles",
+   "name": "Cave Story",
+   "desc": "NXEngine. Copy the free game's folder here, with Doukutsu.exe in it.",
+   "packs": [
+    "core-nxengine"
+   ],
+   "folder": "CAVESTORY",
+   "core": "nxengine",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".exe"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-channelf",
+   "group": "consoles",
+   "name": "Channel F",
+   "desc": "RetroArch freechaf core.",
+   "packs": [
+    "core-freechaf"
+   ],
+   "folder": "CHANNELF",
+   "core": "freechaf",
+   "bios": [
+    "sl31253.bin",
+    "sl31254.bin"
+   ],
+   "status": "untested",
+   "types": [
+    ".bin",
+    ".rom",
+    ".chf",
+    ".zip"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-chip8",
+   "group": "consoles",
+   "name": "Chip-8",
+   "desc": "RetroArch jaxe core.",
+   "packs": [
+    "core-jaxe"
+   ],
+   "folder": "CHIP8",
+   "core": "jaxe",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".ch8",
+    ".sc8",
+    ".xo8",
+    ".hc8",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -528,6 +993,10 @@
     "colecovision.rom"
    ],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".col"
+   ],
    "requires": []
   },
   {
@@ -542,6 +1011,12 @@
    "core": "cap32",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".dsk",
+    ".cdt",
+    ".sna",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -556,6 +1031,9 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -570,6 +1048,9 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -584,6 +1065,28 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-doom",
+   "group": "consoles",
+   "name": "Doom",
+   "desc": "PrBoom. Copy a WAD here, for example the free Freedoom.",
+   "packs": [
+    "core-prboom"
+   ],
+   "folder": "DOOM",
+   "core": "prboom",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".wad",
+    ".iwad",
+    ".pwad"
+   ],
    "requires": []
   },
   {
@@ -598,6 +1101,12 @@
    "core": "dosbox_pure",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".dosz",
+    ".cue",
+    ".iso"
+   ],
    "requires": []
   },
   {
@@ -615,6 +1124,30 @@
     "dc/dc_flash.bin"
    ],
    "status": "supported",
+   "types": [
+    ".chd",
+    ".cdi",
+    ".gdi",
+    ".cue"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-easyrpg",
+   "group": "computers",
+   "name": "Rpg Maker",
+   "desc": "EasyRPG Player, for RPG Maker 2000 and 2003 games: one .zip or .easyrpg per game.",
+   "packs": [
+    "core-easyrpg"
+   ],
+   "folder": "EASYRPG",
+   "core": "easyrpg",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".zip",
+    ".easyrpg"
+   ],
    "requires": []
   },
   {
@@ -629,6 +1162,9 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -643,6 +1179,11 @@
    "core": "nestopia",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".nes",
+    ".fds"
+   ],
    "requires": []
   },
   {
@@ -657,6 +1198,10 @@
    "core": "gambatte",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".gb"
+   ],
    "requires": []
   },
   {
@@ -671,6 +1216,10 @@
    "core": "mgba",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".gba"
+   ],
    "requires": []
   },
   {
@@ -685,6 +1234,10 @@
    "core": "gambatte",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".gbc"
+   ],
    "requires": []
   },
   {
@@ -699,6 +1252,10 @@
    "core": "gearsystem",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".gg"
+   ],
    "requires": []
   },
   {
@@ -713,6 +1270,9 @@
    "core": "gw",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".mgw"
+   ],
    "requires": []
   },
   {
@@ -727,6 +1287,9 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -744,6 +1307,10 @@
     "grom.bin"
    ],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".int"
+   ],
    "requires": []
   },
   {
@@ -760,6 +1327,10 @@
     "lynxboot.img"
    ],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".lnx"
+   ],
    "requires": []
   },
   {
@@ -774,6 +1345,9 @@
    "core": "mame2003_plus",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -788,6 +1362,30 @@
    "core": "genesis_plus_gx",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".md",
+    ".bin",
+    ".gen"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-megaduck",
+   "group": "consoles",
+   "name": "Mega Duck",
+   "desc": "RetroArch sameduck core.",
+   "packs": [
+    "core-sameduck"
+   ],
+   "folder": "MEGADUCK",
+   "core": "sameduck",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".bin",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -802,6 +1400,10 @@
    "core": "gearsystem",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".sms"
+   ],
    "requires": []
   },
   {
@@ -816,6 +1418,12 @@
    "core": "fmsx",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".rom",
+    ".dsk",
+    ".cas"
+   ],
    "requires": []
   },
   {
@@ -830,6 +1438,12 @@
    "core": "mupen64plus_next",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".z64",
+    ".n64",
+    ".v64"
+   ],
    "requires": []
   },
   {
@@ -846,6 +1460,9 @@
     "dc/naomi.zip"
    ],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -863,6 +1480,10 @@
     "neocd/neocd_z.rom"
    ],
    "status": "untested",
+   "types": [
+    ".chd",
+    ".cue"
+   ],
    "requires": []
   },
   {
@@ -879,6 +1500,9 @@
     "neogeo.zip"
    ],
    "status": "untested",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -893,6 +1517,31 @@
    "core": "beetle_ngp",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".ngp",
+    ".ngc"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-odyssey2",
+   "group": "consoles",
+   "name": "Odyssey 2",
+   "desc": "RetroArch o2em core.",
+   "packs": [
+    "core-o2em"
+   ],
+   "folder": "ODYSSEY2",
+   "core": "o2em",
+   "bios": [
+    "o2rom.bin"
+   ],
+   "status": "untested",
+   "types": [
+    ".bin",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -907,6 +1556,10 @@
    "core": "beetle_pce_fast",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".pce"
+   ],
    "requires": []
   },
   {
@@ -923,6 +1576,11 @@
     "syscard3.pce"
    ],
    "status": "untested",
+   "types": [
+    ".chd",
+    ".cue",
+    ".m3u"
+   ],
    "requires": []
   },
   {
@@ -937,6 +1595,11 @@
    "core": "fake08",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".p8",
+    ".png"
+   ],
    "requires": []
   },
   {
@@ -951,6 +1614,10 @@
    "core": "pokemini",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".min"
+   ],
    "requires": []
   },
   {
@@ -965,6 +1632,29 @@
    "core": "pcsx_rearmed",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".chd",
+    ".cue",
+    ".pbp",
+    ".m3u"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-quake",
+   "group": "consoles",
+   "name": "Quake",
+   "desc": "TyrQuake. Copy the game's id1 folder here.",
+   "packs": [
+    "core-tyrquake"
+   ],
+   "folder": "QUAKE",
+   "core": "tyrquake",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".pak"
+   ],
    "requires": []
   },
   {
@@ -979,6 +1669,27 @@
    "core": "yabasanshiro",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".chd",
+    ".cue"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-scummvm",
+   "group": "computers",
+   "name": "Scummvm",
+   "desc": "ScummVM. One folder per game.",
+   "packs": [
+    "core-scummvm"
+   ],
+   "folder": "SCUMMVM",
+   "core": "scummvm",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".scummvm"
+   ],
    "requires": []
   },
   {
@@ -995,6 +1706,30 @@
     "bios_CD_U.bin"
    ],
    "status": "untested",
+   "types": [
+    ".chd",
+    ".cue",
+    ".m3u"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-segapico",
+   "group": "consoles",
+   "name": "Sega Pico",
+   "desc": "RetroArch genesis plus gx core.",
+   "packs": [
+    "core-genesis-plus-gx"
+   ],
+   "folder": "SEGAPICO",
+   "core": "genesis_plus_gx",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".md",
+    ".bin",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1009,6 +1744,10 @@
    "core": "gearsystem",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".sg"
+   ],
    "requires": []
   },
   {
@@ -1023,6 +1762,12 @@
    "core": "mgba",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".gb",
+    ".gbc",
+    ".sgb"
+   ],
    "requires": []
   },
   {
@@ -1037,6 +1782,32 @@
    "core": "snes9x",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".sfc",
+    ".smc",
+    ".fig",
+    ".bs"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-supergrafx",
+   "group": "consoles",
+   "name": "Supergrafx",
+   "desc": "RetroArch beetle supergrafx core.",
+   "packs": [
+    "core-beetle-supergrafx"
+   ],
+   "folder": "SUPERGRAFX",
+   "core": "beetle_supergrafx",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".sgx",
+    ".pce",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1051,6 +1822,11 @@
    "core": "potator",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".sv",
+    ".bin"
+   ],
    "requires": []
   },
   {
@@ -1065,6 +1841,27 @@
    "core": "tic80",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".tic"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-uzebox",
+   "group": "consoles",
+   "name": "Uzebox",
+   "desc": "RetroArch uzem core.",
+   "packs": [
+    "core-uzem"
+   ],
+   "folder": "UZEBOX",
+   "core": "uzem",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".uze",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1079,6 +1876,10 @@
    "core": "beetle_vb",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".vb"
+   ],
    "requires": []
   },
   {
@@ -1093,6 +1894,45 @@
    "core": "vecx",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".vec"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-vircon32",
+   "group": "consoles",
+   "name": "Vircon32",
+   "desc": "RetroArch vircon32 core.",
+   "packs": [
+    "core-vircon32"
+   ],
+   "folder": "VIRCON32",
+   "core": "vircon32",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".v32"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-wasm4",
+   "group": "consoles",
+   "name": "Wasm-4",
+   "desc": "RetroArch wasm4 core.",
+   "packs": [
+    "core-wasm4"
+   ],
+   "folder": "WASM4",
+   "core": "wasm4",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".wasm",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1107,6 +1947,61 @@
    "core": "beetle_wswan",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".ws",
+    ".wsc"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-x68000",
+   "group": "consoles",
+   "name": "Sharp X68000",
+   "desc": "RetroArch px68k core.",
+   "packs": [
+    "core-px68k"
+   ],
+   "folder": "X68000",
+   "core": "px68k",
+   "bios": [
+    "keropi/iplrom.dat",
+    "keropi/cgrom.dat"
+   ],
+   "status": "untested",
+   "types": [
+    ".dim",
+    ".img",
+    ".d88",
+    ".88d",
+    ".hdm",
+    ".dup",
+    ".2hd",
+    ".xdf",
+    ".hdf",
+    ".cmd",
+    ".m3u",
+    ".zip"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-zx81",
+   "group": "consoles",
+   "name": "Zx81",
+   "desc": "RetroArch 81 core.",
+   "packs": [
+    "core-81"
+   ],
+   "folder": "ZX81",
+   "core": "81",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".p",
+    ".t81",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1121,6 +2016,11 @@
    "core": "fuse",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".tzx",
+    ".z80",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1193,6 +2093,11 @@
    ],
    "status": "supported",
    "folder": "PSP",
+   "types": [
+    ".cso",
+    ".iso",
+    ".pbp"
+   ],
    "requires": [],
    "bios": []
   },
@@ -1206,6 +2111,10 @@
    ],
    "status": "supported",
    "folder": "NDS",
+   "types": [
+    ".nds",
+    ".zip"
+   ],
    "requires": [],
    "bios": []
   },
@@ -1219,6 +2128,9 @@
    ],
    "status": "supported",
    "folder": "OPENBOR",
+   "types": [
+    ".pak"
+   ],
    "requires": [],
    "bios": []
   },
@@ -1236,6 +2148,9 @@
    ],
    "status": "supported",
    "folder": "Ports",
+   "types": [
+    ".sh"
+   ],
    "bios": []
   },
   {
@@ -1354,9 +2269,21 @@
    "bytes": 188327378,
    "download_bytes": 87470080
   },
+  "core-81": {
+   "bytes": 474619,
+   "download_bytes": 102400
+  },
   "core-a5200": {
    "bytes": 300389,
    "download_bytes": 135168
+  },
+  "core-arduous": {
+   "bytes": 203536,
+   "download_bytes": 73728
+  },
+  "core-atari800": {
+   "bytes": 1002721,
+   "download_bytes": 364544
   },
   "core-beetle-ngp": {
    "bytes": 417060,
@@ -1365,6 +2292,10 @@
   "core-beetle-pce-fast": {
    "bytes": 4196148,
    "download_bytes": 761856
+  },
+  "core-beetle-supergrafx": {
+   "bytes": 3803217,
+   "download_bytes": 618496
   },
   "core-beetle-vb": {
    "bytes": 226741,
@@ -1382,6 +2313,10 @@
    "bytes": 2765492,
    "download_bytes": 1531904
   },
+  "core-easyrpg": {
+   "bytes": 11310000,
+   "download_bytes": 4880000
+  },
   "core-fake08": {
    "bytes": 740509,
    "download_bytes": 397312
@@ -1397,6 +2332,10 @@
   "core-fmsx": {
    "bytes": 270096,
    "download_bytes": 135168
+  },
+  "core-freechaf": {
+   "bytes": 134981,
+   "download_bytes": 36864
   },
   "core-freeintv": {
    "bytes": 154335,
@@ -1430,6 +2369,14 @@
    "bytes": 609859,
    "download_bytes": 106496
   },
+  "core-hatari": {
+   "bytes": 3516139,
+   "download_bytes": 1220608
+  },
+  "core-jaxe": {
+   "bytes": 68742,
+   "download_bytes": 12288
+  },
   "core-mame2003-plus": {
    "bytes": 39562953,
    "download_bytes": 11821056
@@ -1450,6 +2397,14 @@
    "bytes": 5380681,
    "download_bytes": 884736
   },
+  "core-nxengine": {
+   "bytes": 918937,
+   "download_bytes": 307200
+  },
+  "core-o2em": {
+   "bytes": 363955,
+   "download_bytes": 131072
+  },
   "core-pcsx-rearmed": {
    "bytes": 1717460,
    "download_bytes": 819200
@@ -1466,6 +2421,10 @@
    "bytes": 79465,
    "download_bytes": 40960
   },
+  "core-prboom": {
+   "bytes": 3792641,
+   "download_bytes": 1208320
+  },
   "core-prosystem": {
    "bytes": 211701,
    "download_bytes": 65536
@@ -1473,6 +2432,18 @@
   "core-puae2021": {
    "bytes": 9894212,
    "download_bytes": 4792320
+  },
+  "core-px68k": {
+   "bytes": 1432859,
+   "download_bytes": 442368
+  },
+  "core-sameduck": {
+   "bytes": 135311,
+   "download_bytes": 49152
+  },
+  "core-scummvm": {
+   "bytes": 225166000,
+   "download_bytes": 130000000
   },
   "core-snes9x": {
    "bytes": 2244030,
@@ -1486,6 +2457,14 @@
    "bytes": 1664177,
    "download_bytes": 847872
   },
+  "core-tyrquake": {
+   "bytes": 966733,
+   "download_bytes": 491520
+  },
+  "core-uzem": {
+   "bytes": 139274,
+   "download_bytes": 36864
+  },
   "core-vecx": {
    "bytes": 172012,
    "download_bytes": 57344
@@ -1493,6 +2472,14 @@
   "core-vice-x64": {
    "bytes": 3525730,
    "download_bytes": 1601536
+  },
+  "core-vircon32": {
+   "bytes": 1317079,
+   "download_bytes": 516096
+  },
+  "core-wasm4": {
+   "bytes": 199856,
+   "download_bytes": 61440
   },
   "core-yabasanshiro": {
    "bytes": 1570640,
@@ -1588,11 +2575,18 @@
     "sys-a2600",
     "sys-a5200",
     "sys-a7800",
+    "sys-arduboy",
+    "sys-atari800",
+    "sys-atarist",
     "sys-atomiswave",
+    "sys-cavestory",
+    "sys-channelf",
+    "sys-chip8",
     "sys-coleco",
     "sys-cps1",
     "sys-cps2",
     "sys-cps3",
+    "sys-doom",
     "sys-dos",
     "sys-dreamcast",
     "sys-fbneo",
@@ -1607,6 +2601,7 @@
     "sys-lynx",
     "sys-mame",
     "sys-md",
+    "sys-megaduck",
     "sys-ms",
     "sys-msx",
     "sys-n64",
@@ -1614,20 +2609,29 @@
     "sys-neocd",
     "sys-neogeo",
     "sys-ngp",
+    "sys-odyssey2",
     "sys-pce",
     "sys-pcecd",
     "sys-pico",
     "sys-pokemini",
     "sys-ps",
+    "sys-quake",
     "sys-saturn",
     "sys-segacd",
+    "sys-segapico",
     "sys-sg1000",
     "sys-sgb",
     "sys-snes",
+    "sys-supergrafx",
     "sys-supervision",
+    "sys-uzebox",
     "sys-vb",
     "sys-vectrex",
+    "sys-vircon32",
+    "sys-wasm4",
     "sys-ws",
+    "sys-x68000",
+    "sys-zx81",
     "wifi",
     "psp",
     "nds",
@@ -1650,15 +2654,23 @@
     "sys-a5200",
     "sys-a7800",
     "sys-amiga",
+    "sys-arduboy",
+    "sys-atari800",
+    "sys-atarist",
     "sys-atomiswave",
     "sys-c64",
+    "sys-cavestory",
+    "sys-channelf",
+    "sys-chip8",
     "sys-coleco",
     "sys-cpc",
     "sys-cps1",
     "sys-cps2",
     "sys-cps3",
+    "sys-doom",
     "sys-dos",
     "sys-dreamcast",
+    "sys-easyrpg",
     "sys-fbneo",
     "sys-fc",
     "sys-gb",
@@ -1671,6 +2683,7 @@
     "sys-lynx",
     "sys-mame",
     "sys-md",
+    "sys-megaduck",
     "sys-ms",
     "sys-msx",
     "sys-n64",
@@ -1678,21 +2691,31 @@
     "sys-neocd",
     "sys-neogeo",
     "sys-ngp",
+    "sys-odyssey2",
     "sys-pce",
     "sys-pcecd",
     "sys-pico",
     "sys-pokemini",
     "sys-ps",
+    "sys-quake",
     "sys-saturn",
+    "sys-scummvm",
     "sys-segacd",
+    "sys-segapico",
     "sys-sg1000",
     "sys-sgb",
     "sys-snes",
+    "sys-supergrafx",
     "sys-supervision",
     "sys-tic80",
+    "sys-uzebox",
     "sys-vb",
     "sys-vectrex",
+    "sys-vircon32",
+    "sys-wasm4",
     "sys-ws",
+    "sys-x68000",
+    "sys-zx81",
     "sys-zxs",
     "wifi",
     "bluetooth",
@@ -1860,6 +2883,10 @@
     "reader": "menu",
     "psp": false
    },
+   "km": {
+    "reader": "",
+    "psp": true
+   },
    "ko": {
     "reader": "menu",
     "psp": true
@@ -1890,6 +2917,10 @@
    },
    "nl": {
     "reader": "menu",
+    "psp": true
+   },
+   "nn": {
+    "reader": "",
     "psp": true
    },
    "pl": {

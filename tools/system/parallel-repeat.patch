@@ -1,0 +1,182 @@
+Say "the same picture again" when it is.
+
+A game that draws 30 pictures a second still ends 60 slices a second. In the other 30
+the core copied the picture into the frontend's framebuffer again and the frontend drew
+and queued it again. RetroArch's glcore driver keeps one framebuffer, so it still has the
+picture: the core now hands over none, and bird-repeat.patch leaves the rest out. A
+frontend that takes turns between framebuffers gets a copy as before, and so does every
+fourth slice in a row without a new picture. Test: tools/test_glsm_draw_target.c, extended.
+
+diff --git a/libretro/glsm/glsm.c b/libretro/glsm/glsm.c
+index 89dad22..65f9d86 100644
+--- a/libretro/glsm/glsm.c
++++ b/libretro/glsm/glsm.c
+@@ -296,6 +296,9 @@ static unsigned draw_want_w, draw_want_h; /* the one asked for: 0 for none */
+ static bool draw_failed;                  /* the frontend's can only be drawn into */
+ static GLuint gamma_program, gamma_buffer; /* made with the target */
+ static GLuint frontend_framebuffer;
++static GLuint shown_in;     /* the frontend's framebuffer that holds the front one, 0 for none */
++static bool shown_gamma;
++static unsigned shown_again;
+ 
+ static GLenum active_texture;
+ static int window_first = 0;
+@@ -2803,6 +2806,7 @@ static void glsm_state_setup(void)
+    front_fbo   = 0;
+    front_color = 0;
+    front_valid = false;
++   shown_in    = 0;
+    gamma_program = 0;
+    gamma_buffer  = 0;
+    draw_w      = 0;
+@@ -2897,6 +2901,7 @@ static void glsm_draw_target_free(void)
+    front_fbo   = 0;
+    front_color = 0;
+    front_valid = false;
++   shown_in    = 0;
+    draw_w      = 0;
+    draw_h      = 0;
+ }
+@@ -3086,6 +3091,16 @@ void glsm_draw_target_present(void)
+    glBindFramebuffer(GL_FRAMEBUFFER, gl_state.framebuf[0].location);
+ #endif
+    front_valid = true;
++   shown_in    = 0;
++}
++
++/* birdOS: whether the framebuffer the frontend gave for this slice still
++ * holds the frame last finished. Every fourth time it doesn't, in case
++ * somebody drew over it. */
++bool glsm_draw_target_shown(bool gamma)
++{
++   return draw_fbo && shown_in && shown_in == frontend_framebuffer
++      && shown_gamma == gamma && ++shown_again < 4;
+ }
+ 
+ /* After GLSM_CTL_STATE_UNBIND, with GL's defaults in place: puts the
+@@ -3101,6 +3116,9 @@ bool glsm_draw_target_show(bool gamma)
+ #endif
+    if (!draw_fbo || !front_valid)
+       return false;
++   shown_in    = frontend_framebuffer;
++   shown_gamma = gamma;
++   shown_again = 0;
+    if (gamma && gamma_program)
+    {
+       glBindFramebuffer(GL_FRAMEBUFFER, frontend_framebuffer);
+@@ -3136,6 +3154,7 @@ bool glsm_draw_target_show(bool gamma)
+    {
+       /* nothing to copy into: draw into it from the next bind */
+       draw_failed = true;
++      shown_in    = 0;
+       glBindFramebuffer(GL_FRAMEBUFFER, 0);
+       return false;
+    }
+@@ -3443,6 +3462,7 @@ static bool glsm_state_ctx_destroy(void *data)
+    front_fbo   = 0;
+    front_color = 0;
+    front_valid = false;
++   shown_in    = 0;
+    gamma_program = 0;
+    gamma_buffer  = 0;
+    draw_w      = 0;
+diff --git a/libretro/glsm/glsm.h b/libretro/glsm/glsm.h
+index c7318db..dc467e3 100644
+--- a/libretro/glsm/glsm.h
++++ b/libretro/glsm/glsm.h
+@@ -140,6 +140,8 @@ bool glsm_context_is_core(void);
+ void glsm_draw_target(unsigned width, unsigned height);
+ void glsm_draw_target_present(void);
+ bool glsm_draw_target_show(bool gamma);
++/* whether it is still there from an earlier slice, and nothing is to do */
++bool glsm_draw_target_shown(bool gamma);
+ 
+ /* While set, deleting GL objects does nothing: for tearing down a
+  * renderer whose context was lost, after GLSM_CTL_STATE_CONTEXT_RESET,
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 794dc5a..3a5f6fa 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -1193,11 +1193,23 @@ void emu_step_render(void)
+     * framebuffers presents the one it last had again; under threaded
+     * video that was not always the frame last finished. */
+    if ((gfx_plugin == GFX_GLIDE64 || gfx_plugin == GFX_GLN64 || gfx_plugin == GFX_RICE)
+-         && !gliden64_on_vulkan && !glide64_on_vulkan && glsm_draw_target_show((g_dev.vi.regs[VI_STATUS_REG] & 8) != 0))
++         && !gliden64_on_vulkan && !glide64_on_vulkan)
+    {
+-      frame_latched = false;
+-      present_frame();
+-      return;
++      const bool gamma = (g_dev.vi.regs[VI_STATUS_REG] & 8) != 0;
++      /* birdOS: a frontend that kept its framebuffer still has the frame.
++       * Our RetroArch then draws and queues nothing (bird-repeat.patch) */
++      if (!g_aleck64_e90 && glsm_draw_target_shown(gamma))
++      {
++         frame_latched = false;
++         video_cb(NULL, screen_width, screen_height, screen_pitch);
++         return;
++      }
++      if (glsm_draw_target_show(gamma))
++      {
++         frame_latched = false;
++         present_frame();
++         return;
++      }
+    }
+ #endif
+    if (frame_latched)
+diff --git a/tools/test_glsm_draw_target.c b/tools/test_glsm_draw_target.c
+index 45e3f75..d3f9c0b 100644
+--- a/tools/test_glsm_draw_target.c
++++ b/tools/test_glsm_draw_target.c
+@@ -139,6 +139,8 @@ static uint32_t curve(uint32_t rgb)
+ }
+ 
+ static bool with_gamma;
++static bool frontend_keeps;   /* one framebuffer, as RetroArch's glcore driver */
++static unsigned repeats;      /* slices that needed no copy */
+ static unsigned run_frames(unsigned w, unsigned h, unsigned frames, unsigned first)
+ {
+    const unsigned pw = w ? w : FB_W, ph = h ? h : FB_H;
+@@ -154,7 +156,7 @@ static unsigned run_frames(unsigned w, unsigned h, unsigned frames, unsigned fir
+       const uint32_t swapped = 0x102030u + 0x0b0000u * (k % 8);
+       const uint32_t next    = 0x40c080u + 0x000b00u * (k % 8);
+       GLint draw_fb = 0;
+-      frontend_cur = k % FRONTEND_FBS;
++      frontend_cur = frontend_keeps ? 0 : k % FRONTEND_FBS;
+       glsm_draw_target(w, h);
+       assert(glsm_ctl(GLSM_CTL_STATE_BIND, NULL));
+ 
+@@ -190,7 +192,12 @@ static unsigned run_frames(unsigned w, unsigned h, unsigned frames, unsigned fir
+ 
+       /* the end of the slice: the frontend is handed the frame last
+        * finished, in the framebuffer it gave for this slice */
+-      if (glsm_draw_target_show(with_gamma))
++      if (glsm_draw_target_shown(with_gamma))
++      {
++         assert(!swaps && k != first);
++         repeats++;
++      }
++      else if (glsm_draw_target_show(with_gamma))
+          assert(gl_error() == GL_NO_ERROR);
+ 
+       const uint32_t want = with_gamma ? curve(last) : last;
+@@ -255,6 +262,18 @@ int main(void)
+    assert(run_frames(40, 30, 6, 9) == 6);
+    with_gamma = false;
+    assert(run_frames(FB_W, FB_H, 9, 0) == 9);
++   /* a framebuffer handed out for another slice never counts as shown; one
++    * the frontend keeps is left alone in each slice without a frame */
++   assert(repeats == 0);
++   frontend_keeps = true;
++   assert(run_frames(FB_W, FB_H, 9, 0) == 9 && repeats == 3);
++   with_gamma = true;
++   assert(run_frames(FB_W, FB_H, 9, 0) == 9 && repeats == 6);
++   /* the curve switched, and the fourth slice in a row, are drawn again */
++   assert(!glsm_draw_target_shown(false) && glsm_draw_target_show(true));
++   assert(glsm_draw_target_shown(true) && glsm_draw_target_shown(true)
++         && glsm_draw_target_shown(true) && !glsm_draw_target_shown(true));
++   with_gamma = frontend_keeps = false;
+    /* set up again, as on a context reset */
+    assert(glsm_ctl(GLSM_CTL_STATE_SETUP, NULL));
+    assert(glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL));

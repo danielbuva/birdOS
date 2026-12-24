@@ -73,6 +73,25 @@ VB	virtualboy retroarch beetle_vb
 VECTREX	vectrex retroarch vecx
 WS	wonderswancolor retroarch beetle_wswan
 ZXS	zxspectrum retroarch fuse
+ARDUBOY	arduboy retroarch arduous
+ATARI800	atari800 retroarch atari800
+ATARIST	atarist retroarch hatari
+CAVESTORY	cavestory retroarch nxengine
+SCUMMVM	scummvm retroarch scummvm
+EASYRPG	easyrpg retroarch easyrpg
+CHANNELF	channelf retroarch freechaf
+CHIP8	chip8 retroarch jaxe
+DOOM	doom retroarch prboom
+MEGADUCK	megaduck retroarch sameduck
+ODYSSEY2	odyssey2 retroarch o2em
+QUAKE	quake retroarch tyrquake
+SEGAPICO	segapico retroarch genesis_plus_gx
+SUPERGRAFX	supergrafx retroarch beetle_supergrafx
+UZEBOX	uzebox retroarch uzem
+VIRCON32	vircon32 retroarch vircon32
+WASM4	wasm4 retroarch wasm4
+X68000	x68000 retroarch px68k
+ZX81	zx81 retroarch 81
 EOF
 
 . "$TMP/rocknix-tuple.sh"

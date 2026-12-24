@@ -1,0 +1,75 @@
+1800 .
+100 p 01-home
+700 r
+500 r
+500 d
+500 l
+500 l
+500 u
+700 a
+900 p 02-play
+600 a
+900 p 14-search
+300 a
+400 r
+400 a
+900 p 15-typed
+700 b
+600 b
+600 b
+500 r
+500 a
+1000 p 03-systems
+500 r
+700 a
+1500 p 04-games
+350 r
+350 r
+350 r
+350 d
+350 d
+700 p 04b-games
+600 R
+1000 p 05-page2
+700 R
+700 L
+700 L
+900 p 05b-back
+900 b
+800 b
+800 b
+700 r
+700 a
+1000 p 06-listen
+600 a
+900 p 07-album
+700 b
+700 b
+600 l
+500 d
+500 d
+700 a
+900 p 08-manage
+500 r
+500 r
+500 r
+700 a
+1000 p 09-appearance
+700 b
+500 r
+700 a
+900 p 10-hardware
+600 a
+1000 p 10b-display
+600 r
+900 p 11-value
+700 b
+600 b
+600 b
+600 b
+700 m
+1000 p 12-recent
+700 m
+600 b
+2000 p 16-home
+600 .

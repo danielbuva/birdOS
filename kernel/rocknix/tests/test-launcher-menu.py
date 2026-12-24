@@ -69,12 +69,41 @@ refused("setting\tmenu-dim", "setting\tcharge-limit", "exactly one row")
 
 # Every language has every text, each one fits, and its file is for this menu only.
 english = menu.texts(order, settings, words)
+names = menu.slots(order, settings, words)
+key = menu.keys(names, english)
 assert set(languages) == {"es", "pt"} and all(len(t) == len(english) for t in languages.values())
+
+
+def parts(data):
+    assert data[:8] == b"BIRDLANG"
+    sizes = [int.from_bytes(data[8 + 4 * i:12 + 4 * i], "little") for i in range(3)]
+    assert len(data) == 20 + sum(sizes)
+    block = data[20:20 + sizes[0]]
+    count = int.from_bytes(block[:4], "little")
+    keys = [int.from_bytes(block[4 + 4 * i:8 + 4 * i], "little") for i in range(count)]
+    assert keys == sorted(set(keys)) and set(keys) == set(key) - {0}
+    at = 4 + 4 * count
+    for _ in keys:
+        at = block.index(0, at) + 1
+    return block[4 + 4 * count:at], block[at:]
+
+
 for name, own in languages.items():
-    data = menu.language_file(english, own)
-    assert data[:8] == b"BIRDMENU" and data[12:].count(0) == len(english) and data[12:].isascii(), name
+    texts, glyphs = parts(menu.language_file(key, own, menu.screen_words(name)))
+    assert texts.isascii() and not glyphs, name
     assert [t for t, e in zip(own, english) if bool(t) != bool(e)] == [], name
-assert menu.identity(english) != menu.identity(english[:-1] + ["X"])
+# A changed English text changes its own key and no other.
+changed = menu.keys(names, english[:-1] + ["X"])
+assert changed[:-1] == key[:-1] and changed[-1] != key[-1]
+# A language nobody has checked is complete and fits, and no build holds it.
+for waiting in sorted(menu.TEXTS.glob("*.tsv")):
+    if waiting.stem not in languages:
+        own = menu.translated(waiting.stem, waiting.read_text(), order, settings, words)
+        assert len(own) == len(english), waiting.stem
+        # Its file: every text, then glyphs for the letters the launcher lacks.
+        texts, tail = parts(menu.language_file(key, own, {}))
+        assert bool(tail) == any(ord(c) > 0x7F for t in own for c in t.translate(menu.LOOKALIKE).translate(menu.MARKS))
+        assert not tail or (len(tail) - 1 - 8 * tail[0]) % 24 == 0, waiting.stem
 spanish = (menu.TEXTS/"es.tsv").read_text()
 
 

@@ -161,6 +161,20 @@ struct intfstream_internal *bird_state_open(const char *path)
    return intfstream_open_rzip_file(path, RETRO_VFS_FILE_ACCESS_READ);
 }
 
+/* The state a start could not use goes to a slot. When that was a copy in RAM, the file
+ * is an older one or not there, and the next save may replace both: 0 if no slot took it.
+ * Below 0 the file must stay where it is. */
+int bird_state_refused(const char *path, int bound)
+{
+   char claim[64], file[96];
+   int slot;
+   if (!bird_claim_find(path, claim, false))
+      return bird_state_keep(path, bound);
+   snprintf(file, sizeof(file), "%s/0.data", claim);
+   slot = bird_state_slot(path, file, bound, true, NULL);
+   return slot < 0 ? 0 : slot;
+}
+
 static bool bird_ram_spare(uint64_t need)
 {
    char line[128];
@@ -217,6 +231,8 @@ bool bird_record_handover(const char *path, const void *state, size_t size,
       ok   = save && bird_thumbnail_pack(thumbnail, &job.image, save->fd);
       ok   = bird_save_end(save, ok, NULL);
    }
+   if (ok)
+      bird_recap_leave(bird_pending);
    job.crc = BIRD_JOB_CRC(&job);
    snprintf(file, sizeof(file), "%s/job", bird_pending);
    if (ok && bird_save_buffer(file, &job, sizeof(job), false))
@@ -230,7 +246,7 @@ bool bird_save_handed(void)
    return bird_handed;
 }
 
-int bird_state_keep_copy(const char *path, int slot);
+int bird_state_keep_copy(const char *path, int slot, const char *note);
 
 /* The writer. No settings, core or driver exists in this process. */
 static int bird_job_run(const char *claim)
@@ -278,8 +294,11 @@ static int bird_job_run(const char *claim)
    snprintf(file, sizeof(file), "%s/kept", claim);
    if (job.keep && access(file, F_OK))
    {
-      /* Without room for the copy the old state stays, and this one in RAM. */
-      if (!lstat(path, &st) && bird_state_keep_copy(path, job.slot) < 0)
+      /* Without room for the copy the old state stays, and this one in RAM.
+       * The copy names its unfinished file where the state's will be. */
+      char note[96];
+      snprintf(note, sizeof(note), "%s/stage", claim);
+      if (!lstat(path, &st) && bird_state_keep_copy(path, job.slot, note) < 0)
          goto done;
       if (!bird_save_buffer(file, "1", 1, false))
          goto done;
@@ -304,6 +323,7 @@ static int bird_job_run(const char *claim)
    }
    if (ok)
    {
+      bird_recap_pass(claim, path, tail->crc);
       snprintf(file, sizeof(file), "%s/job", claim);
       if (!lstat(file, &st))
          bird_claim_supersede(path, &st.st_mtim, NULL);
@@ -329,6 +349,8 @@ int bird_write_save(const char *id)
    struct dirent *e;
    DIR *dir;
    int lock, result;
+   if (!strcmp(id, "films"))
+      return bird_recap_films();
    if (!bird_claim_id(id))
       return 2;
    signal(SIGTERM, SIG_IGN);

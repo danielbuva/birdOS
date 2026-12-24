@@ -431,11 +431,12 @@ def check_gain():
                     change("wake", b, stdin=receipt, status=1)
                     assert inspect(two) == (b, 100, "yes")
                 SYSTEM_CFG.write_text("audio.volume=30\nsystem.audio.volume=35\n")
+                # Another output is in use by now: only the one standby muted is released.
                 assert select(one) == a
-                change("wake", b, stdin=receipt, status=1)
+                change("wake", b, stdin=receipt)
                 assert inspect(one) == (a, -1, "yes")
                 assert select(two) == b
-                assert inspect(two) == (b, 100, "yes")
+                assert inspect(two) == (b, 35, "no")
                 for setting, percent in (("system.audio.volume=35\naudio.volume=30", 35),
                                          ("audio.volume=30\naudio.volume=00025\nglobal.audio.volume=0", 25),
                                          ("global.audio.volume=0\naudio.volume=", 0)):
@@ -747,6 +748,8 @@ def check_psp(client, helper):
     fixed = subprocess.run([client, "environment"], capture_output=True, text=True, check=True).stdout
     expected = dict(x.split("=", 1) for x in fixed.splitlines())
     expected["DRIRC_CONFIGDIR"] = "/dev/null"
+    if NATIVE:
+        expected["BIRD_SAVE_WRITER"] = "1"      # without it no game goes on where it was left
     for name in ("PWD", "SHLVL", "_", "OLDPWD", "INVOCATION_ID"):
         env.pop(name, None)
     assert env == expected, sorted(set(env.items()) ^ set(expected.items()))
@@ -856,7 +859,8 @@ def check_ds(client, helper):
         for code in (0, 3):
             assert start(f"exit {code}").wait(10) == code, LATEST.read_text()
             clean()
-        assert f"J_CONF={SYSTEM_CFG}" in (WORK / "env").read_text().splitlines()
+        given = (WORK / "env").read_text().splitlines()
+        assert f"J_CONF={SYSTEM_CFG}" in given and "SDL_JOYSTICK_DISABLE_UDEV=1" in given
         job = start(STAY)
         until(lambda: (WORK / "ready").exists() and KIOSK_READY.exists(), "DraStic did not start")
         assert subprocess.run(["/bin/sh", helper], timeout=12).returncode == 0
@@ -904,6 +908,7 @@ def check_port(client, helper):
     assert (WORK / "args").read_text() == f"{PORT}\n"
     env = (WORK / "env").read_text()
     assert "PYTHONPYCACHEPREFIX=/run/bird/portmaster-pycache\n" in env and "DRIRC_CONFIGDIR" not in env
+    assert "SDL_JOYSTICK_DISABLE_UDEV=1\n" in env
     # Anything else that is still running keeps the session, and the mapper.
     begin = time.monotonic()
     assert start("(sleep 2; echo saved >/run/bird/check-run/saved) & exit 0").wait(10) == 0
@@ -1054,11 +1059,11 @@ def prepare_port():
 def prepare_psp():
     """What the script's first PSP launch leaves behind."""
     if not Path("/storage/.config/ppsspp").is_dir():
-        # Match start_ppsspp.sh, including the immutable translation link.
+        # Match start_ppsspp.sh.
         # Creating just the INI directory suppresses real first-use setup.
         subprocess.run(["cp", "-rf", "/usr/share/ppsspp-defaults", "/storage/.config/ppsspp"], check=True)
     text = PSP_INI.read_text()
-    for line in ("AutoFrameSkip = False", "VSyncInterval = False"):
+    for line in ("AutoFrameSkip = True", "VSyncInterval = False"):
         text, count = re.subn(rf"(?m)^{line.split()[0]} =.*$", line, text)
         assert count == 1
     PSP_INI.write_text(text)

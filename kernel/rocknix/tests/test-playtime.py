@@ -25,11 +25,25 @@ class Card:
         with open(self.state / "play-log", "a") as log:
             log.write("".join(lines))
 
-    def run(self, verb, boot="ffffffff", up=0, epoch=NOON):
+    def run(self, *verb, boot="ffffffff", up=0, epoch=NOON):
         env = dict(os.environ, TZ="UTC", BIRD_PLAYTIME_STATE=str(self.state), BIRD_HOME=str(self.state),
                    BIRD_PLAYTIME_BOOT=boot, BIRD_PLAYTIME_UPTIME=str(up),
                    BIRD_PLAYTIME_EPOCH=str(epoch))
-        return subprocess.run([self.binary, verb], env=env, text=True, capture_output=True)
+        return subprocess.run([self.binary, *verb], env=env, text=True, capture_output=True)
+
+    def lines(self, *verb, **now):
+        result = self.run(*verb, **now)
+        assert result.returncode == 0, result.stderr
+        return [row.split("\t") for row in result.stdout.splitlines()]
+
+    def history(self, by, **now):
+        periods = []
+        for field in self.lines("history", by, **now):
+            if field[0] == "period":
+                periods.append((int(field[1]), int(field[2]), {}))
+            else:
+                periods[-1][2][field[2]] = int(field[1])
+        return periods
 
     def report(self, **now):
         result = self.run("report", **now)
@@ -139,6 +153,47 @@ def main():
         (c.state / "playtime-totals").write_text("bird-playtime 9\n")
         assert c.run("report").returncode == 1
         assert (c.state / "playtime-totals").read_text() == "bird-playtime 9\n"
+
+        # History by day, week and month, and a year. 21 December 2027 is a
+        # Tuesday: the Sunday before it belongs to the week before.
+        c = card("history")
+        day = 86400
+        late = NOON + 364 * day
+        def session(boot, when, path, seconds):
+            return (line("g", boot, 0, when, path), line("e", boot, seconds, when + seconds, "0"))
+        c.log(*session("00000001", late - 400 * day, PSX, 50),   # November 2026
+              *session("00000002", late - 2 * day, GBA, 100),    # Sunday
+              *session("00000003", late - day, GBA, 200),        # Monday
+              *session("00000004", late, PSX, 300))
+        assert c.history("day", epoch=late) == [(20271221, 300, {PSX: 300}), (20271220, 200, {GBA: 200}),
+                                    (20271219, 100, {GBA: 100}), (20261116, 50, {PSX: 50})]
+        assert c.history("week", epoch=late)[:2] == [(20271220, 500, {PSX: 300, GBA: 200}),
+                                         (20271213, 100, {GBA: 100})]
+        assert c.history("month", epoch=late) == [(20271201, 600, {GBA: 300, PSX: 300}),
+                                      (20261101, 50, {PSX: 50})]
+        # Kept after the app folded it and long after it happened.
+        assert c.history("month", epoch=late + 900 * day)[1][1] == 50
+        rows = c.lines("year", "2027", epoch=late)
+        assert rows[0] == ["year", "2027", "600", "2", "3", "1", "3", "GBA"], rows[0]
+        assert rows[12] == ["month", "12", "600"] and rows[13] == ["game", "300", GBA]
+        # PSX was first played in 2026, so it is not new in 2027.
+        assert c.lines("year", "2026")[0] == ["year", "2026", "50", "1", "1", "1", "1", "PSX"]
+        assert c.lines("year", "2025")[0][2:4] == ["0", "0"]
+
+        # Two people: "u" names who the next start is, only that one, and each
+        # reads their own. Screen time is the handheld's.
+        c = card("people")
+        c.log("\nu aaaaaaaa 0 %d 2\n\ng aaaaaaaa 0 %d %s\n" % (NOON, NOON, GBA),
+              line("e", "aaaaaaaa", 100, NOON + 100, "0"),
+              line("g", "aaaaaaaa", 100, NOON + 100, PSX), line("e", "aaaaaaaa", 130, NOON + 130, "0"))
+        games, days = c.report()
+        assert list(games) == [PSX] and games[PSX]["total"] == 30 and days[20261222] == (130, 130)
+        (c.state / "player").write_text("2\n")
+        games, _ = c.report()
+        assert list(games) == [GBA] and games[GBA]["total"] == 100, games
+        assert c.history("day") == [(20261222, 100, {GBA: 100})]
+        (c.state / "player").write_text("1\n")
+        assert list(c.report()[0]) == [PSX]
 
         # Limits.
         c = card("limits")

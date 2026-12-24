@@ -62,6 +62,9 @@ static const struct perf_step {
  * so about 69% at 1008. Every other core and app keeps full speed. */
 static const char *const perf_light[] = { "gambatte", "mgba", "snes9x", "genesis_plus_gx", "pcsx_rearmed" };
 
+/* The mode chosen for this game or its system (bird-choice.h), over the file. */
+static const char *perf_override;
+
 static struct {
     unsigned cap_khz;  /* waiting for the settle timer; 0 when none */
     bool hold;         /* the GPU hold waits for it too */
@@ -93,8 +96,10 @@ static bool perf_write(const char *path, const char *text)
 
 static enum perf_mode perf_mode(void)
 {
-    char text[16];
-    if (perf_read(PERF_MODE, text, sizeof(text)) < 0)
+    char text[16] = "";
+    if (perf_override)
+        snprintf(text, sizeof(text), "%s", perf_override);
+    else if (perf_read(PERF_MODE, text, sizeof(text)) < 0)
         return PERF_BALANCED;
     if (!strcmp(text, "performance"))
         return PERF_PERFORMANCE;

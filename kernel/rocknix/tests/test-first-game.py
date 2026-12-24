@@ -43,6 +43,7 @@ SOURCE = r'''
 #define pidfd_open(pid, flags) (int)syscall(434, pid, flags)
 #define GOVERNOR BIRD_RUN "/governor"
 ''' + helpers + r'''
+#define SECOND_MARK "/.sd2/"
 /* The game: says that it ran, with the governor it found. */
 static int run_game(const char *request)
 {
@@ -68,7 +69,9 @@ systemctl() { echo "$*" >>"$RUN/asked"; sleep 0.3; kill -"${ENDS:-TERM}" "$(cut 
 content_cleanup_pending() { [ -e "$RUN/lease" ]; }
 """ + "".join(re.search(rf"^{name}\(\) {{\n.*?^}}\n", shell, re.M | re.S)[0]
               for name in ("content_process_identity_status", "wait_content_cleanup", "stop_first_game",
-                           "first_game", "join_first_game")) + """
+                           "first_game", "join_first_game", "run_games")) + """
+SWITCH_NEXT=$RUN/switch-next SWITCH_STOP=$RUN/switch-stop
+take_switch() { : >"$SWITCH_NEXT"; echo switched >>"$RUN/ran"; }
 run_content() {
 	if [ -n "${2-}" ]; then join_first_game; else echo shell >>"$RUN/ran"; return 0; fi
 }
@@ -94,14 +97,20 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         out = run / "first"
         subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", out, tmp / "first.c",
                         f"-I{ROOT / 'tools/system'}", f'-DBIRD_RUN="{run}"', f'-DFIRST_PID="{run}/pid"',
-                        f'-DFIRST_LAUNCHER="{menu}"', f'-DFIRST_APPS="{run}/apps"'], check=True)
+                        f'-DFIRST_LAUNCHER="{menu}"', f'-DFIRST_APPS="{run}/apps"',
+                        f'-DFIRST_STATE="{run}/state"', f'-DFIRST_PSP="{run}/psp"'], check=True)
         return out
 
     def scene(name, action="10\n", kind=1, frame="", apps=None, claim=None, pid=None, program=menu,
-              menu_s=0.2, game_ms=0, status=0, shells=0, binary=None):
+              menu_s=0.2, game_ms=0, status=0, shells=0, binary=None, there=None, switch=None,
+              game="/storage/roms/GB/a.gb"):
         run = tmp / name
-        run.mkdir()
+        (run / "state").mkdir(parents=True)
         binary = binary or build(run)
+        if there:
+            (run / there).symlink_to("nowhere")
+        if switch is not None:
+            (run / "switch-next").write_text(switch)
         if frame is not None:
             (run / "bird-first-frame-ready").write_text(frame)
         if apps is not None:
@@ -111,7 +120,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         (run / "governor").write_text("ondemand\n")
         if action is not None:
             (run / "bird-launch-action").write_text(action)
-        (run / "bird-launch-request").write_text(f"{kind}\n-\nGame\n/storage/roms/GB/a.gb\n")
+        (run / "bird-launch-request").write_text(f"{kind}\n-\nGame\n{game}\n")
         early = subprocess.Popen([program, str(menu_s)])
         (run / "pid").write_text(f"{early.pid}\n" if pid is None else pid)
         env = dict(os.environ, RUN=str(run), GAME_MS=str(game_ms), STATUS=str(status))
@@ -150,6 +159,10 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         lambda: taken("waits"), lambda: taken("status", status=75), lambda: taken("gone", pid="4194303\n"),
         lambda: taken("apps", apps="bird-apps 1\napp\tclock\t1\t1.0\t1\tCLOCK\nend\t1\n"),
         # The shell's work.
+        lambda: left("song", kind=6, game="/storage/media/LISTEN/a.song"), lambda: left("book", kind=7),
+        lambda: left("second-card", game="/storage/roms/GB/.sd2/a.gb"), lambda: left("no-kind", kind=12),
+        *(lambda t=t: left("has-" + t.replace("/", "-"), there=t) for t in (
+            "state/player", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp")),
         lambda: left("port", kind=3), lambda: left("settings", action="15\n"), lambda: left("torn", action="10"),
         lambda: left("crashed", action=None), lambda: left("no-frame", frame=None),
         lambda: left("theme", frame="carousel\n"), lambda: left("journal", apps="use\tplaytime\tplay-log\n"),
@@ -166,6 +179,10 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     # The shell waits for a game that runs and gets its result.
     ran, _, took, (joined,) = scene("joined", shells=1, game_ms=600, status=3)
     assert ran == ["first performance"] and joined.returncode == 3 and took > 0.7, (ran, joined)
+    # It asked for the next game before the shell was there. That one is the shell's, and
+    # what an earlier game left is no such wish when the shell starts the game itself.
+    assert scene("switch", shells=1, game_ms=600, switch="next")[0] == ["first performance", "switched", "shell"]
+    assert scene("old-switch", shells=1, kind=3, switch="old")[0] == ["shell"]
     # Its owner died without a result.
     run = tmp / "died"
     run.mkdir()
@@ -223,6 +240,18 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         return ran[0].split()[0]
     with ThreadPoolExecutor(8) as pool:
         winners = list(pool.map(race, range(60)))
+    # Whatever may refuse a game or takes part in it stands in run_content before its start. A
+    # line that is new here is one that bird-first.h has to know: then leave the game to the
+    # shell there (first_shells), or say why it needn't, and renew this list.
+    body = re.search(r"^run_content\(\) \{\n(.*?)\tif \[ -n \"\$first\" \]; then\n\t\tjoin_first_game", shell, re.M | re.S)[1]
+    ours = set(re.findall(r"^([a-z_]+)\(\) \{", shell, re.M))
+    asks = {word for word in re.findall(r"[a-z_]+", re.sub(r"^\s*#.*", "", body, flags=re.M)) if word in ours}
+    assert asks == {"uptime_now", "player_may_start", "read_apps", "play_limit_begin", "play_note",
+                    "transition_boost"}, asks
+    assert set(re.findall(r'"\$\{?([A-Z_]+)[^"]*"(?= [a-z])', body)) == {"CONTENT_CLIENT", "LINK"}
+    before = re.search(r"^wait_content_cleanup\n(.*?)^$", shell, re.M | re.S)[1].split()
+    assert before == ["player_enter", "tidy_link", "start_save_adoption", "start_library_index", "start_app_hooks",
+                      "show_start_picture"], before
     # What starts the shell's part must not start a game that is on record.
     assert '10) consume_handoff_action && first_game ;;' in shell
 print(f"PASS first game: {len(jobs) + 9} cases, 60 races ({winners.count('first')} to the program, {winners.count('shell')} to the shell)")

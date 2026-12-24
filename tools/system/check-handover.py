@@ -9,6 +9,7 @@ import resource
 import runpy
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,39 @@ def settled(game):
             assert not p.stat().st_size, p
             p.unlink()
     game.coherent()
+
+
+def asked_twice(game):
+    """A shutdown can ask a game twice. The second TERM, at any file change of
+    its way out, may not end it (docs/POWER_OFF.md)."""
+    for env, root in (({}, game.save), (HANDED, RUN)):
+        game.put({})
+        game.root = root
+        claim, _ = leave(game, env=env, frames=10**7, twice=(0, 0))
+        if claim.exists():
+            write(game, claim)
+        leave(game, env={})  # a save to resume
+        claim, _ = leave(game, env=env, frames=10**7, twice=(0, 0))
+        steps = len(game.steps.read_text().splitlines())
+        if claim.exists():
+            write(game, claim)
+        assert steps
+        for n in range(1, steps + 1):
+            before = plain(game.auto)
+            claim, log = leave(game, env=env, frames=10**7, twice=(n, .5 if n % 2 else .05))
+            assert RESUMED in log, (n, log[-3000:])
+            if env:
+                assert claims() == [claim.name], (n, claims())
+                state = (claim / "0.data").read_bytes()
+                write(game, claim)
+                assert plain(game.auto) == state, n
+            assert not claims(), (n, claims())
+            game.coherent()
+            assert plain(game.auto) != before, n    # the new state is there
+        assert RESUMED in leave(game, env={})[1]
+        game.root = None
+        print("PASS a second TERM at each of", steps, "file changes, state",
+              "to RAM" if env else "to the card", flush=True)
 
 
 def check(game, zipped):
@@ -198,7 +232,8 @@ def check(game, zipped):
     write(game, claim)  # no job, nothing to do
     assert game.files() == before and claim.exists()
 
-    # So does a damaged job. A missing one is nobody's.
+    # So does a damaged job. Without one the claim is a recovery copy, whole
+    # as it is under its name, and the next start reads it.
     job = handed["job"][0]
     for name, data in (("job", job[:-1]), ("job", b""), ("job", job[:12] + bytes([job[12] ^ 1]) + job[13:]),
                        ("0.data", state[:-8]), ("0.data", state[:99] + bytes([state[99] ^ 1]) + state[100:]),
@@ -210,11 +245,108 @@ def check(game, zipped):
     write(game, claim)
     assert game.files() == before and claim.exists()
     log = game.run()
-    assert COPY not in log and RESUMED not in log and MIXED in log
+    assert COPY in log and RESUMED in log and MIXED not in log, log[-3000:]
     shutil.rmtree(claim)
     for bad in ("../x", "A" * 32, "0" * 31):
         write(game, Path("unsaved-" + bad), status=2)
     print("PASS full card and damaged jobs", flush=True)
+
+
+FILM = 48
+
+
+def ring(before, taken):
+    """What a game with Last time on leaves in its claim (bird-recap.h)."""
+    head = struct.pack("<8s4I", b"BIRDFLM1", 0, before, taken, 0)
+    sizes = b"".join(struct.pack("<2H", *((8, 4) if i < taken else (0, 0))) for i in range(FILM))
+    slots = b"".join((struct.pack("<H", i) * 32 if i < taken else b"").ljust(240 * 160 * 2, b"\0")
+                     for i in range(FILM))
+    return head + sizes + slots
+
+
+def film(game):
+    """(the state it names, the first pixel of each picture)"""
+    data = plain(game.save / "Pair.state.auto.film")
+    tag, state, _, count, _ = struct.unpack_from("<8s4I", data)
+    sizes = struct.unpack_from(f"<{2 * FILM}H", data, 24)
+    assert tag == b"BIRDFLM1" and sizes == (8, 4) * count + (0, 0) * (FILM - count)
+    assert len(data) == 24 + 4 * FILM + 64 * count
+    return state, [struct.unpack_from("<H", data, 24 + 4 * FILM + 64 * i)[0] for i in range(count)]
+
+
+def films(game, stop=None, term=False):
+    """The films' own process, which a power off ends with TERM."""
+    env = dict(PATH="/usr/bin:/bin", CHECK_ROOT="/", CHECK_LOG=str(game.steps))
+    game.steps.unlink(missing_ok=True)
+    if stop:
+        env["CHECK_STOP"] = str(stop)
+    if term:
+        env["CHECK_TERM"] = "1"
+    p = subprocess.run([*game.command, "--bird-write-save", "films"], env=env, cwd=game.folder,
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    assert p.returncode == (-signal.SIGKILL if stop and not term else 0), (p, stop)
+    return len(game.steps.read_text().splitlines()) if game.steps.exists() else 0
+
+
+def waiting():
+    return sorted(RUN.glob("film-*"))
+
+
+def check_film(game):
+    """The film lands after its state, on its own, and no fault of it costs the state."""
+    named = lambda data: struct.unpack_from("<I", data, len(data) - 16)[0]
+    game.put({})
+    one, _ = leave(game)
+    first = (one / "0.data").read_bytes()
+    (one / "recap").write_bytes(ring(0, 45))
+    write(game, one)
+    # The claim is gone, which is all that a power off waits for.
+    assert not claims() and len(waiting()) == 1 and not (game.save / "Pair.state.auto.film").exists()
+    films(game)
+    assert not waiting() and film(game) == (named(first), list(range(45)))
+    two, _ = leave(game)
+    left = game.files()
+    state = (two / "0.data").read_bytes()
+    handed = dict(snapshot(two), recap=(ring(named(first), 5), 1))
+    old = named(first), list(range(45))
+    both = named(state), list(range(2, 45)) + list(range(5))
+    steps = game.steps_of(game, two, left, handed)
+    for n in range(1, steps + 1):
+        for path in waiting():
+            path.unlink()
+        game.put(left)
+        restore(two, handed)
+        write(game, two, stop=n)
+        assert plain(game.auto) in (first, state) and film(game) == old, n
+        if claims():
+            write(game, two)
+        assert not claims() and plain(game.auto) == state and len(waiting()) == 1, n
+        settled(game)
+    ready, = waiting()
+    data, after = ready.read_bytes(), game.files()
+    ends = films(game)
+    assert film(game) == both
+    for term in (False, True):
+        for n in range(1, ends + 1):
+            for path in waiting():
+                path.unlink()
+            game.put(after)
+            ready.write_bytes(data)
+            films(game, n, term)
+            assert plain(game.auto) == state and film(game) in (old, both), (n, term)
+            # A power off leaves nothing half written on the card.
+            assert not term or not list(game.save.glob(".bird-save-*")), n
+            films(game)
+            assert plain(game.auto) == state and film(game) == both, (n, term)
+    # Damaged, cut short or not ours: the state lands without it.
+    for bad in (b"", ring(0, 9)[:-1], b"X" + ring(0, 9)[1:], ring(0, 0)):
+        game.put(left)
+        restore(two, dict(handed, recap=(bad, 1)))
+        write(game, two)
+        films(game)
+        assert not claims() and not waiting() and plain(game.auto) == state
+        assert film(game) == old
+    print("PASS", steps, "stops with a film,", ends, "in it, each by a kill and by a power off", flush=True)
 
 
 def plain_of(game, files):
@@ -240,4 +372,8 @@ if __name__ == "__main__":
     for zipped in (False, True):
         with tempfile.TemporaryDirectory(prefix="bird-handover.") as tmp:
             print("compressed", zipped, flush=True)
-            check(Game(Path(tmp), command, Path(core), stop, False, zipped), zipped)
+            game = Game(Path(tmp), command, Path(core), stop, False, zipped)
+            check(game, zipped)
+            check_film(game)
+        with tempfile.TemporaryDirectory(prefix="bird-twice.") as tmp:
+            asked_twice(Game(Path(tmp), command, Path(core), stop, False, zipped))

@@ -81,6 +81,9 @@ var birdPlans = (function () {
       packs: packs,
       sizes: { base: offer.base_bytes, base_download: offer.base_bytes },
       alias: alias,
+      folders: catalog.options.filter(function (o) { return o.folder && !offer.hidden.includes(o.id); })
+        .map(function (o) { return { name: o.name, folder: o.folder, types: o.types, bios: o.bios }; })
+        .sort(function (a, b) { return a.name.localeCompare(b.name); }),
       included: catalog.options.filter(function (o) {
         return ["supported", "untested"].includes(o.status) && shown(o.id) && !split.includes(o.id);
       }),

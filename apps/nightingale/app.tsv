@@ -1,0 +1,11 @@
+birdapp	1
+id	nightingale
+number	1
+version	0.1
+name	Nightingale
+about	A night sky with constellations and tonight's moon
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	NIGHTINGALE
+menu	1

@@ -13,9 +13,13 @@
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
 # run: prepare fetch base boot cores apps providers system sign.
+# A release build also gets OUT/source, the source to offer beside it, and
+# OUT/newest, which goes into the same GitHub release: a console that is asked to
+# look online finds the update file through it. OUT/languages and OUT/*.birdlang
+# go there too: the Language setting downloads them.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# = 4 || $# = 5 ]] || { sed -n '2,16s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# = 4 || $# = 5 ]] || { sed -n '2,19s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -24,6 +28,17 @@ case $from in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) ex
 [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
 if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
     echo "release keys without the file $keys/release"; exit 2
+fi
+# The test key for apps is for our own units (dani, 2026-12-24). Its private half
+# lies on a computer that is online, so no build for other people may trust it.
+if [[ -f $keys/release && -f $keys/apps.pub ]]; then
+    python3 -B - "$keys/apps.pub" <<'PY'
+import base64, hashlib, re, sys
+TEST = "512a5abe1e4f8f26f1b23a4057d1122fbea7eaaa6b2375d630d95bec5f384e38"
+found = re.findall(r"-----BEGIN PUBLIC KEY-----(.*?)-----END PUBLIC KEY-----", open(sys.argv[1]).read(), re.S)
+if not found or TEST in (hashlib.sha256(base64.b64decode(k)).hexdigest() for k in found):
+    sys.exit("a release build needs the real apps key, not the test one")
+PY
 fi
 export BIRD_SOURCE_VOLUME=${BIRD_SOURCE_VOLUME:?name the volume pair to build in}
 image=bird-source:2025.02.20
@@ -78,6 +93,9 @@ if step system; then
     run system-multilib-test & checks=$!
     BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$out/guest run boot-test || { wait "$checks" || true; exit 1; }
     wait "$checks"
+    if [[ -f $keys/release ]] && grep -q 'license texts are missing' "$out/system-multilib.log"; then
+        echo "a release needs every license text, see $out/system-multilib.log"; exit 1
+    fi
     echo "$commit" >"$out/checked"
 fi
 if step sign; then
@@ -107,5 +125,19 @@ PY
     rm -f "$file"
     python3 -B kernel/rocknix/provision/handheld.py pack "$out/b$number" "$file"
     ls -l "$file"
+    # The source offered beside a release (docs/ALPHA_SOURCE_OFFER.md).
+    if [[ -f $keys/release ]]; then
+        rm -f "$out/newest"
+        python3 -B kernel/rocknix/provision/handheld.py announce "$file" \
+            "https://github.com/danielbuva/birdOS/releases/download/$release/${file##*/}" "$out/newest"
+        # What Manage > System > Language downloads (docs/LANGUAGES.md).
+        rm -f "$out"/*.birdlang "$out/languages"
+        python3 -B generate-launcher-menu.py --languages "$out"
+        python3 -B tools/apps/app.py languages "$out" \
+            "https://github.com/danielbuva/birdOS/releases/download/$release" "$keys/key.pem" "$out/languages"
+        rm -rf "${out:?}/source"
+        python3 -B "$here/source-bundle.py" "$out/source" --commit "$commit" --fetch \
+            --volume "$BIRD_SOURCE_VOLUME" || echo "DO NOT PUBLISH: the source is incomplete, see $out/source/MISSING.txt"
+    fi
 fi
 echo "done $(date +%T)"

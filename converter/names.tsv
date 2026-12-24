@@ -7,6 +7,8 @@ system	ATOMISWAVE	.zip	atomiswave|awave
 system	C64	.d64 .t64 .crt .prg .tap	commodore 64|commodore64
 system	COLECO	.zip .col	colecovision
 system	CPC	.dsk .cdt .sna .zip	amstradcpc|amstrad cpc|amstrad
+system	ARDUBOY	.hex .zip	
+system	ATARI800	.atr .xex .xfd .dcm .atx .car .rom .com .bin .m3u .zip	atari 800|atari 8-bit|eighthundred|xegs
 system	CPS1	.zip	cps-1|capcom cps1|capcom cps i
 system	CPS2	.zip	cps-2|capcom cps2|capcom cps ii
 system	CPS3	.zip	cps-3|capcom cps3|capcom cps iii
@@ -22,10 +24,18 @@ system	GW	.mgw	gameandwatch|game and watch|game & watch
 system	HBMAME	.zip	
 system	INTV	.zip .int	intellivision
 system	LYNX	.zip .lnx	atarilynx|atari lynx
+system	ATARIST	.st .msa .stx .dim .ipf .m3u .zip	atari st|atari-st
+system	EASYRPG	.zip .easyrpg	rpg maker|rpgmaker
+system	SCUMMVM	.scummvm	scumm
+system	CAVESTORY	.exe	cave story
+system	CHANNELF	.bin .rom .chf .zip	channel f|fairchild
+system	CHIP8	.ch8 .sc8 .xo8 .hc8 .zip	chip-8|chip 8|chai|schip
+system	DOOM	.wad .iwad .pwad	prboom
 system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus
 system	MD	.zip .md .bin .gen	megadrive|mega drive|genesis|sega genesis|smd
 system	32X	.zip .32x	sega32x|sega 32x|32x
 system	MS	.zip .sms	sms|mastersystem|master system|sega master system
+system	MEGADUCK	.bin .zip	mega duck|duck
 system	MSX	.zip .rom .dsk .cas	msx1|msx2|msx2+|msxturbor
 system	N64	.zip .z64 .n64 .v64	nintendo 64|nintendo64
 system	NAOMI	.zip	
@@ -33,6 +43,7 @@ system	NDS	.nds .zip	ds|nintendo ds
 system	NEOCD	.chd .cue	neogeocd|neo geo cd|neo-geo cd
 system	NEOGEO	.zip	neo geo|neo-geo
 system	NGP	.zip .ngp .ngc	ngpc|neo geo pocket|neogeo pocket|neo geo pocket color
+system	ODYSSEY2	.bin .zip	odyssey|o2em|videopac|magnavox odyssey 2
 system	OPENBOR	.pak	
 system	PCE	.zip .pce	pcengine|pc engine|tg16|tg-16|turbografx16|turbografx-16|turbografx
 system	PCECD	.chd .cue .m3u	pcenginecd|pc engine cd|tg16cd|turbografx-cd|turbografx cd|turbografxcd|tgcd
@@ -41,18 +52,26 @@ system	POKEMINI	.zip .min	pokemon mini|pokémon mini|poke|pkm
 system	PS	.chd .cue .pbp .m3u	psx|ps1|playstation|sony playstation
 system	PSP	.cso .iso .pbp	playstation portable
 system	Ports	.sh	
+system	QUAKE	.pak	tyrquake
 system	SATURN	.chd .cue	sega saturn
 system	SEGACD	.chd .cue .m3u	sega cd|megacd|mega cd|mega-cd|mdcd
+system	SEGAPICO	.md .bin .zip	sega pico
 system	SG1000	.zip .sg	sg-1000|sega sg-1000
+system	X68000	.dim .img .d88 .88d .hdm .dup .2hd .xdf .hdf .cmd .m3u .zip	sharp x68000|x68k
 system	SGB	.zip .gb .gbc .sgb	super game boy|supergameboy
 system	SNES	.zip .sfc .smc .fig .bs	sfc|super nintendo|super famicom|supernintendo|satellaview|snes-msu1
+system	SUPERGRAFX	.sgx .pce .zip	super grafx|sgfx|sgx
 system	SUPERVISION	.zip .sv .bin	supa|watara|watara supervision
 system	TIC80	.tic	tic-80
+system	UZEBOX	.uze .zip	
 system	VB	.zip .vb	virtualboy|virtual boy
 system	VECTREX	.zip .vec	
+system	VIRCON32	.v32	
+system	WASM4	.wasm .zip	wasm-4
 system	WS	.zip .ws .wsc	wonderswan|wsc|wonderswan color|wonderswancolor|wswan|wswanc
 system	ZXS	.tzx .z80 .zip	zxspectrum|zx spectrum|spectrum
-media	LISTEN	.aac .flac .m3u .m3u8 .m4a .mp3 .ogg .opus .wav	music|audio|songs|podcasts|audiobooks
+system	ZX81	.p .t81 .zip	zx-81|sinclair zx81
+media	LISTEN	.aac .flac .m3u .m3u8 .m4a .mp3 .ogg .opus .song .wav	music|audio|songs|podcasts|audiobooks
 media	READ	.epub .pdf	books|ebooks|e-books
 media	WATCH	.avi .m2ts .m4v .mkv .mov .mp4 .mpeg .mpg .ts .webm	video|videos|movies|films|tv|shows
 makers			^(?:nintendo|sega|sony|nec|atari|snk|bandai|commodore|sinclair|mattel|gce|coleco|amstrad)(?: - | )

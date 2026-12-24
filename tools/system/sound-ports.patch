@@ -1,0 +1,76 @@
+diff --git a/tools/system/bird-run.h b/tools/system/bird-run.h
+index a594092c..10ea8ad4 100644
+--- a/tools/system/bird-run.h
++++ b/tools/system/bird-run.h
+@@ -890,6 +890,23 @@ static bool left_behind(int events)
+     return true;
+ }
+ 
++/* Whether a USB sound card or any Bluetooth device is connected. */
++static bool headset(void)
++{
++    char path[] = "/proc/asound/card0/usbid";
++    for (; path[17] < '8'; path[17]++)
++        if (!access(path, F_OK))
++            return true;
++    DIR *links = opendir("/sys/class/bluetooth");
++    bool found = false;
++    /* hci0 is the radio, hci0:71 something connected to it. */
++    for (struct dirent *e; links && !found && (e = readdir(links));)
++        found = strchr(e->d_name, ':');
++    if (links)
++        closedir(links);
++    return found;
++}
++
+ static void child(struct game *g, int gate)
+ {
+     const size_t fixed = sizeof(profile) / sizeof(*profile);
+@@ -925,6 +942,10 @@ static void child(struct game *g, int gate)
+         /* Ports bring engines that the workaround file may name. */
+         env[fixed + 1] = "PYTHONPYCACHEPREFIX=" PORT_CACHE;
+         env[fixed + 2] = "PYTHONDONTWRITEBYTECODE=1";
++        /* For a game that names no sound buffer, where SDL would take 4096
++         * frames. Measured on the handheld's own outputs only. */
++        if (!headset())
++            env[fixed + 3] = "SDL_AUDIO_SAMPLES=1024";
+     } else if (g->app == READER) {
+         env[fixed + 1] = "KO_HOME=/storage/.config/koreader";
+         env[fixed + 2] = "KO_MULTIUSER=1";
+diff --git a/kernel/rocknix/tests/test-bird-audio.py b/kernel/rocknix/tests/test-bird-audio.py
+index 91fe8bc4..9a864ac1 100755
+--- a/kernel/rocknix/tests/test-bird-audio.py
++++ b/kernel/rocknix/tests/test-bird-audio.py
+@@ -299,4 +299,32 @@ int main(void)
+     probe = Path(tmp) / "settle"
+     subprocess.run([os.environ.get("CC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror", "-o", probe, source], check=True)
+     subprocess.run([probe], check=True)
++# Ports get the shorter SDL buffer unless a headset is connected.
++run = (SYSTEM / "bird-run.h").read_text()
++assert 'if (!headset())\n            env[fixed + 3] = "SDL_AUDIO_SAMPLES=1024";' in run
++headset = re.search(r"^static bool headset\(.*?^\}", run, re.M | re.S)[0]
++with tempfile.TemporaryDirectory() as tmp:
++    root = Path(tmp)
++    (root / "sys/class/bluetooth/hci0").mkdir(parents=True)
++    (root / "proc/asound/card0").mkdir(parents=True)
++    source = root / "headset.c"
++    # The same code under a root of its own; the index moves with the prefix.
++    source.write_text("""#include <dirent.h>
++#include <stdbool.h>
++#include <string.h>
++#include <unistd.h>
++""" + headset.replace('"/proc', '"proc').replace('"/sys', '"sys').replace("path[17]", "path[16]") + """
++int main(void) { return headset(); }
++""")
++    probe = root / "headset"
++    subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", probe, source],
++                   check=True)
++    there = lambda: subprocess.run([probe], cwd=root).returncode
++    assert there() == 0
++    (root / "sys/class/bluetooth/hci0:71").mkdir()
++    assert there() == 1
++    (root / "sys/class/bluetooth/hci0:71").rmdir()
++    (root / "proc/asound/card2").mkdir()
++    (root / "proc/asound/card2/usbid").touch()
++    assert there() == 1
+ print("PASS bird-audio")

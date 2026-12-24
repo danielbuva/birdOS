@@ -54,19 +54,27 @@ import/export, delayed maps, real pressure/purge/eviction, and
 canonical ARM32/ARM64 linking on target are separate gates.
 Do not select or benchmark as production until those are checked.
 
-## On a handheld (owed on C before build 19 is signed)
+## On a handheld, when memory is short (C, 2026-12-24: passed)
 
 Real memory pressure without filling memory: writing 2 to `/proc/sys/vm/drop_caches` calls every
-shrinker, and Panfrost's takes back just the buffers that wait. `dmesg` must say "Purging N bytes"
-in each run, or the run proves nothing. Time nothing beside it, and restart before the next timing.
+shrinker, and Panfrost's takes back just the buffers that wait. `dmesg` says "Purging N bytes".
+Build 17, the driver laid over it in memory, 1416 MHz, checksums of the loaded driver compared.
 
-1. [mesa-mapped-bo-unit.c](../tools/cloud/mesa-mapped-bo-unit.c), `120 purge`, built for 64 and for 32 bits, with the old
-   and the new driver. It compares every pixel it draws. Its own check, `5 wrong`, must fail.
-2. Soulcalibur and Super Mario 64, five minutes each, with a purge every 0.5 s. No wrong picture, no crash.
-3. A 32-bit port under the kiosk, when a free one is at hand.
-4. A position saved with one driver opens with the other, both ways.
+[mesa-mapped-bo-unit.c](../tools/cloud/mesa-mapped-bo-unit.c), `120 purge`, compares every pixel it draws. `5 wrong`
+failed all four times, as it must.
 
-If one fails, the patch leaves `compose.sh`.
+| Program, driver | Pixels compared | Wrong | "Purging" lines, shown and held back | Bytes in those shown |
+| --- | ---: | ---: | ---: | ---: |
+| 64 bit, build 17's | 433 million | 0 | 240 + 2,144 | 103 MB |
+| 64 bit, with the patch | 443 million | 0 | 240 + 2,230 | 110 MB |
+| 32 bit, build 17's | 439 million | 0 | 240 + 2,251 | 109 MB |
+| 32 bit, with the patch | 440 million | 0 | 240 + 2,225 | 109 MB |
+
+With the patch and a purge every 0.5 s: Soulcalibur five minutes (349 MB in the lines shown) and Super
+Mario 64 five and a half (409 MB), no crash and no other graphics message from the kernel. Pictures against runs
+without purges or with build 17's driver: 11 of 31 and 17 of 30 pairs the same to the pixel, the others the
+same scene a few frames apart. Positions of Soulcalibur, Super Mario 64 and WipEout Pure open
+in the other driver, both ways. Not tried: a 32-bit port (C has none), a lost graphics context.
 
 ## Native source link (verified host, no GPU)
 

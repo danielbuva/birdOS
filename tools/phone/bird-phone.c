@@ -3,6 +3,7 @@
  *   bird-phone online     joins the saved network, says "ready ADDRESS open|locked"
  *                         and keeps Wi-Fi on until its input closes or its parent dies
  *   bird-phone ask FORM   a QR code here, a form there, the answers on our output
+ *   bird-phone form FORM  the same form for a caller that draws the screen itself
  *   bird-phone off        after an app was ended by force: Wi-Fi off if nobody holds it
  *
  * Nothing of it runs unless something asks. Each job holds a shared lock. One
@@ -646,8 +647,7 @@ static int ask(const char *path)
         }
         was_ready = wifi.ready;
         if (redraw) {
-            for (int i = 0; i < 8; i++)
-                opened |= seal.clients[i].name[0] != 0;
+            opened |= seal.clients[0].name[0] != 0;
             if (!wifi.ready) {
                 kit_page(form.title);
                 kit_text(50, 200, 3, KIT_TEXT, "Connecting to Wi-Fi...");
@@ -679,6 +679,82 @@ static int ask(const char *path)
     return result;
 }
 
+/* The form for a program that already owns the screen, such as one that draws
+ * over a paused game: we serve, it shows the code. It hears "page HOST CODE
+ * open|locked" for each new code, "phone" once a phone has opened the form, and
+ * "answers" with a line for each field after it. Closing its input ends us. */
+static int serve_form(const char *path)
+{
+    struct pollfd all[HTTP_CONNS + 3];
+    bool was_ready = false, told_phone = false;
+    int result = 1;
+    if (!read_form(path)) {
+        fputs("bird-phone: not a form\n", stderr);
+        return 2;
+    }
+    signal(SIGPIPE, SIG_IGN);
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
+    for (int i = 0; i < HTTP_CONNS + 2; i++)
+        set[i].fd = -1;
+    if (!online_start(&wifi))
+        return wifi.status;
+    set[HTTP_CONNS + 1] = (struct pollfd){wifi.out, POLLIN, 0};
+    while (!form.answers) {
+        if (!wifi.pid)
+            return wifi.status ? wifi.status : ONLINE_NOT_CONNECTED;
+        if (wifi.ready && (!was_ready || seal.wrong >= 5)) {
+            seal.wrong = 0;
+            if (!new_code())
+                break;
+            for (int i = 0; i < HTTP_CONNS + 1; i++)
+                set[i].fd = -1;
+            http_wait(&http, set);
+            told_phone = false;
+            printf("page %s %s %s\n", http.host, code, wifi.open ? "open" : "locked");
+            fflush(stdout);
+        }
+        was_ready = wifi.ready;
+        if (serving && !told_phone && seal.clients[0].name[0]) {
+            told_phone = true;
+            puts("phone");
+            fflush(stdout);
+        }
+        memcpy(all, set, sizeof(set));
+        all[HTTP_CONNS + 2] = (struct pollfd){STDIN_FILENO, POLLIN, 0};
+        if (poll(all, HTTP_CONNS + 3, -1) < 0) {
+            if (errno == EINTR)
+                continue;
+            break;
+        }
+        char ignored[64];
+        if (all[HTTP_CONNS + 2].revents && read(STDIN_FILENO, ignored, sizeof(ignored)) <= 0)
+            break;
+        memcpy(set, all, sizeof(set));
+        ask_ready(NULL);
+    }
+    if (form.answers) {
+        /* The phone still has to hear that it worked. */
+        struct timespec start, now;
+        clock_gettime(CLOCK_MONOTONIC, &start);
+        do {
+            if (answer_sent())
+                break;
+            poll(set, HTTP_CONNS + 1, 50);
+            ask_ready(NULL);
+            clock_gettime(CLOCK_MONOTONIC, &now);
+        } while (now.tv_sec - start.tv_sec < 2);
+        result = fputs("answers\n", stdout) < 0 || fputs(form.answers, stdout) < 0 || fflush(stdout) ? 1 : 0;
+        explicit_bzero(form.answers, strlen(form.answers));
+        int linger = open_run() ? openat(run_folder, "linger", O_WRONLY | O_CREAT | O_CLOEXEC, 0600) : -1;
+        if (linger >= 0)
+            close(linger);
+    }
+    if (serving)
+        http_stop(&http);
+    online_end(&wifi);
+    return result;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "online"))
@@ -687,6 +763,8 @@ int main(int argc, char **argv)
         return off();
     if (argc == 3 && !strcmp(argv[1], "ask"))
         return ask(argv[2]);
-    fputs("Usage: bird-phone online | ask FORM | off\n", stderr);
+    if (argc == 3 && !strcmp(argv[1], "form"))
+        return serve_form(argv[2]);
+    fputs("Usage: bird-phone online | ask FORM | form FORM | off\n", stderr);
     return 2;
 }

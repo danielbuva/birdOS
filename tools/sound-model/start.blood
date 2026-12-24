@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Who holds the codec from the start to the first game: bird-click, the sound service's
+/// aplay, the service itself, and whom the menu's "g" reaches. Only one can have it open.
+namespace snd
+
+pub const NOBODY: u8 = 0u8
+pub const APLAY: u8 = 1u8
+pub const CLICK: u8 = 2u8
+pub const SERVICE: u8 = 3u8
+/// The small game player (apps/player), which plays straight to the codec.
+pub const PLAYER: u8 = 4u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    /// bird-click: 0 clicks are off, 1 being copied, 2 runs, 3 has the socket, 4 set the mixer
+    /// (old), 5 waits for the codec (old), 6 plays, 7 gone.
+    pub click: u8,
+    /// Its number is in /run/bird-click.pid, and runs.
+    pub pid: bool,
+    pub holder: u8,
+    /// The service: 0 not started, 1 waits for bird-click, 2 for its aplay, 3 looks for cards,
+    /// 4 has the card open to look at it, 5 has the speaker, 6 found no speaker, 7 died.
+    pub service: u8,
+    pub aplay: bool,
+    pub died: bool,
+    /// The menu: 0 on the screen, 1 has published its action, 2 has said "g", 3 gone, a game runs.
+    pub menu: u8,
+    /// bird-chime: 0 not started, 1 waits for the socket, 2 found it free, 3 has it,
+    /// 4 looked. `thinks`: it takes the menu to be on the screen. `again`: it will look again.
+    pub chime: u8,
+    pub thinks: bool,
+    pub again: bool,
+    /// A "g" waits in the socket of whoever has it.
+    pub g: bool,
+    pub asked: bool,
+    pub chime_died: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    ClickStep, ClickQuiet, ClickHears, ClickKilled,
+    ServiceStarts, AplayOpens, AplayEnds, ServiceStep, ServicePlays, ServiceIdle, ServiceDies,
+    MenuPublishes, MenuSaysG, MenuEnds, MenuBack,
+    ChimeStarts, ChimeStep, ChimeHears, ChimeAgain, ChimeDies,
+    PlayerOpens, PlayerCloses,
+}
+
+@derive(Copy)
+pub struct Rules {
+    /// Menu clicks are on.
+    pub clicks: bool = true,
+    /// 8143e0a3: post-flash.sh writes the number before the program is copied.
+    pub number_first: bool = true,
+    /// 8143e0a3: a codec that is taken is not waited for, and its mixer is left alone.
+    pub no_wait: bool = true,
+    /// The service waits for whoever holds the codec before it looks for cards.
+    pub service_waits: bool = true,
+    /// bird-chime looks again whether the menu it saw still runs.
+    pub looks_again: bool = true,
+    pub service_dies: bool = true,
+    /// Games run in the small player.
+    pub player: bool = false,
+    /// It asks the service to let go first (bird-gain release).
+    pub asks_release: bool = true,
+    /// Not so today: a service that starts again waits until the player lets go.
+    pub waits_player: bool = false,
+}
+
+@derive(Copy)
+pub struct M { pub r: Rules }
+
+pub fn click_ends(s: S) -> S {
+    let t = s
+    t.click = 7u8
+    t.pid = false
+    if t.holder == CLICK { t.holder = NOBODY }
+    // What waited in its socket goes with it.
+    if click_listens(s) { t.g = false }
+    t.asked = false
+    t
+}
+
+/// bird-click has the socket.
+pub fn click_listens(s: S) -> bool { s.click >= 3u8 && s.click <= 6u8 }
+
+pub fn click_step(m: M, s: S) -> S {
+    let t = s
+    if s.click == 1u8 { t.click = 2u8
+        return t }
+    if s.click == 2u8 {
+        if s.chime >= 3u8 { return click_ends(t) }
+        t.click = 3u8
+        if !m.r.number_first { t.pid = true }
+        return t
+    }
+    if m.r.no_wait {
+        if s.click == 3u8 {
+            if s.holder != NOBODY { return click_ends(t) }
+            t.holder = CLICK
+            t.click = 6u8
+        }
+        return t
+    }
+    if s.click == 3u8 {
+        if s.holder != NOBODY || (s.service >= 4u8 && s.service < 7u8) { t.bad = 2u8 }
+        t.click = 4u8
+        return t
+    }
+    if s.click == 4u8 { t.click = 5u8 }
+    if s.click == 4u8 || s.click == 5u8 {
+        if s.holder == NOBODY { t.holder = CLICK
+            t.click = 6u8 }
+    }
+    t
+}
+
+impl verify.Named<A> for M {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.ClickStep => "bird-click's next step",
+            A.ClickQuiet => "bird-click lets go (asked and quiet, or 8 s)",
+            A.ClickHears => "bird-click hears the g, or sees the action",
+            A.ClickKilled => "bird-click dies",
+            A.ServiceStarts => "the sound service starts and reads the number",
+            A.AplayOpens => "its aplay opens the codec",
+            A.AplayEnds => "its aplay ends",
+            A.ServiceStep => "the sound service's next step",
+            A.ServicePlays => "the sound service plays",
+            A.ServiceIdle => "the sound service closes the codec",
+            A.ServiceDies => "the sound service dies",
+            A.MenuPublishes => "a game is chosen",
+            A.MenuSaysG => "the menu says g",
+            A.MenuEnds => "the menu is gone, the game runs",
+            A.MenuBack => "the menu is back and says h",
+            A.ChimeStarts => "bird-chime starts",
+            A.ChimeStep => "bird-chime's next step",
+            A.ChimeHears => "bird-chime hears the g",
+            A.ChimeAgain => "bird-chime looks again",
+            A.ChimeDies => "bird-chime dies",
+            A.PlayerOpens => "the small player opens the codec",
+            A.PlayerCloses => "the small player closes it (the game ends, sleep or an alarm)",
+        }
+    }
+}
+
+impl verify.Model<S, A> for M {
+    fn init(m: Self, mut out: Vec<S>) {
+        out.push(S { click: if m.r.clicks { 1u8 } else { 0u8 }, pid: m.r.clicks && m.r.number_first, holder: NOBODY, service: 0u8,
+            aplay: false, died: false, menu: 0u8, chime: 0u8, thinks: false, again: false, g: false, asked: false,
+            chime_died: false, bad: 0u8 })
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.bad != 0u8 { return }
+        let clicks = s.click >= 1u8 && s.click < 7u8
+        if clicks && s.click < 6u8 && !(s.click == 5u8 && s.holder != NOBODY) { out.push(A.ClickStep) }
+        if s.click == 6u8 { out.push(A.ClickQuiet) }
+        if s.click == 6u8 && (s.g || s.menu >= 1u8) { out.push(A.ClickHears) }
+        if clicks { out.push(A.ClickKilled) }
+
+        if s.service == 0u8 || s.service == 7u8 { out.push(A.ServiceStarts) } else {
+            if !s.died && m.r.service_dies { out.push(A.ServiceDies) }
+        }
+        if s.service == 2u8 && s.aplay && s.holder != APLAY { out.push(A.AplayOpens) }
+        if s.holder == APLAY { out.push(A.AplayEnds) }
+        if s.service == 1u8 && s.click == 7u8 { out.push(A.ServiceStep) }
+        if s.service == 2u8 && !s.aplay { out.push(A.ServiceStep) }
+        if (s.service == 3u8 && !(m.r.waits_player && s.holder == PLAYER)) || s.service == 4u8 { out.push(A.ServiceStep) }
+        // An alarm asks the player to let go before it plays. Clicks and the menu's music are not on in a game.
+        if s.service == 5u8 && s.holder != PLAYER { if s.holder == SERVICE { out.push(A.ServiceIdle) } else { out.push(A.ServicePlays) } }
+        if m.r.player && s.menu == 3u8 && s.holder != PLAYER {
+            // bird-gain release answers only when the service has its speaker, and lets go of it.
+            let free = s.holder == NOBODY || s.holder == SERVICE
+            if if m.r.asks_release { s.service == 5u8 && free } else { s.holder == NOBODY } { out.push(A.PlayerOpens) }
+        }
+        if s.holder == PLAYER { out.push(A.PlayerCloses) }
+
+        if s.menu == 0u8 { out.push(A.MenuPublishes) }
+        if s.menu == 1u8 { out.push(A.MenuSaysG) }
+        if s.menu == 2u8 { out.push(A.MenuEnds) }
+        if s.menu == 3u8 && s.holder != PLAYER { out.push(A.MenuBack) }
+
+        // It needs the sound process to ask, but not to take a socket that is free.
+        if s.chime == 0u8 { out.push(A.ChimeStarts) }
+        if s.chime == 1u8 && (!click_listens(s) || (!s.asked && s.service >= 1u8 && s.service < 7u8)) { out.push(A.ChimeStep) }
+        if s.chime == 2u8 || s.chime == 3u8 { out.push(A.ChimeStep) }
+        if s.chime == 4u8 && s.g { out.push(A.ChimeHears) }
+        // Later than a menu takes to go: a second.
+        if s.chime == 4u8 && s.again && (s.menu == 0u8 || s.menu == 3u8) { out.push(A.ChimeAgain) }
+        if s.chime != 0u8 && !s.chime_died { out.push(A.ChimeDies) }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.ClickStep => { t = click_step(m, s) },
+            A.ClickQuiet => { t = click_ends(s) },
+            A.ClickHears => { t = click_ends(s) },
+            // Its number stays, but no longer runs: the service asks (kill -0).
+            A.ClickKilled => { t = click_ends(s) },
+            A.ServiceStarts => {
+                if s.pid { t.service = 1u8 } else if m.r.service_waits {
+                    t.service = 2u8
+                    t.aplay = true
+                } else { t.service = 3u8 }
+            },
+            A.AplayOpens => {
+                // -N: a codec that is taken ends it at once.
+                if s.holder == NOBODY { t.holder = APLAY } else { t.aplay = false }
+            },
+            A.AplayEnds => { t.holder = NOBODY
+                t.aplay = false },
+            A.ServiceStep => {
+                if s.service == 1u8 || s.service == 2u8 { t.service = 3u8 }
+                if s.service == 3u8 {
+                    if s.holder == NOBODY { t.holder = SERVICE
+                        t.service = 4u8 } else { t.service = 6u8 }
+                }
+                if s.service == 4u8 { t.holder = NOBODY
+                    t.service = 5u8 }
+            },
+            A.ServicePlays => { if s.holder == NOBODY { t.holder = SERVICE } else { t.bad = 3u8 } },
+            A.ServiceIdle => { t.holder = NOBODY },
+            A.PlayerOpens => { t.holder = PLAYER },
+            A.PlayerCloses => { t.holder = NOBODY },
+            A.ServiceDies => {
+                // bird-init ends all of its group before it starts it again.
+                t.service = 7u8
+                t.died = true
+                t.aplay = false
+                if s.holder == SERVICE || s.holder == APLAY { t.holder = NOBODY }
+            },
+            A.MenuPublishes => { t.menu = 1u8 },
+            A.MenuSaysG => {
+                t.menu = 2u8
+                if click_listens(s) || s.chime >= 3u8 { t.g = true }
+            },
+            A.MenuEnds => { t.menu = 3u8 },
+            A.MenuBack => {
+                t.menu = 0u8
+                if s.chime >= 3u8 { t.thinks = true
+                    t.g = false }
+            },
+            A.ChimeStarts => { t.chime = 1u8 },
+            A.ChimeStep => {
+                if s.chime == 1u8 { if click_listens(s) { t.asked = true } else { t.chime = 2u8 } }
+                // Bound: from here on it hears.
+                if s.chime == 2u8 { t.chime = if click_listens(s) { 1u8 } else { 3u8 } }
+                if s.chime == 3u8 {
+                    t.chime = 4u8
+                    t.thinks = s.menu != 3u8
+                    t.again = m.r.looks_again && t.thinks
+                }
+            },
+            A.ChimeHears => { t.g = false
+                t.thinks = false },
+            A.ChimeAgain => { t.again = false
+                t.thinks = s.menu != 3u8 },
+            A.ChimeDies => {
+                t.chime = 0u8
+                t.thinks = false
+                t.again = false
+                t.chime_died = true
+                if s.chime >= 3u8 { t.g = false }
+            },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.service == 6u8 { broken.push(rule("no-speaker", move "the sound service found no speaker: silent until the next start")) }
+        if s.bad == 2u8 { broken.push(rule("mixer", move "bird-click changed the mixer under another's sound")) }
+        if s.bad == 3u8 { broken.push(rule("taken", move "the sound service can't open the codec to play")) }
+        // Nothing left that would tell it.
+        if s.menu == 3u8 && s.chime == 4u8 && s.thinks && !s.g && !s.again {
+            broken.push(rule("music", move "bird-chime plays the menu's music over a game"))
+        }
+    }
+}
+
+pub fn rule(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}

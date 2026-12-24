@@ -137,6 +137,9 @@ static bool bird_thumbnail_write(const char *p, const struct bird_image *i, cons
 
 #include "bird-save.h"
 #include "bird-pair.h"
+#define bird_recap_leave(claim) ((void)0) /* bird-recap.h, see check-handover.py */
+#define bird_recap_pass(claim, path, state) ((void)0)
+#define bird_recap_films() 0
 #include "bird-handover.h"
 
 
@@ -285,6 +288,15 @@ int main(void)
    assert(!leave(1, 'd', 0, true, false));
    assert(leave(2, 'e', 0, false, false) == 74);
    assert(access(game, F_OK) && resumes() == 'e' && "the closing state stays in RAM");
+
+   /* A start can't use the copy in RAM. It goes to a slot, once, and nothing on the
+    * card stands in the way of the next state. */
+   fresh();
+   assert(!leave(1, 'f', 0, true, false));
+   fail_writer(1);
+   assert(bird_state_refused(game, 1) == 1 && bird_state_refused(game, 1) == 1);
+   assert(!system("cmp card/game.state1 run/unsaved-*1/0.data && test $(ls card | wc -l) = 1"));
+   assert(!leave(2, 'g', 0, false, false) && resumes() == 'g');
    puts("commit: ok");
    return 0;
 }

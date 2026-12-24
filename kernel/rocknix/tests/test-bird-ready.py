@@ -262,11 +262,25 @@ class Ready(unittest.TestCase):
                 os.fsync(f.fileno())
                 os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
 
+        # This assertion needs a real cold-to-warm page-cache transition.
+        # Probe it independently of bird-ready, not by observing its result.
+        cache_control = self.root/"cache-control"
+        cache_control.write_bytes(os.urandom(256 << 10))
+        cool(cache_control)
+        if any(blocks(cache_control)):
+            self.skipTest("host cannot evict independent page-cache control")
+        with cache_control.open("rb") as f:
+            self.assertEqual(len(os.pread(f.fileno(), 1, 0)), 1)
+        if not blocks(cache_control)[0]:
+            self.skipTest("host cannot observe independent page-cache read")
+
         def made(name, size):
             file = self.root/name
             file.parent.mkdir(parents=True, exist_ok=True)
             with file.open("wb") as f:
-                f.write(os.urandom(min(size, 1 << 20)))
+                # Materialize the sampled tail of the small test file:
+                # reading a hole need not add an actual page to the cache.
+                f.write(os.urandom(min(size, (1 << 20) + 5)))
                 f.truncate(size)
             cool(file)
             return file
@@ -304,6 +318,15 @@ class Ready(unittest.TestCase):
                 self.assertEqual(self.run_tool("unpack").returncode, 0)
                 self.assertEqual({k for k, there in enumerate(blocks(one)) if there}, wanted)
         order.write_text("/usr/lib/one\n/usr/lib/two\nGBC /usr/lib/libretro/b_libretro.so\nGB /usr/lib/libretro/a_libretro.so")
+        # Our own player's files too, once it is on (apps/player).
+        with order.open("a") as f:
+            f.write("\nsmall /usr/bin/bird-kiosk\n")
+        check("unpack", one, two)
+        small = self.root/"storage/bird-data/Bird/dev/small-player"
+        small.parent.mkdir(parents=True, exist_ok=True)
+        small.write_text("")
+        check("unpack", one, two, kiosk)
+        small.unlink()
         recent.unlink(missing_ok=True)
         check("last")       # nothing played yet
         with order.open("a") as f:
