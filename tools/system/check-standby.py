@@ -30,7 +30,7 @@ def check(root, binary, wrapper):
     panel = root / "sys/class/backlight/backlight"
     light = panel / "bl_power"
     level = panel / "brightness"
-    hdmi = root / "sys/class/drm/card1-HDMI-A-1/status"
+    hdmi = root / "sys/module/bird_tv/parameters/picture"
     cpu = root / "sys/devices/system/cpu"
     cpu_gov = cpu / "cpufreq/policy0/scaling_governor"
     gpu_gov = root / "sys/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu/governor"

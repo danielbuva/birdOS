@@ -71,6 +71,8 @@ pub struct Rules {
     /// A start acts on a lid that is already shut (bird-fixed-controls, once).
     pub boot_reads_lid: bool = false,
     pub switch_checks_lid: bool = false,
+    /// A TV that lets go says that the lid is still shut (bird-dev's picture_moved).
+    pub tv_off_tells: bool = false,
     /// A power off that failed leaves the lid's flag, and sleeps on behind a shut lid.
     pub failed_off_sleeps: bool = true,
     /// A fault: a cable does not end deep sleep.
@@ -173,7 +175,9 @@ pub fn dispatch(m: M, s: S, what: u8) -> S {
     // A wake ends a deep sleep on its way in.
     t.dc = 0u8
     if t.st == 3u8 { return t }
-    if what == 1u8 {
+    // "Still shut": an open that came first has cleared the flag.
+    if what == 7u8 && !t.flag_lid { return t }
+    if what == 1u8 || what == 7u8 {
         // bird-standby reads the switch: a close that is already over does nothing.
         if m.r.switch_checks_lid && !t.lid_closed { return t }
         t.flag_lid = true
@@ -280,7 +284,7 @@ impl verify.Model<S, A> for M {
             out.push(A.Hold)
         }
         if s.cable { out.push(A.Unplug) } else { out.push(A.Plug) }
-        if m.r.hdmi { if s.tv { out.push(A.TvOff) } else { out.push(A.TvOn) } }
+        if m.r.hdmi && !(m.r.tv_off_tells && s.tv && s.q1 != 0u8) { if s.tv { out.push(A.TvOff) } else { out.push(A.TvOn) } }
         if s.cable && s.charger && s.level < 2u8 { out.push(A.Fill) }
         if !s.cable && s.level > 0u8 { out.push(A.Drain) }
         if s.q0 != 0u8 { out.push(A.Deliver0) }
@@ -338,7 +342,8 @@ impl verify.Model<S, A> for M {
             A.Unplug => { t.cable = false
                 t.ps_due = true },
             A.TvOn => { t.tv = true },
-            A.TvOff => { t.tv = false },
+            A.TvOff => { t.tv = false
+                if m.r.tv_off_tells && s.flag_lid { t = queue(t, 7u8) } },
             A.Fill => { t.level = s.level + 1u8
                 t.ps_due = true },
             A.Drain => { t.level = s.level - 1u8 },

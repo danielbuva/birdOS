@@ -19,7 +19,7 @@ d5a71e6c48cb4ef8  tools/system/bird-audio.c:codec_done
 a4b1bd14e03c0a5e  tools/system/bird-gain.c:current
 0b775a7b7fbbaca6  tools/system/bird-gain.c:allowed
 9d87cdc618355a7a  tools/system/bird-gain.c:apply
-b5bdb62f1cef5074  tools/system/bird-gain.c:main
+b8b8de8fd009868a  tools/system/bird-gain.c:main
 b8d13e18b232e624  tools/system/bird-standby.c:mute
 ecbb1073aa1b392e  tools/system/bird-standby.c:unmute
 d4b22d262e8e027a  tools/system/bird-standby.c:restore

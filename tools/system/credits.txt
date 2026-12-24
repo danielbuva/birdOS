@@ -20,6 +20,8 @@ Linux, U-Boot, Trusted Firmware-A and the packages Buildroot builds.
 RetroArch and its assets by the libretro project; each core by its authors.
 KOReader, PPSSPP, OpenBOR, mpv, Box64 and Box86 by ptitSeb, PortMaster.
 QR codes: QR Code generator by Project Nayuki (MIT).
+Coloring the menu from your picture is an idea of end-4's dots-hyprland
+(GPL-3.0), https://github.com/end-4/dots-hyprland. The code is our own.
 PDF guides: bird-page (AGPL-3.0-or-later, our code) with MuPDF by Artifex.
 The letters of game guides: Spleen, BSD-2-Clause, its notice:
 

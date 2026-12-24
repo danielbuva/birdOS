@@ -38,8 +38,8 @@
 #endif
 /* The four choices alone, for the theme's start archive: themes.py copies them
  * from the card into it as CHOICE_BUILT (apps/lyrebird/README.md). */
-#define LB_CHOICE "/storage/bird-data/Bird/state/theme-choice"
-#define LB_CHOICE_TEMP "/storage/bird-data/Bird/state/theme-choice.tmp"
+#define LB_CHOICE "/storage/bird-data/Bird/state/theme-choice-lyrebird"
+#define LB_CHOICE_TEMP "/storage/bird-data/Bird/state/theme-choice-lyrebird.tmp"
 #define LB_CHOICE_BUILT "/opt/bird/theme/choice"
 /* The same text in memory, so that the menu after a game is the player's from
  * its first frame. */

@@ -6,7 +6,8 @@ import { layout, asEsde, W, H } from './layout.js';
 import { ROOTS, SYSTEMS, STAND_IN_NAME, pickName } from './systems.js';
 import { Pack } from './pack.js';
 
-const LIMIT = { picture: 32 << 20, side: 12000, pixels: 50e6, font: 24 << 20, fonts: 40, pack: 96 << 20 };
+const LIMIT = { picture: 32 << 20, side: 12000, pixels: 50e6, font: 24 << 20, fonts: 40, pack: 96 << 20, start: 512 << 10 };
+const START = 355;
 const OP = { pic: 1, text: 2, gamepic: 3, favorite: 4, help: 5, clock: 6, status: 7, list: 8, carousel: 9, grid: 10, fill: 11, itemtext: 12 };
 const BIND = { name: 1, fullname: 2, games: 3, gamesnumber: 4, about: 5, developer: 6, publisher: 7, genre: 8, players: 9, year: 10, system: 11, position: 12 };
 const CASE = { none: 0, uppercase: 1, lowercase: 2, capitalize: 3 };
@@ -467,18 +468,28 @@ export async function convert(files, options = {}, tell = () => {}) {
   paint.pack.plain = await paint.font(plainFont, 20);
 
   // ---- what goes into the start: Home, first Play, then as much as fits ----
-  // The program (243 KB packed) and this file together stay under our own menu's 577 KB,
-  // so a converted theme starts no later. What did not fit is read once applications are ready.
-  const title = options.title || theme.title || 'theme', keep = new Set();
-  const budget = (options.early ?? 330) * 1024 - paint.pack.write(title, keep, early).length;
-  let used = 0;
-  const take = (id, always) => { if (id < 0 || keep.has(id)) return; const n = paint.pack.pics[id].data.length; if (!always && used + n > budget) return; keep.add(id); used += n; };
+  // START is what this file may add to the start, packed: with the program (246 KB) it
+  // stays under our own menu's 605 KB, so a converted theme starts no later. What did not
+  // fit is read once applications are ready.
+  const title = options.title || theme.title || 'theme', room = (options.early ?? START) * 1024;
   const picsOf = (ops) => { const all = []; for (const o of ops || []) { if ([OP.pic, OP.favorite].includes(o[0])) all.push(o[6]); if (o[0] === OP.list) all.push(o[15]); if (o[0] === OP.grid) all.push(o[20]); } return all; };
-  picsOf(early[0].screens[0]).forEach((id) => take(id, true));
-  for (const p of early.slice(0, 9)) p.item.forEach((id) => take(id));
-  picsOf(early[0].screens[2]).forEach((id) => take(id));
-  for (const p of early.slice(1, 9)) picsOf(p.screens[0]).forEach((id) => take(id));
-  for (const p of early) picsOf(p.screens[2]).forEach((id) => take(id));
+  let letters = paint.pack.fonts;
+  const write = (keep) => paint.pack.write(title, keep, early, undefined, letters);
+  const packed = async (keep) => { const b = write(keep); return b.length > LIMIT.start ? Infinity : (await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength; };
+  const first = [...new Set(picsOf(early[0].screens[0]).filter((id) => id >= 0))];
+  let keep = new Map(first.map((id) => [id, null])), fewer = 0;
+  // Large letters leave their accents to the card first: nothing in English shows it.
+  if (await packed(keep) > room) letters = letters.map((f) => f.line < 28 ? f : paint.pack.lighter(f, LETTERS, (code) => code < 0xc0 || code > 0x24f));
+  // Home's own page always goes in, in fewer colours if it has to. The card brings all of them.
+  for (const colours of [192, 144, 112, 88, 64, 48, 32, 20, 12]) {
+    if (await packed(keep) <= room) break;
+    fewer = colours;
+    keep = new Map(first.map((id) => [id, paint.pack.coarser(id, colours)]));
+  }
+  if (await packed(keep) > room) { keep = new Map(); note('Home\'s first picture is too big for the start and comes with the card'); }
+  const more = [...new Set([...early.slice(0, 9).flatMap((p) => p.item), ...picsOf(early[0].screens[2]), ...early.slice(1, 9).flatMap((p) => picsOf(p.screens[0])), ...early.flatMap((p) => picsOf(p.screens[2]))])].filter((id) => id >= 0 && !keep.has(id));
+  let left = room - await packed(keep);
+  for (const id of more) { const n = paint.pack.pics[id].data.length; if (n <= left) { keep.set(id, null); left -= n; } }
   // What going from one system to the next reads: its own pictures, not those it shares.
   const steps = [];
   let before = new Set();
@@ -489,9 +500,9 @@ export async function convert(files, options = {}, tell = () => {}) {
   }
   steps.sort((a, b) => a[0] - b[0]);
   const step = { usual: steps[steps.length >> 1] || [0, 0], most: steps[steps.length - 1] || [0, 0] };
-  const full = paint.pack.write(title), start = paint.pack.write(title, keep, early);
+  const full = paint.pack.write(title), start = write(keep);
   if (full.length > LIMIT.pack) throw new Error('the finished pack is too big');
   return { full, start, report: { title, kind: theme.kind, ratio: theme.ratio, variants: theme.variants, schemes: theme.schemes, subsets: theme.subsets, views: theme.views, pick, list: listFound ? (esde ? listPick.variant : listPick.view) || 'default' : 'our own list',
-    pictures: paint.pack.pics.length, fonts: paint.pack.fonts.length, places: paint.pack.places.length, full: full.length, start: start.length, step, rawPictures: paint.pack.pics.reduce((a, p) => a + p.raw, 0),
+    pictures: paint.pack.pics.length, fonts: paint.pack.fonts.length, places: paint.pack.places.length, full: full.length, start: start.length, packed: await packed(keep), fewer, light: letters !== paint.pack.fonts, step, rawPictures: paint.pack.pics.reduce((a, p) => a + p.raw, 0),
     missing: [...missing].sort((a, b) => b[1] - a[1]), problems: [...problems, ...theme.problems] } };
 }

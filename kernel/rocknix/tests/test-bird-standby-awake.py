@@ -57,6 +57,16 @@ assert "mute" in read("/run/calls"), read("/run/calls")
 print("unlocked but still open: noticed within seconds")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 os.close(lock)
+# A TV holds the picture (docs/HDMI.md): the lid does nothing until it lets go.
+tv, light = "/sys/module/bird_tv/parameters/picture", "/sys/class/backlight/backlight/bl_power"
+put(tv, "connected")
+assert standby("lid", "close").wait(5) == 0 and read(light) == "0"
+put(tv, "disconnected")
+s = standby("lid", "still"); time.sleep(0.5)
+assert s.poll() is None and read(light) == "4"
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0 and read(light) == "0"
+assert standby("lid", "still").wait(5) == 0 and read(light) == "0"
+print("TV unplugged behind a shut lid: sleeps, but not once the lid is open")
 # Power held in a game, the lid shut while its save is written, and the save
 # fails: it sleeps on. With the lid open the screen comes back.
 open(TMP + "/scope.c", "w").write('#include <string.h>\n#include <unistd.h>\nint main(int c,char**v){if(c>1&&!strcmp(v[1],"save"))while(access("/run/failed",F_OK))usleep(9999);return 0;}\n')
