@@ -56,8 +56,23 @@ dani, 2026-12-24, for builds after 20. Built on a branch, in no build.
   player. The menu's own music and the apps that use it go silent then.
 - The page lists each emulator by its systems. Core sizes come from
   `configurator/pack-downloads.tsv`; RetroArch's is an estimate (5 MB).
-- A card pays one more mount before a game starts, or two with RetroArch. The design for
-  attaching them after the menu is not built yet.
+- Where they are mounted (host tests only, never on a handheld):
+  - `bird-retroarch`, after `rocknix-autostart`: RetroArch's part, before the read-ahead
+    (`bird-ready retroarch`; a whole build does nothing). Nothing is added before apps are ready.
+  - `bird-parts`, after the read-ahead and before `bird-last-game`: the emulator of every
+    system with games, those played last first (`bird-scope parts`, from the library's
+    `inventory.tsv`). A game stops it: it holds `/run/bird/packs/.game`, shared, until its
+    process ends.
+  - `bird-chime` mounts the player before it plays the person's own music. An app with
+    `needs player` does the same and starts either way.
+  - Everything else, and a game pressed before these ran, mounts at the launch: one mount,
+    or two with RetroArch.
+  - Power off leaves parts attached. A read-only mount does not hold the card back: the
+    remount read-only went through and cleared exFAT's dirty flag with a part attached
+    (our kernel in an emulator, 2026-12-24).
+  - What it costs: about 0.9 MB of kernel memory for each system with games, at SYSTEM's
+    128 KB blocks. 64 KB blocks take 0.5 MB and 32 KB 0.3 MB (same emulator), but read a
+    few percent more, so they wait for a core's load timed on C.
 
 ### What became a pack before that
 

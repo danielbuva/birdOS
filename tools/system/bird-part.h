@@ -221,6 +221,35 @@ static int part_ready(const char *name)
     return result;
 }
 
+/* A game says it is there by holding this, shared, until its process ends. The
+ * attach at start (bird-run.h) takes it alone, for an instant before each part,
+ * and stops when it can't. It is a lock and not a file, so a game that dies
+ * leaves nothing behind. */
+#define PART_GAME PART_MOUNTS "/.game"
+
+static int part_game_lock(void)
+{
+    if (mkdir(PART_MOUNTS, 0755) && errno != EEXIST)
+        return -1;
+    return open(PART_GAME, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+}
+
+static void part_game_begins(void)
+{
+    int fd = part_game_lock();  /* stays open */
+    if (fd >= 0 && flock(fd, LOCK_SH))
+        close(fd);
+}
+
+static bool part_game_runs(void)
+{
+    int fd = part_game_lock();
+    bool runs = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB);
+    if (fd >= 0)
+        close(fd);
+    return runs;
+}
+
 /* Say on the screen why nothing starts, until A or B. */
 static void part_screen(const char *name, int why)
 {
