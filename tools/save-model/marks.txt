@@ -24,6 +24,14 @@ a7357d2536d38374  tools/system/bird-handover.h:bird_job_run
 7916cc1b0729f69e  tools/system/bird-resume.h:bird_resume_keep
 a0740884aa1cf63b  tools/system/bird-resume.h:bird_resume_apply
 887d20fdd62567f3  tools/system/bird-adopt.h:saves_quiet
+c15f6444095543c2  tools/system/bird-owner.h:gone
+7d3fbd747a039b4a  tools/system/bird-owner.h:game_mark
+d9f846e8b2dd5595  tools/system/bird-owner.h:note_owner
+3db81636f15de24b  tools/system/bird-owner.h:owner_tag
+e319a4315956fb03  tools/system/bird-owner.h:copy_saves
+81a071e3e3d841d1  tools/system/bird-owner.h:own_place
+cea26210126dea33  tools/system/bird-owner.h:keep_was
+73fc6da21c849126  tools/system/bird-owner.h:owned_saves
 39985a731fd85543  tools/apps/sync/sync_engine.py:decide
 1946903c14090b92  tools/apps/sync/sync_engine.py:playing
 f373a9072553452e  tools/apps/sync/sync_engine.py:replace

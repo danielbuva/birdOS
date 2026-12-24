@@ -56,6 +56,14 @@ static bool named_file(const char *path, const char *text, char *next, size_t si
            (size_t)snprintf(next, size, "%.*s%.*s", (int)(leaf - path), path, (int)n, from) < size;
 }
 
+/* Not there, and not merely unreadable: a card pulled or failing between two
+ * files must not give a game another mark, and with it another place. */
+static bool gone(const char *path)
+{
+    struct stat st;
+    return lstat(path, &st) ? errno == ENOENT || errno == ENOTDIR : S_ISDIR(st.st_mode);
+}
+
 /* A game's size and eight pieces of it, or 0 when it can't be read. */
 static uint64_t game_mark(const char *path)
 {
@@ -81,7 +89,7 @@ static uint64_t game_mark(const char *path)
         if (fd >= 0)
             close(fd);
         if (!ok)
-            return depth ? mark : 0;    /* the emulator says what is missing */
+            return depth && gone(now) && !access(path, R_OK) ? mark : 0;  /* the emulator says what is missing */
         if (!named_file(now, text, next, sizeof(next)))
             break;
         strcpy(now, next);
@@ -111,8 +119,10 @@ static uint64_t owner_of(const char *note)
 }
 
 /* tag stays empty, or becomes what this game adds to the name. Called with
- * the lock. title is the name its saves go by. */
-static bool owner_tag(const char *path, const char *title, bool second, bool by_name, char tag[12], bool *unknown)
+ * the lock. title is the name its saves go by. *claim becomes this game's mark
+ * when it takes the name and nobody can say whose the saves there are: the
+ * caller writes it down, after the note that they are to be copied. */
+static bool owner_tag(const char *path, const char *title, bool second, bool by_name, char tag[12], uint64_t *claim)
 {
     char note[1100], first[4096];
     if ((size_t)snprintf(note, sizeof(note), OWNERS "%s", title) >= 1024)
@@ -126,11 +136,11 @@ static bool owner_tag(const char *path, const char *title, bool second, bool by_
         /* One of this name on the first card has the older claim. The list
          * leaves out a DS game that shares its name with one there. */
         snprintf(first, sizeof(first), DATA "/ROMS/%s", title);
-        if (by_name || !(owner = game_mark(first))) {
-            owner = mine;
-            *unknown = true;    /* whose saves are here, if any */
+        if (by_name || gone(first)) {
+            *claim = mine;
+            return true;
         }
-        if (!note_owner(note, owner))
+        if (!(owner = game_mark(first)) || !note_owner(note, owner))
             return false;
     }
     if (owner != mine)
@@ -167,11 +177,13 @@ static bool own_place(const char *title, const char *tag, const char *from, cons
 /* Copies what lies under this game's name to title@was, in a process of its
  * own that keeps the lock and nothing else of this one. The note says it is
  * still due until it is done, so a cut off copy is finished at a later start,
- * without replacing what it already holds. */
-static void keep_was(const struct game *g, const char *title, const char *note, int lock)
+ * without replacing what it already holds. Only then does the game get the
+ * name: with a claim and no note, a cut would leave saves nobody copies. */
+static bool keep_was(const struct game *g, const char *title, const char *note, uint64_t claim, int lock)
 {
-    char from[2][4096], to[2][4096 + sizeof("@was")];
+    char from[2][4096], to[2][4096 + sizeof("@was")], owner[1100];
     int folders_of = g->app == DS ? 1 : 2;
+    snprintf(owner, sizeof(owner), OWNERS "%s", title);
     if (g->app == DS) {
         snprintf(from[0], sizeof(from[0]), DATA "/ROMS/%s", title);
         snprintf(to[0], sizeof(to[0]), DATA "/ROMS/%.*s@was.dsv", (int)strlen(title) - 4, title);
@@ -182,14 +194,14 @@ static void keep_was(const struct game *g, const char *title, const char *note, 
         snprintf(to[1], sizeof(to[1]), "%s@was", g->states);
     }
     if (!owner_of(note) && access(from[0], F_OK) && (folders_of < 2 || access(from[1], F_OK)))
-        return;     /* nothing to keep */
-    if (!note_owner(note, WAS_DUE))
-        printf("Bird old saves not noted title=%s\n", title);
+        return !claim || note_owner(owner, claim);     /* nothing to keep */
+    if ((owner_of(note) != WAS_DUE && !note_owner(note, WAS_DUE)) || (claim && !note_owner(owner, claim)))
+        return false;
     fflush(stdout);
     pid_t pid = fork();
     if (pid > 0) {
         waitpid(pid, NULL, 0);
-        return;
+        return true;
     }
     if (!pid) {
         if (fork() > 0)
@@ -209,6 +221,7 @@ static void keep_was(const struct game *g, const char *title, const char *note, 
         note_owner(note, WAS_KEPT);
     if (!pid)
         _exit(0);
+    return true;
 }
 
 /* Before a game starts, once its older saves are in place. */
@@ -231,17 +244,18 @@ static bool owned_saves(struct game *g)
         strcat(title, ".dsv");
     }
     snprintf(from, sizeof(from), OWNERS "%s", title);
-    bool unknown = false;
+    uint64_t claim = 0;
     if (!second && access(from, F_OK))
         return true;
     int lock = adopt_lock();
     if (lock < 0)
         return false;
-    bool ok = owner_tag(g->path, title, second, g->app == DS, tag, &unknown);
+    bool ok = owner_tag(g->path, title, second, g->app == DS, tag, &claim);
     char was[1100];
-    if (ok && (size_t)snprintf(was, sizeof(was), OWNERS "%s@was", title) < 1024 &&
-        (unknown || owner_of(was) == WAS_DUE))
-        keep_was(g, title, was, lock);
+    if (ok && (size_t)snprintf(was, sizeof(was), OWNERS "%s@was", title) >= 1024)
+        ok = !claim || note_owner(from, claim);     /* no room for a copy's name */
+    else if (ok && (claim || owner_of(was) == WAS_DUE))
+        ok = keep_was(g, title, was, claim, lock);
     if (ok && *tag && g->app == DS) {
         size_t n = strlen(title) - 4;
         const char *dot = strrchr(g->path, '.');

@@ -30,6 +30,7 @@ MODELS = {
             bird_job_run bird_write_save"""),
         SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
         SYSTEM + "bird-adopt.h": ("f", "saves_quiet"),
+        SYSTEM + "bird-owner.h": ("f", "gone game_mark note_owner owner_tag copy_saves own_place keep_was owned_saves"),
         "tools/apps/sync/sync_engine.py": ("p", "decide playing replace settle finish fetch send answer"),
         "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),

@@ -206,6 +206,41 @@ with tempfile.TemporaryDirectory() as tmp:
         cut += 1
     assert cut > 8, cut
 
+    # The same with the first game gone: the copy of its saves is made in the end,
+    # and before that nobody but the copy's own start has a claim to them.
+    def cut_copy(cut):
+        fresh()
+        put(SAVES/ONE/"Zelda.srm", "forty hours"), put(STATES/ONE/"Zelda.state.auto", "by the door")
+        put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+        done = start(SFC, cut)
+        assert start(SFC)[0] == ONE
+        kept(data/"Saves/.games"/(ONE + "@was"))
+        assert [p.read_text() for p in was] == ["forty hours", "by the door"], cut
+        return done
+    for cut in range(1, 100):
+        if cut_copy(cut):
+            break
+    assert cut > 8, cut
+
+    # A card that fails between two files of a disc: no start, and no name taken
+    # with a mark that the whole disc does not have. A track that was never
+    # there is the emulator's to report. A folder of the game's name is no game.
+    fresh()
+    put(tmp/"two/psx/Game.cue", 'FILE "Track.bin" BINARY\n')
+    (tmp/"two/psx/Track.bin").symlink_to("Track.bin")       # can't be opened, as after an I/O error
+    start("PS/.sd2/psx/Game.cue", ok=False)
+    assert not list(data.rglob(".games/PS/*"))
+    (tmp/"two/psx/Track.bin").unlink()
+    (roms/"PS/Game.cue").mkdir()
+    assert start("PS/.sd2/psx/Game.cue")[0] == "PS/Game.cue"
+    # The first card's game is there and can't be read: nobody takes its saves.
+    fresh()
+    (roms/ONE).parent.mkdir()
+    (roms/ONE).symlink_to("Zelda.sfc")
+    put(SAVES/ONE/"Zelda.srm", "forty hours"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+    start(SFC, ok=False)
+    assert not list(data.rglob(".games/SNES/*"))
+
     # A save that can't be kept apart is no permission to start.
     fresh()
     put(tmp/"two/sfc/Shelf/Zelda.sfc", "game a")
