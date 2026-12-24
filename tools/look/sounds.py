@@ -398,9 +398,24 @@ def tern():
                     (130, tone(30, 1568, decay=9))), 3600))
 
 
+def hummingbird():
+    """A charm bracelet: small metal charms touching each other."""
+    silver = ((1, 1.0), (2.41, 0.45), (4.12, 0.2), (6.3, 0.07))
+
+    def clink(ms, f, fall):
+        return tone(ms, f, attack=1, decay=fall, partials=silver)
+    return dict(
+        move=(mix((0, clink(70, 2093, 18)), (24, clink(60, 2637, 14))), 3000),
+        open=(mix(*((at, clink(220, f, 75)) for at, f in ((0, 1319), (45, 1661), (90, 1976), (135, 2637)))), 4600),
+        back=(mix((0, clink(150, 1976, 45)), (55, clink(180, 1319, 60))), 4000),
+        value=(clink(55, 3136, 14), 2800),
+        error=(mix((0, tone(90, 392, decay=40, partials=WOOD)), (115, tone(120, 330, decay=60, partials=WOOD))), 4800),
+        extra1=(mix(*((at, clink(90, f, 20)) for at, f in ((0, 2349), (34, 3136), (92, 2794)))), 3400))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, hummingbird)}
 
 
 def sounds(look):
