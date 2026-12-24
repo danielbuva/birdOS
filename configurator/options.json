@@ -121,7 +121,7 @@
       "peacock": {"picture": "looks/peacock.jpg", "clip": "looks/peacock.mp4", "kind": "cards", "tags": ["dark", "big"], "words": "poor eyesight mode green", "measured": null,
         "like": "", "moves": false,
         "about": "One level at a time, in very large cards of art"},
-      "phoebe": {"picture": "looks/phoebe.jpg", "clip": "looks/phoebe.mp4", "kind": "friends", "tags": ["dark"], "words": "mode cartoon purple violet", "measured": null,
+      "phoebe": {"picture": "looks/phoebe.jpg", "clip": "looks/phoebe.mp4", "kind": "friends", "tags": ["dark"], "words": "mode cartoon purple violet", "off": true, "measured": null,
         "like": "magical girl anime", "moves": false,
         "about": "A magical anime menu with a painting for each part", "art": "paintings by David Revoy, cropped and faded, CC BY 4.0", "art_url": "https://www.peppercarrot.com/"},
       "pigeonholes": {"picture": "looks/pigeonholes.jpg", "clip": "looks/pigeonholes.mp4", "kind": "tiles", "tags": ["light", "old"], "words": "cute retro mode white", "measured": null,
