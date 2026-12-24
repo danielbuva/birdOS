@@ -272,6 +272,8 @@ before starting anything.
   [console record](docs/DISPLAY_REFRESH_PROPOSAL.md#the-records) gives 119.457
   and 100.003 Hz with the same totals. Built behind `panel_rates=1`
   ([h700-reclock.patch](tools/system/h700-reclock.patch)), waits for a unit.
+  The 60 Hz console rates come first: the panel can be watched with them on any
+  unit with build 17 or newer, with no new build ([check B5](docs/HANDHELD_CHECKS.md)).
 - **The first light.** The panel driver waits 120 ms after waking the panel and
   120 ms more before the backlight. The menu may be ready before anyone can see
   it. Mainline's driver for this panel waits only once, so

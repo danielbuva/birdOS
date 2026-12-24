@@ -193,17 +193,26 @@ only the front porches differ, on TCON0's RGB output with the same
 connectors (h700-reclock.patch also allows 26 to 52 MHz and back), the patch clears `mode_changed` (as i915 does for its fastset).
 DRM then skips the CRTC disable, mode set and enable, so the panel driver's
 unprepare and prepare (its setup waits) never run and the PLL is never
-touched. `atomic_flush` waits for vertical blank, waits for the next one if it
-woke more than 0.3 ms late (at most four), because the line counter could
-already be past a shorter total, and writes TCON0's horizontal
-and vertical totals (`BASIC1`, `BASIC2`; their "back porch" fields hold sync
-plus back porch, which stay) and the clock delay. Everything else, HDMI and
-the 120 Hz record included, keeps the full modeset. Returning to mode 0 is
-the same retime, from RetroArch's CRTC restore or the fbdev client's.
+touched. `atomic_flush` leaves the new totals for the TCON's interrupt
+handler, which writes TCON0's horizontal and vertical totals (`BASIC1`,
+`BASIC2`; their "back porch" fields hold sync plus back porch, which stay)
+and the clock delay at the next vertical blank, before it reports the flip.
+So the switch waits no longer than a mode set to the same mode (one blank),
+and no task can run between the start of the blank and the write. A 26 to 52
+MHz change (h700-reclock.patch) also needs the clock framework, which sleeps,
+so it still waits for the blank in the task, and takes the next one if it woke
+late. Everything else, HDMI and the 120 Hz record included, keeps the full
+modeset. Returning to mode 0 is the same retime, from RetroArch's CRTC
+restore or the fbdev client's.
 [test-h700-retime.py](../kernel/rocknix/tests/test-h700-retime.py) builds the
 check from the patch: every record above qualifies both ways, and a clock,
-sync, back porch, size, flag or output change does not. The patch compiles
-cleanly with `W=1` against the patched 7.0.11 tree (clang 18, arm64).
+sync, back porch, size, flag or output change does not. Both patches compile
+without warnings (`W=1`, clang, arm64) against the patched 7.0.11 tree.
+
+Builds 17 and 18 carry the first version of the patch, which waited for the
+blank in the task and then wrote: the same write at the same point of the
+frame, one refresh later. So their kernels can show how the panel takes new
+totals ([check B5](HANDHELD_CHECKS.md)).
 
 What only a unit can show: whether H700's TCON0 takes new totals at the next
 frame without a torn or rolled frame (mainline never writes them while
@@ -217,9 +226,36 @@ from a phase counter in the vblank interrupt (GBA averages 535.44 lines,
 resets when the DRM master drops. It needs the same register writes, so it
 waits for the retime result.
 
-**What a person must check on B, with `panel_rates=1`, per panel version:**
+**Checked in the source, 2026-12-24** (not on a unit):
+
+- *Sound.* RetroArch sets the audio input rate after the video driver has set
+  its mode (`drivers_init`), so it follows the record. A core that changes its
+  rate reinitialises the drivers and goes the same way.
+- *Sleep and dimming.* Standby and dimming turn the backlight off or down and
+  never change the mode. A system suspend restores the mode with a full mode
+  set. The pixel clock is the same at every record, so power should be too.
+- *Back to the menu.* RetroArch restores the CRTC it found, also on the quick
+  way out (bird-leave.patch). If it dies, the kernel restores mode 0 when the
+  last user of the display closes.
+- *Start and launch.* Nothing runs at start but a longer panel file. A matched
+  game asks for the connector list once more.
+
+**Against other systems.** [BaseOS](https://github.com/pvaibhav/BaseOS/blob/main/docs/14-panel-refresh-rate.md)
+loads a module that writes the H700's registers from outside the display
+driver: more vertical lines plus the video PLL's fraction, horizontal totals
+untouched, synced to the scan line with interrupts off, inside 48 to 60.5 Hz.
+[Its NextUI](https://github.com/pvaibhav/NextUI) sets each core's rate, puts
+60 Hz back at exit and after a crash, and sets it again after sleep. Their
+live writes working on this chip are good evidence for ours; unlike them we
+also change the horizontal total, which only a look can clear. Taken from
+them: the write can't be delayed by another task. Already covered: restore on
+exit and crash, HDMI, sleep, sound. Not taken: registers written behind the
+display driver, and the PLL fraction, since porches already land within 50 ppm.
+
+**What a person must check, with `panel_rates=1`, per panel version:**
 the mode list shows the extra 720 × 480 modes; launch and return time against
-`panel_rates=0` (`bird-bench.py`), which decides whether any record ships;
+`panel_rates=0` (`bird-bench.py`), which decides whether any record ships
+(steps in [checks B5 and B5d](HANDHELD_CHECKS.md));
 `drm.debug=0x02` shows "Retiming to" and no CRTC disable when a matched game starts
 and ends; the panel never goes dark; the pixel clock, worked out
 from the measured refresh and the totals, stays 26 MHz (52 for a doubled record) (our kernel has no debugfs
