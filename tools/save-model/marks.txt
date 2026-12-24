@@ -2,7 +2,7 @@
 11173425ad0295b1  tools/system/bird-pair.h:bird_ram_write
 33c188f345df8b96  tools/system/bird-pair.h:bird_record_capture
 9774dcabcc83648c  tools/system/bird-pair.h:bird_record_publish
-f8acb4e9329806e3  tools/system/bird-pair.h:bird_state_slot
+d20a700adb4d07f3  tools/system/bird-pair.h:bird_state_slot
 25112353023de3ce  tools/system/bird-pair.h:bird_keep_slot
 cd2c5aad214f5729  tools/system/bird-pair.h:bird_record_commit
 bf2703764daad2e7  tools/system/bird-pair.h:bird_pair_check
@@ -17,7 +17,7 @@ db71cd270aa14344  tools/system/bird-handover.h:bird_state_open
 136e944e8f45879f  tools/system/bird-handover.h:bird_record_handover
 a7357d2536d38374  tools/system/bird-handover.h:bird_job_run
 62d9d9edbcf5742f  tools/system/bird-handover.h:bird_write_save
-4ef07f18cc7a35a9  tools/system/bird-resume.h:bird_resume_keep
+bf162849d6210376  tools/system/bird-resume.h:bird_resume_keep
 a0740884aa1cf63b  tools/system/bird-resume.h:bird_resume_apply
 7fe255c6702dd532  tools/system/bird-save-queue.h:next_save
 8db92ecc1c977afc  tools/system/bird-save-queue.h:write_save
@@ -27,7 +27,7 @@ a0740884aa1cf63b  tools/system/bird-resume.h:bird_resume_apply
 d391b2ad34f6685a  tools/system/bird-save-queue.h:requeue_failed
 1e2baa8e18546745  tools/system/bird-save-queue.h:nobody_plays
 141e4c5c92813806  tools/system/bird-save-queue.h:drain_saves
-c395784fc780002f  tools/system/bird-handover.patch
+97c4c5656396cbc4  tools/system/bird-handover.patch
 9c936ded74cf019f  tools/system/bird-run.h:drop_claim
 04e6d26f64c1ceba  tools/system/bird-run.h:recover
 824376e9f03b05d8  kernel/rocknix/stock-root/supervisor.sh:claim_running

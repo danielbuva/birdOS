@@ -1,0 +1,31 @@
+1600 .
+100 p 01-home
+1200 r
+1200 p 02-music
+900 r
+900 r
+900 r
+1800 p 03-picture-game
+1000 r
+900 r
+900 r
+1200 p 04-friend
+900 r
+1100 p 05-system
+600 a
+1300 p 06-inside
+900 r
+900 r
+900 b
+1200 p 07-back
+700 b
+300 p 08-hop
+900 y
+900 m
+900 x
+1500 p 09-surprise
+900 x
+1500 .
+900 y
+1100 a
+1500 .

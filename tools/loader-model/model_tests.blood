@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace loader
+
+test "the loader on A" { starts("the loader on A", .{ session: false }, false) }
+test "the card session as written" { starts("the card session as written", .{ asks_count: false }, true) }
+test "the session asks the count" { starts("the session asks the count", .{}, false) }
+test "the late archive as written" { starts("the late archive as written", .{ archive_late: true }, true) }
+test "the late archive, restarts when odd" { starts("the late archive, restarts when odd", .{ archive_late: true, restarts_sending: true }, false) }
+test "a session that hangs" { starts("a session that hangs", .{ hangs: true }, true) }
+test "a session that hangs, counted" { starts("a session that hangs, counted", .{ hangs: true, counts_session: true }, false) }
+// The model is tested: each safeguard removed has to be missed.
+test "a build without bird.unfinished" { starts("a build without bird.unfinished", .{ session: false, unfinished: false }, true) }
+test "without the count" { starts("without the count", .{ counts: false }, true) }
+test "without the watchdog" { starts("without the watchdog", .{ watches: false }, true) }
+test "without a second read" { starts("without a second read", .{ same_card_again: false }, true) }
+test "a U-Boot nobody checks" { starts("a U-Boot nobody checks", .{ archive_late: true, checks_uboot: false }, true) }
+
+// Two cores unpacking: no code yet, these are the rules it has to keep.
+test "two cores" { cores("two cores", .{}, false) }
+test "two cores, waits for ever" { cores("two cores, waits for ever", .{ limit: false }, true) }
+test "two cores, not off before U-Boot" { cores("two cores, not off before U-Boot", .{ off_before_uboot: false }, true) }
+test "two cores, not off before Linux" { cores("two cores, not off before Linux", .{ off_before_linux: false }, true) }
+test "two cores, its result unread" { cores("two cores, its result unread", .{ asks_result: false }, true) }
+test "two cores, bytes not there yet" { cores("two cores, bytes not there yet", .{ waits_for_bytes: false }, true) }
