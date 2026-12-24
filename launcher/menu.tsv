@@ -36,6 +36,7 @@ manage.content.metadata	METADATA	later
 manage.content.saves	SAVES	page
 manage.content.saves.import	IMPORT SAVES	open	import-saves	save-import
 manage.content.recent	RECENT LIST	setting	recent-games
+manage.content.clips	CLIPS	later
 manage.storage	STORAGE	page
 manage.storage.cards	CARD 2	info	second-card
 manage.storage.backup	BACKUP & RESTORE	later

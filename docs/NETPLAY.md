@@ -102,24 +102,32 @@ Another device can join by hand: network `birdOS-link`, password
 
 ## Bluetooth
 
-Not built. It would be a second way to link, also where the radio cannot host
-Wi-Fi. It is added if the measurement below says it plays well.
+The second link; Wi-Fi stays first. **Host** and **Join on Bluetooth**, for every
+kind but PSP, whose local play needs a real network. Built, never run on a radio.
 
-| Way | Needs | Judgment |
-| --- | --- | --- |
-| A Bluetooth channel (L2CAP), with a small relay carrying the game's connection | Our own relay program. No kernel change, no network stack | The one to build |
-| A network over Bluetooth (PAN) | `CONFIG_BT_BNEP` and `CONFIG_BRIDGE` in the kernel, BlueZ's network profile, pairing | More of everything for the same radio |
+- [bird-btlink](../tools/system/bird-btlink.c) carries the game's connection over
+  one L2CAP channel: the guest's game connects to its own handheld, the relay
+  takes it across, the host's relay connects to the host's game. The games and
+  RetroArch are unchanged. No kernel option or network stack.
+- The host becomes findable only while it waits. The guest asks who is nearby and
+  offers the code to each. Five wrong codes close it, and one guest ends the search.
+- Wi-Fi stays off. Bluetooth is switched on for the session and off again if it
+  was off (`Bird/state/link-bt-was-off` covers a power cut).
+- A card without the Bluetooth part says it did not start.
 
-The relay: the guest's game connects to this handheld, the relay carries it over
-L2CAP, the host's relay connects to the host's game. netplay and the cable need
-nothing else. PSP ad hoc needs a real network and stays Wi-Fi only.
+Untried on a radio and the likeliest to need a change: whether BlueZ lets the two
+connect without pairing them first, and whether the search finds the host.
 
-Expected, not measured: slower and less even than Wi-Fi. One radio and antenna
-serve Wi-Fi, a pad and headphones together, so a pad on either side and above
-all music to headphones will add delay. Netplay takes a late press back and
-replays, so light consoles should bear 30 to 60 ms of round trip. The cable waits
-for the other side at every byte, so it wants well under one frame (16 ms) to
-keep full speed. The first state of a big arcade game would take seconds to send.
+A network over Bluetooth (PAN) would need `CONFIG_BT_BNEP`, `CONFIG_BRIDGE`,
+BlueZ's network profile and pairing, for the same radio, so it is not used.
+
+Expected, not measured: slower and less even than Wi-Fi, which the line under the
+choice says: "Bluetooth: more lag, worse with pad or headset". That line is to be
+fitted to what two units measure. One radio serves Wi-Fi, a pad and headphones.
+Netplay takes a late press back and replays, so light consoles should bear 30 to
+60 ms of round trip. The cable waits for the other side at every byte, so it
+wants well under one frame (16 ms) to keep full speed. The first state of a big
+arcade game would take seconds to send.
 
 ### Measure first
 
@@ -137,8 +145,8 @@ USB, since Wi-Fi is the thing under test.
 | 3. Under load | 2 again | with a pad connected to C | |
 | 4. | 2 again, with headphones playing on A | | |
 
-Each run is 30 s; do three. Offer Bluetooth if, in step 3, p95 is under 50 ms and
-under 1 in 100 packets take over two frames. Offer it for the cable only if p50
+Each run is 30 s; do three. Keep Bluetooth if, in step 3, p95 is under 50 ms and
+under 1 in 100 packets take over two frames. Keep it for the cable only if p50
 is under 16 ms.
 
 ## The link cable patch
@@ -158,8 +166,9 @@ Gambatte's link from working in RetroArch here:
   Gambatte and a test ROM of ours: over the cable both bytes arrived, waiting by
   interrupt and by polling. Over netplay the guest joined, got the host's state
   and left its own save untouched.
-- PSP ad hoc, shared Wi-Fi and Bluetooth have met no real PPSSPP session, no
-  second machine and no radio. The probe's Wi-Fi half ran on one computer.
+- The Bluetooth relay ran on one computer with a local socket for the radio: the
+  code, the five tries, the wait and 1 MB each way. PSP ad hoc and shared Wi-Fi
+  have met no real PPSSPP session or second machine. The probe's Wi-Fi half ran on one computer.
 
 ## On a handheld
 
@@ -178,3 +187,4 @@ cards' saves first.
 | N8 | Join with a wrong code five times | The host stays open, or a right code is locked out before that |
 | N9 | Both on one Wi-Fi: Host and Join on shared Wi-Fi, one netplay and one cable game | Not found, or ordinary Wi-Fi broken after |
 | N10 | PSP: host and join, open the game's ad hoc menu, play, leave | They don't see each other, speed below playing alone, or `ppsspp.ini` changed after |
+| N11 | Bluetooth: N1, then N4, then both with a pad on C | Not found, asked to pair, no wait ends, or worse than the note says |

@@ -1073,6 +1073,33 @@ static void append_log(void)
     close(fd);
 }
 
+/* The last 30 seconds of a game, for whoever turned that on (docs/CLIPS.md).
+ * Off costs one look for a file, after the game may start. */
+#ifndef CLIP
+#define CLIP "/usr/bin/bird-clip"
+#endif
+static pid_t clip_start(const struct game *g)
+{
+    if (access(STATE_DIR "/clips", F_OK) || (g->app && g->app != DS && g->app != PSP && g->app != PORT))
+        return -1;
+    return spawn((char *const[]){ CLIP, (char *)g->path, NULL });
+}
+
+/* It holds the display open. The menu's picture comes back when the last one
+ * lets go of it, so nobody may go on before it has. */
+static void clip_stop(pid_t pid)
+{
+    if (pid <= 0)
+        return;
+    for (int i = 0; i < 100; i++) {
+        if (waitpid(pid, NULL, WNOHANG))
+            return;
+        usleep(2000);
+    }
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+}
+
 static int play(struct game *g, struct scope *s)
 {
     char hex[SD_ID128_STRING_MAX], *group = NULL, text[512];
@@ -1139,6 +1166,7 @@ static int play(struct game *g, struct scope *s)
     if (needs_audio(g))
         volume = spawn((char *const[]){ "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s",
                                         "3s", "/flash/bird/bird-volume.sh", "restore", g->token, NULL });
+    pid_t clip = clip_start(g);
     bool shown = !early || kiosk_wait(g);
     if (early && shown)
         stage("kiosk-ready");
@@ -1160,6 +1188,8 @@ static int play(struct game *g, struct scope *s)
         stop_scope(g->unit, hex);
     result = waitpid(pid, &status, 0) != pid ? 1 :
              WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
+    if (clip > 0)
+        kill(clip, SIGTERM);
     /* The timeout supervises the whole restore process group. Cancel its
      * remaining work before giving the controls back to the menu. */
     int audio_status;
@@ -1181,6 +1211,7 @@ static int play(struct game *g, struct scope *s)
         stop_scope(g->unit, hex);
     if (!stopped && (stopped = wait_empty(g, events)))
         stop_scope(g->unit, hex);
+    clip_stop(clip);
     /* Nothing is left to show. The compositor closes beside the paperwork;
      * kiosk_stop waits for it. */
     if (g->kiosk > 0)
