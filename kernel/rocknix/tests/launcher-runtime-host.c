@@ -5339,6 +5339,27 @@ static int run_menu_tree_tests(void) {
         ok &= check(!strcmp(menu_node_label(menu_row[i]), home[i < 4U ? i : i + 2U]),
                     "Home does not hold its roots in their order");
 
+    /* Apps read behind the first picture bring both in above Recent. The chosen
+     * row stays chosen, two rows lower. */
+    {
+        u32 nodes = menu_node_count, tag = app_rows_tag, row;
+        for (row = 0U; menu_row[row] != MENU_NODE_RECENT; row++) {}
+        selection = row;
+        app_rows_read = 0;
+        reset_fake_file(FAKE_FD, "bird-apps 1\nrow\tclock\ttools\tCLOCK\nrow\tkerf\tcreate.music\tKERF\nend\t2\n", 0);
+        read_app_rows();
+        refresh_menu();
+        ok &= check(current_count() == MENU_TILES && menu_row[selection] == MENU_NODE_RECENT && selection == row + 2U,
+                    "rows that came late moved the choice to another row");
+        menu_node_count = nodes;
+        app_rows_tag = tag;
+        refresh_menu();
+        ok &= check(menu_row[selection] == MENU_NODE_RECENT && selection == row,
+                    "rows that went moved the choice to another row");
+        selection = 0U;
+        reset_fake_file(-ENOENT, 0, 0);
+    }
+
     /* Another root with nothing in it keeps its place, quietly: A does nothing. */
     for (u32 i = 0U; i < current_count(); i++) {
         int empty = menu_row[i] == MENU_NODE_RECENT;
