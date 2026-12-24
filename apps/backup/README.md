@@ -4,9 +4,12 @@ Saves and save states on a second SD card, from **Manage > Storage > Backup** an
 
 State: tested on a computer with a folder in place of the card. In no build, on no handheld.
 
+**Not copied yet, and the app doesn't say so:** the saves of a game played with [another emulator than the usual one](../../docs/MENU.md#emulator-and-power),
+such as mGBA for Game Boy, and Sega CD saves of the usual one (`scd_*.brm`). RomM, own cloud and Syncthing have the same gap.
+
 | Row | |
 | --- | --- |
-| BACK UP NOW | Copies every save and state that is new or changed. On a new birdOS card it brings the saves back |
+| BACK UP NOW | Copies the saves and states that are new or changed. On a new birdOS card it brings the saves back |
 | AFTER EACH GAME | In the background once the menu is up, only when a card with a backup is in. A new launch ends it |
 | OLDER SAVES | What a backup replaced, 20 for each game, on the birdOS card |
 | BRING BACK SAVE STATES | Those that aren't on this handheld. Never replaces one |
