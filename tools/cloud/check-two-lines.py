@@ -7,7 +7,8 @@ Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
 programs, release loader and hooks, on the same card in these forms: one (today's), both
 (both lines), pack (bird.sqfs), pack-both, and pack-shell, where the native check is
 missing and the shell has to check and mount the pack. -tables adds bird-tables (early-tables.c),
-which asks for SYSTEM's folder lists early. SYSTEM is a small stand-in with lists as long
+which asks for SYSTEM's folder lists early, and -warm bird-warm (early-warm.c), which asks for
+the files that bird-ready compares. SYSTEM is a small stand-in with lists as long
 as the real one's, whose PID 1 reports what it finds.
 All have to arrive with the same mounts. A damaged release, and every step of
 the data partition that can fail, has to stop all with the same reason, with
@@ -183,10 +184,15 @@ class Bench:
             path.chmod(0o755)
         self.initrd = self.work/"initrd"
         self.initrd.write_bytes(archive(root))
-        self.tables = self.work/"initrd-tables"
-        run("aarch64-linux-gnu-gcc", *flags, ROOT/"tools/system/early-tables.c", "-o", root/"usr/sbin/bird-tables")
-        self.tables.write_bytes(archive(root))
-        (root/"usr/sbin/bird-tables").unlink()
+        # The two programs that only ask for reads, alone and together.
+        self.hints = {}
+        for hints in (("tables",), ("warm",), ("tables", "warm")):
+            for hint in hints:
+                run("aarch64-linux-gnu-gcc", *flags, ROOT/f"tools/system/early-{hint}.c", "-o", root/f"usr/sbin/bird-{hint}")
+            self.hints[hints] = self.work/("initrd-"+"-".join(hints))
+            self.hints[hints].write_bytes(archive(root))
+            for hint in hints:
+                (root/f"usr/sbin/bird-{hint}").unlink()
         # The shell's own lines stand in for both programs.
         for name in ("bird-release-verify", "bird-hand-over"):
             (root/"opt/bird"/name).rename(self.work/name)
@@ -194,7 +200,8 @@ class Bench:
         self.shell.write_bytes(archive(root))
 
     def archive_for(self, form):
-        return self.shell if "shell" in form else self.tables if "tables" in form else self.initrd
+        hints = tuple(hint for hint in ("tables", "warm") if hint in form)
+        return self.shell if "shell" in form else self.hints.get(hints, self.initrd)
 
     def system(self):
         root = self.work/"system"
@@ -373,7 +380,8 @@ def cut(card):
 
 
 DAMAGED = "runtime checksum mismatch: bird/supervisor.sh", "runtime checksum mismatch: bird.sqfs"
-FORMS = ("one", "both", "pack", "pack-both", "pack-shell", "tables", "pack-tables", "pack-both-tables")
+FORMS = ("one", "both", "pack", "pack-both", "pack-shell", "tables", "pack-tables", "pack-both-tables",
+         "pack-warm", "pack-both-tables-warm")
 CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
     "own-firmware": (lambda card, data: own_firmware(data/STORAGE), None),

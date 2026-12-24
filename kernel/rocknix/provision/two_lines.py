@@ -55,9 +55,16 @@ elif [ "$BIRD_MOUNT_STATUS" = 4 ] && bird_line_undo; then
 fi
 """
 
+# mount-storage.sh asks for bird-ready's files early. In the worker that would hold
+# /storage open while a failed check takes the mounts back, so it waits for the verdict.
+WARM = """# Ask for bird-ready's small files beside the rest. A hint: nothing waits for it,
+# it keeps nothing, and no build needs it (early_warm in early.sh).
+[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot &
+"""
+
 # /init's own steps for what is open already.
 FINISH = r"""if [ "$BIRD_LINE_OPEN" = 1 ]; then
-	mount_sysroot() { :; }
+@WARM@	mount_sysroot() { :; }
 	mount_storage() { :; }
 	export BIRD_DATA_MOUNT BIRD_STORAGE_REL BIRD_RELEASE
 	return 0
@@ -66,9 +73,9 @@ fi
 """
 
 
-def change(text, old, new):
+def change(text, old, new, name="post-flash.sh"):
     if text.count(old) != 1:
-        raise ValueError(f"post-flash.sh changed, expected once: {old!r}")
+        raise ValueError(f"{name} changed, expected once: {old!r}")
     return text.replace(old, new)
 
 
@@ -77,6 +84,7 @@ def rewrite(hook, mount):
     head, body = mount.split("\n", 1)
     if head != "#!/bin/sh" or "mount_part \"$STORAGE_IMAGE\" /storage \"loop,rw,noatime\" ext4 || {" not in body:
         raise ValueError("mount-storage.sh changed")
+    body = change(body, WARM, "", "mount-storage.sh")
     if "SYSTEM_SOURCE=$BIRD_DATA_MOUNT/$BIRD_SYSTEM_REL\n" not in hook:
         raise ValueError("two lines need SYSTEM as a file on the data partition")
     end = "\t[ -f \"$STORAGE_SOURCE\" ] || return 3\n}\n"
@@ -89,7 +97,8 @@ def rewrite(hook, mount):
     hook = change(hook, unwind, "\tsync || BIRD_FAILURE_CLEAN=0\n"
                   "\tif [ \"$BIRD_LINE\" = 1 ]; then\n\t\tbird_line_undo || BIRD_FAILURE_CLEAN=0\n"
                   "\t\tBIRD_DATA_MOUNTED=0\n\tfi\n\tif [ \"$BIRD_SYSTEM_BIND")
-    return change(hook, "# /flash/SYSTEM is an empty mount target", FINISH + "# /flash/SYSTEM is an empty mount target")
+    return change(hook, "# /flash/SYSTEM is an empty mount target", FINISH.replace("@WARM@", "\t" + WARM.splitlines(True)[-1].replace(
+        "/birddata", "/run/bird-data")) + "# /flash/SYSTEM is an empty mount target")
 
 
 def apply(hook, mount):

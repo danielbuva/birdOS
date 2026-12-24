@@ -1,0 +1,123 @@
+/*
+ * Ask for the small files that `bird-ready start` compares, before PID 1 is there.
+ *
+ *   bird-warm STORAGE DATA SYSTEM
+ *
+ * About twenty files all over /storage stand between the start and the first
+ * application. Read one after the other, each waits for the card on its own,
+ * and that took 49 to 74 ms on A. mount-storage.sh runs this beside its other
+ * mounts, 60 ms before bird-ready needs the first of them. It opens each file,
+ * which reads its folder and its inode, and only asks for the contents
+ * (readahead waits for nothing), so those reads stand in the queue together
+ * and neighbours on the card become one.
+ *
+ * It judges nothing and writes nothing. bird-ready still compares every file
+ * itself, with whatever is in it. The folders are opened first, so the mounts
+ * may move on under it. A file that is missing is skipped: that it's missing
+ * is then in memory too. test-early-warm.py keeps the list equal to
+ * bird-ready's. Exit status: 0, or 1 without the folders.
+ * Freestanding AArch64 Linux.
+ */
+#define MOST (64 * 1024)    /* of one file, and bird-ready takes no longer one */
+
+#define CONFIG ".config/"
+#define PROFILE CONFIG "profile.d/"
+/* Contents. */
+static const char *const read_files[] = {
+    CONFIG "system/configs/system.cfg",
+    PROFILE "001-device_config", PROFILE "002-turbo-mode_config", PROFILE "010-governors",
+    PROFILE "010-led_control", PROFILE "020-fan_control", PROFILE "050-modifiers",
+    PROFILE "080-dual_screen_mode", PROFILE "090-ui_service", PROFILE "091-ui_shader",
+    PROFILE "095-sway", PROFILE "098-controller",
+    CONFIG "sway/config", CONFIG "sleep.conf.d/sleep.conf",
+};
+/* Only whether they are there, how long, and where a link goes. */
+static const char *const looked_at[] = {
+    PROFILE "999-export", CONFIG "retroarch/logs", "cache/.cores",
+    CONFIG "retroarch/retroarch-core-options.cfg", CONFIG "retroarch/retroarch.cfg",
+    CONFIG "autostart",
+};
+/* The same two on the data partition. */
+static const char *const read_data[] = { "Bird/state/unit.txt" };
+static const char *const looked_at_data[] = {
+    "Bird/dev/prewarm-retroarch", "Bird/dev/trace-autostart", "Bird/dev/authorized_keys", "ROMS/pico-8",
+};
+/* And on SYSTEM: bird-ready itself, last, because a packed file is unpacked here. */
+static const char *const looked_at_system[] = { "etc/profile.d/999-export" };
+static const char *const read_system[] = { "usr/bin/bird-ready" };
+#define COUNT(a) (sizeof(a) / sizeof *(a))
+
+#ifdef BIRD_HOST
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
+static long folder(const char *path) { return open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC); }
+static long file(long at, const char *path) { return openat((int)at, path, O_RDONLY | O_NONBLOCK | O_CLOEXEC); }
+static void ask(long fd, const char *path) { (void)fd; printf("read %s\n", path); }
+static void look(long at, const char *path)
+{
+    struct stat st;
+    printf("look %s %d\n", path, fstatat((int)at, path, &st, AT_SYMLINK_NOFOLLOW));
+}
+static void done(long fd) { close((int)fd); }
+#else
+static long syscall4(long number, long a0, long a1, long a2, long a3)
+{
+    register long x0 __asm__("x0") = a0;
+    register long x1 __asm__("x1") = a1;
+    register long x2 __asm__("x2") = a2;
+    register long x3 __asm__("x3") = a3;
+    register long x8 __asm__("x8") = number;
+    __asm__ volatile("svc 0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x3), "r"(x8) : "memory", "cc");
+    return x0;
+}
+/* arm64: O_DIRECTORY 040000, O_NONBLOCK 04000, O_CLOEXEC 02000000 */
+static long folder(const char *path) { return syscall4(56, -100, (long)path, 02040000, 0); }
+static long file(long at, const char *path) { return syscall4(56, at, (long)path, 02004000, 0); }
+static void ask(long fd, const char *path) { (void)path; syscall4(213, fd, 0, MOST, 0); } /* readahead */
+static void look(long at, const char *path)
+{
+    static long st[32];     /* struct stat, 128 bytes */
+    syscall4(79, at, (long)path, (long)st, 0x100); /* newfstatat, the link itself */
+}
+static void done(long fd) { syscall4(57, fd, 0, 0, 0); }
+#endif
+
+static void warm(long at, const char *const *reads, unsigned many, const char *const *looks, unsigned more)
+{
+    for (unsigned i = 0; i < many; i++) {
+        long fd = file(at, reads[i]);
+        if (fd < 0)
+            continue;
+        ask(fd, reads[i]);
+        done(fd);
+    }
+    for (unsigned i = 0; i < more; i++)
+        look(at, looks[i]);
+}
+
+static int run(long argc, const char *const *argv)
+{
+    long storage, data, system;
+    if (argc != 4 || (data = folder(argv[2])) < 0 || (storage = folder(argv[1])) < 0 || (system = folder(argv[3])) < 0)
+        return 1;
+    warm(storage, read_files, COUNT(read_files), looked_at, COUNT(looked_at));
+    warm(data, read_data, COUNT(read_data), looked_at_data, COUNT(looked_at_data));
+    warm(system, 0, 0, looked_at_system, COUNT(looked_at_system));
+    warm(system, read_system, COUNT(read_system), 0, 0);
+    return 0;
+}
+
+#ifdef BIRD_HOST
+int main(int argc, char **argv) { return run(argc, (const char *const *)argv); }
+#else
+static void start_c(const long *stack) __attribute__((used, noinline, noreturn));
+static void start_c(const long *stack)
+{
+    int status = run(stack[0], (const char *const *)(stack + 1));
+    for (;;)
+        syscall4(94, status, 0, 0, 0);
+}
+__asm__(".globl _start\n_start: mov x0, sp\nb start_c\n");
+#endif
