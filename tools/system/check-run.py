@@ -1058,7 +1058,7 @@ def prepare_psp():
         # Creating just the INI directory suppresses real first-use setup.
         subprocess.run(["cp", "-rf", "/usr/share/ppsspp-defaults", "/storage/.config/ppsspp"], check=True)
     text = PSP_INI.read_text()
-    for line in ("AutoFrameSkip = False", "VSyncInterval = False"):
+    for line in ("AutoFrameSkip = True", "VSyncInterval = False"):
         text, count = re.subn(rf"(?m)^{line.split()[0]} =.*$", line, text)
         assert count == 1
     PSP_INI.write_text(text)

@@ -442,6 +442,12 @@ if [[ $2 != console && $2 != console-packs ]]; then
     cp -al usr/config/ppsspp/PSP usr/share/ppsspp-defaults/
     sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
     grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
+    # Pictures are skipped only when the game falls behind, FrameSkip of them at most, and the
+    # sound comes from PPSSPP 2's own mixer: 1.20 wrote its older one into every card's file.
+    sed -i -e 's/^\tif \[ "${ASKIP}" = "1" \]; then$/\tif [ "${ASKIP}" != "0" ]; then/' \
+        -e "/^  #Graphics Backend$/i\\\\tsed -i '/^AudioSyncMode =/c\\\\AudioSyncMode = 0' \${CONF_DIR}/\${PPSSPP_INI}\\n" usr/bin/start_ppsspp.sh
+    grep -Fq '"${ASKIP}" != "0"' usr/bin/start_ppsspp.sh
+    grep -Fq 'c\AudioSyncMode = 0' usr/bin/start_ppsspp.sh
 fi
 
 sh /recipe/prune.sh "$host/aarch64-birdos-linux-gnu-readelf"

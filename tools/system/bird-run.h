@@ -523,7 +523,7 @@ static bool psp_ready(void)
 {
     static char text[1 << 18];
     static const char *const forced[] = {
-        "AutoFrameSkip = False", "GraphicsBackend = 0 (OPENGL)", "InternalResolution = 1",
+        "AutoFrameSkip = True", "AudioSyncMode = 0", "GraphicsBackend = 0 (OPENGL)", "InternalResolution = 1",
         "iShowStatusFlags = 0", "SkipBufferEffects = False", "VSyncInterval = False",
         "CPUSpeed = 0", "AchievementsEnable = False",
     };
