@@ -1,0 +1,21 @@
+Linux 7.0.11. A loop device asks its file's file system for its block size, for
+discards. FAT answers that only with its free space, and so reads its whole
+table: 507 KB, 21 ms of the card on A, between the start's check of BIRD and
+the data partition. A read-only device never discards, so do not ask.
+docs/SD_CARD.md, "The FAT read for nothing". SPDX-License-Identifier: GPL-2.0-only
+--- a/drivers/block/loop.c
++++ b/drivers/block/loop.c
+@@ -747,6 +747,13 @@
+ 	struct kstatfs sbuf;
+ 
+ 	/*
++	 * Nothing is ever discarded on a read-only device. Do not ask the file
++	 * system: FAT counts its free clusters then, and reads its whole table.
++	 */
++	if (lo->lo_flags & LO_FLAGS_READ_ONLY)
++		return;
++
++	/*
+ 	 * If the backing device is a block device, mirror its zeroing
+ 	 * capability. Set the discard sectors to the block device's zeroing
+ 	 * capabilities because loop discards result in blkdev_issue_zeroout(),

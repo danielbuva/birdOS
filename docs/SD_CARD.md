@@ -88,6 +88,22 @@ page. In a test Linux on a new volume with 128 KB clusters ([check-exfat-folders
 The large folder needs one request more than before, all others fewer or the same. **What A has to show:** the gain. [folder-first](../tools/bench/folder-first.c)
 shows a part of it without a new kernel: it brings the first 4 KB of each folder into memory in the form that makes Linux leave out the 128.
 
+On A with the parts of build 19, started from memory, medians of 8, 2026-12-24: applications ready at 360 ms instead of 375, storage at 304 instead of 312,
+menu unchanged at 92. Reads of 128 KB until 375 ms fall from 11 to 4, the whole from 3.86 to 3.23 MB. The helper itself reads one sector
+at a time for about 40 ms, which the kernel fix does not, so that should gain more (estimate, 20 to 35 ms).
+
+## The FAT read for nothing
+
+**Found on 2026-12-24, fix written, off (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), on no handheld yet.** The same recording shows
+506 KB more at 180 to 205 ms of every start, 21 ms of the card, just before the data partition opens. No program asks for them.
+When a file is attached as a loop device, Linux asks its file system for the block size, for discards. FAT answers together with its
+free space, and if nobody has counted that yet, it reads the whole table. Here the files are `bird.sqfs` and SYSTEM, attached read-only, which never discard.
+[loop-read-only.patch](../tools/system/loop-read-only.patch) leaves the question out for a read-only device.
+
+In a test Linux with a FAT of about the same size ([check-loop-fat.c](../tools/cloud/check-loop-fat.c)), attaching the file reads 507 KB before and nothing after.
+The mount option `usefree` has the same effect and shows the gain on A without a new kernel. It is not the fix: it trusts the free space noted on the
+card, which another system may have left wrong, and the updater writes there. The first `df` of BIRD after a start then takes the 21 ms.
+
 ## Programs laid out by use
 
 **Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB
