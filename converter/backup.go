@@ -245,6 +245,7 @@ func makeBackup(card io.ReaderAt, used []Span, h Header, path string, progress P
 	if err := f.Close(); err != nil {
 		return err
 	}
+	forget(f.Name()) // the check has to read the drive, not this computer's memory
 	// Link instead of rename, so a file that appeared meanwhile stays. FAT
 	// and exFAT drives have no links.
 	if os.Link(f.Name(), path) != nil {
