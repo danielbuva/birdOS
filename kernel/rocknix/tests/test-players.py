@@ -217,7 +217,22 @@ def screens(card):
     full.unlink()
     card.screen("down", "a")
     check(not claim.exists() and card.choice() == "2\n", "the writer was not waited for")
-    check((card.top/"run/bird/saver").read_text() == "save\nsave\n", "the writer")
+    check((card.top/"run/bird/saver").read_text() == "save-again\nsave-again\n", "the writer")
+    # Refused once, and a later one is on the card: only for rescue, and it says whose.
+    for part in ("0.path", "failed", "superseded"):
+        (claim/part).parent.mkdir(exist_ok=True)
+        (claim/part).write_text("x")
+    card.screen("up", "a")
+    check(card.choice() is None and claim.exists() and (claim/"player").read_text() == "2\n", "a rescue copy blocked")
+    card.screen("down", "a")
+    check(card.choice() == "2\n" and (claim/"player").read_text() == "2\n", "a rescue copy changed its owner")
+    # Still on its way: that one counts.
+    (claim/"job").write_text("x")
+    full.write_text("")
+    card.screen("up", "a", "a", "b")
+    check(card.choice() == "2\n", "changed over a save on its way")
+    full.unlink()
+    shutil.rmtree(claim)
     # Empty: a game that crashed before it wrote.
     claim.mkdir()
     card.screen("up", "a")
