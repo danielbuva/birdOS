@@ -340,11 +340,11 @@ class App:
 
     def card(self, person=None):
         import import_os_saves as ios
-        from sync_engine import Card
+        from sync_engine import Card, other_cores
         if not (DATA/"Bird/state/saves-p2").exists():
             raise Trouble("birdOS is still bringing over saves from an older version. Try again in a minute.")
         routes = ios.read_routes(next(p for p in ROUTES if p.exists()))
-        return Card(DATA, routes, ios.load_index(), self.home, RUN, self.own, person=person)
+        return Card(DATA, routes, ios.load_index(), self.home, RUN, self.own, person=person, more=other_cores(ROUTES[-1]))
 
     def store(self):
         raise NotImplementedError
@@ -444,7 +444,7 @@ class App:
     # -- two saves, one place
     def conflicts(self, result):
         def key(item):
-            return item.person, item.title
+            return item.person, item.title, item.suffix
         waiting, at = result.asked, 0
         while waiting:
             rows = [(i.said, i.system) for i in waiting]
@@ -527,6 +527,7 @@ class App:
         return (people[got[1]],) if got and got[0] == "row" else None
 
     def older_of(self, person):
+        from sync_engine import Card, emulator, split_suffix
         at = 0
         while True:
             names = self.work(lambda note: {t: card.called(t) for card in [self.card(person)] for t in card.kept_titles()})
@@ -540,12 +541,15 @@ class App:
                 return
             at, title = got[1], titles[got[1]]
             copies = self.work(lambda note: self.card(person).copies(title))
-            got = self.screen.list(names[title], [(day(when), "FROM HERE" if who == "here" else "FROM " + self.SERVER)
-                                                      for _, when, who in copies], 0, "A USE THIS ONE   B BACK")
+            # Each goes back to the emulator that wrote it. The usual one isn't named.
+            wrote = [emulator(split_suffix(Card.kept_suffix(name))[0]) for name, _, _ in copies]
+            got = self.screen.list(names[title], [(day(when), ("FROM HERE" if who == "here" else "FROM " + self.SERVER)
+                                                   + (f", {core.upper()}" if core else ""))
+                                                  for (_, when, who), core in zip(copies, wrote)], 0, "A USE THIS ONE   B BACK")
             if got is None or got[0] != "row":
                 continue
-            name = copies[got[1]][0]
-            if self.screen.confirm(names[title], f"Go back to the save of {day(copies[got[1]][1])}? "
+            name, core = copies[got[1]][0], wrote[got[1]]
+            if self.screen.confirm(names[title], f"Go back to the save of {day(copies[got[1]][1])}{core and f' for {core}'}? "
                                    "The one you have now is kept here too.", "GO BACK TO IT", "NO"):
                 self.settled()
                 self.work(lambda note: self.card(person).restore(title, name))
@@ -553,10 +557,10 @@ class App:
 
     def worth(self, card, title):
         """Did the game that just ended change its save?"""
-        from sync_engine import agreed, suffixes
+        from sync_engine import agreed
         if title.split("/")[0] in self.LEAVES:
             return False
-        items = [card.look(card.item(t, suffix)) for t in card.entries(title) for suffix in suffixes(title.split("/")[0])]
+        items = [card.look(card.item(t, suffix)) for t in card.entries(title) for suffix in card.slots(t)]
         return any(i.here and i.here != agreed(self.records(), i) for i in items)
 
     # -- the app
