@@ -19,7 +19,7 @@ if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
     lock=e3e8acc35da3f4ea30e1e21e41489fe02f0e0d55943b9adafa2345d8848fa55d
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
     "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
@@ -37,12 +37,22 @@ if [[ ! -f prepared ]]; then
     patch -d fresh -p1 --fuzz=0 </recipe/buildroot.patch
     cp /recipe/mesa-builtins.patch fresh/package/mesa3d/0099-bird-builtins.patch
     cp /recipe/mesa-readpixels.patch fresh/package/mesa3d/0100-bird-readpixels.patch
+    # The driver laid out by use, with its two new files.
+    {
+        cat /recipe/mesa-order.patch
+        for file in mesa-start.txt start-order.awk; do
+            printf -- '--- /dev/null\n+++ b/src/gallium/targets/dri/%s\n@@ -0,0 +1,%d @@\n' \
+                "$file" "$(wc -l <"/recipe/$file")"
+            sed 's/^/+/' "/recipe/$file"
+        done
+    } >fresh/package/mesa3d/0101-bird-order.patch
     cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
     cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch
     cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
     cp /recipe/pipewire-midi.patch fresh/package/pipewire/0002-midi-finalize.patch
     cp /recipe/pipewire-tables.patch fresh/package/pipewire/0003-buffer-tables.patch
     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
+    cp /recipe/systemd-syspath.patch fresh/package/systemd/0100-bird-syspath.patch
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.
         echo 'include /recipe/armhf.mk' >>fresh/Makefile
