@@ -199,7 +199,12 @@ def inside(o, name, rel):
                     if not q: break
 
 
-def saves(rel): return {f[27:]: [os.path.getsize(f), hashlib.sha256(open(f, 'rb').read()).hexdigest()[:8]] for f in sorted(kept(rel))}
+def saves(rel): return {f[27:]: [os.path.getsize(f), hashlib.sha256(open(f, 'rb').read()).hexdigest()[:8]]+pak(f) for f in sorted(kept(rel))}
+
+
+def pak(f):   # an N64 save file holds all kinds at once: EEPROM, four Controller Paks, SRAM, flash. Checksum of each; the same number means the same bytes
+    b = open(f, 'rb').read(); at = 0, 0x800, 0x8800, 0x10800, 0x18800, 0x20800, 0x28800, 0x48800
+    return [dict(zip(('eeprom', 'pak1', 'pak2', 'pak3', 'pak4', 'sram', 'flash'), (hashlib.sha256(b[x:y]).hexdigest()[:6] for x, y in zip(at, at[1:]))))] if len(b) == at[-1] else []
 
 
 def once(rel, arm, cross=False):   # cross: this arm opens what the arm CROSS saved, and nothing else
