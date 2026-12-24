@@ -168,10 +168,15 @@ next:
 }
 
 // stray says whether a file at the top of a card is surely a game. README.md
-// is no Mega Drive game, and a .crt is more often a certificate.
+// is no Mega Drive game, a .crt is more often a certificate, and boot.img, setup.exe
+// and the like lie on any card.
 func stray(name string) bool {
 	e := strings.ToLower(path.Ext(name))
-	return !strings.Contains(name, "/") && routes[e] != "" && e != ".md" && e != ".crt"
+	switch e {
+	case ".md", ".crt", ".img", ".exe", ".pak", ".hex", ".cmd", ".p":
+		return false
+	}
+	return !strings.Contains(name, "/") && routes[e] != ""
 }
 
 var stateName = regexp.MustCompile(`(?i)\.(state([0-9]+|\.auto)?|ss[0-9]+|dss|ppst)(\.png)?$`)

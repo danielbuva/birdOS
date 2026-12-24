@@ -58,6 +58,7 @@ Switching off comes before a film. The request waits for claims only, and a film
 film's program at once: it removes what it had written and is gone. It packs the film in RAM first and then writes
 64 KB at a time, so at the worst one such piece is on its way to the card. The older
 film names an older state, so that session then has none, and never half of one.
+A change of [player](PLAYERS.md) stops and drops films the same way, since the next person's folders have the same paths.
 With another game open already, the film waits for that game's end, two films at most.
 
 `check-handover.py` stops the save and the film at each of their steps, by a kill and by TERM.

@@ -452,16 +452,45 @@ static bool saves_finished(void)
     return false;
 }
 
+/* The films of Last time go to their games by path (bird-recap.h), behind the
+ * menu. The next person's folders have the same paths, so none may be on its way:
+ * the one being written stops, and the waiting ones are dropped. No save waits
+ * any more, so no new one can come. Until the lock is closed nothing writes. */
+static int stop_films(void)
+{
+    char path[300];
+    struct dirent *e;
+    struct flock whole = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
+    int lock = open("/run/bird/films.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    struct flock holder = whole;
+    if (lock >= 0 && !fcntl(lock, F_GETLK, &holder) && holder.l_type != F_UNLCK && holder.l_pid > 0)
+        kill(holder.l_pid, SIGTERM);
+    while (lock >= 0 && fcntl(lock, F_SETLKW, &whole) && errno == EINTR)
+        ;
+    DIR *dir = opendir("/run/bird");
+    while (dir && (e = readdir(dir)))
+        if (!strncmp(e->d_name, "film-", 5)) {
+            snprintf(path, sizeof(path), "/run/bird/%s", e->d_name);
+            unlink(path);
+        }
+    if (dir)
+        closedir(dir);
+    return lock;
+}
+
 static bool change_to(const struct person *to)
 {
     char line[PLAYER_ID + 2];
     bool locked = !access(LOCK_FILE, F_OK);
     if (!saves_finished())
         return false;
+    int films = stop_films();
     snprintf(line, sizeof(line), "%s\n", to->id);
     /* The menu for kids first: a cut in between leaves it locked, not open. */
     bool ok = (to->kind != KID || store(LOCK_FILE, "kids")) && put_in_place(to->id) &&
               (strcmp(to->id, FIRST) ? store(CHOICE, line) : drop(CHOICE));
+    if (films >= 0)
+        close(films);
     if (ok) {
         /* The menu starts on Home and reads whose lists it shows. */
         unlink(MENU_STATE);

@@ -186,7 +186,7 @@ def program(card):
         check(card.enter() == 0, "the same person waited")
         card.put("Bird/state/player", "damaged")
         late = subprocess.Popen(["chroot", card.top, "/usr/bin/bird-players", "enter"], stderr=subprocess.DEVNULL)
-        time.sleep(.3)
+        time.sleep(.1)
         check(late.poll() is None and card.who() == "2\n" and card.covered(), "changed under a writer")
     check(late.wait(5) == 1 and card.who() == "-\n" and not card.covered(), "it did not go on")
     (card.card/"Bird/state/player").unlink()
@@ -249,6 +249,25 @@ def screens(card):
     card.screen("up", "a")
     check(card.choice() is None, "an empty claim blocked")
     claim.rmdir()
+
+    # The films of Last time go by path: none may land with the next person.
+    films = card.top/"run/bird/films.lock"
+    (card.top/f"run/bird/film-{1:020d}").write_text("x")
+    writer = subprocess.Popen([sys.executable, "-c", """
+import fcntl, signal, sys, time
+def stop(*_):
+    time.sleep(.1)
+    open(sys.argv[2], "w").write("gone")
+    sys.exit(0)
+signal.signal(signal.SIGTERM, stop)
+f = open(sys.argv[1], "w"); fcntl.lockf(f, fcntl.LOCK_EX); print("on", flush=True); time.sleep(60)""",
+                               films, card.top/"run/bird/gone"], stdout=subprocess.PIPE)
+    writer.stdout.readline()
+    card.screen("down", "a")
+    check(card.choice() == "2\n" and not list((card.top/"run/bird").glob("film-*")), f"a film waits for the next person: {card.choice()} {os.listdir(card.top/"run/bird")}")
+    check((card.top/"run/bird/gone").exists() and writer.wait(2) == 0, "changed while a film was written")
+    card.screen("up", "a")
+    check(card.choice() is None, "the way back after a film")
 
     # A kid: marked, then the lock is there before the folders are.
     card.screen("down", "x", "down", "a", shot="kid")
