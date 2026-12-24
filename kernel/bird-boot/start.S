@@ -57,6 +57,57 @@ begin:
 	bl	boot
 	b	.
 
+#ifdef PAIR
+/*
+ * The second core, from BL31 as Linux would get it: EL2, MMU and data cache
+ * off. It shares the page table and does its half of the kernel. leave() then
+ * writes its caches back and enters the pen.
+ */
+	.globl	second
+second:
+	msr	daifset, #0xf
+	adr	x0, vectors
+	msr	vbar_el2, x0
+	ic	iallu
+	tlbi	alle2
+	dsb	sy
+	isb
+	ldr	x0, =0xff00
+	msr	mair_el2, x0
+	ldr	x0, =0x80813519
+	msr	tcr_el2, x0
+	adr	x0, map
+	msr	ttbr0_el2, x0
+	isb
+	ldr	x0, =0x30c51835
+	msr	sctlr_el2, x0
+	isb
+	ldr	x0, =second_stack_end
+	mov	sp, x0
+	bl	pair_second
+	ldr	x0, =0x4bff1080			/* PEN + PEN_CODE */
+	ldr	x1, =0x4bff1000			/* PEN */
+	mov	x4, xzr
+	b	leave
+
+/* Runs in its own page, x0 = PEN. Linux writes where to go and sends an event. */
+	.balign	64
+	.globl	pen, pen_end
+pen:
+	mov	w1, #1
+	str	w1, [x0]
+	dsb	sy
+	sev
+1:	wfe
+	ldr	x1, [x0, #64]
+	cbz	x1, 1b
+	mov	x0, xzr
+	br	x1
+	.balign	64
+pen_end:
+	.ltorg
+#endif
+
 	/* Any exception is a fault. The watchdog is running: restart now. */
 	.balign	2048
 vectors:

@@ -869,13 +869,24 @@ def roadrunner():
         extra1=(mix((0, beep(1320)), (90, beep(1320))), 2000))
 
 
+def waxbill():
+    """Soft rubber buttons and a toy that is glad to see you."""
+    soft = ((1, 1.0), (2, 0.18), (3, 0.05))
+    return dict(
+        move=(tone(45, 740, 880, decay=14, partials=soft), 2800),
+        open=(mix((0, tone(90, 659, decay=32, partials=soft)), (60, tone(130, 988, 1047, decay=45, partials=soft))), 4200),
+        back=(mix((0, tone(90, 880, decay=32, partials=soft)), (60, tone(130, 587, 554, decay=45, partials=soft))), 3900),
+        value=(tone(40, 1175, decay=11, partials=soft), 2600),
+        error=(mix((0, tone(80, 277, decay=30, partials=soft)), (110, tone(110, 233, decay=40, partials=soft))), 4600))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, phoebe, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
-                                 shearwater, bellbird, lovebird, dunnock, roadrunner, albatross)}
+                                 shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, waxbill)}
 
 
 def sounds(look):
