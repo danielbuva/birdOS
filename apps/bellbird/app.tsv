@@ -1,0 +1,11 @@
+birdapp	1
+id	bellbird
+number	1
+version	0.1
+name	Bellbird
+about	A night at the arena: scoreboard and lineups
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	BELLBIRD
+menu	1
