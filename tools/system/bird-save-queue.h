@@ -167,6 +167,19 @@ static void requeue_failed(void)
         closedir(dir);
 }
 
+/* Another player's folders could not be put in place, or are just being changed
+ * (docs/PLAYERS.md). A save goes by its path, which shows the first person's now. */
+static bool nobody_plays(void)
+{
+    char who = 0;
+    int fd = open(BIRD_RUN "/player", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    bool nobody = read(fd, &who, 1) != 1 || who == '-';
+    close(fd);
+    return nobody;
+}
+
 /* Write every waiting save, then return. A second caller waits for the first
  * and then finds nothing left, so shutdown can call this to wait. A save
  * that fails twice keeps its files and becomes `failed`, which ends the
@@ -189,6 +202,10 @@ static int drain_saves(bool again)
     if (again)
         requeue_failed();
     while (next_save(id)) {
+        if (nobody_plays()) {
+            result = SAVE_FAILED;       /* it stays in RAM, and a power off keeps it */
+            break;
+        }
         snprintf(job, sizeof(job), BIRD_RUN "/unsaved-%s/job", id);
         snprintf(failed, sizeof(failed), BIRD_RUN "/unsaved-%s/failed", id);
         for (int i = 0; i < 2 && !access(job, F_OK); i++)

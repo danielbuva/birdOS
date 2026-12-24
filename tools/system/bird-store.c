@@ -76,13 +76,15 @@ int main(int argc, char **argv)
 {
     static char text[STORE_CATALOGUE_TEXT + 1];
     struct store_offer offer;
-    const char *why = "USE: index, list, add FILE, remove ID [settings], refresh, get ID, extra ID [LABEL]";
+    const char *why = "USE: index, list, add FILE, remove ID [settings], refresh, get ID, extra ID [LABEL], languages, language get|remove CODE";
     const char *verb = argc > 1 ? argv[1] : "";
     store_tick = print_progress;
     if (!own_trust())
         fputs("no app key in this build\n", stderr);
     if (argc == 1)
         return screen();
+    if (argc == 2 && !strcmp(verb, "languages"))
+        return languages_screen();
     if (argc == 2 && !strcmp(verb, "index"))
         why = store_index();
     else if (argc == 2 && !strcmp(verb, "list"))
@@ -96,6 +98,12 @@ int main(int argc, char **argv)
     else if (argc == 3 && !strcmp(verb, "get"))
         why = app_load(STORE_CATALOGUE, text, sizeof(text)) <= 0 || !store_offered(text, argv[2], &offer) ?
               "NOT IN THE CATALOGUE" : store_download(&offer);
+    else if (argc == 4 && !strcmp(verb, "language") && !strcmp(argv[2], "get")) {
+        struct store_language l;
+        why = app_load(STORE_CATALOGUE, text, sizeof(text)) <= 0 || !language_offered(text, argv[3], &l) ?
+              "NOT IN THE CATALOGUE" : language_download(argv[3], &l);
+    } else if (argc == 4 && !strcmp(verb, "language") && !strcmp(argv[2], "remove"))
+        why = language_remove(argv[3]);
     else if ((argc == 3 || argc == 4) && !strcmp(verb, "extra"))
         why = extras(argv[2], argc == 4 ? argv[3] : NULL);
     if (why)

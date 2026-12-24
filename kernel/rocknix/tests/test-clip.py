@@ -158,6 +158,56 @@ with tempfile.TemporaryDirectory() as tmp:
     assert average < 400000 * 1.1 and worst < 44 and calm == 22, (average, worst, calm)
     print("ok - a wild game stays within the ring's rate, a calm one gets sharp")
 
+    # The owner's side, cut out of bird-run.h: a recorder nobody can kill must not hold the menu.
+    owner = (ROOT / "tools/system/bird-run.h").read_text()
+    owner = owner[owner.index("#ifndef CLIP\n"):owner.index("static int play(struct game *g")]
+    (tmp / "owner.c").write_text(f"""
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#define BIRD_RUN "{tmp}"
+#define STATE_DIR "{tmp}"
+#define CLIP "/bin/sleep"
+enum {{ RETROARCH, PSP, DS, PORT, PLAYER_APP }};
+struct game {{ int app; const char *path; }};
+static int stuck, waits, kills;
+static pid_t spawn(char *const args[]) {{ pid_t p = fork(); if (!p) {{ execv(args[0], args); _exit(127); }} return p; }}
+static pid_t pretend_wait(pid_t p, int *s, int how) {{ waits++; return stuck ? how & WNOHANG ? 0 : (abort(), 0) : waitpid(p, s, how); }}
+static int pretend_kill(pid_t p, int s) {{ kills++; return kill(p, s); }}
+#define waitpid pretend_wait
+#define kill pretend_kill
+{owner}
+int main(void)
+{{
+    struct game game = {{ RETROARCH, "9" }}, film = {{ PLAYER_APP, "9" }};
+    if (clip_start(&game) != -1) return 1;
+    close(open(STATE_DIR "/clips", O_CREAT | O_WRONLY, 0600));
+    if (clip_start(&film) != -1) return 2;
+    pid_t p = clip_start(&game);
+    if (p <= 0) return 3;
+    kill(p, SIGTERM);
+    clip_stop(p);
+    if (kills != 1 || !access(CLIP_STUCK, F_OK)) return 4;
+    p = clip_start(&game);
+    clip_stop(p);             /* deaf to TERM, but KILL works */
+    if (kills != 2 || !access(CLIP_STUCK, F_OK)) return 5;
+    p = clip_start(&game);
+    stuck = 1;
+    clip_stop(p);
+    if (kills != 3 || access(CLIP_STUCK, F_OK) || !access(BIRD_RUN "/clip/ring", F_OK)) return 6;
+    return clip_start(&game) != -1 ? 7 : 0;
+}}
+""")
+    run(CC, *WARN, "-o", tmp / "owner", tmp / "owner.c")
+    ring.touch()
+    assert subprocess.run([tmp / "owner"], timeout=10, capture_output=True).returncode == 0
+    print("ok - a recorder that can't be killed holds nobody and stays off")
+
     # The trial that a unit runs once, against an encoder that knows RGB as 13.
     run(CC, *WARN, "-o", tmp / "trial", TESTS / "clip-trial-host.c", *libs.stdout.split())
     table = run(tmp / "trial").decode()

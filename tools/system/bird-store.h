@@ -806,3 +806,132 @@ static const char *store_remove(const char *id, bool settings)
     }
     return ok ? NULL : SAY_CARD;
 }
+
+/* ---- languages (docs/LANGUAGES.md) ---- */
+/* A language is one file, fetched and signed like an app: what the menu and the
+ * screens read, then the lines, signature and trailer of a package. It is not
+ * mounted and not in the list of apps. */
+#define LANGUAGE_DIR DATA "/Bird/languages"
+#define LANGUAGE_CHOSEN DATA "/Bird/state/language"
+
+struct store_language {
+    u64 bytes;
+    char hex[65], content[65], url[400];
+};
+
+static void language_path(char *path, size_t size, const char *before, const char *code)
+{
+    snprintf(path, size, LANGUAGE_DIR "/%s%.3s%s", before, code, *before ? "" : ".birdlang");
+}
+
+static bool language_code_ok(const char *code)
+{
+    size_t n = strlen(code);
+    return n >= 2 && n <= 3 && strspn(code, "abcdefghijklmnopqrstuvwxyz") == n;
+}
+
+/* Line: language CODE BYTES SHA256 SHA256-OF-ITS-CONTENT URL */
+static bool language_offered(const char *catalogue, const char *code, struct store_language *o)
+{
+    char line[800], *f[APP_FIELDS];
+    const char *at = catalogue;
+    int n;
+    while ((n = app_line(&at, "language", line, sizeof(line), f)))
+        if (n == 6 && !strcmp(f[1], code)) {
+            memset(o, 0, sizeof(*o));
+            o->bytes = strtoull(f[2], NULL, 10);
+            snprintf(o->hex, sizeof(o->hex), "%s", f[3]);
+            snprintf(o->content, sizeof(o->content), "%s", f[4]);
+            snprintf(o->url, sizeof(o->url), "%s", f[5]);
+            return o->bytes && strlen(f[5]) < sizeof(o->url);
+        }
+    return false;
+}
+
+/* The hash of what the card's file says, without a signature it may have behind:
+ * a file from the configurator has none. False when the card holds no whole one. */
+static bool language_content(const char *code, char hex[65])
+{
+    static u8 data[1 << 19];
+    char path[512];
+    language_path(path, sizeof(path), "", code);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    ssize_t n = fd < 0 ? -1 : read(fd, data, sizeof(data));
+    if (fd >= 0)
+        close(fd);
+    if (n < 20 || memcmp(data, "BIRDLANG", 8))
+        return false;
+    u64 bytes = 20;
+    for (int i = 8; i < 20; i += 4)
+        bytes += app_little(data + i, 4);
+    if (bytes > (u64)n)
+        return false;
+    struct sha s;
+    u8 digest[32];
+    sha_start(&s);
+    sha_add(&s, data, bytes);
+    sha_end(&s, digest);
+    for (int i = 0; i < 32; i++)
+        snprintf(hex + 2 * i, 3, "%02x", digest[i]);
+    return true;
+}
+
+/* The fetched file takes its name once its signature and every byte hold. */
+static const char *language_publish(const char *partial, const char *code)
+{
+    static struct app_package p;
+    struct store_app a;
+    char path[512], kind[16], start[8];
+    int fd = open(partial, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return SAY_CARD;
+    const char *why = store_check(fd, &p, &a);
+    if (!why && (!app_value(p.text, "kind", kind, sizeof(kind)) || strcmp(kind, "language") ||
+                 strncmp(a.id, "lang-", 5) || strcmp(a.id + 5, code) ||
+                 pread(fd, start, 8, 0) != 8 || memcmp(start, "BIRDLANG", 8)))
+        why = SAY_DAMAGED;
+    if (!why && fsync(fd))
+        why = SAY_CARD;
+    close(fd);
+    language_path(path, sizeof(path), "", code);
+    if (!why && (store_rename(partial, path) || !store_sync(LANGUAGE_DIR)))
+        why = SAY_CARD;
+    if (why)
+        store_unlink(partial);
+    return why;
+}
+
+static const char *language_download(const char *code, const struct store_language *o)
+{
+    char partial[512];
+    if (!language_code_ok(code))
+        return SAY_DAMAGED;
+    if (!store_folders(LANGUAGE_DIR, 0755))
+        return SAY_CARD;
+    language_path(partial, sizeof(partial), STORE_PARTIAL, code);
+    const char *why = store_fetch(o->url, partial, o->bytes, o->hex);
+    return why ? why : language_publish(partial, code);
+}
+
+/* The language goes, and the choice of it with it, so the menu says English. */
+static const char *language_remove(const char *code)
+{
+    char path[512], chosen[8] = "";
+    if (!language_code_ok(code))
+        return SAY_DAMAGED;
+    FILE *file = fopen(LANGUAGE_CHOSEN, "re");
+    if (file) {
+        if (!fgets(chosen, sizeof(chosen), file))
+            *chosen = 0;
+        fclose(file);
+    }
+    chosen[strcspn(chosen, "\r\n ")] = 0;
+    if (!strcmp(chosen, code) && store_unlink(LANGUAGE_CHOSEN) && errno != ENOENT)
+        return SAY_CARD;
+    language_path(path, sizeof(path), STORE_PARTIAL, code);
+    store_unlink(path);
+    language_path(path, sizeof(path), "", code);
+    if (store_unlink(path) && errno != ENOENT)
+        return SAY_CARD;
+    return store_sync(LANGUAGE_DIR) ? NULL : SAY_CARD;
+}

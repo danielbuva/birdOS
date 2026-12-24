@@ -1142,6 +1142,11 @@ static void game_pictures(void) {
 
 /* Sounds, the screensaver and clips (docs/MENU.md). */
 static void silent(void) { expect(!card->chimes[0] && !card->command[0], "a datagram without sounds"); }
+static void before_the_card(void) {
+    chime_known = 0;
+    chime('m');
+    expect(!strcmp(card->chimes, "m"), "a press before the card was not offered to bird-click");
+}
 static void heard_move(void) { expect(!strcmp(card->chimes, "hm"), "not the start and one move"); }
 static void heard_open_and_back(void) { expect(!strcmp(card->chimes, "hmsb"), "not select and back"); }
 static void heard_gone(void) { size_t n = strlen(card->chimes); expect(n && card->chimes[n - 1U] == 'g', "not told to stop"); }
@@ -1209,6 +1214,10 @@ static void extras(void) {
     scenario = "a silent menu";
     new_card();
     RUN(0, {6000, press_down}, {6001, press_a}, {6002, press_b}, {6003, silent}, {6004, done});
+
+    scenario = "a press before the card is read";
+    new_card();
+    RUN(0, {6000, before_the_card}, {6001, done});
 
     scenario = "clicks";
     new_card();
