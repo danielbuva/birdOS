@@ -245,6 +245,8 @@ class Guest(rescue_guest.Guest):
                 # Builds up to 18 know no themes. bird-update.py asks which one is chosen.
                 (tool/name).write_text("def chosen(flash):\n    return None\n")
                 continue
+            if name == "wireless.py" and not (bundle/"boot/update"/name).exists():
+                continue  # Nor to look online, and their handheld.py does not ask for it.
             shutil.copy(bundle/"boot/update"/name, tool/name)  # They name the stand-ins.
         shutil.copy(ROOT/"bird-update.py", tool/"bird-update.py")
         shutil.copy(ROOT/"site/catalog.json", tool/"catalog.json")

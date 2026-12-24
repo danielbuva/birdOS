@@ -26,6 +26,9 @@ leave it and asks:
               the files of an undisturbed one. From the worst cards of an
               install the guest does this too
 
+wifi-install gets the update from a page that the guest only pretends to have,
+installs it, and after a cut goes on with nothing but A in Updates.
+
 A repair is exempt from the first two until it is done: the build it repairs
 is damaged. Its selector has to stay readable all the same.
 
@@ -93,8 +96,10 @@ handheld = importlib.import_module("handheld")
 themes = importlib.import_module("themes")
 FAT_AT, FAT_SIZE = rescue_guest.FAT_AT, rescue_guest.FAT_SIZE
 DATA_AT = FAT_AT + FAT_SIZE
+wireless = handheld.wireless
+WIFI = "wifi-install"  # Get the update from a pretend release page and install it, all with A.
 OLD = {"old-install", "old-install-again", "old-keep"}  # With --since.
-AGAIN = {"install", "install-holes", "install-again", "keep", "keep-old", *OLD}  # Played on and done again.
+AGAIN = {"install", "install-holes", "install-again", "keep", "keep-old", WIFI, *OLD}  # Played on and done again.
 PAIRS = 10  # Writes between two flushes of which any two are left out.
 LOST = MIB  # A lost kernel would be more.
 SHM = os.environ.get("BIRD_WRITES_DIR", "/dev/shm")  # Cards and trees being looked at.
@@ -145,6 +150,19 @@ number=$(sed -n "s/^app\t$2\t\\([0-9]*\\)\t.*/\\1/p" /storage/bird-data/Bird/app
 echo "/link/themes/$2-$number/bin/menu"
 """
 THEMES = "plain-1", "plain-2", "other-7"
+# Wi-Fi and curl for WIFI: the page is a folder in the guest.
+PHONE = """#!/bin/sh
+echo ready 192.168.0.9 locked
+cat >/dev/null
+"""
+CURL = """#!/bin/sh
+start=0
+while [ $# -gt 0 ]; do case $1 in -C) start=$2 ;; --url) url=$2 ;; esac; shift; done
+page=/link/page/${url##*/}
+[ -f $page ] || { printf 404 >&2; exit 22; }
+tail -c +$((start+1)) $page
+printf 200 >&2
+"""
 # Another zlib packs the same archive into other bytes. Unpacked, the guest and
 # this host make one file, which can be compared.
 STORED = """
@@ -235,6 +253,12 @@ class Dress:
             self.tools[old] = root/"tool"/rescue.NAME, json.loads(rows)
         tool, listed = self.tools[old]
         shutil.copy(tool, boot)
+        if not self.since:  # A release for people, which notes its download every MB.
+            rescue_guest.put(boot, wireless.NEWEST, b"https://birdos.test/newest\n")
+            listed = [*listed, ["file", wireless.NEWEST, "644", *map(str, u.record(boot/wireless.NEWEST))]]
+            source = (boot/"update/wireless.py").read_bytes()
+            assert b"\nSTEP = 16 << 20" in source
+            replace(boot, "update/wireless.py", source.replace(b"\nSTEP = 16 << 20", b"\nSTEP = 1 << 20"))
         if (boot/"bird").is_dir():  # As many names as a real build has there, over many sectors.
             for source in sorted((update_guest.ROOT/"kernel/rocknix/stock-root").iterdir()):
                 if source.suffix != ".c" and not (boot/"bird"/source.name).exists():
@@ -722,6 +746,9 @@ def look(job, shuffle=None):
             if previous:
                 chosen["last of "+previous], chosen["first of "+after] = last, number
             previous = after
+        if name == WIFI and any(path.endswith(".part") for path in card.data.files):
+            chosen.setdefault(f"first part {count//6000}", number)  # Some from the middle of the download.
+            chosen["last part"] = number
         around = "/extlinux/"+u.SCRATCH in card.boot.files
         if around:
             chosen["both selectors %d" % number] = number
@@ -781,8 +808,8 @@ def look(job, shuffle=None):
         report += f", {free} with files whose blocks are marked free: " + ", ".join(
             f"{path} ({times} from write {first})" for path, (times, first) in sorted(others.items())[:8])
         # A new folder's name can be stored before its empty contents, and then shows what an older
-        # folder had there. In incoming the next step moves that out of the way: tried below with new saves.
-        if set(others) != {"/Bird/incoming"} or name not in AGAIN:
+        # folder had there. In ours the next step moves that out of the way: tried below with new saves.
+        if not set(others) <= {"/Bird/incoming", "/Bird/"+Path(wireless.FOLDER).name} or name not in AGAIN:
             problems.append("a cut can leave a name that leads to free blocks. New saves would get the same blocks")
     return name, report, problems, chosen, last
 
@@ -807,6 +834,7 @@ def recover(card, fat, root, work, builds, name, want, large, theme):
             u.install_build(flash, data, work/builds[1], public)
             u.accept_build(flash, data, public)
             shutil.rmtree(data/"Bird/incoming", ignore_errors=True)
+            shutil.rmtree(data/wireless.FOLDER, ignore_errors=True)
             for offered in data.glob("*"+handheld.SUFFIX):
                 offered.unlink()
         if theme:
@@ -1057,6 +1085,15 @@ def main():
             with (guest.root/"link/tool/themes.py").open("a") as f:
                 f.write(STORED)
             guest.archive()
+        if not options.new and not options.since:
+            page = guest.root/"link/page"
+            page.mkdir()
+            handheld.pack(work/new, page/(new+handheld.SUFFIX))
+            wireless.announce(page/(new+handheld.SUFFIX), f"https://birdos.test/{new}{handheld.SUFFIX}", page/"newest")
+            for path, body in ((wireless.PHONE, PHONE), (wireless.CURL, CURL)):
+                (guest.root/path[1:]).write_text(body)
+                (guest.root/path[1:]).chmod(0o755)
+            guest.archive()
         if options.new:
             # The updater is NEW's own, as on a handheld. Its card has no loader. A Keep that
             # was cut is done again as over USB, with the files of this checkout.
@@ -1124,6 +1161,8 @@ def main():
             return lambda card: guest.press(card, "", f"tool link={action}")
 
         updated = case("install", fresh, link("install"), both, both, kept)
+        if not options.new and not options.since:
+            case(WIFI, fresh, lambda card: guest.press(card, "A"), both, both, kept)
         holed = work/"holed"
         run("cp", "--sparse=always", fresh, holed)
         sizes = [size for size, _ in u.inventory(work/new/"boot").values()]
@@ -1194,6 +1233,8 @@ def main():
                       "old-keep": (["accept"], intact)}  # The way out for a card that is stuck: bird-update.py from here.
         if options.new:
             again_with["keep"] = ["old-accept"], kept
+        # A again, as often as it takes: go on with the download, install, keep, and nothing newer.
+        again_with[WIFI] = ["A", "A", "A"], kept
         if made:
             def themed(name, source, theme, apps=("plain-1", "other-7")):
                 """A tree with a theme chosen, and its files."""
@@ -1275,12 +1316,13 @@ def main():
                         played = {k: v for k, v in shown.items() if k.startswith("d/ROMS/") and "/played" in k}
                         steps, left = again_with[name]
                         want = {**left, **played}
-                        texts = [guest.press(card, "", f"tool link={step}") for step in steps]
-                        text = texts[-1]
+                        texts = [guest.press(card, step) if name == WIFI else guest.press(card, "", f"tool link={step}")
+                                 for step in steps]
+                        text, ends = texts[-1], "^RESULT (0|10)$" if name == WIFI else "^RESULT 0$"
                         found = {k: v for k, v in rescue_guest.files(text)[0].items() if "/Bird/.lost-" not in k and not k.endswith(handheld.SUFFIX)}
                         bad = [k for k in found.keys() | want.keys() if found.get(k) != want.get(k)]
                         card.unlink()
-                        return number, len(played) == 120 and all("RESULT 0\n" in t for t in texts) and not bad, bad[:5], text
+                        return number, len(played) == 120 and all(re.search(ends, t, re.M) for t in texts) and not bad, bad[:5], text
 
                     with ThreadPoolExecutor(1 if options.new else 3) as guests:  # 4 GB each with real builds.
                         for number, good, bad, text in guests.map(again, cards(work, job[1], job[2], wanted, name)):

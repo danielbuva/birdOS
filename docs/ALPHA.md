@@ -186,6 +186,9 @@ the alpha waits for it. This is why:
 | Lost or leaked key | New image and a reinstall for everyone | A lost key is replaced by an update signed with the other. A leaked key can sign builds until each console has updated |
 | Fits | A few testers and a few builds | Frequent builds |
 
+A release build can also [fetch the file over Wi-Fi](ONE_BUILD_UPDATE.md#over-wi-fi) when the person asks
+for it. The first alpha's image has to carry that for the second to arrive this way. It has not run on a handheld.
+
 The updater must be in the image testers flash. The first image test on card A
 does not need it, because that tests the first start and filling the card.
 
