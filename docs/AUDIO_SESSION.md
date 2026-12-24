@@ -290,6 +290,7 @@ can be hit, whatever its buffer.
 | --- | --- | --- |
 | C, V-Rally 3, stops in four minutes, build 17 | 5, then 1, 4 and 3 | owed |
 | A, N64 games, stops in 11 minutes, build 18 | at least 7 | owed |
+| A, Majora's Mask, Paper Mario, Banjo-Kazooie, stops in five minutes each from power-on, build 19 from memory | 4, 3 and 3 | running |
 | C, block ends read wrong when asked without a pause | 953 of 1876 | 0 of 5628 |
 
 The fix is Linux's own, [c90b6973daa3](https://git.kernel.org/linus/c90b6973daa3)
