@@ -65,6 +65,29 @@ The card runs in High Speed: 50 MHz, four bits, 25 MB/s in theory, 23.8 MB/s
 pin banks H and I. No driver or device tree option changes that. What is
 left is reading fewer bytes, in longer runs, while something else happens.
 
+## Folders on the data partition
+
+**Found on 2026-12-24, fix written, off (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), on no handheld yet.**
+[card-line](../tools/bench/card-line.c) wrote down on A what the card does in each millisecond of a start. Between the menu and
+applications (92 to 375 ms) it is busy most of the time and brings about 3.5 MB, much of it in single reads of exactly 128 KB, 6 ms each.
+Those are folders. When Linux's exFAT looks at the first name in a folder it asks for the whole cluster, up to 128 KB, and
+the caller waits for all of it. Our clusters are 128 KB, and nearly every folder's names fit in 4 KB. So each folder of
+a path costs 5.4 ms the first time, at the start and in front of every game, save and cover.
+
+[exfat-folder-pages.patch](../tools/system/exfat-folder-pages.patch) asks for 4 KB, and for the rest only when the walk reaches the second
+page. In a test Linux on a new volume with 128 KB clusters ([check-exfat-folders.c](../tools/cloud/check-exfat-folders.c)), same files found, volume clean afterwards:
+
+| Read from the card | Before | After |
+| --- | ---: | ---: |
+| Mount | 142 KB | 18 KB |
+| `Bird/runtime/RELEASE/SYSTEM`, three folders | 384 KB | 12 KB |
+| `MUOS/runtime/STORAGE`, two folders | 256 KB | 8 KB |
+| A folder with 120 games | 256 KB | 132 KB |
+| The last of 3,000 games | 642 KB | 518 KB |
+
+The large folder needs one request more than before, all others fewer or the same. **What A has to show:** the gain. [folder-first](../tools/bench/folder-first.c)
+shows a part of it without a new kernel: it brings the first 4 KB of each folder into memory in the form that makes Linux leave out the 128.
+
 ## Programs laid out by use
 
 **Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB

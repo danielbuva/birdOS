@@ -159,6 +159,10 @@ done
 recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
 # A power cut while a save was replaced could leave no save of its name.
 recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
+# Looking at a folder on the data partition reads 4 KB first, not 128 (docs/SD_CARD.md#folders-on-the-data-partition).
+# Off until it has started from memory on A.
+folder_pages=0
+[ "$folder_pages" = 0 ] || recipe_patch "$recipe/exfat-folder-pages.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
