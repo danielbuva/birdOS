@@ -75,6 +75,7 @@ An ID is up to 16 of `a-z0-9`: a number, or `guest`. A C program reads its lists
    It never falls back to the first player's saves. A save still in RAM isn't written either, as its path shows
    the first player's folder then: a power off keeps it in `Bird/unsaved`, marked `-`.
 4. **A supervisor that starts again** finds the ID or the `-` in `/run/bird/player` and does the folders again.
+   It waits up to 100 s for a save still being written. After that nothing starts, and the folders stay for the stuck writer.
 5. **Older saves are brought over** (`bird-scope adopt`) for the first player only. The screen stops that work and it goes on after.
 6. **An older build** knows none of this and shows the first player's saves. The others' wait on the card.
 
