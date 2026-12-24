@@ -16,15 +16,17 @@
 //
 // OSD: one datagram "<Label> <percent>" on the abstract unix socket
 // "@bird-kiosk-osd" shows a bar and label for OSD_TIMEOUT_MS. "NEXT <title>"
-// and "STAY <title>" show that line alone (docs/GAME_SWITCH.md).
+// and "STAY <title>" show that line alone (docs/GAME_SWITCH.md). "MENU" and
+// "GUIDE" stop the game and open the in-game menu over it (docs/GAME_MENU.md).
 //
 // Structure follows wlroots' tinywl example (CC0).
 
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
 #define WLR_USE_UNSTABLE 1
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/input-event-codes.h>
 #include <signal.h>
 #include <stddef.h>
@@ -33,6 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -57,6 +60,10 @@
 #include <wlr/xwayland.h>
 #include <xkbcommon/xkbcommon.h>
 
+#define MENU_HOST
+#include "game-menu.h"
+#include "bird-menu-plane.h"
+#include "bird-pick.h"
 #include "bird-kiosk-keys.h"
 #include "bird-kiosk-pace.h"
 
@@ -66,6 +73,8 @@
 #define OSD_SOCKET_NAME "bird-kiosk-osd"
 #define OSD_TIMEOUT_MS 1200
 #define KEYBOARDS_MS 1000
+#define MENU_LOOK_MS 100
+#define PSP_SLOTS 5
 
 #define OSD_SCALE 3
 #define OSD_GLYPH_W 5
@@ -111,6 +120,17 @@ struct kiosk {
 	struct wl_event_source *osd_source;
 	struct wl_event_source *osd_timer;
 	int osd_fd;
+
+	/* The in-game menu, for a game that bird-run names in BIRD_GAME. */
+	const char *game;
+	const char *game_kind;	/* psp, ds or port */
+	struct menu_host menu;
+	pid_t menu_pid;		/* the game that stands still, or 0: no menu */
+	bool menu_seen;
+	int menu_slot;		/* of a PSP game, -1 before the first menu */
+	struct bird_pick *pick;
+	struct wl_event_source *menu_source;
+	struct wl_event_source *menu_timer;
 };
 
 struct kiosk_output {
@@ -165,8 +185,10 @@ struct kiosk_xsurface {
 	bool mapped_listeners;
 };
 
-/* From libinput.h and wlr/backend/libinput.h, which this file's own sysroot lacks. */
+/* From libinput.h, wlr/backend/libinput.h and wlr/backend/drm.h, which this file's own sysroot lacks. */
 struct libinput_device;
+bool wlr_output_is_drm(struct wlr_output *output);
+uint32_t wlr_drm_connector_get_id(struct wlr_output *output);
 struct wlr_backend *wlr_libinput_backend_create(struct wlr_session *session);
 bool wlr_input_device_is_libinput(struct wlr_input_device *device);
 struct libinput_device *wlr_libinput_get_device_handle(struct wlr_input_device *device);
@@ -665,6 +687,187 @@ static void xwayland_ready(struct wl_listener *listener, void *data) {
 	wlr_xwayland_set_seat(kiosk->xwayland, kiosk->seat);
 }
 
+/* ---- the in-game menu (docs/GAME_MENU.md) ----------------------------- */
+
+/* The process whose window has the focus. */
+static pid_t game_pid(struct kiosk *kiosk) {
+	struct wlr_surface *surface = kiosk->seat->keyboard_state.focused_surface;
+	pid_t pid = 0;
+	if (!surface)
+		return 0;
+	struct wlr_xwayland_surface *xs =
+		wlr_xwayland_surface_try_from_wlr_surface(surface);
+	if (xs)
+		pid = xs->pid;
+	else
+		wl_client_get_credentials(wl_resource_get_client(surface->resource),
+			&pid, NULL, NULL);
+	return pid > 1 && pid != getpid() ? pid : 0;
+}
+
+/* The display controller that shows the panel, or 0. */
+static uint32_t panel_crtc(struct wlr_output *panel, int fd) {
+	uint32_t crtc = 0;
+	drmModeConnector *connector =
+		drmModeGetConnectorCurrent(fd, wlr_drm_connector_get_id(panel));
+	drmModeEncoder *encoder = connector ?
+		drmModeGetEncoder(fd, connector->encoder_id) : NULL;
+	if (encoder)
+		crtc = encoder->crtc_id;
+	drmModeFreeEncoder(encoder);
+	drmModeFreeConnector(connector);
+	return crtc;
+}
+
+static void menu_rows(struct kiosk *kiosk) {
+	const struct menu_host *m = &kiosk->menu;
+	bool psp = !strcmp(kiosk->game_kind, "psp");
+	if (psp && kiosk->pick && __atomic_load_n(&kiosk->pick->ready, __ATOMIC_ACQUIRE)) {
+		if (kiosk->menu_slot < 0)
+			kiosk->menu_slot = (unsigned)kiosk->pick->slot < PSP_SLOTS ?
+				kiosk->pick->slot : 0;
+		char path[PATH_MAX], slot[16], old[64], note[64];
+		struct stat st;
+		const char *states = kiosk->pick->states, *at = strstr(states, "%d");
+		int before = at ? (int)(at - states) : 0;
+		bool exists = at && snprintf(path, sizeof(path), "%.*s%d%s", before, states,
+			kiosk->menu_slot, at + 2) < (int)sizeof(path) &&
+			!stat(path, &st) && st.st_size;
+		snprintf(slot, sizeof(slot), "%d", kiosk->menu_slot + 1);
+		if (exists) {
+			menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
+			menu_age(note, sizeof(note), "SAVED", st.st_mtime);
+		}
+		menu_row(m, "save", "SAVE STATE", slot, "k<",
+			exists ? old : "THIS PLACE IS FREE");
+		menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x",
+			exists ? note : "NOTHING SAVED HERE");
+		menu_row(m, "reset", "RESTART GAME", "", "!",
+			"WHAT ISN'T SAVED IN THE GAME IS LOST");
+	}
+	if (kiosk->pick && strcmp(kiosk->game_kind, "port"))
+		menu_row(m, "settings", "ALL SETTINGS", "", "", psp ?
+			"PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS" :
+			"DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS");
+	menu_send(m, "go");
+}
+
+/* The game goes on. picked is empty for a menu that was only closed. */
+static void game_menu_close(struct kiosk *kiosk, const char *picked) {
+	char id[28];
+	if (!kiosk->menu_pid)
+		return;
+	if (*picked && kiosk->pick) {
+		if (!strcmp(picked, "save") || !strcmp(picked, "load")) {
+			snprintf(id, sizeof(id), "%s %d", picked, kiosk->menu_slot);
+			picked = id;
+		}
+		bird_pick_send(kiosk->pick, picked);
+	}
+	wl_event_source_remove(kiosk->menu_source);
+	wl_event_source_timer_update(kiosk->menu_timer, 0);
+	menu_end(&kiosk->menu);
+	bird_menu_plane_close();
+	menu_hold(false);
+	kill(kiosk->menu_pid, SIGCONT);
+	kiosk->menu_pid = 0;
+}
+
+/* A program that stands still doesn't hear that it should end, and a power off
+ * would lose what it has to save. */
+static int game_menu_look(void *data) {
+	struct kiosk *kiosk = data;
+	char path[40], line[128];
+	unsigned long long waits = 0, all;
+	bool there = false;
+	if (!kiosk->menu_pid)
+		return 0;
+	snprintf(path, sizeof(path), "/proc/%d/status", (int)kiosk->menu_pid);
+	FILE *file = fopen(path, "re");
+	while (file && fgets(line, sizeof(line), file)) {
+		if (sscanf(line, "SigPnd: %llx", &all) == 1 ||
+				sscanf(line, "ShdPnd: %llx", &all) == 1) {
+			waits |= all;
+			there = true;
+		}
+	}
+	if (file)
+		fclose(file);
+	if (!there || waits & (1ull << (SIGTERM - 1) | 1ull << (SIGINT - 1) |
+			1ull << (SIGHUP - 1)))
+		game_menu_close(kiosk, "");
+	else
+		wl_event_source_timer_update(kiosk->menu_timer, MENU_LOOK_MS);
+	return 0;
+}
+
+static int game_menu_hear(int fd, uint32_t mask, void *data) {
+	struct kiosk *kiosk = data;
+	char text[MENU_MESSAGE], *id;
+	int part[4];
+	(void)fd;
+	(void)mask;
+	if (!menu_hear(&kiosk->menu, text, sizeof(text), &id)) {
+		game_menu_close(kiosk, "");
+	} else if (!strcmp(text, "show")) {
+		if (!kiosk->menu_seen)
+			menu_hold(true);
+		kiosk->menu_seen = true;
+		if (!menu_part(id, part) ||
+				!bird_menu_plane_show(part[0], part[1], part[2], part[3]))
+			game_menu_close(kiosk, "");
+	} else if (!strcmp(text, "left") || !strcmp(text, "right")) {
+		kiosk->menu_slot = (kiosk->menu_slot + (*text == 'l' ? PSP_SLOTS - 1 : 1)) %
+			PSP_SLOTS;
+		menu_rows(kiosk);
+	} else if (!strcmp(text, "pick")) {
+		game_menu_close(kiosk, id);
+	}
+	return 0;
+}
+
+static void game_menu_open(struct kiosk *kiosk, bool guide) {
+	char text[MENU_MESSAGE];
+	int panel;
+	pid_t pid;
+	if (!kiosk->game || kiosk->menu_pid || !kiosk->panel ||
+			!wlr_output_is_drm(kiosk->panel) || access(BIRD_PICK_SWITCH, F_OK) ||
+			!(pid = game_pid(kiosk)))
+		return;
+	int fd = wlr_backend_get_drm_fd(kiosk->panel->backend);
+	/* Still first: what is seen around the menu is what the game is at. */
+	if (kill(pid, SIGSTOP))
+		return;
+	panel = bird_menu_plane_open(fd, panel_crtc(kiosk->panel, fd),
+		kiosk->width, kiosk->height);
+	bool ok = panel >= 0 && menu_start(&kiosk->menu, panel);
+	if (panel >= 0)
+		close(panel);
+	if (ok)
+		kiosk->menu_source = wl_event_loop_add_fd(kiosk->loop,
+			kiosk->menu.socket, WL_EVENT_READABLE, game_menu_hear, kiosk);
+	if (!ok || !kiosk->menu_source) {
+		if (ok)
+			menu_end(&kiosk->menu);
+		bird_menu_plane_close();
+		kill(pid, SIGCONT);
+		wlr_log(WLR_ERROR, "bird-kiosk: no in-game menu");
+		return;
+	}
+	kiosk->menu_pid = pid;
+	kiosk->menu_seen = false;
+	if (!kiosk->pick)
+		kiosk->pick = bird_pick_open();
+	snprintf(text, sizeof(text), "paused\t%d", (int)pid);
+	menu_send(&kiosk->menu, text);
+	if (snprintf(text, sizeof(text), "game\t%s", kiosk->game) < (int)sizeof(text))
+		menu_send(&kiosk->menu, text);
+	if (guide)
+		menu_send(&kiosk->menu, "guide");
+	menu_rows(kiosk);
+	wl_event_source_timer_update(kiosk->menu_timer, MENU_LOOK_MS);
+}
+
 /* ---- OSD ------------------------------------------------------------- */
 
 /* 5x7 glyphs for the only strings Bird sends: labels, digits, '%', and the
@@ -853,7 +1056,8 @@ static int osd_readable(int fd, uint32_t mask, void *data) {
 		else if (strncmp(buffer, "NEXT ", 5) == 0 || strncmp(buffer, "STAY ", 5) == 0) {
 			buffer[strcspn(buffer, "\n")] = '\0';
 			osd_show(kiosk, buffer, -1);
-		}
+		} else if (!strcmp(buffer, "MENU\n") || !strcmp(buffer, "GUIDE\n"))
+			game_menu_open(kiosk, *buffer == 'G');
 	}
 	return 0;
 }
@@ -969,6 +1173,12 @@ int main(void) {
 		kiosk.display);
 
 	kiosk.osd_timer = wl_event_loop_add_timer(kiosk.loop, osd_timeout, &kiosk);
+	kiosk.game = getenv("BIRD_GAME");
+	kiosk.menu_slot = -1;
+	kiosk.game_kind = getenv("BIRD_GAME_KIND");
+	if (!kiosk.game_kind)
+		kiosk.game = NULL;
+	kiosk.menu_timer = wl_event_loop_add_timer(kiosk.loop, game_menu_look, &kiosk);
 	kiosk.osd_fd = osd_open();
 	if (kiosk.osd_fd >= 0)
 		kiosk.osd_source = wl_event_loop_add_fd(kiosk.loop, kiosk.osd_fd,
@@ -992,6 +1202,7 @@ int main(void) {
 	}
 
 	wl_display_run(kiosk.display);
+	game_menu_close(&kiosk, "");
 
 	unlink(kiosk.ready_path);
 	wl_display_destroy_clients(kiosk.display);

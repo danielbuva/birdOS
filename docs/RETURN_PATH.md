@@ -213,7 +213,8 @@ claims oldest first. Each writer works beside the old state, syncs, then
 renames, so the old state stays until the new one is safe. Only then does it
 rename the claim to `done-ID` in one step and delete it. A killed or stuck
 writer (45 seconds) is run once more. After that `job` becomes `failed`, the
-copies stay and power-off is refused. `bird-scope save` waits for the queue. It runs at lower CPU priority than a game, not idle priority, since a
+copies stay and power-off is refused. `bird-scope save` waits for the queue, and `save-again` first puts refused saves back
+into it ([Players](PLAYERS.md#rules-that-keep-saves-apart)). It runs at lower CPU priority than a game, not idle priority, since a
 heavy game must not leave a save in RAM.
 
 **What a game wrote by itself.** Arcade games, DOSBox, ScummVM, ports and apps write their files without `fsync`,

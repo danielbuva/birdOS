@@ -7,7 +7,7 @@ namespace saves
 /// The code as it is, with everything that can go wrong.
 pub fn now_rules(battery: bool) -> Rules {
     .{ see_failed: true, supersede: true, has_battery: battery, full: 2u8, battery_dies: true, crash: true, cuts: true, sync_cut: true,
-        copy_first: true, late: true, late_kept: true }
+        copy_first: true, late: true, late_kept: true, retry: true, retry_newest: false }
 }
 
 /// Two letters a number, 'a' for 0: a long list of numbers is too much for the compiler.
@@ -33,6 +33,7 @@ fn act(what: u8) -> A {
     if what == 11u8 { return A.BatteryDies }
     if what == 12u8 { return A.PowerOff }
     if what == 17u8 { return A.LeaveLate }
+    if what == 18u8 { return A.Retry }
     A.Interval
 }
 

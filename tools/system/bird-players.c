@@ -355,6 +355,28 @@ static void new_id(char id[PLAYER_ID + 1])
 
 /* ---- Changing ---- */
 
+static char now[PLAYER_ID + 1];     /* who plays, or empty: nobody's folders are in place */
+
+/* A refused save whose later one is on the card. No start reads it, it is only
+ * kept for rescue, and a power off copies it to the card: under its owner's name. */
+static bool only_for_rescue(const char *claim)
+{
+    char path[320], id[PLAYER_ID + 2] = FIRST;
+    snprintf(path, sizeof(path), "%s/job", claim);
+    if (!access(path, F_OK) || errno != ENOENT)
+        return false;
+    snprintf(path, sizeof(path), "%s/superseded", claim);
+    if (access(path, F_OK))
+        return false;
+    snprintf(path, sizeof(path), "%s/player", claim);
+    if (!access(path, F_OK))
+        return true;
+    if (!player_read(PLAYER_NOW, id) && !access(PLAYER_NOW, F_OK))
+        return false;
+    strcat(id, "\n");
+    return store(path, id);
+}
+
 /* A save that only RAM has. It is kept by its path, and the next game at that
  * path takes it, so it must be on the card before the path is someone else's. */
 static bool saves_waiting(void)
@@ -369,6 +391,8 @@ static bool saves_waiting(void)
         if (strncmp(e->d_name, "unsaved-", 8))
             continue;
         snprintf(path, sizeof(path), "/run/bird/%s", e->d_name);
+        if (only_for_rescue(path))
+            continue;
         DIR *claim = opendir(path);
         /* An empty one is a game that crashed before it wrote anything. */
         if (!claim)
@@ -386,11 +410,17 @@ static bool saves_finished(void)
 {
     if (!saves_waiting())
         return true;
+    if (!*now) {
+        /* Nobody's folders are in place, so it would be written into the first person's. */
+        kit_message("NOT NOW", "A game's last save is not on the card yet, and it is not clear whose it is. "
+                    "Restart: the save is kept on the card.");
+        return false;
+    }
     kit_status("SAVING THE LAST GAME");
     kit_show();
     pid_t pid = fork();
     if (!pid) {
-        execl(CLIENT, CLIENT, "save", (char *)NULL);
+        execl(CLIENT, CLIENT, "save-again", (char *)NULL);
         _exit(127);
     }
     while (pid > 0 && waitpid(pid, NULL, 0) < 0 && errno == EINTR)
@@ -398,8 +428,8 @@ static bool saves_finished(void)
     kit_status("");
     if (!saves_waiting())
         return true;
-    kit_message("NOT NOW", "A save of the last game is not on the card yet. Maybe the card is full. "
-                "Until it is there, nobody else can play.");
+    kit_message("NOT NOW", "A game's last save does not fit on the card yet. Make room, then choose again. "
+                "If that does not help, start that game once more and leave it.");
     return false;
 }
 
@@ -449,7 +479,6 @@ static bool guest_fresh(void)
 
 static struct person *rows[MOST + 1];
 static int row_count;
-static char now[PLAYER_ID + 1];
 static struct person nobody_yet = { .id = GUEST, .name = "GUEST", .kind = IS_GUEST };
 
 static void fill_rows(void)
