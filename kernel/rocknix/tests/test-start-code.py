@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The six quicker pieces of Linux's start are off, each has its own switch, start_code turns
+"""The six quicker pieces of Linux's start are off except the page records, measured on A, each has its own switch, start_code turns
 all of them on, and each patch only touches the file it is about."""
 from pathlib import Path
 import re
@@ -17,7 +17,7 @@ PARTS = {
 assert re.findall(r"^start_code=(.*)$", RECIPE, re.M) == ["0"]
 for name, files in PARTS.items():
     switch = name.replace("-", "_")
-    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["$start_code"], switch
+    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["1" if name == "page-records" else "$start_code"], switch
     assert RECIPE.count(f"{name}.patch") == 1
     assert f'[ "${switch}" = 0 ] || recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n' in RECIPE
     patch = (ROOT / f"tools/system/{name}.patch").read_text()
