@@ -398,9 +398,20 @@ def tern():
                     (130, tone(30, 1568, decay=9))), 3600))
 
 
+def fantail():
+    """Card strips: a soft flick as the fan turns, a riffle as it opens."""
+    return dict(
+        move=(mix((0, noise(28, 2200, 6500, seed=141)), (0, tone(20, 520, decay=8))), 2800),
+        open=(mix(*((i * 26, noise(30, 1400 + 350 * i, 5200 + 350 * i, seed=142 + i)) for i in range(5))), 3800),
+        back=(mix(*((i * 26, noise(30, 2800 - 350 * i, 6600 - 350 * i, seed=150 + i)) for i in range(4))), 3400),
+        value=(mix((0, noise(22, 3000, 7000, seed=160)), (0, tone(40, 880, decay=12))), 2800),
+        error=(mix((0, noise(60, 300, 900, seed=161)), (110, noise(80, 250, 700, seed=162))), 4200))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern,
+                                 fantail)}
 
 
 def sounds(look):
