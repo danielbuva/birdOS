@@ -15,17 +15,13 @@
 
 #include "../xmbird/zones.generated.h"
 #include "pack.h"
+#include "paint.h"
 
-#define PLW 720
-#define PLH 480
 #define PL_MOVE_MS 180U
 #define PL_FRAME_MS 16U
 #define PL_NAME_REST_MS 1200U /* then a long name runs by, twice */
-#define PL_VSYNC 0x40044620UL
 #define PL_START "/opt/bird/theme/start.bird"
 #define PL_CARD LIVE_STORAGE_ROOT "/bird-data/Bird/app-files/plumage/theme.bird"
-
-static u32 pl_back[PLW * PLH] __attribute__((aligned(4096)));
 
 static int pl_shown, pl_tried_card, pl_missing;
 static int pl_missing_id[32];
@@ -42,181 +38,7 @@ static struct {
 } pl_at = {.place = 0xffffffffU};
 static struct { char zone[64]; u8 known, twelve; } pl_clock;
 
-/* ---- pixels. A colour is AARRGGBB, a picture's are already multiplied by it ---- */
-
-static inline u32 pl_over(u32 under, u32 light, u32 keep) {
-    return light + ((((under & 0xff00ffU) * keep >> 8) & 0xff00ffU) | (((under & 0x00ff00U) * keep >> 8) & 0x00ff00U));
-}
-static inline u32 pl_part_of(u32 c, u32 share) { /* all four parts, share of 256 */
-    return ((c & 0xff00ffU) * share >> 8 & 0xff00ffU) | ((c >> 8 & 0xff00ffU) * share & 0xff00ff00U);
-}
-static inline u32 pl_ready(u32 c) { /* a plain colour, multiplied */
-    u32 a = c >> 24;
-    return pl_part_of(c | 0xff000000U, a + (a >> 7));
-}
-static inline u32 pl_keep(u32 c) {
-    u32 a = c >> 24;
-    return 256U - a - (a >> 7);
-}
-
-static void pl_fill(int x, int y, int w, int h, int radius, u32 tone) {
-    u32 light = pl_ready(tone), keep = pl_keep(tone);
-    if (!(tone >> 24)) return;
-    if (radius > PLH / 2) radius = PLH / 2;
-    if (radius * 2 > w) radius = w / 2;
-    if (radius * 2 > h) radius = h / 2;
-    for (int row = 0; row < h; row++) {
-        int in = 0, from, to, d = row < radius ? radius - row : row >= h - radius ? row - (h - radius) + 1 : 0;
-        if (y + row < 0 || y + row >= PLH) continue;
-        while (d && in < radius && (radius - in) * (radius - in) + d * d > radius * radius + radius) in++;
-        from = x + in < 0 ? 0 : x + in;
-        to = x + w - in > PLW ? PLW : x + w - in;
-        for (u32 *out = pl_back + (y + row) * PLW + from, *end = pl_back + (y + row) * PLW + to; out < end; out++)
-            *out = pl_over(*out, light, keep);
-    }
-}
-
-/* A picture at its own size. */
-static void pl_put(const struct pl_slot *slot, const struct pl_picture *p, int x, int y, u32 share) {
-    const u8 *bytes = pl_bytes(slot);
-    u32 w = p->w, h = p->h, strips = (h + PL_STRIP - 1U) / PL_STRIP;
-    const u8 *index = bytes + strips * 1024U;
-    int left = x < 0 ? -x : 0, right = x + (int)w > PLW ? PLW - x : (int)w;
-    if (left >= right) return;
-    for (u32 s = 0U; s < strips; s++) {
-        const u32 *colors = (const u32 *)(const void *)(bytes + s * 1024U);
-        u32 faint[256];
-        if (share < 256U) {
-            for (u32 i = 0U; i < 256U; i++) faint[i] = pl_part_of(colors[i], share);
-            colors = faint;
-        }
-        for (u32 row = s * PL_STRIP; row < h && row < (s + 1U) * PL_STRIP; row++) {
-            int at = y + (int)row;
-            const u8 *in = index + row * w + left, *end = index + row * w + right;
-            u32 *out;
-            if (at < 0 || at >= PLH) continue;
-            out = pl_back + at * PLW + x + left;
-            if ((p->flags & 1U) && share >= 256U) {
-                while (in + 4 <= end) {
-                    out[0] = colors[in[0]], out[1] = colors[in[1]], out[2] = colors[in[2]], out[3] = colors[in[3]];
-                    in += 4, out += 4;
-                }
-                while (in < end) *out++ = colors[*in++];
-                continue;
-            }
-            for (; in < end; in++, out++) {
-                u32 c = colors[*in];
-                if (c >= 0xff000000U) *out = c;
-                else if (c) *out = pl_over(*out, c, pl_keep(c));
-            }
-        }
-    }
-}
-
-static u32 pl_between(u32 a, u32 b, u32 share) { return pl_part_of(a, 256U - share) + pl_part_of(b, share); }
-
-/* The same at any size, for the moments a thing grows or shrinks. */
-static void pl_put_scaled(const struct pl_slot *slot, const struct pl_picture *p, int x, int y, int w, int h, u32 share) {
-    const u8 *bytes = pl_bytes(slot);
-    u32 strips = (p->h + PL_STRIP - 1U) / PL_STRIP, step_x, step_y;
-    const u8 *index = bytes + strips * 1024U;
-    if (w == p->w && h == p->h) {
-        pl_put(slot, p, x, y, share);
-        return;
-    }
-    if (w <= 0 || h <= 0) return;
-    step_x = ((u32)p->w << 16) / (u32)w, step_y = ((u32)p->h << 16) / (u32)h;
-    for (int row = y < 0 ? -y : 0; row < h && y + row < PLH; row++) {
-        u32 v = (u32)row * step_y, v0 = v >> 16, v1 = v0 + 1U < p->h ? v0 + 1U : v0, fy = v >> 8 & 255U;
-        const u32 *c0 = (const u32 *)(const void *)(bytes + v0 / PL_STRIP * 1024U);
-        const u32 *c1 = (const u32 *)(const void *)(bytes + v1 / PL_STRIP * 1024U);
-        const u8 *i0 = index + v0 * p->w, *i1 = index + v1 * p->w;
-        for (int column = x < 0 ? -x : 0; column < w && x + column < PLW; column++) {
-            u32 u = (u32)column * step_x, u0 = u >> 16, u1 = u0 + 1U < p->w ? u0 + 1U : u0, fx = u >> 8 & 255U, c;
-            u32 *out = pl_back + (y + row) * PLW + x + column;
-            if (!(c0[i0[u0]] | c0[i0[u1]] | c1[i1[u0]] | c1[i1[u1]])) continue;
-            c = pl_between(pl_between(c0[i0[u0]], c0[i0[u1]], fx), pl_between(c1[i1[u0]], c1[i1[u1]], fx), fy);
-            if (share < 256U) c = pl_part_of(c, share);
-            *out = pl_over(*out, c & 0xffffffU, pl_keep(c));
-        }
-    }
-}
-
-/* ---- letters ---- */
-
-static const struct pl_font *pl_font_of(int id) {
-    return &pl_fonts[id >= 0 && (u32)id < pl_pack.font_count ? id : 0];
-}
-
-/* A text in another language than English is in the menu's own codes, which
- * only its own letters know. */
-static int pl_coded(const char *text) {
-    for (; *text; text++)
-        if (language_byte(*text)) return 1;
-    return 0;
-}
-static int pl_old_scale(const struct pl_font *font) { return font->px >= 34 ? 4 : font->px >= 24 ? 3 : font->px >= 14 ? 2 : 1; }
-
-/* One character of UTF-8, and past it. Broken bytes count one each. */
-static const struct pl_glyph *pl_letter(const struct pl_font *font, const char **text) {
-    const u8 *s = (const u8 *)*text;
-    int more = s[0] >= 0xf0 && s[0] < 0xf8 ? 3 : s[0] >= 0xe0 && s[0] < 0xf0 ? 2 : s[0] >= 0xc2 && s[0] < 0xe0 ? 1 : 0;
-    u32 c = more ? (u32)s[0] & (0x3fU >> more) : s[0];
-    for (int i = 1; i <= more; i++) {
-        if ((s[i] & 0xc0) != 0x80) {
-            *text += 1;
-            return &font->glyph['?' - 32];
-        }
-        c = c << 6 | (u32)(s[i] & 0x3f);
-    }
-    *text += more + 1;
-    return &font->glyph[c >= 32U && c < 127U ? c - 32U : c >= 160U && c < 256U ? c - 65U : c == 0x2019U ? 191U
-                        : c == 0x2013U ? 192U : c == 0x2026U ? 193U : c == 0x2022U ? 194U : (u32)('?' - 32)];
-}
-
-static int pl_width(const struct pl_font *font, const char *text) {
-    u32 width = 0U;
-    if (pl_coded(text)) return (int)string_length(text) * 6 * pl_old_scale(font);
-    while (*text) width += pl_letter(font, &text)->advance;
-    return (int)((width + 8U) >> 4);
-}
-
-/* From x, on the baseline base, up to limit pixels, with three dots when it is
- * longer. from: pixels that have run by. end: where to stop reading, or 0. */
-static int pl_say(const struct pl_font *font, int x, int base, const char *text, const char *end, u32 tone, int limit, int from) {
-    u32 light = pl_ready(tone), alpha = tone >> 24;
-    int pen = (x - from) * 16, stop = (x + limit) * 16, dots = 0;
-    if (!alpha || limit <= 0) return x;
-    if (pl_coded(text)) {
-        int scale = pl_old_scale(font), top = base - (font->cap + 7 * scale) / 2;
-        volatile u8 *display = fb;
-        if (top < 0 || top + 8 * scale >= PLH || x < 0 || x >= PLW) return x;
-        fb = (volatile u8 *)pl_back;
-        draw_text_limited(x, top, text, scale, tone & 0xffffffU, (u32)((limit < PLW - x ? limit : PLW - x) / (6 * scale)));
-        fb = display;
-        return x + pl_width(font, text);
-    }
-    if (!from && !end && pl_width(font, text) > limit + 1) stop -= font->glyph[193].advance, dots = 1;
-    while (*text && (!end || text < end)) {
-        const struct pl_glyph *g = pl_letter(font, &text);
-        int gx = (pen >> 4) + g->left, gy = base + g->top;
-        if (pen + g->advance > stop + 16) break;
-        if (pen >= x * 16 - 8)
-            for (int row = gy < 0 ? -gy : 0; row < g->h && gy + row < PLH; row++) {
-                const u8 *in = font->bits + g->at + row * g->w;
-                u32 *out = pl_back + (gy + row) * PLW + gx;
-                for (int column = gx < 0 ? -gx : 0; column < g->w && gx + column < PLW; column++) {
-                    u32 c;
-                    if (!in[column]) continue;
-                    c = in[column] == 255U ? light : pl_part_of(light, in[column] + 1U);
-                    out[column] = pl_over(out[column], c & 0xffffffU, pl_keep(c));
-                }
-            }
-        pen += g->advance;
-    }
-    if (dots) (void)pl_say(font, (pen + 8) >> 4, base, "\xe2\x80\xa6", 0, tone, 200, 0);
-    return (pen + 8) >> 4;
-}
+/* ---- words ---- */
 
 /* The menu's words are capitals, a theme's are as it says. */
 static const char *pl_cased(const char *text, u32 letters, char *out, u32 size, int name) {
@@ -415,7 +237,9 @@ static int look_press(u32 code, int *redraw) {
 /* ---- pictures ---- */
 
 static struct pl_slot *pl_get(int id) {
-    struct pl_slot *slot = pl_picture_of(id, pl_pack.map != 0);
+    u32 reads = pl_reads;
+    struct pl_slot *slot = pl_picture_of(id, pl_pack.map != 0 && !pl_enough());
+    if (pl_reads != reads) pl_page.left -= (int)pl_pack.pics[id].raw;
     if (!slot && id >= 0 && (u32)id < pl_pack.pic_count && (u32)id / 32U < 128U &&
         !(pl_bad[id / 32] >> (id % 32) & 1U) && (u32)pl_missing < sizeof(pl_missing_id) / sizeof(pl_missing_id[0]))
         pl_missing_id[pl_missing++] = id;
@@ -494,30 +318,6 @@ static const struct pl_slot *pl_game_picture(u32 item, int w, int h, int fit, in
     return slot;
 }
 
-/* Inside a box, its corners round. zoom: 256 is its own size. */
-static void pl_put_game(const struct pl_slot *slot, int cx, int cy, int zoom, int radius, u32 share) {
-    const u32 *head = (const u32 *)(const void *)pl_bytes(slot), *in = head + 4;
-    int own_w = (int)head[1], own_h = (int)head[2], w = own_w * zoom / 256, h = own_h * zoom / 256, x = cx - w / 2, y = cy - h / 2;
-    if (w <= 0 || h <= 0) return;
-    if (radius * 2 > w) radius = w / 2;
-    if (radius * 2 > h) radius = h / 2;
-    for (int row = y < 0 ? -y : 0; row < h && y + row < PLH; row++) {
-        int d = row < radius ? radius - row : row >= h - radius ? row - (h - radius) + 1 : 0, inset = 0, from, to;
-        const u32 *line = in + (row * own_h / h) * own_w;
-        u32 *out = pl_back + (y + row) * PLW;
-        while (d && inset < radius && (radius - inset) * (radius - inset) + d * d > radius * radius + radius) inset++;
-        from = inset < -x ? -x : inset, to = w - inset > PLW - x ? PLW - x : w - inset;
-        if (w == own_w && share >= 256U) {
-            for (int c = from; c < to; c++) out[x + c] = line[c];
-            continue;
-        }
-        for (int c = from; c < to; c++) {
-            u32 p = pl_part_of(line[c * own_w / w], share);
-            out[x + c] = share >= 256U ? line[c * own_w / w] : pl_over(out[x + c], p & 0xffffffU, 256U - share);
-        }
-    }
-}
-
 /* ---- the parts of a page ---- */
 
 struct pl_words { char label[128], value[72]; };
@@ -578,7 +378,7 @@ static void pl_list(const int *o) {
         return;
     }
     for (int pass = 0; pass < 2; pass++) /* the lit one is under every name */
-        for (int i = first; i < first + rows && i < count; i++) {
+        for (int i = first; i < first + rows && i < count && !pl_enough(); i++) {
             struct pl_words w;
             const char *value, *name;
             u32 item = item_on_row((u32)i), tone;
@@ -705,7 +505,7 @@ static void pl_carousel(const int *o, int cam) {
     int step = o[14], item = vertical ? o[10] : o[9], cross = vertical ? o[9] : o[10], room = vertical ? o[4] : o[5];
     if (!count || step <= 0) return;
     middle = (cam + 128) >> 8;
-    for (int n = reach * 2; n >= 0; n--) { /* the outer ones first, the middle one on top */
+    for (int n = reach * 2; n >= 0 && !pl_enough(); n--) { /* the outer ones first, the middle one on top */
         int side = n & 1 ? -(n + 1) / 2 : n / 2, i, rel, near, along, across, size, row, w, h;
         if (o[22] == 1) side = reach - n;
         if (o[22] == 2) side = n - reach;
@@ -742,7 +542,8 @@ static void pl_grid(const int *o, int cam) {
     if (first > last - rows + 1) first = last - rows + 1;
     if (first < 0) first = 0;
     for (int pass = 0; pass < 2; pass++)
-        for (int i = (first > 0 ? first - 1 : 0) * columns; i < count && i < (first + rows + 1) * columns; i++) {
+        for (int i = (first > 0 ? first - 1 : 0) * columns; i < count && i < (first + rows + 1) * columns && !pl_enough(); i++) {
+            pl_page.left -= 400;
             int near = i == (int)selection ? 128 + pl_eased(boot_ms()) / 2 : 0;
             int x = o[2] + ((o[16] + o[9] / 2 + i % columns * (o[9] + o[14])) >> 4);
             int y = o[3] + ((o[17] + o[10] / 2 + (i / columns - first) * step) >> 4);
@@ -1064,7 +865,7 @@ static void pl_follow(u64 now) {
 
 static void pl_ops(const int (*ops)[PL_OP], u32 count, int cam) {
     int said = 0;
-    for (u32 i = 0U; i < count; i++) {
+    for (u32 i = 0U; i < count && !pl_enough(); i++) {
         const int *o = ops[i];
         switch (o[0]) {
         case PL_PIC:
@@ -1072,7 +873,6 @@ static void pl_ops(const int (*ops)[PL_OP], u32 count, int cam) {
                 const struct pl_slot *slot = pl_get(o[6]);
                 if (slot) pl_background = o[6], pl_put(slot, &pl_pack.pics[o[6]], o[2], o[3], 256U);
                 else if ((slot = pl_picture_of(pl_background, 0)) != 0) pl_put(slot, &pl_pack.pics[pl_background], 0, 0, 256U);
-                else pl_fill(0, 0, PLW, PLH, 0, 0xff101014U);
             } else pl_draw(o[6], o[2], o[3], 256U);
             break;
         case PL_TEXT: if (o[1] == 5) said = 1; pl_text(o); break;
@@ -1090,20 +890,6 @@ static void pl_ops(const int (*ops)[PL_OP], u32 count, int cam) {
     pl_notice(said);
 }
 
-static void pl_show(void) {
-    u32 crtc = 0U;
-    const u64 *from = (const u64 *)(const void *)pl_back;
-    volatile u64 *to = (volatile u64 *)fb;
-    (void)sys_ioctl(fb_fd, PL_VSYNC, &crtc);
-    BIRD_PROFILE_RECTANGLE(0, 0, PLW, PLH);
-    for (u32 n = PLW * PLH / 2U; n; n -= 4U, from += 4, to += 4) {
-        xrgb_quad a = ((const xrgb_quad *)from)[0], b = ((const xrgb_quad *)from)[1];
-        ((volatile xrgb_quad *)to)[0] = a;
-        ((volatile xrgb_quad *)to)[1] = b;
-    }
-    framebuffer_barrier();
-}
-
 #ifdef PL_MEASURE /* tools/plumage/cost.py */
 #define PL_COUNTED __attribute__((noinline))
 #else
@@ -1114,12 +900,12 @@ static PL_COUNTED void pl_compose(u64 now) {
     const int (*ops)[PL_OP];
     pl_serial++;
     pl_missing = 0, pl_game_wait = 0, pl_name_width = 0U;
+    pl_begin();
     pl_follow(now);
     eased = (u32)pl_eased(now);
     if (view == VIEW_SEARCH || view == VIEW_CHOICES || view == VIEW_ADD) {
         const struct pl_slot *slot = pl_picture_of(pl_background, 0);
         if (slot) pl_put(slot, &pl_pack.pics[pl_background], 0, 0, 256U);
-        else pl_fill(0, 0, PLW, PLH, 0, 0xff101014U);
         pl_fill(0, 0, PLW, PLH, 0, 0xc4101014U);
         if (view == VIEW_SEARCH) pl_search_page();
         else if (view == VIEW_ADD) pl_add_page();
@@ -1131,7 +917,6 @@ static PL_COUNTED void pl_compose(u64 now) {
         return;
     }
     ops = pl_screen(pl_place_of(selection), pl_kind(), &count);
-    if (!count) pl_fill(0, 0, PLW, PLH, 0, 0xff101014U);
     pl_ops(ops, count, pl_at.from + (pl_at.to - pl_at.from) * (int)eased / 256);
     pl_show();
 #ifdef PL_MEASURE
@@ -1218,6 +1003,7 @@ static int pl_reading(void) { /* something is still to be fetched */
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (saver || menu_dim_level) pl_page.whole = 1; /* something else was on the screen */
     if (!pl_awake()) return timeout_ms;
     if (pl_reading() && look_may_animate()) return 0U;
     if (!pl_moving(now) && !pl_running(now)) return timeout_ms;
@@ -1233,7 +1019,7 @@ static void look_service(void) {
         pl_read_clock();
         if (!pl_tried_card || pl_pack.map) {
             pl_tried_card = 1;
-            if (pl_open(PL_CARD, 0)) pl_background = -1;
+            if (pl_open(PL_CARD, 0)) pl_background = -1, pl_page.whole = 1;
             pl_ahead_at = 0U;
         }
         if (pl_awake() && pl_pack.place_count) {
@@ -1264,3 +1050,65 @@ static void look_service(void) {
         (void)pl_picture_of(pl_ahead(), 1);
     } else (void)pl_ahead_game();
 }
+
+#ifndef HANDOFF_ACTION_PATH
+static void refresh_menu(void);
+
+/* Every root as it is moved to, then every page of the file whether a root
+ * leads to it or not, then our own pages in its letters. 0: a page came to the
+ * end of a frame's work (PL_WORK), which no theme does. */
+static int pl_try_all(void) {
+    u64 now = 1000U;
+    int most = PL_WORK;
+    view = VIEW_MENU, menu_page = 0U, selection = 0U;
+    refresh_menu();
+    for (u32 i = 0U; i < 2U * current_count(); i++, now += 60U) {
+        selection = i / 2U;
+        pl_compose(now);
+        most = pl_least(most, pl_page.left);
+    }
+    for (u32 i = 0U; i < 3U * pl_pack.place_count; i++) {
+        u32 count, which = i % 3U;
+        const int (*ops)[PL_OP] = pl_screen(&pl_pack.places[i / 3U], which, &count);
+        menu_page = which ? MENU_NODE_PLAY : 0U, selection = 0U;
+        refresh_menu();
+        pl_serial++;
+        pl_page.whole = 1;
+        pl_begin();
+        pl_ops(ops, count, 0);
+        pl_show();
+        most = pl_least(most, pl_page.left);
+    }
+    view = VIEW_SEARCH;
+    pl_compose(now);
+    view = VIEW_MENU;
+    return pl_least(most, pl_page.left) > 0;
+}
+
+/* menu --try FILE: the start file of a theme that nobody signed, before it is
+ * chosen. All that is in it is drawn once, into memory, by the program that
+ * would draw it, as nobody and for five seconds at most. Touches no screen,
+ * button or card. 0: it may be chosen. 1: not a file for us. 2: too much on
+ * a page. 3: still root.
+ * Ended by a signal: it would have done that to the start. */
+static int look_try(const char *path) {
+    static const long limit[4] = {0, 0, 5, 0};
+    long fd = fixed_open(path, O_RDONLY | O_CLOEXEC), bytes, map, screen;
+    if (fd < 0) return 1;
+    bytes = sys_lseek((int)fd, 0, 2);
+    if (bytes < 64 || bytes > PL_START_BYTES) return 1;
+    map = (long)sys_mmap_readonly((int)fd, (u64)bytes);
+    screen = syscall6(222, 0, PLW * PLH * 4L, 3 /* read, write */, 0x22 /* private, of no file */, -1, 0);
+    if ((u64)map >= (u64)-4095L || (u64)screen >= (u64)-4095L) return 1;
+    sys_close((int)fd);
+    (void)syscall6(167, 38, 1, 0, 0, 0, 0);            /* prctl: no new rights */
+    (void)syscall6(159, 0, 0, 0, 0, 0, 0);             /* setgroups: none */
+    (void)syscall6(149, 65534, 65534, 65534, 0, 0, 0); /* setresgid */
+    (void)syscall6(147, 65534, 65534, 65534, 0, 0, 0); /* setresuid */
+    if (!syscall6(174, 0, 0, 0, 0, 0, 0) || !syscall6(175, 0, 0, 0, 0, 0, 0)) return 3;
+    if (syscall6(103, 0, (long)limit, 0, 0, 0, 0)) return 1; /* setitimer */
+    fb = (volatile u8 *)screen, fb_fd = -1;
+    if (!pl_take(-1, (const u8 *)map, (u32)bytes)) return 1;
+    return pl_try_all() ? 0 : 2;
+}
+#endif

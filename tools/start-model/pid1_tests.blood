@@ -58,6 +58,16 @@ test "views: bird-run's own wait is enough for its games" {
     assert safe("native without PipeWire's order", r)
     assert live("native without PipeWire's order", r, 0u8)
 }
+// It does not wait for PipeWire, which would have covered the views too.
+test "views: the small player waits for them by itself" {
+    let r = plain(core_set())
+    r.small = true
+    r.no_script = true
+    assert safe("small player", r)
+    assert live("small player", r, 0u8)
+    r.no_views_wait = true
+    assert !safe("small player, no views wait", r)
+}
 test "views: the script's launch leans on PipeWire's order" { assert !safe("script without PipeWire's order", alone()) }
 test "planted: neither wait" {
     let r = alone()

@@ -1,0 +1,11 @@
+birdapp	1
+id	skylark
+number	1
+version	0.1
+name	skylark
+about	One row under a wide sky that follows the clock
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	SKYLARK
+menu	1

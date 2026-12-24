@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace saves
+
+test "slots" { run_slots("slots", .{ moves: 5u8 }, true) }
+test "slots, battery not in the state" { run_slots("slots, battery not in the state", .{ moves: 5u8, inside: false }, true) }
+// One safeguard less each.
+test "slots, the first look always writes" { run_slots("the first look always writes", .{ moves: 4u8, writes_first: true }, false) }
+test "slots, not published first" { run_slots("not published first", .{ moves: 4u8, publish: false }, false) }
+test "slots, not held" { run_slots("not held", .{ moves: 4u8, hold: false }, false) }
+test "slots, the newer file not named" { run_slots("the newer file not named", .{ moves: 4u8, names: false }, false) }

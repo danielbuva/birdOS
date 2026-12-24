@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Cardinal as a look (launcher/bird-look.h): the buttons keep the menu's own
+ * meaning. */
+#define LOOK_NAME "cardinal"
+#define LOOK_CODE "cardinal/cardinal.h"
+#define LOOK_PICTURES 1
+#define LOOK_FILM_COST(wave) cd_compose((wave) ? 128 : 0, 256)

@@ -1,0 +1,11 @@
+birdapp	1
+id	robin
+number	1
+version	0.1
+name	Robin
+about	A garden that follows the seasons
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	ROBIN
+menu	1

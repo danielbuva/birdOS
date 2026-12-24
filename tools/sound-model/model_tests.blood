@@ -10,6 +10,11 @@ test "a taken codec is waited for" { at_start("waits for the codec", .{ number_f
 test "the service does not wait" { at_start("service does not wait", .{ service_waits: false, number_first: false }, true) }
 test "bird-chime misses the g" { at_start("missed g", .{ looks_again: false }, true) }
 
+// The small player (apps/player, off).
+test "small player" { at_start("small player", .{ player: true }, false) }
+test "small player, does not ask" { at_start("small player, does not ask", .{ player: true, service_dies: false, asks_release: false }, true) }
+test "small player, a new service does not wait" { at_start("small player, no lock", .{ player: true, waits_player: false }, true) }
+
 test "outputs and sleep" { outputs("route", .{}, false) }
 test "a wake looks at the output in use only" { outputs("wake by use", .{ by_index: false }, true) }
 test "the level is kept asleep" { outputs("kept asleep", .{ note_awake: false }, true) }

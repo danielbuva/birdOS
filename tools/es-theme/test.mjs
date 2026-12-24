@@ -81,4 +81,13 @@ for (let n = 0; n < +count; n++) save(`bad-${n}`, () => {
     for (let k = 1 + any(6); k--;) index[n % 4 === 1 ? any(tables) : n % 4 === 2 ? tables + any(ops - tables) : ops + any(index.length - ops)] = any(3) ? odd[any(odd.length)] : any(4) ? any(2000) - 500 : any(2 ** 32) | 0;
   });
 });
+// ---- as much work as a file can ask for ----
+const heavy = (screen) => { const p = Object.assign(new Pack(), { pics: pack.pics, fonts: pack.fonts }); for (const { key } of pack.places) p.places.push({ key, screens: [screen, screen, screen], item: [back, back], flags: 1 }); return p.write('test'); };
+const many = (o) => Array.from({ length: 64 }, () => op(o));
+const large = { 2: 0, 3: 0, 4: 720, 5: 480, 7: white, 8: white, 9: 720 * 16, 10: 480 * 16, 12: 256, 13: 255, 24: 100, 25: 1, 26: 0x40ffffff };
+save('heavy-grids', () => heavy(many({ 0: 10, ...large, 14: -719 * 16, 15: -479 * 16, 18: 31, 19: 127 * 256 + 1, 20: back, 21: 2 })));
+save('heavy-rows', () => heavy(many({ 0: 9, ...large, 13: 100, 14: 1, 23: 15 })));
+save('heavy-lists', () => heavy(many({ ...list, 5: 480, 12: 65, 13: 63, 15: back, 19: 0x40ffffff, 18: 480, 22: 240 })));
+save('heavy-far', () => heavy(many({ 0: 10, ...large, 2: 30000, 14: 32767, 15: 1, 18: 31, 19: 127 * 256 + 1 })));
+save('heavy-pictures', () => { const p = Object.assign(new Pack(), { fonts: pack.fonts }); const ids = Array.from({ length: 64 }, (_, n) => p.picture(paint(720, 480, () => [n, n, n, 255]), true)); for (const { key } of pack.places) p.places.push({ key, screens: Array(3).fill(ids.map((id) => op({ 0: 1, 6: id }))), item: [-1, -1], flags: 1 }); return p.write('test'); });
 console.log('es-theme: ok');
