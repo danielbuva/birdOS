@@ -1,6 +1,7 @@
 /* Read-only look at the AXP717's power key registers over /dev/i2c-0.
  * Each read is one I2C transfer: the register number out, one byte in.
  * No data byte is ever sent, so nothing on the chip can change. */
+/* Build: clang --target=aarch64-linux-gnu -O2 -ffreestanding -nostdlib -static -fuse-ld=lld */
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef long l;
 struct msg { u16 addr, flags, len; u8 *buf; };
 struct rdwr { struct msg *msgs; u32 n; };
