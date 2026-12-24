@@ -30,8 +30,17 @@ static void pause_host(const char *what)
 static void publish(const char *dir, const char *name)
 {
     char stage[512], target[512];
+    const char *to = getenv("TO");
     snprintf(stage, sizeof(stage), "%s/.bird-save-XXXXXX", dir);
     snprintf(target, sizeof(target), "%s/%s", dir, name);
+    if (to && *to) {            /* only a rename to a new name */
+        snprintf(stage, sizeof(stage), "%s/%s", dir, to);
+        pause_host("staged");
+        int d = open(dir, O_RDONLY | O_DIRECTORY);
+        DIE(d < 0 || rename(target, stage) || fsync(d) || close(d));
+        pause_host("published");
+        return;
+    }
     int fd = mkstemp(stage);
     static char data[32768];
     memset(data, 'N', sizeof(data));

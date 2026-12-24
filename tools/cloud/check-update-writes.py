@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lose power after every single card write of an update, and look what starts.
 
-usage: check-update-writes.py [--only NAME,...] [--keep DIR]
+usage: check-update-writes.py [--only NAME,...] [--keep DIR] [--shuffle]
            [--start QEMU UBOOT_DIRECTORY IMAGE DTB DOSFSTOOLS [--bird-boot DIRECTORY]]
            KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-writes.py --new BUNDLE --keys PUBLIC [--old BUNDLE] [--only ...] [--keep DIR]
@@ -48,8 +48,14 @@ with U-Boot behind it, and fails if U-Boot had to help. DIRECTORY is what
 kernel/bird-boot/build.sh made with that u-boot-dtb.bin and sector 384. SYSTEM needs a complete guest start, not this board.
 update-writes-docker.sh runs all of it in a container.
 
-A card may tear a write inside a sector or lose what it only cached. Neither is
-in the log. Needs fsck.fat and what check-update-guest.py needs.
+--shuffle gives the guest a card with a write cache, which may store the writes
+between two flushes in any order. Instead of every cut it looks at the cards with
+one or two of those writes missing, or one there before all others. A card with a
+file whose blocks are marked free is allowed if the file is the update's own
+temporary one: the next step moves it out of the way, which is tried with new saves.
+
+A card may tear a write inside a sector, or say that it stored what it only
+cached. Neither is tried. Needs fsck.fat and what check-update-guest.py needs.
 """
 import argparse
 from array import array
@@ -57,6 +63,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import gzip
 import hashlib
 import importlib
+import itertools
 import json
 import mmap
 import os
@@ -77,6 +84,7 @@ rescue, card_map = rescue_guest.rescue, importlib.import_module("card_map")
 themes = importlib.import_module("themes")
 FAT_AT, FAT_SIZE = rescue_guest.FAT_AT, rescue_guest.FAT_SIZE
 DATA_AT = FAT_AT + FAT_SIZE
+PAIRS = 10  # Writes between two flushes of which any two are left out.
 LOST = MIB  # A lost kernel would be more.
 SHM = os.environ.get("BIRD_WRITES_DIR", "/dev/shm")  # Cards and trees being looked at.
 STARTED = 20  # Seconds a real build runs on after /init.
@@ -250,7 +258,7 @@ def choose(work, tree, theme):
 class Fat:
     """BIRD's folders and file tables, as Linux and the loader follow them."""
     def __init__(self, view):
-        self.view = view
+        self.view, self.after = view, None  # after: what the check makes of it.
         sector, per, reserved, tables = struct.unpack_from("<HBHB", view, 11)
         length, = struct.unpack_from("<I", view, 36)
         self.table, self.length = reserved*sector, length*sector
@@ -455,7 +463,8 @@ class Card:
 ZEROS = bytes(MIB)
 
 
-def log_entries(path):
+def log_entries(path, flushes=False):
+    """(byte, body) of every write, and None for a flush."""
     with path.open("rb") as log:
         magic, _, count, sector = struct.unpack("<QQQI", log.read(28))
         assert magic == 0x6a736677736872, "not a write log"
@@ -464,6 +473,8 @@ def log_entries(path):
             log.seek(at)
             start, length, flags, _ = struct.unpack("<QQQQ", log.read(32))
             at += sector
+            if flags & 1 and flushes:
+                yield None
             if flags & 5:  # A flush or a discard carries no data.
                 continue
             log.seek(at)
@@ -471,21 +482,25 @@ def log_entries(path):
             at += length*sector
 
 
+def touched(card, at, body):
+    """(is it BIRD's, was it metadata) of a write to this card."""
+    boot = FAT_AT <= at < DATA_AT
+    if not boot and at < DATA_AT:
+        raise AssertionError("a write outside both volumes")
+    if boot:
+        first = (at-FAT_AT-card.boot.heap)//card.boot.cluster+2
+        last = (at-FAT_AT+len(body)-1-card.boot.heap)//card.boot.cluster+2
+        return boot, first < 2 or not card.boot.used.isdisjoint(range(first, last+1))
+    volume = card.data
+    a, b = at-DATA_AT, at-DATA_AT+len(body)
+    return boot, a < volume.heap or any(volume.at(x) < b and a < volume.at(y+1)
+                                        for runs in volume.listed for x, y in runs)
+
+
 def states(card, log):
     """Apply the log write by write. Yields (write, is it BIRD's, was it metadata)."""
     for number, (at, body) in enumerate(log_entries(log)):
-        boot = FAT_AT <= at < DATA_AT
-        if not boot and at < DATA_AT:
-            raise AssertionError("a write outside both volumes")
-        if boot:
-            first = (at-FAT_AT-card.boot.heap)//card.boot.cluster+2
-            last = (at-FAT_AT+len(body)-1-card.boot.heap)//card.boot.cluster+2
-            tables = first < 2 or not card.boot.used.isdisjoint(range(first, last+1))
-        else:
-            volume = card.data
-            a, b = at-DATA_AT, at-DATA_AT+len(body)
-            tables = a < volume.heap or any(volume.at(x) < b and a < volume.at(y+1)
-                                            for runs in volume.listed for x, y in runs)
+        boot, tables = touched(card, at, body)
         step = 512 if tables else len(body)
         for i in range(0, len(body), step):
             card.write(at+i, body[i:i+step])
@@ -494,9 +509,89 @@ def states(card, log):
             yield number, boot, tables
 
 
+def windows(log):
+    """The writes between two flushes: a cache may store them in any order."""
+    first, window = 0, []
+    for entry in log_entries(log, flushes=True):
+        if entry:
+            window.append(entry)
+        elif window:
+            yield first, window
+            first, window = first+len(window), []
+    if window:
+        yield first, window
+
+
+def shuffles(log, read, write, part=0, parts=1):
+    """Cards that a cache can leave: one write missing, or two in a window of up
+    to PAIRS, or one that came before all that are missing. Applies the log with
+    write(byte, body) and yields (name, [(byte, body)] over that)."""
+    counted = 0
+    for first, window in windows(log):
+        versions = {}  # sector: [(write, body)], oldest first
+        for n, (at, body) in enumerate(window):
+            for i in range(0, len(body), 512):
+                versions.setdefault(at+i, [(-1, read(at+i, 512))]).append((n, body[i:i+512]))
+
+        def without(n, missing):
+            """The sectors that look different when these of the first n writes are missing."""
+            over = []
+            for sector in sorted({x for m in missing for x in range(window[m][0], window[m][0]+len(window[m][1]), 512)}):
+                done = [v for v in versions[sector] if v[0] <= n]
+                left = [v for v in done if v[0] not in missing][-1][1]
+                if left == done[-1][1]:
+                    continue
+                if over and over[-1][0]+len(over[-1][1]) == sector:
+                    over[-1][1] += left
+                else:
+                    over.append([sector, bytearray(left)])
+            return over
+        few = max(1, len(window)//20)  # Of a long run of data, 20 places to stop.
+        for n in range(-1, len(window)):
+            if n >= 0:
+                write(*window[n])
+            if n % few and n < len(window)-3:
+                continue
+            found = [((m,), "without") for m in range(n)]
+            if len(window) <= PAIRS:
+                found += [(pair, "without") for pair in itertools.combinations(range(n), 2)]
+            found += [((m,), "and") for m in range(n+2, len(window))]
+            for numbers, how in found:
+                counted += 1
+                if counted % parts == part:
+                    over = without(n, numbers) if how == "without" else [window[numbers[0]]]
+                    if over:
+                        yield f"{first+n} {how} {' '.join(str(first+m) for m in numbers)}", over
+
+
+def shuffled(card, log, part, parts):
+    """Like states(), for a card with a write cache."""
+    def write(at, body):
+        boot, tables = touched(card, at, body)
+        card.write(at, body)
+        if tables:
+            card.read_boot() if boot else card.read_data()
+
+    for name, over in shuffles(log, lambda at, size: bytes(card.view[at:at+size]), write, part, parts):
+        before = [(at, bytes(card.view[at:at+len(body)])) for at, body in over]
+        kinds = [touched(card, at, body) for at, body in over]
+        volumes = card.boot, card.data
+        for at, body in over:
+            card.write(at, body)
+        tables = {boot for boot, table in kinds if table}
+        if True in tables:
+            card.read_boot()
+        if False in tables:
+            card.read_data()
+        yield name, kinds[0][0], bool(tables)
+        for at, body in before:
+            card.write(at, body)
+        card.boot, card.data = volumes
+
+
 # ---- what each cut has to leave ----
-def look(job):
-    """Replay one case. Returns its report and the writes worth starting from."""
+def look(job, shuffle=None):
+    """Replay one case. shuffle: (n, parts), the nth part of its shuffled cards. Returns its report and the writes worth starting from."""
     name, image, log, work, builds, allowed, want, theme, made = job
     descriptions = {n: json.loads((work/n/"build.json").read_bytes()) for n in builds}
     selectors = {tuple(d["boot"][u.SELECTOR]): n for n, d in descriptions.items()}
@@ -505,11 +600,12 @@ def look(job):
     large = {tuple(row): work/n/tree/path for n, d in descriptions.items() for tree in ("boot", "runtime")
              for path, row in d[tree].items() if row[0] > MIB}
     card = Card(image, work)
-    seen, problems, ends = set(), [], {}
+    seen, problems = set(), []
+    known = {row[1] for d in descriptions.values() for tree in ("boot", "runtime") for row in d[tree].values()}
+    known.update(want.values())
     count = most = torn = 0
     chosen = {}  # reason: write
-    fat = card.checked()
-    previous = None
+    fat = previous = None
 
     def build(volume):
         found = "/"+u.SELECTOR in volume.files and card.record(volume, FAT_AT, "/"+u.SELECTOR)
@@ -541,8 +637,9 @@ def look(job):
 
     def inspect(number, boot, tables):
         nonlocal fat, most, previous
-        if boot and tables:
-            fat = card.checked()
+        if card.boot.after is None:
+            card.boot.after = card.checked()
+        fat = card.boot.after
         if fat.damaged:
             return f"damaged folders after the check: {sorted(fat.damaged)}"
         before, after = build(card.boot), build(fat)
@@ -560,6 +657,8 @@ def look(job):
             return f"{lost} bytes lost"
         if lost > most:
             most, chosen["most lost"] = lost, number
+        if shuffle:
+            return
         if after != previous:
             if previous:
                 chosen["last of "+previous], chosen["first of "+after] = last, number
@@ -572,9 +671,9 @@ def look(job):
 
     last = free = 0
     others = {}
-    for number, boot, tables in states(card, log):
+    for number, boot, tables in shuffled(card, log, *shuffle) if shuffle else states(card, log):
         count += 1
-        if count % 20000 == 0:
+        if count % (1000 if shuffle else 20000) == 0:
             print(f"   {name}: {count} cuts checked so far", flush=True)
         if card.data.halves:
             torn += 1
@@ -583,6 +682,9 @@ def look(job):
             free += 1
             chosen.setdefault("first marked free", number)
             chosen["last marked free"] = number
+            named = [path for path in card.data.unmarked if not card_map.OURS.match(path)]
+            if shuffle and named:
+                problems.append(f"write {number}: marked free {named[:5]}")
             for path in card.data.unmarked:
                 others.setdefault(path, [0, number])[0] += 1
         problem = inspect(number, boot, tables)
@@ -591,9 +693,12 @@ def look(job):
             if len(problems) < 4:
                 chosen[problem] = number
         # Every different set of whole files the owner can be left with.
-        if tables:
+        if tables or shuffle:
+            def holds(volume, base, path):
+                found = card.record(volume, base, path)  # Shuffled cards have too many kinds of damage.
+                return found if not shuffle or not found or found[1] in known else (found[0], "damaged")
             mark = hashlib.sha256(repr([sorted(
-                (p, card.record(v, base, p)) for p in v.files if not p.startswith("/holes/"))
+                (p, holds(v, base, p)) for p in v.files if not p.startswith("/holes/"))
                 for v, base in ((fat, FAT_AT), (card.data, DATA_AT))]).encode()).digest()
             if mark not in seen:
                 seen.add(mark)
@@ -604,11 +709,15 @@ def look(job):
         if len(problems) > 20:
             break
         last = number
+        if shuffle and card.data.unmarked:
+            chosen.setdefault("first of "+" ".join(card.data.unmarked), number)
     card.close()
-    report = f"{name}: {count} cuts, {len(seen)} different cards, at most {most} bytes lost"
+    report = f"{name}: {count} {'shuffled cards' if shuffle else 'cuts'}, {len(seen)} different cards, at most {most} bytes lost"
     if torn:
         report += f", {torn} with a nameless entry on BIRD-DATA"
-    if free:
+    if free and shuffle:
+        report += f", {free} with files whose blocks are marked free"
+    elif free:
         report += f", {free} with files whose blocks are marked free: " + ", ".join(
             f"{path} ({times} from write {first})" for path, (times, first) in sorted(others.items())[:8])
         problems.append("a cut can leave a name that leads to free blocks. New saves would get the same blocks")
@@ -645,19 +754,38 @@ def recover(card, fat, root, work, builds, name, want, large, theme):
 
 # ---- really going on ----
 def cards(work, image, log, wanted, name):
-    """[(write, card)]: the card as each of these writes left it."""
+    """[(write, card)]: the card as each of these writes left it, or as shuffles() names it."""
     card = work/f"cut-{name}"
-    run("cp", "--sparse=always", image, card)
     jobs = []
+
+    def keep(f, mark, over=()):
+        f.flush()
+        cut = work/f"cut-{name}-{str(mark).replace(' ', '-')}"
+        run("cp", "--sparse=always", card, cut)
+        with cut.open("r+b") as other:
+            for at, body in over:
+                other.seek(at)
+                other.write(body)
+        jobs.append((mark, cut))
+
+    run("cp", "--sparse=always", image, card)
     with card.open("r+b") as f:
-        for number, (at, body) in enumerate(log_entries(log)):
+        def read(at, size):
+            f.seek(at)
+            return f.read(size)
+
+        def write(at, body):
             f.seek(at)
             f.write(body)
-            if number in wanted:
-                f.flush()
-                cut = work/f"cut-{name}-{number}"
-                run("cp", "--sparse=always", card, cut)
-                jobs.append((number, cut))
+        if any(isinstance(mark, str) for mark in wanted):
+            for mark, over in shuffles(log, read, write):
+                if mark in wanted:
+                    keep(f, mark, over)
+        else:
+            for number, (at, body) in enumerate(log_entries(log)):
+                write(at, body)
+                if number in wanted:
+                    keep(f, number)
     card.unlink()
     return jobs
 
@@ -795,6 +923,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only")
     parser.add_argument("--keep", type=Path)
+    parser.add_argument("--shuffle", action="store_true")
     parser.add_argument("--start", nargs="+", type=Path)
     parser.add_argument("--bird-boot", type=Path)
     parser.add_argument("--new", type=Path)
@@ -805,6 +934,8 @@ def main():
     kernel, python, busybox, *modules = options.inputs
     if bool(options.new) != bool(options.keys) or options.old and not options.new:
         parser.error("--new needs --keys, and --old needs both")
+    if options.shuffle and options.new:
+        parser.error("--shuffle is for the small builds: real ones have too many writes between two flushes")
     if options.bird_boot and (options.new or not options.start):
         parser.error("--bird-boot needs --start, and the small builds, which say who started them")
     if options.start:
@@ -864,6 +995,8 @@ def main():
                 node = lambda path: {"driver": "raw", "file": {"driver": "file", "filename": str(path)}}
                 args[at-1:at+1] = ["-blockdev", json.dumps({
                     "driver": "blklogwrites", "node-name": "card", "file": node(kwargs["card"]), "log": node(log[0])})]
+                if options.shuffle:
+                    args[args.index("sd-card,drive=card")] = "virtio-blk-pci,drive=card,request-merging=off"
             return capture(args, **kwargs)
         rescue_guest.capture = logged
 
@@ -979,8 +1112,11 @@ def main():
             run("aarch64-linux-gnu-gcc", "-O2", "-ffreestanding", "-nostdlib", "-static", "-mgeneral-regs-only",
                 "-fno-stack-protector", "-Wl,-e,begin", "-Wl,-Ttext=0x4c000000", "-Wl,--build-id=none",
                 update_guest.ROOT/"kernel/bird-boot/check/first-stage.c", "-o", work/"stage")
-        with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
-            for job, (name, report, problems, chosen, last) in zip(jobs, pool.map(look, jobs)):
+        workers = min(4, os.cpu_count() or 1)
+        parts = [(n, workers) for n in range(workers)] if options.shuffle else [None]
+        looks = [(job, part) for job in jobs for part in parts]
+        with ProcessPoolExecutor(workers) as pool:
+            for (job, _), (name, report, problems, chosen, last) in zip(looks, pool.map(look, *zip(*looks))):
                 print("FAIL" if problems else "ok", report, flush=True)
                 for problem in problems:
                     print("  ", problem, flush=True)

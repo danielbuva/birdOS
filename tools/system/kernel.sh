@@ -143,6 +143,8 @@ for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
 done
 # A rename to a shorter name left a wrong checksum on the card.
 recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
+# A power cut while a save was replaced could leave no save of its name.
+recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
@@ -192,7 +194,8 @@ fi
 start_code=0
 driver_match=$start_code
 quiet_events=$start_code
-page_records=$start_code
+# On: the menu comes 12 ms sooner on A (n=6 each, 2026-12-24), same memory.
+page_records=1
 tree_names=$start_code
 tree_sum=$start_code
 sysfs_activate=$start_code

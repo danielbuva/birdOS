@@ -14,7 +14,7 @@ release() { [ -z "$DISK" ] || hdiutil detach "/dev/$DISK" -force >/dev/null 2>&1
 trap 'release; rm -rf "$WORK"' EXIT
 trap 'exit 1' INT TERM
 attach() { # FILE [OPTION]
-	DISK=$(hdiutil attach -imagekey diskimage-class=CRawDiskImage -nobrowse ${2:-} "$1" | awk 'NR == 1 { sub("/dev/", "", $1); print $1 }')
+	DISK=$(hdiutil attach -imagekey diskimage-class=CRawDiskImage -nobrowse ${2:-} "$1" 2>/dev/null | awk 'NR == 1 { sub("/dev/", "", $1); print $1 }')
 	case $DISK in disk[0-9]*) ;; *) DISK=; fail "can't attach $1" ;; esac
 }
 code() { "$APP" look "$DISK" | tee "$WORK/look" >&2; sed -n 's/^To change this card, call it //p' "$WORK/look"; }

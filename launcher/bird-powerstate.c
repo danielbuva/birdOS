@@ -424,6 +424,9 @@ static void refresh_power_state(int log_mode) {
 #define INPUT_LIMIT USB "input_current_limit"
 #define CHARGE_BEHAVIOUR BATTERY "charge_behaviour"
 #define CHARGE_FAULTS BATTERY "charge_faults"
+#define CHARGE_VOLTAGE BATTERY "voltage_max"
+#define CELL_VOLTAGE BATTERY "voltage_now"
+#define FULL_CHARGE_UV 4200000 /* the board tree's, as the driver sets it */
 #define MIN_INPUT 100000
 #define LINK_INPUT 500000
 #define POWERED_SECONDS 10
@@ -440,6 +443,7 @@ struct charger {
     int faults;
     s64 configured_ns;
     s64 cable_ns;
+    int armed, ready; /* the tick, and the ready marker */
 };
 
 static struct charger charge = {
@@ -741,30 +745,52 @@ static int settings_changed(int fd) {
     return changed;
 }
 
+/* The charger enable bit resets at power off, so the cap holds while off only
+ * through the charge voltage, which the chip keeps. It only ever goes down
+ * here. A cell above 104 percent of it would be reported as over-voltage. */
+static void lower_charge_voltage(void) {
+    int target = off_charge_uv(charge.settings);
+    int now = read_integer(CHARGE_VOLTAGE), cell = read_integer(CELL_VOLTAGE);
+    if (now <= 0 || cell <= 0) return;
+    while (target < now && cell > target + 120000) target += 100000;
+    if (target < now) write_number(CHARGE_VOLTAGE, target);
+}
+
+/* Every start's driver probe puts it back. This covers a restart of this
+ * service alone, and a probe whose write failed. Until it reads back full,
+ * every charger tick tries again. */
+static int restore_owed = 1;
+static void restore_charge_voltage(void) {
+    int now = read_integer(CHARGE_VOLTAGE);
+    if (now >= FULL_CHARGE_UV) restore_owed = 0;
+    else if (now > 0) write_number(CHARGE_VOLTAGE, FULL_CHARGE_UV);
+}
+
 static void charge_stop(int status) __attribute__((noreturn));
 static void charge_stop(int status) {
     syscall6(35, AT_FDCWD, (long)BATTERY_NATIVE_READY, 0, 0, 0, 0);
     if (charge.saved_input && value_is(USB "online", "1"))
         apply_input(NORMAL_INPUT);
     if (flash_phase || leds_owed) restore_leds();
+    if (!status) lower_charge_voltage(); /* SIGTERM: a shutdown */
     sys_exit(status);
 }
 
 static void charge_tick(int fd, int gauge_event) {
-    static int armed, ready;
+    if (restore_owed) restore_charge_voltage();
     int ok = update_charger(gauge_event);
     int monitor = !ok || charge.online;
-    if (monitor != armed) {
+    if (monitor != charge.armed) {
         int seconds = monitor ? POWERED_SECONDS : 0;
         struct itimerspec timer = {{seconds, 0}, {seconds, 0}};
         if (sys_timerfd_settime(fd, &timer) < 0) charge_stop(5);
-        armed = monitor;
+        charge.armed = monitor;
     }
-    if (ok && !ready) {
+    if (ok && !charge.ready) {
         long marker = sys_open(BATTERY_NATIVE_READY, O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
         if (marker < 0) charge_stop(5);
         sys_close((int)marker);
-        ready = 1;
+        charge.ready = 1;
     }
 }
 

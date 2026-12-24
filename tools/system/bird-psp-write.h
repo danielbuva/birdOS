@@ -31,11 +31,12 @@ static bool BirdKeepPoint(const std::string &path, unsigned slots) {
     }
     if (to.empty())
         to = stem + "_kept.ppst";
-    int dir = bird_save_parent(to.data());
-    if (dir < 0)
-        return false;
-    bool ok = !rename(path.c_str(), to.c_str());
-    return bird_save_sync(dir) && ok;
+    // A copy, not a rename: exFAT can lose a file renamed to a new name. The
+    // new point replaces this one afterwards.
+    bird_save *out = bird_save_begin(to.c_str(), false);
+    bool ok = out && !stat(path.c_str(), &st) && BirdCopyState(path.c_str(), out->fd);
+    const timespec times[] = { st.st_atim, st.st_mtim };    // the date the list shows
+    return out && bird_save_end(out, ok && !futimens(out->fd, times), nullptr);
 }
 
 bool CChunkFileReader::BirdWritePoint(const std::string &claim) {

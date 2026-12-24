@@ -15,11 +15,12 @@ def io_thread(root, card):
     return free
 LINUX = os.environ.get("LINUX", "linux")
 TRACE = None
+NAME_, TO, BEFORE = (os.environ.get("RENAME", "::0")).split(":")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 def guest(card, mode, name="", before=0, on_pause=None):
     cmd = [LINUX, "mem=64M", f"ubd0={card}", "rootfstype=hostfs", f"rootflags={HERE}/root", "rw", "init=/init",
-           f"MODE={mode}", f'NAME="{name}"', f"BEFORE={before}", "con=null", "con0=fd:0,fd:1", "quiet"]
+           f"MODE={mode}", f'NAME="{name}"', f"BEFORE={before}", f'TO="{TO}"', "con=null", "con0=fd:0,fd:1", "quiet"]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
     out = []
     for line in iter(p.stdout.readline, b""):
@@ -118,16 +119,21 @@ def run(name, before, fsck=False, prefix=False):
         elif not at_: verdict = "MISSING, new left under the temporary name" if staged else "MISSING"
         elif len(at_) > 1: verdict = "two entries of the name"
         else: verdict = "DAMAGED (%s bytes, %s)" % (at_[0][0], at_[0][1])
+        if TO:
+            whole = [f[2] for f in files if f[2] in (name, TO) and f[:2] == ("32768", "O")]
+            verdict = ("old name" if whole == [name] else "new name" if whole == [TO] else
+                       "under both names" if len(whole) == 2 else "LOST")
         results[verdict] += 1
-        if image == b: assert verdict == "new", (files, name)
-        if image == a: assert verdict == "old", (files, name)
+        if not TO and image == b: assert verdict == "new", (files, name)
+        if not TO and image == a: assert verdict == "old", (files, name)
     print(f"name of {len(name)} characters, {before} states before it{', after fsck' if fsck else ''}"
           f"{', in order' if prefix else ''}: flushes split {[len(g) for g in groups]} writes, "
           f"{sum(results.values())} cards: {dict(results)}", flush=True)
 
-for name, before in (("Zelda.srm", 0), ("Pokemon - Emerald Version (USA, Europe).srm", 0),
+CASES = [(NAME_, int(BEFORE))] if TO else (("Zelda.srm", 0), ("Pokemon - Emerald Version (USA, Europe).srm", 0),
                      ("Zelda.state.auto", 3), ("Pokemon - Emerald Version (USA, Europe).state.auto", 2),
-                     ("Pokemon - Emerald Version (USA, Europe).state.auto", 6)):
+                     ("Pokemon - Emerald Version (USA, Europe).state.auto", 6))
+for name, before in CASES:
     run(name, before)
     run(name, before, fsck=True)
     run(name, before, fsck=True, prefix=True)

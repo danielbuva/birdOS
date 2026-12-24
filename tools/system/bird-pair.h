@@ -660,7 +660,7 @@ bool bird_record_publish(struct bird_record *record, bool closing)
 /* The menu and --entryslot can recover 1..999. A positive bound
  * searches up from that slot. A negative bound searches down from 999
  * without entering the player's rotation. Zero means no safe range. */
-int bird_state_keep(const char *path, int bound)
+static int bird_state_slot(const char *path, int bound, bool copy)
 {
    char name[PATH_MAX_LENGTH + 4], image[sizeof(name) + 4];
    size_t n = strlen(path);
@@ -680,7 +680,7 @@ int bird_state_keep(const char *path, int bound)
       snprintf(image, sizeof(image), "%s.png", name);
       if (!lstat(image, &st))
          continue;
-      if (errno != ENOENT || rename(path, name))
+      if (errno != ENOENT || (copy ? !bird_save_copy(path, name) : rename(path, name)))
          return -1;
       snprintf(name, sizeof(name), "%s.png", path);
       if (!lstat(name, &st) && S_ISREG(st.st_mode))
@@ -691,6 +691,19 @@ int bird_state_keep(const char *path, int bound)
       return slot;
    }
    return -1;
+}
+
+/* Moves the automatic state to a slot without writing it again. */
+int bird_state_keep(const char *path, int bound)
+{
+   return bird_state_slot(path, bound, false);
+}
+
+/* For the writer behind the menu, which can wait: the state stays where it is
+ * until the next one replaces it, and the slot gets a copy. */
+int bird_state_keep_copy(const char *path, int bound)
+{
+   return bird_state_slot(path, bound, true);
 }
 
 int bird_keep_slot(void)

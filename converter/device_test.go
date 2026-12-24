@@ -54,6 +54,13 @@ func TestDevice(t *testing.T) {
 			if now, _ := card.code(); now == code {
 				t.Error("a card that was written needs another look")
 			}
+			second := asDevice(copyOf(t, name))
+			_, err = (Job{Image: image, Backup: job.Backup + "2"}).runOn(second, quiet)
+			must(t, err)
+			one, _ := card.code()
+			if two, _ := second.code(); one == two {
+				t.Error("two converted cards can be mixed up")
+			}
 			b, err := openBackup(job.Backup)
 			must(t, err)
 			defer b.Close()
