@@ -502,6 +502,11 @@ real game, so its window is PPSSPP's own.
    Since then (on main or a branch, in no build) it hands out a keymap of 13 keys
    until a keyboard with others comes: the full one costs 17 ms to compile, and each
    program parses its 65 KB again before its window ([bird-kiosk-keys.h](../kernel/rocknix/stock-root/bird-kiosk-keys.h)).
+   It also looks for keyboards only once the first window is on the panel, or after a
+   second: the search held PPSSPP's first answer back by up to 250 ms in a recorded start.
+   Pads are read by the programs themselves. The search itself asks the kernel a fifth as
+   often with [systemd-syspath.patch](../tools/system/systemd-syspath.patch), which every
+   user of libudev gets.
 2. DraStic has a native owner. Its starter no longer reads `/etc/profile`, and
    kills the key mapper instead of waiting out its 1 s sleep.
 3. Mesa built every GLSL built-in function before looking in its disk cache:

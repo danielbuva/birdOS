@@ -1041,7 +1041,7 @@ done
         rm -rf "$tree"/*
         mkdir -p etc "$lib" usr/bin usr/sbin usr/lib/udev/rules.d \
             usr/share/keymaps/i386 usr/share/consoletrans usr/share/unimaps usr/share/consolefonts/partialfonts \
-            usr/lib/python3.12/{ensurepip,turtledemo} usr/share/{hwdata,fonts/dejavu}
+            usr/lib/python3.12/{ensurepip,turtledemo} usr/share/{hwdata,fonts/dejavu,libinput}
         for file in usr/bin/{udevadm,systemd-hwdb,journalctl,loginctl,busctl,systemd-cat,systemd-id128,systemd-notify} \
             "$lib"/systemd-{resolved,timesyncd,rfkill,journald,logind,sysctl,shutdown,executor}; do
             echo " 0x1 (NEEDED)             Shared library: [libsystemd-shared-256.so]" >"$file"
@@ -1065,6 +1065,7 @@ done
             usr/lib/libnl-{3,genl-3}.so.200
         touch usr/lib/python3.12/{turtle.pyc,ensurepip/bundled.whl} usr/share/hwdata/{pci,pnp,usb}.ids \
             usr/share/fonts/dejavu/DejaVu{Serif,Serif-Bold,Sans,SansMono,Sans-ExtraLight}.ttf
+        touch usr/share/libinput/{10-generic-keyboard,10-generic-mouse,50-system-asus}.quirks
         ln -s pw-cat usr/bin/pw-play
     }
     prune() { sh "$recipe" "$BIRD_SOURCE_DIR/readelf"; }
@@ -1080,7 +1081,8 @@ done
     test "$(ls usr/lib/udev | tr '\n' ' ')" = 'ata_id rules.d scsi_id '
     test "$(ls usr/lib/udev/rules.d)" = 60-evdev.rules
     test "$(find usr/share -type f | LC_ALL=C sort)" = "$(printf 'usr/share/%s\n' consolefonts/default8x16.psfu.gz \
-        fonts/dejavu/DejaVuSans.ttf fonts/dejavu/DejaVuSansMono.ttf hwdata/pnp.ids)"
+        fonts/dejavu/DejaVuSans.ttf fonts/dejavu/DejaVuSansMono.ttf hwdata/pnp.ids \
+        libinput/10-generic-keyboard.quirks)"
     test -z "$(ls usr/sbin)"
     # Something left still links to a library that goes, or a set has no file left.
     fill; echo ' 0x1 (NEEDED) Shared library: [libnl-3.so.200]' >usr/lib/libuser.so.1

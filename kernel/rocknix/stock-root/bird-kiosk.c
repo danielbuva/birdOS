@@ -37,6 +37,7 @@
 #include <unistd.h>
 #include <wayland-server-core.h>
 #include <wlr/backend.h>
+#include <wlr/backend/multi.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_compositor.h>
@@ -63,6 +64,7 @@
 #define READY_PATH "/run/bird/kiosk-ready"
 #define OSD_SOCKET_NAME "bird-kiosk-osd"
 #define OSD_TIMEOUT_MS 1200
+#define KEYBOARDS_MS 1000
 
 #define OSD_SCALE 3
 #define OSD_GLYPH_W 5
@@ -74,6 +76,7 @@ struct kiosk {
 	struct wl_display *display;
 	struct wl_event_loop *loop;
 	struct wlr_backend *backend;
+	struct wlr_session *session;
 	struct wlr_renderer *renderer;
 	struct wlr_allocator *allocator;
 	struct wlr_compositor *compositor;
@@ -102,6 +105,8 @@ struct kiosk {
 	struct wl_listener xwayland_ready;
 	struct wl_listener new_xwayland_surface;
 
+	struct wl_event_source *keyboards_timer;
+	bool window;	/* one has opened */
 	struct wl_event_source *osd_source;
 	struct wl_event_source *osd_timer;
 	int osd_fd;
@@ -159,7 +164,32 @@ struct kiosk_xsurface {
 	bool mapped_listeners;
 };
 
+/* From libinput.h and wlr/backend/libinput.h, which this file's own sysroot lacks. */
+struct libinput_device;
+struct wlr_backend *wlr_libinput_backend_create(struct wlr_session *session);
+bool wlr_input_device_is_libinput(struct wlr_input_device *device);
+struct libinput_device *wlr_libinput_get_device_handle(struct wlr_input_device *device);
+int libinput_device_keyboard_has_key(struct libinput_device *device, uint32_t code);
+
+/* Finding and opening the keyboards costs time that every program would wait
+ * for before its first picture. Pads don't come this way, programs read them
+ * from the kernel. So keyboards start once the first window is on the panel,
+ * or a second after the panel for a program that wants one before that. */
+static int keyboards_start(void *data) {
+	struct kiosk *kiosk = data;
+	if (!kiosk->keyboards_timer)
+		return 0;
+	wl_event_source_remove(kiosk->keyboards_timer);
+	kiosk->keyboards_timer = NULL;
+	struct wlr_backend *input = wlr_libinput_backend_create(kiosk->session);
+	if (!input || !wlr_multi_backend_add(kiosk->backend, input) ||
+			!wlr_backend_start(input))
+		wlr_log(WLR_ERROR, "bird-kiosk: no keyboards");
+	return 0;
+}
+
 static void focus_surface(struct kiosk *kiosk, struct wlr_surface *surface) {
+	kiosk->window = true;
 	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(kiosk->seat);
 	if (keyboard)
 		wlr_seat_keyboard_notify_enter(kiosk->seat, surface,
@@ -252,6 +282,8 @@ static void output_present(struct wl_listener *listener, void *data) {
 		output->refresh_ns = 0;
 	kiosk_pace_shown(&output->pace, output->last_present_ns,
 		output->refresh_ns);
+	if (output->kiosk->window && output->kiosk->keyboards_timer)
+		wl_event_source_timer_update(output->kiosk->keyboards_timer, 1);
 }
 
 static void output_request_state(struct wl_listener *listener, void *data) {
@@ -370,12 +402,6 @@ static struct xkb_keymap *keymap_get(bool all) {
 	xkb_context_unref(context);
 	return keymaps[all];
 }
-
-/* From libinput.h and wlr/backend/libinput.h, which this file's own sysroot lacks. */
-struct libinput_device;
-bool wlr_input_device_is_libinput(struct wlr_input_device *device);
-struct libinput_device *wlr_libinput_get_device_handle(struct wlr_input_device *device);
-int libinput_device_keyboard_has_key(struct libinput_device *device, uint32_t code);
 
 /* Does the keyboard have a key that the short keymap leaves out? */
 static bool needs_all(struct wlr_input_device *device) {
@@ -840,7 +866,10 @@ int main(void) {
 	if (!kiosk.display)
 		return 1;
 	kiosk.loop = wl_display_get_event_loop(kiosk.display);
-	kiosk.backend = wlr_backend_autocreate(kiosk.loop, NULL);
+	bool test = getenv("BIRD_KIOSK_TEST_OUTPUT");
+	if (!test)
+		setenv("WLR_BACKENDS", "drm", true); /* keyboards_start() adds libinput */
+	kiosk.backend = wlr_backend_autocreate(kiosk.loop, &kiosk.session);
 	if (!kiosk.backend)
 		return 1;
 	kiosk.renderer = wlr_renderer_autocreate(kiosk.backend);
@@ -910,6 +939,11 @@ int main(void) {
 	publish_ready(&kiosk);
 	if (!kiosk.ready_published)
 		wlr_log(WLR_ERROR, "bird-kiosk: panel %s missing", kiosk.panel_name);
+	if (!test && kiosk.session) {
+		kiosk.keyboards_timer = wl_event_loop_add_timer(kiosk.loop,
+			keyboards_start, &kiosk);
+		wl_event_source_timer_update(kiosk.keyboards_timer, KEYBOARDS_MS);
+	}
 
 	wl_display_run(kiosk.display);
 
