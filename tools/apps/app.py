@@ -218,6 +218,12 @@ def look_early(folder, app):
     program = next((p for p in files if p.name == "menu"), None)
     need(program and libraries(program) and not libraries(program)[0], "early/menu is not a static program")
     need(app["id"].encode() in program.read_bytes(), "early/menu does not write the theme's id into its marker")
+    sys.path.insert(0, str(ROOT/"kernel/rocknix/provision"))
+    import themes
+    try:
+        themes.sound_bank(folder, app["id"])
+    except ValueError as error:
+        need(False, str(error))
     need(not (folder/"early.tsv").exists() and not (folder/"early.sig").exists(), "early.tsv is made here")
     return {p.name: p.read_bytes() for p in files}
 

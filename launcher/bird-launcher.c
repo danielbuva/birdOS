@@ -7760,7 +7760,7 @@ static int handle_event(const struct input_event *event) {
             return ACTION_NONE;
         if (event_changes_setting(event)) {
             change_setting(event->code == BTN_DPAD_LEFT ? -1 : 1);
-            chime(CHIME_MOVE);
+            chime(CHIME_VALUE);
             preserve_early_handoff_state();
             return 0;
         }
