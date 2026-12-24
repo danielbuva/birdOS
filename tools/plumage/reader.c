@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  * Random input for the reader of a converted theme's start file (launcher/plumage/pack.h),
  * in one process so that many are tried. Each file is GOOD with some of it changed:
- * bytes as they lie, words of its unpacked tables, or its length. Home, a list and
- * the pages of our own are then drawn from it. Build with the compiler's checks:
+ * bytes as they lie, words of its unpacked tables, or its length. All of it
+ * is then drawn as menu --try does (plumage.h). Build with the compiler's checks:
  *
  * clang -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function,shift,alignment,pointer-overflow \
  *       -fno-sanitize-recover=all '-DBIRD_LOOK="plumage/look.h"' -o reader tools/plumage/reader.c
@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
     static u32 index[PL_INDEX_BYTES / 4U];
     static u8 good[2U << 20];
     struct pl_head head;
-    unsigned long long count = argc > 2 ? strtoull(argv[2], 0, 10) : 0, first = argc > 3 ? strtoull(argv[3], 0, 10) : 1, taken = 0, most = 0;
+    unsigned long long count = argc > 2 ? strtoull(argv[2], 0, 10) : 0, first = argc > 3 ? strtoull(argv[3], 0, 10) : 1, taken = 0, over = 0;
     FILE *file = argc > 2 ? fopen(argv[1], "rb") : 0;
     u32 size = file ? (u32)fread(good, 1, sizeof(good), file) : 0U, words;
     if (size < sizeof(head)) return 2;
@@ -75,19 +75,12 @@ int main(int argc, char **argv) {
         if (pl_take(-1, made, bytes)) {
             taken++;
             pl_background = -1, pl_page.whole = 1, pl_shown = 0;
-            for (u32 k = 0U; k < 6U; k++) {
-                menu_page = k < 3U ? 0U : MENU_NODE_PLAY, view = k == 5U ? VIEW_SEARCH : VIEW_MENU;
-                refresh_menu();
-                selection = k < 3U ? any(current_count()) : 0U;
-                film_ms += 40U;
-                pl_compose(film_ms);
-                if ((u32)(PL_WORK - pl_page.left) > most) most = (u32)(PL_WORK - pl_page.left);
-            }
+            over += !pl_try_all();
         }
         alarm(0);
         pl_pack.map = 0, pl_pack.pic_count = pl_pack.place_count = pl_pack.op_count = pl_pack.font_count = 0U;
         free(made);
     }
-    printf("%llu files, %llu taken and drawn, at most %.1f screens of work in a frame\n", count, taken, (double)most / (PLW * PLH));
+    printf("%llu files, %llu taken and drawn, %llu of them refused for too much on a page\n", count, taken, over);
     return 0;
 }
