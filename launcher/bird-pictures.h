@@ -745,9 +745,11 @@ static __attribute__((noinline, minsize)) int service_pictures(long poll_result)
         boot_ms() < picture_due_ms)
         return 0;
 #ifdef BIRD_LOOK
-    read_picture(picture_rest_item);
-    (void)look_frame();
-    return 1;
+    if (LOOK_DRAWS) {
+        read_picture(picture_rest_item);
+        (void)look_frame();
+        return 1;
+    }
 #endif
     if (pictures_mode == PICTURES_ROWS) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);

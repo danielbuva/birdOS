@@ -24,11 +24,12 @@ CONTROLS = "kernel/rocknix/stock-root/bird-fixed-controls.c"
 MODELS = {
     "tools/save-model": {
         SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_record_capture bird_record_publish bird_state_slot
-            bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded"""),
+            bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded bird_slot_begin bird_slot_end bird_held_take"""),
         SYSTEM + "bird-close.h": ("f", "bird_save_start bird_claim_supersede bird_save_finish bird_rescue"),
-        SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover
+        SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover bird_state_refused
             bird_job_run bird_write_save"""),
         SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
+        "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),
         SYSTEM + "bird-run.h": ("f", "drop_claim recover"),
@@ -77,6 +78,13 @@ MODELS = {
         SYSTEM + "bird-linkd.c": ("f", "carry"),
         SYSTEM + "bird-link.sh": ("s", "saves_written resume_back session stop"),
         "kernel/rocknix/stock-root/run-content.sh": ("s", "retroarch_netplay"),
+    },
+    "tools/loader-model": {
+        "kernel/uboot-fast/jump/patches/card-session.patch": ("a", ""),
+        "kernel/uboot-fast/jump/patches/safe.patch": ("a", ""),
+        "kernel/bird-boot/boot.c": ("f", "uboot load boot"),
+        "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
+        "tools/system/late-archive.patch": ("a", ""),
     },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),

@@ -1,4 +1,4 @@
-/* Read-only look at the AXP717's power key registers over /dev/i2c-0.
+/* Read-only look at the AXP717's power key and switch-on registers over /dev/i2c-0.
  * Each read is one I2C transfer: the register number out, one byte in.
  * No data byte is ever sent, so nothing on the chip can change. */
 /* Build: clang --target=aarch64-linux-gnu -O2 -ffreestanding -nostdlib -static -fuse-ld=lld */
@@ -20,7 +20,8 @@ static void hex(u32 v)
 }
 void _start(void)
 {
-    static const u8 regs[] = { 0x20, 0x21, 0x22, 0x24, 0x25, 0x26, 0x27 };
+    static const u8 regs[] = { 0x20, 0x21, 0x22, 0x24, 0x25, 0x26, 0x27,
+        0x2b, 0x2c, 0x2d, 0x2e, 0x2f };
     static const char *const hold[] = { "128 ms", "512 ms", "1 s", "2 s" };
     static const char *const off[] = { "4 s", "6 s", "8 s", "10 s" };
     l fd = sys(56, -100, (l)"/dev/i2c-0", 2, 0); /* O_RDWR, needed by I2C_RDWR */
@@ -36,6 +37,21 @@ void _start(void)
         if (reg == 0x26) {
             put("  hold to start "); put(hold[value & 3]);
             put(", hold to cut power "); put(off[value >> 2 & 3]);
+        }
+        if (reg == 0x24)
+            put(value & 4 ? "  checks PWROK for 128 ms" : "  no PWROK check");
+        if (reg >= 0x2b && reg <= 0x2f) { /* two bits for each rail: its turn 0 to 2, 3 is off */
+            static const char *const rail[] = { "DCDC", "ALDO", "BLDO", "CLDO" };
+            if (reg == 0x2f) {
+                put(value & 0x20 ? "  fast switch-on" : "  no fast switch-on");
+                put(value & 0x10 ? ", fast wake" : ", no fast wake");
+            }
+            for (u32 n = 0; n < (reg == 0x2f ? 1 : 4); n++) {
+                char o[] = "1 turn 0"; u32 turn = value >> (2 * n) & 3;
+                o[0] = '1' + n; o[7] = '0' + turn;
+                put("  "); put(reg == 0x2f ? "CPUSLDO" : rail[reg - 0x2b]);
+                if (turn == 3) { o[1] = 0; put(o); put(" off"); } else put(o);
+            }
         }
         put("\n");
     }
