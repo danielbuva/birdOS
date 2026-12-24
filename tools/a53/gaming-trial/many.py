@@ -1,5 +1,5 @@
 # On the unit, detached, under quiet.sh, with lab.sh on and shadow.sh on. argv: OUT GAMES ARM...   Many games, each with the installed and with the new emulator.
-# After the arms, an N64 or Dreamcast game starts once more with each other arm from what `old` saved (ARM-cross).
+# After the arms, a game starts once more with `new` from what `old` saved (new-cross): the position and the battery save, for the N64 only the battery save, since its cores can't read each other's positions.
 # GAMES: one SYSTEM/FILE a line (N64, DREAMCAST or PSP). Lines that OUT already has are left out, so a stopped check goes on where it was.
 # ARM names a folder arms/ARM: `binds` holds "SYSTEM SOURCE TARGET" lines, laid over the program for one launch and taken off again. An empty file is the installed build, no file ends the run.
 # One launch, seconds from the first sound: nothing pressed until 25 (openings and demos), START and A until 55, then A held with the stick forward until 85.
@@ -8,6 +8,7 @@
 # SCENES=FOLDER (PSP): only games with FOLDER/NAME.ppst, NAME as in shots/. Every arm starts from that same position, saved by the installed version, and plays 60 s, A held and the stick forward from second 4; no way back in. A game without one is named and left out.
 # OUT gets: speed every 2 s and pictures a second (RetroArch, from run.so), breaks = holes in the recorded sound with the second and ms, dry = the sound card's own count (its gaps also count silence, card_xrun_ms is real), crash lines, the leave and the way back in.
 # shots/GAME-ARM-SECOND: a quarter-size picture of the panel. For the PSP also shots/…-speed, the corner with PPSSPP's own speed (iShowStatusFlags = 6). manysum.py reads all of it.
+import array, hashlib
 import ctypes, fcntl, glob, gzip, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, time
 sys.path.insert(0, '/run/bird-lab'); import axis
 L = '/run/bird-lab/'; P = '/run/bird/'; REC = P+'content-session.pid'; ROMS = '/storage/roms/'; STATES = '/storage/bird-data/States/'; PSPS = ROMS+'savestates/'
@@ -106,6 +107,7 @@ def breaks(f):
     return dict(seconds=round(len(v)/96000, 1), n=len(q), ms=round(sum(k for _, k in q)), at=q[:4000])
 
 
+LOG = os.environ.get('LOG')   # one game looked at closely: the core's own log, no early end, five seconds of sched, and whether the game's file is whole in memory
 GPU = '/sys/bus/platform/devices/1800000.gpu/profiling' if os.environ.get('GPU') else ''   # GPU=1: how long the graphics chip worked for each program, and the programs' processor time, from s 8 to 6 s before the end
 def work():
     o = {'t': now()}
@@ -135,7 +137,7 @@ def play(o, name, psp):
             last, at, s = c, t, tick*2
             if s in (SCENE if scene else PSP if psp else SHOTS): shots.append((s, panel()))
             if psp: corners.append(corner(panel()))
-            if s == 24 and speed and sorted(speed)[len(speed)//2] < 60: o['stopped'] = 'below 60%'; break
+            if s == 24 and not LOG and speed and sorted(speed)[len(speed)//2] < 60: o['stopped'] = 'below 60%'; break
             for k in range(2 if psp else 1) if 25 < s < menu else ():
                 if k: time.sleep(.9)
                 tap((START, A, A, BACK, A, A, A, BACK)[i % 8] if psp else START if i % 4 == 0 else A); i += 1
@@ -169,6 +171,37 @@ def kept(rel):   # the position and the in-game saves of a RetroArch game
     q = '/storage/bird-data/Saves/*/'+glob.escape(rel); return [f for d in glob.glob(q) for f in glob.glob(glob.escape(d)+'/**', recursive=True) if os.path.isfile(f)]
 
 
+def inside(o, name, rel):
+    pid = emulator()[0][6:]
+    with open(f'{L}shots/{name}.sched', 'w') as f: sp.run([L+'sched', pid, '5'], stdout=f, timeout=30)
+    if not rel.startswith('N64/'): return
+    if rel.endswith('.zip'): import zipfile; z = zipfile.ZipFile(ROMS+rel); d = z.read(z.namelist()[0])
+    else: d = open(ROMS+rel, 'rb').read()
+    a = array.array('I', d[:len(d)//4*4]); a.byteswap(); forms = {'as in the file': d, 'words turned': a.tobytes()}; N = 1 << 20
+    with open(f'/proc/{pid}/mem', 'rb', 0) as m:
+        for l in open(f'/proc/{pid}/maps'):
+            v = l.split(); b, e = (int(x, 16) for x in v[0].split('-'))
+            if v[1][0] != 'r' or e-b < len(d)//2: continue
+            for k, x in forms.items():
+                c = x[N:N+64]; p, tail = b, b''   # the game's second MiB is looked for: the first 64 bytes are changed by some cores
+                while p < e:
+                    try: m.seek(p); q = m.read(min(4*N, e-p))
+                    except OSError: break
+                    i = (tail+q).find(c)
+                    if i >= 0:
+                        at = p-len(tail)+i-N; bad = []
+                        for y in range(0, len(x), 4096):
+                            try: m.seek(at+y); ok = m.read(min(4096, len(x)-y)) == x[y:y+4096]
+                            except OSError: ok = False
+                            ok or bad.append(y)
+                        o.setdefault('file in memory', []).append([k, 'pages', -(-len(x)//4096), 'different', len(bad), 'first', bad[:4]]); break
+                    tail = (tail+q)[-63:]; p += len(q)
+                    if not q: break
+
+
+def saves(rel): return {f[27:]: [os.path.getsize(f), hashlib.sha256(open(f, 'rb').read()).hexdigest()[:8]] for f in sorted(kept(rel))}
+
+
 def once(rel, arm, cross=False):   # cross: this arm opens what the arm `old` saved, and nothing else
     psp = rel.startswith('PSP/'); name = short(rel)+'-'+arm; o = dict(game=rel, arm=arm, heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'
     if SCENES: o['scene'] = f'{SCENES}/{short(rel)}.ppst'
@@ -176,7 +209,8 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm `old` sa
     if cross: name += '-cross'; o['arm'] = arm+'-cross'
     for f in positions(rel)+(kept(rel) if cross else [])+(glob.glob(PSPS+'*') if psp else []): os.path.isfile(f) and os.unlink(f)
     if psp: fresh()
-    if cross: shutil.copytree(L+'old-pos', '/storage/bird-data', dirs_exist_ok=True)
+    if cross and os.path.isdir(L+'old-pos'): shutil.copytree(L+'old-pos', '/storage/bird-data', dirs_exist_ok=True)
+    o['saves before'] = saves(rel)
     mark = r('/proc/uptime').split()[0]; keep = [], []; shot = None
     try:
         for l in r(f'{L}arms/{arm}/binds').splitlines():
@@ -184,13 +218,15 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm `old` sa
             if rel.startswith(s+'/'): sp.run(['mount', '--bind', a if a[0] == '/' else L+a, b], check=True); mounts.append(b)
         open(L+'mode', 'w').write('' if psp else 'run.so'); os.path.exists(L+'clock') and os.unlink(L+'clock')
         if GPU: open(GPU, 'w').write('1')
-        if not cross: o['start'] = launch(rel); keep = play(o, name, psp)
+        if not cross: o['start'] = launch(rel); keep = play(o, name, psp); LOG and emulator() and inside(o, name, rel)
         if 'crash' not in o and not cross:
             o['leave'] = leave(); wait(lambda: not busy() and not claims(), 60, 'the save stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
             if arm == 'old' and 'stopped' not in o and not psp:   # before going on: these are what the old core saved
                 shutil.rmtree(L+'old-pos', ignore_errors=True)
-                for f in positions(rel)+kept(rel): os.path.isfile(f) and (os.makedirs(os.path.dirname(L+'old-pos'+f[18:]), exist_ok=True), shutil.copy2(f, L+'old-pos'+f[18:]))
+                for f in ([] if rel.startswith('N64/') else positions(rel))+kept(rel): os.path.isfile(f) and (os.makedirs(os.path.dirname(L+'old-pos'+f[18:]), exist_ok=True), shutil.copy2(f, L+'old-pos'+f[18:]))
         if 'crash' not in o:
+            if rel[:3] in ('PS/', 'GBA'):   # where the script got to: a position for late.py, when the last picture shows play
+                for f in positions(rel)+kept(rel): os.path.isfile(f) and shutil.copyfile(f, L+'shots/'+name+(os.path.splitext(f)[1] if f.endswith(('.srm', '.png')) else '.state'))
             if 'stopped' not in o and not SCENES:
                 o['again'] = launch(rel); time.sleep(8); shot = panel(); o['alive'] = bool(emulator()); o['leave2'] = leave(); wait(lambda: not busy(), 60, 'the game stayed'); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None   # the log is written at the end
     except Exception as x: o['error'] = repr(x)
@@ -202,10 +238,11 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm `old` sa
         while mounts: sp.run(['umount', mounts[-1]], check=True); mounts.pop()
         open(L+'mode', 'w').write(''); open(L+'scene', 'w').close()
     if os.path.exists(L+'many.pcm') and not cross: o['breaks'] = breaks(L+'many.pcm')
+    o['saves'] = saves(rel)
     o['kernel'] = [l[:200] for l in sp.run(['dmesg'], capture_output=True, text=True).stdout.splitlines() if re.match(r'\[ *([\d.]+)\]', l) and float(re.match(r'\[ *([\d.]+)\]', l)[1]) > float(mark) and re.search('segfault|unhandled|panfrost|gpu|oom|killed', l, re.I)][:6]
     for s, d in keep[0]: write(f'{name}-{s}', d)
     for d in keep[1]: write(f'{name}-speed', d, True)
-    if os.environ.get('LOG'): open(f'{L}shots/{name}.log', 'w').write(r('/storage/bird-data/Bird/log/stock-root-content-latest.log'))
+    if LOG: open(f'{L}shots/{name}.log', 'w').write(r('/storage/bird-data/Bird/log/stock-root-content-latest.log'))
     write(f'{name}-again', shot); print(json.dumps(o), file=open(out, 'a')); time.sleep(2)
 
 
