@@ -174,6 +174,8 @@
   #picked { list-style: none; margin: .25rem 0 .5rem; padding: 0; }
   #picked li { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); padding: .25rem 0; }
   #done { border-color: var(--accent); background: var(--accent-soft); }
+  /* The box after a download says it all on a phone. */
+  .saved .phone-only.note, .saved #share-here { display: none; }
   .warn { color: var(--warn); }
   .tile { display: flex; align-items: center; gap: .3rem; min-width: 0; }
   .tile b { font-size: .8rem; color: var(--muted); font-weight: 600; }
@@ -183,7 +185,7 @@
 </style>
 </head>
 <body>
-<main>
+<main id="plan">
   <h1>birdOS</h1>
   <p class="tagline">A small, fast operating system for the Anbernic RG34XX-SP.</p>
 
@@ -342,7 +344,7 @@
 
   <h2 class="section" id="install-title"><span class="step-num">3</span><span id="install-name">Install it, once it's out</span></h2>
   <section class="card" id="done" hidden tabindex="-1">
-    <p class="version">Saved. Now put it on a card.</p>
+    <p class="version" id="done-title">Saved. Now put it on a card.</p>
     <p class="meta" id="done-text">It is in your downloads folder. Follow the four steps below, on this computer.</p>
     <p class="phone-only"><button class="btn" type="button" id="share-done">Send to computer</button></p>
   </section>
@@ -482,6 +484,20 @@
       : "Also removed " + names(extra) + ", which needed " + byId[id].name + ".";
     render();
   }
+  // Run something that replaces choices, and offer to take it back.
+  function undoable(said, run) {
+    var before = { preset: presetId, selected: new Set(selected), apps: new Set(chosenApps), tiles: tiles.slice(), hide: new Set(hide) };
+    var was = location.hash;
+    run();
+    if (location.hash === was) return;
+    var undo = el("button", { type: "button", "class": "linkish" }, "Undo");
+    undo.addEventListener("click", function () {
+      presetId = before.preset; selected = before.selected; chosenApps = before.apps; tiles = before.tiles; hide = before.hide;
+      $("status").textContent = "";
+      render();
+    });
+    $("status").replaceChildren(said + " ", undo);
+  }
   function choosePreset(id) {
     presetId = id;
     selected = new Set(catalog.presets.find(function (p) { return p.id === id; }).options);
@@ -565,7 +581,10 @@
         }
         b.append(el("strong", null, p.name), el("span", null, desc),
                  el("span", { "class": "sz" }, "about " + size(totals(new Set(p.options)).download)));
-        b.addEventListener("click", function () { choosePreset(p.id); });
+        b.addEventListener("click", function () {
+          // Nothing is lost by going from one preset to another.
+          if (matchingPreset()) choosePreset(p.id); else undoable("Your parts were replaced.", function () { choosePreset(p.id); });
+        });
         box.append(b);
       });
     }
@@ -654,9 +673,11 @@
           [["All", "Select all", closureAdd], ["None", "Clear all", closureRemove]].forEach(function (n) {
             var b = el("button", { type: "button", "class": "linkish", "data-all": n[0] }, n[1]);
             b.addEventListener("click", function () {
-              usable.forEach(function (o) { n[2](o.id); });
-              $("changes").textContent = "";
-              render();
+              undoable(n[0] === "All" ? "Everything selected." : "All cleared.", function () {
+                usable.forEach(function (o) { n[2](o.id); });
+                $("changes").textContent = "";
+                render();
+              });
             });
             two.append(b);
           });
@@ -877,7 +898,7 @@
     // A saved file no longer matches changed choices.
     if (summaryOf !== location.hash) {
       summaryOf = location.hash;
-      if (!downloading && !$("done").hidden) { $("done").hidden = true; $("status").textContent = ""; }
+      if (!downloading && !$("done").hidden) { $("done").hidden = true; $("plan").classList.remove("saved"); $("status").textContent = ""; }
     }
 
     var out = catalog.options.filter(function (o) { return !selected.has(o.id); }).map(function (o) { return o.name; });
@@ -890,11 +911,19 @@
   }
 
   // ---------- Find ----------
+  // What else people call them. Spaces, hyphens and accents don't matter.
   var ALIASES = {
-    "sys-md": "genesis sega", "sys-ps": "ps1 psx playstation 1 sony", "sys-fc": "nes famicom nintendo", "sys-snes": "super nes super nintendo super famicom sfc",
-    "sys-gb": "gameboy", "sys-gbc": "gameboy color gbc", "sys-gba": "gameboy advance gba", "sys-n64": "nintendo 64", "nds": "ds nds drastic",
+    "sys-md": "genesis sega md", "sys-ps": "ps1 psx psone sony", "sys-fc": "nes famicom nintendo fc", "sys-snes": "super nes super nintendo super famicom sfc",
+    "sys-gb": "gameboy gb", "sys-gbc": "gameboy color gbc", "sys-gba": "gameboy advance gba", "sys-n64": "n64 nintendo", "nds": "ds nds drastic",
     "psp": "ppsspp playstation portable", "books": "reader epub pdf koreader ebook", "arcade": "mame fbneo neo geo cps",
-    "music": "mp3 flac", "movies": "video films mp4", "sys-pce": "turbografx"
+    "music": "mp3 flac", "movies": "video films mp4", "sys-pce": "turbografx tg16 pce", "sys-pcecd": "turbografx cd pce cd",
+    "sys-ms": "sms sega", "sys-gg": "gg sega", "sys-segacd": "mega cd megacd scd", "sys-32x": "32x mega", "sys-sg1000": "sg1000",
+    "sys-saturn": "ss", "sys-dreamcast": "dc sega", "sys-ngp": "ngp ngpc snk", "sys-neogeo": "neogeo snk aes mvs", "sys-neocd": "neo geo cd",
+    "sys-a2600": "2600 vcs", "sys-a5200": "5200", "sys-a7800": "7800", "sys-c64": "c64", "sys-coleco": "coleco", "sys-cpc": "cpc",
+    "sys-zxs": "spectrum zx", "sys-ws": "ws wsc swan", "sys-vb": "vb nintendo", "sys-gw": "gnw game and watch", "sys-pico": "pico8",
+    "sys-intv": "intv", "sys-lynx": "lynx", "sys-pokemini": "pokemon mini", "sys-sgb": "sgb", "sys-cps1": "cps1 capcom", "sys-cps2": "cps2 capcom",
+    "sys-cps3": "cps3 capcom", "sys-fbneo": "fbneo fba", "sys-amiga": "commodore amiga", "sys-supervision": "supervision", "sys-dos": "msdos pc",
+    "backup": "second card", "scraper": "scraper covers artwork", "romm": "rom manager"
   };
   // What people ask that is not a thing to pick. Each says what docs/ALPHA.md says.
   var ANSWERS = [
@@ -909,6 +938,9 @@
      ["Home screen", "home screen tiles menu order", "menu-layout", offer.parts.menu]].forEach(function (f) {
       if (f[3] && !$(f[2]).hidden) out.push({ name: f[0], words: f[1], where: "Section", fold: f[2], at: "#" + f[2] + " summary" });
     });
+    if (offer.parts.menu) catalog.menu.roots.forEach(function (r) {
+      out.push({ name: r.name, words: "", where: "Home screen tile", fold: "menu-layout", at: "#menu-layout summary" });
+    });
     catalog.options.forEach(function (o) {
       out.push({ check: true, name: o.name, words: o.desc + " " + (ALIASES[o.id] || "") + " " + (o.covers || []).map(function (c) { return ALIASES[c] || c; }).join(" "),
         where: selected.has(o.id) ? "Optional part, on your card" : "Optional part, not on your card", fold: "fold-parts", at: '#groups input[value="' + o.id + '"]' });
@@ -921,7 +953,7 @@
     Object.keys(all).forEach(function (id) {
       var theme = !!all[id].menu;
       out.push({ name: all[id].name,
-        check: true, words: all[id].about + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + (theme ? " theme" : ""),
+        check: true, words: all[id].about + " " + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + (theme ? " theme" : ""),
         where: (theme ? "Theme" : "App") + (chosenApps.has(id) ? ", picked" : ", not picked"),
         fold: theme ? "themes" : "apps", at: '#' + (theme ? "theme" : "app") + '-list input[value="' + id + '"]' });
     });
@@ -930,14 +962,21 @@
     });
     return out;
   }
+  function words(text) {
+    return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
+  }
+  // A match starts at a word and may run over the next ones: megadrive, pico8.
+  function starts(text, q) {
+    var w = words(text);
+    return w.some(function (_, i) { return w.slice(i).join("").indexOf(q) === 0; });
+  }
   function find() {
-    var box = $("found"), q = $("find").value.trim().toLowerCase();
+    var box = $("found"), q = words($("find").value).join("");
     box.replaceChildren();
     if (!q || !catalog) return;
-    // Whole words first, so "nes" finds the NES before "Genesis".
-    var at = new RegExp("(^|[^a-z0-9])" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    var hits = things().filter(function (x) { return at.test((x.name + " " + x.words).toLowerCase()); })
-      .sort(function (a, b) { return !at.test(a.name.toLowerCase()) - !at.test(b.name.toLowerCase()); });
+    // Names first, so "nes" finds the NES before what only mentions it.
+    var hits = things().filter(function (x) { return starts(x.name, q) || starts(x.words || "", q); })
+      .sort(function (a, b) { return !starts(a.name, q) - !starts(b.name, q); });
     function show(x) {
       $(x.fold).open = true;
       if (x.rows) $("rows-fold").open = true;
@@ -1682,6 +1721,7 @@
     updateDownload(true);
     status.textContent = "Downloading…";
     $("done").hidden = true;
+    $("plan").classList.remove("saved");
     progress.value = 0;
     progress.hidden = false;
     // Closing the page would throw away everything fetched so far.
@@ -1692,8 +1732,9 @@
       status.textContent = "Downloading… " + size(done) + " of " + size(total);
     }).then(function (blob) {
       save(blob, "birdOS-" + offer.version + ".img.gz");
-      status.textContent = "Saved your card image. Next: put it on a card.";
+      status.textContent = phone ? "Saved on this phone. Next: send this page to a computer." : "Saved your card image. Next: put it on a card.";
       $("done").hidden = false;
+      $("plan").classList.add("saved");
       $("done").scrollIntoView({ block: "start" });
       $("done").focus({ preventScroll: true });
     }, function (e) {
@@ -1819,28 +1860,12 @@
   $("download-here").addEventListener("click", download);
   $("see").addEventListener("click", function () { $("summary").scrollIntoView({ block: "start" }); });
   $("start-over").addEventListener("click", function () {
-    var before = { preset: presetId, selected: new Set(selected), apps: new Set(chosenApps), tiles: tiles.slice(), hide: new Set(hide) };
-    chosenApps.clear();
-    setMenu({});
-    choosePreset("standard");
-    var undo = el("button", { type: "button", "class": "linkish" }, "Undo");
-    undo.addEventListener("click", function () {
-      presetId = before.preset; selected = before.selected; chosenApps = before.apps; tiles = before.tiles; hide = before.hide;
-      $("status").textContent = "";
-      render();
+    undoable("Choices cleared.", function () {
+      chosenApps.clear();
+      setMenu({});
+      choosePreset("standard");
     });
-    $("status").replaceChildren("Choices cleared. ", undo);
   });
-  $("languages").addEventListener("change", function () {
-    if (document.querySelector("input[name=languages]:checked").value === "all") languages = "all";
-    else {
-      var tags = new Set(["en"]);
-      $("language-choices").querySelectorAll("input:checked").forEach(function (cb) { tags.add(cb.value); });
-      languages = Array.from(tags).sort().join(",");
-    }
-    renderSource();
-  });
-  $("download").addEventListener("click", download);
   $("linked-see").addEventListener("click", function () { $("summary").scrollIntoView(); });
 
   var phone = window.matchMedia("(pointer: coarse) and (max-width: 60rem)").matches;
@@ -1851,7 +1876,8 @@
     $("share").classList.remove("secondary");
     $("download").classList.add("secondary");
     $("download-here").classList.add("secondary");
-    $("done-text").textContent = "It is saved on this phone, but writing a card needs a computer. Send this page there and download again.";
+    $("done-title").textContent = "Saved on this phone. You still need a computer.";
+    $("done-text").textContent = "Writing a card can't be done here. Send this page to a computer and download there. Then follow the steps below.";
   }
   $("share-here").hidden = !phone;
   function share() {

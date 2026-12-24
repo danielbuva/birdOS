@@ -932,6 +932,11 @@ class Chooser(unittest.TestCase):
         find, found = self.page.locator("#find"), self.page.locator("#found li")
         find.fill("snes")
         expect(found.first).to_contain_text("On every card")
+        for typed, name in (("n64", "Nintendo 64"), ("megadrive", "Mega Drive"), ("neo-geo", "Neo Geo"), ("Mega CD", "Sega CD"),
+                            ("sms", "Master System"), ("gg", "Game Gear"), ("ngp", "Neo Geo Pocket"), ("pce", "PC Engine"),
+                            ("pico8", "PICO-8"), ("pokemon", "Pok\u00e9mon Mini"), ("nes", "NES / Famicom")):
+            find.fill(typed)
+            expect(found.first).to_contain_text(name)
         find.fill("genesis")
         expect(found.first).to_contain_text("Mega Drive")
         find.fill("zzz")
@@ -963,6 +968,10 @@ class Chooser(unittest.TestCase):
         self.page.goto("about:blank")
         self.open(link)
         expect(self.page.locator("#linked")).to_contain_text("without PSP")
+        self.page.locator('[data-preset="ultra-minimal"]').click()
+        self.page.locator("#status").get_by_role("button", name="Undo").click()
+        expect(self.option("books")).to_be_checked()
+        expect(self.option("psp")).not_to_be_checked()
         find.fill("psp")
         found.first.get_by_role("button", name="Add PSP").click()
         expect(self.option("psp")).to_be_checked()
