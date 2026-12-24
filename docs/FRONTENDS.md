@@ -285,6 +285,29 @@ sh tools/look/check-default.sh origin/main           # the default programs are 
 sh tools/look/build.sh NAME /tmp/g -DLOOK_GUEST      # then tools/frontend/check.py, as under Adding one
 ```
 
+### A look's sounds
+
+A look can bring its own menu sounds as **data only**. The two programs that play ours play them
+([MENU](MENU.md#sounds-screensaver-and-clips)), only while the person has menu sounds on and only while that look's
+menu is the one on the screen. Put any of these in the package folder:
+
+| File in `sounds/` | Plays | The look sends it |
+| --- | --- | --- |
+| `move.wav`, `open.wav`, `back.wav`, `value.wav` | a move, A, B, a setting changed | nothing to do: the launcher's own presses. A look that handles a press itself calls `chime(CHIME_MOVE)` and so on |
+| `error.wav` | what the look calls an error | `chime('e')` |
+| `extra1.wav` to `extra4.wav` | the look's own | `chime('1')` to `chime('4')` |
+
+* **Format:** WAV, 48 kHz, 16-bit, mono PCM. `move` at most 150 ms, the others 400 ms, all together 128 KB of samples.
+  `app.py pack` refuses anything else. A sound louder than 8,192 (of 32,767) is turned down to it.
+* **A missing one is ours:** `value` falls back to our move, `error` to our back, an extra to our move. Music stays
+  as it is.
+* **How it gets there:** choosing the look writes `Bird/state/menu-sounds`
+  ([`themes.py`](../kernel/rocknix/provision/themes.py), layout in
+  [`bird-look-sounds.h`](../tools/system/bird-look-sounds.h)); going back to our menu removes it. The players use it only
+  when the menu's first-frame marker has the look's name, so our menu after a crash or L2+R2 sounds like ours.
+* **Cost:** none with sounds off, nothing in the start archive. With sounds on and a look chosen, `bird-click` reads up
+  to 128 KB more while the codec opens (not measured).
+
 ## What must stay open in the boot work
 
 For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. `dot/early-init` at `7b045290` closes nothing: it starts
