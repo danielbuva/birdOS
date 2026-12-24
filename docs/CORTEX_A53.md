@@ -71,7 +71,7 @@ saves 3 cycles for each step, not a wrong guess.
 | [zstd's sequence decoder](#system-unpacks-faster), start-up blocks | 13.5 cycles a byte, 102 MB/s | 10.6, 130 MB/s | measured alone on A. In kernel.sh, off |
 | Gambatte, 720 frames of `Frame.gb`: sound resampler vectorized | 1,505 million cycles | 1,133 (25% fewer) | measured alone on A, same output. In [cores.sh](../tools/system/cores.sh) |
 | [Short paths in mGBA](#short-paths-in-mgba) | 4,385 | 3,793 (13.5% fewer) | measured alone on A, same output (emulated). In cores.sh, in no installed build |
-| [Shorter code from the Dreamcast translator](#shorter-code-from-the-dreamcast-translator) | | 10 to 46% fewer in the translated code | **estimated**, same output (emulated). On a branch until A has played real games with it |
+| [Shorter and ordered code from the Dreamcast translator](#shorter-code-from-the-dreamcast-translator) | | 32 to 69% fewer in the translated code | **estimated**, same output (emulated). On a branch until A has played real games with it |
 | [Five cores laid out for what runs](#cores-laid-out-for-what-runs) | | 5 to 12% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
 | The seven core runs and zstd with GCC's A53 rules corrected | | -1.2% to +0.8%, zstd 1% faster | measured alone on A. **Not worth it**: [below](#correcting-gccs-rules-does-not-pay) |
 | [Pixel loops](#pixel-loops-that-wait-for-their-own-index) of the Genesis, PC Engine, SNES and NES cores | | 2 to 19% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
@@ -203,32 +203,47 @@ texture loops run on another thread, so they were left alone.
 | End of the time slice | jumped over in every block | after the block |
 | Conditional end | stored, read back, compared, two jumps | tested where it is, one jump when near |
 
-A test program of our own with eight kinds of work, five emulated pictures, million
-cycles a picture, **estimated** with cycles.py:
+[flycast-order](../tools/system/flycast-order.patch) goes on from there:
 
-| Work | Before | After |
-| --- | ---: | ---: |
-| Copy memory | 305 | 166 (46% fewer) |
-| Walk a list | 83 | 55 (33%) |
-| Unpack bytes | 87 | 66 (24%) |
-| Sort | 89 | 71 (20%) |
-| Calls through pointers | 98 | 81 (17%) |
-| Distances between points | 96 | 80 (17%) |
-| Multiply matrices | 119 | 105 (12%) |
-| Transform points | 393 | 353 (10%) |
+- A memory access is **one** instruction. `x29` always holds the start of the game's
+  address space.
+- A matrix row is read while the sum before it is computed.
+- Each straight piece of a block is put in the order this core runs fastest, with the
+  delays above: a result is made early and used late, two instructions start together
+  where they can. Accesses to the game's memory keep their order, and a new order is
+  taken only when the same rules call it faster. This takes about 15 microseconds a
+  block when it is translated, once (estimated).
+
+A compiler has done this ordering for C code already, so
+[correcting its table brought nothing](#correcting-gccs-rules-does-not-pay). Translated
+code had never been ordered at all.
+
+A test program of our own with eight kinds of work, five emulated pictures, million
+cycles a picture, **estimated** with cycles.py. The order comes from the same rules as
+the estimate, so only A can confirm it:
+
+| Work | Before | Short | Short and ordered |
+| --- | ---: | ---: | ---: |
+| Copy memory | 305 | 166 | 95 (69% fewer) |
+| Multiply matrices | 119 | 105 | 63 (47%) |
+| Sort | 89 | 71 | 48 (46%) |
+| Unpack bytes | 87 | 66 | 47 (46%) |
+| Walk a list | 83 | 56 | 47 (43%) |
+| Distances between points | 96 | 80 | 56 (42%) |
+| Transform points | 393 | 353 | 229 (42%) |
+| Calls through pointers | 98 | 81 | 66 (32%) |
 
 [check-flycast-translator.py](../tools/cloud/check-flycast-translator.py) plays random
 programs in two cores: registers, memory, sound and the saved state are the same bit
-for bit in 130 of 130 (emulated). It also found a fault in the old core: `xtrct` with
-a constant took a register that held anything. The patch takes over upstream's fix.
+for bit in 130 of 130 for each step (emulated). It found a missing rule in the first
+version of the order (63 of 120 programs differed) and a fault in the old core: `xtrct`
+with a constant took a register that held anything. The patch takes over upstream's
+fix. Not checked: games for Windows CE, which use the SH4's memory management.
 
 To see where a real game spends its time, build a separate core with
 [flycast-block-map](../tools/system/flycast-block-map.patch) (lab only), take sched.c's samples
 and give both to [translated.py](../tools/a53/gaming-trial/translated.py). It shows
 the hottest blocks with their SH4 and ARM64 code and the instruction that waited.
-
-What is left is mostly waiting: an address computed right before its access costs 2
-cycles, a register read from memory right before its use 2 to 3.
 
 ## System unpacks faster
 

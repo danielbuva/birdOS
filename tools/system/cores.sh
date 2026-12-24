@@ -100,7 +100,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/flycast-range.patch" -p1 --fuzz=0
             sed -i 's/"_gdrom_fast_loading"/"_disc_fast_loading"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
             recipe_patch "$recipe/flycast-ahead.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/flycast-short.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/flycast-short.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/flycast-order.patch" -p1 --fuzz=0 ;;
         # Copy pictures on the GPU, and don't draw the same one again.
         mupen64plus_next)
             recipe_patch "$recipe/mupen-blit.patch" -p1 --fuzz=0

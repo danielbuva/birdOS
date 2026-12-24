@@ -190,7 +190,8 @@
       "tools/system/flycast-lock.patch",
       "tools/system/flycast-range.patch",
       "tools/system/flycast-ahead.patch",
-      "tools/system/flycast-short.patch"
+      "tools/system/flycast-short.patch",
+      "tools/system/flycast-order.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "8aa94bdd669bab05a10ff03c8a977eccd41a30063271da3f81a7a50b1a72f4ca"
