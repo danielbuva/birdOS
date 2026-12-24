@@ -58,13 +58,13 @@ We take Onion's shape (warn, then leave through the normal exit) and not its sin
 needs no new wake. **Who acts: `bird-standby`**, the path of [Power held](RECENT_GAMES.md#going-on-after-power-off): screen
 off, the game ends by its normal exit, every save is waited for, the note is written, ordinary shutdown.
 
-**When.** Only on battery (USB not online, status Discharging). Three readings in a row, 20 s apart once the first one
+**When.** Only while the status says Discharging; with a cable in, only V-low counts. Three readings in a row, 20 s apart once the first one
 hits, of either:
 
 - percent at or below **P**, and voltage at or below **V-high** (a gauge that suddenly says 0 on a full cell is not believed);
 - voltage at or below **V-low**, whatever the percent (a gauge that reads somewhat high cannot hide an empty cell).
 
-One reading that does not hit, or a cable, starts the count again. So one wrong reading or one heavy moment does nothing.
+One reading that does not hit, or a charging one, starts the count again. So one wrong reading or one heavy moment does nothing.
 An unreadable value never switches off. Voltage is only read at 20% and below, so a gauge that reads above 20% on an
 empty cell is not caught.
 
