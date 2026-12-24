@@ -1,0 +1,27 @@
+Review-only helper extension: emit exact reached candidate names for a second scratch relink.
+--- a/check-critical-closure.py
++++ b/check-critical-closure.py
+@@ -21,7 +21,7 @@
+     "decode": ("lib/decompress", "lib/zlib_inflate/", "lib/zstd/"),
+ }
+ 
+-def main(tree, late_file):
++def main(tree, late_file, output=None):
+     late=set(late_file.read_text().splitlines())
+     origins=defaultdict(set)
+     for p in tree.rglob("*.o"):
+@@ -73,10 +73,13 @@
+         direct=reach(allroots,calls)
+         direct_late={i for i in direct if sections[i].name in late}
+         print("direct call/jump union",len(direct),"late sections",len(direct_late),"late bytes",sum(sections[i]["sh_size"] for i in direct_late))
++        if output:
++            # Candidate sections have unique normalized C-function names by classifier.
++            output.write_text("".join(sections[i].name[6:]+"\n" for i in sorted(reached_late)))
+         print("union","roots",len(allroots),"reachable sections",len(seen),
+               "late sections",len(reached_late),"late bytes",sum(sections[i]["sh_size"] for i in reached_late),
+               "unresolved symbols",len(und))
+         print("Conservative merged sections, including shared data; not all references are executable paths.")
+         print("No guarantee for dynamic callback/indirect reachability or actual fault-handler closure.")
+ if __name__=="__main__":
+-    main(Path(sys.argv[1]),Path(sys.argv[2]))
++    main(Path(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3]) if len(sys.argv)>3 else None)
