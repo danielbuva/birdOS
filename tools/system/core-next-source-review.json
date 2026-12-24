@@ -344,6 +344,7 @@
     "patches": [
       "tools/system/parallel-angrylion.patch",
       "tools/system/parallel-backgrounds.patch",
+      "tools/system/parallel-colours.patch",
       "tools/system/parallel-commands.patch",
       "tools/system/parallel-drawing.patch",
       "tools/system/parallel-files.patch",
@@ -351,6 +352,9 @@
       "tools/system/parallel-lookups.patch",
       "tools/system/parallel-memory.patch",
       "tools/system/parallel-microcode.patch",
+      "tools/system/parallel-programs.patch",
+      "tools/system/parallel-readback.patch",
+      "tools/system/parallel-rectangles.patch",
       "tools/system/parallel-renderer.patch",
       "tools/system/parallel-repeat.patch",
       "tools/system/parallel-start.patch",

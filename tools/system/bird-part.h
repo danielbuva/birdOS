@@ -22,12 +22,6 @@
 #ifndef PART_SCREEN
 #define PART_SCREEN "/flash/bird/bird-input-tester"
 #endif
-#ifndef PART_CHOICES
-#define PART_CHOICES DATA "/Bird/choices.txt"
-#endif
-#ifndef PART_ASK
-#define PART_ASK "/usr/bin/bird-ask"
-#endif
 
 enum { PART_DAMAGED = -1, PART_READY, PART_ABSENT };
 
@@ -64,18 +58,29 @@ static bool mount_archive(int fd, const char *dir)
     int control = open("/dev/loop-control", O_RDWR | O_CLOEXEC);
     if (control < 0)
         return false;
-    int number = ioctl(control, LOOP_CTL_GET_FREE);
-    close(control);
-    if (number < 0)
-        return false;
+    struct loop_config setup = { .fd = fd, .info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR };
     char path[40];
-    snprintf(path, sizeof(path), "/dev/loop%d", number);
-    int loop = open(path, O_RDONLY | O_CLOEXEC);
+    int loop = -1, number = 0;
+    /* Finding a free device and taking it are two steps, and another mount may
+     * take it in between. Ask again then, or a sound part reads as damaged. */
+    for (int attempt = 0; attempt < 8 && loop < 0; attempt++) {
+        number = ioctl(control, LOOP_CTL_GET_FREE);
+        if (number < 0)
+            break;
+        snprintf(path, sizeof(path), "/dev/loop%d", number);
+        loop = open(path, O_RDONLY | O_CLOEXEC);
+        if (loop >= 0 && ioctl(loop, LOOP_CONFIGURE, &setup)) {
+            bool taken = errno == EBUSY;
+            close(loop);
+            loop = -1;
+            if (!taken)
+                break;
+        }
+    }
+    close(control);
     if (loop < 0)
         return false;
-    struct loop_config setup = { .fd = fd, .info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR };
-    bool ok = !ioctl(loop, LOOP_CONFIGURE, &setup) &&
-              !mount(path, dir, "squashfs", MS_RDONLY | MS_NODEV | MS_NOSUID, NULL);
+    bool ok = !mount(path, dir, "squashfs", MS_RDONLY | MS_NODEV | MS_NOSUID, NULL);
     close(loop);
     if (ok)
         no_read_ahead(number);
@@ -215,49 +220,6 @@ static void scummvm_extras(void)
     for (size_t i = 0; i < sizeof(extras) / sizeof(*extras); i++)
         if (part_ready(extras[i]) == PART_DAMAGED)
             part_screen(extras[i], PART_DAMAGED);
-}
-
-/* A small emulator stays on every card, and the card can switch it off with a
- * line "-core-NAME" (or "-openbor") in its choices (docs/CHOICES.md). Then its
- * games ask. Switching it on blanks that line where it stands, so the file
- * keeps its size and no other line moves. False: the person went back.
- * A missing or damaged file, or a screen that can't be shown, stops nothing. */
-static bool emulator_wanted(const char *core)
-{
-    char text[4098], line[48];
-    bool openbor = !strcmp(core, "OpenBOR");
-    int length = snprintf(line, sizeof(line), "-%s%s", openbor ? "" : "core-", openbor ? "openbor" : core);
-    if (length >= (int)sizeof(line) || load(PART_CHOICES, text, sizeof(text)) < 0 ||
-        strncmp(text, "bird-choices 1", 14))
-        return true;
-    for (char *c = line; *c; c++)
-        if (*c == '_')
-            *c = '-';
-    char *at = text;
-    while ((at = strchr(at, '\n')) && !(!strncmp(++at, line, length) && strchr(" \t\r\n", at[length])))
-        ;
-    if (!at)
-        return true;
-    pid_t pid = fork();
-    if (!pid) {
-        execl(PART_ASK, PART_ASK, "confirm", "SWITCHED OFF",
-              "The emulator for this game is switched off on this card. It is still here, so nothing "
-              "has to be downloaded. Other systems that use it come back with it.",
-              "SWITCH ON", "BACK", (char *)NULL);
-        _exit(127);
-    }
-    int status;
-    if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status))
-        return true;
-    if (WEXITSTATUS(status))
-        return WEXITSTATUS(status) != 1;
-    int fd = open(PART_CHOICES, O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
-    memset(line, ' ', length);
-    if (fd < 0 || pwrite(fd, line, length, at - text) != length || fsync(fd))
-        puts("Bird emulator stays switched off next time");
-    if (fd >= 0)
-        close(fd);
-    return true;
 }
 
 /* PortMaster's own files, and the 32-bit libraries if the card has them. */

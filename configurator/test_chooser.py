@@ -506,16 +506,11 @@ class Chooser(unittest.TestCase):
                     self.assertNotIn(word, text)
         # Choices are the parts a card can leave out. The rest is listed, not offered.
         self.open()
-        self.assertEqual(self.page.locator("#groups [data-group=choices] input").evaluate_all("e => e.map(i => i.value)"),
+        self.assertEqual(self.page.locator("#groups input").evaluate_all("e => e.map(i => i.value)"),
                          ["books", "arcade", "psp", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk",
                           "scummvm-ultima"])
-        # A small emulator is switched off, not left out, and no preset does it.
-        switches = [c["id"] for c in self.offer["switches"]]
-        self.assertEqual(self.page.locator("#groups [data-group=switches] input:checked").evaluate_all(
-            "e => e.map(i => i.value)"), switches)
-        expect(self.page.locator("#groups [data-group=switches]")).to_contain_text("it isn't any smaller")
         # ScummVM is added here by whoever wants it (dani): no preset most people take has it.
-        self.assertEqual(self.page.locator("#groups [data-group=choices] input:checked").evaluate_all(
+        self.assertEqual(self.page.locator("#groups input:checked").evaluate_all(
             "e => e.map(i => i.value).filter(v => v.startsWith('scummvm'))"), [])
         presets = self.page.locator("[data-preset]").evaluate_all("e => e.map(i => i.dataset.preset)")
         self.assertEqual(presets, ["ultra-minimal", "standard", "full"])  # Full differs by ScummVM
@@ -529,12 +524,13 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#sum-size")).to_have_text("About 171 MB to download")
         # Old links name the systems inside a part.
         for fragment, chosen in [("#p=minimal&add=sys-mame,music", ["arcade"]),
-                                 ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "scummvm", "scummvm-cjk", "scummvm-ultima"]),
+                                 ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk",
+                                   "scummvm-ultima"]),
                                  ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo",
-                                  ["books", "psp", "nds"])]:
+                                  ["books", "psp", "nds", "portmaster"])]:
             self.page.goto("about:blank")
             self.open(fragment)
-            self.assertEqual(self.page.locator("#groups [data-group=choices] input:checked").evaluate_all("e => e.map(i => i.value)"), chosen)
+            self.assertEqual(self.page.locator("#groups input:checked").evaluate_all("e => e.map(i => i.value)"), chosen)
         # A saved file can't bring hidden choices back, even if someone reaches the input.
         for old in (dict(OLD, options=["wifi"], packs=["wifi"]), dict(OLD, menu="demo"), dict(OLD, background="bird-theme")):
             self.upload(old)
@@ -593,15 +589,15 @@ class Chooser(unittest.TestCase):
             self.page.locator("#" + name).evaluate("e => e.open = true")
 
     def clear_choices(self):
-        self.page.locator('#groups [data-group=choices] [data-all="None"]').click()
-        expect(self.page.locator("#groups [data-group=choices] input:checked")).to_have_count(0)
+        self.page.locator('#groups [data-all="None"]').click()
+        expect(self.page.locator("#groups input:checked")).to_have_count(0)
 
     def test_choice_matrix_uses_exact_parts_and_sizes(self):
         ids = self.choice_fixture()
         choices = {c["id"]: c for c in self.offer["choices"]}
         plan = json.loads(self.files["card/card.json"])
         self.open()
-        self.assertEqual(self.page.locator("#groups [data-group=choices] input").evaluate_all(
+        self.assertEqual(self.page.locator("#groups input").evaluate_all(
             "els => els.map(e => e.value)"), list(choices))
         # Every singleton (including dependencies), neither/every part, and
         # reproducible mixed requests. Dependency closure comes from catalog.
@@ -621,7 +617,7 @@ class Chooser(unittest.TestCase):
                 for name in choices:
                     if name in case:
                         self.option(name).check()
-                self.assertEqual(set(self.page.locator("#groups [data-group=choices] input:checked").evaluate_all(
+                self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
                     "els => els.map(e => e.value)")), selected)
                 wanted = {choices[name]["part"] for name in selected}
                 self.assert_choice_download(ids, plan, wanted)
@@ -722,7 +718,7 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#sum-detail")).to_contain_text("menu changed")
         self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth"))
         hidden = ["menu-manage-hardware", "menu-quit-sleep"]
-        checked = set(self.page.locator("#groups [data-group=choices] input:checked").evaluate_all("els => els.map(e => e.value)"))
+        checked = set(self.page.locator("#groups input:checked").evaluate_all("els => els.map(e => e.value)"))
         parts = {c["part"] for c in self.offer["choices"] if c["id"] in checked}
         self.assert_choice_download(ids, plan, parts, hidden, " ".join(wanted))
 
@@ -811,7 +807,7 @@ class Chooser(unittest.TestCase):
         # Compare roles, name prefixes and checked states from the actual
         # ARIA snapshot, not presentation text, layout or heading nesting.
         # Names include dynamic size/description text which may differ.
-        snapshot = self.page.locator("#groups [data-group=choices]").aria_snapshot()
+        snapshot = self.page.locator("#groups").aria_snapshot()
         # A name with a colon comes quoted: - 'checkbox "A: b ..." [checked]'
         rows = [re.sub(r"^- '(.*)'$", r"- \1", line.strip()) for line in snapshot.splitlines()]
         rows = [line for line in rows if re.match(r"- checkbox(?:\s|$)", line)]
@@ -836,13 +832,13 @@ class Chooser(unittest.TestCase):
         wanted = {c["part"] for c in choices if c["id"] in visible}
         self.assertLess(wanted, set(ids))
         self.open()
-        self.assertEqual(set(self.page.locator("#groups [data-group=choices] input").evaluate_all(
+        self.assertEqual(set(self.page.locator("#groups input").evaluate_all(
             "els => els.map(e => e.value)")), visible)
         visible_choices = [c for c in choices if c["id"] in visible]
         self.clear_choices()
         self.assert_choice_tree(visible_choices, set())
-        self.page.locator("#groups [data-group=choices]").get_by_role("button", name="Select all", exact=True).click()
-        self.assertEqual(set(self.page.locator("#groups [data-group=choices] input:checked").evaluate_all(
+        self.page.locator("#groups").get_by_role("button", name="Select all", exact=True).click()
+        self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
             "els => els.map(e => e.value)")), visible)
         self.assert_choice_tree(visible_choices, visible)
         self.assert_choice_download(ids, json.loads(self.files["card/card.json"]), wanted)
@@ -852,7 +848,7 @@ class Chooser(unittest.TestCase):
         choices = self.offer["choices"]
         self.open()
         self.clear_choices()
-        group = self.page.locator("#groups [data-group=choices]")
+        group = self.page.locator("#groups")
         group.get_by_role("button", name="Select all", exact=True).focus()
         self.page.keyboard.press("Tab")
         expect(group.get_by_role("button", name="Clear all", exact=True)).to_be_focused()
@@ -1034,7 +1030,7 @@ class Chooser(unittest.TestCase):
         self.open()
         find, found = self.page.locator("#find"), self.page.locator("#found li")
         find.fill("snes")
-        expect(found.first).to_contain_text("Emulator, switched on")
+        expect(found.first).to_contain_text("Always included")
         for typed, name in (("n64", "Nintendo 64"), ("megadrive", "Mega Drive"), ("neo-geo", "Neo Geo"), ("Mega CD", "Sega CD"),
                             ("sms", "Master System"), ("gg", "Game Gear"), ("ngp", "Neo Geo Pocket"), ("pce", "PC Engine"),
                             ("pico8", "PICO-8"), ("pokemon", "Pok\u00e9mon Mini"), ("nes", "NES / Famicom")):
