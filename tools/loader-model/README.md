@@ -8,7 +8,7 @@ of the code, not the code. The loaders' own checks run the built files ([uboot-f
   [`spl:card-session`](../../docs/BOOT_ROM.md#written-splcard-session), [bird-boot](../../kernel/bird-boot/README.md), U-Boot
   behind it, the shared count of unfinished starts, the watchdog and the archive that arrives after the jump.
 - [writes.blood](writes.blood): a loader file being written, the power cut anywhere and the write tried again.
-- [cores.blood](cores.blood): two cores that unpack the kernel. **Nothing of that is written**, so this is a proposal for its rules.
+- [cores.blood](cores.blood): two cores that unpack the kernel. It follows `pair.c` and `start.S`, which are off.
 
 ## Result, 2026-12-24 (on paper, no handheld and no loader file)
 
@@ -29,7 +29,7 @@ with half written images runs into them and stays dark until the card is in a re
 | Way to write | A power cut in the middle |
 | --- | --- |
 | In the file's order, or the first stage last (until 2026-12-24) | Can leave that mixture |
-| **Header zeroed first, written last after reading the rest back** ([bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) now, [tested](../../kernel/rocknix/tests/test-uboot-flash.py)) | Never a mixture. Dark, but the ROM finds nothing and waits for USB ([FEL](../../docs/FEL.md), untried) |
+| **Header zeroed first, written last after reading the rest back** ([bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) now, [tested](../../kernel/rocknix/tests/test-uboot-flash.py)) | Never a mixture. Dark, but the ROM finds nothing and waits for USB ([FEL](../../docs/FEL.md), untried). Writing again repairs it and keeps the first backup. Ctrl-C or a lost connection does not stop a write |
 | **Proposed: first stage and images a second time at sector 512**, one copy touched only while the other is whole | **Always starts**, old or new |
 
 The second copy needs no new code: the ROM looks there by itself, today's first stage then reads its images 496 sectors further on
@@ -42,11 +42,13 @@ images cover sector 512, the first write can still leave a dark unit. A new layo
 error in the first stage itself does lead to the second copy. **Assumed:** a card writes a sector whole or not at all. If one tears,
 the ROM may stop before it looks at sector 512, as [BaseOS saw](../../docs/BASEOS_BOOT.md#for-the-loader).
 
-**Two cores** ([pair.c](../../kernel/bird-boot/pair.c), off, with the take-over of its branch `dani/project-thread-277yhg`). Core 1 unpacks what core 0 says
+**Two cores** ([pair.c](../../kernel/bird-boot/pair.c), off, in no loader file). Core 1 unpacks what core 0 says
 has arrived. If it has not come when core 0 is done, core 0 takes its half. Every order of their single writes and reads (156 states):
 **never both on that half, never nobody, never Linux with a piece missing or with core 1 in the loader's code, and core 0 never needs core 1 to go on.**
 A core that comes under Linux finds only its page. U-Boot comes only by a restart once a core was asked for. Nine rules left out are each found.
 What the caches do is taken from the [table there](../../kernel/bird-boot/README.md), not checked. `held-core.patch` is read, not modelled.
+The model takes it that the U-Boot behind it can start the same kernel file. For the halves that needs a U-Boot with
+[small-kernel.patch](../../kernel/bird-boot/uboot/small-kernel.patch).
 
 Every safeguard left out is found: the count, the watchdog, U-Boot's checksum, the second read, and each rule for two cores.
 A build whose selector lacks `bird.unfinished=1` restarts for ever if Linux hangs only when bird-boot starts it. That is known.
