@@ -60,6 +60,13 @@ The small player's own faults, found by reading it beside RetroArch's code, each
 slot was loaded it wrote that slot's battery save over the newer one; a restart in the game lifted the protection of a state that could not be moved;
 ALL SETTINGS lost the moment while a state was protected that way. A request to end while it waits to become RetroArch was lost; that one has no test.
 
+## An older slot is loaded
+
+[slots.blood](slots.blood): the game goes back, but the battery file on the card is the last save made in the game and stays until the game saves
+again. It holds in every order of saving, loading, undoing, leaving, a kill and a full card, for games whose states hold the battery save and for those
+that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random
+slots: 1,200 runs with 154,000 steps agree. Left out: a slot loaded while another state waits in RAM.
+
 ## Power off with a save the card refused
 
 Since 1be0e771 a power off copies it to `Bird/unsaved` on the card, or says that it can't and goes on when asked again. The model
@@ -142,7 +149,7 @@ so a step with many writes needs more than 16 GB.
   what only RAM had, as it did before. The recorder does not run a power off's shell code: its tests do.
 - A game that hangs through two requests: the second goes on without that game's own save. Others are copied or named (29e062a3).
 - A kill right after a periodic save, before an older refused state is marked, is not in it: that copy is still read first.
-- One game, one automatic state, one battery file. Slots are only remembered, not loaded.
+- One game, one automatic state, one battery file. In model.blood slots are only remembered, slots.blood loads one, without anything left in RAM.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Claims are ordered by the times of their files, so a clock set back in between could misorder them.
 - Putting back exactly the previous battery save reads as a publication that stopped halfway.
