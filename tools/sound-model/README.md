@@ -22,9 +22,9 @@ no output is silent after a wake, headphones and speaker never play together. Ev
 | Menu sounds on, asleep within 8 s of a press, then switched off by the timer: `bird-chime` had kept the muted level, so the next start's first clicks were silent | Likely with clicks on | Fixed in `bird-chime`, by reading: no host test, it needs the codec |
 | Menu music on, a game chosen in the few milliseconds in which `bird-chime` starts: it missed the word and played on over the game | Rare | Fixed in `bird-chime`: it looks again after a second |
 
-**The small player** ([apps/player](../../apps/player/README.md), off) opens the codec itself, after `bird-gain release`. That holds as long as the sound
-service lives. **Open:** if the service dies during such a game, the new one finds the codec taken and has no speaker until the next start.
-A service that waits for the player, as it does for `bird-click`, would hold (`waits_player`).
+**The small player** ([apps/player](../../apps/player/README.md), off) opens the codec itself, after `bird-gain release`. A sound service
+that died during its game found the codec taken and had no speaker until the next start. Since 2026-12-24 the player holds
+`/run/bird-player.sound` locked beside the codec, and a new service waits for that. Host only, on no unit.
 
 Run it like the [others](../power-model/README.md#run-it). A second on four cores.
 

@@ -79,7 +79,10 @@ works here once, one step later.
 
 [The patch](../kernel/uboot-fast/jump/patches/card-session.patch), after `spl:card-waits`, **in no loader and on no
 unit**. The first thing the first stage does is copy the two words. It then takes the session only if the words name a
-ready, block-addressed card and this start came from TF1 (either copy):
+ready, block-addressed card, this start came from TF1 (either copy) and no start before this one is unfinished
+(the count bird-boot and U-Boot keep in an RTC word). Without that last rule a session that served the first stage and
+nothing after it would be taken at every restart, and after three starts the light would only blink
+([loader model](../tools/loader-model/README.md)):
 
 1. Host at 25 MHz. CMD13 with the ROM's address: **transfer state, ready, unlocked, no error bit**.
 2. One line, deselect, then the usual set-up from where the address is known: CID by address (CMD10), CSD (it must be
@@ -95,7 +98,7 @@ refusal without a timeout adds the commands already sent, under 1 ms (E). A wait
 card that also holds its data line can cost a second 20 ms in the clean-up, so **at most about 40 ms**. An adopted
 session that goes wrong later, in a read, is recovered as today.
 
-[The linked replay](../kernel/uboot-fast/check/spl_session.py) runs 71 hand-overs of the built first stage against a card
+[The linked replay](../kernel/uboot-fast/check/spl_session.py) runs 74 hand-overs of the built first stage against a card
 with states, plus 12 read faults after an adopted set-up: four or one line, default or high speed; byte addressing
 claimed or real; idle, ready, identified, deselected, mid-read, mid-write, programming, locked, error bits; another
 address; no card; the second copy at sector 512; each of the 13 commands answering wrongly or not at all; the
@@ -113,8 +116,9 @@ The loader's earlier checks (IDMA faults, card set-up scripts, register replays)
 
 `spl:card-25mhz` speeds up the commands this path no longer sends. With both on, it only shortens the fall-back, so it
 is not worth a trial of its own. The estimates come from [LOADER_STUDY](LOADER_STUDY.md#the-timeline)'s 11 ms;
-the stage marks on A measure it. The stage stays 40,960 bytes, with 64 to spare, and 24 with `card-25mhz` as well
-(cloud GCC 13; the real build's compiler may differ, and it stops if the stage grows). **Leave `card-25mhz` out.**
+the stage marks on A measure it. The stage stays 40,960 bytes, with only 16 to spare, and with `card-25mhz` as well it no
+longer fits (cloud GCC 13; the real build's compiler may differ, and it stops if the stage grows). **Leave `card-25mhz`
+out.**
 
 **The stage says what happened**, so that one start on a handheld answers it even if the session was not taken. It notes,
 at `0x200a0` in the header's skipped bytes ([`bird_card_note.h`](../kernel/uboot-fast/jump/patches/card-session.patch)):

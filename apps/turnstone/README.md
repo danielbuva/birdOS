@@ -6,8 +6,9 @@ The idea of a menu seen from a train is SenpaiSensei's "Pixel Metro Train", a mu
 page states no license, so **none of its art, sound or layout is here**: the car, the city, the sounds and the drawing
 are our own, made by code.
 
-State: in the source, **on no unit**, in no build. Computer films and the host test only; the
-[frontend check](../../docs/FRONTENDS.md#adding-one) has not been run in the emulated handheld.
+State: in the source, **on no unit**, in no build. Computer films, the host test, and on 2026-12-24 the
+[frontend check](../../docs/FRONTENDS.md#adding-one) in the emulated handheld (Ubuntu 6.8 arm64 kernel, plans
+`adaaa=10 uaa=22 uaua=11`): passed, with no wake-ups in the quiet seconds. Its times say nothing about a handheld.
 
 ## What it shows
 
