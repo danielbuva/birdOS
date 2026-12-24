@@ -35,3 +35,6 @@ test "players: the writer does not look" { let p = two(0u8)
 test "players: folders change under a writer" { let p = two(0u8)
     p.enter_locks = false
     run_pair("no lock", p, false) }
+test "players: the folders are taken from a stuck writer" { let p = two(0u8)
+    p.stuck_stays = false
+    run_pair("taken from a stuck writer", p, false) }

@@ -431,9 +431,14 @@ BIRD_SYSTEM_BIND_MOUNTED=1
 
 # Menu clicks before there is a sound service (docs/MENU.md, The first press).
 # The file is there only while clicks are on; off, this test is all. Run from a
-# copy, so that nothing on BIRD stays open, and waited for by nobody.
-[ ! -f "$BIRD_DATA_MOUNT/Bird/state/click-level" ] ||
-	( (cp "$BIRD_FLASH_ROOT/bird/bird-click" /run/bird-click &&
-		exec /run/bird-click "$BIRD_DATA_MOUNT/Bird/state") </dev/null >/dev/null 2>&1 & )
+# copy, so that nothing on BIRD stays open, and waited for by nobody. Its pid
+# is written here, before the copy can finish: the sound service must know the
+# codec is spoken for however late the program starts. exec keeps the number.
+[ ! -f "$BIRD_DATA_MOUNT/Bird/state/click-level" ] || (
+	(cp "$BIRD_FLASH_ROOT/bird/bird-click" /run/bird-click &&
+		exec /run/bird-click "$BIRD_DATA_MOUNT/Bird/state"
+	rm -f /run/bird-click.pid) </dev/null >/dev/null 2>&1 &
+	echo $! >/run/bird-click.pid
+)
 
 export BIRD_DATA_MOUNT BIRD_STORAGE_REL BIRD_RELEASE
