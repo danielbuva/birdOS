@@ -216,8 +216,6 @@ def main():
         for look in a.looks or looks:
             row = {'look': look, 'scope': 'plain fallback only' if look == 'artbook' else 'repo source'}
             rows.append(row)
-            if look in ('cockatoo', 'wheelbird'):
-                row['result'] = 'NEEDS OWNER REVIEW'; result.write_text(json.dumps(metadata, indent=2)); continue
             if look in EXTERNAL:
                 row['full_art'] = 'NOT TESTED: ' + EXTERNAL[look]
             # Artbook fallback is documented in the existing test; Plumage's

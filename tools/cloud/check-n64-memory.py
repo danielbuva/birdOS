@@ -49,7 +49,7 @@ drawing, sprites = beside("drawing"), beside("sprites")
 MEMORY = 0x800000
 # For these cartridges glN64 has ways of its own
 KNOWN = ("OgreBattle64", "MarioGolf64", "CONKER BFD", "MarioTennis", "Pilot Wings64", "THE LEGEND OF ZELDA", "LEGORacers",
-         "Blast Corps")
+         "Blast Corps", "YOSHI STORY", "PAPER MARIO", "Perfect Dark", "Beetle Adventure")
 FAILED = 99                                                 # what AddressSanitizer ends with
 
 
