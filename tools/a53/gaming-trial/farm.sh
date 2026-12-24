@@ -10,6 +10,9 @@
 # pairs  RetroArch's saves stopped before every file change: check-handover.py and check-pairs.py.
 # core   builds only mupen64plus_next, from origin/main, into the volume birdlab-farm.
 # mesa   builds the SDK's own Mesa source once more, to draw on the processor (softpipe), into the same volume.
+# traced the same core with tools/cloud/n64-trace.patch, which writes down what each drawing command did.
+# frozen the FROZEN games only, gln64 beside gliden64 and OLD, Harvest Moon with "gln64!", and Ogre Battle's film without a press.
+# trace  GAME=word AT=300,600: those lists of drawing commands, into FARM/out/trace.
 # play   all games of LIST with gln64, glide64, gliden64 and the OLD core; then those the core sends elsewhere by
 #        its own list (LISTED) with gln64 all the same ("gln64!").
 #
@@ -25,6 +28,8 @@ SDK=${SDK:-birdlab-one} VOLUME=${VOLUME:-birdlab-farm} IMAGE=${IMAGE:-bird-sourc
 LIST=${LIST:-$work/gaming-c/many/n64.txt} OLD=${OLD-$work/gaming-c/next4/n64-19/mupen64plus_next_libretro.so}
 ROMS=${ROMS:-$work/gaming-c/many/roms:$work/gaming-baseline/games-in}
 LISTED=${LISTED:-Conker|Majora|Harvest Moon 64} BESIDE=${BESIDE:-keep18-hold}
+FROZEN=${FROZEN:-"Ogre Battle|Yoshi|Kirby|Donkey Kong 64|Diddy Kong|GoldenEye|Paper Mario|Mario Party 3|Ridge Racer|Mario Tennis|Super Mario 64|Mario Kart 64|Majora|Banjo-Kazooie|F-Zero X|Smash"}
+BEFORE=${BEFORE:-$work/gaming-baseline/one/out/cores/mupen64plus_next_libretro.so}   # the core a film once ended
 JOBS=${JOBS:-6} MINUTES=${MINUTES:-2} EVERY=${EVERY:-6} ONLY=${ONLY:-} REF=${REF:-origin/main}
 mkdir -p "$FARM"/{state,log,out}
 say() { echo "$(date -u +%T) $*" | tee -a "$FARM/farm.log"; }
@@ -66,6 +71,7 @@ step() { # NAME: runs do_NAME once, with a log
 sources() {
     [ -d "$FARM/main" ] && { [ -e "$FARM/state/apps.ok" ] || [ -e "$FARM/state/core.ok" ]; } && return
     git -C "$repo" fetch -q origin main || stop "no main"
+    [ ! -d "$FARM/main" ] || [ "$(cat "$FARM/commit")" != "$(git -C "$repo" rev-parse "$REF")" ] || return 0
     git -C "$repo" rev-parse "$REF" >"$FARM/commit"
     # A new folder, never into an older one: a file that main no longer has would stay.
     if [ -d "$FARM/main" ]; then mkdir -p "$FARM/before"; mv "$FARM/main" "$FARM/before/main-$(date -u +%Y%m%dT%H%M%S)"; fi
@@ -140,25 +146,59 @@ S
     chmod 755 "$FARM/strip"
     # Patches of this branch that main does not have yet, after main's own.
     local recipe=$FARM/recipe-core extra name last
-    mkdir -p "$recipe"; cp -R "$FARM/main/tools/system/." "$recipe/"
-    for extra in ${EXTRA-parallel-readback.patch}; do
+    rm -f "$recipe/cores.sh"; mkdir -p "$recipe"; cp -R "$FARM/main/tools/system/." "$recipe/"
+    for extra in ${EXTRA:-}; do
         name=${extra##*/}
         [ ! -e "$FARM/main/tools/system/$name" ] || { echo "$name: main has it"; continue; }
-        cp "$here/../../system/$name" "$recipe/$name"
-        last=$(grep -n 'recipe_patch "$recipe/parallel-' "$recipe/cores.sh" | tail -1 | cut -d: -f1)
+        cp "$extra" "$recipe/$name"
+        last=$(grep -n 'recipe_patch "$recipe/\(parallel\|n64\)-' "$recipe/cores.sh" | tail -1 | cut -d: -f1)
         sed -i '' "${last}a\\
             recipe_patch \"\$recipe/$name\" -p1 --fuzz=0
 " "$recipe/cores.sh"
     done
-    grep -n 'recipe/parallel-' "$recipe/cores.sh"
+    grep -n 'recipe/\(parallel\|n64\)-' "$recipe/cores.sh"
     box core -v "$VOLUME:/work/cores" -v "$FARM/strip:/work/root/host/bin/aarch64-birdos-linux-gnu-strip:ro" \
         -v "$recipe:/recipe:ro" -v "$FARM/main/tools/a53:/tools/a53:ro" -v "$INPUTS:/inputs:ro" \
-        -v "$FARM/out:/out" -- '
+        -v "$FARM/out:/out" -e "NAME=${1:-new}" -- '
         rm -rf /work/cores/core-mupen64plus-next
         bash /recipe/cores.sh mupen64plus_next
-        cp /work/cores/core-mupen64plus-next/usr/lib/libretro/mupen64plus_next_libretro.so /out/new.so
-        cp /work/cores/symbols/mupen64plus_next_libretro.so /out/new-symbols.so
-        sha256sum /out/new.so'
+        cp /work/cores/core-mupen64plus-next/usr/lib/libretro/mupen64plus_next_libretro.so /out/$NAME.so
+        cp /work/cores/symbols/mupen64plus_next_libretro.so /out/$NAME-symbols.so
+        sha256sum /out/$NAME.so'
+}
+do_traced() { EXTRA="$FARM/main/tools/cloud/n64-trace.patch" do_core trace; }
+# WORD NAME, then what runs with $run (loader, program), /game and /cores in a container that can draw
+draw() {
+    local word=$1 name=$2 game folder found= folders; shift 2
+    IFS=: read -ra folders <<<"$ROMS"
+    game=$(grep -E -- "$word" "$LIST" | head -1); [ -n "$game" ] || stop "no game with $word"
+    for folder in "${folders[@]}"; do [ ! -f "$folder/$game" ] || { found=$folder/$game; break; }; done
+    [ -n "$found" ] || stop "not on this Mac: $game"
+    mkdir -p "$FARM/out/$name"
+    box "$name" -v "$found:/game/${game##*/}:ro" -v "$VOLUME:/farm:ro" -v "$FARM/main/tools/cloud:/tools/cloud:ro" -v "$INPUTS:/inputs:ro" \
+        -v "$FARM/out:/out" -v "$BEFORE:/before.so:ro" -v "$OLD:/old.so:ro" -e "OUT=/out/$name" -e "AT=${AT:-300,600}" -- '
+        export PATH=/work/root/host/bin:$PATH LIBGL_DRIVERS_PATH=/farm/mesa/usr/lib/dri LIBGL_ALWAYS_SOFTWARE=1 EGL_PLATFORM=surfaceless
+        mkdir /tmp/headers; tar -xf /inputs/source.tgz -C /tmp/headers --strip-components=3 --wildcards "*/libretro-common/include/*"
+        aarch64-birdos-linux-gnu-gcc -O2 -I "$(dirname "$(find /tmp/headers -name libretro.h | head -1)")" /tools/cloud/frames.c -o /tmp/frames -lEGL -ldl
+        lib=/work/root/target/usr/lib; run=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "/farm/mesa/usr/lib:$lib" /tmp/frames)
+        game=(/game/*); '"$1"
+}
+do_film() { # 90 seconds from the start without a press: the core before must stop, the new one and 19's must not
+    draw "Ogre Battle" film '
+        for core in new before old; do
+            mkdir -p "$OUT/$core"; at=0; "${run[@]}" "$([ $core = new ] && echo /out/new.so || echo /$core.so)" "$game" "$OUT/$core" 5400 120 parallel-n64-screensize=320x240 >"$OUT/$core.log" 2>&1 || at=$?
+            echo "$core ended with $at, $(ls "$OUT/$core" | grep -c ppm) pictures"
+        done'
+}
+do_trace() {
+    local name=trace-${GAME//[^A-Za-z0-9]/}
+    draw "$GAME" "$name" '
+        export GLN64_TRACE=$OUT GLN64_TRACE_AT=$AT
+        keys=$(python3 -B -c "import sys; sys.path.insert(0, \"/tools/cloud\"); import importlib; print(importlib.import_module(\"check-games\").presses(7200))")
+        "${run[@]}" /out/trace.so "$game" "$OUT" 7200 360 "press=$keys" parallel-n64-screensize=320x240 | tail -3; ls -la "$OUT"'
+}
+do_frozen() {
+    compare frozen gln64,gliden64 "$FROZEN" yes; compare harvest 'gln64!,gliden64' 'Harvest Moon 64' yes; do_film
 }
 do_mesa() {
     box mesa -v "$VOLUME:/farm" -- '
@@ -210,7 +250,8 @@ do_listed() { compare listed 'gln64!,glide64,gliden64' "$LISTED" no; }
 case ${1:-all} in
     look) idle; do_look ;;
     apps|pairs) idle; volume "$VOLUME-apps"; sources; step "$1" ;;
-    core|mesa) idle; volume "$VOLUME"; sources; step "$1" ;;
+    core|mesa|traced|frozen) idle; volume "$VOLUME"; sources; step "$1" ;;
+    trace|film) idle; sources; "do_$1" ;;
     play) sources; for name in core mesa; do [ -e "$FARM/state/$name.ok" ] || stop "first: farm.sh $name"; done
         # A part of the games is a trial of its own: it says nothing about the whole and is never "done".
         if [ -n "$ONLY" ]; then idle; compare "only-${ONLY//[^A-Za-z0-9]/}" "${RENDERERS:-gln64!,glide64,gliden64}" . yes; exit; fi
