@@ -198,7 +198,8 @@ def check(game, zipped):
     write(game, claim)  # no job, nothing to do
     assert game.files() == before and claim.exists()
 
-    # So does a damaged job. A missing one is nobody's.
+    # So does a damaged job. Without one the claim is a recovery copy, whole
+    # as it is under its name, and the next start reads it.
     job = handed["job"][0]
     for name, data in (("job", job[:-1]), ("job", b""), ("job", job[:12] + bytes([job[12] ^ 1]) + job[13:]),
                        ("0.data", state[:-8]), ("0.data", state[:99] + bytes([state[99] ^ 1]) + state[100:]),
@@ -210,7 +211,7 @@ def check(game, zipped):
     write(game, claim)
     assert game.files() == before and claim.exists()
     log = game.run()
-    assert COPY not in log and RESUMED not in log and MIXED in log
+    assert COPY in log and RESUMED in log and MIXED not in log, log[-3000:]
     shutil.rmtree(claim)
     for bad in ("../x", "A" * 32, "0" * 31):
         write(game, Path("unsaved-" + bad), status=2)

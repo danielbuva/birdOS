@@ -53,7 +53,7 @@ the single fixes first.
   laid over it in memory, 1416 MHz, 2026-12-24, two runs each, without and with: Soulcalibur 37.7 and 38.0
   pictures a second, 39.9 and 40.0; Super Mario 64 (ParaLLEl) 59.5 and 58.9% of a core, 52.8 and
   53.2; WipEout Pure 120.8 and 119.6%, 118.6 and 117.0. Memory: no difference beyond the 17 MB
-  between runs of one driver. Pictures side by side the same. Not tried on a unit: 32-bit programs.
+  between runs of one driver. Pictures side by side the same. The 32-bit driver passed the same pixel test on C, no 32-bit game has been tried.
   Mesa's own [`dc3bdbf2`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/dc3bdbf2)
   does nothing here, because it still unmaps when the kernel supports `madvise`, as ours does.
 - **Mesa checksums only on shown pictures**, nuubOS Mesa 0009. In God of War the GPU

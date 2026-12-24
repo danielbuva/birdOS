@@ -7,6 +7,12 @@
  * flip. Every time is CLOCK_MONOTONIC in nanoseconds: the page flip events,
  * the GPU fence and the sleep all use that clock.
  *
+ * A spare picture ("The queue that shrinks"): a third image lets the loop work
+ * one refresh ahead, so that a slow frame isn't seen, and costs that refresh on
+ * every press. Here that is the same delay below zero, down to minus one
+ * refresh. It grows by the same small steps while the slowest recent frame
+ * allows it, and falls back at once after a late picture.
+ *
  * bird-pace.patch calls it from the KMS context and the end of the runloop.
  * kernel/rocknix/tests/check-frame-pace.c replays it on a model panel. */
 #ifndef BIRD_PACE_H
@@ -46,9 +52,13 @@ struct bird_pace
 {
    int64_t period;      /* one refresh of the lit mode; 0: no paced display */
    int64_t flip;        /* the last page flip */
-   int64_t read;        /* when the frame in flight was to be started; 0: none */
+   int64_t read;        /* when the frame being made was to be started; 0: none */
    int64_t due;         /* the flip it aims for */
-   int64_t delay;       /* from the last flip to the read */
+   int64_t delay;       /* from the flip before that one to the read; below 0
+                         * the loop is ahead and doesn't wait for its flip */
+   int64_t floor;       /* the least delay: 0, or minus a refresh with a spare picture */
+   int64_t sent_read, sent_due, sent_delay; /* the same of the picture queued last */
+   int64_t before;      /* the flip before the last one */
    int64_t lead;
    int64_t slowest[BIRD_PACE_BLOCKS];
    int64_t held, held_until, hold, rest_until;
@@ -56,7 +66,9 @@ struct bird_pace
    unsigned block, frames, seen;
    unsigned late;       /* flips missed because of the delay */
    unsigned repeats;    /* runs without a new picture since the last one queued */
-   bool flipped;        /* a flip since the last read */
+   unsigned ahead;      /* pictures queued and not shown yet */
+   bool over;           /* the last frame took longer than any queue hides */
+   bool sent;           /* a picture queued since the last read */
    bool blind;          /* the kernel gives no GPU finish time: never delay */
 };
 
@@ -73,7 +85,13 @@ static inline void bird_pace_start(struct bird_pace *p, int64_t period, unsigned
 static inline void bird_pace_idle(struct bird_pace *p)
 {
    p->read  = 0;
-   p->delay = 0;
+   p->delay = p->floor;
+}
+
+/* Whether the loop goes on before its picture is shown. */
+static inline bool bird_pace_ahead(const struct bird_pace *p)
+{
+   return p->delay < 0;
 }
 
 /* The earliest time to queue a flip, so that the picture before it stays for
@@ -98,12 +116,6 @@ static inline int64_t bird_pace_repeat(struct bird_pace *p)
    return p->flip + (int64_t)(p->repeats - 2) * p->refreshes * p->period;
 }
 
-/* A picture was queued. */
-static inline void bird_pace_new(struct bird_pace *p)
-{
-   p->repeats = 0;
-}
-
 /* How long the slowest frame in memory took, from its read to a finished
  * picture. */
 static inline int64_t bird_pace_slowest(const struct bird_pace *p, int64_t now)
@@ -116,54 +128,89 @@ static inline int64_t bird_pace_slowest(const struct bird_pace *p, int64_t now)
    return cost;
 }
 
-/* The end of a loop, after the flip. Returns when to go on and read the pad,
- * 0 for at once. cap limits the delay; 0: no limit. */
-static inline int64_t bird_pace_read(struct bird_pace *p, int64_t now, int64_t cap)
+/* The end of a loop, after the picture was queued. Returns when to go on and
+ * read the pad, 0 for at once. least is 0, or -1 with a spare picture. most
+ * limits the delay; 0: no delay after the flip, below 0: no limit. */
+static inline int64_t bird_pace_read(struct bird_pace *p, int64_t now, int least, int64_t most)
 {
-   int64_t frame = p->refreshes * p->period, delay;
-   bool flipped  = p->flipped;
-   p->flipped = false;
-   /* No flip since the last read (a core that drew nothing), or the game was
-    * away: there is no refresh to aim for. */
-   if (!frame || !flipped || now < p->flip || now - p->flip > 2 * frame)
+   int64_t frame = p->refreshes * p->period, delay, until;
+   bool sent     = p->sent;
+   p->sent  = false;
+   p->floor = least < 0 ? -frame : 0;
+   if (p->delay < p->floor)
+      p->delay = p->floor;
+   /* No picture since the last read (a core that drew nothing), or the game
+    * was away: there is no refresh to aim for. */
+   if (!frame || !sent || !p->flip || now < p->flip || now - p->flip > (2 + p->ahead) * frame)
    {
       bird_pace_idle(p);
       return 0;
    }
-   p->due  = p->flip + frame;
-   p->read = now;
-   delay   = frame - bird_pace_slowest(p, now) - p->lead;
-   if (cap && delay > cap)
-      delay = cap;
+   delay = frame - bird_pace_slowest(p, now) - p->lead;
+   if (most >= 0 && delay > most)
+      delay = most;
    if (delay > p->delay + BIRD_PACE_SLEW)
       delay = p->delay + BIRD_PACE_SLEW;
-   if (p->blind || p->seen < BIRD_PACE_WARMUP || now < p->rest_until || delay < 0)
+   if (now < p->rest_until && delay > 0)
       delay = 0;
+   if (p->blind || p->seen < BIRD_PACE_WARMUP || delay < p->floor)
+      delay = p->floor;
    p->delay = delay;
-   if (delay < BIRD_PACE_MIN || p->flip + delay <= now)
+   p->due   = p->flip + (p->ahead + 1) * frame;
+   until    = p->due - frame + delay;
+   /* The start that was planned, not the one that happened: a loop that is
+    * behind owes that to the frames before. */
+   p->read  = until;
+   if ((delay >= 0 && delay < BIRD_PACE_MIN) || until <= now)
+   {
+      if (!p->ahead && p->floor == 0)
+         p->read = now;
       return 0;
-   p->read = p->flip + delay;
-   return p->read;
+   }
+   return until;
+}
+
+/* A picture was handed to the kernel. */
+static inline void bird_pace_sent(struct bird_pace *p)
+{
+   p->sent       = true;
+   p->sent_read  = p->read;
+   p->sent_due   = p->due;
+   p->sent_delay = p->delay;
+   p->read       = 0;
+   p->repeats    = 0;
+   p->ahead++;
 }
 
 /* A page flip event. */
 static inline void bird_pace_flip(struct bird_pace *p, int64_t flip)
 {
-   p->flip    = flip;
-   p->flipped = true;
+   p->before = p->flip;
+   p->flip   = flip;
+   p->ahead  = 0;
 }
 
-/* The flip of the frame in flight is over. ready is when its picture was
- * finished and handed over, whichever came last. */
+/* The flip of the picture sent last is over. ready is when that picture was
+ * finished by the core and the GPU, whichever came last. */
 static inline void bird_pace_shown(struct bird_pace *p, int64_t ready)
 {
-   int64_t frame = p->refreshes * p->period, cost = ready - p->read;
-   if (!p->read || !frame)
+   int64_t frame = p->refreshes * p->period, cost = ready - p->sent_read;
+   int64_t due   = p->sent_due, most = frame - p->floor;
+   bool alone    = !p->over;
+   if (!p->sent_read || !frame)
       return;
-   if (cost > 0)
+   /* The picture before was late, so this one had that much longer. */
+   if (due < p->before + frame)
    {
-      /* Longer than a frame is late with or without a delay. */
-      int64_t kept = cost < frame ? cost : frame;
+      cost -= p->before + frame - due;
+      due   = p->before + frame;
+   }
+   /* Longer than that is late whatever we do. One such stall says nothing
+    * about the frames to come, several do. */
+   p->over = p->floor && cost > most;
+   if (cost > 0 && !(p->over && alone))
+   {
+      int64_t kept = cost < most ? cost : most;
       if (++p->frames >= BIRD_PACE_FRAMES)
       {
          p->frames = 0;
@@ -174,11 +221,11 @@ static inline void bird_pace_shown(struct bird_pace *p, int64_t ready)
          p->slowest[p->block] = kept;
       if (p->seen < BIRD_PACE_WARMUP)
          p->seen++;
-      if (p->delay >= BIRD_PACE_MIN && p->flip > p->due + p->period / 2 && cost <= frame)
+      if (p->sent_delay >= p->floor + BIRD_PACE_MIN && p->flip > due + p->period / 2 && cost <= most)
       {
          /* In time without the delay. Either the kernel needed longer than
           * the lead, or the frame was slower than any in memory. */
-         if (ready + p->lead <= p->due)
+         if (ready + p->lead <= due)
          {
             if (p->lead < BIRD_PACE_LEAD_MAX)
                p->lead += BIRD_PACE_LEAD_STEP;
@@ -197,7 +244,7 @@ static inline void bird_pace_shown(struct bird_pace *p, int64_t ready)
       if (p->flip <= p->rest_until && p->held < kept)
          p->held = kept;
    }
-   p->read = 0;
+   p->sent_read = 0;
 }
 
 #endif

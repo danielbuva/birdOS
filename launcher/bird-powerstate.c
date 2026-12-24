@@ -1,10 +1,10 @@
 /*
- * Fixed RG34XX-SP power policy and low-battery warning.
+ * Fixed RG34XX-SP power policy and power light.
  *
  * Freestanding AArch64 Linux: no libc, shell, configuration parser or
  * two-second status polling.  The process sleeps in ppoll(2) until the kernel reports a power-supply event.  The
  * reference driver has no capacity-change event. Keep its 40-second
- * discharging check for the 41-percent warning and reminders. The source
+ * discharging check for the power light. The source
  * driver also notifies on gauge changes. Reconcile the charger on those
  * events and retain the powered ten-second fallback in the same loop.
  *
@@ -38,8 +38,9 @@ typedef signed long s64;
 #define NETLINK_KOBJECT_UEVENT 15
 #define CLOCK_BOOTTIME 7
 
-#define LOW_PERCENT 41
-#define LOW_REMINDER_SECONDS 40
+/* The power light is green, and red at or below this charge. */
+#define LOW_PERCENT 35
+#define CAPACITY_SECONDS 40
 
 #define CPU_GOVERNOR \
     "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
@@ -56,6 +57,8 @@ typedef signed long s64;
 /* Present from before the standby worker blanks until after it has put
  * its own LED and panel snapshot back. */
 #define STANDBY_STATE "/run/bird/standby.state"
+#define LOW_LIGHT_NAME "low-light"
+#define LOW_LIGHT_PATH BATTERY_STATE "/" LOW_LIGHT_NAME
 #define POWER_LOG "/storage/bird-data/Bird/log/powerstate-latest.log"
 
 struct timespec {
@@ -87,10 +90,6 @@ static int timer_fd = -1;
 static int discharging = -1;
 static int capacity = -1;
 static int low_state;
-static int flash_phase;
-static int saved_green;
-static int saved_red;
-static int leds_owed;
 
 static long syscall6(long number, long a0, long a1, long a2,
                      long a3, long a4, long a5) {
@@ -315,64 +314,23 @@ static void disarm_timer(void) {
     arm_timer(0, 0);
 }
 
+/* The menu's LOW BATTERY LIGHT row: one percent, or no file. */
+static int low_percent(void) {
+    int value = read_integer(LOW_LIGHT_PATH);
+    return value >= 1 && value <= 99 ? value : LOW_PERCENT;
+}
+
 static void write_led(const char *path, int value) {
-    write_text(path, value ? "1\n" : "0\n");
+    int now = read_integer(path);
+    if (now >= 0 && !now != !value) write_text(path, value ? "1\n" : "0\n");
 }
 
-static void set_leds(int green, int red) {
-    write_led(GREEN_LED, green);
-    write_led(RED_LED, red);
-}
-
-/* Standby owns the LEDs while asleep and may have recorded a flash
- * colour as the normal one. Keep them dark, remember our baseline and
- * put it back on the first reminder after wake, even if charging. */
-static void restore_leds(void) {
-    flash_phase = 0;
-    leds_owed = path_exists(STANDBY_STATE);
-    if (leds_owed) {
-        set_leds(0, 0);
-        arm_timer(LOW_REMINDER_SECONDS, 0);
-        return;
-    }
-    if (saved_green >= 0) write_led(GREEN_LED, saved_green);
-    if (saved_red >= 0) write_led(RED_LED, saved_red);
-}
-
-static void start_flash(void) {
-    if (path_exists(STANDBY_STATE)) {
-        arm_timer(LOW_REMINDER_SECONDS, 0);
-        return;
-    }
-    saved_green = read_integer(GREEN_LED);
-    saved_red = read_integer(RED_LED);
-    if (saved_green < 0 || saved_red < 0) {
-        log_text("warning led=unavailable\n");
-        arm_timer(LOW_REMINDER_SECONDS, 0);
-        return;
-    }
-    set_leds(0, 1);
-    flash_phase = 1;
-    log_text("warning battery=low led=red-flash\n");
-    arm_timer(0, 500000000L);
-}
-
-static void advance_flash(void) {
-    if (path_exists(STANDBY_STATE)) {
-        restore_leds();
-        return;
-    }
-    if (flash_phase == 1 || flash_phase == 3 || flash_phase == 5)
-        set_leds(0, 0);
-    else if (flash_phase == 2 || flash_phase == 4)
-        set_leds(0, 1);
-    else {
-        restore_leds();
-        if (discharging == 1) arm_timer(LOW_REMINDER_SECONDS, 0);
-        return;
-    }
-    flash_phase++;
-    arm_timer(0, 500000000L);
+/* Standby owns the lights while asleep and puts back what it found. The
+ * next check after the wake corrects them. */
+static void show_light(void) {
+    if (path_exists(STANDBY_STATE)) return;
+    write_led(GREEN_LED, !low_state);
+    write_led(RED_LED, low_state);
 }
 
 static void log_power_state(const char *reason) {
@@ -395,19 +353,19 @@ static void log_power_state(const char *reason) {
 static void refresh_power_state(int log_mode) {
     int old_discharging = discharging;
     int old_capacity = capacity;
-    int was_low = low_state;
-    int now_low;
+    int limit = low_percent();
 
     discharging = read_discharging();
     capacity = read_integer(BATTERY_CAPACITY);
-    now_low = discharging == 1 && capacity >= 0 && capacity <= LOW_PERCENT;
-    low_state = now_low;
+    /* By the charge alone, on the cable or off it. One percent of slack, so
+     * a gauge that wavers at the limit doesn't switch the light. An
+     * unreadable gauge leaves it as it was. */
+    if (capacity >= 0) low_state = capacity <= limit + low_state;
+    show_light();
 
     /* One mark per percent, so an empty battery costs at most that much of
      * the playtime record. */
     if (old_capacity >= 0 && capacity != old_capacity) bird_playlog('a', 0);
-
-    if (!now_low && was_low && flash_phase) restore_leds();
 
     if (log_mode == 2 ||
         (log_mode == 1 && (discharging != old_discharging ||
@@ -635,7 +593,7 @@ static int charger_control(void) {
     return -1;
 }
 
-/* capacity comes from the same sample as the low-battery warning.
+/* capacity comes from the same sample as the power light.
  * A charger status string describes mode, never measured net charge. */
 static int update_charger(int gauge_event) {
     int online = read_integer(USB "online");
@@ -725,6 +683,13 @@ static int watch_settings(int fd) {
     return result >= 0;
 }
 
+enum { POLICY_EDIT = 1, LIGHT_EDIT = 2 };
+
+static int file_named(const struct watch_record *event, const char *name, u64 size) {
+    return event->length >= size && string_equal_bounded(event->name, size - 1, name) &&
+           !event->name[size - 1];
+}
+
 static int settings_changed(int fd) {
     union { u32 align; char bytes[1024]; } data;
     long count = sys_read(fd, data.bytes, sizeof(data.bytes));
@@ -734,12 +699,11 @@ static int settings_changed(int fd) {
         const struct watch_record *event = (const void *)(data.bytes + i);
         i += sizeof(*event);
         if (event->length > (u64)count - i || (event->mask & 0x8c00)) return -1;
-        if ((event->mask & 0x4000) ||
-            (event->length >= sizeof(BATTERY_POLICY_NAME) &&
-             string_equal_bounded(event->name, sizeof(BATTERY_POLICY_NAME) - 1,
-                                  BATTERY_POLICY_NAME) &&
-             !event->name[sizeof(BATTERY_POLICY_NAME) - 1]))
-            changed = 1;
+        if (event->mask & 0x4000) changed = POLICY_EDIT | LIGHT_EDIT;
+        if (file_named(event, BATTERY_POLICY_NAME, sizeof(BATTERY_POLICY_NAME)))
+            changed |= POLICY_EDIT;
+        if (file_named(event, LOW_LIGHT_NAME, sizeof(LOW_LIGHT_NAME)))
+            changed |= LIGHT_EDIT;
         i += event->length;
     }
     return changed;
@@ -771,7 +735,6 @@ static void charge_stop(int status) {
     syscall6(35, AT_FDCWD, (long)BATTERY_NATIVE_READY, 0, 0, 0, 0);
     if (charge.saved_input && value_is(USB "online", "1"))
         apply_input(NORMAL_INPUT);
-    if (flash_phase || leds_owed) restore_leds();
     if (!status) lower_charge_voltage(); /* SIGTERM: a shutdown */
     sys_exit(status);
 }
@@ -824,7 +787,7 @@ static int power_event(const char *event, u64 length) {
     return flags & BATTERY_EVENT ? flags & ~REMOVAL : SUPPLY;
 }
 
-/* Reuse the warning sample. Our own status notification has the same
+/* Reuse the light's sample. Our own status notification has the same
  * percentage and must not start another charge cycle. */
 static int gauge_changed(int changes, int sample, int previous) {
     return (changes & BATTERY_EVENT) && sample >= 0 && sample <= 100 &&
@@ -865,7 +828,7 @@ static int open_power_events(void) {
 
 static void run(u64 *stack) __attribute__((used, noinline, noreturn));
 static void run(u64 *stack) {
-    enum { UEVENT, WARNING, SETTINGS, CHARGE, STOP, COUNT };
+    enum { UEVENT, TIMER, SETTINGS, CHARGE, STOP, COUNT };
     struct pollfd events[COUNT];
     int native = stack[0] == 2 &&
         string_equal_bounded((const char *)stack[2], string_length((const char *)stack[2]),
@@ -873,7 +836,7 @@ static void run(u64 *stack) {
     int nfds = native ? COUNT : SETTINGS;
 
     log_fd = (int)sys_open(POWER_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
-    log_text("Bird fixed powerstate start capacity_check_s=40 threshold=41\n");
+    log_text("Bird fixed powerstate start capacity_check_s=40\n");
 
     event_fd = (int)open_power_events();
     timer_fd = (int)sys_timerfd_create(CLOCK_BOOTTIME, O_NONBLOCK);
@@ -882,7 +845,7 @@ static void run(u64 *stack) {
         sys_exit(2);
     }
     events[UEVENT].fd = event_fd;
-    events[WARNING].fd = timer_fd;
+    events[TIMER].fd = timer_fd;
     if (native) {
         u64 stop = 1UL << (15 - 1); /* SIGTERM */
         int watch = (int)syscall6(26, O_NONBLOCK, 0, 0, 0, 0, 0);
@@ -901,14 +864,14 @@ static void run(u64 *stack) {
 
     log_policy();
     refresh_power_state(2);
-    if (discharging == 1) arm_timer(LOW_REMINDER_SECONDS, 0);
+    if (discharging == 1) arm_timer(CAPACITY_SECONDS, 0);
     if (native) charge_tick(events[CHARGE].fd, 0);
     for (int i = 0; i < nfds; i++) events[i].events = POLLIN;
 
     for (;;) {
         u64 expirations;
         long result;
-        int changes = 0, tick = 0, warning = 0;
+        int changes = 0, tick = 0, check = 0;
         do {
             result = sys_ppoll(events, nfds);
         } while (result == -4);
@@ -926,21 +889,16 @@ static void run(u64 *stack) {
             if (events[SETTINGS].revents) {
                 int changed = settings_changed(events[SETTINGS].fd);
                 if (changed < 0) charge_stop(5);
-                if (changed && reload_settings()) tick = 1;
+                if (changed & POLICY_EDIT && reload_settings()) tick = 1;
+                if (changed & LIGHT_EDIT) check = 1;
             }
             if (events[CHARGE].revents &&
                 sys_read(events[CHARGE].fd, &expirations, sizeof(expirations)) > 0)
                 tick = 1;
         }
-        if (events[WARNING].revents &&
-            sys_read(timer_fd, &expirations, sizeof(expirations)) > 0) {
-            if (flash_phase) advance_flash();
-            else {
-                warning = 1;
-                if (leds_owed) restore_leds();
-            }
-        }
-        if (changes || warning || tick) {
+        int due = events[TIMER].revents &&
+            sys_read(timer_fd, &expirations, sizeof(expirations)) > 0;
+        if (changes || check || due || tick) {
             int was_discharging = discharging;
             refresh_power_state(changes != 0);
             if (native) {
@@ -948,12 +906,9 @@ static void run(u64 *stack) {
                 if (tick || gauge) charge_tick(events[CHARGE].fd, gauge);
             }
             if (discharging != 1) {
-                if (flash_phase) restore_leds();
-                if (!leds_owed && (was_discharging == 1 || warning)) disarm_timer();
-            } else if (warning && low_state) {
-                start_flash();
-            } else if (warning || was_discharging != 1) {
-                arm_timer(LOW_REMINDER_SECONDS, 0);
+                if (was_discharging == 1) disarm_timer();
+            } else if (due || was_discharging != 1) {
+                arm_timer(CAPACITY_SECONDS, 0);
             }
         }
     }

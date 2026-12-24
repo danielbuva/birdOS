@@ -71,8 +71,10 @@ static bool online_start(struct online *online)
     const char *const argv[] = {BIRD_PHONE, "online", NULL};
     memset(online, 0, sizeof(*online));
     online->pid = online_spawn(argv, &online->hold, &online->out);
-    if (online->pid < 0)
+    if (online->pid < 0) {
         online->status = ONLINE_NO_WIFI;
+        online->pid = 0; /* nothing runs: a caller must not wait for it */
+    }
     return online->pid > 0;
 }
 

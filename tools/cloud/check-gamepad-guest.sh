@@ -64,7 +64,8 @@ qemu-system-aarch64 "${machine[@]}" -M dumpdtb="$out/virt.dtb" >/dev/null 2>&1
     echo '}; };'
 } >"$out/guest.dts"
 dtc -q -I dts -O dtb -o "$out/guest.dtb" "$out/guest.dts"
-timeout 120 qemu-system-aarch64 "${machine[@]}" -kernel "arch/arm64/boot/Image" \
+# The guest's clock counts instructions, so a busy host doesn't show in the times.
+timeout 120 qemu-system-aarch64 "${machine[@]}" -icount shift=1,sleep=off -kernel "arch/arm64/boot/Image" \
     -initrd "$out/root.cpio" -dtb "$out/guest.dtb" -append 'console=ttyAMA0 quiet panic=-1' |
     tr -d '\r' | tee "$out/log"
 grep -qx 'PASS gamepad guest' "$out/log"
