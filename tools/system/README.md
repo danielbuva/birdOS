@@ -84,6 +84,9 @@ every OpenGL ES process, the kiosk and its client both. See
 [launch measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#applications-beside-the-compositor).
 [mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
 [on the GPU](../../docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
+[mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
+driver, by the list in [mesa-start.txt](mesa-start.txt) and [start-order.awk](start-order.awk).
+A start then reads 1.3 instead of 3.3 MB of it from SYSTEM (x86-64, shaders cached).
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
@@ -682,6 +685,8 @@ global RELR flag: from a RAM root FBNeo's load went from 137 to 127 ms and
 the others stayed within their spread. It did not include card reads, where
 these files are now 19, 10 and 4 MB shorter to unpack. Needs a unit: cold
 first launch of an arcade and a Mega Drive game, before and after.
+[One line in the C library](buildroot.patch) skips such a table when a library lies where it was
+linked for. No core is linked that way yet: the eight heaviest follow after their trial on a unit.
 
 Looked at and kept: the SSH client and util-linux tools (the Terminal app is a
 command line), PipeWire's spare modules (audio checks need a guest first),
