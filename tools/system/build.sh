@@ -322,6 +322,10 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
             -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
         extract_guest
+    if grep -q '^PANEL2 = 1' "$here/card.py"; then
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+            "$image" tar cf - -C /work/boot linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb | extract_guest
+    fi
     init_check
     if [[ $# = 1 ]]; then
         profile=console-full

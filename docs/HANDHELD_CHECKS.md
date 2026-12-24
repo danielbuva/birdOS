@@ -443,7 +443,13 @@ Settings are under Manage > Appearance.
 
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.
-- A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
+- **U1 Pin PE6 on a known unit** ([why](UNIT_SETUP.md#what-only-a-unit-can-show)): it should read low with its pull-up on.
+  Reading it switches the pin from function 7 to an input for a moment, so the unit's owner thread gives the slot. Nothing is written to the card.
+- **U2 The way out of a dark screen** (a trial build with `PANEL2 = 1`, dani beside the unit): put `update/panel2.conf` in place of
+  the start file and restart. The picture is dark or wrong. Over SSH the ID should still read 305201. Then off, L2 + R2 and on:
+  the unit restarts once by itself and the picture is back. If the ID can't be read, `PANEL2` stays 0.
+- **U3 A unit with the revised screen and LPDDR3 memory** (none here): a fresh card finds the screen on its first start
+  ([steps 3 to 5](UNIT_SETUP.md#what-only-a-unit-can-show)). Memory: set 14, 1.2 V and 1024 or 512 MiB, then [LPDDR3](LPDDR3.md#before-writing-a-unit) steps 4 and 5.
 - C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only). The [stress run](C_RESTART.md#the-stress-run-on-c) did what loops 6 and 7 were for.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.
 - HDMI: [HDMI](HDMI.md) device checks with a TV: sound at boot with and without it, plugged in and pulled out with music playing, headphones and Bluetooth.

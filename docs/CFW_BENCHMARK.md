@@ -60,7 +60,7 @@ working or waiting for review on 2026-12-24 had it as its subject.
 
 | # | Gap | What the player sees | What would move it |
 | ---: | --- | --- | --- |
-| 1 | **The revised screen, and 512 MB or 1 GB models** | Probably a black screen on the revised panel, and LPDDR3 has never been run. Knulli says it supports the revised models | Panel choice at setup is [designed](UNIT_SETUP.md), not built, and can be written without the hardware. Proof needs such a unit |
+| 1 | **The revised screen, and 512 MB or 1 GB models** | Probably a black screen on the revised panel, and LPDDR3 has never been run. Knulli says it supports the revised models | Panel choice at setup is [written and tested without the hardware](UNIT_SETUP.md), off until a unit has shown it. 1 GB and 512 MB start in the emulator. Proof needs such a unit |
 | 2 | **A closed lid after 15 minutes** | birdOS switches off, so opening it is a full start and a game load. PaperPlane says it suspends to RAM. (Latest source goes back into the game; installed builds show the menu) | [Deep sleep](DEEP_SLEEP.md) is written, host-tested only, and waits for dani at B |
 | 3 | **Battery life** | No number in hours, ours or measured for anyone else. A player asks this first | The plan's [battery runs](#extras), which need a handheld unplugged for hours |
 | 4 | **TV output** | None in any build. The others offer HDMI | Written, host-tested. Needs a TV for the [device checks](HDMI.md#device-checks) |

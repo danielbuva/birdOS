@@ -55,9 +55,10 @@ def add_update(boot, trust):
 
 
 class Handheld(built.BuildFixture):
-    def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None):
+    def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None,
+               panel2=False):
         path = self.root/f"bundle-{release}"
-        built.fixture(path/"boot", path/"runtime", release, list(options))
+        built.fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2)
         add_update(path/"boot", trust or self.trusted)
         if needs is not None:
             shutil.rmtree(path/"runtime/packs")

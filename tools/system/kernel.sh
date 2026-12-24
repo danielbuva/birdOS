@@ -429,7 +429,7 @@ if grep -E "^CONFIG_($checkers)=" .config >&2; then
 fi
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
-# The revised panel's tree. Nothing ships it yet: setup has to choose it.
+# The revised panel's tree. A card carries it when PANEL2 in card.py is 1.
 revised=allwinner/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb
 make -j4 DTC_FLAGS=-@ "$dt" "$revised"
 sha256sum -c - <<EOF

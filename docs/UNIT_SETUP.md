@@ -1,120 +1,104 @@
-# Where a unit's hardware answers live
+# Which screen a handheld has
 
-**Proposal, 2026-12-22. Not built, except that `unit.txt` now holds the
-[CPU boost step](PROVISIONING.md#cpu-boost-step-source-only) (source only).** The rule itself, the list of
-checks that break it and the program that tells the two panels apart are in
-[PROVISIONING](PROVISIONING.md#per-unit-initialization). This is the missing
-half: where the answer is kept, how updates, going back and repair keep it, and
-what happens when a card moves to another handheld.
+RG34XX-SP units ship with one of two screens, and each needs its own display tree. A card
+finds out once which one it is in, and its start file then names the right tree. No other
+start asks, so the known screen costs nothing.
 
-## The answer is the selector
+**State, 2026-12-24: written, off (`PANEL2 = 0` in [card.py](../tools/system/card.py)), in no build
+and on no unit.** A, B and C all have the original screen. Not for build 20.
+[What only a unit can show](#what-only-a-unit-can-show) decides when it goes on.
+What is the same for every unit is hardcoded instead ([the rule](PROVISIONING.md#per-unit-initialization)),
+and the RAM is found by the loader at every start ([one loader for both memory types](LPDDR3.md)).
 
-The loader reads one file before Linux, `extlinux/extlinux.conf` on BIRD (the
-selector). Its FDT line names the display tree. So the selector is the only
-place where the panel answer costs a start nothing.
+## The two screens
 
-- A build signs one ready selector per display tree. Tools only ever copy one of
-  them, byte for byte, and never write a selector of their own.
-- The file name says what it is for and means the same in every build:
-
-| Signed selector in the release folder | Panel | TV out |
+| | Original | Revised |
 | --- | --- | --- |
-| `extlinux/extlinux.conf` (today's, still the default) | original | off |
-| `extlinux/hdmi.conf` | original | on |
-| `extlinux/panel2.conf` | revised | off |
-| `extlinux/panel2-hdmi.conf` | revised | on |
+| Controller's ID | 305201 (NV3052C), read on A, B and C | Never read by us |
+| Pin PE6 with its pull-up on | Low, says Anbernic's loader | High, says the same loader |
+| Set-up commands | [ROCKNIX's file](https://github.com/ROCKNIX/distribution/tree/next/projects/ROCKNIX/packages/linux-firmware/kernel-firmware/extra-firmware/panels), 146 in Anbernic's loader, equal but for register 0x23 | ROCKNIX's `v2` file (since May 2026). Anbernic's loader of June 2026 sends the same, byte for byte |
+| Picture | 60 Hz, and 120 Hz and console rates | 60 Hz only until someone watches more |
 
-This is what dani decided for [HDMI](OPTIONAL_HARDWARE.md) (the selector may name
-any display tree signed in the same build), with the panel added. A build is not
-signed unless all four are in it.
+How we know, all from public files, checked on 2026-12-24:
 
-`Bird/state/unit.txt` on BIRD-DATA holds the same answer in words, for the one
-case where the selector is lost, and any answer the loader has no use for:
+- **Anbernic's own U-Boot tells them apart by PE6 alone.** We ran the three builds that
+  [knulli-linux](https://github.com/knulli-cfw/knulli-linux/tree/main/package/boot/uboot-h700/rg34xx-sp) carries
+  (April and December 2025, June 2026) in a CPU emulator and wrote down what they send for each level of the pin. Low has not changed.
+  For high, the two builds of 2025 send commands for the screen of the RG34XX without a lid, and the one of 2026 those of the
+  revised screen. So no third kind is likely in use in the SP.
+- **ROCKNIX's v2 file lights a real screen of this kind**, in the Anbernic RG SP, a sister
+  model: ROCKNIX uses the same file there, and
+  [nerves_system_rgsp](https://github.com/kek/nerves_system_rgsp) shows it on a unit with mainline Linux.
+- [New RG34XX-SP units stayed dark](https://github.com/knulli-cfw/distribution/issues/105) with systems that only knew the original.
+- The two trees differ in one name, `anbernic,rg34xx-sp-v2-panel`, which picks the file of set-up
+  commands. Both files are in our kernel already. In birdOS the shorter waits (`panel_early`) and the
+  console rates apply to the original only.
 
-```
-bird-unit 1
-panel original
-tv off
-```
+## The start file is the answer
 
-It is unsigned, because it can only pick between signed files. An unknown word or
-a missing last newline makes the whole file count as missing. No normal start
-reads it. When the two disagree, the selector wins.
+The loader reads one file before Linux, `extlinux/extlinux.conf` on BIRD. Its FDT line names
+the display tree. So that file is the only place where the answer costs a start nothing.
 
-## Who does what
+A release for both screens signs two more files, in `update/`, which no start reads or hashes
+unless it is the chosen one and which every installed updater already accepts:
 
-| Step | Today | With this |
-| --- | --- | --- |
-| First start of a fresh card | `bird-card-mode.sh grow`, then its marker is removed | Then `bird-panel`. Revised: write `unit.txt`, copy the `panel2` selector, restart once. The marker goes only when both steps have an answer |
-| Update | Copies the new build's `extlinux.conf` | Copies the new build's file with the same name as the card's current one |
-| Go back (updater or L2+R2) | Copies the old build's `extlinux.conf` | The same name from the old build. If it has no tree for this panel, refuse and say so. If only its TV tree is missing, use the one with TV off |
-| Repair | Rewrites `extlinux.conf` if it differs | Keeps the card's choice: from the selector if it equals one of the signed ones, else from `unit.txt`, else the default with the setup marker put back, so the next start asks again |
-| Settings > TV out | Not built | Copies the other signed file of the same panel ([H3](OPTIONAL_HARDWARE.md)) |
+| File in the release | What it is |
+| --- | --- |
+| `extlinux/extlinux.conf`, `dtb.img` | As today: the original screen |
+| `update/panel2.conf` | The same start file, but its FDT line names `update/panel2.img` |
+| `update/panel2.img` | The revised screen's tree |
 
-A power cut is safe in each of them: `unit.txt` is written first, the selector
-last, each by rename, as the selector is today.
+The card's start file is a copy of one of the two, byte for byte. An added
+[theme](FRONTENDS.md#choosing-one-and-keeping-it) changes its INITRD line only, as before.
+[offline.py](../kernel/rocknix/provision/offline.py) refuses to sign a build where the two differ in anything but the tree.
+TV output needs no tree of its own: a module switches it on in either one after the start.
 
-## A card moved to another handheld
+| Step | What happens to the choice |
+| --- | --- |
+| First start of a fresh card | After the card is grown, `bird-rescue screen` asks. Revised: it copies the other start file and restarts once. The marker `bird-grow` goes last. No answer: the marker stays and the next start asks again |
+| Update, Keep, go back, themes | The new start file is the one for the same screen. A build without it is refused before anything is written |
+| Repair | Keeps it. With a torn start file the handheld's own repair asks the screen. The updater on a computer can't, and writes the original's |
+| **A card moved to a handheld with the other screen** | Dark picture. **Power off, hold L2 and R2, power on**: before card mode shows anything it asks, copies the right file and restarts |
 
-Same panel: nothing to do. Other panel: Linux starts normally but the screen
-probably stays dark. The buttons work.
+[bird-panel.h](../launcher/bird-panel.h) asks, inside [bird-rescue.c](../launcher/bird-rescue.c), so an
+ordinary start loads none of it. ID 305201 means original. Any other answer *and* PE6 high means
+revised. Everything else changes nothing. The tree and the start archive are checked against the
+signed description before the switch. Switching leaves an added theme, because it copies the signed file.
 
-**Way out: power off, hold L2 and R2, power on.** The early start already samples
-those buttons, so a normal start pays nothing for this. Before card mode draws
-anything it runs `bird-panel`:
+## Checks
 
-1. The answer matches the selector: go on into card mode as today.
-2. It differs: copy the right selector, update `unit.txt` and restart. The menu
-   then has a picture. This is also how card mode itself gets a picture on either
-   panel: it never tries to draw before the tree is right.
-3. It can't tell: change nothing and go on.
+Passed on 2026-12-24, all without a handheld:
 
-The line for the install guide: "Dark screen after moving the card to another
-RG34XX SP? Turn it off, then hold L2 and R2 while turning it on."
+- **Host:** the detector for every answer; switching both ways with a power cut at every change; update,
+  go back, repair and themes on a card with the revised screen; a build without its tree; damaged trees; a signed
+  pair that differs in more than the tree. (`./run-host-tests.sh panel rescue offline themes`)
+- **Emulated card** (`ONLY=screens` in [check-rescue-guest.py](../tools/cloud/check-rescue-guest.py)): the shipped tools
+  with real FAT32 and exFAT: first start in a revised unit, the start after it, a move to a unit with the original screen and back.
+- **Emulated board** ([check-other-units.py](../tools/cloud/check-other-units.py)): our U-Boot proper starts Linux from
+  either start file, with 2 GB, 1 GB and 512 MB, and Linux gets that tree, all of the RAM and an undamaged archive.
+- Both trees rebuilt from source: the bytes [kernel.sh](../tools/system/kernel.sh) pins.
 
-The other per-unit answers need no way out:
+## What only a unit can show
 
-- **RAM** is not stored. The loader detects it at every start, as dani decided.
-  Moving it to setup would be a different risk: a wrong RAM answer stops the
-  handheld before any button is read, so no L2+R2 start could mend it.
-- **CPU speed bin** only caps the clock in saver mode. The kernel limits a cap to
-  the steps it has, so an answer from another unit costs some battery, not a
-  start. Setup and the L2+R2 start both write it to `unit.txt` as `cpu-cap`. The
-  owner of [bird-perf.h](../tools/system/bird-perf.h) decides when to read it.
+On A, B or C, without risk to the unit ([U1 and U2](HANDHELD_CHECKS.md)):
 
-## What to change when it is built
+1. PE6 reads low there. It was read with the pin in another function so far.
+2. Started with the revised tree chosen by hand, the ID still reads 305201 and L2 + R2 brings the
+   picture back. **If it can't be read, the way out fails.** Try this before `PANEL2 = 1`.
 
-- `offline.py`: `selected()` and `validate()` accept the four FDT names.
-  `installed_build()` compares with any signed selector of that release.
-  `select_build()`, `revert_build()` and `repair_build()` take the card's name.
-- `bird-rescue.c`: the same in `selected()`, `select_build()` and
-  `check_previous()`, plus one new command, `bird-rescue unit original|revised`,
-  that checks a selector against the signed list and publishes it.
-- `bird-card-mode.sh`: `bird-panel` after `grow` and at the top of `enter()`.
-- `tools/system`: build and sign the four trees and selectors.
-- `release_verify.py`, `bird-bench.py` and `post-flash.sh` name `dtb.img` too.
+On a unit with the revised screen, which nobody here has:
 
-A build from before this has only `extlinux.conf`, so it reads as "original, TV
-off" and updates from it need no special step.
+3. Its ID is not 305201, PE6 is high, and both can be read while the *original* tree is in use, as on a first start.
+4. The picture is right: colours, no flicker, dim light, sleep and wake.
+5. A new card finds it by itself.
 
-**Kept on purpose:** the updater's check that the card holds the supported loader.
-It reads the card, not the handheld, and guards a write.
+**What to buy or borrow:** an RG34XX-SP bought new now. It should bring the smaller LPDDR3 memory, and probably
+the revised screen, so one unit can settle both. An RG SP has the same screen file and memory type and is the next best.
 
 ## Rejected
 
-- **Ask the panel at each start**, in the loader or the driver: breaks the rule
-  and costs every start.
-- **One tree that drives both panels:** the driver would have to ask which it is.
-- **Only a file on BIRD-DATA:** the loader can't read it before the tree loads.
-- **Only the selector:** a repair of a damaged selector would guess the panel.
-
-## To prove before it ships
-
-- Host: every row of the table above for all four names, old builds in both
-  directions, damaged `unit.txt`, damaged selector, a cut between the two writes.
-- Emulated console: the same cuts on real FAT and exFAT.
-- A, B and C, which all have the original panel: boot times unchanged, L2+R2
-  still reaches card mode, and one start with the wrong tree chosen by hand, to
-  see that `bird-panel` can still read the panel's ID there. **If it can't, the
-  way out fails**, so try this first.
-- A revised unit: nobody has one yet. Its ID and pin are assumptions.
+- **Ask at each start**, in the loader or the driver: breaks the rule and costs every start.
+- **One tree that drives both:** the driver would have to ask which it is.
+- **A note on BIRD-DATA beside the start file** (the first design): two places can disagree, and
+  the note only helped after a torn start file, where asking the screen is better.
+- **PE6 alone, like Anbernic:** cheaper, but a wrong reading would turn a working screen dark. Both signs must agree.
