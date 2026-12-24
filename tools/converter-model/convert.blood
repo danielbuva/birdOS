@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The converter (docs/CONVERTER.md): it writes over a whole card. Two cards, three backup files, and
+/// the power or the card can go at every step. What a person has on a card is one number, new after
+/// each time they played. A conversion carries it over, so card and backup have the same number.
+namespace converter
+
+/// `has`: what is on it, 0 when half written. `of`: the backup named in its first sector or its note.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Sd { pub has: u8, pub of: u8 }
+
+/// `has` 0: there is no such file. `of`: the note the saved card itself had.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Bak { pub has: u8, pub of: u8, pub good: bool }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Conv {
+    pub c1: Sd,
+    pub c2: Sd,
+    /// The card in the reader.
+    pub in2: bool,
+    pub b1: Bak,
+    pub b2: Bak,
+    pub b3: Bak,
+    pub made: u8,
+    /// 0 idle, 1 backs up into `into`, 2 checks that file, 3 checks `file`, 4 first sector, 5 writes, 6 last sector.
+    pub at: u8,
+    pub back: bool,
+    pub file: u8,
+    pub into: u8,
+    /// The person said that what is on the card may go.
+    pub said: bool,
+    pub cuts: u8,
+    pub rots: u8,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Do { Convert { file: u8 }, Back { file: u8, keep: u8, said: bool }, Next, Drops, Cut, Play, Swap, Rot { file: u8 } }
+
+@derive(Copy)
+pub struct Rules {
+    pub plays: u8 = 2u8,
+    pub cuts: u8 = 2u8,
+    // False is main at 3cf876a64 or a mistake.
+    /// Going back without saving the card first has to be said.
+    pub asks: bool = true,
+    /// Any card may be written over once it is saved in the same run.
+    pub saved_is_enough: bool = true,
+    /// A file that already holds this very card is used, not refused.
+    pub same_file: bool = true,
+    /// The check reads the drive, not what the computer remembers of it.
+    pub reads_drive: bool = true,
+    pub checks_id: bool = true,
+    pub marks: bool = true,
+    pub compares: bool = true,
+}
+
+fn card(c: Conv) -> Sd { if c.in2 { c.c2 } else { c.c1 } }
+fn with_card(c: Conv, x: Sd) -> Conv {
+    let t = c
+    if c.in2 { t.c2 = x } else { t.c1 = x }
+    t
+}
+fn bak(c: Conv, f: u8) -> Bak { if f == 1u8 { c.b1 } else if f == 2u8 { c.b2 } else { c.b3 } }
+fn with_bak(c: Conv, f: u8, x: Bak) -> Conv {
+    let t = c
+    if f == 1u8 { t.b1 = x } else if f == 2u8 { t.b2 = x } else { t.b3 = x }
+    t
+}
+fn holds(b: Bak, x: Sd) -> bool { b.has != 0u8 && b.good && b.has == x.has && b.of == x.of }
+fn idle(c: Conv) -> Conv {
+    let t = c
+    t.at = 0u8
+    t.file = 0u8
+    t.into = 0u8
+    t.back = false
+    t.said = false
+    t
+}
+
+/// Every condition of runOn(). at stays 0 when it refuses.
+fn converts(m: Rules, c: Conv, f: u8) -> Conv {
+    let t = c
+    let x = card(c)
+    let b = bak(c, f)
+    if x.has == 0u8 {
+        if b.has == 0u8 || m.checks_id && x.of != f { return c }
+    } else if b.has != 0u8 && m.compares && !holds(b, x) { return c }
+    t.file = f
+    t.at = 3u8
+    if b.has == 0u8 {
+        t.into = f
+        t.at = 1u8
+    }
+    t
+}
+
+/// goBackOn()
+fn goes_back(m: Rules, c: Conv, f: u8, keep: u8, said: bool) -> Conv {
+    let t = c
+    let x = card(c)
+    let b = bak(c, f)
+    if b.has == 0u8 || keep == f { return c }
+    let half = x.has == 0u8
+    let saves = keep != 0u8 && !half
+    if m.checks_id && x.of != f && !said && !(m.saved_is_enough && saves) {
+        if saves && b.good { t.bad = 2u8 }
+        return t
+    }
+    if m.asks && !half && keep == 0u8 && !said { return c }
+    t.back = true
+    t.said = said
+    t.file = f
+    t.at = 3u8
+    if saves {
+        let k = bak(c, keep)
+        if k.has == 0u8 {
+            t.into = keep
+            t.at = 1u8
+        } else if m.same_file && holds(k, x) { t.at = 3u8 } else {
+            if holds(k, x) { t.bad = 3u8 }
+            return with_bad(c, t.bad)
+        }
+    }
+    t
+}
+fn with_bad(c: Conv, bad: u8) -> Conv {
+    let t = c
+    t.bad = bad
+    t
+}
+
+/// The first byte of the card goes. Is what it held anywhere else?
+fn takes(c: Conv) -> Conv {
+    let t = c
+    let v = card(c).has
+    let there = false
+    for f: u8 in 1..4u8 { if bak(c, f).good && bak(c, f).has == v { there = true } }
+    if v != 0u8 && !there && !c.said { t.bad = 1u8 }
+    if v == 0u8 && card(c).of != c.file && !c.said { t.bad = 4u8 }
+    t
+}
+
+@derive(Copy)
+pub struct Converter { pub r: Rules }
+
+impl verify.Named<Do> for Converter {
+    fn action_name(_m: Self, a: Do) -> str {
+        match (a) {
+            Do.Convert { file } => "convert, backup ${file}",
+            Do.Back { file, keep, said } => "back to backup ${file}, card saved as ${keep}, may go: ${said}",
+            Do.Next => "the next step",
+            Do.Drops => "the drive does not keep the backup it took",
+            Do.Cut => "the power goes, the card is pulled or stop is pressed",
+            Do.Play => "the person plays on it",
+            Do.Swap => "the other card is put in",
+            Do.Rot { file } => "backup ${file} is damaged later",
+        }
+    }
+}
+
+impl verify.Model<Conv, Do> for Converter {
+    fn init(_m: Self, mut out: Vec<Conv>) {
+        let none = Bak { has: 0u8, of: 0u8, good: false }
+        out.push(Conv { c1: Sd { has: 1u8, of: 0u8 }, c2: Sd { has: 2u8, of: 0u8 }, in2: false, b1: none, b2: none, b3: none, made: 2u8,
+            at: 0u8, back: false, file: 0u8, into: 0u8, said: false, cuts: 0u8, rots: 0u8, bad: 0u8 })
+    }
+
+    fn actions(m: Self, c: Conv, mut out: Vec<Do>) {
+        if c.bad != 0u8 { return }
+        if c.at != 0u8 {
+            out.push(Do.Next)
+            if c.at == 1u8 && c.rots == 0u8 { out.push(Do.Drops) }
+            if c.cuts < m.r.cuts { out.push(Do.Cut) }
+            return
+        }
+        out.push(Do.Swap)
+        if card(c).has != 0u8 && c.made < 2u8 + m.r.plays { out.push(Do.Play) }
+        for f: u8 in 1..4u8 {
+            out.push(Do.Convert { file: f })
+            // One that is damaged while a card is half written can't be helped by any order.
+            if bak(c, f).good && c.rots == 0u8 && c.c1.has != 0u8 && c.c2.has != 0u8 { out.push(Do.Rot { file: f }) }
+            for k: u8 in 0..4u8 { if k != f {
+                out.push(Do.Back { file: f, keep: k, said: false })
+                out.push(Do.Back { file: f, keep: k, said: true })
+            } }
+        }
+    }
+
+    fn step(m: Self, c: Conv, a: Do) -> Option<Conv> {
+        let t = c
+        match (a) {
+            Do.Convert { file } => { t = converts(m.r, c, file) },
+            Do.Back { file, keep, said } => { t = goes_back(m.r, c, file, keep, said) },
+            Do.Swap => { t.in2 = !c.in2 },
+            Do.Play => {
+                t.made = c.made + 1u8
+                t = with_card(t, Sd { has: t.made, of: card(c).of })
+            },
+            Do.Rot { file } => {
+                let b = bak(c, file)
+                b.good = false
+                t = with_bak(c, file, b)
+                t.rots = 1u8
+            },
+            Do.Cut => {
+                // An unfinished file has no name yet. A last sector is there or not: both are states here.
+                t = idle(c)
+                t.cuts = c.cuts + 1u8
+            },
+            Do.Drops => {
+                t = with_bak(c, c.into, Bak { has: card(c).has, of: card(c).of, good: false })
+                t.rots = 1u8
+                t.at = 2u8
+            },
+            Do.Next => {
+                if c.at == 1u8 {
+                    t = with_bak(c, c.into, Bak { has: card(c).has, of: card(c).of, good: true })
+                    t.at = 2u8
+                } else if c.at == 2u8 {
+                    if m.r.reads_drive && !bak(c, c.into).good { t = idle(c) } else { t.at = 3u8 }
+                } else if c.at == 3u8 {
+                    // A file made in this run is still in the computer's memory.
+                    let seen = bak(c, c.file).good || !m.r.reads_drive && c.into == c.file
+                    if seen { t.at = 4u8 } else { t = idle(c) }
+                } else if c.at == 4u8 {
+                    t = takes(c)
+                    if m.r.marks { t = with_card(t, Sd { has: 0u8, of: c.file }) } else { t = with_card(t, Sd { has: 0u8, of: 0u8 }) }
+                    t.at = 5u8
+                } else if c.at == 5u8 {
+                    if bak(c, c.file).good { t.at = 6u8 } else { t = idle(c) }
+                } else {
+                    let b = bak(c, c.file)
+                    t = with_card(c, Sd { has: b.has, of: if c.back { b.of } else { c.file } })
+                    t = idle(t)
+                }
+            },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, c: Conv, mut broken: Vec<verify.FailureId>) {
+        if c.bad == 1u8 { broken.push(verify.FailureId.invariant("lost", verify.FailureKind.Custom("what was on the card is nowhere, and nobody said that it may go"))) }
+        if c.bad == 2u8 { broken.push(verify.FailureId.invariant("refused", verify.FailureKind.Custom("a good backup can't be put back, though the card would be saved first"))) }
+        if c.bad == 3u8 { broken.push(verify.FailureId.invariant("again", verify.FailureKind.Custom("the same command after a cut refuses its own backup"))) }
+        if c.bad == 4u8 { broken.push(verify.FailureId.invariant("mixed up", verify.FailureKind.Custom("a half written card gets another card's files"))) }
+        for i: u8 in 0..2u8 {
+            let x = if i == 0u8 { c.c1 } else { c.c2 }
+            if x.has == 0u8 && (x.of == 0u8 || !bak(c, x.of).good) {
+                broken.push(verify.FailureId.invariant("stuck", verify.FailureKind.Custom("a half written card without a good backup that it names")))
+                break
+            }
+        }
+    }
+}
+
+pub fn run_converter(name: str, r: Rules, holds: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Converter, Conv, Do>(Converter { r })
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(40000000u64) })
+    match (found.verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, .. } { let _x = dbg("${name}: PROVED states=${states}") }
+            assert holds
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, steps[i])}") }
+            }
+            assert !holds
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}
