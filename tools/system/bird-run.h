@@ -1354,7 +1354,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     size_t owner = sizeof(DATA "/Saves/") + strlen(g->tuple->saves);
     if ((!g->app && !adopted(g->tuple, g->saves + owner)) || !owned_saves(g))
         result = 1;
-    else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path))
+    else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path, g->signals))
         result = TOLD;
     else
         result = g->app || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;

@@ -61,6 +61,10 @@ CHECK = r'''
 #undef main
 int main(int argc, char **argv)
 {
+    if (argc == 5) {    /* as the owner of a game, which holds SIGTERM back */
+        int fd = own_signals();
+        return carried(folder_tuple(argv[2]), argv[2], argv[3], fd) ? 0 : CARRY_BACK;
+    }
     if (argc != 4) return 2;
     return carry_command(argv[1], argv[2], argv[3]);
 }
@@ -436,6 +440,15 @@ def main(tmp):
     (run / "netplay").mkdir()
     (run / "netplay/args").touch()
     assert check("gambatte") == (0, None)       # two handhelds playing together
+    shutil.rmtree(run / "netplay")
+    # Turned off while it asks: over at once, and nothing noted.
+    fake.write_text("#!/bin/sh\nexec sleep 60\n")
+    card.put("Saves/.cores/GB/other.gb", b"mgba\n")
+    asking = subprocess.Popen([tmp / "check", "-", "GB/other.gb", "/rom", "owner"], stdout=subprocess.DEVNULL)
+    time.sleep(0.5)
+    assert asking.poll() is None
+    asking.terminate()
+    assert asking.wait(5) == 3
     # Both ways to start a game ask, the script after it knows the title.
     text = script.read_text()
     assert text.index("bird-scope owner") < text.index("bird-scope carry") < text.index("retroarch --bird-session")

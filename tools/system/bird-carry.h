@@ -12,9 +12,10 @@
 #endif
 #define CARRY_BACK 3
 
-/* False: back to the menu. If bird-carry can't run, the game starts as it did before
+/* False: back to the menu, as when the handheld is turned off while it asks: the owner
+ * holds its signals back, so it passes them on. If bird-carry can't run, the game starts as it did before
  * there was one, and the question comes at the next start. */
-static bool carried(const struct tuple *t, const char *title, const char *rom)
+static bool carried(const struct tuple *t, const char *title, const char *rom, int signals)
 {
     char path[1100], last[40] = "-\n";
     const struct tuple *usual = folder_tuple(title);
@@ -28,8 +29,19 @@ static bool carried(const struct tuple *t, const char *title, const char *rom)
         return true;
     pid_t pid = spawn((char *const[]){ CARRY, (char *)usual->folder, (char *)title, (char *)rom, (char *)t->core,
                                        noted ? last : "-", NULL });
-    if (pid <= 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status))
-        return true;
+    int fd = pid > 0 ? pidfd_open(pid, 0) : -1;
+    struct pollfd p[] = { { .fd = fd, .events = POLLIN }, { .fd = signals, .events = POLLIN } };
+    struct signalfd_siginfo info;
+    bool leave = false;
+    while (fd >= 0 && (poll(p, 2, -1) < 0 ? errno == EINTR : !p[0].revents))
+        if (p[1].revents && read(signals, &info, sizeof(info)) == sizeof(info)) {
+            leave = true;
+            pidfd_send_signal(fd, SIGTERM, NULL, 0);
+        }
+    if (fd >= 0)
+        close(fd);
+    if (pid <= 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status) || leave)
+        return !leave;
     printf("Bird save carry core=%s last=%s status=%d\n", t->core, noted ? last : "-", WEXITSTATUS(status));
     fflush(stdout);
     return WEXITSTATUS(status) != CARRY_BACK;
@@ -46,5 +58,5 @@ static int carry_command(const char *core, const char *title, const char *rom)
             t = &other_tuples[i];
     if (!t || strcmp(t->core, core))
         return 0;
-    return adopted(t, title) && !carried(t, title, rom) ? CARRY_BACK : 0;
+    return adopted(t, title) && !carried(t, title, rom, -1) ? CARRY_BACK : 0;
 }
