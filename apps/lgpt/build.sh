@@ -20,7 +20,9 @@ compile='
 '
 
 export compile
-if command -v aarch64-linux-gnu-g++ >/dev/null && [ -e /usr/lib/aarch64-linux-gnu/cmake/SDL2/sdl2-config.cmake ]; then
+# LGPT's makefile draws its font with Pillow.
+if command -v aarch64-linux-gnu-g++ >/dev/null && [ -e /usr/lib/aarch64-linux-gnu/cmake/SDL2/sdl2-config.cmake ] &&
+    python3 -c 'import PIL' 2>/dev/null; then
     # A Linux host that already has the cross compiler and the arm64 SDL2.
     scratch=$(mktemp -d)
     trap 'rm -rf "$scratch"' EXIT
@@ -39,7 +41,7 @@ docker run --rm ${net[@]+"${net[@]}"} -v "$PWD/lgpt:/src:ro" -v "$out:/out" -e c
     fi
     apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-        make g++-aarch64-linux-gnu libsdl2-dev:arm64 >/dev/null
+        make g++-aarch64-linux-gnu libsdl2-dev:arm64 python3-pil >/dev/null
     bash -euc "$compile" compile /src /out /tmp
     chown -R "$OWNER" /out
 '

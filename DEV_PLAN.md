@@ -307,7 +307,7 @@ Next: a build with the module, then CL1 on C, which finds the one number nobody 
 
 **[Players](docs/PLAYERS.md), built 2026-12-24 (dani asked).** Several people on one handheld, each with
 their own saves, states, Recent, Favorites and play time, and a guest instead of a lending mode. The first person's
-files stay where they are. Host-tested with real mounts, in no build. Next: PL1 to PL9 on a unit, PL2 first.
+files stay where they are. The second-card backup covers everybody. Host-tested, in no build. Next: PL1 to PL10 on a unit, PL2 first.
 
 **[The menu's tree](docs/MENU.md), built 2026-12-23 (dani asked).** Nine roots, one file for
 every frontend, simple settings as rows instead of apps, home tiles a person can change, and

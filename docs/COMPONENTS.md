@@ -407,7 +407,7 @@ portmaster-runtime, which waits for task 44.
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 14 | ≈0.0 MB | 14 |
+| ours | 16 | ≈0.0 MB | 16 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
 | part | 30 | ≈476 MB | 4 |
@@ -421,10 +421,10 @@ portmaster-runtime, which waits for task 44.
 | bird-dev | ? | PID 1 at start, then resident | ours | Writes the built-in devices' records, runs udevd only around device events |
 | bird-scope | ? | Supervisor, each launch, save and return | ours | Owns a game's processes |
 | bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
-| bird-chime | ? | Supervisor, only with menu sounds chosen | ours | Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music` |
-| bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
 | bird-clip, bird-clip-save, bird-clip-ve.ko | ? | bird-scope beside a game, only while clips are on; the saver by Menu + B | ours | [Clips](CLIPS.md). Off until C has found the encoder's colour number |
 | bird-game-menu | ? | RetroArch, when Menu is tapped in a game. Gone when it closes | ours | The menu inside a game ([GAME_MENU](GAME_MENU.md)) |
+| bird-chime | ? | Supervisor, only with menu sounds chosen | ours | Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music` |
+| bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
 | bird-playlimit | ? | supervisor.sh, only with the playtime app and a limit set | ours | Screen limits |
 | bird-crashlog | ? | PID 1 after the coldplug, Manage > System > Diagnostics | ours | Crash log |
