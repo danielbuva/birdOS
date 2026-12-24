@@ -440,7 +440,8 @@ def main():
                     new.rename(stat)
                 assert last.returncode == 0, last.returncode
                 took, log = time.monotonic() - started, (root / "run/bird/log/init").read_text()
-                gave_up = "gave up on the card: requests wait and the card finishes none" in log
+                # The log keeps the runs before this one.
+                gave_up = "gave up on the card: requests wait and the card finishes none" in log.rpartition(" shutdown ")[2]
                 assert gave_up != finishing, (finishing, log)
                 assert took >= 3.5 if finishing else 1.4 <= took < 3.5, (finishing, took)
         finally:
