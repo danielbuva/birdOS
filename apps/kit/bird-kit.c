@@ -291,7 +291,7 @@ static int button_cover(int px, int py, int w)
 }
 
 /* n sixteenths of a colour over another one. */
-uint32_t kit_mix(uint32_t color, uint32_t behind, int n)
+static uint32_t mix(uint32_t color, uint32_t behind, int n)
 {
     uint32_t mixed = 0;
     for (int shift = 0; shift < 24; shift += 8)
@@ -305,7 +305,7 @@ static void draw_button(int x, int y, int w, uint32_t color, uint32_t behind)
         for (int column = 0; column < w; column++) {
             int n = button_cover(column, row, w);
             if (n)
-                paint(x + column, y + row, 1, 1, kit_mix(color, behind, n));
+                paint(x + column, y + row, 1, 1, mix(color, behind, n));
         }
     kit_changed(x, y, w, HINT_BUTTON);
 }
@@ -326,7 +326,7 @@ static int button_name(const char *text)
 void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
 {
     text = words_of(text);
-    uint32_t button = kit_look.buttons ? kit_look.button : kit_mix(color, behind, 5);
+    uint32_t button = kit_look.buttons ? kit_look.button : mix(color, behind, 5);
     uint32_t ink = kit_look.buttons ? kit_look.button_text : color;
     while (*text) {
         /* "A OPEN" or "L1 R1 NEXT": what comes first are buttons, but not the last word. */
