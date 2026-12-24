@@ -143,6 +143,8 @@ for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
 done
 # A rename to a shorter name left a wrong checksum on the card.
 recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
+# A power cut while a save was replaced could leave no save of its name.
+recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
