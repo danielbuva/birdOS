@@ -40,13 +40,14 @@ class Package:
             raise RuntimeError("linked loader checks require Python assertions (remove -O)")
         raw = (folder / "loader.bin").read_bytes()
         length, _ = import_module("fel-image").spl_header(raw)
-        if length != SIZE:
+        if length != SIZE and not (folder / "rom-length").is_file():     # made by rom-length.py
             raise ValueError(f"{folder}: expected a {SIZE}-byte SPL")
-        self.spl, self.fit = raw[:SIZE], raw[SIZE:]
+        self.spl, self.fit = raw[:length], raw[length:]
+        self.sector = 16 + length // 512
         self.digest = hashlib.sha256(self.spl).hexdigest()
         self.sym = linked(folder / "spl.elf", BASE + 96, self.spl[96:])
         self.used = self.sym["_end"] - BASE
-        if not (self.sym["_start"] == BASE + 96 < BASE + self.used <= BASE + SIZE
+        if not (self.sym["_start"] == BASE + 96 < BASE + self.used <= BASE + length
                 and self.sym["__bss_start"] == 0x4ff80000
                 and self.sym["__bss_end"] <= 0x50000000):
             raise ValueError(f"{folder}: unexpected SRAM or BSS layout")

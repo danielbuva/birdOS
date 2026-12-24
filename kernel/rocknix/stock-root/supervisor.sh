@@ -139,6 +139,14 @@ settle_logs() {
 	fi
 }
 
+# Ended before a menu was up, mostly by a power off in the first game. That may
+# not wait for the copies: one write, to the name the next start would give
+# this log. The last boot's logs stay where they are, and the next start keeps them.
+leave_logs() {
+	[ -z "$LOGS_DUE" ] ||
+		{ printf '%s\n' "$(<"$FIRST_LOG")" >"$LOG_DIR/stock-root-supervisor-$BOOT_ID.log"; } 2>/dev/null || :
+}
+
 if [ -z "$REQUEST_MODE" ]; then
 OLD_BOOT_ID=
 [ ! -r "$LOG_BOOT_ID" ] || IFS= read -r OLD_BOOT_ID <"$LOG_BOOT_ID" || :
@@ -168,7 +176,7 @@ supervisor_signal() {
 	printf 'bird supervisor signal=%s uptime=' "$1"
 	uptime_now
 	stop_first_game
-	settle_logs
+	leave_logs
 	exit 0
 }
 trap 'supervisor_signal TERM' TERM

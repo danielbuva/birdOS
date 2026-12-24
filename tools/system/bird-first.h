@@ -63,7 +63,7 @@ static bool first_plain(void)
 /* "PID START UPTIME", and after the game its result behind that. */
 static bool first_claim(char *record, size_t size)
 {
-    char tmp[64], state;
+    char tmp[sizeof(FIRST_CLAIM) + 12], state;
     unsigned long long start;
     struct timespec t;
     if (!start_ticks(getpid(), &state, &start) || clock_gettime(CLOCK_BOOTTIME, &t))

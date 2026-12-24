@@ -65,6 +65,8 @@ int bird_state_keep(const char *path, int slot)
 #define PATH_MAX_LENGTH 4096
 #define msg_hash_to_str(id) "failed"
 #define runloop_msg_queue_push(msg, ...) do { assert(*(msg)); notifications++; } while (0)
+#define HAVE_PIPEWIRE
+bool pwire_resumed; /* the sound driver's */
 #include "bird-resume.h"
 
 static void content_load_state_cb(retro_task_t *task, void *record,
@@ -123,12 +125,12 @@ int main(void)
       assert(!resume_data && bird_resume == BIRD_RESUME_FAILED);
       bird_resume_reset();
    }
-   assert(consumed == 1 && notifications == 3);
+   assert(consumed == 1 && notifications == 3 && !pwire_resumed);
    accept = true;
    request(&next);
    bird_resume_read(&next, sample(8), NULL, NULL);
    bird_resume_apply();
-   assert(bird_resume == BIRD_RESUME_IDLE && consumed == 2 && notifications == 3);
+   assert(bird_resume == BIRD_RESUME_IDLE && consumed == 2 && notifications == 3 && pwire_resumed);
    bird_resume_reset();
 
    /* An automatic state with a battery verdict. */
@@ -144,8 +146,10 @@ int main(void)
       bird_resume_read(&next, sample(8), NULL, NULL);
       resume_data->pair = (struct bird_pair*)&old;
       pairs = 1;
+      pwire_resumed = false;
       bird_resume_apply();
       assert(!flagged && consumed - before == fits && !pairs && !resume_data);
+      assert(pwire_resumed == (fits && accept));
       if (fits && accept)
          assert(loaded == 2 && !kept && !resets && bird_resume == BIRD_RESUME_IDLE);
       else

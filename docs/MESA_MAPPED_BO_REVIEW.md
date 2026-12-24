@@ -54,6 +54,20 @@ import/export, delayed maps, real pressure/purge/eviction, and
 canonical ARM32/ARM64 linking on target are separate gates.
 Do not select or benchmark as production until those are checked.
 
+## On a handheld (owed on C before build 19 is signed)
+
+Real memory pressure without filling memory: writing 2 to `/proc/sys/vm/drop_caches` calls every
+shrinker, and Panfrost's takes back just the buffers that wait. `dmesg` must say "Purging N bytes"
+in each run, or the run proves nothing. Time nothing beside it, and restart before the next timing.
+
+1. [mesa-mapped-bo-unit.c](../tools/cloud/mesa-mapped-bo-unit.c), `120 purge`, built for 64 and for 32 bits, with the old
+   and the new driver. It compares every pixel it draws. Its own check, `5 wrong`, must fail.
+2. Soulcalibur and Super Mario 64, five minutes each, with a purge every 0.5 s. No wrong picture, no crash.
+3. A 32-bit port under the kiosk, when a free one is at hand.
+4. A position saved with one driver opens with the other, both ways.
+
+If one fails, the patch leaves `compose.sh`.
+
 ## Native source link (verified host, no GPU)
 
 Actual Mesa24.0.9 Panfrost-only EGL/GBM/GLES build linked using

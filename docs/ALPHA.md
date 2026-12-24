@@ -145,7 +145,7 @@ consoles and cards we don't own.
 | A console with the revised panel shows a picture. Setup that picks the panel is [designed](UNIT_SETUP.md), not built | Likely dark today (inferred), then medium to large |
 | Two clean builds of one commit are identical. The first pair on GitHub failed | Medium, maybe large |
 | A real power cut during an update on a card, and a full card | Needs a spare card and a person |
-| The cause of C's one restart | Unknown ([C_RESTART](C_RESTART.md)) |
+| The cause of C's one restart | Unknown, but it did not come back in a [stress run](C_RESTART.md#the-stress-run-on-c) |
 | TV output, if beta promises it | Medium |
 
 ### Full release
