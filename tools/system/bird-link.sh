@@ -7,7 +7,7 @@
 #   bird-link host CODE          open a network of our own
 #   bird-link join CODE          join the other handheld's
 #   bird-link lan                use the Wi-Fi network this handheld has saved
-#   bird-link bt-host CODE       be found over Bluetooth (bird-btlink relays)
+#   bird-link bt-host CODE       be found over Bluetooth (bird-linkd relays)
 #   bird-link bt-join CODE       find the other handheld over Bluetooth
 #   bird-link bt-wait netplay|cable   until the other game is listening there
 #   bird-link wait [ADDRESS]     until the other game is listening
@@ -23,7 +23,6 @@ NETWORK=${BIRD_NETWORK_PROGRAM:-/flash/bird/bird-network.sh}
 SYSTEMCTL=${BIRD_SYSTEMCTL_PROGRAM:-/usr/bin/systemctl}
 IWCTL=${BIRD_IWCTL_PROGRAM:-/usr/bin/iwctl}
 IP=${BIRD_IP_PROGRAM:-/usr/sbin/ip}
-IW=${BIRD_IW_PROGRAM:-/usr/sbin/iw}
 RFKILL=${BIRD_RFKILL_PROGRAM:-/usr/sbin/rfkill}
 UDHCPD=${BIRD_UDHCPD_PROGRAM:-/usr/sbin/udhcpd}
 SYS_NET=${BIRD_SYS_CLASS_NET:-/sys/class/net}
@@ -35,7 +34,7 @@ DEV=wlan0
 HOST_ADDRESS=10.42.42.1
 GUEST_ADDRESS=10.42.42.2
 PORT=55435
-BTLINK=${BIRD_BTLINK_PROGRAM:-/usr/bin/bird-btlink}
+LINKD=${BIRD_LINKD_PROGRAM:-/usr/bin/bird-linkd}
 BLUETOOTH=${BIRD_BLUETOOTH_PROGRAM:-/usr/bin/bird-bluetooth}
 SYS_BT=${BIRD_SYS_CLASS_BLUETOOTH:-/sys/class/bluetooth}
 # On the card: the switch is saved, so a cut-off session must not leave it on.
@@ -63,36 +62,21 @@ radio_up() {
 	return 69
 }
 
-# Sleeping between beacons costs tens of milliseconds a packet.
-awake() { "$IW" dev "$DEV" set power_save off || say power_save=unchanged; }
-
 address() {
 	"$IP" addr flush dev "$DEV" || :
 	"$IP" addr add "$1/24" dev "$DEV" && "$IP" link set "$DEV" up
 }
 
-joined() { [[ $("$IW" dev "$DEV" station dump 2>/dev/null) == *authorized:*yes* ]]; }
-
-# Counts who knocks. After a few with nobody let in, the access point goes down
-# and the host's screen asks for A, which opens it again under a new code. It
-# sleeps on the kernel's events, so it costs a running game nothing.
+# Counts who knocks (bird-linkd guard). After a few with nobody let in, the access
+# point goes down and the host's screen asks for A, which opens it again under a
+# new code.
 guard() {
-	local line tries=0 events
-	exec 3< <(exec "$IW" event)
-	events=$!
-	trap 'kill "$events" 2>/dev/null' EXIT
-	trap 'exit 0' TERM
-	while read -r line <&3; do
-		[[ $line == "$DEV"*"new station "* ]] || continue
-		(( ++tries >= GUESSES )) || continue
-		# The last may be the right one, still shaking hands.
-		sleep "$GRACE"
-		joined && return 0
-		"$IWCTL" ap "$DEV" stop || :
-		: >"$RUN/locked"
-		say guard=closed
-		return 0
-	done
+	local child=
+	trap '[[ -z $child ]] || kill "$child" 2>/dev/null; exit 0' TERM
+	"$LINKD" guard "$DEV" "$RUN" &
+	child=$!
+	wait "$child"
+	[ "$?" -ne 3 ] || { "$IWCTL" ap "$DEV" stop; say guard=closed; }
 }
 
 host() {
@@ -100,12 +84,13 @@ host() {
 	"$IWCTL" device "$DEV" set-property Mode ap || return 1
 	"$IWCTL" ap "$DEV" start "$SSID" "birdlink-$1" || return 1
 	address "$HOST_ADDRESS" || return 1
-	awake
 	# For another device that is not a birdOS handheld: it gets its address.
 	printf '%s\n' "start 10.42.42.10" "end 10.42.42.20" "interface $DEV" "max_leases 10" \
-		"pidfile $RUN/udhcpd.pid" "lease_file $RUN/udhcpd.leases" "option subnet 255.255.255.0" >"$RUN/udhcpd.conf" || return 1
+		"lease_file $RUN/udhcpd.leases" "option subnet 255.255.255.0" >"$RUN/udhcpd.conf" || return 1
 	: >"$RUN/udhcpd.leases"
-	"$UDHCPD" -S "$RUN/udhcpd.conf" || say dhcp=unavailable
+	# In the foreground of its own job, so that we know which to stop.
+	"$UDHCPD" -f -S "$RUN/udhcpd.conf" </dev/null &
+	printf '%s\n' "$!" >"$RUN/udhcpd.pid"
 	rm -f "$RUN/locked"
 	guard </dev/null &
 	printf '%s\n' "$!" >"$RUN/guard.pid"
@@ -124,7 +109,6 @@ join() {
 			for ((i = 0; i < 2; i++)); do
 				if "$IWCTL" --passphrase "birdlink-$1" station "$DEV" connect "$SSID" >/dev/null 2>&1; then
 					address "$GUEST_ADDRESS" || return 1
-					awake
 					say join=up
 					return 0
 				fi
@@ -152,13 +136,12 @@ lan() {
 	here=${here%%/*}
 	ipv4 "$here" || { say lan=no-address; return 69; }
 	printf '%s\n' "$here" >"$RUN/address"
-	awake
 	say lan=up
 }
 
 bt_up() {
 	mkdir -p "$RUN" "${BT_OFF%/*}" || return 1
-	[ -x "$BLUETOOTH" ] && [ -x "$BTLINK" ] || { say bluetooth=missing; return 69; }
+	[ -x "$BLUETOOTH" ] && [ -x "$LINKD" ] || { say bluetooth=missing; return 69; }
 	if [ ! -e "$SYS_BT/hci0" ]; then
 		: >"$BT_OFF" && sync "$BT_OFF" || return 1
 		"$BLUETOOTH" on || return 69
@@ -182,7 +165,7 @@ relay() {
 	local side=$1 code=$2 name
 	shift 2
 	rm -f "$RUN/up" "$RUN/none" "$RUN/refused" "$RUN/locked" "$RUN"/ready-*
-	"$BTLINK" "$side" "$code" "$RUN" </dev/null &
+	"$LINKD" "$side" "$code" "$RUN" </dev/null &
 	printf '%s\n' "$!" >"$RUN/btlink.pid"
 	for ((i = 0; i < TRIES * 4; i++)); do
 		for name; do

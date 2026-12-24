@@ -784,6 +784,7 @@ compiles and links on a computer (2026-12-24). After 19 is out, from one commit 
    stops the build, it comes out and the rest goes on.
 6. `clients`, `saves`, then `system-multilib`, which also builds the launch programs and the in-game menu, and its
    test. The start's file order is taken again from this SYSTEM.
+   If the [guide pages](../apps/guide/README.md) stop it, `BIRD_GUIDE_PAGES=0` leaves them out.
 
 On C, all from memory first, in this order: what can lose a save (a normal close, two stops during a save, old saves
 both ways), then speed and sound of the games above, then each new feature's own list in
