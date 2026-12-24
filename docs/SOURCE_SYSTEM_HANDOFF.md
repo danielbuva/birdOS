@@ -1,7 +1,8 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A and C run [build 15](#installed-build-v010-alpha1-i607a8df). B runs PaperPlane as the baseline. The
+A runs build 17 and has no older build. C runs [build 15](#installed-build-v010-alpha1-i607a8df). B runs
+PaperPlane as the baseline. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -11,7 +12,7 @@ the [recipes and contracts](../tools/system/README.md) and the
 
 ## Installed build v0.1.0-alpha.1-i607a8df
 
-On A and C since 23 December 2026, identical bytes, source `607a8df1`, build 15,
+On A (until 24 December) and C since 23 December 2026, identical bytes, source `607a8df1`, build 15,
 development key, through Tools > Update from build 13. B keeps PaperPlane as the baseline.
 
 | Component | SHA-256 |
@@ -27,7 +28,7 @@ and settings were the same after each install. Seen running: on A a Game Boy gam
 Mario 64 and Wipeout Pulse (no picture check, sound only for the last two); on C two ports and a
 Game Boy game, and Wi-Fi on a saved network. Going back to build 13 took 38 s on C.
 
-A can still go back to build 13. C cannot: a [fault in its card's free-space
+A's build 13 was deleted on 24 December to make room for 17. C can't go back to 13: a [fault in its card's free-space
 record](ONE_BUILD_UPDATE.md#two-files-on-one-block) had damaged build 13's SYSTEM, and the
 repair removed it. Parts of build 13 without its SYSTEM are left on C. "Keep" in the next
 update removes them.
@@ -143,7 +144,7 @@ updater stops at some points and asks for a check on a computer, and in the emul
 saves at two of four such points. Build 15 has the same fault. The steps below are for 17 too, which is signed and
 checked. They need dani's go-ahead.
 
-**Build 17 is signed and passed its own power-cut check. It is installed nowhere** (2026-12-23,
+**Build 17 is signed, passed its own power-cut check and runs on A since 24 December** (built 2026-12-23,
 `v0.1.0-alpha.1-i9d5b19a`, development key, floor 3). Its source is `9d5b19a8`: `84c07774` plus one fix without which
 the app store didn't compile. In the guest it started with default settings, with the owner's changed files and with a
 new card's. The signed files' recipe also started there with Game Boy, Mega Drive, Super Nintendo and Supervision test
@@ -155,6 +156,11 @@ The power-cut check ran with the full-size files of 15 and 17, in the emulator o
 install, go back, keep and repair, no failure, and a complete build started twice from every card it tried. After a few
 cuts in an install, a keep or a repair, files are left whose blocks are marked free, all in `Bird/incoming` or
 `Bird/runtime`. That is the fault the safer deletion ends.
+
+On A it went on over USB with the steps below, all three, and dani saw it running. Its card says `write through`, so Linux knows of no write
+cache. The card check found no fault before, between or after the steps, and SYSTEM and KERNEL on A have these
+SHA-256s. After the restart no service failed, and applications were ready at 0.69 s of Linux uptime (n=1). Screen clock registers under 17, for build 18's comparison: PLL-DE
+(`0x03001060`) `0xB8001800`, PLL-VIDEO0 (`0x03001040`) `0xB8000C00`, display engine (`0x03001600`) `0x80000000`.
 
 | Build 17 | SHA-256 |
 | --- | --- |

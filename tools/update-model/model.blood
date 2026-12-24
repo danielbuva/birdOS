@@ -1,0 +1,723 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Updates and recovery of birdOS with one build (docs/ONE_BUILD_UPDATE.md), after
+/// offline.py, bird-update.py, handheld.py and bird-rescue.c. A side check:
+/// no birdOS build or test depends on it.
+namespace up
+
+/// Three builds: 0 is on the card, 1 and 2 are newer. Each has these card fields.
+pub const BT: u8 = 0u8   // boot folder on BIRD: 0 none, 1 half (.installing), 2 whole
+pub const BU: u8 = 1u8   // its blocks are marked used
+pub const RT: u8 = 2u8   // runtime folder on BIRD-DATA: 0, 1 half, 2 whole, 3 .deleting
+pub const RU: u8 = 3u8   // its blocks are marked used
+pub const J: u8 = 4u8    // build.json
+pub const SG: u8 = 5u8   // build.sig
+pub const TH: u8 = 6u8   // a start archive with a theme, for this build
+pub const SEL: u8 = 21u8   // the build the selector names, plus 4 with a theme
+pub const SELOK: u8 = 22u8 // the selector can be read
+pub const INC: u8 = 23u8   // the unpacked update: 0, 1 half, 2 whole
+pub const INCU: u8 = 24u8  // its blocks are marked used
+pub const BAD: u8 = 25u8   // mask of builds whose SYSTEM is damaged
+pub const NF: u8 = 26u8
+
+pub fn at(b: u8, f: u8) -> u8 { b * 7u8 + f }
+
+pub fn on_bird(f: u8) -> bool {
+    if f < 21u8 {
+        let k = f % 7u8
+        k == BT || k == BU || k == TH
+    } else {
+        f == SEL || f == SELOK
+    }
+}
+
+/// What a version of the code does. All true is main.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Code {
+    /// The selector is swapped, not renamed over (b764e35b).
+    pub exchange: bool = true,
+    /// Blocks are marked used and flushed before a name is written (d003cf2e).
+    pub mark_first: bool = true,
+    /// A temporary file with a fault is moved away, never deleted (ed4e652b).
+    pub aside: bool = true,
+    /// Names are flushed off the card before their blocks are freed (3e0f1322).
+    pub names_first: bool = true,
+    /// The old runtime folder is renamed to .deleting first (d6808ff9).
+    pub doomed: bool = true,
+    /// A damaged SYSTEM that is still there can be replaced (3e0f1322).
+    pub replace: bool = true,
+    /// The card is checked for shared or unmarked blocks before anything.
+    pub card_check: bool = true,
+    /// Knows added themes.
+    pub themes: bool = true,
+    /// Knows Loader 2, and next-b.
+    pub loader2: bool = true,
+    pub nextb: bool = true,
+    /// Proposed, not in any code: accept also drops a build that has only half its description.
+    pub drops_half: bool = false,
+}
+
+pub fn main_code() -> Code { .{} }
+pub fn code17() -> Code { .{ names_first: false, replace: false, themes: false, nextb: false } }
+pub fn code15() -> Code {
+    .{ exchange: false, mark_first: false, aside: false, names_first: false, doomed: false,
+       replace: false, card_check: false, themes: false, loader2: false, nextb: false }
+}
+
+/// One run. `v0..v2` are the builds' own code. A computer brings `v2`, the newest.
+@derive(Eq, Ord, Hash, Copy)
+pub struct M {
+    pub v0: Code,
+    pub v1: Code,
+    pub v2: Code,
+    /// Power losses in one history.
+    pub cuts: u8 = 2u8,
+    /// Who may act: the handheld's menu, a computer over USB, L2+R2.
+    pub menu: bool = true,
+    pub usb: bool = true,
+    pub rescue: bool = true,
+    pub themes: bool = false,
+    pub damage: bool = false,
+    pub nextb: bool = false,
+    pub saves: bool = true,
+    /// A flush reaches the card itself (false: syncfs alone on a write-back card).
+    pub flush_works: bool = true,
+    /// Keep in the handheld's own menu of a build without names_first.
+    pub menu_keep_old: bool = true,
+    /// Fail already when a save shares blocks with any file: a disk check on a
+    /// computer may then empty one of the two.
+    pub no_shared: bool = false,
+    /// Also ask: can the newest build still be reached?
+    pub check_way_on: bool = true,
+}
+
+pub fn code(m: M, b: u8) -> Code {
+    if b == 0u8 { m.v0 } else if b == 1u8 { m.v1 } else { m.v2 }
+}
+
+/// One card write, or a flush of one volume, or a note for the checks.
+@derive(Eq, Ord, Hash, Copy)
+pub enum I {
+    W { f: u8, v: u8 },
+    F { bird: bool },
+    Prec { b: u8 },
+    /// Moved to .lost-N: its blocks stay taken and nothing deletes it.
+    Aside { bit: u8 },
+}
+
+/// The operations a person can start. `usb` runs main's code from a computer.
+@derive(Eq, Ord, Hash, Copy)
+pub enum Op {
+    Install { x: u8, usb: bool },
+    Keep { usb: bool },
+    Back { usb: bool },
+    RescueBack,
+    Repair,
+    ThemeUse,
+    ThemeLeave,
+}
+
+pub const OFF: u8 = 9u8
+pub const NONE: u8 = 9u8
+
+/// `d` is what the card holds, `c` what the running system sees.
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    pub d: [u8; 32],
+    pub c: [u8; 32],
+    pub running: u8,
+    pub busy: bool,
+    pub op: Op,
+    /// The card as the operation found it, and how far it got.
+    pub start: [u8; 32],
+    pub start_share: u8,
+    pub pc: u8,
+    pub cuts: u8,
+    /// The build a person can still go back to. NONE once they chose Keep.
+    pub prec: u8,
+    /// Which temporary or runtime files now share blocks with a save: bits 0..2 runtime, 3 update.
+    pub share: u8,
+    pub lost: bool,
+    pub damaged: bool,
+    pub nextb: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    Begin { op: Op },
+    Step,
+    Cut { keep: u32 },
+    Settle,
+    Start,
+    Save,
+    Damage,
+    Loader,
+}
+
+pub fn get(c: [u8; 32], f: u8) -> u8 { c[f.to_u64()] }
+
+pub fn selected(c: [u8; 32]) -> u8 {
+    if get(c, SELOK) == 0u8 { NONE } else { get(c, SEL) % 4u8 }
+}
+pub fn themed(c: [u8; 32]) -> bool { get(c, SEL) >= 4u8 }
+
+pub fn described(c: [u8; 32], b: u8) -> bool { get(c, at(b, J)) == 1u8 || get(c, at(b, SG)) == 1u8 }
+
+/// offline.installed_build: files and description as signed.
+pub fn intact(c: [u8; 32], b: u8) -> bool {
+    get(c, at(b, BT)) == 2u8 && get(c, at(b, BU)) == 1u8 && get(c, at(b, RT)) == 2u8 && get(c, at(b, RU)) == 1u8
+        && get(c, at(b, J)) == 1u8 && get(c, at(b, SG)) == 1u8 && (get(c, BAD) & (1u8 << b)) == 0u8
+}
+
+/// The selected build, if this code can use it.
+pub fn active(v: Code, c: [u8; 32]) -> u8 {
+    let a = selected(c)
+    if a == NONE || !intact(c, a) { return NONE }
+    if themed(c) && (!v.themes || get(c, at(a, TH)) == 0u8) { return NONE }
+    a
+}
+
+/// The one other described build, NONE for none, 8 for more.
+pub fn other(c: [u8; 32], a: u8) -> u8 {
+    let found = NONE
+    for b: u8 in 0..3u8 {
+        if b != a && described(c, b) {
+            found = if found == NONE { b } else { 8u8 }
+        }
+    }
+    found
+}
+
+/// offline.erase: a file or a folder goes.
+pub fn erase(v: Code, mut out: Vec<I>, name: u8, used: u8, bird: bool) {
+    if v.names_first {
+        out.push(I.W { f: name, v: 0u8 })
+        out.push(I.F { bird })
+        out.push(I.W { f: used, v: 0u8 })
+    } else {
+        out.push(I.W { f: used, v: 0u8 })
+        out.push(I.W { f: name, v: 0u8 })
+        out.push(I.F { bird })
+    }
+}
+
+/// Fill a new file or folder under its temporary name, then give it its own.
+pub fn create(v: Code, mut out: Vec<I>, name: u8, used: u8, bird: bool) {
+    out.push(I.W { f: used, v: 1u8 })
+    if v.mark_first { out.push(I.F { bird }) }
+    out.push(I.W { f: name, v: 1u8 })
+    out.push(I.F { bird })
+    out.push(I.W { f: name, v: 2u8 })
+    out.push(I.F { bird })
+}
+
+/// offline.publish of the selector.
+pub fn select(v: Code, mut out: Vec<I>, b: u8, theme: bool) {
+    let val = if theme { b + 4u8 } else { b }
+    if v.exchange {
+        out.push(I.W { f: SEL, v: val })
+    } else {
+        // A rename over it frees the old blocks before the name leads to the new ones.
+        out.push(I.W { f: SELOK, v: 0u8 })
+        out.push(I.W { f: SEL, v: val })
+        out.push(I.W { f: SELOK, v: 1u8 })
+    }
+    out.push(I.F { bird: true })
+}
+
+/// tidy_themes: every start archive the selector does not name.
+pub fn tidy_themes(v: Code, c: [u8; 32], keep: u8, mut out: Vec<I>) {
+    if !v.themes { return }
+    for b: u8 in 0..3u8 {
+        if b != keep && get(c, at(b, TH)) == 1u8 {
+            out.push(I.W { f: at(b, TH), v: 0u8 })
+            out.push(I.F { bird: true })
+        }
+    }
+}
+
+/// handheld.check_files with card_map: move temporary files with a fault away,
+/// refuse on any other. False: refused.
+pub fn check_card(v: Code, mut c: [u8; 32], share: u8, mut out: Vec<I>) -> bool {
+    if !v.card_check { return true }
+    for b: u8 in 0..3u8 {
+        let n = get(c, at(b, RT))
+        let fault = n != 0u8 && (get(c, at(b, RU)) == 0u8 || (share & (1u8 << b)) != 0u8)
+        if fault {
+            if n == 2u8 || !v.aside { return false }
+            out.push(I.W { f: at(b, RT), v: 0u8 })
+            out.push(I.F { bird: false })
+            out.push(I.Aside { bit: b })
+            c[at(b, RT).to_u64()] = 0u8
+        }
+    }
+    if get(c, INC) != 0u8 && (get(c, INCU) == 0u8 || (share & 8u8) != 0u8) && v.aside {
+        out.push(I.W { f: INC, v: 0u8 })
+        out.push(I.F { bird: false })
+        out.push(I.Aside { bit: 3u8 })
+        c[INC.to_u64()] = 0u8
+    }
+    true
+}
+
+pub fn clear_incoming(v: Code, c: [u8; 32], share: u8, mut out: Vec<I>) {
+    if get(c, INC) != 0u8 { erase(v, mut out, INC, INCU, false) }
+}
+
+/// accept_build for one other build. False: "undescribed build trees".
+pub fn remove(v: Code, c: [u8; 32], b: u8, mut out: Vec<I>) -> bool {
+    if get(c, at(b, J)) == 1u8 && get(c, at(b, SG)) == 1u8 {
+        if get(c, at(b, BT)) != 0u8 { erase(v, mut out, at(b, BT), at(b, BU), true) }
+        if get(c, at(b, RT)) != 0u8 && get(c, at(b, RT)) != 3u8 {
+            if v.doomed {
+                out.push(I.W { f: at(b, RT), v: 3u8 })
+                out.push(I.F { bird: false })
+            }
+            erase(v, mut out, at(b, RT), at(b, RU), false)
+        }
+    } else {
+        let rt = get(c, at(b, RT))
+        if get(c, at(b, BT)) == 2u8 || rt == 2u8 {
+            if !v.drops_half { return false }
+            if get(c, at(b, BT)) != 0u8 { erase(v, mut out, at(b, BT), at(b, BU), true) }
+            if rt != 0u8 { erase(v, mut out, at(b, RT), at(b, RU), false) }
+        }
+    }
+    for f: u8 in [J, SG] {
+        if get(c, at(b, f)) == 1u8 {
+            out.push(I.W { f: at(b, f), v: 0u8 })
+            out.push(I.F { bird: false })
+        }
+    }
+    true
+}
+
+/// accept_build. False: refused.
+pub fn keep(v: Code, c: [u8; 32], a: u8, mut out: Vec<I>) -> bool {
+    out.push(I.Prec { b: NONE })
+    tidy_themes(v, c, if themed(c) { a } else { NONE }, mut out)
+    for b: u8 in 0..3u8 {
+        if get(c, at(b, RT)) == 3u8 { erase(v, mut out, at(b, RT), at(b, RU), false) }
+    }
+    for b: u8 in 0..3u8 {
+        if b != a && described(c, b) && !remove(v, c, b, mut out) { return false }
+    }
+    true
+}
+
+pub fn admits(m: M, c_nextb: bool, x: u8) -> bool {
+    let v = code(m, x)
+    if c_nextb { v.nextb } else { v.loader2 }
+}
+
+/// The card as the running system sees it after these writes.
+pub fn seen(found: [u8; 32], out: Vec<I>) -> [u8; 32] {
+    let c = found
+    for i in 0..out.len() {
+        let _x = match (out[i]) {
+            I.W { f, v } => { c[f.to_u64()] = v },
+            _ => {},
+        }
+    }
+    c
+}
+
+/// The writes of one operation on this card, or false when it refuses before any.
+pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
+    let c = found
+    let run = s.running
+    match (op) {
+        Op.Install { x, usb } => {
+            let v = if usb { m.v2 } else { code(m, run) }
+            if !check_card(v, mut c, s.share, mut out) { return false }
+            let a = active(v, c)
+            if a == NONE || x <= a || (!usb && a != run) || !admits(m, s.nextb, x) { return false }
+            // The new build's own installer on the handheld, main's from a computer.
+            let n = if usb { m.v2 } else { code(m, x) }
+            if !usb {
+
+                let o = other(c, a)
+                if o == 8u8 { return false }
+                if o != NONE && get(c, at(o, J)) == 0u8 {
+                    if !keep(v, c, a, mut out) { return false }
+                } else if o != NONE && o < a {
+                    return false // "KEEP THIS NEW VERSION?" comes first
+                }
+                if !v.loader2 { return false }
+                let gone = other(c, a)
+                if gone != NONE && gone != 8u8 && gone != x && get(c, at(gone, J)) == 1u8 {
+                    if !keep(n, c, a, mut out) { return false }
+                }
+                // handheld.clear_strays: half builds that no description names.
+                for b: u8 in 0..3u8 {
+                    if b != a && b != x && !described(c, b) {
+                        if get(c, at(b, BT)) != 0u8 { erase(n, mut out, at(b, BT), at(b, BU), true) }
+                        if get(c, at(b, RT)) != 0u8 { erase(n, mut out, at(b, RT), at(b, RU), false) }
+                    }
+                }
+            } else {
+                for b: u8 in 0..3u8 {
+                    if b != a && b != x && described(c, b) { return false } // "accept or switch back"
+                }
+            }
+            // What the installer finds after that tidying.
+            c = seen(found, out)
+            // stage(): an existing folder must be the signed one.
+            if get(c, at(x, RT)) == 2u8 && (get(c, at(x, RU)) == 0u8 || (get(c, BAD) & (1u8 << x)) != 0u8) { return false }
+            clear_incoming(v, c, s.share, mut out)
+            c = seen(found, out)
+            create(n, mut out, INC, INCU, false)
+            if get(c, at(x, RT)) != 2u8 { create(n, mut out, at(x, RT), at(x, RU), false) }
+            if get(c, at(x, BT)) != 2u8 { create(n, mut out, at(x, BT), at(x, BU), true) }
+            for f: u8 in [J, SG] {
+                if get(c, at(x, f)) == 0u8 {
+                    out.push(I.W { f: at(x, f), v: 1u8 })
+                    out.push(I.F { bird: false })
+                }
+            }
+            out.push(I.Prec { b: a })
+            select(n, mut out, x, false)
+            erase(n, mut out, INC, INCU, false)
+            true
+        },
+        Op.Keep { usb } => {
+            let v = if usb { m.v2 } else { code(m, run) }
+            if !usb && !m.menu_keep_old && !v.names_first { return false }
+            if !check_card(v, mut c, s.share, mut out) { return false }
+            let a = active(v, c)
+            if a == NONE || a != run { return false }
+            if !usb {
+                let o = other(c, a)
+                // The menu asks only about an older one, on a loader it knows.
+                if o == NONE || o == 8u8 || o > a || (s.nextb && !v.nextb) { return false }
+            }
+            keep(v, c, a, mut out)
+        },
+        Op.Back { usb } => {
+            let v = if usb { m.v2 } else { code(m, run) }
+            if !check_card(v, mut c, s.share, mut out) { return false }
+            let a = active(v, c)
+            if a == NONE || (!usb && a != run) { return false }
+            let o = other(c, a)
+            if o == NONE || o == 8u8 || o > a || !intact(c, o) { return false }
+            if !usb && s.nextb && !v.nextb { return false }
+            out.push(I.Prec { b: NONE })
+            select(v, mut out, o, false)
+            tidy_themes(v, c, NONE, mut out)
+            true
+        },
+        Op.RescueBack => {
+            // The tool and the early archive are the selected build's.
+            let a = selected(c)
+            if a == NONE || get(c, at(a, BT)) != 2u8 || get(c, at(a, J)) == 0u8 { return false }
+            let o = other(c, a)
+            if o == NONE || o == 8u8 || o > a || !intact(c, o) { return false }
+            out.push(I.Prec { b: NONE })
+            select(code(m, a), mut out, o, false)
+            true
+        },
+        Op.Repair => {
+            // L2+R2 with this build's bundle: only a damaged SYSTEM is modelled.
+            let a = selected(c)
+            if a == NONE || get(c, at(a, BT)) != 2u8 || (get(c, BAD) & (1u8 << a)) == 0u8 { return false }
+            if !code(m, a).replace { return false }
+            out.push(I.W { f: BAD, v: get(c, BAD) & ~(1u8 << a) })
+            out.push(I.F { bird: false })
+            true
+        },
+        Op.ThemeUse => {
+            if run == OFF { return false }
+            let v = code(m, run)
+            if !v.themes || active(v, c) != run || themed(c) { return false }
+            out.push(I.W { f: at(run, TH), v: 1u8 })
+            out.push(I.F { bird: true })
+            select(v, mut out, run, true)
+            tidy_themes(v, c, run, mut out)
+            true
+        },
+        Op.ThemeLeave => {
+            if run == OFF { return false }
+            let v = code(m, run)
+            if !v.themes || active(v, c) != run || !themed(c) { return false }
+            select(v, mut out, run, false)
+            tidy_themes(v, c, NONE, mut out)
+            true
+        },
+    }
+}
+
+/// One instruction.
+pub fn apply(m: M, s: S, i: I) -> S {
+    let t = s
+    match (i) {
+        I.W { f, v } => {
+            if f < 21u8 && f % 7u8 == RU && v == 0u8 && (s.share & (1u8 << (f / 7u8))) != 0u8 { t.lost = true }
+            if f == INCU && v == 0u8 && (s.share & 8u8) != 0u8 { t.lost = true }
+            // A file written under a name again has blocks of its own.
+            if v == 1u8 && get(s.c, f) == 0u8 {
+                if f < 21u8 && f % 7u8 == RU { t.share = t.share & ~(1u8 << (f / 7u8)) }
+                if f == INCU { t.share = t.share & ~8u8 }
+            }
+            t.c[f.to_u64()] = v
+        },
+        I.F { bird } => {
+            if m.flush_works {
+                for f: u8 in 0..NF {
+                    if on_bird(f) == bird { t.d[f.to_u64()] = t.c[f.to_u64()] }
+                }
+            }
+        },
+        I.Prec { b } => { t.prec = b },
+        I.Aside { bit } => { t.share = t.share & ~(1u8 << bit) },
+    }
+    t
+}
+
+/// Run a whole operation with the power staying on.
+pub fn whole(m: M, s: S, op: Op) -> Option<S> {
+    let out: Vec<I> = []
+    if !script(m, s, s.c, op, mut out) { return Option<S>.None }
+    let t = s
+    for i in 0..out.len() { t = apply(m, t, out[i]) }
+    Option.Some { value: t }
+}
+
+/// Is the newest build, 2, still reachable by ordinary means? Tries what a person
+/// would, restarting after each step.
+pub fn way_on(m: M, s: S, depth: u8) -> bool {
+    if selected(s.c) == 2u8 && intact(s.c, 2u8) { return true }
+    if depth == 0u8 { return false }
+    let ops: Vec<Op> = []
+    offered(m, s, mut ops)
+    for k in 0..ops.len() {
+        let op = ops[k]
+        let again = match (op) { Op.Install { x, .. } => x == 2u8, Op.Keep { .. } => true, Op.Back { .. } => true,
+            Op.RescueBack => true, Op.Repair => true, _ => false }
+        if !again { continue }
+        match (whole(m, s, op)) {
+            Option.Some(t) => {
+                let u = t
+                u.running = selected(u.c)
+                if u.running != NONE && way_on(m, u, depth - 1u8) { return true }
+            },
+            Option.None => {},
+        }
+    }
+    false
+}
+
+/// What a person can ask for now.
+pub fn offered(m: M, s: S, mut out: Vec<Op>) {
+    for x: u8 in 1..3u8 {
+        if m.menu { out.push(Op.Install { x, usb: false }) }
+        if m.usb { out.push(Op.Install { x, usb: true }) }
+    }
+    if m.menu {
+        out.push(Op.Keep { usb: false })
+        out.push(Op.Back { usb: false })
+    }
+    if m.usb {
+        out.push(Op.Keep { usb: true })
+        out.push(Op.Back { usb: true })
+    }
+    if m.rescue {
+        out.push(Op.RescueBack)
+        out.push(Op.Repair)
+    }
+    if m.themes {
+        out.push(Op.ThemeUse)
+        out.push(Op.ThemeLeave)
+    }
+}
+
+/// Does the loader find something whole to start?
+pub fn starts(c: [u8; 32], share: u8, damaged: bool) -> bool {
+    let a = selected(c)
+    if a == NONE { return false }
+    if get(c, at(a, BT)) != 2u8 || get(c, at(a, BU)) != 1u8 || get(c, at(a, RT)) != 2u8 || get(c, at(a, RU)) != 1u8 { return false }
+    if (share & (1u8 << a)) != 0u8 { return false }
+    if !damaged && (get(c, BAD) & (1u8 << a)) != 0u8 { return false }
+    !themed(c) || get(c, at(a, TH)) == 1u8
+}
+
+impl verify.Named<A> for M {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.Begin { op } => match (op) {
+                Op.Install { x, usb } => if usb { "USB: install build ${x}" } else { "menu: install build ${x}" },
+                Op.Keep { usb } => if usb { "USB: accept (delete the other build)" } else { "menu: Keep" },
+                Op.Back { usb } => if usb { "USB: revert" } else { "menu: go back" },
+                Op.RescueBack => "L2+R2: go back",
+                Op.Repair => "L2+R2: repair",
+                Op.ThemeUse => "choose a theme",
+                Op.ThemeLeave => "leave the theme",
+            },
+            A.Step => "  write",
+            A.Cut { keep } => "POWER LOST (of the unflushed writes, these reach the card: ${keep})",
+            A.Settle => "  (the system writes back)",
+            A.Start => "start",
+            A.Save => "a save is made",
+            A.Damage => "SYSTEM gets damaged",
+            A.Loader => "next-b is written",
+        }
+    }
+}
+
+pub fn dirty(s: S, mut out: Vec<u8>) {
+    for f: u8 in 0..NF {
+        if get(s.d, f) != get(s.c, f) { out.push(f) }
+    }
+}
+
+/// Blocks a new save would take: any temporary or runtime file marked free.
+pub fn hazards(c: [u8; 32]) -> u8 {
+    let h = 0u8
+    for b: u8 in 0..3u8 {
+        if get(c, at(b, RT)) != 0u8 && get(c, at(b, RU)) == 0u8 { h = h | (1u8 << b) }
+    }
+    if get(c, INC) != 0u8 && get(c, INCU) == 0u8 { h = h | 8u8 }
+    h
+}
+
+impl verify.Model<S, A> for M {
+    fn init(m: Self, mut out: Vec<S>) {
+        let c: [u8; 32] = [0u8; 32]
+        c[at(0u8, BT).to_u64()] = 2u8
+        c[at(0u8, BU).to_u64()] = 1u8
+        c[at(0u8, RT).to_u64()] = 2u8
+        c[at(0u8, RU).to_u64()] = 1u8
+        c[at(0u8, J).to_u64()] = 1u8
+        c[at(0u8, SG).to_u64()] = 1u8
+        c[SELOK.to_u64()] = 1u8
+        out.push(S { d: c, c, running: 0u8, busy: false, op: Op.Repair, start: c, start_share: 0u8, pc: 0u8, cuts: 0u8,
+            prec: NONE, share: 0u8, lost: false, damaged: false, nextb: false })
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.lost { return }
+        if s.running == OFF {
+            if starts(s.c, s.share, s.damaged) { out.push(A.Start) }
+            return
+        }
+        if s.cuts < m.cuts {
+            let f: Vec<u8> = []
+            dirty(s, mut f)
+            let n = 1u32 << f.len().to_u32()
+            for keep: u32 in 0u32..n { out.push(A.Cut { keep }) }
+        }
+        // A game is not running while an update writes.
+        if m.saves && !s.busy && (hazards(s.c) & ~s.share) != 0u8 { out.push(A.Save) }
+        if s.busy {
+            out.push(A.Step)
+            return
+        }
+        let f: Vec<u8> = []
+        dirty(s, mut f)
+        if f.len() != 0 { out.push(A.Settle) }
+        if m.damage && !s.damaged && selected(s.c) != NONE { out.push(A.Damage) }
+        if m.nextb && !s.nextb && s.running != 0u8 { out.push(A.Loader) }
+        let ops: Vec<Op> = []
+        offered(m, s, mut ops)
+        for k in 0..ops.len() {
+            let w: Vec<I> = []
+            if script(m, s, s.c, ops[k], mut w) && w.len() != 0 { out.push(A.Begin { op: ops[k] }) }
+        }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.Begin { op } => {
+                t.busy = true
+                t.op = op
+                t.start = s.c
+                t.start_share = s.share
+                t.pc = 0u8
+            },
+            A.Step => {
+                let w: Vec<I> = []
+                // The same answer as at Begin: taken from the card as it was found.
+                let was = s
+                was.c = s.start
+                was.share = s.start_share
+                let _ok = script(m, was, s.start, s.op, mut w)
+                t = apply(m, s, w[s.pc.to_u64()])
+                t.pc = s.pc + 1u8
+                if t.pc.to_u64() == w.len() {
+                    t = idle(t)
+                    // A restart follows an install, going back and a theme.
+                    match (s.op) {
+                        Op.Keep { .. } => {},
+                        Op.Repair => {},
+                        _ => { if selected(t.c) != NONE { t.running = selected(t.c) } },
+                    }
+                }
+            },
+            A.Cut { keep } => {
+                let f: Vec<u8> = []
+                dirty(s, mut f)
+                for k in 0..f.len() {
+                    if (keep & (1u32 << k.to_u32())) != 0u32 { t.d[f[k].to_u64()] = s.c[f[k].to_u64()] }
+                }
+                t = idle(t)
+                t.c = t.d
+                t.running = OFF
+                t.cuts = s.cuts + 1u8
+            },
+            A.Settle => { t.d = s.c },
+            A.Start => { t.running = selected(s.c) },
+            A.Save => { t.share = s.share | hazards(s.c) },
+            A.Damage => {
+                t.damaged = true
+                t.c[BAD.to_u64()] = 1u8 << selected(s.c)
+                t.d[BAD.to_u64()] = 1u8 << selected(s.c)
+            },
+            A.Loader => { t.nextb = true },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.lost {
+            broken.push(bad("save", "a save's blocks were freed"))
+        }
+        if m.no_shared && s.share != 0u8 {
+            broken.push(bad("shared", "a save shares blocks with a file"))
+        }
+        if s.running == OFF && !starts(s.c, s.share, s.damaged) {
+            broken.push(bad("start", "no whole build starts"))
+        }
+        let p = s.prec
+        if p != NONE && !s.busy {
+            let c = s.c
+            if get(c, at(p, BT)) != 2u8 || get(c, at(p, BU)) != 1u8 || get(c, at(p, RT)) != 2u8
+                || get(c, at(p, RU)) != 1u8 || get(c, at(p, J)) != 1u8 || get(c, at(p, SG)) != 1u8 {
+                broken.push(bad("back", "the way back is gone before Keep"))
+            }
+        }
+        // A damaged SYSTEM of the selected build can be repaired from L2+R2.
+        if m.rescue && s.damaged && !s.busy && s.running != OFF {
+            let a = selected(s.c)
+            let w: Vec<I> = []
+            if a != NONE && (get(s.c, BAD) & (1u8 << a)) != 0u8 && get(s.c, at(a, BT)) == 2u8 && !script(m, s, s.c, Op.Repair, mut w) {
+                broken.push(bad("repair", "L2+R2 can not replace the damaged SYSTEM"))
+            }
+        }
+        if m.check_way_on && !s.busy && s.running != OFF && !s.damaged && !way_on(m, s, 3u8) {
+            broken.push(bad("way-on", "no ordinary step leads to the newest build"))
+        }
+    }
+}
+
+pub fn idle(s: S) -> S {
+    let t = s
+    t.busy = false
+    t.op = Op.Repair
+    t.pc = 0u8
+    t.start = [0u8; 32]
+    t.start_share = 0u8
+    t
+}
+
+pub fn bad(move id: str, move text: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(text))
+}

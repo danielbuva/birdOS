@@ -173,6 +173,39 @@ known_upper=1
 if [ "$known_upper" = 1 ]; then
     recipe_patch "$recipe/overlay-known-upper.patch" -p1 --fuzz=0
 fi
+# Test kernels only, in no build: bird_delay= on the command line makes one step of
+# the start slower (docs/LINUX_BEFORE_MENU.md#which-cuts-can-pay).
+delay_test=0
+if [ "$delay_test" = 1 ]; then
+    recipe_patch "$recipe/bird-delay.patch" -p1 --fuzz=0
+fi
+# Test kernels only, in no build: one line in the log says how long each part takes
+# before Linux's own clock runs (docs/LINUX_BEFORE_MENU.md#where-the-time-goes).
+early_marks=0
+if [ "$early_marks" = 1 ]; then
+    recipe_patch "$recipe/early-marks.patch" -p1 --fuzz=0
+fi
+# Slow code in Linux's own start, written again with the same results: matching
+# drivers to devices, texts of events nobody listens to, page records, names in
+# the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).
+# start_code=1 turns all five on. Off until A has started with them.
+start_code=0
+driver_match=$start_code
+quiet_events=$start_code
+page_records=$start_code
+tree_names=$start_code
+sysfs_activate=$start_code
+[ "$driver_match" = 0 ] || recipe_patch "$recipe/driver-match.patch" -p1 --fuzz=0
+[ "$quiet_events" = 0 ] || recipe_patch "$recipe/quiet-events.patch" -p1 --fuzz=0
+[ "$page_records" = 0 ] || recipe_patch "$recipe/page-records.patch" -p1 --fuzz=0
+[ "$tree_names" = 0 ] || recipe_patch "$recipe/tree-names.patch" -p1 --fuzz=0
+[ "$sysfs_activate" = 0 ] || recipe_patch "$recipe/sysfs-activate.patch" -p1 --fuzz=0
+# Two more, on their own because they change more than speed: /sys/kernel/irq is
+# gone, and a table of random numbers is filled beside the start.
+interrupt_files_off=0
+packet_numbers=0
+[ "$interrupt_files_off" = 0 ] || recipe_patch "$recipe/no-interrupt-files.patch" -p1 --fuzz=0
+[ "$packet_numbers" = 0 ] || recipe_patch "$recipe/packet-numbers.patch" -p1 --fuzz=0
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
 joy=drivers/input/joystick

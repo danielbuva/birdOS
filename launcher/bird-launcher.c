@@ -5022,6 +5022,24 @@ static __attribute__((noinline, minsize)) int row_is_muted(u32 row) {
     return view == VIEW_MENU && !menu_page && (menu_row_muted >> row & 1U);
 }
 
+/* A value that left and right change stands between chevrons. Both always do
+ * something, because every setting goes round. They stand in the space
+ * before the value and in what 18 letters leave free. */
+static __attribute__((noinline, minsize)) void draw_value_chevrons(
+    const struct menu_node *node, int y, u32 tone) {
+    const char *text = setting_text[node->target];
+    int cell = 6 * MENU_ITEM_SCALE_X;
+    int left, right;
+    if (!text[0]) return; /* the value is not known */
+    left = MENU_TEXT_X + ((int)string_length(node->label) + 1) * cell + 3;
+    right = MENU_TEXT_X + (int)string_length(text) * cell + 3;
+    for (int row = 0; row < 5; row++) {
+        int in = 3 * (row < 3 ? row : 4 - row);
+        rectangle(left + 6 - in, y + 3 + row * 3, 3, 3, tone);
+        rectangle(right + in, y + 3 + row * 3, 3, 3, tone);
+    }
+}
+
 static void draw_list_row(u32 item_index, u32 screen_row,
                           const struct launcher_palette *palette) {
     u32 item = item_on_row(item_index);
@@ -5047,6 +5065,9 @@ static void draw_list_row(u32 item_index, u32 screen_row,
     else
         draw_item_text_limited(row_text_x(), y, name, tone, row_text_limit());
     if (rows_have_pictures()) draw_row_picture(item, screen_row);
+    if (view == VIEW_MENU && menu_node[item & ITEM_INDEX].kind == MENU_KIND_SETTING)
+        draw_value_chevrons(&menu_node[item & ITEM_INDEX], y,
+                            is_selected ? palette->ink : palette->muted);
     if (view != VIEW_FAVORITES && is_item_favorite(item))
         draw_text(MENU_CONTENT_RIGHT - 18,
                   y, "*", MENU_LABEL_SCALE,
@@ -5899,7 +5920,7 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
     text[0] = 0;
     if (value == SETTING_UNKNOWN) return 1;
     length = append_text(text, 0U, menu_node[node].label);
-    length = append_text(text, length, ": ");
+    length = append_text(text, length, "  "); /* room for a chevron */
     if (setting_is_tile(index))
         (void)append_text(text, length, menu_node[value].label);
     else if (index == SETTING_CHARGE_LIMIT)

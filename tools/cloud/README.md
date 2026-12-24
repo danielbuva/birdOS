@@ -363,6 +363,14 @@ It fails when a built-in device gets another number than
 Run it for every change to driver order, probing or the device tree. Its times
 rank two kernels. They are not device latency.
 
+For the quicker pieces of Linux's start (`start_code` in kernel.sh) a second script compares
+memory, `/sys` and events. RECORDS_IMAGE is the new kernel's tree built once more with
+[page-records-check.patch](page-records-check.patch), and checks every page record:
+
+```sh
+python3 tools/cloud/check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IMAGE]
+```
+
 The board also has the panel, an NV3052C on its GPIO bus. For any change to the
 panel driver, or to how a loader hands the panel over, build with
 `panel_early=1` and run:
