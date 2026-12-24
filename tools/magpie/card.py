@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Made-up box art on the tour's card, so that the film shows what a list with
-pictures looks like. usage: card.py STORAGE (tools/look/demo.py runs it)."""
+"""Made-up box art and two more games on the tour's card, so that the film shows a
+picture beside a list and a long name. usage: card.py STORAGE (tools/look/demo.py runs it)."""
 import pathlib
 import struct
+import subprocess
 import sys
 
 MASK = (1 << 64) - 1
@@ -59,15 +60,8 @@ def main():
     (art / "GB.pix").write_bytes(bytes(pix))
     for extra in ("Lantern Fields", "A Very Long Name For A Game About A Lighthouse And Its Keeper"):
         (card / f"roms/GB/{extra}.gb").write_bytes(b"\0" * 512)
-    import subprocess, os
     subprocess.run([sys.executable, "-B", pathlib.Path(__file__).resolve().parents[2] / "bird-library-index.py",
                     "--no-normalize", card / "bird-data"], check=True, stdout=subprocess.DEVNULL)
-    if os.environ.get("LANGX"):
-        (card / "bird-data/Bird/state/language").write_text(os.environ["LANGX"] + "\n")
-        (card / "bird-data/Bird/languages").mkdir()
-        import shutil
-    if os.environ.get("KIDS"):
-        (card / "bird-data/Bird/state/lock").write_text("kids\n")
 
 
 if __name__ == "__main__":

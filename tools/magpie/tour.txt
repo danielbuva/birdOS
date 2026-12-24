@@ -21,6 +21,13 @@
 600 d
 700 a
 900 p 06-systems
+700 a
+500 d
+500 d
+500 d
+500 d
+1200 p 06-picture
+700 b
 700 d
 800 a
 900 p 07-games
