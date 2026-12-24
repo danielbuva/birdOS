@@ -152,11 +152,19 @@ like trained values, and SenkOS reports that an LPDDR3 RG40XX H boots
 mainline with them. That is another board, so only an LPDDR3 RG34XX-SP
 can settle it.
 
-Two more differences, both unverified:
+**A sister model runs these settings** (read on 2026-12-24).
+[nerves_system_rgsp](https://github.com/kek/nerves_system_rgsp) starts an Anbernic RG SP, an LPDDR3 board, with
+mainline U-Boot at 672 MHz and 1.2 V, and its [`DRAM_VERIFIED`](https://github.com/kek/nerves_system_rgsp/tree/main/uboot)
+gives the header that unit's boot0 had trained: the drive and termination values, tpr6 and tpr10 of our table,
+tpr11 0x0f141213 and tpr12 0x0d0e0d0e. Ours are 0x10121013 and 0x0d0e0d0e, so they are trained values of
+a unit like it, not starting values. It is one unit of another model, with no long memory check
+and no word on its PH6.
 
-* **Mode registers.** Set 14 holds MR1 0xc3, MR2 0x06, MR3 0x01. Mainline
-  writes MR1 0x83, MR2 0x1c (RL 14, WL 8), MR3 0x01. boot0 may compute its
-  own at run time; we did not disassemble it.
+Two more differences:
+
+* **Mode registers: settled.** Set 14 holds MR1 0xc3, MR2 0x06, MR3 0x01, mainline
+  writes MR1 0x83, MR2 0x1c (RL 14, WL 8), MR3 0x01. The trained header of the RG SP holds
+  mainline's three, so boot0 computes them at run time.
 * **Strap.** The SPL decides on PH6 alone. boot0 picks LPDDR3 only for set 14.
   A board with PH6 low and another pin low would get LPDDR3 from us and DDR3
   or LPDDR4 from boot0. No shipping SP is known to do that, and both
@@ -236,6 +244,22 @@ restore this one in a reader. Nothing is written to the handheld.
    settings.
 
 Step 4 needs a spare 512 MB unit or a 1 GB unit from 2026.
+
+## Less memory after the loader
+
+Checked on 2026-12-24 for 1 GB and 512 MB, in the emulator and from source, on no unit:
+
+* **Addresses.** Every fixed one lies below 0x5a000000: the loader's buffers (0x40000000 to 0x50000000, all three
+  sizes in [headroom.py](../kernel/uboot-fast/headroom.py)) and the crash log at 0x58000000. Our U-Boot proper starts Linux with 2 GB,
+  1 GB and 512 MB, a 24 MB archive arrives undamaged, and Linux gets all of the RAM
+  ([check-other-units.py](../tools/cloud/check-other-units.py)).
+* **Fixed budgets.** Linux keeps 32 MB for devices (ordinary pages use it too) and about 61 MB free
+  ([IDLE_MEMORY](IDLE_MEMORY.md)). That is 3% of 2 GB but about 12% of 512 MB.
+* **Games.** 1 GB may be enough for all, and a trial on B with memory taken away is
+  [written](IDLE_MEMORY.md). 512 MB was never tried: expect the heavy systems (PSP, Dreamcast, N64, ports) to run short.
+* [bird-boot](../kernel/bird-boot/README.md) (experiment) assumes 2 GB. It notices less and leaves the start to U-Boot.
+* PortMaster is told 0 GB on a 512 MB unit, because its number is rounded ([portmaster-control.txt](../tools/system/portmaster-control.txt)).
+  Decide what ports get there once such a unit exists.
 
 A card with the old Linux device tree must not go into an LPDDR3 unit even
 with the new loader: Linux would lower its RAM to 1.1 V while running.

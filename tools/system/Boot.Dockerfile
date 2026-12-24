@@ -1,4 +1,4 @@
-FROM bird-source:2025.02.20
+FROM bird-source:2025.02.21
 USER root
 RUN apt-get update --error-on=any && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \

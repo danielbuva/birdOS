@@ -13,7 +13,7 @@ One command, from a clean checkout, after the build:
 
 ```sh
 python3 -B tools/system/source-bundle.py OUT --commit REV \
-    --fetch --volume bird-source-2025.02.20
+    --fetch --volume bird-source-2025.02.21
 ```
 
 `OUT` must be new. It gets:

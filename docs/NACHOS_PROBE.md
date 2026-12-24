@@ -50,11 +50,11 @@ already reads what birdOS acts on.
 
 | Topic | birdOS today | From the probe |
 | --- | --- | --- |
-| Panel | [bird-panel](../launcher/bird-panel.c) reads the ID once in setup, then PE6 | Its pull-down then pull-up read separates "the panel answered" from "nobody drove the line". Worth it only if a revised panel turns out to read as noise |
+| Panel | [bird-panel.h](../launcher/bird-panel.h) reads the ID once in setup, then PE6 | Its pull-down then pull-up read separates "the panel answered" from "nobody drove the line". Worth it only if a revised panel turns out to read as noise |
 | RAM | Detected at every start by the loader | Nothing |
 | CPU speed bin | [bird-perf.h](../tools/system/bird-perf.h) infers it from the offered steps | Reads it from the chip. If setup stores the bin, read it directly instead of inferring it |
-| Card moved to another handheld | [L2+R2 way out](UNIT_SETUP.md#a-card-moved-to-another-handheld) | A salted chip-ID hash stored at setup would let repair and L2+R2 know the handheld changed. No normal start reads it |
-| Setup step that hangs | Not handled | Note each step before trying it, and skip it next time. Useful in `bird-panel`'s first-start path |
+| Card moved to another handheld | [L2+R2 way out](UNIT_SETUP.md#the-start-file-is-the-answer) | A salted chip-ID hash stored at setup would let repair and L2+R2 know the handheld changed. No normal start reads it |
+| Setup step that hangs | Not handled | Note each step before trying it, and skip it next time. Useful in `bird-rescue screen` on a first start |
 | RTC at 0x51 | Both trees have a `pcf8563` node, its driver is [off](KERNEL_DRIVER_INVENTORY.md) | The probe expects that clock on the boards it knows. Worth one read-only I2C check on a unit |
 
 ## For a later port to all H700 devices

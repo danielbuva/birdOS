@@ -2,7 +2,7 @@
 # on the patched tree with each defconfig. The 64-bit list adds providers.sh's
 # libogg libvorbis libvpx sdl2_image sdl2_mixer sdl2_ttf sdl2_net.
 # Refresh: tools/system/load-map.py --packages packages64.json packages32.json
-# inputs bbfc63a411bc6765bd0f95334dda360f26a01a5d49ab7ab7db9dcf2127e85396
+# inputs 4a4a36c880a87488ad36f0369b1ea3157ffc1f4305dd29be243d7d4275adc2ce
 # abi	package	version
 64	alsa-lib	1.2.13
 64	alsa-utils	1.2.13
@@ -19,14 +19,14 @@
 64	e2fsprogs	1.47.2
 64	ell	0.79
 64	evtest	1.35
-64	expat	2.10.0
-64	ffmpeg	6.1.5
+64	expat	2.11.0
+64	ffmpeg	6.1.7
 64	fontconfig	2.16.0
 64	freetype	2.13.3
 64	gcc-final	14.4.0
-64	glibc	2.41-167-gf247c0a2fb5b3e48a771d2d23efc9a45c64e957d
+64	glibc	2.41-182-g43be9fab8ec71b445bc4889a2a66d9c5509d8582
 64	gmp	6.3.0
-64	gnutls	3.8.13
+64	gnutls	3.8.14
 64	harfbuzz	10.3.0
 64	hwdata	0.412
 64	iproute2	6.14.0
@@ -51,7 +51,7 @@
 64	libndp	1.9
 64	libnl	3.11.0
 64	libogg	1.3.5
-64	libopenssl	3.5.9
+64	libopenssl	3.5.10
 64	libpng	1.6.59
 64	libpthread-stubs	0.5
 64	libsndfile	1.2.2
@@ -67,7 +67,7 @@
 64	libxml2	2.15.4
 64	libxslt	1.1.45
 64	libzlib	1.4
-64	linux-headers	6.12.117
+64	linux-headers	6.12.119
 64	lua	5.4.8
 64	mesa3d	24.0.9
 64	mtdev	1.1.6
@@ -127,19 +127,19 @@
 64	xutil_util-macros	1.20.0
 64	xwayland	24.1.13
 64	xz	5.6.4
-64	zstd	1.5.7
+64	zstd	1.6.0
 32	alsa-lib	1.2.13
 32	bash	5.2.37
 32	busybox	1.37.0
 32	ca-certificates	20260816+nmu1
 32	dbus	1.14.10
 32	evtest	1.35
-32	expat	2.10.0
-32	ffmpeg	6.1.5
+32	expat	2.11.0
+32	ffmpeg	6.1.7
 32	fontconfig	2.16.0
 32	freetype	2.13.3
 32	gcc-final	14.4.0
-32	glibc	2.41-167-gf247c0a2fb5b3e48a771d2d23efc9a45c64e957d
+32	glibc	2.41-182-g43be9fab8ec71b445bc4889a2a66d9c5509d8582
 32	harfbuzz	10.3.0
 32	jpeg-turbo	2.1.5
 32	kbd	2.6.4
@@ -153,7 +153,7 @@
 32	libfribidi	1.0.18
 32	libglib2	2.82.5
 32	libogg	1.3.5
-32	libopenssl	3.5.9
+32	libopenssl	3.5.10
 32	libpcap	1.10.7
 32	libpng	1.6.59
 32	libpthread-stubs	0.5
@@ -166,7 +166,7 @@
 32	libxkbcommon	1.9.2
 32	libxml2	2.15.4
 32	libzlib	1.4
-32	linux-headers	6.12.117
+32	linux-headers	6.12.119
 32	lua	5.4.8
 32	mesa3d	24.0.9
 32	ncurses	6.4-20230603
