@@ -660,7 +660,7 @@ bool bird_record_publish(struct bird_record *record, bool closing)
 /* The menu and --entryslot can recover 1..999. A positive bound
  * searches up from that slot. A negative bound searches down from 999
  * without entering the player's rotation. Zero means no safe range. */
-static int bird_state_slot(const char *path, int bound, bool copy,
+static int bird_state_slot(const char *path, const char *from, int bound, bool copy,
       const char *note)
 {
    char name[PATH_MAX_LENGTH + 4], image[sizeof(name) + 4];
@@ -668,7 +668,7 @@ static int bird_state_slot(const char *path, int bound, bool copy,
    struct stat st;
    int slot;
    if (!bound || bound < -999 || n < 6 || n >= PATH_MAX_LENGTH ||
-         strcmp(path + n - 5, ".auto") || lstat(path, &st) || !S_ISREG(st.st_mode))
+         strcmp(path + n - 5, ".auto") || lstat(from, &st) || !S_ISREG(st.st_mode))
       return -1;
    for (slot = bound < 0 ? 999 : bound; slot <= 999 && slot >= -bound;
          slot += bound < 0 ? -1 : 1)
@@ -678,7 +678,7 @@ static int bird_state_slot(const char *path, int bound, bool copy,
       if (!lstat(name, &st))
       {
          /* Copied by a run that was cut: this slot, not one more. */
-         if (!copy || !bird_save_same(path, name))
+         if (!copy || !bird_save_same(from, name))
             continue;
       }
       else
@@ -687,11 +687,11 @@ static int bird_state_slot(const char *path, int bound, bool copy,
             return -1;
          if (!lstat(image, &st))
             continue;
-         if (errno != ENOENT || (copy ? !bird_save_copy(path, name, note) : rename(path, name)))
+         if (errno != ENOENT || (copy ? !bird_save_copy(from, name, note) : rename(from, name)))
             return -1;
       }
       snprintf(name, sizeof(name), "%s.png", path);
-      if (!lstat(name, &st) && S_ISREG(st.st_mode))
+      if (from == path && !lstat(name, &st) && S_ISREG(st.st_mode))
          rename(name, image);
       int dir = bird_save_parent(name);
       if (dir < 0 || !bird_save_sync(dir))
@@ -704,14 +704,14 @@ static int bird_state_slot(const char *path, int bound, bool copy,
 /* Moves the automatic state to a slot without writing it again. */
 int bird_state_keep(const char *path, int bound)
 {
-   return bird_state_slot(path, bound, false, NULL);
+   return bird_state_slot(path, path, bound, false, NULL);
 }
 
 /* For the writer behind the menu, which can wait: the state stays where it is
  * until the next one replaces it, and the slot gets a copy. */
 int bird_state_keep_copy(const char *path, int bound, const char *note)
 {
-   return bird_state_slot(path, bound, true, note);
+   return bird_state_slot(path, path, bound, true, note);
 }
 
 int bird_keep_slot(void)
@@ -753,6 +753,17 @@ static void bird_record_shrink(struct bird_record *record, const uint8_t *state,
    memset(to, 0, sizeof(struct bird_tail));
 }
 
+/* What was done with a closing game's state while its core still closed
+ * (bird-handover.h): the checksum of its first `size` bytes, and a file
+ * without a name that holds them. */
+static struct
+{
+   const void *state;
+   size_t size;
+   uLong crc;
+   int fd;
+} bird_early = { NULL, 0, 0, -1 };
+
 /* Make the record final. A second call only repeats the size. */
 static bool bird_record_seal(const void *state, size_t *length, struct bird_record *record)
 {
@@ -774,7 +785,8 @@ static bool bird_record_seal(const void *state, size_t *length, struct bird_reco
       if (!bird_files_hash(record->files, hash))
          strcpy(hash, "unknown");
    }
-   crc = crc32_z(0, (const Bytef*)state, size);
+   crc = bird_early.state == state && bird_early.size == size ? bird_early.crc :
+         crc32_z(0, (const Bytef*)state, size);
    crc = crc32_z(crc, record->block, record->length - sizeof(*tail));
    tail->crc = (uint32_t)crc;
    memcpy(tail->end, "END \0\0\0", 8);

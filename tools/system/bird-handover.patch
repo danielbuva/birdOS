@@ -26,7 +26,7 @@
  
  /* An automatic state and the battery files it belongs with. */
  enum bird_pair_result
-@@ -115,6 +123,16 @@
+@@ -115,6 +123,17 @@
  bool bird_record_publish(struct bird_record *record, bool closing);
  bool bird_record_commit(const char *path, const void *state, size_t size,
        struct bird_record *record, bool compress, bool worker);
@@ -37,6 +37,7 @@
 +bool bird_state_pending(const char *path);
 +bool bird_state_held(const char *path);
 +bool bird_state_settle(const char *path);
++int bird_state_refused(const char *path, int slot);
 +bool bird_state_commit(const char *path, const void *state, size_t size,
 +      struct bird_record *record, bool compress, bool worker);
 +struct intfstream_internal *bird_state_open(const char *path);

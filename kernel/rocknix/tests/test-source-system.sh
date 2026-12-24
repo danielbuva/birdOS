@@ -357,7 +357,7 @@ static int value(const char *path) {
     return online;
 }
 static bool get(const char *path, char *out, size_t size) {
-    if (!strcmp(path, "/sys/class/drm/card1-HDMI-A-1/status"))
+    if (!strcmp(path, "/sys/module/bird_tv/parameters/picture"))
         return tv && (size_t)snprintf(out, size, "%s", tv) < size;
     assert(!strcmp(path, "/mock/battery/status"));
     return status && (size_t)snprintf(out, size, "%s", status) < size;

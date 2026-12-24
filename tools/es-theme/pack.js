@@ -33,9 +33,24 @@ export function lz4(src) {
   return out.slice(0, o);
 }
 
+// Only for what lz4() above wrote.
+export function unlz4(src, size) {
+  const out = new Uint8Array(size);
+  let i = 0, o = 0;
+  const run = (n) => { if (n === 15) { let b; do n += b = src[i++]; while (b === 255); } return n; };
+  while (i < src.length) {
+    const token = src[i++], lit = run(token >> 4);
+    out.set(src.subarray(i, i + lit), o); o += lit; i += lit;
+    if (i >= src.length) break;
+    const back = src[i] | src[i + 1] << 8; i += 2;
+    for (let n = run(token & 15) + 4; n--; o++) out[o] = out[o - back];
+  }
+  return out;
+}
+
 // ---- a picture: rows of 32 with 256 colours each ----
 
-function strip(px, n, palette, index) {
+function strip(px, n, palette, index, colours = 256) {
   // px: premultiplied BGRA words. Few colours stay exact.
   const slots = new Int32Array(1024).fill(-1), seen = [];
   let last = -1, lastWord = 0, i = 0;
@@ -44,7 +59,7 @@ function strip(px, n, palette, index) {
     if (last >= 0 && v === lastWord) { index[i] = last; continue; }
     let h = Math.imul(v, 2654435761) >>> 22;
     while (slots[h] >= 0 && seen[slots[h]] !== v) h = h + 1 & 1023;
-    if (slots[h] < 0) { if (seen.length === 256) break; slots[h] = seen.length; seen.push(v); }
+    if (slots[h] < 0) { if (seen.length === colours) break; slots[h] = seen.length; seen.push(v); }
     last = slots[h]; lastWord = v; index[i] = last;
   }
   if (i === n) { seen.forEach((v, k) => { palette[k] = v; }); return; }
@@ -70,7 +85,7 @@ function strip(px, n, palette, index) {
     return { ids, axis, most: ids.length > 1 ? most : -1, mid: m[axis] / count, m, count };
   };
   const boxes = [measure(Int32Array.from({ length: bins }, (_, k) => k))];
-  while (boxes.length < 256) {
+  while (boxes.length < colours) {
     let worst = 0;
     for (let b = 1; b < boxes.length; b++) if (boxes[b].most > boxes[worst].most) worst = b;
     const box = boxes[worst];
@@ -126,10 +141,39 @@ export class Pack {
     return id;
   }
 
-  // keep: which pictures go in, or all of them. places: which places.
+  // The same picture in fewer colours, which packs smaller.
+  coarser(id, colours) {
+    const p = this.pics[id], strips = Math.ceil(p.h / STRIP), was = p.data.length < p.raw ? unlz4(p.data, p.raw) : p.data;
+    const from = new Uint32Array(was.slice(0, strips * 1024).buffer), raw = new Uint8Array(p.raw), px = new Uint32Array(p.w * STRIP);
+    for (let s = 0, at = strips * 1024; s < strips; s++) {
+      const n = Math.min(STRIP, p.h - s * STRIP) * p.w;
+      for (let i = 0; i < n; i++) px[i] = from[s * 256 + was[at + i]];
+      strip(px, n, new Uint32Array(raw.buffer, s * 1024, 256), raw.subarray(at, at + n), colours);
+      at += n;
+    }
+    const packed = lz4(raw);
+    return { ...p, data: packed.length < raw.length ? packed : raw };
+  }
+
+  // The same letters without the shapes of those that keep() refuses. They take their room.
+  lighter(font, letters, keep) {
+    const was = font.data.length < font.raw ? unlz4(font.data, font.raw) : font.data, head = letters.length * 12;
+    const out = was.slice(), view = new DataView(out.buffer);
+    let o = head;
+    letters.forEach((code, i) => {
+      const from = head + view.getUint32(i * 12, true), n = out[i * 12 + 4] * out[i * 12 + 5];
+      view.setUint32(i * 12, o - head, true);
+      if (keep(code)) { out.set(was.subarray(from, from + n), o); o += n; } else out[i * 12 + 4] = out[i * 12 + 5] = 0;
+    });
+    const raw = out.slice(0, o), packed = lz4(raw);
+    return { ...font, data: packed.length < raw.length ? packed : raw, raw: raw.length };
+  }
+
+  // keep: which pictures go in, or all of them; where it is a Map, what goes in for each.
+  // places: which places.
   // spoil: changes the index before it is packed, for the tests.
-  write(title, keep, places = this.places, spoil = () => {}) {
-    const pics = keep ? this.pics.map((p, i) => keep.has(i) ? p : null) : this.pics;
+  write(title, keep, places = this.places, spoil = () => {}, fonts = this.fonts) {
+    const pics = keep ? this.pics.map((p, i) => keep.has(i) ? keep.get?.(i) || p : null) : this.pics;
     const ops = [], place = [];
     const known = new Map();
     const list = (screen) => {
@@ -139,10 +183,10 @@ export class Pack {
       return [known.get(key), screen.length];
     };
     for (const p of places) place.push([nameHash(p.key), ...list(p.screens[0]), ...list(p.screens[1]), ...list(p.screens[2]), p.item[0], p.item[1], p.flags || 0]);
-    const words = 10 + pics.length * 7 + this.fonts.length * 6 + place.length * 10 + ops.length * OP_WORDS;
+    const words = 10 + pics.length * 7 + fonts.length * 6 + place.length * 10 + ops.length * OP_WORDS;
     const index = new Int32Array(words);
-    const offPics = 10, offFonts = offPics + pics.length * 7, offPlaces = offFonts + this.fonts.length * 6, offOps = offPlaces + place.length * 10;
-    index.set([pics.length, offPics, this.fonts.length, offFonts, place.length, offPlaces, ops.length, offOps, OP_WORDS, this.plain || 0]);
+    const offPics = 10, offFonts = offPics + pics.length * 7, offPlaces = offFonts + fonts.length * 6, offOps = offPlaces + place.length * 10;
+    index.set([pics.length, offPics, fonts.length, offFonts, place.length, offPlaces, ops.length, offOps, OP_WORDS, this.plain || 0]);
     place.flat().forEach((v, i) => { index[offPlaces + i] = v; });
     ops.forEach((op, i) => index.set(op, offOps + i * OP_WORDS));
     // The index is packed after it is known where everything lies, so it takes a second round.
@@ -153,7 +197,7 @@ export class Pack {
       index.set([at, p.data.length, p.raw, p.w | p.h << 16, (p.x & 0xffff) | p.y << 16, p.flags, 0], offPics + i * 7);
       blobs.push(p.data); at += p.data.length;
     });
-    this.fonts.forEach((f, i) => { index.set([at, f.data.length, f.raw, f.line, f.cap, f.count], offFonts + i * 6); blobs.push(f.data); at += f.data.length; });
+    fonts.forEach((f, i) => { index.set([at, f.data.length, f.raw, f.line, f.cap, f.count], offFonts + i * 6); blobs.push(f.data); at += f.data.length; });
     spoil(index);
     const packed = lz4(new Uint8Array(index.buffer)), head = new Uint32Array(16);
     const base = 64 + packed.length + 3 & ~3;
