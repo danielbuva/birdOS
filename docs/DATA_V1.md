@@ -383,7 +383,8 @@ copied only when all of these hold:
   build of one (stella2014, puae, flycast) or an unknown one is listed for
   review, never converted.
 - No different file is already there, in that folder, under another build
-  of the core, or at the legacy `Saves/<title>/` path. Two old cards with
+  of the core, or at the legacy `Saves/<title>/` path. A file of only 00 or FF,
+  left by a game that was opened and never saved, doesn't count. Two old cards with
   different saves for one game are both listed as conflicts.
 
 An identical destination counts as done, so running it again resumes an

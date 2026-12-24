@@ -3,8 +3,9 @@
 
 Read-only on the old card. Copies each save into the managed v1 folder of
 the core birdOS uses for that game, only when the old card used the same
-core. Never replaces a file: an identical copy counts as done, anything
-else is reported as a conflict. Preview by default, --apply to copy.
+core. Never replaces a save, only the blank file of a game that never saved:
+an identical copy counts as done, anything else is reported as a conflict.
+Preview by default, --apply to copy.
 Each file is published on its own after a synced, verified copy, so an
 interrupted run is resumed by running it again. See docs/DATA_V1.md.
 """
@@ -323,7 +324,7 @@ def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
             report.add("done", extra, "same save as another file on the old card", dest)
         target = safe(data, dest)
         clash = existing(data, dest, sha)
-        if target.exists():
+        if target.exists() and not blank(target):
             if target.is_file() and digest(target) == sha:
                 report.add("done", source, "already on the birdOS card", dest)
             else:
@@ -337,6 +338,15 @@ def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
     return report, imports
 
 
+def blank(path):
+    """The battery of a game that was opened and never saved: all 00 or all FF.
+    It is no progress, as in tools/system/bird-adopt.h."""
+    if path.is_symlink() or not path.is_file():
+        return False
+    data = path.read_bytes()
+    return not data or data in (b"\0"*len(data), b"\xff"*len(data))
+
+
 def existing(data, dest, sha):
     """Where birdOS already keeps a different save for this title: another
     build of a core (its own managed folder) or the legacy unmanaged root."""
@@ -347,8 +357,8 @@ def existing(data, dest, sha):
         if d.name != owner and re.fullmatch(r"[A-Za-z0-9_]+_p1_[0-9a-f]{64}_[0-9a-f]{64}", d.name):
             places.append((d.name, d/title_file))
     for label, path in places:
-        if os.path.lexists(path) and not (path.is_file() and not path.is_symlink()
-                                          and digest(path) == sha):
+        if os.path.lexists(path) and not blank(path) and not (path.is_file() and not path.is_symlink()
+                                                               and digest(path) == sha):
             return label
     return None
 
@@ -362,7 +372,7 @@ def apply(data, imports, report, checkpoint=lambda: None):
         profile(data)
         target = safe(data, dest)
         # Check again just before writing. Something may have saved since the preview.
-        if os.path.lexists(target) or existing(data, dest, sha):
+        if (os.path.lexists(target) and not blank(target)) or existing(data, dest, sha):
             if target.is_file() and digest(target) == sha:
                 sync_parents(data, target)
                 done.append(dest)
@@ -380,7 +390,11 @@ def apply(data, imports, report, checkpoint=lambda: None):
             checkpoint()
             check(digest(source) == sha, f"{source} changed during the import")
             check(not staged.is_symlink() and digest(staged) == sha, "copy failed")
-            publish_copy(data, staged, target)
+            if blank(target):
+                os.replace(staged, target)
+                sync_parents(data, target)
+            else:
+                publish_copy(data, staged, target)
         check(digest(target) == sha, "failed readback")
         done.append(dest)
     return done
