@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// From power on until Linux runs, over as many restarts as it takes: the first stage with the
+/// boot ROM's card session (card-session.patch), bird-boot, U-Boot behind it and Linux's late archive.
+namespace loader
+
+// Where it is.
+pub const ROM: u8 = 0u8
+pub const SETUP: u8 = 1u8      // the first stage sets the card up
+pub const READ: u8 = 2u8       // and reads bird-boot
+pub const ENTRY: u8 = 3u8      // bird-boot looks at the count of unfinished starts
+pub const LOAD: u8 = 4u8
+pub const JUMP: u8 = 5u8       // everything is read and unpacked
+pub const TO_UBOOT: u8 = 6u8   // bird-boot reads U-Boot, by the CPU
+pub const UBOOT: u8 = 7u8
+pub const LINUX: u8 = 8u8      // Linux, before it says that it runs
+pub const RUNS: u8 = 9u8
+pub const DARK: u8 = 10u8      // hangs, and nothing restarts it
+pub const BLINKS: u8 = 11u8
+
+/// What is wrong with this handheld or this file, the same at every start. Everything
+/// that today's start needs works, or no loader could help.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Fault {
+    /// The ROM's session: 0 good, 1 the card says no, 2 fails at the first stage's read,
+    /// 3 good enough for that read and for none after it, 4 hangs the first stage.
+    pub session: u8,
+    /// The first stage's DMA: false, it fails and the CPU reads after a new set-up.
+    pub dma: bool,
+    /// bird-boot: 0 good, 1 its reads fail, 2 something it doesn't know, before the archive's
+    /// read, 3 the same after the archive's read began, 4 Linux started by it hangs.
+    pub bird: u8,
+    /// The archive that arrives after the jump: false, it never does.
+    pub late: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    pub f: Fault,
+    pub at: u8,
+    /// The count bird-boot and U-Boot share. It survives a restart.
+    pub count: u8,
+    /// The card's set-up: 0 none, 1 the ROM's session, 2 today's from CMD0.
+    pub card: u8,
+    pub watched: bool,
+    /// The controller still fills memory with the archive.
+    pub sending: bool,
+    pub by_uboot: bool,
+    pub restarts: u8,
+    /// One failure of any step, once.
+    pub glitch: bool,
+}
+
+/// The step where it is goes on, or fails. `from` is for reading a trace.
+@derive(Eq, Ord, Hash, Copy)
+pub struct A { pub ok: bool, pub from: S }
+
+@derive(Copy)
+pub struct Loader {
+    /// The first stage may go on from the ROM's session at all.
+    pub session: bool = true,
+    /// The build's selector says bird.unfinished=1 and bird.archive=late.
+    pub unfinished: bool = true,
+    pub archive_late: bool = false,
+    /// Proposed: no session while a start before this one is unfinished.
+    pub asks_count: bool = true,
+    /// Proposed: the session is counted and watched, so a hang in it is tried once.
+    pub counts_session: bool = false,
+    pub hangs: bool = false,
+    /// Proposed: something odd found while the archive still arrives restarts at once.
+    pub restarts_sending: bool = false,
+    // True safeguards, removed to test the model.
+    pub counts: bool = true,
+    pub same_card_again: bool = true,
+    pub checks_uboot: bool = true,
+    pub watches: bool = true,
+}
+
+fn restart(s: S) -> S {
+    let t = s
+    t.at = ROM
+    t.card = 0u8
+    t.watched = false
+    t.sending = false
+    t.by_uboot = false
+    t.restarts = s.restarts + 1u8
+    t
+}
+
+fn hang(s: S) -> S {
+    if s.watched { return restart(s) }
+    let t = s
+    t.at = DARK
+    t
+}
+
+fn says(m: Loader) -> bool { m.unfinished && m.archive_late }
+
+/// Does the step where it is now work, apart from a glitch?
+fn works(m: Loader, s: S) -> bool {
+    if s.at == SETUP && s.card == 1u8 { return s.f.session != 1u8 && s.f.session != 4u8 }
+    if s.at == READ { return !(s.card == 1u8 && s.f.session == 2u8) && s.f.dma }
+    if s.at == LOAD { return !(s.card == 1u8 && s.f.session == 3u8) && s.f.bird != 1u8 && s.f.bird != 2u8 }
+    if s.at == JUMP { return s.f.bird != 3u8 }
+    if s.at == TO_UBOOT { return !(s.card == 1u8 && s.f.session == 3u8) && !s.sending }
+    if s.at == LINUX { return s.by_uboot || s.f.bird != 4u8 && (s.f.late || !s.sending) }
+    true
+}
+
+/// U-Boot can't be read, or not whole.
+fn no_uboot(m: Loader, s: S) -> S {
+    let t = s
+    if !m.checks_uboot {
+        t.at = DARK
+        return t
+    }
+    if s.count != 0u8 && s.count < 3u8 {
+        t.count = s.count + 1u8
+        return restart(t)
+    }
+    t.at = BLINKS
+    t
+}
+
+fn goes(m: Loader, s: S) -> S {
+    let t = s
+    if s.at == ROM {
+        t.at = SETUP
+        t.card = if m.session && !(m.asks_count && s.count != 0u8) { 1u8 } else { 2u8 }
+        if t.card == 1u8 && m.counts_session {
+            t.count = s.count + 1u8
+            t.watched = true
+        }
+        return t
+    }
+    if s.at == SETUP {
+        t.at = READ
+        // Taken: this start is not unfinished because of it.
+        if s.card == 1u8 && m.counts_session { t.count = s.count - 1u8 }
+        return t
+    }
+    if s.at == READ {
+        t.at = ENTRY
+        return t
+    }
+    if s.at == ENTRY {
+        if s.count != 0u8 {
+            t.at = TO_UBOOT
+            return t
+        }
+        if m.counts { t.count = 1u8 }
+        t.watched = m.watches
+        t.at = LOAD
+        return t
+    }
+    if s.at == LOAD {
+        t.sending = says(m)
+        t.at = JUMP
+        return t
+    }
+    if s.at == JUMP {
+        t.at = LINUX
+        if !m.unfinished { t.count = 0u8 }
+        return t
+    }
+    if s.at == TO_UBOOT {
+        t.at = UBOOT
+        // After something odd it may try everything (count 0). U-Boot counts for itself.
+        t.count = if s.watched { 1u8 } else { s.count + 1u8 }
+        if t.count > 3u8 { t.count = 3u8 }
+        t.watched = t.count < 3u8
+        return t
+    }
+    if s.at == UBOOT {
+        // It sets the card up again itself, from CMD0.
+        t.card = 2u8
+        t.sending = false
+        t.by_uboot = true
+        t.count = 0u8
+        t.at = LINUX
+        return t
+    }
+    // bird-crashlog, once the applications are ready.
+    t.at = RUNS
+    t.count = 0u8
+    t
+}
+
+fn fails(m: Loader, s: S) -> S {
+    let t = s
+    if s.at == SETUP {
+        if s.card == 1u8 && s.f.session == 4u8 { return hang(s) }
+        // Today's set-up from CMD0: short waits, then the full ones.
+        if s.card == 1u8 && m.counts_session { t.count = s.count - 1u8 }
+        t.card = 2u8
+        return t
+    }
+    if s.at == READ {
+        // The same card again, from CMD0, and by the CPU.
+        if !m.same_card_again { return hang(s) }
+        t.card = 2u8
+        t.at = ENTRY
+        return t
+    }
+    if s.at == LOAD {
+        if s.f.bird == 2u8 {
+            t.at = TO_UBOOT
+            return t
+        }
+        return hang(s) // BROKEN: a restart by the watchdog
+    }
+    if s.at == JUMP {
+        if m.restarts_sending && s.sending { return hang(s) }
+        t.at = TO_UBOOT
+        return t
+    }
+    if s.at == TO_UBOOT { return no_uboot(m, s) }
+    // U-Boot's own restart, or a Linux that hangs or gives up.
+    hang(s)
+}
+
+impl verify.Named<A> for Loader {
+    fn action_name(_m: Self, a: A) -> str {
+        let f = a.from.f
+        "session=${f.session} dma=${f.dma} bird=${f.bird} late=${f.late}  ${place(a.from)}  ${if a.ok { "goes on" } else { "fails" }}"
+    }
+}
+
+pub fn place(s: S) -> str {
+    let name = match (s.at) {
+        0u8 => "boot ROM", 1u8 => "first stage: card", 2u8 => "first stage: reads bird-boot", 3u8 => "bird-boot: count",
+        4u8 => "bird-boot: reads", 5u8 => "bird-boot: jump", 6u8 => "bird-boot: reads U-Boot", 7u8 => "U-Boot", 8u8 => "Linux",
+        9u8 => "RUNS", 10u8 => "DARK", _ => "BLINKS",
+    }
+    "${name} count=${s.count} card=${s.card} restarts=${s.restarts}"
+}
+
+impl verify.Model<S, A> for Loader {
+    fn init(m: Self, mut out: Vec<S>) {
+        for session: u8 in 0u8..5u8 { for dma in [true, false] { for bird: u8 in 0u8..5u8 { for late in [true, false] {
+            // Two things broken for good at once is another matter: one at a time, and one glitch.
+            let bad = (if session != 0u8 { 1u8 } else { 0u8 }) + (if dma { 0u8 } else { 1u8 })
+                + (if bird != 0u8 { 1u8 } else { 0u8 }) + (if late { 0u8 } else { 1u8 })
+            if bad > 1u8 || session == 4u8 && !m.hangs { continue }
+            let f = Fault { session, dma, bird, late }
+            out.push(S { f, at: ROM, count: 0u8, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
+            // Somebody pulled the battery out of a start before this one.
+            out.push(S { f, at: ROM, count: 1u8, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
+        } } } }
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.at >= RUNS || s.restarts > 4u8 { return }
+        if works(m, s) {
+            out.push(A { ok: true, from: s })
+            // Once, anything that reads the card may fail, or Linux hang.
+            if !s.glitch && s.at != ROM && s.at != ENTRY && s.at != UBOOT && s.at != JUMP { out.push(A { ok: false, from: s }) }
+        } else { out.push(A { ok: false, from: s }) }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        if a.ok { return .Some(goes(m, s)) }
+        let t = s
+        if works(m, s) { t.glitch = true }
+        .Some(fails(m, t))
+    }
+
+    fn check(m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.at == DARK { broken.push(rule("dark", move "it hangs with nothing to restart it")) }
+        if s.at == BLINKS { broken.push(rule("blinks", move "it gives up, though today's start works")) }
+        if s.restarts > 4u8 { broken.push(rule("loops", move "it restarts again and again")) }
+    }
+}
+
+pub fn rule(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}
