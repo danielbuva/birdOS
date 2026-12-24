@@ -2223,6 +2223,8 @@
   $("which-games").addEventListener("click", function () {
     jump($("included").hidden ? "make" : "included");
   });
+  // Leaving would end a download and lose the reader's place, so other sites open beside the page.
+  document.querySelectorAll('main a[href^="http"]').forEach(function (a) { a.target = "_blank"; a.rel = "noopener"; });
   // Links within the page must not replace the choices kept in the address.
   document.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest('a[href^="#"]');
@@ -2371,7 +2373,7 @@
     arrive(mine, arrived);
     try {
       var nav = performance.getEntriesByType("navigation")[0];
-      if (nav && nav.type === "reload") window.scrollTo(0, Number(sessionStorage.getItem("birdos-y")) || 0);
+      if (nav && nav.type !== "navigate") window.scrollTo(0, Number(sessionStorage.getItem("birdos-y")) || 0);
       history.scrollRestoration = "auto";
     } catch (e) { }
     if (anchor) goTo(anchor);
