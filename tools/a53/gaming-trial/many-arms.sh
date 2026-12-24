@@ -7,6 +7,7 @@ rm -rf arms; mkdir -p arms/old arms/new arms/new1; : > psp-orig
 wrap() { # ARM PROGRAM SECTION/KEY=VALUE...
     a=$1 x=$2; shift 2; { echo '#!/bin/sh'; echo "f=$S/ppsspp.ini"
         for k in "$@"; do s=${k%%/*} v=${k#*/}; echo "if grep -q '^${v%%=*} = ' \$f; then sed -i 's/^${v%%=*} = .*/${v%%=*} = ${v#*=}/' \$f; else sed -i 's/^\\[$s\\].*/[$s]\\n${v%%=*} = ${v#*=}/' \$f; fi"; done
+        echo "[ ! -s $PWD/scene ] || set -- \"\$@\" --state=\"\$(cat $PWD/scene)\""   # many.py with SCENES
         echo "exec $x \"\$@\""; } > arms/$a/ppsspp; chmod 755 arms/$a/ppsspp; cp -a $S arms/$a/SYSTEM
     printf 'PSP /usr/bin/ppsspp %s\nPSP arms/%s/SYSTEM %s\nPSP arms/%s/ppsspp /usr/bin/ppsspp\n' "$PWD/psp-orig" $a $S $a > arms/$a/binds; }
 wrap old $PWD/psp-orig Graphics/iShowStatusFlags=6

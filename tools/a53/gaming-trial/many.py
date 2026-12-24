@@ -4,13 +4,14 @@
 # One launch, seconds from the first sound: nothing pressed until 25 (openings and demos), START and A until 55, then A held with the stick forward until 85.
 # The PSP gets a press a second until 75 with B among them, for the "no data" windows only B closes, and plays until 105.
 # Then it leaves the way a person does, starts again and must go on from its position. Below 60% speed at 25 s a run ends there.
+# SCENES=FOLDER (PSP): only games with FOLDER/NAME.ppst, NAME as in shots/. Every arm starts from that same position, saved by the installed version, and plays 60 s, A held and the stick forward from second 4; no way back in. A game without one is named and left out.
 # OUT gets: speed every 2 s and pictures a second (RetroArch, from run.so), breaks = holes in the recorded sound with the second and ms, dry = the sound card's own count (its gaps also count silence, card_xrun_ms is real), crash lines, the leave and the way back in.
 # shots/GAME-ARM-SECOND: a quarter-size picture of the panel. For the PSP also shots/…-speed, the corner with PPSSPP's own speed (iShowStatusFlags = 6). manysum.py reads all of it.
 import ctypes, fcntl, glob, gzip, json, mmap, os, re, signal, struct, subprocess as sp, sys, time
 sys.path.insert(0, '/run/bird-lab'); import axis
 L = '/run/bird-lab/'; P = '/run/bird/'; REC = P+'content-session.pid'; ROMS = '/storage/roms/'; STATES = '/storage/bird-data/States/'; PSPS = ROMS+'savestates/'
 out, games, arms = sys.argv[1], sys.argv[2], sys.argv[3:]; now = time.monotonic; held = {}; mounts = []; signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
-START, A, BACK, SELECT = 315, 304, 305, 314; STICK = 1; SHOTS = 12, 24, 40, 54, 70, 84; PSP = 12, 24, 50, 74, 90, 104
+START, A, BACK, SELECT = 315, 304, 305, 314; STICK = 1; SHOTS = 12, 24, 40, 54, 70, 84; PSP = 12, 24, 50, 74, 90, 104; SCENE = 2, 6, 12, 20, 30, 44, 62; SCENES = os.environ.get('SCENES', '')
 
 
 def r(p, d=''):
@@ -105,7 +106,7 @@ def breaks(f):
 
 
 def play(o, name, psp):
-    menu, end = (75, 105) if psp else (55, 85); t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
+    scene = 'scene' in o; menu, end = (3, 64) if scene else (75, 105) if psp else (55, 85); t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
     wav = open(L+'many.pcm', 'wb'); env = dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'); rec = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=s16le', '--rate=48000', '--channels=2'], env=env, stdout=wav, stderr=sp.DEVNULL)
     dry = sp.Popen([L+'dry-sound', '--presses', '0', '--settle', '0', '--listen', str(end-5)], env=env, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
     try:
@@ -116,23 +117,30 @@ def play(o, name, psp):
             c = clock(); t = now()
             if c and last and c[4]: speed.append(round((c[0]-last[0])/c[4]/(t-at)*100, 1)); o['pictures'] = o.get('pictures', [])+[round((c[2]-last[2])/(t-at), 1)]
             last, at, s = c, t, tick*2
-            if s in (PSP if psp else SHOTS): shots.append((s, panel()))
+            if s in (SCENE if scene else PSP if psp else SHOTS): shots.append((s, panel()))
             if psp: corners.append(corner(panel()))
             if s == 24 and speed and sorted(speed)[len(speed)//2] < 60: o['stopped'] = 'below 60%'; break
             for k in range(2 if psp else 1) if 25 < s < menu else ():
                 if k: time.sleep(.9)
                 tap((START, A, A, BACK, A, A, A, BACK)[i % 8] if psp else START if i % 4 == 0 else A); i += 1
-            if s == menu+1: stick(True)
+            if s == menu+1:
+                stick(True)
+                if scene: key(A, 1)
             if s == end-3: o['stick'] = axis.get(fd, STICK)[0]   # still all the way forward?
-            if s > menu: key(A, 0); time.sleep(.15); key(A, 1)
+            if s > menu and not scene: key(A, 0); time.sleep(.15); key(A, 1)
     finally: release(); time.sleep(.1); o['stick back'] = axis.get(fd, STICK)[0]; rec.terminate(); rec.wait(); wav.close()
     o['speed'] = speed
     if 'crash' in o or 'stopped' in o: dry.terminate()
     o['dry'] = dry.communicate(timeout=30)[0].strip()[-400:]; return shots, corners
 
 
+short = lambda rel: re.sub(r'\W+', '', os.path.basename(rel).rsplit('.', 1)[0])[:24]
+
+
 def once(rel, arm):
-    psp = rel.startswith('PSP/'); name = re.sub(r'\W+', '', os.path.basename(rel).rsplit('.', 1)[0])[:24]+'-'+arm; o = dict(game=rel, arm=arm, heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'
+    psp = rel.startswith('PSP/'); name = short(rel)+'-'+arm; o = dict(game=rel, arm=arm, heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'
+    if SCENES: o['scene'] = f'{SCENES}/{short(rel)}.ppst'
+    open(L+'scene', 'w').write(o.get('scene', ''))   # the arms' wrapper reads it
     for f in positions(rel)+(glob.glob(PSPS+'*') if psp else []): os.path.isfile(f) and os.unlink(f)
     mark = r('/proc/uptime').split()[0]; keep = [], []; shot = None
     try:
@@ -143,7 +151,7 @@ def once(rel, arm):
         o['start'] = launch(rel); keep = play(o, name, psp)
         if 'crash' not in o:
             o['leave'] = leave(); wait(lambda: not busy() and not claims(), 60, 'the save stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
-            if 'stopped' not in o:
+            if 'stopped' not in o and not SCENES:
                 o['again'] = launch(rel); time.sleep(8); shot = panel(); o['alive'] = bool(emulator()); o['leave2'] = leave(); wait(lambda: not busy(), 60, 'the game stayed'); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None   # the log is written at the end
     except Exception as x: o['error'] = repr(x)
     finally:
@@ -151,7 +159,7 @@ def once(rel, arm):
         if rec: u, v = (re.search('^%s=(.*)' % k, rec, re.M)[1] for k in ('unit', 'invocation_id')); o['by force'] = True; sp.run(['bird-scope', 'stop', u, v], capture_output=True, timeout=30)
         wait(lambda: not busy() and not claims(), 60, 'the last game stayed'); wait(lambda: not sounds(), 20, 'the sound stayed'); time.sleep(1)
         while mounts: sp.run(['umount', mounts[-1]], check=True); mounts.pop()
-        open(L+'mode', 'w').write('')
+        open(L+'mode', 'w').write(''); open(L+'scene', 'w').close()
     if os.path.exists(L+'many.pcm'): o['breaks'] = breaks(L+'many.pcm')
     o['kernel'] = [l[:200] for l in sp.run(['dmesg'], capture_output=True, text=True).stdout.splitlines() if re.match(r'\[ *([\d.]+)\]', l) and float(re.match(r'\[ *([\d.]+)\]', l)[1]) > float(mark) and re.search('segfault|unhandled|panfrost|gpu|oom|killed', l, re.I)][:6]
     for s, d in keep[0]: write(f'{name}-{s}', d)
@@ -159,8 +167,9 @@ def once(rel, arm):
     write(f'{name}-again', shot); print(json.dumps(o), file=open(out, 'a')); time.sleep(2)
 
 
-os.makedirs(L+'shots', exist_ok=True); done = {(d['game'], d['arm']) for d in map(json.loads, open(out))} if os.path.exists(out) else set()
+assert not SCENES or os.path.isdir(SCENES), 'no positions'; os.makedirs(L+'shots', exist_ok=True); done = {(d['game'], d['arm']) for d in map(json.loads, open(out))} if os.path.exists(out) else set()
 for n, rel in enumerate(x.strip() for x in open(games) if x.strip()):
+    if SCENES and not (rel.startswith('PSP/') and os.path.isfile(f'{SCENES}/{short(rel)}.ppst')): print('no position for', rel, short(rel), file=sys.stderr); continue
     for arm in arms if n % 2 == 0 else arms[::-1]:
         if not os.path.exists(f'{L}arms/{arm}/binds'): sys.exit('nothing to lay over for '+arm)
         if os.path.exists(L+'stop'): sys.exit('stopped')
