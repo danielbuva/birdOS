@@ -281,8 +281,8 @@ static enum action next_action(bool unsaved)
 
 /* ---- text ---- */
 
-#define PAPER 0x0a0e14
-#define INK 0xe6e9ee
+#define PAPER KIT_BACK
+#define INK KIT_TEXT
 
 struct line { int at, length; };
 
@@ -488,8 +488,8 @@ static void status(const char *path, int percent, const char *note)
     char right[64];
     snprintf(right, sizeof(right), "%s  %d%%", note, percent);
     kit_fill(0, KIT_H - 24, KIT_W, 24, KIT_BAR);
-    kit_text_right(KIT_W - 8, KIT_H - 21, 2, KIT_BAR_TEXT, right);
-    kit_text_cut(8, KIT_H - 21, KIT_W - 32 - kit_text_width(right, 2), 2, KIT_BAR_TEXT, name_of(path));
+    kit_hint(KIT_W - 8 - kit_text_width(right, 2), KIT_H - 19, KIT_BAR_TEXT, KIT_BAR, right);
+    kit_text_cut(8, KIT_H - 19, KIT_W - 32 - kit_text_width(right, 2), 2, KIT_BAR_TEXT, name_of(path));
 }
 
 static void draw_text(const struct text *t, const char *path, const char *find, const char *note)

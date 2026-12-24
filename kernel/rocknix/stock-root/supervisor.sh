@@ -1591,6 +1591,7 @@ menu_crashed() {
 	if [ "$LAUNCHER" != "$OUR_LAUNCHER" ]; then
 		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
 		LAUNCHER=$OUR_LAUNCHER
+		rm -f /run/bird/look
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
 			'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
 		return 0
