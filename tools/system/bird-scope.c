@@ -754,6 +754,7 @@ static int launch(struct scope *s)
 }
 
 #include "bird-run.h"
+#include "bird-first.h"
 
 /* The exit chord, started by bird-fixed-controls without a shell in between
  * (docs/RETURN_PATH.md). It ends the game that is on record, waits until it is
@@ -826,6 +827,8 @@ int main(int argc, char **argv)
         return switch_game(&s);
     if (argc == 3 && !strcmp(argv[1], "run"))
         return run_game(argv[2]);
+    if (argc == 2 && !strcmp(argv[1], "first"))
+        return first_game();
     if (argc == 3 && !strcmp(argv[1], "app"))
         return run_app(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "menu"))
