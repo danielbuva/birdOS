@@ -467,11 +467,23 @@ static __attribute__((noinline, minsize)) void lb_write(const char *temp, const 
     if (store_setting(temp, path, text)) log_text("lyrebird_save result=failed\n");
 }
 
-/* Once the card is there the player is known, and their choices are read. The
- * pictures wait until applications are ready (docs/FRONTENDS.md). */
+static void lb_find_photo(void) {
+    long fd = fixed_open(LB_PHOTO, O_RDONLY | O_CLOEXEC);
+    lb_has_photo = fd >= 0;
+    if (fd >= 0) sys_close((int)fd);
+    lb_from_card = 2;
+}
+
+/* Once the card is there the player is known, and their choices are read at
+ * once: one short file, so that the default look shows as briefly as it can.
+ * The pictures wait until applications are ready (docs/FRONTENDS.md). */
 static void lb_load(void) {
     if (!lb_from_cache) lb_from_cache = lb_read(LB_CACHE) ? 1 : -1;
-    if (!lb_apps_ready || lb_from_card) return;
+    if (!lock_known) return; /* nor, a moment longer, is the player */
+    if (lb_from_card) {
+        if (lb_apps_ready && lb_from_card == 1) lb_find_photo();
+        return;
+    }
     lb_from_card = 1;
     if (lb_read(person_path(LB_STATE))) {
         lb_write(LB_CACHE_TEMP, LB_CACHE);
@@ -481,11 +493,7 @@ static void lb_load(void) {
         lb_dirty_back = 1;
         fixed_unlink(LB_CACHE);
     }
-    {
-        long fd = fixed_open(LB_PHOTO, O_RDONLY | O_CLOEXEC);
-        lb_has_photo = fd >= 0;
-        if (fd >= 0) sys_close((int)fd);
-    }
+    if (lb_apps_ready) lb_find_photo();
 }
 
 /* 1 once: applications have just become ready (or the wait is over). */
@@ -1219,7 +1227,7 @@ static __attribute__((noinline, minsize)) void lb_close(void) {
     (void)look_frame();
     lb_write(person_path(LB_STATE_TEMP), person_path(LB_STATE));
     lb_write(LB_CACHE_TEMP, LB_CACHE);
-    lb_from_card = 1;
+    if (!lb_from_card) lb_from_card = 1;
 }
 
 /* A step among the roots, in the direction pressed. 1: it moved. */
