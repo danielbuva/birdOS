@@ -502,12 +502,15 @@ check_keys 0 114 0 'event0/114 event2/114 event4/114'
         /^# move some special filesystems$/ { print; print "/usr/bin/busybox mount --move /dev /sysroot/dev"; next }
         /kernel-overlays-setup$/ { print "/usr/bin/busybox rm -fr /tmp"; print ""; print "# setup kernel overlays" }
         { print }
+        END { print "    mount_flash \\"; print "    set_consolefont \\"; print "    cleanup_flash \\"
+              print "    update_bootmenu \\"; print "    mount_sysroot" }
     ' "$old_payload/official" >"$PAYLOAD/official"
     OFFICIAL_INIT=$PAYLOAD/official
     SOURCE_OVERLAY=1
     . "$old_payload/rewrite"
     sh -n "$PAYLOAD/init"
     grep -Fqx '[ ! -x /opt/bird/bird-hand-over ] || exec /opt/bird/bird-hand-over /sysroot /usr/lib/systemd/systemd ${INIT_ARGS} ${INIT_UNIT}' "$PAYLOAD/init"
+    [ "$(tail -n 2 "$PAYLOAD/init" | tr -d ' ')" = "$(printf 'mount_flash\\\nmount_sysroot')" ] || fail 'steps without work stayed'
     sed -n '/mark=before-handoff/,/mark=overlays-exit/p' "$PAYLOAD/init" >"$PAYLOAD/part"
     echo fi >>"$PAYLOAD/part"
     cat >"$PAYLOAD/run" <<'RUN'

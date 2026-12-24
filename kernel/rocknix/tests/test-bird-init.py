@@ -58,19 +58,21 @@ def lines(path):
 
 # Who uses what another service leaves behind (docs/APPS_READY_PATH.md,
 # "Deadlines"). "rocknix-autostart" stands for a game: once it is done, one may start.
+# RetroArch's views are not in its row: a launch waits for bird-mounts (wait_views()
+# in bird-run.h), and the script's launch for PipeWire, which comes after it.
 USES = {
     "bird-dev-watch": "bird-dev",
-    "pipewire": "bird-dev",
+    "pipewire": "bird-dev bird-mounts",
     "rocknix-automount": "userconfig",
     "powerstate": "rocknix-automount",
     "essway": "rocknix-automount",
-    "rocknix-autostart": "userconfig bird-mounts rocknix-automount bird-dev seatd",
+    "rocknix-autostart": "userconfig rocknix-automount bird-dev seatd",
     "bluetooth": "dbus",
     "iwd": "dbus",
     "NetworkManager": "dbus iwd",
 }
 # Nobody waits for these, and they read the card. A game comes first.
-AFTER_A_GAME_CAN_START = "bird-hwdb bird-coldplug bird-readahead bird-picture bird-crashlog bird-bluetooth".split()
+AFTER_A_GAME_CAN_START = "bird-usb-hosts bird-hwdb bird-coldplug bird-readahead bird-picture bird-crashlog bird-bluetooth".split()
 # Not ordered today, only early enough in practice. An entry goes when its order is in the table.
 KNOWN_GAPS = {"rocknix-autostart before seatd"}
 
@@ -106,7 +108,7 @@ def stand_ins(text):
         body += f'{fields[:-1].rstrip().rstrip(",")}, .argv = ARGV("/bin/sh", TROOT "/stand-in", "{name}") }},\n'
     # Mounts, owners and kernel settings are PID 1's.
     head = re.sub(r"(\} (?:mounts|sysctls)\[\] = )\{.*?\n\};", r"\1{ { 0 } };", head, flags=re.S)
-    head = re.sub(r'(\{ "[^"]*", 0\d+), "[^"]*" \}', r"\1 }", head)
+    head = re.sub(r'(\{ "[^"]*", 0\d+), \d+, \d+ \}', r"\1 }", head)
     return head + "static const struct service services[] = {\n" + body + "};\n", names, ready
 
 
@@ -199,7 +201,8 @@ def main():
         root.mkdir()
         binary = tmp / "bird-init"
         subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers",
-                        f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-DSHUTDOWN_LIMIT_MS=4000",
+                        f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-DSHUTDOWN_LIMIT_MS=4000", "-DCARD_STUCK_MS=1500",
+                        "-DRESTART_SETTLED_MS=1000", "-DRESTART_PAUSE_MAX_MS=500",
                         "-o", binary, SOURCE], check=True)
         env = {"BIRD_INIT_ROOT": str(root), "PATH": "/usr/bin:/bin"}
         boot = "0123abcd-0000-4000-8000-000000000001"
@@ -295,6 +298,25 @@ def main():
             assert systemctl("start", "broken").returncode == 1
             assert systemctl("start", "nothing").returncode == 1
             assert systemctl("list-jobs").returncode == 1
+
+            # The pause doubles from 0.1 s to its limit of 0.5 s, and starts over after a while up.
+            wait_for(lambda: len(lines(root / "backs-off")) == 7, "every restart that backs off")
+            at = [int(x) / 1e9 for x in lines(root / "backs-off")]
+            pauses = [b - a for a, b in zip(at, at[1:6])]
+            assert all(want <= got for want, got in zip((0.1, 0.2, 0.4, 0.5, 0.5), pauses)), pauses
+            again_after = at[6] - int((root / "settled").read_text()) / 1e9
+            assert 0.1 <= again_after < 0.4, again_after
+
+            # A restart ends the old one, and its clean-up, before the new one starts.
+            wait_for(lambda: len(lines(root / "single")) == 1, "single")
+            assert systemctl("restart", "single").returncode == 0
+            assert len(lines(root / "single")) == 2 and ask("state single").startswith("running"), ask("state single")
+            assert systemctl("--no-block", "restart", "single").returncode == 0
+            wait_for(lambda: len(lines(root / "single")) == 3, "a restart nobody waits for")
+            assert not (root / "two").exists(), "two of one service at once"
+            assert systemctl("stop", "single").returncode == 0
+            assert systemctl("restart", "single").returncode == 0
+            wait_for(lambda: len(lines(root / "single")) == 4, "a restart of a stopped service")
 
             # show, kill and list-units, as the game and compositor cleanup use them.
             def show(*args):
@@ -397,6 +419,31 @@ def main():
             assert last.wait(30) == 0
             assert 3 <= time.monotonic() - started < 12, "the limit for a stuck service"
             assert "services left behind" in (root / "run/bird/log/init").read_text()
+            # The same with a card that has a request waiting: given up on when it finishes
+            # nothing, waited for (here to the limit for services) while it finishes some.
+            stat = root / "sys/block/mmcblk0/stat"
+            stat.parent.mkdir(parents=True)
+            for finishing in (False, True):
+                (root / "crashy").unlink()
+                done = 5
+                stat.write_text(f"{done} 0 0 0 7 0 0 0 1 0 0\n")
+                last = subprocess.Popen([binary], env=env)
+                wait_for(lambda: len(lines(root / "crashy")) == 1, "the service that dies once")
+                time.sleep(0.3)
+                started = time.monotonic()
+                last.terminate()
+                while last.poll() is None and time.monotonic() - started < 30:
+                    time.sleep(0.2)
+                    done += finishing
+                    new = stat.with_name("new")
+                    new.write_text(f"{done} 0 0 0 7 0 0 0 1 0 0\n")
+                    new.rename(stat)
+                assert last.returncode == 0, last.returncode
+                took, log = time.monotonic() - started, (root / "run/bird/log/init").read_text()
+                # The log keeps the runs before this one.
+                gave_up = "gave up on the card: requests wait and the card finishes none" in log.rpartition(" shutdown ")[2]
+                assert gave_up != finishing, (finishing, log)
+                assert took >= 3.5 if finishing else 1.4 <= took < 3.5, (finishing, took)
         finally:
             if init.poll() is None:
                 init.terminate()  # an ordered stop of every service
