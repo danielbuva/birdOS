@@ -584,7 +584,7 @@ start file and the theme's, the new build starts with our menu, and the theme ha
 [A theme the person converted](ES_THEMES.md#a-persons-own-theme-in-the-start) and a look's digits, on a branch for after build 20 (guest, small builds, 2026-12-24):
 choosing one, 82 cut points; an update with it chosen, 44,415; the digits written over the archive that the start names, 440. Every
 cut leaves an old or a new start that is whole, and doing the step again ends right. The eight steps above and the repair
-were run once more with this code, all whole.
+were run once more with this code, all whole. On a card that stores writes in another order: 87, 7,617 and 231 cards, all whole.
 
 **A card that stores writes in another order.** Between two flushes a card with a cache of its own may store them as it likes, and a cut
 then loses any of them. `--shuffle` gives the guest such a card and looks at the cards with one or two of the writes since the last flush missing, or one stored
