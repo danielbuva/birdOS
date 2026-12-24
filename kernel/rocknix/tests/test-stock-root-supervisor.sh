@@ -265,6 +265,7 @@ transition_boost() { :; }
 LIBRARY_CHANGED=$TMP/changed
 CLIP_SAVED=$TMP/clip-saved
 port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
+save_notice() { :; }
 game_notice() { echo "$1:$2:$3" >>"$TMP/game-noticed"; }
 usleep() { :; }
 CONTENT_DECLINED=75 REQUEST=$TMP/request
@@ -1001,8 +1002,8 @@ awk '
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
-	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED)=/ {print; next}
-	/^(content_running|claim_running|claim_settled|claim_name|card_work|game_refused_once|tell_refused)\(\) \{/,/^}/ {print; next}
+	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD)=/ {print; next}
+	/^(content_running|claim_running|claim_settled|claim_name|card_work|game_refused_once|tell_refused|save_notice)\(\) \{/,/^}/ {print; next}
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
@@ -1035,7 +1036,7 @@ run_shutdown_case() (
 		BIRD_CONTENT_GROUPS="$TMP/groups" BIRD_GAME_REFUSED="$TMP/refused-game" \
 		BIRD_UPTIME_PATH="$TMP/uptime"
 	BOOT_ID=deadbeef
-	export BIRD_KEPT_SAVES="$TMP/kept" BIRD_SAVE_REFUSED="$TMP/refused-save"
+	export BIRD_KEPT_SAVES="$TMP/kept" BIRD_SAVE_REFUSED="$TMP/refused-save" BIRD_SAVE_TOLD="$TMP/save-told"
 	export BIRD_CARD_SILENT="$TMP/silent" BIRD_CARD_SILENT_LIMIT="${BIRD_CARD_SILENT_LIMIT:-1}"
 	CONTENT_STATE_DIR=$TMP
 	SHUTDOWN_LOG=$TMP/shutdown.log
@@ -1167,6 +1168,29 @@ THE CARD DOES NOT ANSWER.' ]
 	[ "$(cat "$EVENTS")" = "$went" ] && [ ! -e "$TMP/.card-answers" ] || exit 1
 	rm -r "$TMP"/refused-* "$TMP/kept" "$CLAIM" "$other"
 done
+
+# After a game, a save that is not on the card is named once. A claim the writer
+# still has, one superseded by a later save and an empty one say nothing.
+full=$TMP/unsaved-2123456789abcdef2123456789abcdef
+mkdir -p "$full" "$TMP/unsaved-3123456789abcdef3123456789abcdef"
+printf '/a/States/Zelda.state.auto' >"$full/0.path"
+reset_shutdown_case
+: >"$full/job"
+run_shutdown_case save_notice >"$TMP/out"
+[ ! -s "$EVENTS" ]
+mv "$full/job" "$full/superseded"
+run_shutdown_case save_notice >"$TMP/out"
+[ ! -s "$EVENTS" ]
+mv "$full/superseded" "$full/failed"
+run_shutdown_case save_notice >"$TMP/out"
+[ "$(cat "$EVENTS")" = 'notice bl_power=0 A SAVE IS NOT ON THE CARD' ]
+[ "$(cat "$EVENTS.text")" = 'Zelda
+
+THE CARD MAY BE FULL. MAKE ROOM.' ]
+: >"$EVENTS"
+run_shutdown_case save_notice >"$TMP/out"
+[ ! -s "$EVENTS" ]
+rm -r "$full" "$TMP/unsaved-3123456789abcdef3123456789abcdef" "$TMP"/save-told-*
 
 # A state still being written turns the screen off at once, then holds the
 # power on until its writer is done. A failed one that can't be kept lights the

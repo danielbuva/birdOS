@@ -316,6 +316,30 @@ tell_refused() {
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice "$1" "$2" || :
 }
 
+# A save that never reached the card, most likely a full one, would otherwise
+# only be heard of at power off, perhaps hours of play later. Said once, after a
+# game. A claim with a `job` is still the writer's. Without any claim this is
+# one unmatched name.
+SAVE_TOLD=${BIRD_SAVE_TOLD:-/run/bird/save-told}
+save_notice() {
+	local claim id file names=
+	for claim in "$CONTENT_STATE_DIR"/unsaved-*; do
+		id=${claim##*/unsaved-}
+		[ -d "$claim" ] && [ ! -f "$claim/job" ] && [ ! -e "$claim/superseded" ] &&
+			[ ! -e "$SAVE_TOLD-$id" ] || continue
+		# An empty one is a game that crashed before it wrote anything.
+		for file in "$claim"/*; do
+			[ -e "$file" ] && ! claim_running "$id" || break
+			: >"$SAVE_TOLD-$id"
+			names+=$(claim_name "$claim")$'\n'
+			break
+		done
+	done
+	[ -n "$names" ] || return 0
+	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'A SAVE IS NOT ON THE CARD' \
+		"$names"$'\nTHE CARD MAY BE FULL. MAKE ROOM.' || :
+}
+
 # A game that runs and can't be ended refuses, once per start.
 GAME_REFUSED=${BIRD_GAME_REFUSED:-/run/bird/shutdown-refused-game}
 game_refused_once() {
@@ -1013,6 +1037,7 @@ run_content() {
 		129|130|143) ;;
 		*)
 			# A first game's request is gone by now: it is always a game.
+			save_notice
 			game_notice "$result" "${kind:-${first:+1}}" "$((SECONDS - chosen))"
 			port_notice "$port" "$started"
 			;;
