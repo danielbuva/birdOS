@@ -199,7 +199,7 @@ def main():
         root.mkdir()
         binary = tmp / "bird-init"
         subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers",
-                        f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-DSHUTDOWN_LIMIT_MS=4000",
+                        f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-DSHUTDOWN_LIMIT_MS=4000", "-DCARD_STUCK_MS=1500",
                         "-o", binary, SOURCE], check=True)
         env = {"BIRD_INIT_ROOT": str(root), "PATH": "/usr/bin:/bin"}
         boot = "0123abcd-0000-4000-8000-000000000001"
@@ -397,6 +397,30 @@ def main():
             assert last.wait(30) == 0
             assert 3 <= time.monotonic() - started < 12, "the limit for a stuck service"
             assert "services left behind" in (root / "run/bird/log/init").read_text()
+            # The same with a card that has a request waiting: given up on when it finishes
+            # nothing, waited for (here to the limit for services) while it finishes some.
+            stat = root / "sys/block/mmcblk0/stat"
+            stat.parent.mkdir(parents=True)
+            for finishing in (False, True):
+                (root / "crashy").unlink()
+                done = 5
+                stat.write_text(f"{done} 0 0 0 7 0 0 0 1 0 0\n")
+                last = subprocess.Popen([binary], env=env)
+                wait_for(lambda: len(lines(root / "crashy")) == 1, "the service that dies once")
+                time.sleep(0.3)
+                started = time.monotonic()
+                last.terminate()
+                while last.poll() is None and time.monotonic() - started < 30:
+                    time.sleep(0.2)
+                    done += finishing
+                    new = stat.with_name("new")
+                    new.write_text(f"{done} 0 0 0 7 0 0 0 1 0 0\n")
+                    new.rename(stat)
+                assert last.returncode == 0, last.returncode
+                took, log = time.monotonic() - started, (root / "run/bird/log/init").read_text()
+                gave_up = "gave up on the card: requests wait and the card finishes none" in log
+                assert gave_up != finishing, (finishing, log)
+                assert took >= 3.5 if finishing else 1.4 <= took < 3.5, (finishing, took)
         finally:
             if init.poll() is None:
                 init.terminate()  # an ordered stop of every service
