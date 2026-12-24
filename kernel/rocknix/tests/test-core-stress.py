@@ -21,6 +21,8 @@ def unit(tmp, **more):
         (tmp / name).write_text(value)
     (tmp / cs.NOTE).parent.mkdir(parents=True, exist_ok=True)
     (tmp / "run/bird").mkdir(parents=True, exist_ok=True)
+    (tmp / "dev").mkdir(exist_ok=True)
+    (tmp / cs.WATCHDOG).write_text("")
     return cs.Unit(tmp, 0, **{"kernel": lambda: "", **more})
 
 
@@ -65,6 +67,8 @@ with tempfile.TemporaryDirectory() as folder:
     u.put = lambda name, value: None if name == cs.CORES[1] and value == "0" else real(name, value)
     stops(u, "both", 5, "cpu2/online stayed")
     assert as_found(u) and cs.last(tmp).endswith("end after 0")
+    dog = (tmp / cs.WATCHDOG).read_text()
+    assert dog.endswith("1V") and dog.count("V") == 1, "the watchdog is let go, whatever happened"
     u = unit(tmp)
     (tmp / "sys/class/power_supply/battery/capacity").write_text("19")
     stops(u, "both", 5, "battery")
