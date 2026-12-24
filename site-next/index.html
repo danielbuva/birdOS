@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>birdOS: build your own</title>
-<meta name="description" content="A small, fast system for the folding Anbernic RG34XX-SP. You put it together in your browser before it goes on your memory card.">
+<meta name="description" content="Coming soon: a small, fast system for the folding Anbernic RG34XX-SP that you put together yourself. Try your build in the browser.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta property="og:title" content="birdOS: build your own">
@@ -26,6 +26,12 @@
   </symbol>
 </svg>
 <a class="skip" href="#content" id="skip">Skip to the page</a>
+<div class="soon-bar" id="soon-bar" role="region" aria-label="Coming soon">
+  <p><strong>Coming soon.</strong> Try everything, nothing downloads yet. <a data-discord>Join the Discord</a></p>
+  <button type="button" id="soon-close" aria-label="Close this notice">&times;</button>
+</div>
+<script>/* Before the page is drawn, so a closed notice doesn't show for a moment. */
+(function () { var shut = history.state && history.state.shut; try { shut = shut || localStorage.getItem("birdos-soon") === "closed"; } catch (e) { /* no storage */ } document.getElementById("soon-bar").hidden = !!shut; })();</script>
 <header class="top">
   <a class="brand" href="#home" aria-label="birdOS, start page"><img src="logo.svg" width="904" height="232" alt="birdOS"></a>
   <nav aria-label="Main" id="nav">
@@ -37,7 +43,7 @@
       <a href="#move" data-nav="move">Switch over</a>
       <a href="#news" data-nav="news">News</a>
       <a href="#help" data-nav="help">Help</a>
-      <a class="disc" data-discord href="https://discord.gg/REPLACE-ME">Discord</a>
+      <a class="disc" data-discord>Discord</a>
     </span>
   </nav>
 </header>
@@ -48,7 +54,7 @@
   <div class="hero"><div class="hero-in">
     <div class="hero-say">
       <h1>Build your own birdOS</h1>
-      <p class="lead">A small, fast system for the folding Anbernic RG34XX&#8209;SP. Take a ready one, or decide every part, look and app yourself.</p>
+      <p class="lead">A small, fast system for the folding Anbernic RG34XX&#8209;SP<span data-soon>, coming soon</span>. Take a ready one, or decide every part, look and app yourself.</p>
       <p class="resume" id="resume" hidden></p>
     </div>
     <div class="hero-show" data-stage></div>
@@ -66,14 +72,14 @@
   <div class="wrap">
     <ol class="path">
       <li><h2>Build it here</h2><p>On a phone or a computer. A ready one takes one press.</p></li>
-      <li><h2>Put it on a card</h2><p>At a computer. You need a memory card of 8 GB or more.</p></li>
+      <li><h2>Put it on a card <span class="pill soon" data-soon>coming</span></h2><p>At a computer. You need a memory card of 8 GB or more.</p></li>
       <li><h2>Play</h2><p>Nothing on the console is changed. Your old card still starts your old system.</p></li>
     </ol>
   </div>
 
   <div class="band move-band"><div class="wrap duo">
     <div>
-      <h2 class="big">Everything you have comes along</h2>
+      <h2 class="big">Everything you have comes along <span class="pill soon" data-soon="converter">coming</span></h2>
       <p class="lead">The converter takes the card you use now and turns it into birdOS, with your games, saves and favorites in the right places. It keeps a full backup, so you can go back.</p>
       <p class="acts"><a class="btn" href="#move">See how switching works</a></p>
     </div>
@@ -93,19 +99,19 @@
         <div><dt>About 0.1 seconds</dt><dd>from leaving a Game Boy game to the menu</dd></div>
         <div><dt>23 milliseconds</dt><dd>from a button to the picture, in SNES and Mega Drive games</dd></div>
       </dl>
-      <p class="hint">Measured on our own 2 GB consoles. <a href="#q-speed">How we measured</a></p>
+      <p class="hint">Measured on our own 2 GB consoles<span data-soon>, with a development build</span>. <a href="#q-speed">How we measured</a></p>
     </div>
   </div>
 
   <div class="wrap">
     <h2 class="big">Reasons to stay</h2>
     <ul class="reasons">
-      <li><h3>Stop in mid-game</h3><p>Hold Power for a second. The next start goes on where you were.</p></li>
-      <li><h3>Saves that survive</h3><p>A save is written completely or not at all, even if the battery dies.</p></li>
-      <li><h3>Room for everyone</h3><p>Up to seven players and a guest, each with their own saves and favorites.</p></li>
-      <li><h3>Safe to hand to a child</h3><p>One button combination locks the menu to the games you picked.</p></li>
-      <li><h3>Two handhelds, one game</h3><p>They link directly over Wi-Fi. No router, no account.</p></li>
-      <li><h3>More than games</h3><p>Music, films, books, radio, a web browser, even music making.</p></li>
+      <li><h3>Stop in mid-game <span class="pill soon" data-soon>coming</span></h3><p>Hold Power for a second. The next start goes on where you were.</p></li>
+      <li><h3>Saves that survive <span class="pill soon" data-soon>coming</span></h3><p>A save is written completely or not at all, even if the battery dies.</p></li>
+      <li><h3>Room for everyone <span class="pill soon" data-soon>coming</span></h3><p>Up to seven players and a guest, each with their own saves and favorites.</p></li>
+      <li><h3>Safe to hand to a child <span class="pill soon" data-soon>coming</span></h3><p>One button combination locks the menu to the games you picked.</p></li>
+      <li><h3>Two handhelds, one game <span class="pill soon" data-soon>coming</span></h3><p>They link directly over Wi-Fi. No router, no account.</p></li>
+      <li><h3>More than games</h3><p>Music, films and books. Radio, a web browser, even music making <span class="pill soon" data-soon>coming</span></p></li>
     </ul>
     <p><a class="more" href="#features">Everything it does</a> <a class="more" href="#systems">Systems it plays</a></p>
   </div>
@@ -117,7 +123,7 @@
       <p><a class="more" href="#news">Read the news</a> <a class="more" href="#roadmap">See the roadmap</a></p>
     </div>
     <div class="nestbox"><svg aria-hidden="true"><use href="#bird"/></svg>
-      <div><h3>Come and say hello</h3><p>Show your build, ask for a feature, or get help with your card.</p><a class="btn" data-discord href="https://discord.gg/REPLACE-ME">Join the Discord</a></div></div>
+      <div><h3>Come and say hello</h3><p>Show your build, ask for a feature, or hear when birdOS is out.</p><a class="btn" data-discord>Join the Discord</a></div></div>
   </div></div>
 </section>
 
@@ -169,9 +175,10 @@
 
       <section class="screen" data-screen="apps">
         <h1>Any apps?</h1>
-        <p class="lead">Each one gets its own row in the menu. You can add and remove them on the handheld too.</p>
+        <p class="lead" data-soon>They come with the first release. Pick the ones you want now: your build remembers them, and you can see their place in the menu.</p>
+        <p class="lead" data-out hidden>Each one gets its own row in the menu. You can add and remove them on the handheld too.</p>
         <div id="app-list"></div>
-        <p class="hint">Apps are <a href="#q-experimental">experimental</a>. Try them and tell us how they do.</p>
+        <p class="hint">Apps are <a href="#q-experimental">experimental</a>.<span data-out hidden> Try them and tell us how they do.</span></p>
       </section>
 
       <section class="screen" data-screen="home-screen">
@@ -225,12 +232,11 @@
     <div class="walk" id="walk" hidden><svg aria-hidden="true"><use href="#bird"/></svg><progress id="progress" max="1" value="0" aria-label="Making your card"></progress></div>
     <p id="card-status"></p>
     <p class="acts" id="card-acts"></p>
-    <p class="standin" id="card-standin" hidden></p>
-    <div id="card-next" hidden>
+        <div id="card-next" hidden>
       <h2>Two ways to put it on a card</h2>
       <ul class="ways">
         <li><a href="#install"><strong>On an empty card</strong><span>Write the file with a free program. Takes four steps.</span></a></li>
-        <li><a href="#move"><strong>On the card you use now</strong><span>The converter moves your games and saves over.</span></a></li>
+        <li><a href="#move"><strong>On the card you use now <span class="pill soon" data-soon="converter">coming</span></strong><span>The converter moves your games and saves over.</span></a></li>
       </ul>
     </div>
     <p class="hint" id="card-hint"></p>
@@ -241,8 +247,9 @@
 <section class="screen" data-screen="install">
   <div class="wrap narrow">
     <h1>Put it on a card</h1>
+    <p class="notice" data-soon>birdOS isn't out yet, so there is no card file to write. This is how it will work.</p>
     <p class="lead">birdOS runs from its own memory card. Nothing on your console is changed.</p>
-    <p class="notice">Already using another system? <a href="#move">The converter</a> does all of this for you and brings your games and saves.</p>
+    <p class="notice">Already using another system? <a href="#move">The converter</a> <span class="pill soon" data-soon="converter">coming</span> does all of this for you and brings your games and saves.</p>
     <h2>What you need</h2>
     <ul class="plain">
       <li>The folding Anbernic RG34XX-SP. <a href="#q-memory">Will it run on mine?</a></li>
@@ -269,17 +276,17 @@
         <p>Choose Quit, then Shutdown. Put the card in the computer, open the <strong>BIRD-DATA</strong> drive and copy each game into its system's folder under ROMS. <a href="#systems">Which folder?</a></p>
         <p>Leave the drive called BIRD alone. Eject, put the card back and turn it on. Your games are under Play. <a href="#q-games">They're not?</a></p></li>
     </ol>
-    <p>Stuck? <a data-discord href="https://discord.gg/REPLACE-ME">Ask on the Discord</a>. Somebody has usually been there.</p>
+    <p>Stuck? <a data-discord>Ask on the Discord</a>.</p>
   </div>
 </section>
 
 <section class="screen" data-screen="move">
   <div class="wrap narrow">
     <h1>Bring everything with you</h1>
+    <p class="notice" data-soon="converter">The converter isn't out yet. This is how it will work.</p>
     <p class="lead">The converter is a small program for your computer. Put in the card you use now. It backs up all of it, installs the birdOS you built, and puts your things where they belong.</p>
-    <p class="acts"><button type="button" class="btn" data-converter>Get the converter</button> <a class="more" href="#build">Put your build together first</a></p>
+    <p class="acts"><button type="button" class="btn off" data-converter aria-disabled="true">Get the converter<small>coming soon</small></button> <a class="more" href="#build">Put your build together first</a></p>
     <p class="hint">For Windows, Mac and Linux. Nothing is installed on your computer.</p>
-    <p class="standin" id="converter-standin" hidden></p>
     <h2>It knows cards from</h2>
     <p class="from"><span>muOS</span><span>Knulli</span><span>ROCKNIX</span><span>Anbernic's own system</span><span>another birdOS card</span></p>
     <h2>What comes along</h2>
@@ -302,7 +309,7 @@
     <p>Press <strong>Go back to my old system</strong>. The card is again what it was, and your birdOS card is backed up too.</p>
     <h2>Rather start fresh?</h2>
     <p><a href="#install">Write birdOS to a second card</a> and keep your old one as it is. You can copy your games over by hand.</p>
-    <p>Coming from something else? <a data-discord href="https://discord.gg/REPLACE-ME">Tell us on the Discord</a> and we'll look at adding it.</p>
+    <p>Coming from something else? <a data-discord>Tell us on the Discord</a> and we'll look at adding it.</p>
   </div>
 </section>
 
@@ -310,33 +317,34 @@
   <div class="wrap feat-cols">
     <div class="feat-main">
     <h1>What birdOS does</h1>
-    <p class="lead">All of this is in every build. Press Show me to see where it is in the menu.</p>
+    <p class="lead" data-soon>birdOS already runs on our own consoles. What is marked <span class="pill soon">coming</span> still has to be finished or prove itself on one. Press Show me to see its place in the menu.</p>
+    <p class="lead" data-out hidden>All of this is in every build. Press Show me to see where it is in the menu.</p>
     <h2>Playing</h2>
     <dl class="feature">
-      <dt>Go on where you were <button type="button" class="see" data-see="manage.hardware.sleep manage.hardware.sleep.resume">Show me</button></dt><dd>Switch off in the middle of a game. The next start carries on from there.</dd>
-      <dt>One menu inside every game</dt><dd>Press Menu while you play: save, load, a guide, notes, settings and quit, always in the same place.</dd>
-      <dt>Find a game by name <button type="button" class="see" data-see="play play.search">Show me</button></dt><dd>Type a few letters with the buttons.</dd>
-      <dt>Play together <button type="button" class="see" data-see="play play.together">Show me</button></dt><dd>Two handhelds link directly over Wi-Fi, for two-player games, the Game Boy link cable and PSP multiplayer.</dd>
-      <dt>Your own lists</dt><dd>Favorites with one button, collections of anything, and a button that picks a random game for you.</dd>
-      <dt>Your way, per game</dt><dd>Press Start on a game to choose its emulator and power mode.</dd>
+      <dt>Go on where you were <span class="pill soon" data-soon>coming</span> <button type="button" class="see" data-see="manage.hardware.sleep manage.hardware.sleep.resume">Show me</button></dt><dd>Switch off in the middle of a game. The next start carries on from there.</dd>
+      <dt>One menu inside every game <span class="pill soon" data-soon>coming</span></dt><dd>Press Menu while you play: save, load, a guide, notes, settings and quit, always in the same place.</dd>
+      <dt>Find a game by name <span class="pill soon" data-soon>coming</span> <button type="button" class="see" data-see="play play.search">Show me</button></dt><dd>Type a few letters with the buttons.</dd>
+      <dt>Play together <span class="pill soon" data-soon>coming</span> <button type="button" class="see" data-see="play play.together">Show me</button></dt><dd>Two handhelds link directly over Wi-Fi, for two-player games, the Game Boy link cable and PSP multiplayer.</dd>
+      <dt>Your own lists</dt><dd>Favorites with one button. Collections of anything, and a button that picks a random game for you <span class="pill soon" data-soon>coming</span></dd>
+      <dt>Your way, per game <span class="pill soon" data-soon>coming</span></dt><dd>Press Start on a game to choose its emulator and power mode.</dd>
     </dl>
     <h2>Sharing the handheld</h2>
     <dl class="feature">
-      <dt>Players and a guest <button type="button" class="see" data-see="manage manage.players">Show me</button></dt><dd>Up to seven players, each with their own saves, Recent and Favorites. A guest can't touch any of yours.</dd>
-      <dt>A lock for children <button type="button" class="see" data-see="manage.system manage.system.lock">Show me</button></dt><dd>Hold L1, L2, R1 and R2 and press Select. Now it is play only, or only the games you picked.</dd>
+      <dt>Players and a guest <span class="pill soon" data-soon>coming</span> <button type="button" class="see" data-see="manage manage.players">Show me</button></dt><dd>Up to seven players, each with their own saves, Recent and Favorites. A guest can't touch any of yours.</dd>
+      <dt>A lock for children <span class="pill soon" data-soon>coming</span> <button type="button" class="see" data-see="manage.system manage.system.lock">Show me</button></dt><dd>Hold L1, L2, R1 and R2 and press Select. Now it is play only, or only the games you picked.</dd>
     </dl>
     <h2>Looking after things</h2>
     <dl class="feature">
-      <dt>Saves you can trust</dt><dd>A save is written completely or not at all, and survives a power cut.</dd>
-      <dt>A kinder battery <button type="button" class="see" data-see="manage.hardware.battery manage.hardware.battery.limit">Show me</button></dt><dd>Stop charging at 80 percent, run from the cable alone, and see how much time is left.</dd>
+      <dt>Saves you can trust <span class="pill soon" data-soon>coming</span></dt><dd>A save is written completely or not at all, and survives a power cut.</dd>
+      <dt>A kinder battery <button type="button" class="see" data-see="manage.hardware.battery manage.hardware.battery.limit">Show me</button></dt><dd>Stop charging at 80 percent, or run from the cable alone. See how much time is left <span class="pill soon" data-soon>coming</span></dd>
       <dt>Updates without starting over <button type="button" class="see" data-see="manage.software manage.software.updates">Show me</button></dt><dd>Games, saves and settings stay, and you can go back to the version before. <a href="#q-update">How updating works</a></dd>
-      <dt>A second card <button type="button" class="see" data-see="manage.storage manage.storage.cards">Show me</button></dt><dd>Put in a card with games and they join the menu, even a card from another system.</dd>
+      <dt>A second card <span class="pill soon" data-soon>coming</span> <button type="button" class="see" data-see="manage.storage manage.storage.cards">Show me</button></dt><dd>Put in a card with games and they join the menu, even a card from another system.</dd>
     </dl>
     <h2>Making it yours</h2>
     <dl class="feature">
       <dt>Your home screen <button type="button" class="see" data-see="manage.appearance.tiles">Show me</button></dt><dd>Nine places, in your order.</dd>
-      <dt>Your own picture <button type="button" class="see" data-see="manage.appearance manage.appearance.picture">Show me</button></dt><dd>Put a photo behind the menu. The menu can take its colors from it.</dd>
-      <dt>Sounds and a screensaver <button type="button" class="see" data-see="manage.appearance manage.appearance.sound">Show me</button></dt><dd>All off until you want them.</dd>
+      <dt>Your own picture <span class="pill soon" data-soon>coming</span> <button type="button" class="see" data-see="manage.appearance manage.appearance.picture">Show me</button></dt><dd>Put a photo behind the menu. The menu can take its colors from it.</dd>
+      <dt>Sounds and a screensaver <span class="pill soon" data-soon>coming</span> <button type="button" class="see" data-see="manage.appearance manage.appearance.sound">Show me</button></dt><dd>All off until you want them.</dd>
     </dl>
     <p class="acts"><a class="btn" href="#start">Build yours</a> <a class="more" href="#systems">Systems it plays</a></p>
     </div>
@@ -359,8 +367,9 @@
   <div class="wrap narrow">
     <h1>Notes from the nest</h1>
     <p class="lead">What changed, what is on the workbench, and where birdOS is going.</p>
-    <article class="note"><h2>What's new <span class="pill" id="news-version"></span></h2>
-      <p>The first birdOS for everyone. It began with one idea: a handheld should answer the moment you press.</p>
+    <article class="note"><h2><span data-soon>On the way</span><span data-out hidden>What's new</span> <span class="pill">First release</span></h2>
+      <p data-soon>What the first birdOS for everyone will bring. There is no date yet. It began with one idea: a handheld should answer the moment you press.</p>
+      <p data-out hidden>The first birdOS for everyone. It began with one idea: a handheld should answer the moment you press.</p>
       <ul class="plain">
         <li>You put your own birdOS together: parts, apps, home screen and language.</li>
         <li data-if="looks" hidden><span data-count="looks"></span> looks for the menu, from a rainy window to a pinball table. <a href="#looks">Try them on</a></li>
@@ -368,7 +377,7 @@
         <li>Players, a guest, and a lock for children.</li>
         <li>Two handhelds playing one game over Wi-Fi.</li>
       </ul>
-      <p>Thank you for trying it. Tell us what felt slow. <em>The birdOS flock</em></p></article>
+      <p data-out hidden>Thank you for trying it. Tell us what felt slow. <em>The birdOS flock</em></p></article>
     <article class="note" id="making"><h2>In development</h2>
       <ul class="plain">
         <li><strong>Picture and sound on a TV.</strong> Written. It still has to prove itself on real screens.</li>
@@ -385,13 +394,14 @@
       </ul>
       <p>What birdOS won't do: other handhelds, or features that slow down the menu.</p></article>
     <div class="nestbox"><svg aria-hidden="true"><use href="#bird"/></svg><div><h3>What should be next?</h3><p>Talk it over with us, or write it down so it isn't forgotten.</p>
-      <p class="acts"><a class="btn" data-discord href="https://discord.gg/REPLACE-ME">Join the Discord</a> <a class="btn quiet" data-form="feature.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=feature.yml">Ask on GitHub</a></p></div></div>
+      <p class="acts"><a class="btn" data-discord>Join the Discord</a> <a class="btn quiet" data-form="feature.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=feature.yml">Ask on GitHub</a></p></div></div>
   </div>
 </section>
 
 <section class="screen" data-screen="help">
   <div class="wrap narrow">
     <h1>Help</h1>
+    <p class="notice" data-soon>birdOS isn't out yet, so there is nothing to install or update. These pages show how it will work.</p>
     <h2>Before you start</h2>
     <ul class="links"><li><a href="#q-memory">Will it run on my console?</a></li><li><a href="#move">I'm coming from another system</a></li><li><a href="#q-back">Can I go back to my old system?</a></li><li><a href="#systems">Which systems does it play, and where do games go?</a></li><li><a href="#q-experimental">What does experimental mean?</a></li></ul>
     <h2>Installing</h2>
@@ -399,29 +409,32 @@
     <h2>Using and changing it</h2>
     <ul class="links"><li><a href="#q-change">Add or remove something later</a></li><li data-if="looks" hidden><a href="#q-looks">Switch the menu look, or go back</a></li><li><a href="#q-update">How do I update?</a></li><li><a href="#q-undo">How do I undo an update?</a></li><li><a href="#q-worked">It worked before and now it doesn't start</a></li></ul>
     <h2>Still stuck?</h2>
-    <p class="acts"><a class="btn" data-discord href="https://discord.gg/REPLACE-ME">Ask on the Discord</a> <a class="btn quiet" data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report a problem</a></p>
+    <p class="acts"><a class="btn" data-discord>Ask on the Discord</a> <a class="btn quiet" data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report a problem</a></p>
     <p class="hint">Reports open GitHub, need an account there, and carry a link to your build.</p>
   </div>
 </section>
 
 <section class="screen" data-screen="q-memory"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>Will it run on my console?</h1>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
   <p class="lead">Only on the folding Anbernic RG34XX-SP. Not on the RG34XX or any other handheld.</p>
   <h2>Which memory size do you have?</h2><p>It is on the box or the shop listing.</p>
   <ul class="plain"><li><strong>2 GB:</strong> yes. This is the one we play on.</li><li><strong>1 GB or 512 MB:</strong> <span class="pill">experimental</span> birdOS is built for it. Be one of the first and tell us how it goes.</li></ul>
-  <h2>The newer screen</h2><p>Some newer consoles have a different screen. <span class="pill">experimental</span> If yours stays black, put your old card back: nothing on the console has changed. <a data-discord href="https://discord.gg/REPLACE-ME">Tell us</a> and you help us get it right.</p>
+  <h2>The newer screen</h2><p>Some newer consoles have a different screen. <span class="pill">experimental</span> If yours stays black, put your old card back: nothing on the console has changed. <a data-discord>Tell us</a> and you help us get it right.</p>
 </div></section>
 <section class="screen" data-screen="q-back"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>Can I go back to my old system?</h1>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
   <p class="lead">Yes. birdOS never changes the console, only the card.</p>
   <ul class="plain"><li><strong>You used a second card:</strong> put your old one back.</li><li><strong>You used the converter:</strong> open it again and press Go back to my old system. It needs the backup file it made.</li><li><strong>You wrote birdOS over your only card:</strong> what was on it is gone. Write your old system to it again.</li></ul>
 </div></section>
 <section class="screen" data-screen="q-experimental"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>What does experimental mean?</h1>
-  <p class="lead">It works in our tests, but few people have used it on a real console yet.</p>
-  <p>Please try it. Every report, good or bad, teaches birdOS something, and when enough people say it runs well the label goes away.</p>
+  <p class="lead" data-soon>It passes our tests on a computer, but it has hardly been used on a real console, or not at all.</p>
+  <p class="lead" data-out hidden>It works in our tests, but few people have used it on a real console yet.</p>
+  <p><span data-soon>When birdOS is out, please try it.</span><span data-out hidden>Please try it.</span> Every report, good or bad, teaches birdOS something, and when enough people say it runs well the label goes away.</p>
   <p>Your saves are looked after in the same way as everywhere else. If something doesn't work, leave it out or switch it off again.</p>
-  <p class="acts"><a class="btn" data-discord href="https://discord.gg/REPLACE-ME">Tell us how it went</a> <a class="btn quiet" data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report on GitHub</a></p>
+  <p class="acts"><a class="btn" data-discord>Tell us how it went</a> <a class="btn quiet" data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report on GitHub</a></p>
 </div></section>
 <section class="screen" data-screen="q-speed"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>How we measured</h1>
@@ -433,29 +446,34 @@
 </div></section>
 <section class="screen" data-screen="q-write"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>Writing the card failed</h1>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
   <p>Or the card isn't listed. Close other programs that use the card, put it in again, and write it again with Raspberry Pi Imager. Check that the reader shows the card. If it still fails, try another card.</p>
 </div></section>
 <section class="screen" data-screen="q-drive"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>There is no BIRD-DATA drive</h1>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
   <p>Choose Quit, then Shutdown before you take the card out of the console. Put it in the computer again. Don't accept an offer to format or repair it. If it still isn't there, try another reader.</p>
 </div></section>
 <section class="screen" data-screen="q-start"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>The console doesn't start</h1>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
   <p>Check that the card is in slot TF1. A card you have only just made can simply be written again.</p>
   <p>"Verification failed" from a Mac's writing tool can be the Mac adding its own files. Use Raspberry Pi Imager.</p>
   <p>If the screen stays black, see <a href="#q-memory">Will it run on my console?</a></p>
 </div></section>
 <section class="screen" data-screen="q-games"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>My games don't show up</h1>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
   <p>Check that each game is in <a href="#systems">its system's folder</a> under ROMS, and that any BIOS files are in ROMS/bios. Wait a minute, then choose Quit, then Restart.</p>
   <p>If a system is one of the optional parts, it has to be in your build. <a href="#q-change">Add it later</a></p>
 </div></section>
 <section class="screen" data-screen="q-update"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>How do I update?</h1>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
   <p class="lead">On the handheld, open Manage &gt; Software &gt; Updates. Nothing is erased: games, saves, settings and your parts stay.</p>
-  <h2>With Wi-Fi</h2><p>It looks for a newer version, shows it, and installs it when you say so.</p>
+  <h2>With Wi-Fi <span class="pill soon" data-soon>coming</span></h2><p>It looks for a newer version, shows it, and installs it when you say so.</p>
   <h2>Without Wi-Fi</h2>
-  <ol><li>Get the update file from <a data-release href="https://github.com/danielbuva/birdOS/releases">the release page</a>. Its name ends in <code>.birdupdate</code>. It is not the card file.</li>
+  <ol><li>Get the update file from <span data-soon>the release page <span class="pill soon">coming soon</span></span><a data-out data-release hidden href="https://github.com/danielbuva/birdOS/releases">the release page</a>. Its name ends in <code>.birdupdate</code>. It is not the card file.</li>
   <li>On the handheld choose Quit, then Shutdown. Put the card in the computer. If it asks to repair or format, say no.</li>
   <li>Copy the update file to the top of BIRD-DATA. Leave BIRD alone. Eject.</li>
   <li>Start the handheld and choose Manage &gt; Software &gt; Updates.</li></ol>
@@ -463,28 +481,32 @@
 </div></section>
 <section class="screen" data-screen="q-undo"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>How do I undo an update?</h1>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
   <p>Choose Manage &gt; Software &gt; Updates and pick Back, while the previous version is still there. If it doesn't start, hold L2 and R2 while turning it on.</p>
   <p>Once you have kept the new version, the only way back is to make a new card.</p>
 </div></section>
 <section class="screen" data-screen="q-change"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>Add or remove something later</h1>
-  <p class="lead">Do it on the handheld, over Wi-Fi: Manage &gt; Software &gt; Applications &gt; App store.</p>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
+  <p class="lead">Do it on the handheld, over Wi-Fi: Manage &gt; Software &gt; Applications &gt; App store. <span class="pill soon" data-soon>coming</span></p>
   <p>Apps, looks and parts are all there. Your games and saves stay when you remove something. Languages are under Manage &gt; System &gt; Language, and your home screen under Manage &gt; Appearance &gt; Home tiles.</p>
   <h2>Without Wi-Fi</h2><p>You can make the card again.</p>
-  <ol><li>Choose Quit, then Shutdown. Copy the BIRD-DATA drive, with your games and saves, to your computer. If it asks to repair or format, say no. If the drive can't be read, stop and <a data-discord href="https://discord.gg/REPLACE-ME">ask for help</a> first.</li>
+  <ol><li>Choose Quit, then Shutdown. Copy the BIRD-DATA drive, with your games and saves, to your computer. If it asks to repair or format, say no. If the drive can't be read, stop and <a data-discord>ask for help</a> first.</li>
   <li>Open the link you kept, or <a href="#build">put your build together again</a>.</li>
   <li><a href="#install">Make and write the card</a>. Start it once, then Quit and Shutdown.</li>
   <li>Copy the ROMS, MEDIA, Saves and States folders back to BIRD-DATA. Not the Bird folder: it holds the new card's choices. Then set your settings and favorites again.</li></ol>
 </div></section>
 <section class="screen" data-screen="q-looks"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>Switching the menu look</h1>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
   <p class="lead">On the handheld, open Manage &gt; Appearance &gt; Themes and pick a look.</p>
   <p>To go back, choose the one you are using: it asks "Go back to the birdOS menu?" To get another one, see <a href="#q-change">Add or remove something later</a>.</p>
-  <p>If a look hangs, turn the handheld off. Turn it on while holding L2 and R2 and choose to start with the birdOS menu. Then <a data-discord href="https://discord.gg/REPLACE-ME">tell us which one</a>.</p>
+  <p>If a look hangs, turn the handheld off. Turn it on while holding L2 and R2 and choose to start with the birdOS menu. Then <a data-discord>tell us which one</a>.</p>
 </div></section>
 <section class="screen" data-screen="q-worked"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>It worked before and now it doesn't start</h1>
-  <ol><li>First copy your games and saves off the BIRD-DATA drive. Say no to repair or format. If the drive can't be read, stop and <a data-discord href="https://discord.gg/REPLACE-ME">ask for help</a>.</li>
+  <p class="notice" data-soon>birdOS isn't out yet. This is how it will work.</p>
+  <ol><li>First copy your games and saves off the BIRD-DATA drive. Say no to repair or format. If the drive can't be read, stop and <a data-discord>ask for help</a>.</li>
   <li>If it began after an update or after switching the menu look, hold L2 and R2 while it starts, and go back.</li>
   <li>Only then <a href="#install">make the card again</a> and <a href="#q-change">copy your games and saves back</a>.</li></ol>
 </div></section>
@@ -500,8 +522,8 @@
 
 <footer>
   <div class="wrap">
-    <p><a href="#features">What it does</a> <a href="#systems">Systems</a> <a href="#install">Install</a> <a href="#move">Switch over</a> <a href="#news">News</a> <a href="#roadmap">Roadmap</a> <a href="#help">Help</a> <a data-discord href="https://discord.gg/REPLACE-ME">Discord</a></p>
-    <p><a href="https://github.com/danielbuva/birdOS">Source code</a> <a href="https://github.com/danielbuva/birdOS/blob/main/LICENSING.md">GPL licensed</a> <a href="credits.txt">Licenses and credits</a></p>
+    <p><a href="#features">What it does</a> <a href="#systems">Systems</a> <a href="#install">Install</a> <a href="#move">Switch over</a> <a href="#news">News</a> <a href="#roadmap">Roadmap</a> <a href="#help">Help</a> <a data-discord>Discord</a></p>
+    <p><a href="https://github.com/danielbuva/birdOS">Source code</a> <a href="https://github.com/danielbuva/birdOS/blob/main/LICENSING.md">GPL licensed</a> <a data-out hidden href="credits.txt">Licenses and credits</a></p>
     <p>Built on <a href="https://rocknix.org">ROCKNIX</a>. The Nintendo DS part uses DraStic, by Exophase. No games are included.</p>
   </div>
 </footer>

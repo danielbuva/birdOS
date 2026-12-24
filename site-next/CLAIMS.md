@@ -1,19 +1,24 @@
 # What the page says that isn't true yet
 
-The page shows birdOS as released. Every line here has to become true, or its text has to change, before anyone sees it.
+The page is made to be public before the release. Until `offer.download` in the catalog is set, everything can be tried,
+nothing is made or saved but the picture of a build, and what isn't there yet says "coming" where it is claimed.
 Checked against the documents on 2026-12-24. "On no unit" means only tests on a computer or an emulated handheld.
 
-## Stand-ins on the page
+**The day `offer.download` is set, every mark with `data-soon` goes away** and the text with `data-out` shows. Before that,
+go through the tables below. For what still isn't true, take `data-soon` off its mark in `index.html` and it stays.
+The list `COMING` in `menu.js` does the same for the menu on the page.
 
-| Where | Stand-in | What is missing |
+## Still to come on the page
+
+| Where | Until then | What is missing |
 | --- | --- | --- |
-| Make my card | Progress runs, the file is a text note | A published release: `offer.download` and `card/card.json`. The real path is in `app.js` and runs by itself then |
-| Home, film | Dashed box | The [benchmark](../docs/CFW_BENCHMARK.md) film. Set `FILM_URL` in `app.js` |
-| Get the converter | Says it isn't published | A signed program for each system. Set `CONVERTER_URL` |
-| Discord links | `discord.gg/REPLACE-ME` | The invite, filled in at publishing by `preview.py OUT INVITE` |
+| Banner | "Coming soon". Closing it is remembered | A release. Take it out of `index.html` then |
+| Make my card | The button says coming soon. No file is made | A published release: `offer.download` and `card/card.json`. The real path runs by itself then |
+| Home, film | A box that says it is coming | The [benchmark](../docs/CFW_BENCHMARK.md) film. Set `FILM_URL` in `app.js` |
+| Get the converter | The button says coming soon | A signed program for each system. Set `CONVERTER_URL`. Its marks (`data-soon="converter"`) follow that, not the release |
 | Sizes | "about" | Real sizes come with `card.json`. Looks and apps show none |
-| News, "First release" | No date | A release, and its real list of changes |
-| Update page, credits | Links to the release page and `credits.txt` | A release. `credits.txt` has to be complete ([M12](../docs/ALPHA.md#what-blocks-each-release)) |
+| News | "On the way" | A release, and its real list of changes |
+| Update page, credits | No link | A release. `credits.txt` has to be complete ([M12](../docs/ALPHA.md#what-blocks-each-release)) |
 
 ## The card
 
@@ -68,14 +73,19 @@ Checked against the documents on 2026-12-24. "On no unit" means only tests on a 
 ## In the menu on the page
 
 - Drawn by the launcher's rules. Home is equal to `site/menu.png` in every pixel. Inner pages were not compared with a real screen.
-- App store is shown, but the launcher still hides it (`OPENED` in `preview.py`).
+- App store is shown, but the launcher still hides it (`OPENED` in `publish.py`). Opening it says it is coming.
 - Systems lists every one the build has. A real card lists only those with games. Lists of games, music and books are not acted out.
 - RAM reserve says 61 MB, as read on a 2 GB unit. Charge limit 80 percent is the default.
 - A look is a clip in its usual order and in English. It doesn't follow the choices.
 
-## Before publishing
+## Publishing
 
+- `python3 site-next/publish.py OUT` writes the whole site as plain files. The invite is `DISCORD_URL` in `app.js`.
+- `pages.yml` uploads `site/`. Either OUT's files take the place of the page's files there, or the workflow runs `publish.py`
+  after its other steps and uploads OUT. Then it also has to start on changes to `site-next/`, `apps/` and `launcher/`.
+- `configurator/test_configurator.py`, which the workflow runs, reads the script of the old `site/index.html`. It has to
+  change before the new page takes that place.
+- A look with `"off": true` keeps its entry in `catalog.json`. The page doesn't show it and its files are not published.
 - The name shown for the file is `offer.version`, now `0.1.0-alpha.1`.
-- `site-next` holds links into `../site` and `../firmware`. The pages workflow has to copy the files behind them.
-- After a change to the menu run `python3 site-next/preview.py --menu`.
+- After a change to the menu run `python3 site-next/publish.py --menu`.
 - In a closed frame the link that is shared is the frame's own address.

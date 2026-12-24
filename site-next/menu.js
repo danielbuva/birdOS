@@ -1,5 +1,5 @@
 // The birdOS menu on the page: the same tree, dots, colours and places as launcher/bird-launcher.c.
-// menu-data.json holds what it needs, made from launcher/ by preview.py --menu.
+// menu-data.json holds what it needs, made from launcher/ by publish.py --menu.
 var birdMenu = (function () {
   "use strict";
   const LIGHT = "#EFE2D9", INK = "#240A12", MUTED = "#CDAAA9", WELL = "#37121D", SHADOW = "#0F080C";
@@ -159,12 +159,15 @@ var birdMenu = (function () {
 
     const LISTS = { listen: "Your music shows here.", read: "Your books show here.", watch: "Your films show here.", recent: "What you opened last shows here.", favorites: "Your favorites show here.",
       collections: "Your own lists show here.", search: "Type a name with the buttons and the game is there.", ports: "The ports you installed show here." };
+    // Not on a handheld yet (CLAIMS.md). Until the release the page says so when one is opened.
+    const COMING = ["play.search", "play.together", "collections", "manage.players", "manage.appearance.picture", "manage.software.applications.store"];
     function act() {
       const n = rows(page)[at];
       if (!n) return;
       if (n.kind === "page" || n.kind === "apps" || n.id === "play.systems") { trail.push([page, at]); page = n.id; at = 0; }
       else if (n.kind === "setting") change(n, 1);
       else if (["listen", "read", "watch"].includes(n.id) && rowsOf(n.id, nodes()).length) { trail.push([page, at]); page = n.id; at = 0; }
+      else if (S.soon && (n.kind === "app" || COMING.includes(n.id))) say(n.label + " is still coming. It opens from here.");
       else if (n.kind === "list") say(LISTS[n.target]);
       else if (n.kind === "system") say("Your " + n.label + " games show here.");
       else if (n.kind === "power" && n.target === "shutdown" || n.target === "sleep") { off = true; say(n.target === "sleep" ? "Asleep. Press anything to wake it." : "Off. Press anything to turn it on."); }
