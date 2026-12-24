@@ -266,6 +266,18 @@ Host-tested, on no unit ([M5](HANDHELD_CHECKS.md)). **Manage > System > Language
 The whole menu changes with the press. Names of games, folders and installed apps stay as they are, and so do
 the screens outside the menu: Wi-Fi, Bluetooth, the input tester, updates, messages and the apps.
 
+- **Games follow it too,** where the console had a language of its own, so a game that starts in the console's language starts in
+  this one. For build 20, compiled and checked on a computer, on no unit:
+
+  | Console | Languages | Kept as it is |
+  | --- | --- | --- |
+  | PSP | All of the menu's | A game or program language changed in PPSSPP |
+  | DS | Spanish, French, German, Italian | A language picked in DraStic |
+  | Dreamcast | Spanish, French, German, Italian | Any value but Auto of the core's language option |
+  | RetroArch's messages and menu | Spanish, Brazilian Portuguese, French, German, Italian | A language saved in RetroArch |
+
+  Every program reads the file as a game starts. In English there is none, which costs one failed open. The rest play in English
+  as before. Saves, regions and positions are not touched, and a position keeps the language it was made in.
 - **English costs nothing.** The program holds English only. Another language is one file of 2 KB in SYSTEM,
   `/usr/share/bird-menu/es`, read once the card is there. The menu after a game knows the language from the menu before it: in
   English it reads nothing more, in another language it reads that file before its first picture.

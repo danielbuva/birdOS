@@ -1,0 +1,72 @@
+The console's language follows the frontend's, so a game that starts in the console's language
+starts in the one chosen in the menu. cores.sh first renames the option to
+flycast2021_console_language: a card that saved the old default, English, gets the new
+one, and a language chosen from now on stays. The region, which a Japanese game needs, is
+another setting and stays.
+
+--- a/core/libretro/libretro.cpp
++++ b/core/libretro/libretro.cpp
+@@ -505,6 +505,22 @@
+    }
+ }
+ 
++// The console speaks the language RetroArch was started in, or English.
++static int console_language()
++{
++   unsigned language = RETRO_LANGUAGE_ENGLISH;
++   environ_cb(RETRO_ENVIRONMENT_GET_LANGUAGE, &language);
++   switch (language)
++   {
++      case RETRO_LANGUAGE_JAPANESE: return 0;
++      case RETRO_LANGUAGE_GERMAN:   return 2;
++      case RETRO_LANGUAGE_FRENCH:   return 3;
++      case RETRO_LANGUAGE_SPANISH:  return 4;
++      case RETRO_LANGUAGE_ITALIAN:  return 5;
++      default:                      return 1;
++   }
++}
++
+ static void update_variables(bool first_startup)
+ {
+    struct retro_variable var;
+@@ -828,7 +844,9 @@
+ 
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+    {
+-      if (!strcmp("Japanese", var.value))
++      if (!strcmp("Auto", var.value))
++         settings.dreamcast.language = console_language();
++      else if (!strcmp("Japanese", var.value))
+          settings.dreamcast.language = 0;
+       else if (!strcmp("English", var.value))
+          settings.dreamcast.language = 1;
+@@ -844,7 +862,7 @@
+          settings.dreamcast.language = 6;
+    }
+    else
+-         settings.dreamcast.language = 1;
++         settings.dreamcast.language = console_language();
+ 
+    var.key = CORE_OPTION_NAME "_div_matching";
+ 
+--- a/core/libretro/libretro_core_options.h
++++ b/core/libretro/libretro_core_options.h
+@@ -388,7 +388,8 @@
+       NULL,
+       NULL,
+       {
+-         { "Default",  NULL },
++         { "Auto",     "Same as the menu" },
++         { "Default",  "Set in the console" },
+          { "Japanese", NULL },
+          { "English",  NULL },
+          { "German",   NULL },
+@@ -397,7 +398,7 @@
+          { "Italian",  NULL },
+          { NULL, NULL },
+       },
+-      "English",
++      "Auto",
+    },
+    {
+       CORE_OPTION_NAME "_div_matching",

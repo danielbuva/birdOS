@@ -1587,6 +1587,8 @@ on boot, new processes at idle or changes to installed trust.
   sharing fonts. Desktop translation, active preference propagation and
   physical glyph coverage are separate acceptance work.
   Avoid forwarding UI choice through LANG or an unconditional INI edit.
+  A game's console follows the menu's language since build 20, see
+  [Languages](../../docs/MENU.md#languages).
   KOReader also derives keyboard and font defaults from its preference.
   PPSSPP's GetPSPLanguage uses sLanguageIni when GameLanguage is auto.
   RetroArch forwards user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
