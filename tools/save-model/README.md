@@ -49,6 +49,13 @@ older state in RAM win; a wait of over 15 s for an earlier state dropped the clo
 state on the card yet left the new one only in RAM. The model holds with the first two fixes, killed at any step, and finds
 both faults without them. The third is checked by check-commit.c alone.
 
+## Power off with a save the card refused
+
+Since 1be0e771 a power off copies it to `Bird/unsaved` on the card, or says that it can't and goes on when asked again. The model
+holds with that: no order of kills, a full card and a battery that dies switches off without a save unless the person was told.
+It did not hold with the first version, which named the copy after the game's ID alone. That number comes back after a start, so a
+copy from an earlier evening was taken for the new one, and the save was gone without a word. The name has the start in it now.
+
 ## Power cuts
 
 [exfat-cut](exfat-cut) renames with the real exFAT driver in User-mode Linux, records every write to
@@ -90,8 +97,9 @@ so a step with many writes needs more than 16 GB.
 
 ## Assumed or left out
 
-- A game that crashed or was killed leaves an empty `unsaved-ID` folder, and every ordinary power off is then refused until
-  a restart by force. The model and the recorder take that folder away, so they say nothing about a power off after a crash.
+- The copy in `Bird/unsaved` is one step that happens or fails, and nothing reads it back. Power lost before it is whole loses
+  what only RAM had, as it did before. The recorder does not run a power off's shell code: its tests do.
+- A game that hangs through two requests: the second goes on, and also passes over an earlier game's folder, neither copied nor named.
 - One game, one automatic state, one battery file. Slots are only remembered, not loaded.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Claims are ordered by the times of their files, so a clock set back in between could misorder them.

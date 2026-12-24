@@ -748,7 +748,7 @@ printf 'notice bl_power=%s %s\n' "$(cat "$BIRD_TEST_BL_POWER")" "$2" >>"$BIRD_TE
 FAKE
 chmod +x "$TMP/tester"
 CLAIM=$TMP/unsaved-0123456789abcdef0123456789abcdef
-KEPT=$TMP/kept/0123456789abcdef0123456789abcdef
+KEPT=$TMP/kept/deadbeef-0123456789abcdef0123456789abcdef
 for action in request_reboot request_poweroff; do
 	went="save bl_power=4
 systemctl --force ${action#request_}"
@@ -763,6 +763,11 @@ systemctl --force ${action#request_}"
 		run_shutdown_case "$action" >"$TMP/out"
 		[ "$(cat "$EVENTS")" = "$went" ] && diff -r "$CLAIM" "$KEPT"
 		[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ -e "$CLAIM/$part" ]
+		# A copy of an earlier start under the same ID is another save.
+		mv "$KEPT" "$TMP/kept/0ddba11e-${KEPT##*-}"
+		reset_shutdown_case
+		run_shutdown_case "$action" >"$TMP/out"
+		diff -r "$CLAIM" "$KEPT" && [ "$(ls "$TMP/kept" | wc -l)" -eq 2 ]
 	done
 	reset_shutdown_case
 	rm -rf "$TMP/kept"; : >"$TMP/kept"

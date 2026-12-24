@@ -80,8 +80,11 @@ stays, and Shutdown, Restart and the sleep timer's power off refuse until the bu
 | --- | --- |
 | Nothing, the usual case | The game's owner removes it once the game's group is empty, or whoever cleans up after a dead owner. The request also passes over it |
 | A state that is complete, with its `job` | Written to the card as always, before power off |
-| Anything else: a state or battery save the card refused, or one cut short by the kill | Copied whole to `Bird/unsaved/ID` on the data partition, then power off goes on. `0.path` names the save it belongs to. It never replaces one by itself, as nobody knows which is newer or whole |
+| Anything else: a state or battery save the card refused, or one cut short by the kill | Copied whole to `Bird/unsaved/BOOT-ID` on the data partition, then power off goes on. `0.path` names the save it belongs to. It never replaces one by itself, as nobody knows which is newer or whole |
 | The same, and the card won't take the copy | The screen says so and the menu returns. The next request goes on. Holding the button would lose the same |
+
+The start is in the copy's name because an ID is a number the kernel counts up from every start: the same evening twice gives the same
+one, and a copy from last time was taken for this one, which was then lost ([the save model](../tools/save-model/README.md)).
 
 Until the power is off the RAM copy stays and the next start of that game resumes from it. The sleep timer still refuses for a folder
 with something in it, since nobody is there to be told: Shutdown from the menu then does the above. Host-tested, on no unit. What a crash itself
