@@ -254,6 +254,14 @@ cut at half here, unfiltered pictures half a texel off, and the fade between cop
 **Build the exact core from an empty tree with `HAVE_THR_AL=1`.** One built first without it still takes the name
 `angrylion` and answers with Glide64. The check now refuses such a core.
 
+## Any numbers a game may send
+
+[check-n64-memory.py](../../cloud/check-n64-memory.py) puts random commands between ordinary ones and runs the renderer
+under AddressSanitizer, which stops at the first byte outside its memory. Of 100 runs with Nintendo's usual program 17
+stopped before [parallel-memory.patch](../../system/parallel-memory.patch), of 100 with its program for flat pictures 58.
+With the patch none of 820 does. GLideN64 reads a little past the texture memory in some runs, and Glide64 leaves its
+memory in 9 of 120 and can hang on odd flat pictures. Only the few games in the list use them, and those tried on C did not crash.
+
 ## All games at once, without a handheld
 
 [check-games.py](../../cloud/check-games.py) plays every game of a folder with each renderer and lays the pictures of the
