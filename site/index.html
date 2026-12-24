@@ -74,7 +74,8 @@
   .lookcard.big .shot { max-width: 36rem; }
   #look-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
   #look-filters button { font: inherit; font-size: .85rem; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--fg); padding: .45rem .8rem; cursor: pointer; }
-  #look-sort { display: flex; gap: .4rem; align-items: center; font-size: .85rem; padding: .3rem 0; }
+  #look-more { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+  #look-more label { display: flex; gap: .4rem; align-items: center; font-size: .85rem; padding: .5rem 0; }
   #look-filters button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   #look-table { overflow-x: auto; }
   #look-table table { border-collapse: collapse; font-size: .85rem; }
@@ -354,7 +355,8 @@
     <div class="body">
       <p class="meta">A new card shows the birdOS menu. Tick as many other looks as you like to have them on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. Pick any you might want now: adding one later means making the card again. It keeps your pick, and you switch back in the same place.</p>
       <div id="look-filters" role="group" aria-label="Show"></div>
-      <label id="look-sort"><input type="checkbox" id="look-small"> Smallest first</label>
+      <div id="look-more"><label id="look-like-row"><input type="checkbox" id="look-like"> Only ones familiar from somewhere else</label>
+        <label id="look-sort"><input type="checkbox" id="look-small"> Smallest first</label></div>
       <p class="meta" id="look-count" aria-live="polite"></p>
       <p class="meta" id="look-unmeasured">Not measured yet for any other look: start to a usable menu, start to games and apps ready, battery and memory. Untested means nobody has tried it on a console with this version. If a look ever hangs, turn on while holding L2 and R2: it offers to start with the birdOS menu.</p>
       <div id="theme-list"></div>
@@ -972,7 +974,6 @@
   var COSTS = [["menu", "Start to a usable menu"], ["ready", "Start to games ready"], ["battery", "Battery"], ["memory", "Memory"]];
   var LOOK_FILTERS = [
     ["all", "All", function () { return true; }],
-    ["like", "Familiar from somewhere else", function (l) { return !!l.like; }],
     ["moves", "Keeps moving for a while", function (l) { return l.moves === true; }],
     ["still", "Still until you press", function (l) { return l.moves === false; }]];
   var lookFilter = "all";
@@ -1072,6 +1073,9 @@
       }
       $("look-small").addEventListener("change", function () { filterLooks(lookFilter); });
       $("look-sort").hidden = ids.length < 2;
+      $("look-like").addEventListener("change", function () { filterLooks(lookFilter); });
+      var known = ids.filter(function (id) { return lookOf(id).like; }).length;
+      $("look-like-row").hidden = !known || known === ids.length;
       filterLooks(lookFilter);
     }
     box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
@@ -1086,7 +1090,7 @@
     closeLooks();
     order.forEach(function (id) {
       var card = box.querySelector('[data-look="' + id + '"]');
-      card.hidden = !filter[2](lookOf(id));
+      card.hidden = !filter[2](lookOf(id)) || $("look-like").checked && !lookOf(id).like;
       box.append(card);
     });
     document.querySelectorAll("#look-filters button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.filter === key)); });
@@ -1463,7 +1467,7 @@
       var all = x.name + " " + (x.words || "");
       var one = q.replace(/s$/, "");
       return starts(x.name, q) || starts(x.words || "", q) || one.length > 3 && starts(x.words || "", one) ||
-        parts.length > 1 && parts.every(function (w) { return starts(all, w); });
+        parts.length && parts.every(function (w) { return starts(all, w); });
     }
     // A word for looks in general finds the section, not every look by name.
     var general = /^(themes?|looks?|skins?|menus?|menulooks?|menuthemes?|menuskins?|menustyles?|styles?|launcher|frontend|interface|appearance)$/.test(parts.join(""));
@@ -1475,7 +1479,7 @@
       var target = document.querySelector(x.at);
       if (!target) return;
       var card = target.closest(".lookcard");
-      if (card && card.hidden) filterLooks("all");
+      if (card && card.hidden) { $("look-like").checked = false; filterLooks("all"); }
       var row = card || target.closest("label") || target;
       row.scrollIntoView({ block: "center" });
       // The keyboard goes where the eyes go.
