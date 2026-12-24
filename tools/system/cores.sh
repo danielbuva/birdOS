@@ -256,6 +256,9 @@ one() (
     args=()
     case "$core" in
         a5200|cap32|dosbox_pure|freeintv|neocd|pokemini|prosystem) ;;
+        atari800|freechaf|nxengine|o2em|prboom|px68k|tyrquake) ;;
+        81|hatari|jaxe|uzem) args=(-f Makefile.libretro) ;;
+        sameduck) args=(-C libretro) ;;
         fmsx) args=(-f /recipe/msx.mk) ;;
         puae2021) args=("LDFLAGS=-Wl,--no-undefined -lm -lpthread") ;;
         beetle_pce_fast)
@@ -303,6 +306,20 @@ one() (
         yabasanshiro)
             export CFLAGS="$CFLAGS -Wno-implicit-function-declaration"
             args=(-C yabause/src/libretro FORCE_GLES=1 platform=rockpro64 HAVE_NEON=0) ;;
+        arduous)
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+            args=(-C build) ;;
+        vircon32)
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DPLATFORM=EMUELEC -DENABLE_OPENGLES2=1 -DOPENGL_LIBRARIES=GLESv2 \
+                -DOPENGL_INCLUDE_DIR="$BUILD_SYSROOT/usr/include" -DCMAKE_BUILD_TYPE=Release
+            args=(-C build) ;;
+        wasm4)
+            # The runtime calls libm and upstream does not link it.
+            cmake -S runtimes/native -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DLIBRETRO=ON -DCMAKE_C_STANDARD_LIBRARIES=-lm -DCMAKE_BUILD_TYPE=Release
+            args=(-C build) ;;
         tic80)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DBUILD_DEMO_CARTS=OFF -DBUILD_EDITORS=OFF -DBUILD_LIBRETRO=ON -DBUILD_PLAYER=OFF \

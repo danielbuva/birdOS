@@ -46,3 +46,20 @@ ppsspp	30289920	0
 python	8171520	0
 usb-host	573440	0
 wifi	4206592	0
+# The cores added 2026-12-24 are cross-compiled with the cloud's gcc, not yet from a SYSTEM.
+core-81	102400	0
+core-arduous	73728	0
+core-atari800	364544	0
+core-beetle-supergrafx	618496	0
+core-freechaf	36864	0
+core-hatari	1220608	0
+core-jaxe	12288	0
+core-nxengine	307200	0
+core-o2em	131072	0
+core-prboom	1208320	0
+core-px68k	442368	0
+core-sameduck	49152	0
+core-tyrquake	491520	0
+core-uzem	36864	0
+core-vircon32	516096	0
+core-wasm4	61440	0

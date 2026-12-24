@@ -213,12 +213,25 @@ and exit to menu.
 | A5200, A7800, COLECO, INTV, VECTREX | Atari 5200/7800, ColecoVision, Intellivision, Vectrex | a5200, prosystem, gearcoleco, freeintv, vecx | 5200.rom, colecovision.rom, exec.bin + grom.bin |
 | SATURN | Saturn | yabasanshiro (libretro) | optional; most games too slow on the H700 |
 | AMIGA, C64, ZXS, CPC, TIC80 | Amiga, C64, ZX Spectrum, Amstrad CPC, TIC-80 (computers group) | puae2021, vice_x64, fuse, cap32, tic80 | kick34005.A500 for most Amiga games |
+| ARDUBOY, CHIP8, WASM4, UZEBOX, VIRCON32 | Arduboy, CHIP-8, WASM-4, Uzebox, Vircon32 | arduous, jaxe, wasm4, uzem, vircon32 | none |
+| MEGADUCK, SUPERGRAFX, SEGAPICO, ATARI800, ZX81 | Mega Duck, SuperGrafx, Sega Pico, Atari 8-bit, ZX81 | sameduck, beetle_supergrafx, genesis_plus_gx, atari800, 81 | none |
+| DOOM, QUAKE, CAVESTORY | the three games' own engines, with the game's files | prboom, tyrquake, nxengine | none |
+| ATARIST, X68000, ODYSSEY2, CHANNELF | Atari ST, Sharp X68000, Odyssey 2, Channel F | hatari, px68k, o2em, freechaf | tos.img, keropi/iplrom.dat and cgrom.dat, o2rom.bin, sl31253.bin and sl31254.bin |
 
 Cost: the new cores add 29.5 MB uncompressed to the release SYSTEM until the
 lazy pack mount exists. They cost no boot or menu time: the launcher's
 generated catalog only holds folders that have games, so it is byte-identical
 on a card without them, and `rocknix_tuple` is one more line per folder in a
 `case` that runs once per launch.
+
+The 16 cores added on 2026-12-24 (ARDUBOY down to CHANNELF above, without
+Sega Pico, which Genesis Plus GX already plays) add about 18.5 MB uncompressed,
+about 5.7 MB packed. All 16 cross-compile for the Cortex-A53; CHIP-8, WASM-4
+and Doom also ran frames under emulation. None is built into a SYSTEM or tried
+on a handheld, and their pack sizes are from the cloud's compiler.
+
+Not added: Thomson (the theodore core carries Thomson's ROMs, and no permission
+for them was found).
 
 PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
 `pcsx_rearmed32`, so it doesn't need the 32-bit `compat32` libraries.
@@ -243,10 +256,6 @@ PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
 * **EasyRPG.** 6 MB. Launch the core directly with `RPG2K_RTP_PATH` and
   `RPG2K3_RTP_PATH` set to card folders, so nothing downloads. One `.zip` or
   `.easyrpg` per game. Never fall back to `runemu.sh`. Never run on a device.
-* **Doom (prboom).** 1.7 MB with `prboom.wad` from
-  [libretro-prboom](https://github.com/libretro/libretro-prboom/tree/535b8315e42f22887f36715de3ffc72b34d2dad5),
-  which ROCKNIX omits. The core finds it in `bios/prboom/`. IWADs only, PWAD
-  mods are unsupported. Never run on a device.
 * **3DO, Jaguar, PC-FX, other computers.** In the SYSTEM, but slow on the H700
   (3DO, Jaguar) or niche. Easy to add the same way if wanted.
 

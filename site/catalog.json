@@ -497,6 +497,50 @@
    "requires": []
   },
   {
+   "id": "sys-arduboy",
+   "group": "consoles",
+   "name": "Arduboy",
+   "desc": "RetroArch arduous core.",
+   "packs": [
+    "core-arduous"
+   ],
+   "folder": "ARDUBOY",
+   "core": "arduous",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
+   "id": "sys-atari800",
+   "group": "consoles",
+   "name": "Atari 800",
+   "desc": "RetroArch atari800 core.",
+   "packs": [
+    "core-atari800"
+   ],
+   "folder": "ATARI800",
+   "core": "atari800",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
+   "id": "sys-atarist",
+   "group": "consoles",
+   "name": "Atari St",
+   "desc": "Hatari. Needs a TOS ROM (tos.img); the free EmuTOS works as one.",
+   "packs": [
+    "core-hatari"
+   ],
+   "folder": "ATARIST",
+   "core": "hatari",
+   "bios": [
+    "tos.img"
+   ],
+   "status": "untested",
+   "requires": []
+  },
+  {
    "id": "sys-atomiswave",
    "group": "arcade",
    "name": "Atomiswave",
@@ -522,6 +566,51 @@
    ],
    "folder": "C64",
    "core": "vice_x64",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
+   "id": "sys-cavestory",
+   "group": "consoles",
+   "name": "Cave Story",
+   "desc": "NXEngine. Copy the free game's folder here, with Doukutsu.exe in it.",
+   "packs": [
+    "core-nxengine"
+   ],
+   "folder": "CAVESTORY",
+   "core": "nxengine",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
+   "id": "sys-channelf",
+   "group": "consoles",
+   "name": "Channel F",
+   "desc": "RetroArch freechaf core.",
+   "packs": [
+    "core-freechaf"
+   ],
+   "folder": "CHANNELF",
+   "core": "freechaf",
+   "bios": [
+    "sl31253.bin",
+    "sl31254.bin"
+   ],
+   "status": "untested",
+   "requires": []
+  },
+  {
+   "id": "sys-chip8",
+   "group": "consoles",
+   "name": "Chip-8",
+   "desc": "RetroArch jaxe core.",
+   "packs": [
+    "core-jaxe"
+   ],
+   "folder": "CHIP8",
+   "core": "jaxe",
    "bios": [],
    "status": "untested",
    "requires": []
@@ -596,6 +685,20 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "requires": []
+  },
+  {
+   "id": "sys-doom",
+   "group": "consoles",
+   "name": "Doom",
+   "desc": "PrBoom. Copy a WAD here, for example the free Freedoom.",
+   "packs": [
+    "core-prboom"
+   ],
+   "folder": "DOOM",
+   "core": "prboom",
+   "bios": [],
+   "status": "untested",
    "requires": []
   },
   {
@@ -803,6 +906,20 @@
    "requires": []
   },
   {
+   "id": "sys-megaduck",
+   "group": "consoles",
+   "name": "Mega Duck",
+   "desc": "RetroArch sameduck core.",
+   "packs": [
+    "core-sameduck"
+   ],
+   "folder": "MEGADUCK",
+   "core": "sameduck",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
    "id": "sys-ms",
    "group": "consoles",
    "name": "Master System",
@@ -908,6 +1025,22 @@
    "requires": []
   },
   {
+   "id": "sys-odyssey2",
+   "group": "consoles",
+   "name": "Odyssey 2",
+   "desc": "RetroArch o2em core.",
+   "packs": [
+    "core-o2em"
+   ],
+   "folder": "ODYSSEY2",
+   "core": "o2em",
+   "bios": [
+    "o2rom.bin"
+   ],
+   "status": "untested",
+   "requires": []
+  },
+  {
    "id": "sys-pce",
    "group": "consoles",
    "name": "PC Engine",
@@ -980,6 +1113,20 @@
    "requires": []
   },
   {
+   "id": "sys-quake",
+   "group": "consoles",
+   "name": "Quake",
+   "desc": "TyrQuake. Copy the game's id1 folder here.",
+   "packs": [
+    "core-tyrquake"
+   ],
+   "folder": "QUAKE",
+   "core": "tyrquake",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
    "id": "sys-saturn",
    "group": "consoles",
    "name": "Sega Saturn",
@@ -1006,6 +1153,20 @@
    "bios": [
     "bios_CD_U.bin"
    ],
+   "status": "untested",
+   "requires": []
+  },
+  {
+   "id": "sys-segapico",
+   "group": "consoles",
+   "name": "Sega Pico",
+   "desc": "RetroArch genesis plus gx core.",
+   "packs": [
+    "core-genesis-plus-gx"
+   ],
+   "folder": "SEGAPICO",
+   "core": "genesis_plus_gx",
+   "bios": [],
    "status": "untested",
    "requires": []
   },
@@ -1052,6 +1213,20 @@
    "requires": []
   },
   {
+   "id": "sys-supergrafx",
+   "group": "consoles",
+   "name": "Supergrafx",
+   "desc": "RetroArch beetle supergrafx core.",
+   "packs": [
+    "core-beetle-supergrafx"
+   ],
+   "folder": "SUPERGRAFX",
+   "core": "beetle_supergrafx",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
    "id": "sys-supervision",
    "group": "consoles",
    "name": "Watara Supervision",
@@ -1075,6 +1250,20 @@
    ],
    "folder": "TIC80",
    "core": "tic80",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
+   "id": "sys-uzebox",
+   "group": "consoles",
+   "name": "Uzebox",
+   "desc": "RetroArch uzem core.",
+   "packs": [
+    "core-uzem"
+   ],
+   "folder": "UZEBOX",
+   "core": "uzem",
    "bios": [],
    "status": "untested",
    "requires": []
@@ -1108,6 +1297,34 @@
    "requires": []
   },
   {
+   "id": "sys-vircon32",
+   "group": "consoles",
+   "name": "Vircon32",
+   "desc": "RetroArch vircon32 core.",
+   "packs": [
+    "core-vircon32"
+   ],
+   "folder": "VIRCON32",
+   "core": "vircon32",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
+   "id": "sys-wasm4",
+   "group": "consoles",
+   "name": "Wasm-4",
+   "desc": "RetroArch wasm4 core.",
+   "packs": [
+    "core-wasm4"
+   ],
+   "folder": "WASM4",
+   "core": "wasm4",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
    "id": "sys-ws",
    "group": "consoles",
    "name": "WonderSwan",
@@ -1117,6 +1334,37 @@
    ],
    "folder": "WS",
    "core": "beetle_wswan",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
+   "id": "sys-x68000",
+   "group": "consoles",
+   "name": "Sharp X68000",
+   "desc": "RetroArch px68k core.",
+   "packs": [
+    "core-px68k"
+   ],
+   "folder": "X68000",
+   "core": "px68k",
+   "bios": [
+    "keropi/iplrom.dat",
+    "keropi/cgrom.dat"
+   ],
+   "status": "untested",
+   "requires": []
+  },
+  {
+   "id": "sys-zx81",
+   "group": "consoles",
+   "name": "Zx81",
+   "desc": "RetroArch 81 core.",
+   "packs": [
+    "core-81"
+   ],
+   "folder": "ZX81",
+   "core": "81",
    "bios": [],
    "status": "untested",
    "requires": []
@@ -1366,9 +1614,21 @@
    "bytes": 188327378,
    "download_bytes": 87470080
   },
+  "core-81": {
+   "bytes": 474619,
+   "download_bytes": 102400
+  },
   "core-a5200": {
    "bytes": 300389,
    "download_bytes": 135168
+  },
+  "core-arduous": {
+   "bytes": 203536,
+   "download_bytes": 73728
+  },
+  "core-atari800": {
+   "bytes": 1002721,
+   "download_bytes": 364544
   },
   "core-beetle-ngp": {
    "bytes": 417060,
@@ -1377,6 +1637,10 @@
   "core-beetle-pce-fast": {
    "bytes": 4196148,
    "download_bytes": 761856
+  },
+  "core-beetle-supergrafx": {
+   "bytes": 3803217,
+   "download_bytes": 618496
   },
   "core-beetle-vb": {
    "bytes": 226741,
@@ -1410,6 +1674,10 @@
    "bytes": 270096,
    "download_bytes": 135168
   },
+  "core-freechaf": {
+   "bytes": 134981,
+   "download_bytes": 36864
+  },
   "core-freeintv": {
    "bytes": 154335,
    "download_bytes": 49152
@@ -1442,6 +1710,14 @@
    "bytes": 609859,
    "download_bytes": 106496
   },
+  "core-hatari": {
+   "bytes": 3516139,
+   "download_bytes": 1220608
+  },
+  "core-jaxe": {
+   "bytes": 68742,
+   "download_bytes": 12288
+  },
   "core-mame2003-plus": {
    "bytes": 39562953,
    "download_bytes": 11821056
@@ -1462,6 +1738,14 @@
    "bytes": 5380681,
    "download_bytes": 884736
   },
+  "core-nxengine": {
+   "bytes": 918937,
+   "download_bytes": 307200
+  },
+  "core-o2em": {
+   "bytes": 363955,
+   "download_bytes": 131072
+  },
   "core-pcsx-rearmed": {
    "bytes": 1717460,
    "download_bytes": 819200
@@ -1478,6 +1762,10 @@
    "bytes": 79465,
    "download_bytes": 40960
   },
+  "core-prboom": {
+   "bytes": 3792641,
+   "download_bytes": 1208320
+  },
   "core-prosystem": {
    "bytes": 211701,
    "download_bytes": 65536
@@ -1485,6 +1773,14 @@
   "core-puae2021": {
    "bytes": 9894212,
    "download_bytes": 4792320
+  },
+  "core-px68k": {
+   "bytes": 1432859,
+   "download_bytes": 442368
+  },
+  "core-sameduck": {
+   "bytes": 135311,
+   "download_bytes": 49152
   },
   "core-snes9x": {
    "bytes": 2244030,
@@ -1498,6 +1794,14 @@
    "bytes": 1664177,
    "download_bytes": 847872
   },
+  "core-tyrquake": {
+   "bytes": 966733,
+   "download_bytes": 491520
+  },
+  "core-uzem": {
+   "bytes": 139274,
+   "download_bytes": 36864
+  },
   "core-vecx": {
    "bytes": 172012,
    "download_bytes": 57344
@@ -1505,6 +1809,14 @@
   "core-vice-x64": {
    "bytes": 3525730,
    "download_bytes": 1601536
+  },
+  "core-vircon32": {
+   "bytes": 1317079,
+   "download_bytes": 516096
+  },
+  "core-wasm4": {
+   "bytes": 199856,
+   "download_bytes": 61440
   },
   "core-yabasanshiro": {
    "bytes": 1570640,
@@ -1600,11 +1912,18 @@
     "sys-a2600",
     "sys-a5200",
     "sys-a7800",
+    "sys-arduboy",
+    "sys-atari800",
+    "sys-atarist",
     "sys-atomiswave",
+    "sys-cavestory",
+    "sys-channelf",
+    "sys-chip8",
     "sys-coleco",
     "sys-cps1",
     "sys-cps2",
     "sys-cps3",
+    "sys-doom",
     "sys-dos",
     "sys-dreamcast",
     "sys-fbneo",
@@ -1619,6 +1938,7 @@
     "sys-lynx",
     "sys-mame",
     "sys-md",
+    "sys-megaduck",
     "sys-ms",
     "sys-msx",
     "sys-n64",
@@ -1626,20 +1946,29 @@
     "sys-neocd",
     "sys-neogeo",
     "sys-ngp",
+    "sys-odyssey2",
     "sys-pce",
     "sys-pcecd",
     "sys-pico",
     "sys-pokemini",
     "sys-ps",
+    "sys-quake",
     "sys-saturn",
     "sys-segacd",
+    "sys-segapico",
     "sys-sg1000",
     "sys-sgb",
     "sys-snes",
+    "sys-supergrafx",
     "sys-supervision",
+    "sys-uzebox",
     "sys-vb",
     "sys-vectrex",
+    "sys-vircon32",
+    "sys-wasm4",
     "sys-ws",
+    "sys-x68000",
+    "sys-zx81",
     "wifi",
     "psp",
     "nds",
@@ -1662,13 +1991,20 @@
     "sys-a5200",
     "sys-a7800",
     "sys-amiga",
+    "sys-arduboy",
+    "sys-atari800",
+    "sys-atarist",
     "sys-atomiswave",
     "sys-c64",
+    "sys-cavestory",
+    "sys-channelf",
+    "sys-chip8",
     "sys-coleco",
     "sys-cpc",
     "sys-cps1",
     "sys-cps2",
     "sys-cps3",
+    "sys-doom",
     "sys-dos",
     "sys-dreamcast",
     "sys-fbneo",
@@ -1683,6 +2019,7 @@
     "sys-lynx",
     "sys-mame",
     "sys-md",
+    "sys-megaduck",
     "sys-ms",
     "sys-msx",
     "sys-n64",
@@ -1690,21 +2027,30 @@
     "sys-neocd",
     "sys-neogeo",
     "sys-ngp",
+    "sys-odyssey2",
     "sys-pce",
     "sys-pcecd",
     "sys-pico",
     "sys-pokemini",
     "sys-ps",
+    "sys-quake",
     "sys-saturn",
     "sys-segacd",
+    "sys-segapico",
     "sys-sg1000",
     "sys-sgb",
     "sys-snes",
+    "sys-supergrafx",
     "sys-supervision",
     "sys-tic80",
+    "sys-uzebox",
     "sys-vb",
     "sys-vectrex",
+    "sys-vircon32",
+    "sys-wasm4",
     "sys-ws",
+    "sys-x68000",
+    "sys-zx81",
     "sys-zxs",
     "wifi",
     "bluetooth",

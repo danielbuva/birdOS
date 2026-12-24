@@ -44,6 +44,10 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 
 ## Coming next
 
+- **More systems.** Atari ST, Atari 8-bit, Sharp X68000, ZX81, Odyssey 2,
+  Channel F, Mega Duck, SuperGrafx, Sega Pico, Arduboy, CHIP-8, WASM-4, Uzebox,
+  Vircon32, Doom, Quake and Cave Story.
+
 - **Even faster starts and returns.** Shorter time from selecting a game to
   playing it, from quitting back to the menu, and on shutdown.
 - **First sound and first frame** without stalls or pops.
