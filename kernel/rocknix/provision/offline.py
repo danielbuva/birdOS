@@ -486,16 +486,17 @@ def verify(bundle, public, *, plan=None):
 
 def sync_volume(path):
     """All of it at once. Flushing a directory first put a renamed file's entry
-    on the card before its first cluster was in it (docs/ONE_BUILD_UPDATE.md)."""
+    on the card before its first cluster was in it (docs/ONE_BUILD_UPDATE.md).
+    On FAT and exFAT syncfs leaves the card's own write cache alone. The fsync
+    after it empties that, and does nothing on a card without one."""
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        if sys.platform != "linux":  # Physical writers run on Linux only.
-            os.fsync(fd)
-            return
-        import ctypes
-        if ctypes.CDLL(None, use_errno=True).syncfs(fd) != 0:
-            code = ctypes.get_errno()
-            raise OSError(code, os.strerror(code), str(path))
+        if sys.platform == "linux":  # Physical writers run on Linux only.
+            import ctypes
+            if ctypes.CDLL(None, use_errno=True).syncfs(fd) != 0:
+                code = ctypes.get_errno()
+                raise OSError(code, os.strerror(code), str(path))
+        os.fsync(fd)
     finally:
         os.close(fd)
 

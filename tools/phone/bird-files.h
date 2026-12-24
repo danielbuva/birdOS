@@ -73,6 +73,13 @@ static bool files_utf8(const unsigned char *s)
     return true;
 }
 
+/* Everything written so far is on the card. On exFAT syncfs does not empty the
+ * card's own write cache; fsync does. */
+static int files_settle(int root)
+{
+    return syncfs(root) || fsync(root) ? -1 : 0;
+}
+
 /* A plain relative path of names exFAT can hold. Never "..", never one of
  * our own scratch names. */
 static bool files_path_ok(const char *path)
@@ -241,7 +248,7 @@ static void files_recover(struct files *files)
     free(line);
     if (in)
         fclose(in);
-    syncfs(files->root);
+    files_settle(files->root);
     fd = fcntl(files->incoming, F_DUPFD_CLOEXEC, 0);
     DIR *dir = fd < 0 ? NULL : fdopendir(fd);
     if (dir)
@@ -355,7 +362,7 @@ static void files_commit(struct files *files, struct files_item *items, int coun
             saved = false;
     }
     FILES_STEP("written");
-    if (!saved || syncfs(files->root)) {
+    if (!saved || files_settle(files->root)) {
         for (int i = 0; i < count; i++)
             if (items[i].result == FILES_OK)
                 items[i].result = errno == ENOSPC ? FILES_FULL : FILES_FAILED;
@@ -368,7 +375,7 @@ static void files_commit(struct files *files, struct files_item *items, int coun
                 files_move(files->root, items[i].path, items[i].kept))
                 items[i].result = FILES_FAILED;
         FILES_STEP("moved aside");
-        syncfs(files->root);
+        files_settle(files->root);
         FILES_STEP("aside synced");
     }
     for (int i = 0; i < count; i++) {
@@ -385,7 +392,7 @@ static void files_commit(struct files *files, struct files_item *items, int coun
         }
     }
     FILES_STEP("named");
-    if (syncfs(files->root)) {
+    if (files_settle(files->root)) {
         for (int i = 0; i < count; i++)
             if (items[i].result == FILES_OK)
                 items[i].result = FILES_FAILED;
