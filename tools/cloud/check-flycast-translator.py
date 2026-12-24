@@ -6,7 +6,9 @@
 
 Each program is random: 40 blocks of loops, branches with work in the delay slot,
 calls, integer and float work, and reads and writes of every size to work memory,
-video memory, sound memory and the store queues, under a timer's interrupts.
+video memory, sound memory and the store queues, under a timer's interrupts. A few
+rarer pieces are mixed in: double numbers, register banks, traps, cache instructions
+and code that is written over while the program runs (slow: the core then starts over).
 Every block folds all registers into a hash. Both cores must end with the same hash, sound and saved state. Works
 on any build for ARM64; OpenGL is answered with zeros. Needs SH4 binutils. The
 programs are our own and temporary.
@@ -27,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 OWN_ADDRESSES = ((0x211e80, 0x214880), (0x22e8e0, 0x22e990), (0x2308c0, 0x230920), (0xad0800, 0xad0b50), (0xad83c0, 0xad83e0))
 
 
-def program(seed):
+def program(seed, rare_ones=.08, kinds=range(13)):
     R = random.Random(seed)
     G = [1, 2, 3, 4, 5, 6, 7]; P = [8, 9, 10]
     out = []; words = []
@@ -100,10 +102,39 @@ def program(seed):
             q = R.choice(P); x = f'dr{2 * R.randrange(6)}'; e(' mov #-8,r0'); e(f' and r0,r{q}')
             e(R.choice([f' fmov @r{q},{x}', f' fmov {x},@r{q}', f' fmov @r{q}+,{x}', f' fmov {x},@-r{q}', f' fmov {x},dr{2 * R.randrange(6)}']))
         e(' fschg')
+    def rare():
+        k = R.choice(kinds); x, y = g(), f'r{R.choice(G[3:])}'
+        if k == 0:
+            # double precision
+            e(' mov.l =0x000c0001,r0\n lds r0,fpscr')
+            for _ in range(R.randrange(1, 5)):
+                c, d = (f'dr{2 * R.randrange(6)}' for _ in 'cd')
+                e(R.choice([f' {R.choice(["fadd", "fsub", "fmul", "fdiv", "fcmp/gt", "fcmp/eq"])} {c},{d}', f' {R.choice(["fabs", "fneg", "fsqrt"])} {c}', f' fcnvds {c},fpul\n sts fpul,{x}', f' lds {x},fpul\n fcnvsd fpul,{c}', f' lds {x},fpul\n float fpul,{c}', f' ftrc {c},fpul\n sts fpul,{x}']))
+            e(' mov.l =0x00040001,r0\n lds r0,fpscr')
+        elif k == 1: e(' frchg'); [fp() for _ in range(3)]; e(' frchg')
+        elif k == 2: e(f' mac.{R.choice("wl")} @{p()}+,@{p()}+')
+        elif k == 3: e(f' and #0x78,r0\n {R.choice(["and.b", "or.b", "xor.b", "tst.b"])} #{R.randrange(256)},@(r0,gbr)')
+        elif k == 4: e(f' {R.choice(["ocbp", "ocbwb", "ocbi"])} @{p()}' if R.random() < .5 else f' movca.l r0,@{p()}')
+        elif k == 5: e(R.choice([f' stc sr,{x}', f' ldc {x},r{R.randrange(4, 8)}_bank', f' stc r{R.randrange(4, 8)}_bank,{x}', ' stc sr,r0\n ldc r0,sr', f' stc gbr,{x}', f' sts fpscr,{x}']))
+        elif k == 6: e(f' mov.l =0x70000000,r0\n ldc r0,sr\n mov.l =0x40000000,r0\n add r0,{y}\n xor {y},r5\n ldc r0,sr')
+        elif k == 7: e(' sts.l macl,@-r15\n sts.l fpul,@-r15\n stc.l gbr,@-r15\n ldc.l @r15+,gbr\n lds.l @r15+,mach\n lds.l @r15+,fpul')
+        elif k == 8: e(f' mova =0,r0\n mov.l @r0,{x}')
+        elif k == 9: t, h = L(), L(); e(f' mov.l ={t}-{h}-4,r0\n{h}: braf r0'); slot(); e(' add #1,r1'); e(t + ':')
+        elif k == 10: e(f' trapa #{R.randrange(256)}')
+        else:
+            # A routine that is written over: alone on its page, or beside data that changes.
+            # Only in one round of 64, because the core then throws all its code away.
+            q = L(); e(f' mov.l @r14,r0\n tst #63,r0\n bf {q}')
+            at = R.choice([0x8c220000, 0x8c310800, 0x8c320c00]) + 64 * R.randrange(3)
+            e(f' mov.l ={at:#x},r0')
+            for i in range(R.randrange(1, 4)): e(f' mov.l ={(0x7000 | R.choice(G) << 8 | R.randrange(256)) << 16 | 0x7000 | R.choice(G) << 8 | R.randrange(256):#x},{y}\n mov.l {y},@({4 * i},r0)')
+            e(f' mov.l =0x0009000b,{y}\n mov.l {y},@(12,r0)\n mov.l @(8,r0),{y}\n tst {y},{y}'); t = L()
+            e(f' bf {t}\n mov.l =0x71017201,{y}\n mov.l {y},@(4,r0)\n mov.l {y},@(8,r0)\n{t}: jsr @r0'); slot(); e(q + ':')
     def ops(n):
         for _ in range(n):
             k = R.random()
-            if k < .48: alu()
+            if R.random() < rare_ones: rare()
+            elif k < .48: alu()
             elif k < .78: mem()
             elif k < .9: fp()
             elif k < .98: fmem()
@@ -122,7 +153,7 @@ def program(seed):
     BLOCKS = 40
     e(' .text\n .global _start\n_start:\n mov.l =0x8cff0000,r15\n mov.l =0x00040001,r0\n lds r0,fpscr\n mov.l =table,r12\n mov.l =0x8c300000,r0\n ldc r0,gbr\n mov.l =0x8c200000,r14')
     # A timer interrupts about every 20,000 cycles. Its handler counts and keeps a hash of the places it interrupts.
-    e(' mov.l =interrupt - 0x600,r0\n ldc r0,vbr\n mov.l =0x40000000,r0\n ldc r0,sr\n mov.l =0xffd00004,r1\n mov.l =0x8000,r0\n mov.w r0,@r1')
+    e(' mov.l =vectors,r0\n ldc r0,vbr\n mov.l =0x40000000,r0\n ldc r0,sr\n mov.l =0xffd00004,r1\n mov.l =0x8000,r0\n mov.w r0,@r1')
     e(' mov.l =0xffd80004,r1\n mov #0,r0\n mov.b r0,@r1\n mov.l =1250,r0\n mov.l r0,@(4,r1)\n mov.l r0,@(8,r1)\n mov #0x20,r0\n mov.w r0,@(12,r1)\n mov #1,r0\n mov.b r0,@r1')
     e(' mov.l =0x8c380000,r8\n mov r8,r9\n mov r8,r10\n mov.l =0xff000038,r1\n mov #12,r0\n mov.l r0,@r1\n mov.l r0,@(4,r1)')
     for i in G: e(f' mov.l ={R.getrandbits(32):#x},r{i}')
@@ -142,7 +173,7 @@ def program(seed):
             elif k < 5: e(f' {R.choice(["bt.s", "bf.s"])} {t}'); slot(); ops(R.randrange(1, 6)); e(t + ':')
             elif k == 5: e(f' bra {t}'); slot(); ops(2); e(t + ':')
             else:
-                sub = L(); e(f' bsr {sub}'); slot(); e(f' bra {t}\n nop\n{sub}:'); ops(R.randrange(1, 6)); e(' rts'); slot(); e(t + ':')
+                sub = L(); e(f' bsr {sub}'); slot(); e(f' bra {t}\n nop\n{sub}:\n sts.l pr,@-r15'); ops(R.randrange(1, 6)); e(' lds.l @r15+,pr\n rts'); slot(); e(t + ':')
             ops(R.randrange(0, 5))
         # keep the pointers in their regions, then once more round the loop
         for q in P: e(f' mov.l =0x8c380000,r0\n mov r0,r{q}') if R.random() < .5 else None
@@ -158,7 +189,8 @@ def program(seed):
     # start the next block from ordinary floats, so that they do not all end as not-a-number
     for i in range(12): e(f' mov.l @r15,r0\n add #{i},r0\n lds r0,fpul\n float fpul,fr{i}') if R.random() < .7 else None
     e(' mov.l @r15+,r3\n mov.l @r15+,r2\n rts\n mov.l @r15+,r1'); pool()
-    e(' .align 5\ninterrupt:\n mov.l =0x8c210000,r0\n mov.l @r0,r1\n add #1,r1\n mov.l r1,@r0\n stc spc,r2\n mov.l @(4,r0),r3\n rotl r3\n xor r2,r3\n mov.l r3,@(4,r0)')
+    e(' .align 5\nvectors: .space 0x100\n mov.l =0x8c210008,r0\n mov.l @r0,r1\n add #1,r1\n mov.l r1,@r0\n rte\n nop'); pool()
+    e(' .org vectors + 0x600\n mov.l =0x8c210000,r0\n mov.l @r0,r1\n add #1,r1\n mov.l r1,@r0\n stc spc,r2\n mov.l @(4,r0),r3\n rotl r3\n xor r2,r3\n mov.l r3,@(4,r0)')
     e(' mov.l =0xffd80010,r0\n mov.w @r0,r1\n mov #0x20,r1\n mov.w r1,@r0\n rte\n nop'); pool()
     RAM = [0x8c310000, 0x8c320000, 0xac330000, 0x0c340000]
     ODD = [0xa5000000, 0xe0000000, 0xa4010000, 0xa0810000, 0xa5700000, 0x8d350000, 0xa0820000]
