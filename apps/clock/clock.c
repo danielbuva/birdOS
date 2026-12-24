@@ -23,6 +23,8 @@
 enum page { CLOCK, ALARM, TIMER, STOPWATCH, PAGES };
 static const char *const names[] = { "CLOCK", "ALARM", "TIMER", "STOPWATCH" };
 static const char *const day_names[] = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
+static const char *const month_names[] = { "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST",
+    "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER" };
 static struct clock_data data;
 static unsigned long saved_as;
 static bool quit;
@@ -395,13 +397,11 @@ static void clock_page(enum page *page)
             snprintf(text, sizeof(text), "%s:%02d", at, tm.tm_sec);
         digits_draw(&time_digits, text, KIT_TEXT);
         if (day != tm.tm_mday) {
-            static const char *const months[] = { "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY",
-                "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER" };
             static const char *const days[] = { "SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY",
                 "SATURDAY" };
             day = tm.tm_mday;
             kit_fill(0, 268, KIT_W, 80, KIT_BACK);
-            snprintf(text, sizeof(text), "%s, %s %d", days[tm.tm_wday], months[tm.tm_mon], tm.tm_mday);
+            snprintf(text, sizeof(text), "%s, %s %d", days[tm.tm_wday], month_names[tm.tm_mon], tm.tm_mday);
             kit_text_center(270, 3, KIT_TEXT, text);
             snprintf(text, sizeof(text), "%s TIME", zone_city());
             kit_text_center(312, 2, KIT_QUIET, text);
@@ -724,6 +724,72 @@ static void stopwatch_page(enum page *page)
     }
 }
 
+/* ---- Calendar ---- */
+
+/* One month, months counted from January 1970. */
+static void month_draw(int month, const struct tm *today)
+{
+    struct tm first = { .tm_year = 70 + month / 12, .tm_mon = month % 12, .tm_mday = 1, .tm_hour = 12 };
+    struct tm last = { .tm_year = first.tm_year, .tm_mon = first.tm_mon + 1, .tm_hour = 12 };
+    mktime(&first);
+    mktime(&last);              /* day 0 of the next month */
+    char text[32];
+    kit_page("CALENDAR");
+    snprintf(text, sizeof(text), "%s %d", month_names[first.tm_mon], 1900 + first.tm_year);
+    kit_text_center(70, 3, KIT_TEXT, text);
+    for (int i = 0; i < 7; i++)
+        kit_text(45 + i * 90 + 27, 116, 2, KIT_QUIET, day_names[(i + data.monday) % 7]);
+    int start = (first.tm_wday + 7 - data.monday) % 7;
+    for (int day = 1; day <= last.tm_mday; day++) {
+        int cell = start + day - 1, x = 45 + cell % 7 * 90, y = 144 + cell / 7 * 44;
+        bool now = day == today->tm_mday && first.tm_mon == today->tm_mon && first.tm_year == today->tm_year;
+        if (now)
+            kit_fill(x + 14, y, 62, 38, KIT_ACTIVE);
+        snprintf(text, sizeof(text), "%d", day);
+        kit_text(x + 45 - kit_text_width(text, 3) / 2, y + 6, 3, now ? KIT_BACK : KIT_TEXT, text);
+    }
+    kit_help("ARROWS MOVE   A TODAY   Y WEEK   B BACK");
+}
+
+static void calendar(void)
+{
+    int month = 0, step;
+    bool follow = true;         /* shows this month, also when another one begins */
+    while (!quit) {
+        time_t t = time(NULL);
+        struct tm today;
+        localtime_r(&t, &today);
+        if (follow)
+            month = (today.tm_year - 70) * 12 + today.tm_mon;
+        month = month < 0 ? 0 : month > 130 * 12 - 1 ? 130 * 12 - 1 : month;   /* 1970 to 2099 */
+        month_draw(month, &today);
+        struct kit_event e;
+        /* Without a press, look once a minute whether it is another day. */
+        int day = today.tm_yday;
+        do {
+            if (page_wait(60000, &e))
+                break;          /* something rang, or the clock was changed */
+            t = time(NULL);
+            localtime_r(&t, &today);
+        } while (!quit && e.type == KIT_TIME && today.tm_yday == day);
+        if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
+            continue;
+        step = e.code == KIT_LEFT || e.code == KIT_L1 ? -1 : e.code == KIT_RIGHT || e.code == KIT_R1 ? 1 :
+               e.code == KIT_UP ? 12 : e.code == KIT_DOWN ? -12 : 0;
+        if (step) {
+            month += step;
+            follow = false;
+        } else if (e.code == KIT_A)
+            follow = true;
+        else if (e.code == KIT_B || e.code == KIT_MENU)
+            quit = true;
+        else if (e.code == KIT_Y) {
+            data.monday = !data.monday;
+            save();
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     const char *word = argc > 1 ? argv[1] : "clock";
@@ -741,6 +807,8 @@ int main(int argc, char **argv)
     due.fd = timerfd_create(CLOCK_BOOTTIME, TFD_CLOEXEC | TFD_NONBLOCK);
     kit_watch(&due, 1, due_now, NULL);
     due_arm();
+    if (!strcmp(word, "calendar"))
+        calendar();
     while (!quit)
         (page == CLOCK ? clock_page : page == ALARM ? alarm_page : page == TIMER ? timer_page
                                                                  : stopwatch_page)(&page);

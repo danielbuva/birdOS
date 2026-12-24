@@ -665,7 +665,7 @@ done
     printf '#!/bin/sh\nexit 0\n' >"$stub/docker"
     chmod +x "$stub/"*
     for mode in native-apps providers; do
-        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\// {print $2}' >"$stub/$mode"
+        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\/[^/]*$/ {print $2}' >"$stub/$mode"
     done
     awk '{print "providers/" $2}' "$dir/providers.sources" | cmp - "$stub/providers"
     grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip|openal-soft.tgz)$' \

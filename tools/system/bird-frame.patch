@@ -1,0 +1,137 @@
+diff --git a/gfx/drivers/gl2.c b/gfx/drivers/gl2.c
+index 67bcae2..fa278a0 100644
+--- a/gfx/drivers/gl2.c
++++ b/gfx/drivers/gl2.c
+@@ -60,6 +60,11 @@
+ #include "../../retroarch.h"
+ #include "../../runloop.h"
+ #include "../../record/record_driver.h"
++#ifdef HAVE_KMS
++/* birdOS: defined in drm_ctx.c. */
++void bird_frame_step(const struct video_viewport *vp,
++      unsigned frame_width, unsigned frame_height, bool menu);
++#endif
+ #include "../../verbosity.h"
+ #include "../common/gl2_common.h"
+ 
+@@ -3868,6 +3873,15 @@ static bool gl2_frame(void *data, const void *frame,
+       }
+    }
+ 
++   /* birdOS: the frame and effect on their own plane (bird-frame.h). */
++#ifdef HAVE_KMS
++#ifdef HAVE_MENU
++   bird_frame_step(&gl->vp, frame_width, frame_height, menu_is_alive);
++#else
++   bird_frame_step(&gl->vp, frame_width, frame_height, false);
++#endif
++#endif
++
+     if (gl->ctx_driver->swap_buffers)
+         gl->ctx_driver->swap_buffers(gl->ctx_data);
+ 
+diff --git a/gfx/drivers/gl3.c b/gfx/drivers/gl3.c
+index 7caf3e0..791fbf3 100644
+--- a/gfx/drivers/gl3.c
++++ b/gfx/drivers/gl3.c
+@@ -43,6 +43,11 @@
+ #endif
+ 
+ #include "../../retroarch.h"
++#ifdef HAVE_KMS
++/* birdOS: defined in drm_ctx.c. */
++void bird_frame_step(const struct video_viewport *vp,
++      unsigned frame_width, unsigned frame_height, bool menu);
++#endif
+ #include "../../verbosity.h"
+ 
+ #ifdef HAVE_THREADS
+@@ -4403,6 +4408,15 @@ static bool gl3_frame(void *data, const void *frame,
+       }
+    }
+ 
++   /* birdOS: the frame and effect on their own plane (bird-frame.h). */
++#ifdef HAVE_KMS
++#ifdef HAVE_MENU
++   bird_frame_step(&gl->vp, frame_width, frame_height, menu_is_alive);
++#else
++   bird_frame_step(&gl->vp, frame_width, frame_height, false);
++#endif
++#endif
++
+    if (gl->ctx_driver->swap_buffers)
+       gl->ctx_driver->swap_buffers(gl->ctx_data);
+ 
+diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
+index 9c8cdcf..447ce7d 100644
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -53,6 +53,33 @@
+ #include "../../verbosity.h"
+ #include "../../frontend/frontend_driver.h"
+ #include "../common/drm_common.h"
++#include "../../paths.h"
++#include "../../bird-frame.h"
++
++/* birdOS: called by the GL drivers before each picture goes out, and by the
++ * viewport's arithmetic. Under Wayland there is no g_drm_fd and nothing
++ * happens. */
++void bird_frame_step(const struct video_viewport *vp,
++      unsigned frame_width, unsigned frame_height, bool menu)
++{
++   struct bird_view view;
++   if (bird_frame.chosen <= 0)
++      return;
++   view.x        = vp->x;
++   view.y        = (int)vp->full_height - vp->y - (int)vp->height; /* GL counts up */
++   view.w        = vp->width;
++   view.h        = vp->height;
++   view.screen_w = vp->full_width;
++   view.screen_h = vp->full_height;
++   view.src_w    = frame_width;
++   view.src_h    = frame_height;
++   bird_frame_step_at(g_crtc_id ? g_drm_fd : -1, g_crtc_id, &view, menu);
++}
++
++bool bird_frame_whole(void)
++{
++   return bird_frame_read(path_get(RARCH_PATH_CONTENT)) && bird_frame.effect;
++}
+ 
+ #ifdef HAVE_EGL
+ #include "../common/egl_common.h"
+@@ -842,6 +869,8 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+ 
+    /* Make sure we acknowledge all page-flips. */
+    gfx_ctx_drm_wait_flip(drm, true);
++   /* birdOS: our plane goes before the menu's picture comes back. */
++   bird_frame_close();
+    bird_pace_over();
+    /* For a trial on a unit: only a game that had late reading on says this. */
+    if (bird_pace.period && bird_pace.seen)
+diff --git a/gfx/video_driver.c b/gfx/video_driver.c
+index 7a2501c..b6f555d 100644
+--- a/gfx/video_driver.c
++++ b/gfx/video_driver.c
+@@ -2808,11 +2808,20 @@ static void video_viewport_get_scaled_integer(
+ }
+ 
+ 
++#ifdef HAVE_KMS
++bool bird_frame_whole(void); /* drm_ctx.c */
++#endif
++
+ void video_driver_update_viewport(
+       struct video_viewport* vp, bool force_full, bool keep_aspect, bool y_down)
+ {
+    settings_t *settings            = config_get_ptr();
+-   bool video_scale_integer        = settings->bools.video_scale_integer;
++   /* birdOS: a screen effect needs whole steps (bird-frame.h). */
++   bool video_scale_integer        = settings->bools.video_scale_integer
++#ifdef HAVE_KMS
++         || bird_frame_whole()
++#endif
++         ;
+    video_driver_state_t *video_st  = &video_driver_st;
+    const gfx_ctx_driver_t *ctx     = &video_st->current_video_context;
+    void *ctx_data                  = (void*)video_st->context_data;

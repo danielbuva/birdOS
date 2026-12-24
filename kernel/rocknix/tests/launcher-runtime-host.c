@@ -827,9 +827,36 @@ static int run_glyph_tests(void) {
                  "scaled or rotated glyph runs changed pixels");
 }
 
+/* Letters that came with a language file (docs/MENU.md, Languages). */
+static u32 lit_pixels(const char *text) {
+    u32 lit = 0U;
+    memset(fake_framebuffer, 0, RG34XX_FB_BYTES);
+    for (int x = 100; *text; x += 18) draw_character_scaled(x, 100, *text++, 3, 3, 1U);
+    for (u32 i = 0U; i < RG34XX_FB_BYTES; i += 4U) lit += fake_framebuffer[i] != 0;
+    return lit;
+}
+
+static int run_language_glyph_tests(void) {
+    /* One narrow glyph of one dot, one wide glyph of one dot. */
+    static const u8 table[1 + 8 + 24] = {1, 0, 0x10, [9] = 0x00, 0x08};
+    setup_test_framebuffer(1U, fake_framebuffer);
+    menu_glyphs = table;
+    menu_wide_glyphs = 1U;
+    int ok = check(lit_pixels("\x01") == 9U, "a narrow letter of the language");
+    ok &= check(lit_pixels("\x02\x80") == 4U, "a wide letter of the language");
+    ok &= check(!lit_pixels("\x80") && !lit_pixels("\x02"),
+                "half a wide letter drew something");
+    ok &= check(!lit_pixels("\x02\x81"), "a wide letter past the table");
+    u32 plain = lit_pixels(" A");
+    ok &= check(lit_pixels("\x02" "A") == plain, "a letter after half a wide one");
+    menu_glyphs = 0;
+    ok &= check(!lit_pixels("\x01\x02\x80"), "English draws nothing for other bytes");
+    return ok;
+}
+
 static int run_framebuffer_primitive_tests(void) {
     u32 expected;
-    int ok = run_glyph_tests();
+    int ok = run_glyph_tests() & run_language_glyph_tests();
 
     setup_test_framebuffer(1U, fake_framebuffer);
     ok &= check(framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888 &&
@@ -2753,7 +2780,7 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0xd44ebe86467d260cUL,
+    ok &= check_full_render_golden(0xa1f08a398ae2a6b0UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
@@ -4561,7 +4588,8 @@ static int run_card_menu_tests(void) {
 #define ROW(name) HIDDEN_BIT(MENU_NODE_##name)
     static char padded[4096];
     const u64 ports = ROW(PLAY_PORTS_PORTMASTER), saves = ROW(MANAGE_CONTENT_SAVES_IMPORT),
-              radios = ROW(MANAGE_NETWORK_WIFI) | ROW(MANAGE_NETWORK_BLUETOOTH);
+              radios = ROW(MANAGE_NETWORK_WIFI) | ROW(MANAGE_NETWORK_BLUETOOTH) |
+                       ROW(PLAY_TOGETHER);
     const struct { const char *choices; u64 hidden; } cards[] = {
         {"bird-choices 1\narcade\n-portmaster-runtime\n-save-import\n", ports | saves},
         {0, 0U},
@@ -5145,6 +5173,7 @@ static int run_menu_tree_tests(void) {
         {MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS, MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT, ACTION_PROBLEM_REPORT, "20\n"},
         {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, ACTION_WIFI, "21\n"},
         {MENU_NODE_MANAGE_SYSTEM_INFORMATION, MENU_NODE_MANAGE_SYSTEM_INFORMATION_LICENSES, ACTION_LICENSES, "24\n"},
+        {MENU_NODE_PLAY, MENU_NODE_PLAY_TOGETHER, ACTION_TOGETHER, "25\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_SLEEP, ACTION_SLEEP, "22\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_RESTART, ACTION_REBOOT, "14\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_SHUTDOWN, ACTION_SHUTDOWN, "11\n"},

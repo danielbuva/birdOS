@@ -389,7 +389,7 @@ static int frame_x = FRAME_HOME_X;
 #define MENU_FOOTER_Y 404
 #define MENU_FOOTER_H 60
 #define MENU_STATUS_Y 407
-#define MENU_STATUS_H (7 * MENU_LABEL_SCALE + 2)
+#define MENU_STATUS_H (11 * MENU_LABEL_SCALE) /* Chinese, Japanese and Korean are the tallest */
 #define MENU_STATUS_TEXT_LIMIT 30U
 #define MENU_HELP_X_OFFSET 2
 #define BREADCRUMB_TEXT_LIMIT 23U
@@ -3260,7 +3260,7 @@ static int write_handoff_action(int action) {
 #ifdef HANDOFF_ACTION_PATH
     char value[3];
     long fd;
-    if (action < ACTION_LAUNCH || action > ACTION_LICENSES) return 0;
+    if (action < ACTION_LAUNCH || action > ACTION_TOGETHER) return 0;
     value[0] = (char)('0' + action / 10);
     value[1] = (char)('0' + action % 10);
     value[2] = '\n';
@@ -4444,9 +4444,82 @@ static __attribute__((noinline, minsize)) void draw_mark(
     }
 }
 
+/* A letter from the language file's own glyphs. A narrow one is one byte from
+ * 1 up. A wide one is two: a byte above the narrow ones and below a space,
+ * which only waits, and one from 0x80 up, which draws over both cells. Names
+ * from the card hold no byte below a space, so theirs from 0x80 up stay blank. */
+static __attribute__((noinline, minsize, cold)) void draw_language_glyph(
+    int x, int y, u8 c, int scale_x, int scale_y, u32 value, int turned) {
+    static u32 lead; /* 1 + the wide glyph's number / 128, while one waits */
+    u32 narrow = menu_glyphs[0];
+    const u8 *rows = menu_glyphs + 1U;
+    u32 waiting = lead;
+    lead = 0U;
+    if (c < 0x20U) {
+        if (c > narrow) {
+            lead = c - narrow;
+            return;
+        }
+        rows += (c - 1U) * 8U;
+        for (int row = 0; row < 8; row++) {
+            u32 bits = (u32)rows[row] << 27;
+            while (bits) {
+                int column;
+                int length = take_glyph_run(&bits, &column);
+                /* The first row is the mark's, above the letter. */
+                if (turned)
+                    rectangle(x + (row - 1) * scale_x, y + (5 - column - length) * scale_x,
+                              scale_x, length * scale_x, value);
+                else
+                    rectangle(x + column * scale_x, y + (row - 1) * scale_y,
+                              length * scale_x, scale_y, value);
+            }
+        }
+        return;
+    }
+    u32 glyph = (waiting - 1U) * 128U + (c - 0x80U);
+    if (!waiting || c < 0x80U || glyph >= menu_wide_glyphs) return;
+    rows += narrow * 8U + glyph * 24U;
+    int dot = scale_x >= 2 ? 2 : 1;
+    int left, top;
+    if (turned) {
+        left = x + (7 * scale_x - 12 * dot) / 2;
+        top = y + (MENU_SIDEBAR_LETTER_ADVANCE + 5 * scale_x - 12 * dot) / 2;
+    } else {
+        left = x - 6 * scale_x + 6 * (scale_x - dot);
+        /* Large text is centred on the Latin letters. Small text is taller
+         * than the line: under the list it starts at the footer's edge, clear
+         * of the help line. */
+        top = scale_y > 2 ? y + (7 * scale_y - 12 * dot) / 2 :
+              y >= MENU_HELP_Y ? y - 1 :
+              y >= MENU_FOOTER_Y ? MENU_FOOTER_Y : y - 5;
+    }
+    for (int row = 0; row < 12; row++) {
+        u32 bits = (u32)(rows[row * 2] | rows[row * 2 + 1] << 8) << 20;
+        while (bits) {
+            int column;
+            int length = take_glyph_run(&bits, &column);
+            if (turned)
+                rectangle(left + row * dot, top + (12 - column - length) * dot,
+                          dot, length * dot, value);
+            else
+                rectangle(left + column * dot, top + row * dot,
+                          length * dot, dot, value);
+        }
+    }
+}
+
+static inline int language_byte(char c) {
+    return menu_glyphs && ((u8)(c - 1) < 31U || (u8)c >= 0x80U);
+}
+
 /* Share the run loop across the menu, help labels and battery text. */
 static __attribute__((noinline)) void draw_character_scaled(
     int x, int y, char c, int scale_x, int scale_y, u32 value) {
+    if (__builtin_expect(language_byte(c), 0)) {
+        draw_language_glyph(x, y, (u8)c, scale_x, scale_y, value, 0);
+        return;
+    }
     const struct glyph *glyph = find_glyph(c);
     for (int row = 0; row < 7; row++) {
         u32 bits = (u32)glyph->row[row] << 27;
@@ -4929,6 +5002,10 @@ static u32 breadcrumb_push_separator(char *out, u32 length, u32 limit) {
 
 static void draw_character_rotated_ccw(int x, int y, char c, int scale,
                                       u32 value) {
+    if (__builtin_expect(language_byte(c), 0)) {
+        draw_language_glyph(x, y, (u8)c, scale, scale, value, 1);
+        return;
+    }
     const struct glyph *glyph = find_glyph(c);
     for (int row = 0; row < 7; row++) {
         u32 bits = (u32)glyph->row[row] << 27;
@@ -5377,7 +5454,7 @@ static void draw_help(const struct launcher_palette *palette) {
 
 static void redraw_pending_status_region(
     const struct launcher_palette *palette) {
-    restore_footer_background(MENU_STATUS_Y, MENU_STATUS_H);
+    restore_footer_background(MENU_FOOTER_Y, MENU_STATUS_H);
     draw_pending_status(palette);
 }
 
@@ -5461,7 +5538,7 @@ static void draw_interactive_screen(void) {
     capture_footer_background();
     if (pending_launch.kind != PENDING_LAUNCH_NONE ||
         (pending_render_invalid & RENDER_INVALID_PENDING_STATUS))
-        restore_footer_background(MENU_STATUS_Y, MENU_STATUS_H);
+        restore_footer_background(MENU_FOOTER_Y, MENU_STATUS_H);
     restore_footer_background(MENU_HELP_Y, MENU_STATUS_H);
     draw_header(&palette);
     draw_content(&palette);
@@ -5571,7 +5648,7 @@ static void discard_return_pages(void) {
  * after switch_root has deleted it. */
 static void release_static_base(void) {
 #ifdef BIRD_STATIC_BASE_PATH
-    static const u8 strips[] = {MENU_STATUS_Y - MENU_FOOTER_Y,
+    static const u8 strips[] = {0,
                                 MENU_HELP_Y - MENU_FOOTER_Y};
     if (!static_base_is_available()) return;
     for (u32 i = 0; i < sizeof(strips); i++) {

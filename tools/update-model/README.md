@@ -58,6 +58,7 @@ A failing run prints every step and write that leads to it.
 - One write of each thing between flushes. The order within a build's own files is not modelled.
 - Damage is a SYSTEM only. Boot files, the loader's own bytes and STORAGE are not damaged.
 - Not modelled: optional parts and `choices.txt`, key changes, low space or battery, a theme being
-  renewed after an install, repair's file by file writes, the old signed pair commands.
+  renewed after an install, repair's file by file writes, the old signed pair commands, and getting
+  the update file over Wi-Fi. That ends where the model begins: with a signed file on the card.
 - A save is made only while no update is running.
 - Versions 15 and 17 are main's steps with the safeguards they lacked taken out, not their sources.

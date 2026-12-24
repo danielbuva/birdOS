@@ -11,6 +11,7 @@ play.systems	SYSTEMS	list	systems
 play.ports	PORTS	page
 play.ports.installed	INSTALLED	list	ports
 play.ports.portmaster	PORTMASTER	open	portmaster	portmaster-runtime	recent
+play.together	TOGETHER	open	together	wifi
 listen	LISTEN	list	listen
 read	READ	list	read
 watch	WATCH	list	watch

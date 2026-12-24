@@ -20,7 +20,7 @@ Every item costs nothing at boot, in the menu or in a game while nobody uses it.
 | 1 | [**Wi-Fi transfer**](#1-wi-fi-transfer) | Decided. Games, saves, ports and BIOS without taking the card out. 3, 5 and 7 build on it |
 | 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. **Written**, in build 17 on A, not tried |
 | 3 | [**Box art**](SCRAPER.md) | Their most visible lead. Built as an app, in no build. The menu can't show it yet. Ours needs no account and no picture decoder on the handheld |
-| 4 | **Update over Wi-Fi** | Manage > Software > Updates gets "Look for a new version". Our updater already checks the signed file, so only the download is new. Needs public releases first |
+| 4 | **Update over Wi-Fi** | [**Written**](ONE_BUILD_UPDATE.md#over-wi-fi), in no build. Manage > Software > Updates offers "Look for a new version?" in a release build. Needs a public release to fetch |
 | 5 | **Files on the handheld** | Copy, move, rename, delete and see free space with the buttons. Same file rules as 1 |
 | 6 | **Settings on the handheld** | **Written:** sleep and power-off times as menu rows (same branch), buttons as the [Shortcuts app](../apps/shortcuts/README.md), time zone in the [clock](../apps/clock/README.md) |
 | 7 | **Browser on the handheld** | See [below](#the-browser-and-the-file-manager) |
@@ -202,8 +202,8 @@ Read on 2026-12-23 from their own pages ([Knulli](https://knulli.org/play/game-s
 | 4 | **Warmer colours in the evening** | muOS colour filters | A row, if the display engine can do it by itself. Its colour registers need a read on a handheld first. Never a filter drawn over each frame |
 | 5 | **A game by chance, own collections** | muOS, Knulli | One row in Favorites, and folders of favorites. Wait until someone asks |
 | 6 | **A and B swapped for each system** | muOS control schemes | RetroArch's own menu can do it and keep it. A row in Shortcuts if people look for it there |
-| 7 | **Network play** | ROCKNIX | Wi-Fi in play costs battery and delay. Leave out for now |
-| 8 | **Screen filters, bezels** | All three | A filter starts games through the slow path and costs every frame. Leave out until our own player draws |
+| 7 | **Network play** | ROCKNIX | **Written:** [Play > Together](NETPLAY.md), a direct link between two handhelds, in no build. Wi-Fi is on only during a session |
+| 8 | **Screen filters, bezels** | All three | **Written:** [drawn by the display hardware](PICTURE_FRAMES.md), no GPU work and no extra frame, in no build. GPU shaders are left out |
 
 Level or ours already: playtime, achievements, Syncthing, Tailscale, scraping, a terminal, stick test, recent games, power modes, HDMI and Bluetooth.
 All three put back the last game at the start in some form. Knulli warns that it starts games that have no
@@ -217,8 +217,6 @@ saved moment from the beginning. Ours then stays in the menu.
 - **Chinese.** The menu now speaks [Spanish and Brazilian Portuguese](MENU.md#languages). Chinese characters need at least 12 by 12 dots, so it takes
   a second way to draw text, a font with a fitting license, and someone who reads it to check the words.
 - **Languages outside the menu:** Wi-Fi, updates, messages and the apps speak English only.
-- **Updates over Wi-Fi.** Ours are signed files that Manage > Software > Updates already checks. Fetching one needs a public place to
-  fetch from, and nothing is published yet. It belongs to [the updater](ONE_BUILD_UPDATE.md).
 
 ### Checked and left
 
