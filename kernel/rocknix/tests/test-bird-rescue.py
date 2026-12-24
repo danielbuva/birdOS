@@ -377,7 +377,7 @@ class Rescue(fixtures.BuildFixture):
         self.offer_bundle(v2)
         self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
         self.assertEqual(list(packs.iterdir()), [])
-        self.assertIn("the list of chosen parts can not be read, left out:\n  books\n  compat32\n  ports\n", self.log)
+        self.assertIn("".join(f"unreadable choices, left out: {n}\n" for n in ("books", "compat32", "ports")), self.log)
         desc = json.loads(u.described(self.data, "v2")[0].read_bytes())
         self.assertEqual(u.new_packs(self.data, desc, desc), ["books", "compat32", "ports"])
         put(packs, "books.birdpack", b"rot")
