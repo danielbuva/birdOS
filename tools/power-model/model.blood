@@ -66,7 +66,7 @@ pub struct Rules {
     pub forced_off: bool = false,
     /// A cable put in while off starts the handheld (unverified on a unit).
     pub cable_starts: bool = false,
-    /// A start acts on a lid that is already shut. No code does today.
+    /// A start acts on a lid that is already shut (bird-fixed-controls, once).
     pub boot_reads_lid: bool = false,
     pub switch_checks_lid: bool = false,
     /// A fault: a cable does not end deep sleep.

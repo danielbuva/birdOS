@@ -443,6 +443,7 @@ struct charger {
     int faults;
     s64 configured_ns;
     s64 cable_ns;
+    int armed, ready; /* the tick, and the ready marker */
 };
 
 static struct charger charge = {
@@ -755,11 +756,14 @@ static void lower_charge_voltage(void) {
     if (target < now) write_number(CHARGE_VOLTAGE, target);
 }
 
-/* The next boot's driver probe puts it back. This covers a restart of this
- * service alone. */
+/* Every start's driver probe puts it back. This covers a restart of this
+ * service alone, and a probe whose write failed. Until it reads back full,
+ * every charger tick tries again. */
+static int restore_owed = 1;
 static void restore_charge_voltage(void) {
     int now = read_integer(CHARGE_VOLTAGE);
-    if (now > 0 && now < FULL_CHARGE_UV) write_number(CHARGE_VOLTAGE, FULL_CHARGE_UV);
+    if (now >= FULL_CHARGE_UV) restore_owed = 0;
+    else if (now > 0) write_number(CHARGE_VOLTAGE, FULL_CHARGE_UV);
 }
 
 static void charge_stop(int status) __attribute__((noreturn));
@@ -773,20 +777,20 @@ static void charge_stop(int status) {
 }
 
 static void charge_tick(int fd, int gauge_event) {
-    static int armed, ready;
+    if (restore_owed) restore_charge_voltage();
     int ok = update_charger(gauge_event);
     int monitor = !ok || charge.online;
-    if (monitor != armed) {
+    if (monitor != charge.armed) {
         int seconds = monitor ? POWERED_SECONDS : 0;
         struct itimerspec timer = {{seconds, 0}, {seconds, 0}};
         if (sys_timerfd_settime(fd, &timer) < 0) charge_stop(5);
-        armed = monitor;
+        charge.armed = monitor;
     }
-    if (ok && !ready) {
+    if (ok && !charge.ready) {
         long marker = sys_open(BATTERY_NATIVE_READY, O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
         if (marker < 0) charge_stop(5);
         sys_close((int)marker);
-        ready = 1;
+        charge.ready = 1;
     }
 }
 
@@ -892,7 +896,6 @@ static void run(u64 *stack) {
         /* Subscribe first. An invalid boot record must not silently raise a
          * saved ceiling. Leave the charger paused until a valid edit. */
         if (!reload_settings()) charge.settings.passthrough = 1;
-        restore_charge_voltage();
         log_text("charge policy=native\n");
     }
 
