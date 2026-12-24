@@ -80,6 +80,13 @@ with tempfile.TemporaryDirectory() as tmp:
             re.finditer(r"\] (\S+) +PROGBITS +\w+ (\w+) (\w+)", where)}
     assert part[".start"][1] < BLOCK < part[".text"][1] and part[".later"][1] == 4*BLOCK
     assert part[".start"][0] < part[".text"][0] < part[".later"][0] < part[".rodata"][0]
+    # A program that outgrew its list stops the build.
+    driver = tmp / "usr/lib/dri/sun4i-drm_dri.so"
+    driver.parent.mkdir(parents=True)
+    shutil.copy(tmp / "laid", driver)
+    late = subprocess.run([sys.executable, "-B", TOOLS / "start-blocks.py", tmp], input=f"/{driver.relative_to(tmp)}\n",
+                          capture_output=True, text=True)
+    assert late.returncode == 1 and "out of date" in late.stderr, late
     line, named, comment = blocks(tmp, ["/laid", "PSP /laid", "# /laid"])
     assert named == "PSP " + line and comment == "# /laid"
     needed = set()
