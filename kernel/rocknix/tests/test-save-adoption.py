@@ -349,7 +349,7 @@ with tempfile.TemporaryDirectory() as tmp:
         old_card()
         begin = time.monotonic()
         subprocess.run(["bash", "-uc", hook + "\nstart_save_adoption"], check=True,
-                       env=dict(os.environ, LIBRARY_INDEX_DELAY=delay, LOG_DIR=str(run), CONTENT_CLIENT=str(client)))
+                       env=dict(os.environ, PLAYER="", PLAYER_LOST="", LIBRARY_INDEX_DELAY=delay, LOG_DIR=str(run), CONTENT_CLIENT=str(client)))
         assert delay == "0" or time.monotonic() - begin < .4
         while not marker.exists():
             assert time.monotonic() - begin < 20
@@ -357,8 +357,17 @@ with tempfile.TemporaryDirectory() as tmp:
         adopted_card()
     (run / "save-adoption.log").unlink()
     subprocess.run(["bash", "-uc", hook + "\nstart_save_adoption; wait"], check=True,
-                   env=dict(os.environ, LIBRARY_INDEX_DELAY="0", LOG_DIR=str(run), CONTENT_CLIENT=str(client)))
+                   env=dict(os.environ, PLAYER="", PLAYER_LOST="", LIBRARY_INDEX_DELAY="0", LOG_DIR=str(run), CONTENT_CLIENT=str(client)))
     assert not (run / "save-adoption.log").exists()
+    # Nor for someone else, whose folders show at the same paths (docs/PLAYERS.md).
+    marker.unlink()
+    for who in ({"PLAYER": "2", "PLAYER_LOST": ""}, {"PLAYER": "", "PLAYER_LOST": "1"}):
+        subprocess.run(["bash", "-uc", hook + "\nstart_save_adoption; wait"], check=True,
+                       env=dict(os.environ, **who, LIBRARY_INDEX_DELAY="0", LOG_DIR=str(run), CONTENT_CLIENT=str(client)))
+    (run / "player").write_text("2\n")
+    subprocess.run([client, "adopt"], check=True)
+    assert not marker.exists() and not (run / "save-adoption.log").exists()
+    (run / "player").unlink()
 
     # An unknown save profile is left alone. A new card only gets the marker.
     old_card()

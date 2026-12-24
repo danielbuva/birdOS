@@ -168,11 +168,21 @@ static bool set_aside(const char *path)
     return false;
 }
 
+/* For anyone but the first person Saves and States are mounts of their own
+ * (docs/PLAYERS.md), and a rename can't leave one. */
+static const char *staging(const char *to)
+{
+    static const char states[] = DATA "/States/";
+    return strncmp(to, states, sizeof(states) - 1) || access(BIRD_RUN "/player", F_OK) ? STAGED :
+           DATA "/States/.bird-adopt";
+}
+
 /* The copy keeps its time, so a later look still knows which is newer. The
  * caller holds the lock, so one staging name is enough and a cut leaves
  * nothing beside the saves. */
 static bool place(const char *from, const char *to, bool replace)
 {
+    const char *staged = staging(to);
     char data[65536];
     struct stat st, old;
     ssize_t n = -1;
@@ -185,7 +195,7 @@ static bool place(const char *from, const char *to, bool replace)
     }
     /* A power cut can leave a name without its bytes. That is no save. */
     ok = ok && (there || errno == ENOENT) &&
-         (out = open(STAGED, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644)) >= 0;
+         (out = open(staged, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644)) >= 0;
     while (ok && (n = read(in, data, sizeof(data))) > 0)
         ok = write(out, data, n) == n;
     ok = ok && !n && !futimens(out, (struct timespec[]){ st.st_mtim, st.st_mtim }) && !fsync(out);
@@ -193,11 +203,11 @@ static bool place(const char *from, const char *to, bool replace)
         close(in);
     if (out >= 0 && close(out))
         ok = false;
-    ok = ok && (!there || !old.st_size || blank(to) || set_aside(to)) && !rename(STAGED, to) && sync_parent(to);
+    ok = ok && (!there || !old.st_size || blank(to) || set_aside(to)) && !rename(staged, to) && sync_parent(to);
     if (ok)
         printf("Bird save brought over from=%s\n", from);
     else
-        unlink(STAGED);
+        unlink(staged);
     return ok;
 }
 
@@ -399,7 +409,8 @@ static int adopt_lock(void)
  * successful name lookup beside the save profile just read. */
 static bool adopted(const struct tuple *t, const char *title)
 {
-    if (!access(ADOPTED, F_OK))
+    /* Only the first person has saves of older builds (docs/PLAYERS.md). */
+    if (!access(ADOPTED, F_OK) || !access(BIRD_RUN "/player", F_OK))
         return true;
     int lock = adopt_lock();
     bool ok = lock >= 0 && adopt_title(t, title);
@@ -491,7 +502,7 @@ static int adopt_all(void)
     static const char *const roots[] = { DATA "/Saves", DATA "/States" };
     char path[4096];
     bool ok = true;
-    if (!access(ADOPTED, F_OK))
+    if (!access(ADOPTED, F_OK) || !access(BIRD_RUN "/player", F_OK))
         return 0;
     if (load(SAVE_PROFILE, path, sizeof(path)) < 0 || strcmp(path, "bird-saves-v1\n"))
         return 0;
