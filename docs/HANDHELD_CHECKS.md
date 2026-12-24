@@ -195,7 +195,7 @@ change Buildroot and FFmpeg, and no Docker build of them has run yet.
 - **SC1 to SC3 [Saves that move with the emulator](SAVE_CARRY.md)**, a build after 20, a test game only. **SC1** Game Boy with a save: choose mGBA,
   BRING IT ALONG, the save is there. Play on and save, go back to Gambatte: WHICH SAVE DO YOU WANT? with two dates, mGBA lit, and its save loads.
   B at a question returns to the menu and it asks again. Also as the very first game after a start. **SC2** An arcade game with a save: THE SAVE STAYS BEHIND,
-  and it is back after switching back. **SC3** Time from A to the first picture of a game nobody switched, before and after.
+  and it is back after switching back. Power off while a question stands, once for a game that `run-content.sh` starts: how long does it take? **SC3** Time from A to the first picture of a game nobody switched, before and after.
 - **PL1 to PL10 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) comes first: it guards saves.
 - **M5 Languages:** [the rules](LANGUAGES.md). The card needs `Bird/languages/es.birdlang` and `pt.birdlang`, from `generate-launcher-menu.py --languages`.
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.

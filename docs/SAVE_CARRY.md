@@ -39,7 +39,8 @@ At the **start** of a game whose emulator is another one than last time, not on 
 
 `Saves/.cores/TITLE` names the core that ran the game last. It is written when a game is about to run with another than the usual one.
 **Everyone else pays one failed lookup a start.** It lies in `Saves`, so every player has their own.
-Without that note (choices made before this build) the question comes only if the new emulator has no save.
+Without that note, or if the core it names has no save, nobody knows who ran last. Then every other emulator of the folder that has a save counts, on the card, in a
+resume point or in RAM, and of two the one with the newest. **No game starts with another emulator than the usual one unless the card took the note**: otherwise the way back would ask nothing.
 
 Order in `bird-scope`, after `adopted()` and `owned_saves()`, before the game's folders are made:
 
@@ -57,8 +58,11 @@ Nothing, if the old emulator has no save (all 00, all FF, or an empty Sega CD me
 - **Only the old emulator has a save:** BRING YOUR SAVE ALONG? The rows are BRING IT ALONG with the save's date, and START WITHOUT IT.
 - **Both have one, and they differ:** WHICH SAVE DO YOU WANT? Two rows with emulator and date, the one played last is lit.
   "The one you don't pick is kept."
+- **The same, but nobody knows who ran last:** "Gambatte has another save of it." The newer date is lit, nothing more. Who chose an emulator
+  before this build and has two saves sees it once.
 - **Can't:** THE SAVE STAYS BEHIND. "Your save was made with Gambatte, and mGBA can't use it. It stays there, and comes back when you
-  switch back." Rows: START THE GAME, BACK TO THE MENU.
+  switch back." Rows: START THE GAME, BACK TO THE MENU. Also for a file that can't be unpacked or is over 1 MB. If it is the new
+  emulator's own file, the game starts and nothing is asked.
 - **The newest save is only in a saved position:** ONE STEP FIRST, see [below](#safety).
 
 Each says that saved positions stay with the emulator that made them, and names the backup cartridge if there is one. The words are in
@@ -76,19 +80,22 @@ B always returns to the menu and changes nothing, so the question comes again. D
   matches, it only finishes what is missing and does not ask.
 - **A save that only RAM has:** a waiting `/run/bird/unsaved-*` whose `.path` names this game and one of the two emulators is written
   first (`bird-scope save-again`, "SAVING THE LAST GAME"). One marked `superseded` and other games' don't count. If the card refuses the old
-  emulator's, the screen says ONE STEP FIRST. If it refuses the new one's, the game starts, because only that emulator can take it, and the question waits.
+  emulator's, the screen says ONE STEP FIRST. If it refuses the new one's, it is back to the menu: the card is full.
 - **The newest save only in the old emulator's resume point:** the card took the point and refused the battery, so the point names the battery
   file on the card as older than its own (`bird-pair.h`). The next start with that emulator puts it right. Until then nothing is
   carried: "switch back, start the game once, leave it, and switch again."
 - **Sync and backup:** `save-adopt.lock` is held from the last look to the last rename, not while asking. Both saves are
   read again under it. If either changed, it asks again. Sync already refuses beside a session.
-- **Full card:** nothing is replaced, staging is removed, the screen says so and goes back to the menu.
+- **Full card:** nothing is replaced, staging is removed, the screen says so and goes back to the menu, also after START WITHOUT IT.
 - **Resume points:** RetroArch moves one that does not belong to the battery file to a slot, so the carried save counts
   ([bird-pair.h](../tools/system/bird-pair.h)). genesis_plus_gx's `.brm` files are unknown to it, and an old resume point would
   put the old memory back. So for Sega CD `bird-carry` copies it to a free slot, `fsync`s file and folder, removes it, and only then replaces the memory.
 - **Sega CD's region** is only known once the game runs, so all three `.brm` are written. On the way back the one that differs
-  from two equal ones was played since, whatever its date says. If all differ the newest counts.
-- **A clock** that would lie in the future is left out, and the game sets a new one.
+  from two equal ones was played since, whatever its date says. If all differ the newest counts. If both emulators hold the same, only missing files are
+  written and the resume point stays.
+- **Resume points for an older form of a core's states** (`_sN`) are nobody's: only the folder this build uses counts, from `content-tuples.sh`.
+- **A clock** that would lie in the future is left out. Then the new emulator's own clock file, which belongs to another save, is kept as
+  `.bird-N` and removed, and the game sets a new one.
 - **What travels:** sync, backup and RomM go through the folders of known cores, so `Saves/.cores` stays on its card. The converter
   copies `Saves` whole to another birdOS card, with it.
 - Not touched: ports, PSP, DS and all systems with one emulator.
@@ -97,6 +104,9 @@ B always returns to the menu and changes nothing, so the question comes again. D
 
 - After going back to an older build, which knows no note, the note goes stale. If the game changes its emulator there, a later switch
   may not ask. Both saves are still in their folders.
+- The way back to the usual emulator, chosen before this build and first started after it, asks nothing: there is no note, and looking would cost
+  every start.
+- With three emulators and no note, two others with a save: only the newest is offered.
 - If `bird-carry` can't run at all, the game starts as before, with a line in the log. The question comes at the next start.
 
 ## What was checked, all on a computer
@@ -106,6 +116,7 @@ B always returns to the menu and changes nothing, so the question comes again. D
   true: the old emulator's files have their old bytes, the new one's name holds its old save or the carried one, what lost is on the card,
   and the second start finishes. A cut here stops the program. Writes that reach the card in another order are not part of it.
 - [tools/cloud/save-carry](../tools/cloud/README.md#carrying-a-save-to-another-emulator): the real cores with `bird-carry` between them. 104 of 104 went there and back.
+- A [model](../tools/save-model/README.md#a-game-changes-its-emulator) of the rules, without Sega CD's files and clocks: every order of cuts, full cards and waiting saves.
 - A normal start does one failed lookup more. Its time was not measured.
 - On a handheld: [SC1 to SC3](HANDHELD_CHECKS.md).
 

@@ -149,9 +149,13 @@ def main():
         data, bios, tool = tmp / "data", tmp / "bios", tmp / "bird-carry"
         (tmp / "run").mkdir()
         bios.mkdir()
+        for name, extra in (("content-tuples.h", ()), ("content-others.h", ("others",))):
+            with (tmp / name).open("w") as out:
+                subprocess.run(["bash", ROOT / "tools/system/content-tuples.sh",
+                                ROOT / "kernel/rocknix/stock-root/run-content.sh", *extra], stdout=out, check=True)
         subprocess.run([os.environ.get("CC", "cc"), "-O1", "-w", "-DCARRY_TEST", f'-DDATA="{data}"',
-                        f'-DBIRD_RUN="{tmp}/run"', f"-I{ROOT}/apps/player", f"-I{ROOT}/tools/phone", "-o", tool,
-                        ROOT / "tools/system/bird-carry.c", "-lz"], check=True)
+                        f'-DBIRD_RUN="{tmp}/run"', f"-I{ROOT}/apps/player", f"-I{ROOT}/tools/phone", f"-I{tmp}",
+                        "-o", tool, ROOT / "tools/system/bird-carry.c", "-lz"], check=True)
         for name in ("gb", "sms"):
             subprocess.run(["z80asm", "-o", tmp / f"{name}.bin", HERE / f"{name}.asm"], check=True)
         gb, sms, md = (tmp / "gb.bin").read_bytes(), (tmp / "sms.bin").read_bytes(), assemble(tmp, "md")

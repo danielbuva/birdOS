@@ -29,8 +29,8 @@ static bool open_screen(void)
 static void card_trouble(void)
 {
     if (open_screen())
-        kit_message("NOT NOW", "The card could not be read or written, maybe it is full. Your saves are as they were. "
-                    "Make room, or switch the emulator back.");
+        kit_message("NOT NOW", "The card is full or could not be written. Your saves are as they were. "
+                    "Make room on it, then start the game again.");
 }
 
 static void busy(void)
@@ -62,14 +62,17 @@ static enum answer ask(enum question q, const struct side *old, const struct sid
     if (!open_screen())
         return BACK;
     dates[0][0] = dates[1][0] = 0;
-    kit_page(q == BOTH ? "WHICH SAVE DO YOU WANT?" : q == CANNOT ? "THE SAVE STAYS BEHIND" : q == FIRST_THERE ? "ONE STEP FIRST" : "BRING YOUR SAVE ALONG?");
-    if (q == BOTH) {
-        snprintf(text, sizeof(text), kit_word("This game now runs with %s. It ran with %s last, and both have a save. "
+    kit_page(q == BOTH || q == EITHER ? "WHICH SAVE DO YOU WANT?" : q == CANNOT ? "THE SAVE STAYS BEHIND" : q == FIRST_THERE ? "ONE STEP FIRST" : "BRING YOUR SAVE ALONG?");
+    if (q == BOTH || q == EITHER) {
+        snprintf(text, sizeof(text), q == EITHER ? kit_word("This game now runs with %s. %s has another save of it. "
+                 "The one you don't pick is kept.") : kit_word("This game now runs with %s. It ran with %s last, and both have a save. "
                  "The one you don't pick is kept."), name_of(new->core), name_of(old->core));
         labels[0] = name_of(old->core);
         labels[1] = name_of(new->core);
         date(dates[0], old);
         date(dates[1], new);
+        /* Nobody knows which is the last one played: the newer is only lit. */
+        list.selected = q == EITHER && newer(new->save.file.when, old->save.file.when);
     } else if (q == ONLY_OLD) {
         snprintf(text, sizeof(text), kit_word("This game now runs with %s. Your save was made with %s and stays there too."),
                  name_of(new->core), name_of(old->core));
@@ -88,7 +91,7 @@ static enum answer ask(enum question q, const struct side *old, const struct sid
         labels[1] = "BACK TO THE MENU";
     }
     int y = kit_text_wrap(32, 84, KIT_W - 64, 2, KIT_TEXT, text) + 14;
-    kit_text_wrap(32, y, KIT_W - 64, 2, KIT_QUIET, old->cart && q <= BOTH ?
+    kit_text_wrap(32, y, KIT_W - 64, 2, KIT_QUIET, old->cart && q <= EITHER ?
                   "Saved positions and what is on the backup cartridge do not come along." :
                   "Saved positions stay with the emulator that made them.");
     kit_help("A CHOOSE   B BACK TO THE MENU");

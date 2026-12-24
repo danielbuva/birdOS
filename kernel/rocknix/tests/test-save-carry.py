@@ -164,6 +164,10 @@ def main(tmp):
     client.write_text(f'#!/bin/sh\n[ "$1" = save-again ] && echo again >>{tmp}/again\n'
                       f'for c in {run}/unsaved-*; do [ -e "$c/job" ] && rm -r "$c"; done\nexit 0\n')
     client.chmod(0o755)
+    script = ROOT / "kernel/rocknix/stock-root/run-content.sh"
+    for name, extra in (("content-tuples.h", ()), ("content-others.h", ("others",))):
+        (tmp / name).write_text(subprocess.run(["bash", ROOT / "tools/system/content-tuples.sh", script, *extra], check=True,
+                                               capture_output=True, text=True).stdout)
     common = [f'-DDATA="{data}"', f'-DBIRD_RUN="{run}"', f"-I{ROOT}/apps/player", f"-I{ROOT}/tools/phone",
               f"-I{ROOT}/launcher", f"-I{ROOT}/apps/kit", f"-I{ROOT}/tools/system", f"-I{tmp}"]
     subprocess.run([CC, "-std=gnu11", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-Wall",
@@ -207,9 +211,11 @@ def main(tmp):
         game(mine=nothing)
         assert card.ask(pet, "mgba")[:2] == (0, []) and card.ask(pet, "mgba", "gambatte")[:2] == (0, [])
 
-    # Both have one. Without a note the new one's is the one in use.
+    # Both have one. Without a note nobody knows which is in use.
     game(theirs=b)
-    assert card.ask(pet, "mgba")[:2] == (0, []) and card.note(pet) == "mgba\n"
+    before = card.files()
+    assert card.ask(pet, "mgba", answers="b")[:2] == (3, ["either"]) and card.files() == before
+    assert card.ask(pet, "mgba", answers="s")[:2] == (0, ["either"]) and card.note(pet) == "mgba\n"
     before = card.files()
     assert card.ask(pet, "mgba", "gambatte", "b")[:2] == (3, ["both"]) and card.files() == before
     assert card.ask(pet, "mgba", "gambatte", "s")[:2] == (0, ["both"]) and card.files() == before
@@ -322,8 +328,59 @@ def main(tmp):
     card.claim("6", target % ("gambatte", pet), "failed")
     assert card.ask(pet, "mgba", "gambatte", "b")[:2] == (3, ["first-there"]) and (tmp / "again").exists()
     game()
-    card.claim("7", target % ("mgba", pet), "failed")       # only mGBA itself can take it
-    assert card.ask(pet, "mgba", "gambatte", "")[:2] == (0, []) and card.note(pet) is None
+    card.claim("7", target % ("mgba", pet), "failed")       # the card refuses it, and the note too
+    assert card.ask(pet, "mgba", "gambatte", "")[:2] == (3, []) and card.note(pet) is None
+
+    # The very first save, chosen and started before the card has it. RAM is asked too.
+    game(mine=None)
+    card.claim("8", target % ("gambatte", pet), "failed")
+    assert card.ask(pet, "mgba", answers="s")[:2] == (0, ["first-there"]) and card.note(pet) == "mgba\n"
+    game()                      # the client stores it, and the newer one is offered
+    claim = card.claim("9", target % ("gambatte", pet), "job")
+    assert card.ask(pet, "mgba", answers="c")[:2] == (0, ["only-old"]) and not claim.exists()
+
+    # The note names a core that never made a save: whoever has one is asked about.
+    title = "MS/Pet.sms"
+    card.fresh()
+    card.put(f"ROMS/{title}", sega_8())
+    card.put(f"Saves/gearsystem_p2/{title}/Pet.srm", a)
+    assert card.ask(title, "genesis_plus_gx", answers="s")[:2] == (0, ["only-old"])
+    assert card.ask(title, "picodrive", "genesis_plus_gx", "c")[:2] == (0, ["only-old"])
+    assert card.files()[f"picodrive_p2/{title}/Pet.srm"] == a
+    card.put(f"Saves/genesis_plus_gx_p2/{title}/Pet.srm", c, 1_800_000_000)     # of two others the newest
+    assert "old=genesis_plus_gx" in card.ask(title, "picodrive", answers="b")[2]
+
+    # No clock to bring: the one that stands there belongs to another save.
+    game(0x10, a, b)
+    card.put(f"Saves/{mgba}.rtc", b"r" * 48)
+    assert card.ask(pet, "mgba", "gambatte", "c")[0] == 0
+    assert f"{mgba}.rtc" not in card.files() and card.files()[f"{mgba}.rtc.bird-1"] == b"r" * 48
+
+    # A file that is no save. The old one stays behind, the new one's own core has to say.
+    for bad in (b"#RZIPv\1#" + b"x" * 40, bytes(0x100001)):
+        game(mine=bad)
+        before = card.files()
+        assert card.ask(pet, "mgba", "gambatte", "b")[:2] == (3, ["cannot"]) and card.files() == before
+        assert card.ask(pet, "mgba", "gambatte", "s")[:2] == (0, ["cannot"]) and card.note(pet) == "mgba\n"
+        game(theirs=bad)
+        assert card.ask(pet, "mgba", "gambatte")[:2] == (0, []) and card.note(pet) == "mgba\n"
+        assert card.files()[f"{mgba}.srm"] == bad
+
+    # Numbers in a damaged resume point lead nowhere (this build runs with ASan).
+    good = state(b, digest)
+    at = good.index(b"BIRD") + 88
+    for field, value in ((1, 0xFFFFFFF0), (1, 0xFFFFFFFF), (3, len(good) + 100), (3, 0xFFFFFFFF), (3, at), (1, 0),
+                         (1, len(good) - at - 88 - 3)):
+        bad = bytearray(good)
+        struct.pack_into("<I", bad, at + 4 * field, value)
+        struct.pack_into("<I", bad, at - 88 + 12, 9)        # more parts than there are
+        game()
+        card.put(auto, bytes(bad))
+        assert card.ask(pet, "mgba", "gambatte", "b")[:2] == (3, ["only-old"]), (field, value)
+    # A resume point in an older form of the states is nobody's.
+    game()
+    card.put(auto.replace("_s1", "_s0"), good)
+    assert card.ask(pet, "mgba", "gambatte", "b")[:2] == (3, ["only-old"])
 
     # Sega CD. All three regions get it, and the one that differs was played since.
     disc, old, new = "SEGACD/Pet.chd", memory("old"), memory("new")
@@ -356,10 +413,34 @@ def main(tmp):
     slots = {k.rsplit("/", 1)[1]: v for k, v in card.files("States").items()}
     assert slots == {"Pet.state1": b"another", "Pet.state2": b"resume" * 1000, "Pet.state2.png": b"picture"}
 
+    # There and back without playing: its resume point still fits, only files are filled in.
+    cd()
+    card.put(f"Saves/{genesis % 'U'}", new)
+    card.put(points + ".state.auto", b"resume" * 1000)
+    assert card.ask(disc, "genesis_plus_gx", "picodrive")[:2] == (0, [])
+    assert all(card.files()[genesis % r] == new for r in "UEJ")
+    assert [k.rsplit("/", 1)[1] for k in card.files("States")] == ["Pet.state.auto"]
+    # An older number beside the live one stays, and the live one goes.
+    cd("U")
+    card.put(points.replace("_s1", "_s0") + ".state.auto", b"ancient")
+    card.put(points + ".state.auto", b"resume" * 1000)
+    assert card.ask(disc, "genesis_plus_gx", "picodrive", "c")[0] == 0
+    assert sorted(k.split("/")[0][-2:] + k[-6:] for k in card.files("States")) == ["s0e.auto", "s1state1"]
+
+    # Cut after the save and before its note, then played on with the usual one: asked.
+    game()
+    card.put(f"Saves/{mgba}.srm", a)
+    card.put(f"Saves/{gambatte}.srm", c)
+    assert card.ask(pet, "mgba", answers="b")[1] == ["either"]
+
     # A cut before every change, and a card that is full from there on. The old emulator's
     # files never change. The new one's name holds its old save or the carried one, whole,
     # and once it is replaced the old one is kept. Starting again finishes the work.
     card.tool = tool
+    # No game starts with another emulator unless the card took the note.
+    game()
+    assert card.ask(pet, "mgba", "gambatte", "s", 1, True)[:2] == (3, ["only-old"]) and card.note(pet) is None
+
 
     def clock_game():
         game(0x10, a, b)
@@ -412,10 +493,6 @@ def main(tmp):
     # The check before it, in the native owner.
     from systemd_fixture import systemd_flags
     cc, cflags, libs = systemd_flags()
-    script = ROOT / "kernel/rocknix/stock-root/run-content.sh"
-    for name, extra in (("content-tuples.h", ()), ("content-others.h", ("others",))):
-        (tmp / name).write_text(subprocess.run(["bash", ROOT / "tools/system/content-tuples.sh", script, *extra], check=True,
-                                               capture_output=True, text=True).stdout)
     (tmp / "check.c").write_text(CHECK)
     fake = tmp / "fake"
     fake.write_text(f'#!/bin/sh\necho "$*" >>{tmp}/called\nexit ${{STATUS:-0}}\n')

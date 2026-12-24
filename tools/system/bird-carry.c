@@ -53,8 +53,16 @@ static const struct { const char *folder, *endings; enum kind kind; } systems[] 
 };
 struct file { uint8_t *data; size_t size; struct timespec when; };
 struct part { char leaf[NAME_MAX + 1]; struct file file; };
-/* What one core has for the game. For a kind nobody can carry, only the date. */
-struct side { const char *core; char dir[ROOM]; bool there, cart; struct part save, clock; };
+/* What one core has for the game. For a kind nobody can carry, only the date. One whose
+ * file nobody can unpack is `broken`. */
+struct side { const char *core; char dir[ROOM]; bool there, broken, cart; struct part save, clock; };
+
+/* run-content.sh's cores for each folder, and where each keeps its files. */
+static const struct { const char *folder, *platform, *core, *program, *saves, *states; } rows[] = {
+#include "content-tuples.h"
+#include "content-others.h"
+};
+#define ROWS (sizeof(rows) / sizeof(*rows))
 
 static const char *folder, *title, *rom;
 static char stem[NAME_MAX - 20];     /* with room for .state.auto.png and .srm.bird-999 */
@@ -185,7 +193,8 @@ static bool no_progress(const struct file *f)
            (kind == MEGA_CD && f->size >= 0x2000 && !*f->data && all_one(f->data, f->size - 0x40));
 }
 
-/* 1 when it is there, 0 when not, -1 when nobody can say. */
+/* 1 when it is there, 0 when not, -1 when the card can't say, BROKEN when it is no save. */
+enum { BROKEN = -2 };
 static int take_most(const char *dir, const char *leaf, struct part *to, int64_t most)
 {
     char path[ROOM + NAME_MAX + 2];
@@ -194,10 +203,10 @@ static int take_most(const char *dir, const char *leaf, struct part *to, int64_t
     snprintf(path, sizeof(path), "%s/%s", dir, leaf);
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
-        return errno == ENOENT || errno == ENOTDIR ? 0 : -1;
+        return errno == ENOENT || errno == ENOTDIR ? 0 : errno == ELOOP ? BROKEN : -1;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size > most) {
         close(fd);
-        return -1;
+        return BROKEN;
     }
     free(to->file.data);
     to->file = (struct file){0};
@@ -215,8 +224,10 @@ static int take(const char *dir, const char *leaf, struct part *to)
     int found = take_most(dir, leaf, to, LARGEST);
     int64_t size = (int64_t)to->file.size;
     if (found > 0) {
-        if (!(to->file.data = unpack(to->file.data, &size)))
-            return -1;
+        if (!(to->file.data = unpack(to->file.data, &size))) {
+            to->file.size = 0;
+            return BROKEN;
+        }
         to->file.size = (size_t)size;
     }
     return found;
@@ -237,7 +248,8 @@ static bool look_cd(struct side *s)
     bool full[3], alike[3], ok = true;
     for (int i = 0; i < 3; i++) {
         int found = take(s->dir, regions[i], &one[i]);
-        ok = ok && found >= 0;
+        ok = ok && found != -1;
+        s->broken |= found == BROKEN;
         full[i] = found > 0 && !no_progress(&one[i].file);
     }
     for (int i = 0; i < 3; i++) {       /* the two others */
@@ -256,7 +268,7 @@ static bool look_cd(struct side *s)
             s->save = one[i];
         else
             free(one[i].file.data);
-    s->there = best >= 0;
+    s->there = best >= 0 || s->broken;
     DIR *dir = opendir(s->dir);
     struct dirent *e;
     while (dir && (e = readdir(dir))) {
@@ -310,11 +322,13 @@ static bool look(struct side *s, const char *core)
     if ((size_t)snprintf(leaf, sizeof(leaf), "%s.srm", stem) >= sizeof(leaf))
         return false;
     int found = take(s->dir, leaf, &s->save);
-    s->there = found > 0 && !no_progress(&s->save.file);
-    if (found < 0 || kind != GAME_BOY)
-        return found >= 0;
+    s->broken = found == BROKEN;
+    s->there = s->broken || (found > 0 && !no_progress(&s->save.file));
+    if (found == -1 || kind != GAME_BOY)
+        return found != -1;
     strcpy(strrchr(leaf, '.'), ".rtc");
-    return take(s->dir, leaf, &s->clock) >= 0;
+    /* A clock that can't be read is as good as none. */
+    return take(s->dir, leaf, &s->clock) != -1;
 }
 
 /* ---- What the new emulator needs ---- */
@@ -385,7 +399,7 @@ static bool convert(const struct side *old, const struct side *new)
     char leaf[NAME_MAX + 1];
     while (needs)
         free(need[--needs].file.data);
-    if (!readable() || !from->size)
+    if (old->broken || !readable() || !from->size)
         return false;
     snprintf(leaf, sizeof(leaf), "%s.srm", stem);
     if (two_nibbles()) {
@@ -525,29 +539,19 @@ static bool keep(const char *dir, const struct part *p)
     return false;
 }
 
-/* The folder and name of this core's resume point for the game. 1, 0 or -1 as take(). */
+/* The folder and name of this core's resume point for the game. 1, 0 or -1 as take().
+ * Only the folder this build uses: one for an older form of its states loads nowhere. */
 static int resume_point(const char *core, char dir[ROOM], char leaf[NAME_MAX + 1])
 {
     char path[ROOM + NAME_MAX + 2];
-    struct dirent *e;
-    size_t n = strlen(core);
-    int found = 0;
-    DIR *states = opendir(STATES);
-    if (!states)
-        return errno == ENOENT ? 0 : -1;
-    if ((size_t)snprintf(leaf, NAME_MAX + 1, "%s.state.auto", stem) > NAME_MAX)
-        found = -1;
-    while (!found && (e = readdir(states))) {
-        if (strncmp(e->d_name, core, n) || strncmp(e->d_name + n, "_p2_s", 5))
-            continue;
-        if ((size_t)snprintf(dir, ROOM, STATES "%s/%s", e->d_name, title) >= ROOM)
-            found = -1;
-        snprintf(path, sizeof(path), "%s/%s", dir, leaf);
-        if (!found)
-            found = !access(path, F_OK) ? 1 : errno == ENOENT || errno == ENOTDIR ? 0 : -1;
-    }
-    closedir(states);
-    return found;
+    size_t i = 0;
+    while (i < ROWS && strcmp(rows[i].core, core))
+        i++;
+    if (i == ROWS || (size_t)snprintf(leaf, NAME_MAX + 1, "%s.state.auto", stem) > NAME_MAX ||
+        (size_t)snprintf(dir, ROOM, STATES "%s/%s", rows[i].states, title) >= ROOM)
+        return -1;
+    snprintf(path, sizeof(path), "%s/%s", dir, leaf);
+    return !access(path, F_OK) ? 1 : errno == ENOENT || errno == ENOTDIR ? 0 : -1;
 }
 
 /* A resume point holds a Sega CD's memory, and RetroArch does not know this core's
@@ -598,7 +602,7 @@ static bool resume_aside(const char *core)
  * still stands there. */
 struct pair_head { char tag[4]; uint32_t length, version, parts; char writer[72]; };
 struct pair_part { uint32_t type, size, flags, inside; char old[72]; };
-enum { PAIR_HELD = 1 };
+enum { PAIR_HELD = 1, PAIR_TAIL = 16 };
 
 static bool resume_knows_more(const struct side *s)
 {
@@ -616,19 +620,23 @@ static bool resume_knows_more(const struct side *s)
             break;
         p += 8 + n;
     }
-    if (all && size >= 24 && (size_t)(end - p) > sizeof(struct pair_head) && !memcmp(p, "BIRD", 4)) {
+    if (all && size >= 24 && (size_t)(end - p) > sizeof(struct pair_head) + PAIR_TAIL && !memcmp(p, "BIRD", 4)) {
         struct pair_head head;
         struct pair_part part;
+        const size_t prefix = p - all;      /* a part inside lies before the block */
         memcpy(&head, p, sizeof(head));
         p += sizeof(head);
+        end -= PAIR_TAIL;
         for (uint32_t i = 0; i < head.parts && (size_t)(end - p) >= sizeof(part); i++) {
             memcpy(&part, p, sizeof(part));
             p += sizeof(part);
             const uint8_t *data = part.inside ? all + part.inside : p;
-            if ((size_t)(end - data) < part.size || data < all)
+            const size_t padded = ((size_t)part.size + 7) & ~(size_t)7;
+            if (!part.size || (part.inside ? part.inside > prefix || part.size > prefix - part.inside :
+                               padded > (size_t)(end - p)))
                 break;
             if (!part.inside)
-                p += ((size_t)part.size + 7) & ~(size_t)7;
+                p += padded;
             if (part.type || (part.flags & PAIR_HELD))      /* 0 is the battery */
                 continue;
             struct file battery = { .data = (uint8_t *)data, .size = part.size };
@@ -666,20 +674,30 @@ static bool unfinished(const struct side *new)
 }
 
 /* What loses is on the card before the first of it is replaced. */
-static bool carry(const struct side *new)
+static bool carry(const struct side *new, bool equal)
 {
     char path[ROOM + 2 * NAME_MAX];
+    bool differs = !equal, timed = false;
     for (int i = 0; i < needs; i++) {
         struct part there = {0};
         int found = take(new->dir, need[i].leaf, &there);
-        bool ok = found >= 0 && (!found || no_progress(&there.file) || same(&there.file, &need[i].file) ||
-                                 keep(new->dir, &there));
+        bool other = found > 0 && !no_progress(&there.file) && !same(&there.file, &need[i].file);
+        bool ok = (found >= 0 || (found == BROKEN && is_clock(&need[i]))) && (!other || keep(new->dir, &there));
+        timed |= is_clock(&need[i]);
+        differs |= other;
         free(there.file.data);
         if (!ok)
             return false;
     }
-    if (kind == MEGA_CD && !strcmp(new->core, "genesis_plus_gx") && !resume_aside(new->core))
+    /* Only files for the other regions are missing: its resume point fits as it is. */
+    if (kind == MEGA_CD && differs && !strcmp(new->core, "genesis_plus_gx") && !resume_aside(new->core))
         return false;
+    /* No clock to bring: the one of another save must not run on with this one. */
+    if (!equal && !timed && new->clock.file.size) {
+        snprintf(path, sizeof(path), "%s/%s", new->dir, new->clock.leaf);
+        if (!keep(new->dir, &new->clock) || unlink(path) || !sync_folder(new->dir))
+            return false;
+    }
     for (int i = 0; i < needs; i++) {
         if ((size_t)snprintf(path, sizeof(path), "%s/%s", new->dir, need[i].leaf) >= sizeof(path) ||
             !put(path, &need[i].file))
@@ -741,7 +759,7 @@ static void save_again(void)
 /* ---- The screen ---- */
 
 enum answer { BACK, START, BRING };
-enum question { ONLY_OLD, BOTH, CANNOT, FIRST_THERE };
+enum question { ONLY_OLD, BOTH, EITHER, CANNOT, FIRST_THERE };
 
 #ifdef CARRY_TEST
 static void card_trouble(void) { puts("SAY not now"); }
@@ -750,7 +768,7 @@ static enum answer ask(enum question q, const struct side *old, const struct sid
 {
     static int turn;
     const char *all = getenv("ANSWERS"), *hook = getenv("WHILE_ASKED");
-    printf("ASK %s old=%s new=%s cart=%d\n", q == ONLY_OLD ? "only-old" : q == BOTH ? "both" : q == CANNOT ? "cannot" : "first-there", old->core, new->core, old->cart);
+    printf("ASK %s old=%s new=%s cart=%d\n", q == ONLY_OLD ? "only-old" : q == BOTH ? "both" : q == EITHER ? "either" : q == CANNOT ? "cannot" : "first-there", old->core, new->core, old->cart);
     if (hook && !turn && system(hook))
         abort();
     char c = all && strlen(all) > (size_t)turn ? all[turn] : 'b';
@@ -786,7 +804,15 @@ static int hold(void)
     return fd;
 }
 
-static bool settle(const char *core)
+static int trouble(void)
+{
+    card_trouble();
+    return GO_BACK;
+}
+
+/* The game starts, and only once the note is on the card: without it the way back to
+ * the other emulator would ask nothing and an older save would run. */
+static int settle(const char *core)
 {
     char path[ROOM], text[64];
     int n = snprintf(text, sizeof(text), "%s\n", core);
@@ -795,13 +821,7 @@ static bool settle(const char *core)
     bool ok = lock >= 0 && (size_t)snprintf(path, sizeof(path), NOTES "%s", title) < sizeof(path) && put(path, &f);
     if (lock >= 0)
         close(lock);
-    return ok;
-}
-
-static int trouble(void)
-{
-    card_trouble();
-    return GO_BACK;
+    return ok ? 0 : trouble();
 }
 
 static bool folder_is(const char *name)
@@ -809,17 +829,37 @@ static bool folder_is(const char *name)
     return !strcmp(folder, name);
 }
 
-/* Without a note: the first other core with a save, the usual one first. */
-static const char *who_had_it(const char *new, struct side *s)
+/* Anything to ask about? 1, 0, or -1 when the card can't say. */
+static int has_some(struct side *s, const char *core)
 {
-    /* The usual ones: only these had saves before somebody chose. */
-    static const char *const cores[] = { "gambatte", "gearsystem", "genesis_plus_gx", "picodrive", "mgba" };
-    const char *arcade[] = { folder_is("MAME") ? "mame2003_plus" : "fbneo", folder_is("MAME") ? "fbneo" : "mame2003_plus" };
-    const char *const *list = kind == NONE ? arcade : cores;
-    for (size_t i = 0; i < (kind == NONE ? 2 : sizeof(cores) / sizeof(*cores)); i++)
-        if (strcmp(list[i], new) && look(s, list[i]) && (s->there || (kind != NONE && resume_knows_more(s))))
-            return list[i];
-    return NULL;
+    if (!look(s, core))
+        return -1;
+    return s->there || (kind != NONE && (on_its_way(core) || resume_knows_more(s)));
+}
+
+/* Nobody knows which core ran the game last: the other one with something for it. If
+ * there are two, one with more than the card shows, then the newest. */
+static int who_had_it(const char *new, struct side *s, const char **who)
+{
+    struct timespec best = {0};
+    *who = NULL;
+    for (size_t i = 0; i < ROWS; i++) {
+        if (!folder_is(rows[i].folder) || !strcmp(rows[i].core, new))
+            continue;
+        int some = has_some(s, rows[i].core);
+        if (some < 0)
+            return -1;
+        if (!some)
+            continue;
+        bool more = kind != NONE && (on_its_way(rows[i].core) || resume_knows_more(s));
+        if (*who && !more && !newer(s->save.file.when, best))
+            continue;
+        *who = rows[i].core;
+        best = s->save.file.when;
+        if (more)
+            break;
+    }
+    return *who != NULL;
 }
 
 int main(int argc, char **argv)
@@ -840,34 +880,45 @@ int main(int argc, char **argv)
     char *dot = strrchr(stem, '.');
     if (dot)
         *dot = 0;
-    bool noted = strcmp(from, "-");
-    if ((noted && on_its_way(from)) || on_its_way(to)) {
+    bool noted = strcmp(from, "-"), waits = on_its_way(to);
+    for (size_t i = 0; i < ROWS && !waits; i++)
+        waits = folder_is(rows[i].folder) && on_its_way(rows[i].core);
+    if (waits) {
         busy();
         save_again();
     }
-    /* The new one has progress that only it can take from RAM, so it runs now. The
-     * question comes at the next start. */
+    /* The card refuses the new one's save, so it would refuse the note too. */
     if (on_its_way(to))
-        return 0;
+        return trouble();
     if (!look(&new, to))
         return trouble();
-    /* Played with this one before anybody took notes: its save is the one in use. */
-    if (!noted && (new.there || !(from = who_had_it(to, &old))))
-        return settle(to) ? 0 : trouble();
+    /* Only it can say what is wrong with its file. */
+    if (new.broken)
+        return settle(to);
+    /* A core that ran without making a save says nothing about the others. */
+    int some = noted ? has_some(&old, from) : 0;
+    if (!some) {
+        noted = false;
+        some = who_had_it(to, &old, &from);
+    }
+    if (some < 0)
+        return trouble();
+    if (!some)
+        return settle(to);
     for (int tries = 0;; tries++) {
         if (!look(&old, from) || !look(&new, to))
             return trouble();
         bool first = kind != NONE && (on_its_way(from) || resume_knows_more(&old));
         if (first) {
-            if (ask(FIRST_THERE, &old, &new) == START)
-                break;
-            return GO_BACK;
+            if (ask(FIRST_THERE, &old, &new) != START)
+                return GO_BACK;
+            return settle(to);
         }
         if (!old.there)
             break;
         bool can = convert(&old, &new);
         bool equal = can && new.there && same(&new.save.file, &need[0].file);
-        enum answer a = equal ? BRING : ask(!can ? CANNOT : new.there ? BOTH : ONLY_OLD, &old, &new);
+        enum answer a = equal ? BRING : ask(!can ? CANNOT : !new.there ? ONLY_OLD : noted ? BOTH : EITHER, &old, &new);
         if (a == BACK)
             return GO_BACK;
         if (a == START || !can)
@@ -876,7 +927,7 @@ int main(int argc, char **argv)
             break;
         int lock = hold();
         bool still = lock >= 0 && look(&now, from) && unchanged(&old, &now) && look(&now, to) && unchanged(&new, &now);
-        bool done = still && carry(&new);
+        bool done = still && carry(&new, equal);
         if (lock >= 0)
             close(lock);
         if (lock < 0 || (still && !done) || (!done && tries == 8))
@@ -885,5 +936,5 @@ int main(int argc, char **argv)
             break;
         /* A sync brought another save meanwhile: ask about that one. */
     }
-    return settle(to) ? 0 : trouble();
+    return settle(to);
 }

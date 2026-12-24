@@ -1057,6 +1057,7 @@ START THE GAME	INICIAR O JOGO
 Saved positions and what is on the backup cartridge do not come along.	As posições salvas e o que está no cartucho de memória não vão junto.
 Saved positions stay with the emulator that made them.	As posições salvas ficam com o emulador que as fez.
 A CHOOSE   B BACK TO THE MENU	A ESCOLHER   B VOLTAR AO MENU
-The card could not be read or written, maybe it is full. Your saves are as they were. Make room, or switch the emulator back.	Não foi possível ler ou gravar no cartão, talvez esteja cheio. Seus saves continuam como estavam. Libere espaço ou volte ao emulador de antes.
+The card is full or could not be written. Your saves are as they were. Make room on it, then start the game again.	O cartão está cheio ou não foi possível gravar nele. Seus saves continuam como estavam. Libere espaço e inicie o jogo de novo.
 SAVES	SAVES
 Your save was made with %s, and %s can't use it. It stays there, and comes back when you switch back.	Seu save foi feito com %s, e %s não consegue usá-lo. Ele continua lá, e volta quando você trocar de novo.
+This game now runs with %s. %s has another save of it. The one you don't pick is kept.	Este jogo agora usa %s. %s tem outro save dele. O que você não escolher fica guardado.
