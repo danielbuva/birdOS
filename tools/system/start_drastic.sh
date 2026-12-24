@@ -94,8 +94,10 @@ if [[ ! -e $settings && ! -L $settings ]]; then settings=/dev/null; fi
 # The DS speaks the menu's language, and English for those it doesn't have. The
 # file beside its settings holds the number written here. Any other number but the
 # English it came with was picked in DraStic, and stays.
-code= wrote=1
-{ IFS= read -r code </storage/bird-data/Bird/state/language; } 2>/dev/null
+code= wrote=1 games=
+{ read -r code </storage/bird-data/Bird/state/language; } 2>/dev/null
+if [[ -n $code ]]; then { read -r games </storage/bird-data/Bird/state/game-language; } 2>/dev/null; fi
+if [[ $games == off ]]; then code=; fi
 { IFS= read -r wrote <language-from-menu; } 2>/dev/null
 case $code in
     fr) language=2 ;;

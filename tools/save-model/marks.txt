@@ -14,11 +14,11 @@ bf2703764daad2e7  tools/system/bird-pair.h:bird_pair_check
 e010dea89d865402  tools/system/bird-handover.h:bird_claim_find
 f67afd608b78c7cd  tools/system/bird-handover.h:bird_state_settle
 db71cd270aa14344  tools/system/bird-handover.h:bird_state_open
-05f769f213f490be  tools/system/bird-handover.h:bird_record_handover
-7009d99f1f1467ad  tools/system/bird-handover.h:bird_job_run
+136e944e8f45879f  tools/system/bird-handover.h:bird_record_handover
+e2735715308ac2df  tools/system/bird-handover.h:bird_job_run
 24f2ea7525ab8ab3  tools/system/bird-handover.h:bird_write_save
 4ef07f18cc7a35a9  tools/system/bird-resume.h:bird_resume_keep
-bf47c4b00886b2b6  tools/system/bird-resume.h:bird_resume_apply
+a0740884aa1cf63b  tools/system/bird-resume.h:bird_resume_apply
 7fe255c6702dd532  tools/system/bird-save-queue.h:next_save
 8db92ecc1c977afc  tools/system/bird-save-queue.h:write_save
 f6b3d14783be8849  tools/system/bird-save-queue.h:drain_saves

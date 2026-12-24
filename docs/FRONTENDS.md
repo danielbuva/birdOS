@@ -211,7 +211,8 @@ All three are estimates until [A has run them](#on-a-handheld).
    early/first.xrgb        its files. The early program finds them in /opt/bird/theme
    ```
 
-   `tools/apps/app.py pack FOLDER APPS_KEY OUT BUILD_KEY` checks and signs it. The supervisor starts `bin/menu` when the early program
+   A file `look` beside them gives our own screens, the in-game menu among them, the theme's colours
+   ([its lines](GAME_MENU.md#a-frontends-own-look)). `tools/apps/app.py pack FOLDER APPS_KEY OUT BUILD_KEY` checks and signs it. The supervisor starts `bin/menu` when the early program
    wrote `NAME` and left with an action, otherwise ours. It mounts the package beside the first thing that was opened, so nothing waits for it.
 3. **Leave the card alone between storage ready and `application-contract-ready`.** The shelf read its pictures there, and
    games and apps were ready 65 to 300 ms later (device, A). `check.py` does not test this.
