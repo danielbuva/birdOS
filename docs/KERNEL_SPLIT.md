@@ -3,6 +3,8 @@
 **State, 2026-12-23: analysis only, nothing here is built.** Two studies on one page. First our review and the finer split dani asked for,
 then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
 
+**Newest:** [after Codex's contract](#after-codexs-contract-alive-with-one-change). It replaces the "Decided for it" list below where they differ.
+
 ## Verdict
 
 | Split | Kernel read before Linux | Saves | Verdict |
@@ -109,6 +111,74 @@ a written contract. Decided for it:
 
 `python3 -B tools/kernel-split/fine.py KERNEL_FOLDER inventory.tsv linux-functions.csv`, with the kernel and report named below and the
 [audit's](BOOT_AUDIT.md) function table. Its nameless model leaves out all export records, so it starts 52 KB below Codex's.
+
+## After Codex's contract: alive, with one change
+
+**Verdict, 2026-12-24.** [Codex's contract](https://github.com/danielbuva/birdOS/blob/codex/kernel-split-contract/docs/KERNEL_SPLIT_CONTRACT.md)
+(`c7faadc`) says no-go. It is right about the design it was given. It does not stop the idea. **Whoever needs late code
+does the work itself**, and nobody waits for another CPU. Then **70 ms** are left with the most careful list, and up to 97 or 107 later
+(E from real links). Nothing runs yet.
+
+### Its three findings
+
+| Finding | True? | Stops every split? | Because |
+| --- | --- | --- | --- |
+| A CPU that waits with interrupts off never answers the call that publishing needs | Yes, for `arch_jump_label_transform_apply` | **No** | Publishing needs no such call. Linux itself brings in program code this way: `sync_icache_aliases` in `arch/arm64/mm/flush.c` does cache work only and says "Don't issue kick_all_cpus_sync()" for programs. A program's thread on another core that never waited may then jump into the new page. See below |
+| `filename_init` writes into a function that never runs | Yes | **No** | 13 functions hold such places, 20 in all. Only `dismiss_delayed_filename` never ran. Keeping it in front costs 136 bytes (M) |
+| The loader's map of RAM allows writing and running at once | Yes, block flags `0x745` in `start.S` | **No** | It is so for the whole kernel today, and the loader switches its map off before Linux. The late part can get the no-execute bit there, one flag. Linux's own map never has both |
+
+**And the 1.03 ms.** That list is not what a split needs. It keeps every function whose address appears anywhere outside a call, so every driver's
+callback, because an unknown jump might reach it. 7,867 of its 8,657 front jumps have no known target (its count). But a jump into late code is
+no danger if it only waits. The list has to hold what the *waiting* CPU runs, and that is small, written by us and calls nothing through a pointer.
+
+### The changed design
+
+1. **The late pages are absent from the first map on.** They were never there, so no CPU can hold an old translation or old instructions for these addresses.
+2. **Work goes in short steps with interrupts off**: take one flag by trying, unpack one block of at most 128 KB (about 1.3 ms, E), give the flag back.
+   A free CPU does the steps in the background. **A CPU that runs into a late page does them too**, from the exception itself, on a stack kept for it, before Linux's own fault code.
+   If another CPU has the flag, that CPU has its interrupts off and is in a short step, so it always finishes. Nobody waits for a scheduler, an interrupt or a lock. Only the card is waited for, and it needs no CPU.
+3. **Fill through the writable map**, which can't run code. Check the sum. Clean the data cache, `IC IALLUIS`, barrier. These reach all cores without a call.
+4. **Take write permission away, clear that translation on all cores (`TLBI ...IS`), and only then enter the pages** as run-only, barrier, set "ready". A CPU
+   that jumps in early gets a translation fault, sees "ready", and returns to the same instruction. The return synchronizes it.
+5. **No arrival within 3 s, or a wrong sum:** restart by the watchdog registers directly, U-Boot takes the whole kernel. Linux must not take over or stop the loader's watchdog, and must not clear the count of unfinished starts, before "ready".
+
+Linux's own steps that touch all code (`mark_linear_text_alias_ro`, `mark_rodata_ro`) leave the late range out. The clock, the pins and the card's controller stay as they
+are until the last byte, as already decided.
+
+### What is left to gain
+
+Real links of Linux 7.0.11 with our patches, without names, every function in a section of its own, GCC 13 (M for bytes, E for ms). The first rule gives 74.2 ms here
+and gave Dot 74.6. [order.py](../tools/kernel-split/order.py) makes them in half a minute.
+
+| In front | Late code | Kernel read before the jump | Saves | Linux patches in late code |
+| --- | ---: | ---: | ---: | --- |
+| Everything | 0 | 209.6 ms | | |
+| Dot's first rule, whole core folders | 4.44 MB | 135.5 | 74.2 | 4,524 processor choices, 150 switches |
+| **A. What ran, all a waiting CPU could call, and every function Linux patches** | 4.27 MB | 139.4 | **70.2** | **None** |
+| B. The same, but processor choices are made on arrival | 5.81 MB | 112.6 | **97.0** | 5,664 choices, no switch |
+| C. As B, with only the unpacker and patcher themselves for the waiting CPU | 6.40 MB | 102.5 | **107.1** | 6,933 choices, no switch |
+
+**Build A first.** It removes what this page called the hardest part: nothing is ever patched in late code. B then needs a list of its own for the late choices and
+`__apply_alternatives` run over it before the pages are entered, as modules do. C needs proof that a step calls nothing else. Off the savings come
+the late part's description and the new code, under 1 ms (E).
+
+### What this check does not prove
+
+- The list of what ran comes from the emulator. A real card, panel or RAM type may run a few functions more, and a start that waits loses what the split won, up to 0.1 s.
+- The emulator has no caches. **Step 3 and 4 need a handheld**, and that can be asked without any split: a small module maps fresh code on one core without a call
+  while another, with interrupts off, runs into it. Repeated a million times on A, from an ordinary running system. It needs no loader and no start.
+- It stands on `bird-boot` in the loader and on the late archive. Neither is on a unit.
+
+### Order
+
+1. **Dot, emulator:** A's link with the late pages absent, and the steps above. Pass: no late page touched before the menu, on both panels. Then arrivals from 0 to 300 ms with a miss forced
+   from a task, an interrupt, with a lock held, on the CPU that is unpacking and on two CPUs at once. Then damaged, short and missing data into U-Boot.
+2. **The module test on A**, whenever A is free.
+3. **A, from memory**, after the late archive has passed there. Ten starts against ten.
+4. B, if A holds.
+
+**It stops for good** if the module test fails, if starts on A keep waiting for late code, or if A saves under 50 ms there. Then [Dot's modules](BOOT_STAGES.md#modules-in-the-smaller-kernel) (21 to 28 ms)
+come back, with a kernel that has less in it.
 
 ## Codex's study: whole file systems as modules
 

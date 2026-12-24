@@ -247,6 +247,7 @@ unless it says measured.
 3. **Only the kernel code a start uses comes before the jump**, the rest arrives while Linux starts, about 120 ms. The largest
    gain left. [Judged in KERNEL_SPLIT](KERNEL_SPLIT.md#the-finer-split), and accepted here as the way to do "less kernel before the menu". Dot builds its steps 1 and 2 on
    `dot/kernel-split`, emulator only. On A only after 1 and 2 have run there, because it stands on both.
+   Codex's no-go of 2026-12-24 is checked: [it goes on with one change](KERNEL_SPLIT.md#after-codexs-contract-alive-with-one-change), 70 ms first, up to about 100 later.
    - **Step 1 is done** (Dot, 040b936, host link): 74.6 ms less to read with the branch filter, 81.7 without. The 120 were a model;
      Dot keeps more in front on purpose. Step 2 goes on.
    - **Dot's set of modules is paused**, not dropped. It gives 21 to 28 ms alone and about 1 after the split, so it is
