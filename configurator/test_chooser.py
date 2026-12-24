@@ -91,7 +91,7 @@ class Chooser(unittest.TestCase):
             self.requests.append(path)
             if path == "catalog.json":
                 return route.fulfill(json=self.catalog)
-            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png") or path.startswith("looks/"):
+            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png", "menu-colors.js") or path.startswith("looks/"):
                 return route.fulfill(path=SITE / path)
             if path == "default-background.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
@@ -469,6 +469,12 @@ class Chooser(unittest.TestCase):
         with ZipFile(io.BytesIO(self.download())) as z:
             self.assertIsNone(z.testzip())
             self.assertIn(b"background-kind\tpicture", z.read("BIRD/bird-theme/theme.tsv"))
+            self.assertEqual(len(z.read("BIRD/bird-theme/launcher-base.xrgb")), 852848)
+            self.assertNotIn(b"menu-colors", z.read("BIRD/bird-theme/theme.tsv"))  # off unless asked for
+        self.page.locator("#bg-tint").check()
+        self.page.wait_for_function("window.birdColors")
+        with ZipFile(io.BytesIO(self.download())) as z:
+            self.assertRegex(z.read("BIRD/bird-theme/theme.tsv"), rb"menu-colors\t42434f4c4f525331[0-9a-f]{96}\n")
             self.assertEqual(len(z.read("BIRD/bird-theme/launcher-base.xrgb")), 852848)
 
     def test_public_page_offers_only_what_is_ready(self):

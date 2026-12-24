@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Shrike: the menu as an action anime (apps/shrike/README.md). The chosen row
- * slams in on a slanted slash in huge leaning letters, and the shrike, a masked
- * bird of our own with a thorn for a blade, takes a pose for where you are.
+ * slams in on a slanted slash in huge leaning letters, and a swordswoman of the
+ * open anime Morevna, or her friend Ivan, stands for where you are.
  * Deep violet ink, acid lime, white. Built only as a look (launcher/bird-look.h).
  *
  * The menu itself is the launcher's: this file only draws. A press changes the
@@ -334,21 +334,22 @@ static u32 shrike_pose_now(void) {
     return (shrike_root() + deep) % SHRIKE_POSES;
 }
 
-/* The hero, its left edge at x and top at y. */
-static void shrike_hero(u32 which, int x, int y) {
+/* A figure in its place, moved dx to the side. */
+static void shrike_hero(u32 which, int dx) {
     const struct shrike_pose *pose = &shrike_pose[which];
+    const u32 *colour = shrike_colour[which];
     const u8 *art = shrike_art + pose->at;
     u32 count = (u32)pose->width * pose->height, column = 0U;
-    int left = x + pose->left, row = y + pose->top;
-    for (u32 done = 0U; done < count; art++) {
-        u32 run = (u32)(*art & 15U) + 1U, value = (u32)(*art >> 4);
+    int left = pose->left + dx, row = pose->top;
+    for (u32 done = 0U; done < count;) {
+        u32 byte = *art++, value = byte >> 3, run = (byte & 7U) + 1U;
+        if (run == 8U) run += *art++;
         done += run;
         while (run--) {
             int px = left + (int)column;
             if (value && (u32)row < SHRIKE_H && (u32)px < SHRIKE_W) {
                 u32 *to = &shrike_buffer[row * SHRIKE_W + px];
-                *to = value > 10U ? shrike_mix(*to, shrike_colour[0], (value - 10U) * 85U)
-                                  : shrike_colour[value - 1U];
+                *to = value == 31U ? shrike_mix(*to, SHRIKE_INK, 128U) : colour[value - 1U];
             }
             if (++column == pose->width) column = 0U, row++;
         }
@@ -384,7 +385,7 @@ static void shrike_scene(int hero_dx) {
     shrike_halftone();
     shrike_quad(0, SHRIKE_H, 474, 354, 488, 368, SHRIKE_PAPER);
     shrike_quad(0, SHRIKE_H, 496, 376, SHRIKE_W, SHRIKE_W, SHRIKE_LIME);
-    shrike_hero(shrike_pose_shown, 318 + hero_dx, 2);
+    shrike_hero(shrike_pose_shown, hero_dx);
 }
 
 /* ---- the words ---- */

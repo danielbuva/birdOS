@@ -86,6 +86,7 @@ MODELS = {
         "kernel/bird-boot/boot.c": ("f", "uboot load boot"),
         "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
         "tools/system/late-archive.patch": ("a", ""),
+        "firmware/bird-uboot-flash.sh": ("a", ""),
     },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
