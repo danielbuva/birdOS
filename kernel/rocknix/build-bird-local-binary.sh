@@ -219,7 +219,8 @@ compile_launcher() {
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
 			# +2 KB: the second card's row.
-			MAX_BYTES=634000
+			# +6 KB: collections.
+			MAX_BYTES=640000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
@@ -232,7 +233,8 @@ compile_launcher() {
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
-			MAX_BYTES=637000
+			# +6 KB: collections.
+			MAX_BYTES=643000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
@@ -343,7 +345,8 @@ compile_worker() {
 	chmod 0755 "$OUTPUT_PATH"
 	validate_binary "$OUTPUT_PATH" "$STATIC_ERROR" "$INTERP_ERROR"
 	if [ "$COMPONENT" = bird-input-tester ]; then
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 40960 ] || \
+		# +5 KB: naming, renaming and deleting a collection.
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 46080 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }

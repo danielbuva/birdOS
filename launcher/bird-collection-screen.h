@@ -1,0 +1,327 @@
+/* Naming, renaming and deleting a collection (docs/COLLECTIONS.md).
+ *
+ * The menu leaves what it wants in the launch request, "new" and an address or
+ * "edit" and a name, and exits; this is the screen that does it. Included by
+ * bird-input-tester.c behind the keyboard. */
+#ifndef BIRD_COLLECTION_SCREEN_H
+#define BIRD_COLLECTION_SCREEN_H
+
+#define COLLECTION_DIRECTORY "/storage/bird-data/Bird/state/collections"
+#define COLLECTION_REQUEST "/run/bird/bird-launch-request"
+#define COLLECTION_NAME_LIMIT 63
+#define COLLECTION_VALUE_MAX 511
+#define COLLECTION_PATH_MAX (sizeof(COLLECTION_DIRECTORY) + COLLECTION_NAME_LIMIT + 8U)
+
+#define COLLECTION_ROWS 0    /* rename or delete */
+#define COLLECTION_NAMING 1
+#define COLLECTION_ASK 2     /* really delete? */
+#define COLLECTION_FAILED 3
+
+struct collection_screen {
+    int view;
+    int selected;
+    int renaming; /* else a new one */
+    char value[COLLECTION_VALUE_MAX + 1]; /* the address, or the old name */
+    struct keyboard keys;
+};
+
+static void collection_file_path(const char *name, const char *suffix, char *out) {
+    const char *parts[4] = {COLLECTION_DIRECTORY "/", name, suffix, 0};
+    int at = 0;
+    for (int part = 0; parts[part]; part++)
+        for (const char *from = parts[part]; *from; from++) out[at++] = *from;
+    out[at] = '\0';
+}
+
+static int collection_exists(const char *path) {
+    long fd = sys_open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    sys_close((int)fd);
+    return 1;
+}
+
+static int collection_rename_file(const char *from, const char *to) {
+    return syscall6(38, AT_FDCWD, (long)from, AT_FDCWD, (long)to, 0, 0) == 0;
+}
+
+static void collection_unlink(const char *path) {
+    (void)syscall6(35, AT_FDCWD, (long)path, 0, 0, 0, 0);
+}
+
+static void collection_sync_directory(void) {
+    long fd = sys_open(COLLECTION_DIRECTORY, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    (void)syscall6(82, fd, 0, 0, 0, 0, 0);
+    sys_close((int)fd);
+}
+
+static int collection_write(int fd, const char *bytes, long length) {
+    while (length > 0) {
+        long n = sys_write(fd, bytes, (u64)length);
+        if (n == -EINTR) continue;
+        if (n <= 0) return 0;
+        bytes += n;
+        length -= n;
+    }
+    return 1;
+}
+
+/* Puts the address in the collection of this name, making it if it is new.
+ * The old lines are copied into a new file that replaces it. */
+static int collection_add(const char *name, const char *address) {
+    char path[COLLECTION_PATH_MAX];
+    char temp[COLLECTION_PATH_MAX];
+    char chunk[512];
+    long in;
+    long out;
+    int held = 0;
+    int at = 0;      /* how much of the address the line matches, or -1 */
+    char last = '\n';
+    int failed = 0;
+    int length = string_length(address);
+    (void)syscall6(34, AT_FDCWD, (long)COLLECTION_DIRECTORY, 0700, 0, 0, 0);
+    collection_file_path(name, ".txt", path);
+    collection_file_path(name, ".tmp", temp);
+    out = sys_open_mode(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (out < 0) return 0;
+    in = sys_open(path, O_RDONLY | O_CLOEXEC);
+    if (in < 0 && in != -ENOENT) failed = 1;
+    while (in >= 0 && !failed) {
+        long n = sys_read((int)in, chunk, sizeof(chunk));
+        if (n == -EINTR) continue;
+        if (n <= 0) {
+            failed = n < 0;
+            break;
+        }
+        for (long i = 0; i < n; i++) {
+            last = chunk[i];
+            if (last == '\n') {
+                held |= at == length;
+                at = 0;
+            } else if (at >= 0 && at < length && last == address[at]) {
+                at++;
+            } else if (!(last == '\r' && at == length)) {
+                at = -1;
+            }
+        }
+        failed = !collection_write((int)out, chunk, n);
+    }
+    held |= at == length;
+    if (in >= 0) sys_close((int)in);
+    if (!failed && last != '\n') failed = !collection_write((int)out, "\n", 1);
+    if (!failed && !held)
+        failed = !collection_write((int)out, address, length) ||
+                 !collection_write((int)out, "\n", 1);
+    failed = failed || syscall6(82, out, 0, 0, 0, 0, 0) < 0;
+    failed = sys_close((int)out) < 0 || failed;
+    if (!failed) failed = !collection_rename_file(temp, path);
+    if (failed) {
+        collection_unlink(temp);
+        return 0;
+    }
+    collection_sync_directory();
+    return 1;
+}
+
+static int collection_same_name(const char *a, const char *b) {
+    for (;; a++, b++) {
+        char x = *a >= 'A' && *a <= 'Z' ? (char)(*a + 32) : *a;
+        char y = *b >= 'A' && *b <= 'Z' ? (char)(*b + 32) : *b;
+        if (x != y) return 0;
+        if (!x) return 1;
+    }
+}
+
+/* 1: renamed. 0: it failed. -1: another collection has that name. */
+static int collection_rename(const char *old, const char *name) {
+    char from[COLLECTION_PATH_MAX];
+    char to[COLLECTION_PATH_MAX];
+    char temp[COLLECTION_PATH_MAX];
+    collection_file_path(old, ".txt", from);
+    collection_file_path(name, ".txt", to);
+    collection_file_path(name, ".tmp", temp);
+    if (!collection_same_name(old, name)) {
+        if (collection_exists(to)) return -1;
+        if (!collection_rename_file(from, to)) return 0;
+    } else if (!collection_rename_file(from, temp)) {
+        /* The card takes "rpg" and "RPG" for one file, so a change of capitals
+         * goes by way of a third name. */
+        return 0;
+    } else if (!collection_rename_file(temp, to)) {
+        (void)collection_rename_file(temp, from);
+        return 0;
+    }
+    collection_sync_directory();
+    return 1;
+}
+
+/* Spaces off both ends. Returns what is wrong with the name, or 0. */
+static const char *collection_name_fault(char *name) {
+    int start = 0;
+    int length = 0;
+    while (name[start] == ' ') start++;
+    while (name[start + length]) {
+        name[length] = name[start + length];
+        length++;
+    }
+    while (length && name[length - 1] == ' ') length--;
+    name[length] = '\0';
+    if (!length) return "TYPE A NAME";
+    if (name[0] == '.') return "A NAME CAN'T START WITH A DOT";
+    for (int i = 0; i < length; i++)
+        for (const char *no = "\"*/:<>?\\|"; *no; no++)
+            if (name[i] == *no) return "A NAME CAN'T HOLD \" * / : < > ? \\ |";
+    return 0;
+}
+
+static void collection_draw_rows(const struct collection_screen *screen) {
+    static const char *const names[2] = {"RENAME", "DELETE"};
+    for (int row = 0; row < 2; row++) {
+        int selected = row == screen->selected;
+        rectangle(50, 140 + row * 56, 620, 46, selected ? WIFI_COLOR_BAR : WIFI_COLOR_KEY);
+        label_text(66, 150 + row * 56, names[row], 3,
+                   selected ? WIFI_COLOR_BAR_TEXT : COLOR_TEXT);
+    }
+}
+
+static void collection_show(struct collection_screen *screen, int view) {
+    screen->view = view;
+    screen_clear();
+    if (view == COLLECTION_NAMING) {
+        label_text(50, 76, screen->renaming ? "RENAME THE COLLECTION"
+                                            : "NAME THE NEW COLLECTION", 2, COLOR_MUTED);
+        screen->keys.done = "SAVE";
+        keyboard_draw(&screen->keys);
+        label_text(50, 440, "A TYPE  B DELETE  Y PAGE  SELECT CANCEL  START SAVE", 2, WIFI_COLOR_BAR);
+    } else if (view == COLLECTION_ROWS) {
+        label_text(50, 76, screen->value, 3, COLOR_TEXT);
+        collection_draw_rows(screen);
+        label_text(50, 440, "A CHOOSE   B BACK", 2, WIFI_COLOR_BAR);
+    } else if (view == COLLECTION_ASK) {
+        label_text(50, 150, "DELETE", 3, COLOR_TEXT);
+        label_text(50, 200, screen->value, 3, COLOR_TEXT);
+        label_text(50, 260, "ITS GAMES STAY ON THE CARD", 2, COLOR_MUTED);
+        label_text(50, 440, "A DELETE   B KEEP", 2, WIFI_COLOR_BAR);
+    } else {
+        label_text(50, 150, "COULDN'T SAVE", 3, COLOR_DANGER);
+        label_text(50, 440, "A OR B BACK", 2, WIFI_COLOR_BAR);
+    }
+}
+
+/* One press. 0 when the screen is done. */
+static int collection_press(struct collection_screen *screen, u16 code) {
+    if (screen->view == COLLECTION_FAILED)
+        return code != BIRD_BUTTON_A && code != BIRD_BUTTON_B;
+    if (screen->view == COLLECTION_ROWS) {
+        if (code == BIRD_BUTTON_B) return 0;
+        if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
+            screen->selected ^= 1;
+            collection_draw_rows(screen);
+        } else if (code == BIRD_BUTTON_A && screen->selected) {
+            collection_show(screen, COLLECTION_ASK);
+        } else if (code == BIRD_BUTTON_A) {
+            keyboard_start(&screen->keys, screen->value);
+            collection_show(screen, COLLECTION_NAMING);
+        }
+    } else if (screen->view == COLLECTION_ASK) {
+        if (code == BIRD_BUTTON_B) {
+            collection_show(screen, COLLECTION_ROWS);
+        } else if (code == BIRD_BUTTON_A) {
+            char path[COLLECTION_PATH_MAX];
+            collection_file_path(screen->value, ".txt", path);
+            collection_unlink(path);
+            if (collection_exists(path)) {
+                collection_show(screen, COLLECTION_FAILED);
+                return 1;
+            }
+            collection_sync_directory();
+            return 0;
+        }
+    } else {
+        int result;
+        if (code == BTN_SELECT) result = KEYBOARD_LEAVE;
+        else result = keyboard_press(&screen->keys, code, COLLECTION_NAME_LIMIT);
+        if (result == KEYBOARD_LEAVE) {
+            if (!screen->renaming) return 0;
+            collection_show(screen, COLLECTION_ROWS);
+        } else if (result == KEYBOARD_TYPED) {
+            keyboard_status(&screen->keys, 0);
+        } else if (result == KEYBOARD_FULL) {
+            keyboard_status(&screen->keys, "THAT'S THE LONGEST A NAME CAN BE");
+        } else if (result == KEYBOARD_DONE) {
+            char name[KEYBOARD_TEXT_MAX + 1];
+            const char *fault;
+            int saved;
+            for (int i = 0; i <= screen->keys.length; i++) name[i] = screen->keys.text[i];
+            fault = collection_name_fault(name);
+            if (fault) {
+                keyboard_status(&screen->keys, fault);
+                return 1;
+            }
+            saved = screen->renaming ? collection_rename(screen->value, name)
+                                     : collection_add(name, screen->value);
+            if (saved < 0) keyboard_status(&screen->keys, "ANOTHER COLLECTION HAS THAT NAME");
+            else if (!saved) collection_show(screen, COLLECTION_FAILED);
+            else return 0;
+        }
+    }
+    return 1;
+}
+
+/* "new\nADDRESS\n" or "edit\nNAME\n", read once and removed. */
+static int collection_take_request(struct collection_screen *screen) {
+    char text[COLLECTION_VALUE_MAX + 8];
+    long fd = sys_open(COLLECTION_REQUEST, O_RDONLY | O_CLOEXEC);
+    long length = 0;
+    int at = 0;
+    int out = 0;
+    if (fd < 0) return 0;
+    for (;;) {
+        long n = sys_read((int)fd, text + length, sizeof(text) - 1U - (u64)length);
+        if (n == -EINTR) continue;
+        if (n <= 0) break;
+        length += n;
+    }
+    sys_close((int)fd);
+    collection_unlink(COLLECTION_REQUEST);
+    text[length] = '\0';
+    while (text[at] && text[at] != '\n') at++;
+    if (!text[at]) return 0;
+    text[at++] = '\0';
+    while (text[at] && text[at] != '\n' && out < COLLECTION_VALUE_MAX)
+        screen->value[out++] = text[at++];
+    screen->value[out] = '\0';
+    if (!out || text[at] != '\n') return 0;
+    screen->renaming = strings_equal(text, "edit");
+    if (screen->renaming)
+        return out <= COLLECTION_NAME_LIMIT && screen->value[0] != '.';
+    return strings_equal(text, "new");
+}
+
+static void collection_application(void) {
+    static struct collection_screen screen;
+    int input;
+    if (!collection_take_request(&screen)) return;
+    input = open_gamepad();
+    if (input < 0) return;
+    framebuffer_fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);
+    if (framebuffer_fd < 0) {
+        sys_close(input);
+        return;
+    }
+    framebuffer = sys_mmap(framebuffer_fd, BIRD_DEVICE_FB_MAPPING_BYTES);
+    if ((long)framebuffer >= 0) {
+        screen.selected = 0;
+        keyboard_start(&screen.keys, "");
+        collection_show(&screen, screen.renaming ? COLLECTION_ROWS : COLLECTION_NAMING);
+        for (;;) {
+            u16 code = input_next_press(input);
+            if (!code || !collection_press(&screen, code)) break;
+        }
+        (void)sys_munmap((void *)framebuffer, BIRD_DEVICE_FB_MAPPING_BYTES);
+    }
+    sys_close(framebuffer_fd);
+    sys_close(input);
+}
+
+#endif
