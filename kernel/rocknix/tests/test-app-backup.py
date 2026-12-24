@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import unittest
 from unittest import mock
@@ -18,6 +19,7 @@ spec.loader.exec_module(P)
 T, S = P.T, P.S
 sys.path.insert(0, str(ROOT/"apps/backup"))
 import backup_app as A  # noqa: E402
+import sync_people as people  # noqa: E402
 import sync_spare as spare  # noqa: E402
 
 GAME, OTHER, CLOCKED, save, row = T.GAME, T.OTHER, T.CLOCKED, T.save, P.row
@@ -251,12 +253,179 @@ class Screens(T.Base):
         self.assertEqual((self.slot/"0/birdOS/states"/STATE.removeprefix("States/")).read_bytes(), b"state two")
         # A state comes back, and stopping leaves the card alone.
         state.unlink()
-        self.person(("BACK UP NOW", row(3)), ("SAVE STATES", "yes"), ("SAVE STATES", "ok"), ("BACK UP NOW", row(4)),
+        self.person(("BACK UP NOW", row(3)), ("SAVE STATES", "yes"), ("SAVE STATES", "ok"), ("BACK UP NOW", row(5)),
                     ("STOP BACKING UP", "yes"))
         self.assertEqual(state.read_bytes(), b"state two")
         self.assertIsNone(json.loads((self.home/"sign-in.json").read_text())["token"])
         self.assertEqual((self.slot/"0"/FILE).read_bytes(), save(2))
         self.assertEqual(self.mounted, [])
+
+    # -- several people (docs/PLAYERS.md)
+    def players(self, card, *lines):
+        top = card.data/"Bird/players"
+        for ident, name, kind in lines:
+            (top/ident).mkdir(parents=True, exist_ok=True)
+        (top/"names").write_text("1\tDANI\tplayer\n" + "".join("\t".join(p) + "\n" for p in lines))
+
+    def theirs(self, card, ident, data=None, title=GAME):
+        path = card.data/"Bird/players"/ident/card.item(title, ".srm").path
+        if data is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        return path
+
+    def folder(self, ident, card=None):
+        key = ((card or self.one).data/"Bird/players"/ident/"key").read_text().strip()
+        return self.slot/"0/birdOS/players"/key
+
+    def ready(self, **more):
+        (self.slot/"0").mkdir(parents=True, exist_ok=True)
+        store = spare.Spare(self.slot/"0")
+        store.begin()
+        T.engine.write_state(self.home/"sign-in.json", {"token": True, "after": True, "card": store.id, "last": 1, **more})
+
+    def back_up(self, *more):
+        return self.person(("BACK UP NOW", row(0)), *more, ("DONE", "back"), ("BACK UP NOW", "back"))
+
+    def move_to(self, name):
+        """The same card in the slot of another handheld."""
+        card = self.card(name)
+        (card.data/"Bird/state/saves-p2").touch()
+        S.DATA, S.RUN, self.home = card.data, card.run, card.home
+        os.environ["HOME"] = str(card.home)
+        self.ready(last=0)
+        return card
+
+    def test_everyone_has_a_folder_of_their_own(self):
+        self.players(self.one, ("2", "SARA", "player"), ("3", "MIA", "kid"), ("4", "OLD", "removed"), ("guest", "GUEST", "guest"))
+        self.put(self.one, GAME, save(1))
+        for n, ident in enumerate(("2", "3", "4", "guest"), 2):
+            self.theirs(self.one, ident, save(n))
+        data = self.one.data/"Bird/players/2"
+        (self.one.data/"ROMS/NDS").mkdir()
+        (self.one.data/"ROMS/NDS/Game.nds").write_bytes(b"game")
+        for name, content in (("nds/Game.dsv", b"\1ds"), ("States/mgba_p2_s2/x/a.state", b"state")):
+            (data/name).parent.mkdir(parents=True, exist_ok=True)
+            (data/name).write_bytes(content)
+        (data/"dc").mkdir()
+        vmu = T.engine.cards.vmu_blank()
+        (data/"dc/vmu_save_A1.bin").write_bytes(vmu)
+        self.ready()
+        self.back_up()
+        name = FILE.removeprefix("birdOS/")
+        self.assertEqual((self.slot/"0"/FILE).read_bytes(), save(1))
+        for n, ident in enumerate(("2", "3", "4", "guest"), 2):
+            self.assertEqual((self.folder(ident)/name).read_bytes(), save(n))
+        self.assertEqual((self.folder("2")/"saves/NDS/Game.dsv").read_bytes(), b"\1ds")
+        self.assertEqual((self.folder("2")/"states/mgba_p2_s2/x/a.state").read_bytes(), b"state")
+        self.assertFalse((self.slot/"0/birdOS/saves/NDS").exists())
+        self.assertFalse((self.slot/"0/birdOS/states").exists())
+        self.assertEqual(json.loads((self.folder("2")/"player.json").read_text()), {"name": "SARA", "kind": "player"})
+        # One that got lost here comes back to its owner and to nobody else.
+        self.theirs(self.one, "3").unlink()
+        self.back_up()
+        self.assertEqual(self.theirs(self.one, "3").read_bytes(), save(3))
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(1))
+        # After a game, whoever plays by now.
+        self.theirs(self.one, "2", save(9))
+        (self.one.run/"player").write_text("3\n")
+        self.assertEqual(S.in_background(A.Backup, "/storage/roms/" + GAME), 0)
+        self.assertEqual((self.folder("2")/name).read_bytes(), save(9))
+        self.assertEqual((self.slot/"0"/FILE).read_bytes(), save(1))
+
+    def test_a_new_guest_does_not_get_the_last_ones_saves(self):
+        self.players(self.one, ("guest", "GUEST", "guest"))
+        self.theirs(self.one, "guest", save(1))
+        self.ready()
+        self.back_up()
+        old = self.folder("guest")
+        shutil.rmtree(self.one.data/"Bird/players/guest")       # START FRESH
+        (self.one.data/"Bird/players/guest").mkdir()
+        self.back_up()
+        self.assertFalse(self.theirs(self.one, "guest").exists())
+        self.assertNotEqual(self.folder("guest"), old)
+        self.assertEqual((old/FILE.removeprefix("birdOS/")).read_bytes(), save(1))
+
+    def test_player_two_of_another_handheld_is_someone_else(self):
+        self.players(self.one, ("2", "SARA", "player"))
+        self.theirs(self.one, "2", save(1))
+        state = self.one.data/"Bird/players/2"/STATE
+        state.parent.mkdir(parents=True)
+        state.write_bytes(b"state")
+        self.ready()
+        self.back_up()
+        mine = self.folder("2")
+        two = self.move_to("two")
+        self.players(two, ("2", "TOM", "player"))
+        self.theirs(two, "2", save(2))
+        self.person(("BACK UP NOW", row(0)), ("message", "ok"), ("DONE", "back"), ("BACK UP NOW", "back"))
+        self.assertEqual(self.theirs(two, "2").read_bytes(), save(2))
+        self.assertEqual((mine/FILE.removeprefix("birdOS/")).read_bytes(), save(1))
+        # Sara comes over, under a number of her own.
+        self.person(("BACK UP NOW", row(4)), ("WHO COMES BACK?", row(0)), ("SARA", "yes"), ("SARA", "ok"), ("BACK UP NOW", "back"))
+        self.assertEqual((two.data/"Bird/players/names").read_text(), "1\tDANI\tplayer\n2\tTOM\tplayer\n3\tSARA\tplayer\n")
+        self.assertEqual(self.theirs(two, "3").read_bytes(), save(1))
+        self.assertEqual((two.data/"Bird/players/3"/STATE).read_bytes(), b"state")
+        self.assertEqual(self.theirs(two, "2").read_bytes(), save(2))
+        self.assertEqual(self.folder("3", two), mine)
+        self.person(("BACK UP NOW", row(4)), ("PLAYERS", "ok"), ("BACK UP NOW", "back"))
+
+    def test_a_fresh_card_gets_a_player_back(self):
+        self.players(self.one, ("2", "SARA", "kid"), ("guest", "GUEST", "guest"))
+        self.theirs(self.one, "2", save(1))
+        self.theirs(self.one, "guest", save(2))
+        self.ready()
+        self.back_up()
+        two = self.move_to("two")
+        got = people.strangers(self.slot/"0/birdOS/players", [None])
+        self.assertEqual(sorted(p.name for p, _ in got), ["GUEST", "SARA"])
+        for name in ("SARA", "GUEST"):
+            who = next(p for p, _ in got if p.name == name)
+            self.assertIsNone(people.room_for(two.data, who))
+            people.bring(two.data, who, spare.write_on_card)
+        self.assertIn("START FRESH", people.room_for(two.data, who))
+        self.assertEqual((two.data/"Bird/players/names").read_text(),
+                         "1\tPLAYER 1\tplayer\n2\tSARA\tkid\nguest\tGUEST\tguest\n")
+        self.back_up()                                      # a cut before the saves: this brings them
+        self.assertEqual(self.theirs(two, "2").read_bytes(), save(1))
+        self.assertEqual(self.theirs(two, "guest").read_bytes(), save(2))
+        self.players(two, *((str(n), f"P{n}", "player") for n in range(2, 8)))
+        self.assertIn("Seven", people.room_for(two.data, people.Person("", "X")))
+
+    def test_a_question_says_whose_save_and_changes_only_theirs(self):
+        self.players(self.one, ("2", "SARA", "player"))
+        self.put(self.one, GAME, save(1))
+        self.theirs(self.one, "2", save(2))
+        self.ready()
+        self.back_up()
+        name = FILE.removeprefix("birdOS/")
+        self.theirs(self.one, "2", save(3))
+        (self.folder("2")/name).write_bytes(save(4))
+        self.back_up(("WHICH SAVE IS RIGHT?", row(0)), ("SARA: Test Quest (USA)", row(1)))
+        self.assertEqual(self.theirs(self.one, "2").read_bytes(), save(4))
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(1))
+        # What it replaced is Sara's too.
+        self.person(("BACK UP NOW", row(2)), ("WHOSE SAVES?", row(0)), ("OLDER SAVES", "ok"), ("WHOSE SAVES?", row(1)),
+                    ("OLDER SAVES", "back"), ("WHOSE SAVES?", "back"), ("BACK UP NOW", "back"))
+        self.assertTrue(any((self.one.data/"Bird/players/2/sync/kept").rglob("*.srm")))
+        self.assertFalse((self.one.data/"Bird/sync/kept").exists())
+
+    def test_one_person_alone_leaves_no_trace_of_players(self):
+        self.put(self.one, GAME, save(1))
+        self.ready()
+        self.back_up()
+        self.assertFalse((self.one.data/"Bird/players").exists())
+        self.assertFalse((self.slot/"0/birdOS/players").exists())
+
+    def test_names_from_a_card_are_only_names(self):
+        self.assertEqual(people.clean("A\tB\n../" + "x" * 40), "AB../" + "x" * 11)
+        key = "0" * 16
+        place = self.top/"names"/key
+        place.mkdir(parents=True)
+        (self.top/"names/..evil").mkdir()
+        (place/"player.json").write_text('{"name": "\\n", "kind": "root"}')
+        (person, _), = people.strangers(self.top/"names", [None])
+        self.assertEqual((person.name, person.kind, person.key), ("PLAYER", "player", key))
 
     def test_without_the_card_a_game_changes_nothing(self):
         T.engine.write_state(self.home/"sign-in.json", {"token": True, "after": True, "card": "x"})

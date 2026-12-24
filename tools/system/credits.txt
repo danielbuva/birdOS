@@ -20,6 +20,7 @@ Linux, U-Boot, Trusted Firmware-A and the packages Buildroot builds.
 RetroArch and its assets by the libretro project; each core by its authors.
 KOReader, PPSSPP, OpenBOR, mpv, Box64 and Box86 by ptitSeb, PortMaster.
 QR codes: QR Code generator by Project Nayuki (MIT).
+PDF guides: bird-page (AGPL-3.0-or-later, our code) with MuPDF by Artifex.
 The letters of game guides: Spleen, BSD-2-Clause, its notice:
 
 Copyright (c) 2018-2026, Frederic Cambus

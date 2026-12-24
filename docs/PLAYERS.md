@@ -24,9 +24,10 @@ unit ([what a unit must check](#on-a-handheld)).
   brings both back. Only the guest's saves can be deleted, by Start fresh, after a question.
 - **A kid:** X on a name marks it. Choosing that player turns the [Kids lock](MENU.md#locking-the-menu)
   on first. Choosing somebody never turns a lock off: that takes the buttons, and the code if there is one.
-- **Sync, backup and achievements belong to the first player.** The sync and backup apps read and write the card itself,
+- **[Backup](../apps/backup/README.md#several-players) covers everybody**, the guest and removed players too, each in a folder of
+  their own on the second card.
+- **Sync with a server and achievements belong to the first player.** The sync apps read and write the card itself,
   so they see the first player's saves whoever plays. Unlocks are off for everyone else.
-  **Other players' saves are therefore in no backup yet**; a copy of the whole card has them.
 - A few games that write into their own file have one save for all, as the file is shared.
 - [File transfer and Files](TRANSFER.md) show the saves of whoever is playing.
 - The PortMaster and [second card](SECOND_CARD.md) rules stay. The tag for another game of the same name is shared.
@@ -53,6 +54,8 @@ first player's files, and it is what sync and backup use.
 | `Bird/state/player` | The ID who plays, with a line end. No file, or `1`: the first player |
 | `Bird/players/names` | `ID<tab>NAME<tab>KIND` lines. Kind is `player`, `kid`, `guest` or `removed`. Ignore fields after it. Lost or damaged, the players return as PLAYER 2 and so on, from their folders |
 | `Bird/players/ID/` | `favorites.txt`, `recent.txt` and the folders above |
+| `Bird/players/ID/key` | Written by the first backup. Says who this is on any card, as a number is only good on one. It goes with a guest's saves, so the next guest never gets the last one's back |
+| `Bird/players/ID/sync/` | Saves a backup replaced, 20 for each game |
 | `/run/bird/player` | Exists while somebody else plays. Their ID, or `-` while the folders are being changed |
 
 An ID is up to 16 of `a-z0-9`: a number, or `guest`. A C program reads its lists through
@@ -61,8 +64,11 @@ An ID is up to 16 of `a-z0-9`: a number, or `guest`. A C program reads its lists
 ## Rules that keep saves apart
 
 1. **Nobody changes while a save is only in RAM.** Such a save is known by its path, so the next game
-   at that path would take it, or write it into someone else's folder. The screen writes it first, and
-   refuses when the card is full.
+   at that path would take it, or write it into someone else's folder. The screen writes it first, also one
+   the card refused before (`bird-scope save-again`), and refuses while the card is full. Make room and choose again.
+   Only the latest state of a game is tried again: an older one could replace a later one that a killed game left on the card.
+   A refused save whose later one is on the card (`superseded`) is only kept for rescue: it gets its owner's ID
+   in a file `player` and holds nobody up. With nobody's folders in place nothing is written at all.
 2. **The choice is written last.** A power cut in between leaves the player from before.
 3. **Not in place means nothing starts.** A file nobody can read, a missing folder or a failed mount:
    a game, a port and PortMaster only show WHO IS PLAYING?, and Manage > Players puts it right.
@@ -86,8 +92,9 @@ any one of rules 1, 3 or 4 is found.
 
 ## Left for later
 
-- Backup and sync for each player, and their own ports' saves.
-- Saves that a power off had to keep in `Bird/unsaved` name their player in a file `player`. Nothing reads it back yet.
+- Sync with a server for each player, and their own ports' saves.
+- Saves that a power off had to keep in `Bird/unsaved` name their player in a file `player`, also after a request over USB.
+  No file is the first player, `-` is not known. Nothing reads it back yet.
 
 ## On a handheld
 
@@ -98,10 +105,12 @@ any one of rules 1, 3 or 4 is found.
   goes on where it was left. Then the second player's again.
 - **PL3 Restart** as the second player, cold, with a game chosen as soon as the menu is up: whose save, and how long did it wait
   (`bird player=` in the supervisor's log)? Also Power held in a game, and a pulled battery or a 6 second hold in one.
-- **PL4 Change right after leaving** a PSP or a Dreamcast game: SAVING THE LAST GAME, then the change. With a full card: refused.
+- **PL4 Change right after leaving** a PSP or a Dreamcast game: SAVING THE LAST GAME, then the change. With a full card: refused, and after making room the same choice works without a restart.
 - **PL5 Guest:** a port and PortMaster refuse with a sentence. Start fresh empties the guest's saves only. PLAYER 1's are the same
   bytes before and after (compare a copy on the computer).
 - **PL6 Kid:** choosing locks the menu with only that player's Favorites. The buttons unlock it.
 - **PL7 Switch off** as another player: as fast as before, and the card is clean on a computer (`fsck.exfat`).
 - **PL8 The build before** started on the same card: PLAYER 1's saves and lists.
 - **PL9 Screen:** the names, the notes and the keyboard are readable, and the row fits in each language.
+- **PL10 Backup with two players and a guest:** BACK UP NOW, delete one save of each on the computer, back up again: each comes back to its
+  owner. Start fresh as a guest and back up: the last guest's saves stay away. Then BRING BACK A PLAYER on a fresh birdOS card.

@@ -818,8 +818,8 @@ int main(int argc, char **argv)
         return !strcmp(argv[2], "ports") ? !ports_ready() : part_ready(argv[2]) != PART_READY;
     if (argc == 2 && !strcmp(argv[1], "recover"))
         return recover();
-    if (argc == 2 && !strcmp(argv[1], "save"))
-        return drain_saves();
+    if (argc == 2 && (!strcmp(argv[1], "save") || !strcmp(argv[1], "save-again")))
+        return drain_saves(argv[1][4]);
     if (argc == 2 && !strcmp(argv[1], "adopt"))
         return adopt_all();
     if (argc == 4 && !strcmp(argv[1], "adopt")) {
