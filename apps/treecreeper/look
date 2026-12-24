@@ -1,0 +1,12 @@
+back 000000
+text e8e2cf
+panel 000000
+quiet 746f64
+bar f0c060
+bar-text 000000
+active f0c060
+active-text 000000
+good 92c25a
+bad d9685a
+game-menu-border 2
+game-menu-edge b07a4c
