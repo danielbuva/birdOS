@@ -846,7 +846,8 @@ run_content() {
 		# 1 means it cannot start, and the screen has said why.
 		[ "$?" -ne 1 ] || return 0
 	fi
-	if [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ]; then
+	# A linked game goes to the runner, which knows the link.
+	if [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ] && [ ! -e "${NETPLAY_DIR:-/run/bird/netplay}/args" ]; then
 		"$CONTENT_CLIENT" run "$REQUEST"
 		result=$?
 	fi
@@ -1018,6 +1019,25 @@ run_wifi() {
 	return 0
 }
 
+# Play > Together (docs/NETPLAY.md). The screen opens the link and leaves with
+# 23 to have its game started; the link and the radio go after the game.
+TOGETHER=${BIRD_TOGETHER:-/usr/bin/bird-together}
+LINK=${BIRD_LINK:-/usr/bin/bird-link}
+NETPLAY_DIR=${BIRD_NETPLAY_DIR:-/run/bird/netplay}
+run_together() {
+	local result=0
+	if [ ! -x "$TOGETHER" ] || [ ! -x /usr/libexec/iwd ]; then
+		printf 'bird together not on this card\n'
+		return 0
+	fi
+	"$TOGETHER" || result=$?
+	printf 'bird together screen result=%s uptime=' "$result"
+	uptime_now
+	[ "$result" -ne 23 ] || run_content "$REQUEST" || :
+	[ ! -e "$NETPLAY_DIR" ] || "$LINK" stop || printf 'bird together link stop unresolved\n'
+	return 0
+}
+
 # Quit > Sleep: the same standby as the power button. It returns once the button
 # or the lid has woken the handheld, or at once where standby is off, and the
 # menu comes back on the same row.
@@ -1106,6 +1126,7 @@ dispatch_handoff_action() {
 		22) consume_handoff_action && run_sleep ;;
 		23) consume_handoff_action && run_app ;;
 		24) consume_handoff_action && run_licenses ;;
+		25) consume_handoff_action && run_together ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1118,7 +1139,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1552,7 +1573,7 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
-	case "$RESULT" in 1[0-9]|2[0-4]) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-5]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
@@ -1574,6 +1595,7 @@ while :; do
 		22) run_sleep ;;
 		23) run_app ;;
 		24) run_licenses ;;
+		25) run_together ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed
