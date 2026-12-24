@@ -70,7 +70,7 @@ copy reached a ready app in the emulator.
 | ---: | --- | --- | --- |
 | 8 | **BL31 prints four lines, and SPL one.** At 115200 baud a character takes 87 microseconds | about 18 to 20 ms, and 4.4 ms for SPL's banner (`CONFIG_SPL_BANNER_PRINT`), estimate | Codex, Loader 2. **The SPL banner was on no list** |
 | 9 | U-Boot walks its device tree again and again: 40 million instructions with BL31's part | in step 3, bird-boot. Count confirms it: 42 million become 6 | loader thread, step 3 |
-| 10 | RAM set-up runs the full training **four times** (rank and width, columns, rows, then the final one). It could train once with the size every one of our units has, check that size, and fall back to the search | 16 to 17 of the 22 ms (estimate) | **dani decides.** Training stays live at every start, but this touches the RAM code |
+| 10 | RAM set-up runs the full training **four times** (rank and width, columns, rows, then the final one). It could train once with the size every one of our units has, check that size, and fall back to the search | 16 to 17 of the 22 ms (estimate) | **Written, in no loader** ([result](LPDDR3.md#trained-once)). A trial needs dani's OK. Training stays live at every start |
 | 11 | 6.3 ms of fixed waits in the first stage's card start | up to 5 ms (estimate) | Codex, Loader 2 |
 | 12 | The unpacking of the early archive is 42 million instructions on another CPU, `inflate` | nothing by itself, less memory traffic beside the drivers. Comes with the small archive | Dot, step 7 |
 | 13 | Creating every device in the tree is 12.9 of the 56 million on the boot CPU. Parts this handheld never uses still get a device | a few ms (estimate) | Dot, step 6 |
