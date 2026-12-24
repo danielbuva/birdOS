@@ -56,6 +56,7 @@
 #define CPU "/sys/devices/system/cpu/"
 #define GPU "/sys/devices/platform/soc/1800000.gpu/"
 #define GOVERNOR CPU "cpufreq/policy0/scaling_governor"
+#define PIECES "/sys/kernel/mm/transparent_hugepage/hugepages-64kB/enabled"
 
 static const struct { const char *path, *text; } fixed[] = {
     { PROFILE "001-device_config",
@@ -550,6 +551,12 @@ static void finish(void)
     start_volume();
     step("volume");
     contract(APPS_READY, "bird-application-v1");
+#ifdef BIRD_LARGE_PIECES
+    /* A game gets its memory in pieces of 64 KB instead of 4 (docs/CORTEX_A53.md). Only from
+     * here on: the start's small programs use too little of one to pay for clearing it. */
+    if (!put(PIECES, "always"))
+        note("bird-ready: memory stays in small pieces\n");
+#endif
     /* Past this point a game can run. It holds full speed, and the
      * supervisor settles the governor back at the menu. */
     if (!any("/run/bird", "content-runner-", ".state")) {

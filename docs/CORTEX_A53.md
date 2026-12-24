@@ -302,6 +302,30 @@ libstdc++ now starts last of all, as nothing else there needs it.
 `library_order=1` in [console.sh](../tools/system/console.sh), **off, in no build**. Owed: every program opened once with it, and
 a game's start on a unit, before and after.
 
+## Memory in larger pieces
+
+Linux gives a program its memory in pages of 4 KB: a fault, a page to clear and an entry in the address tables for each.
+Ours can also give 64 KB at once, and the Cortex-A53 then needs one entry instead of sixteen. It is a setting of Linux,
+off by default. Six games started on B with files already in memory, by turns with and without, 6 starts each way (PSP 18):
+
+| Milliseconds after the press | Sound, before | After | Picture, before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Nintendo 64 | 390 | 360 | 2,123 | 2,053 |
+| Dreamcast | 436 | 422 | 1,261 | 1,240 |
+| PSP, the game's first own drawing | 345 | 343 | 854 | 807 |
+| PlayStation | 312 | 308 | 454 | 442 |
+| Super Nintendo | 342 | 334 | 1,776 | 1,773 |
+| Game Boy | 229 | 231 | 275 | 274 |
+
+While playing, address misses halve and the processor does the same work in 0 to 2% fewer cycles. The emulators hold
+1 to 6 MB more, and Linux reports the same free memory. A Patapon start shows its title so dimly that our picture test
+sees it in some runs and only the next screen, 2.7 s later, in others, so its row takes the first drawing.
+
+`large_pieces=1` in [console.sh](../tools/system/console.sh), **off, in no build**: [bird-ready](../tools/system/bird-ready.c)
+writes the setting right after applications are ready, never before, because the start's many small programs would clear
+more than they use. When its scripts take over, that start keeps small pieces. Owed: whole starts on A, and a long PSP or
+Nintendo 64 game with memory nearly full.
+
 ## A kernel for this processor only
 
 `only_a53=1` in [kernel.sh](../tools/system/kernel.sh), **off, in no build**.
