@@ -14,7 +14,7 @@ mount_part "$STORAGE_IMAGE" /storage "loop,rw,noatime" ext4 || {
 }
 # Ask for bird-ready's small files beside the rest. A hint: nothing waits for it,
 # it keeps nothing, and no build needs it (early_warm in early.sh).
-[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot &
+[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot /flash/bird &
 
 printf 'bird-init step=storage_namespace\n' >/dev/kmsg || :
 # Keep the owning p6 mount outside the loop filesystem that its image backs.

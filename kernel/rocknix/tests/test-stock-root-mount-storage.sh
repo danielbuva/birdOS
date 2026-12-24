@@ -44,7 +44,7 @@ fi
 # Mounts only, on every start: no settings, no unit files, no program of the
 # SYSTEM image, nothing from the release's bird/ folder. One exception, a hint
 # that may be missing: the early archive's bird-warm asks for bird-ready's files.
-WARM='[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot &'
+WARM='[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot /flash/bird &'
 [ "$(grep -c bird-warm "$MOUNT_STORAGE")" -eq 1 ]
 if grep -Fvx "$WARM" "$MOUNT_STORAGE" | grep -Ev '^[[:space:]]*#' |
 	grep -E '/flash|/sysroot|/storage/[.]config|/run/(systemd|udev)|/proc/sys|busybox|chmod|(^|[[:space:]])cp[[:space:]]'; then

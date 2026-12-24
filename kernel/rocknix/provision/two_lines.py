@@ -59,7 +59,7 @@ fi
 # /storage open while a failed check takes the mounts back, so it waits for the verdict.
 WARM = """# Ask for bird-ready's small files beside the rest. A hint: nothing waits for it,
 # it keeps nothing, and no build needs it (early_warm in early.sh).
-[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot &
+[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot /flash/bird &
 """
 
 # /init's own steps for what is open already.

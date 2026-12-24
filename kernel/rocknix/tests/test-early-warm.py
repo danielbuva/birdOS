@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The early reader of the settings (tools/system/early-warm.c) asks for the files that bird-ready
-compares, for no other, whatever is missing, and it's off."""
+compares, for no other, whatever is missing, and it's off. Built for the menu's shell too, it asks
+for that behind them and for nothing twice."""
 from pathlib import Path
 import re
 import shutil
@@ -42,12 +43,13 @@ want = {("read", p) for p in reads} | {("look", p) for p in looks} | {("read", "
 
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)
-    subprocess.run([CC, "-DBIRD_HOST", "-O1", "-Wall", "-Wextra", "-Werror",
-                    ROOT / "tools/system/early-warm.c", "-o", tmp / "warm"], check=True)
-    storage, data, system = roots = tmp / "storage", tmp / "data", tmp / "system"
+    for name, more in (("warm", []), ("warm-shell", ["-DBIRD_WARM=2"])):
+        subprocess.run([CC, "-DBIRD_HOST", "-O1", "-Wall", "-Wextra", "-Werror", *more,
+                        ROOT / "tools/system/early-warm.c", "-o", tmp / name], check=True)
+    storage, data, system, scripts = roots = [tmp / x for x in ("storage", "data", "system", "scripts")]
 
-    def ask(*args):
-        done = subprocess.run([tmp / "warm", *args], capture_output=True, text=True)
+    def ask(*args, program="warm"):
+        done = subprocess.run([tmp / program, *args], capture_output=True, text=True)
         assert not done.stderr
         return done.returncode, [line.split() for line in done.stdout.splitlines()]
 
@@ -73,10 +75,31 @@ with tempfile.TemporaryDirectory() as directory:
     place(reads[4]).symlink_to("nowhere")
     assert len(ask(*roots)[1]) == len(want) - 2
 
+    # With the shell: the same first, then whole files, those on the way to "ready" in front.
+    first = ask(*roots)[1]
+    assert ask(*roots, program="warm-shell") == (0, first)      # none of it is there
+    kernel = re.search(r'define KERNEL "(.*)"', (ROOT / "kernel/rocknix/stock-root/bird-hand-over.c").read_text())[1]
+    line = ["usr/lib/systemd/systemd", "etc/passwd", f"usr/lib/kernel-overlays/base/lib/modules/{kernel}/modules.devname",
+            "usr/bin/bird-dev"]
+    shell = ["usr/bin/bash", "usr/lib/ld-linux-aarch64.so.1", "etc/ld.so.cache", "usr/lib/libc.so.6"]
+    order = (ROOT / "tools/system/system-boot-order.txt").read_text()
+    assert all(f"\n{x} " in "\n" + order for x in line[:1] + line[3:] + shell)
+    own = ["first-frame-prep.sh", "supervisor.sh"]
+    assert all((ROOT / "kernel/rocknix/stock-root" / x).is_file() for x in own)
+    for path in line + shell:
+        (system / path).parent.mkdir(parents=True, exist_ok=True)
+        (system / path).write_text("x\n")
+    for path in own:
+        (scripts / path).write_text("x\n")
+    assert ask(*roots, program="warm-shell") == (0, first + [["whole", x] for x in line + shell + own])
+    assert ask(*roots) == (0, first)
+    (scripts / "supervisor.sh").unlink(), (scripts / "first-frame-prep.sh").unlink(), scripts.rmdir()
+    assert ask(*roots, program="warm-shell") == (0, first + [["whole", x] for x in line + shell])
+
 recipe = (ROOT / "tools/system/early.sh").read_text()
 hook = (ROOT / "kernel/rocknix/stock-root/mount-storage.sh").read_text()
 assert "\nearly_warm=0\n" in recipe and recipe.count("early-warm.c") == 1
-call = "[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot &\n"
+call = "[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot /flash/bird &\n"
 assert hook.count("bird-warm") == 2 and call in hook
 # After /storage is open, before the folder it also reads is moved.
 assert hook.index("/storage \"loop,rw,noatime\"") < hook.index(call) < hook.index("mount --move /birddata")

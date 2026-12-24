@@ -8,7 +8,7 @@ programs, release loader and hooks, on the same card in these forms: one (today'
 (both lines), pack (bird.sqfs), pack-both, and pack-shell, where the native check is
 missing and the shell has to check and mount the pack. -tables adds bird-tables (early-tables.c),
 which asks for SYSTEM's folder lists early, and -warm bird-warm (early-warm.c), which asks for
-the files that bird-ready compares. SYSTEM is a small stand-in with lists as long
+the files that bird-ready compares, and for the menu's shell. SYSTEM is a small stand-in with lists as long
 as the real one's, whose PID 1 reports what it finds.
 All have to arrive with the same mounts. A damaged release, and every step of
 the data partition that can fail, has to stop all with the same reason, with
@@ -188,7 +188,7 @@ class Bench:
         self.hints = {}
         for hints in (("tables",), ("warm",), ("tables", "warm")):
             for hint in hints:
-                run("aarch64-linux-gnu-gcc", *flags, ROOT/f"tools/system/early-{hint}.c", "-o", root/f"usr/sbin/bird-{hint}")
+                run("aarch64-linux-gnu-gcc", *flags, "-DBIRD_WARM=2", ROOT/f"tools/system/early-{hint}.c", "-o", root/f"usr/sbin/bird-{hint}")
             self.hints[hints] = self.work/("initrd-"+"-".join(hints))
             self.hints[hints].write_bytes(archive(root))
             for hint in hints:
