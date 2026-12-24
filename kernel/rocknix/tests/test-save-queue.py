@@ -93,6 +93,49 @@ with tempfile.TemporaryDirectory() as tmp:
     save()
     assert not [p for p in run.glob("unsaved-*") if p != playing]
     assert first.wait(5) == 0 and calls() == [10, 11]
+
+    # What a game wrote by itself reaches the card a second after it ended,
+    # after the saves, storage before the partition its image lies on.
+    order = run / "order"
+    probe = Path(tmp) / "sync.c"
+    probe.write_text('#define main scope_main\n#include "tools/system/bird-scope.c"\n#undef main\n' + r'''
+static void note(const char *what, int fd)
+{
+    char link[64], at[256] = "";
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+    if (fd >= 0 && readlink(link, at, sizeof(at) - 1) < 0)
+        _exit(9);
+    FILE *f = fopen(BIRD_RUN "/order", "a");
+    fprintf(f, "%s %s\n", what, fd < 0 ? "" : basename(at));
+    fclose(f);
+}
+int __wrap_syncfs(int fd) { note("syncfs", fd); return 0; }
+int __wrap_fsync(int fd) { note("fsync", fd); return 0; }
+unsigned __wrap_sleep(unsigned s) { note(access(BIRD_RUN "/calls", F_OK) ? "early" : "sleep", -1); return s - 1; }
+int main(int argc, char **argv)
+{
+    (void)argv;
+    native = true;
+    int status = 0;
+    start_saves(argc > 1);
+    while (wait(&status) > 0)
+        ;
+    return WEXITSTATUS(status);
+}
+''')
+    for name in ("storage", "data"):
+        (Path(tmp) / name).mkdir()
+    subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
+                    f'-DBIRD_RUN="{run}"', f'-DSAVE_PROGRAM="{writer}"', f'-DSAVE_VOLUMES="{tmp}/storage","{tmp}/data"',
+                    f'-DCGROUP_SLICE="{tmp}/slice/"', f"-I{tmp}", f"-I{ROOT}", "-Wl,--wrap=syncfs,--wrap=fsync,--wrap=sleep", "-o", Path(tmp) / "sync",
+                    probe, *SYSTEMD_LIBS], check=True)
+    subprocess.run([Path(tmp) / "sync"], check=True)
+    assert not order.exists()
+    claim(12, "ok")
+    subprocess.run([Path(tmp) / "sync", "played"], check=True)
+    assert order.read_text().split("\n") == ["sleep ", "syncfs storage", "fsync storage", "syncfs data", "fsync data", ""]
+    assert calls() == [12] and (Path(tmp) / "slice/bird-save.scope").is_dir()
+
     # Out of memory, the game goes first and the writer behind the menu last.
     # Raising the score needs no privilege, so read that one back.
     source = (ROOT / "tools/system/bird-save-queue.h").read_text()
@@ -104,7 +147,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([CC, "-Wall", "-Werror",
                     "-o", Path(tmp) / "oom", probe], check=True)
     assert subprocess.check_output([Path(tmp) / "oom"], text=True) == "500\n"
-    writer_start = source[source.index("static void start_saves(void)"):]
-    assert writer_start.index("oom_score(OOM_SAVE);") < writer_start.index("_exit(drain_saves());")
+    writer_start = source[source.index("static void start_saves(bool played)"):]
+    assert writer_start.index("oom_score(OOM_SAVE);") < writer_start.index("drain_saves();")
     assert "oom_score(OOM_GAME);" in (ROOT / "tools/system/bird-run.h").read_text()
 print("PASS background save queue")
