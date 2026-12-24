@@ -36,6 +36,7 @@ manage.content.metadata	METADATA	later
 manage.content.saves	SAVES	page
 manage.content.saves.import	IMPORT SAVES	open	import-saves	save-import
 manage.content.recent	RECENT LIST	setting	recent-games
+manage.content.clips	CLIPS	later
 manage.storage	STORAGE	page
 manage.storage.cards	CARD 2	info	second-card
 manage.storage.backup	BACKUP & RESTORE	later
@@ -55,6 +56,9 @@ manage.appearance.tiles.7	7	setting	tile-7
 manage.appearance.tiles.8	8	setting	tile-8
 manage.appearance.tiles.9	9	setting	tile-9
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
+manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
+manage.appearance.sound	MENU SOUND	setting	menu-sound
+manage.appearance.saver	SCREENSAVER	setting	screensaver
 manage.appearance.frontends	FRONTENDS	later
 manage.appearance.themes	THEMES	apps
 manage.hardware	HARDWARE	page
@@ -80,6 +84,7 @@ manage.players	PLAYERS	open	players
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
 manage.system.gamelanguage	USE IN GAMES	setting	game-language
+manage.system.morelanguages	MORE LANGUAGES	later
 manage.system.lock	LOCK MODE	setting	lock-mode
 manage.system.code	UNLOCK CODE	setting	lock-code
 manage.system.information	INFORMATION	page
@@ -147,6 +152,14 @@ pictures	word	BESIDE		A GAME'S PICTURE, LIST AT LEFT
 pictures	word	BEHIND	behind	A GAME'S PICTURE BEHIND IT
 pictures	word	IN ROWS	rows	SMALL, BESIDE EVERY NAME
 pictures	word	OFF	off	ONLY THE LIST
+menu-sound	word	OFF		THE MENU IS SILENT
+menu-sound	word	CLICKS	clicks	A CLICK FOR EVERY PRESS
+menu-sound	word	MUSIC	music	BIRD/MUSIC, OR OUR TUNE
+menu-sound	word	BOTH	both	CLICKS AND MUSIC
+screensaver	word	OFF		ONLY THE MENU DIMS
+screensaver	word	ON	on	AT 1 MIN, DIMS AT 5 MIN
+game-clips	word	OFF		ONLY THE PICTURE
+game-clips	word	ON	on	A SHORT VIDEO BESIDE THE LIST
 tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-3	tiles	-	-	SWAPS PLACES IF IT HAS A TILE

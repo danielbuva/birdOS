@@ -259,7 +259,8 @@ card_work() {
 KEPT_SAVES=${BIRD_KEPT_SAVES:-/storage/bird-data/Bird/unsaved}
 KEPT_LIMIT=${BIRD_KEPT_LIMIT:-60}
 claim_settled() {
-	local id=$BOOT_ID-${1##*/unsaved-} file
+	local id=$BOOT_ID-${1##*/unsaved-} file who=${PLAYER_LOST:+-}
+	who=${who:-$PLAYER}
 	[ -d "$1" ] && [ ! -L "$1" ] || return 1
 	# The folder of a game that hangs. Its request was already refused and goes on.
 	claim_running "${1##*/unsaved-}" && return 0
@@ -270,10 +271,10 @@ claim_settled() {
 			[ ! -d "$2/$3" ] || exit 0
 			rm -rf "$2/new-$3"
 			mkdir -p "$2" && cp -r "$1" "$2/new-$3" &&
-				{ [ -z "$4" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
+				{ [ -z "$4" ] || [ -e "$2/new-$3/player" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
 				mv "$2/new-$3" "$2/$3" && exit 0
 			rm -rf "$2/new-$3"
-			exit 1' keep "$1" "$KEPT_SAVES" "$id" "$PLAYER" || return 1
+			exit 1' keep "$1" "$KEPT_SAVES" "$id" "$who" || return 1
 		printf 'bird shutdown kept an unwritten save=%s\n' "$KEPT_SAVES/$id"
 		return 0
 	done
@@ -365,6 +366,12 @@ PLAYER_CHOICE=${BIRD_PLAYER_CHOICE:-/storage/bird-data/Bird/state/player}
 PLAYER_NOW=${BIRD_PLAYER_NOW:-/run/bird/player}
 PLAYER=
 PLAYER_LOST=
+# For a request beside the supervisor: whose a save is that a power off keeps.
+# "-" says that it is not known. No folder is touched.
+player_known() {
+	{ IFS= read -r PLAYER <"$PLAYER_NOW"; } 2>/dev/null || PLAYER=
+	[ -n "$PLAYER" ] || [ ! -e "$PLAYER_CHOICE" ] || PLAYER=-
+}
 player_enter() {
 	PLAYER=
 	PLAYER_LOST=
@@ -487,7 +494,9 @@ finish_saves() {
 	for job in "$CONTENT_STATE_DIR"/unsaved-*/job; do
 		[ ! -f "$job" ] || waiting=$((waiting + 1))
 	done
-	if [ "$waiting" -gt 0 ]; then
+	# With nobody's folders in place a save would go to the first person's. It is
+	# kept beside the saves instead (docs/PLAYERS.md).
+	if [ "$waiting" -gt 0 ] && [ -z "$PLAYER_LOST" ] && [ "$PLAYER" != - ]; then
 		# The writer gives up on a save after two tries of 45 s.
 		card_work "$((WRITE_LIMIT * waiting))" "$CONTENT_CLIENT" save
 		uptime_now 'bird background saves finished uptime='
@@ -675,6 +684,7 @@ request_poweroff() {
 if [ -n "$REQUEST_MODE" ]; then
 	exec 2>&1
 	uptime_now "bird dev request=$REQUEST_MODE uptime="
+	player_known
 	if [ "$REQUEST_MODE" = poweroff ]; then
 		request_poweroff
 	else
@@ -923,6 +933,11 @@ run_content() {
 		"$result" "$CONTENT_EXIT_CLASS"
 	uptime_now
 	[ ! -e "$LIBRARY_CHANGED" ] || renew_library app
+	# A clip saved while playing (docs/CLIPS.md): Watch gets it behind the menu.
+	if [ -e "$CLIP_SAVED" ]; then
+		rm -f "$CLIP_SAVED"
+		start_library_index
+	fi
 	# 129, 130 and 143: something ended the session, such as a shutdown.
 	case "$result" in
 		129|130|143) ;;
@@ -1128,9 +1143,10 @@ APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
 run_app() {
 	local address= result=0
 	IFS= read -r address 2>/dev/null <"$REQUEST" || :
-	if [ "$address" = store ]; then
+	# Manage > System > More languages is a screen of the store too.
+	if [ "$address" = store ] || [ "$address" = languages ]; then
 		rm -f "$REQUEST"
-		"$APP_STORE" || result=$?
+		if [ "$address" = store ]; then "$APP_STORE" || result=$?; else "$APP_STORE" languages || result=$?; fi
 		# What it added may have something to wait for.
 		"$CONTENT_CLIENT" hook waiting </dev/null &
 		settle_launcher
@@ -1526,6 +1542,7 @@ start_app_hooks() {
 # The menu reads the catalogue as it starts, so this comes before it (0.54 s
 # on C) and only when something changed. An app says so with one file.
 LIBRARY_CHANGED=${BIRD_LIBRARY_CHANGED:-/run/bird/library-changed}
+CLIP_SAVED=${BIRD_CLIP_SAVED:-/run/bird/clip/saved}
 renew_library() {
 	rm -f "$LIBRARY_CHANGED"
 	[ -r "$LIBRARY_INDEX" ] && [ ! -e "$LIBRARY_INDEX_DISABLE" ] || return 0

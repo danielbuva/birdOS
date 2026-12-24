@@ -313,6 +313,11 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
+# The menu's sounds and music (docs/MENU.md). Started only when chosen.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -fno-asynchronous-unwind-tables -fno-unwind-tables \
+    -o usr/bin/bird-chime /recipe/bird-chime.c -lpulse
 # Manage > Software > Applications (docs/APPS.md). Idle until it is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -324,16 +329,38 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 install -m755 /recipe/bird-link.sh usr/bin/bird-link
+# The last 30 seconds of a game (docs/CLIPS.md): the recorder, which runs beside
+# a game only while the setting is on, and the saver, which a button starts.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -D_REENTRANT \
+    -isystem "$sdk/usr/include/spa-0.2" -isystem "$sdk/usr/include/pipewire-0.3" \
+    -o usr/bin/bird-clip /recipe/bird-clip.c -lpipewire-0.3
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -o usr/bin/bird-clip-save /recipe/bird-clip-save.c -lavformat -lavcodec -lavutil
+# The Bluetooth link's relay. bird-link starts it for one session.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-linkd /recipe/bird-linkd.c
 # Manage > Players (docs/PLAYERS.md). Runs from its row, and once behind the menu
 # when someone other than the first person plays.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
-# The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped. The guide
-# joins it once its letters are made before this step (apps/guide/build.sh).
-menu_flags=(-DMENU_NO_GUIDE)
-if [[ -f /tmp/guide/guide-font.h ]]; then menu_flags=(-I/tmp/guide /kit/apps/guide/guide.c -lm); fi
+# PDF, EPUB and picture guides: bird-page, a program of its own, from the MuPDF
+# source the reader stage already pins (apps/guide). The download stays out.
+# BIRD_GUIDE_PAGES=0 leaves it out, should this step fail: text guides still work.
+if [[ ${BIRD_GUIDE_PAGES:-1} = 1 && -f /inputs/providers/reader-mupdf.tar ]]; then
+    mkdir /tmp/mupdf
+    (cd /tmp/mupdf && "$host/cmake" -E tar xf /inputs/providers/reader-mupdf.tar)
+    CC="$host/aarch64-birdos-linux-gnu-gcc" bash /kit/apps/guide/page.sh usr/share/bird/guide /tmp/mupdf/mupdf-*-source
+    rm -rf /tmp/mupdf
+else
+    echo "Game guides: no bird-page in this image, text guides only" >&2
+fi
+# The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped, with
+# the game's guide reader compiled in (apps/guide).
+menu_flags=(/kit/apps/guide/guide.c -lm)
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
@@ -349,7 +376,7 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 # The Bluetooth switch and pairing (docs/BLUETOOTH.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract \
+    -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract -I/kit/launcher \
     -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1
 # Tools > Import saves (docs/DATA_V1.md). The supervisor runs it with the
 # system's python3; a card made without that choice leaves the folder out.

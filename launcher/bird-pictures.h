@@ -141,6 +141,7 @@ static __attribute__((noinline, minsize)) const struct art_entry *entry_of_game(
 /* One read for the picture and one short one for the details. */
 static __attribute__((noinline, minsize)) void read_picture(u32 item) {
     const struct art_entry *entry = entry_of_game(item);
+    clip_stop();
     picture_item = item;
     picture_width = picture_height = 0U;
     picture_has_about = 0;
@@ -537,6 +538,113 @@ static __attribute__((noinline, minsize)) void read_row_picture(u32 row) {
     draw_row_picture(item, row);
 }
 
+/* ---- a short clip in the panel ---- */
+
+#define CLIP_REST_MS 1000U  /* the highlight rests this long on a game first */
+#define CLIP_MAGIC 0x31504c4344524942ULL /* "BIRDCLP1" */
+struct clip_head { u64 magic; u16 width, height, fps, frames; };
+static int clip_fd = -1;
+static u32 clip_item = PICTURE_NOT_READ; /* the game last looked at */
+static u32 clip_frame, clip_frames, clip_frame_ms;
+static u64 clip_due_ms;
+
+static __attribute__((noinline, minsize)) void clip_stop(void) {
+    if (clip_fd >= 0) sys_close(clip_fd);
+    clip_fd = -1;
+    clip_item = PICTURE_NOT_READ;
+    clip_due_ms = 0U;
+}
+
+/* Only beside the list, and only for the game whose picture is up. */
+static __attribute__((noinline, minsize)) int clip_wanted(void) {
+    if (!clips_on || pictures_mode != PICTURES_BESIDE || beside != BESIDE_OPEN ||
+        !storage_ready || !view_takes_pictures() || picture_item >= ITEM_MEDIA ||
+        picture_item >= catalog.entry_count || selected_game() != picture_item) {
+        if (clip_item != PICTURE_NOT_READ) clip_stop();
+        return 0;
+    }
+    if (clip_item != PICTURE_NOT_READ && clip_item != picture_item) clip_stop();
+    return clip_item != picture_item || clip_fd >= 0 || clip_due_ms != 0U;
+}
+
+static __attribute__((noinline, minsize)) int read_clip_frame(u32 width, u32 height) {
+    u32 bytes = art_bytes(width, height);
+    return read_exact(clip_fd, picture_blocks, bytes, ART_UNIT + (u64)clip_frame * bytes) == 0;
+}
+
+/* The first frame takes the picture's place, with the name below it. */
+static __attribute__((noinline, minsize)) void open_clip(void) {
+    static const char digits[] = "0123456789abcdef";
+    struct clip_head head;
+    char name[sizeof("clips/") + 16U + sizeof(".clp")], *at = name;
+    u64 game = art_hash(catalog_entry_path(picture_item));
+    clip_item = picture_item;
+    clip_due_ms = 0U;
+    for (const char *from = "clips/"; *from;) *at++ = *from++;
+    for (int shift = 60; shift >= 0; shift -= 4) *at++ = digits[game >> shift & 15U];
+    for (const char *from = ".clp"; (*at = *from++);) at++;
+    clip_fd = open_art_file("", name);
+    if (clip_fd < 0) return;
+    clip_frame = 0U;
+    if (read_exact(clip_fd, &head, sizeof(head), 0U) < 0 || head.magic != CLIP_MAGIC ||
+        !head.width || head.width > PICTURE_MAX_WIDTH || (head.width & 3U) ||
+        !head.height || head.height > PICTURE_MAX_HEIGHT || (head.height & 3U) ||
+        !head.fps || head.fps > 30U || head.frames < 2U ||
+        !read_clip_frame(head.width, head.height)) {
+        sys_close(clip_fd);
+        clip_fd = -1;
+        return;
+    }
+    clip_frames = head.frames;
+    clip_frame_ms = 1000U / head.fps;
+    picture_width = head.width;
+    picture_height = head.height;
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    show_panel();
+    framebuffer_barrier();
+    clip_due_ms = boot_ms() + clip_frame_ms;
+}
+
+static __attribute__((noinline, minsize)) void next_clip_frame(void) {
+    u32 x = (u32)BESIDE_X + (BESIDE_WIDTH - picture_width) / 2U;
+    if (++clip_frame == clip_frames) clip_frame = 0U;
+    if (!read_clip_frame(picture_width, picture_height)) {
+        sys_close(clip_fd);
+        clip_fd = -1;
+        clip_due_ms = 0U;
+        return;
+    }
+    art_draw((u32 *)canvas + (u32)(PICTURE_TOP - MENU_TOP_BAR_Y) * RG34XX_FB_WIDTH + x,
+             RG34XX_FB_WIDTH, picture_blocks, picture_width, picture_height);
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    show_canvas((int)x, PICTURE_TOP, (int)x, (int)picture_width, (int)picture_height);
+    framebuffer_barrier();
+    clip_due_ms += clip_frame_ms;
+}
+
+static __attribute__((noinline, minsize)) u64 clip_poll_timeout(u64 timeout_ms) {
+    u64 now, wait;
+    if (!clip_wanted()) return timeout_ms;
+    now = boot_ms();
+    if (clip_item != picture_item && !clip_due_ms) clip_due_ms = now + CLIP_REST_MS;
+    wait = clip_due_ms > now ? clip_due_ms - now : 0U;
+    return wait < timeout_ms ? wait : timeout_ms;
+}
+
+static __attribute__((noinline, minsize)) int service_clip(long poll_result) {
+    u64 now;
+    if (poll_result != 0 || !clip_wanted()) return 0;
+    now = boot_ms();
+    if (!clip_due_ms || now < clip_due_ms) return 0;
+    if (clip_fd < 0) open_clip();
+    else {
+        /* Never catch up: a late frame moves the ones after it. */
+        if (now > clip_due_ms + clip_frame_ms) clip_due_ms = now;
+        next_clip_frame();
+    }
+    return 1;
+}
+
 /* ---- together ---- */
 
 static __attribute__((noinline, minsize)) void forget_pictures(void) {
@@ -545,6 +653,7 @@ static __attribute__((noinline, minsize)) void forget_pictures(void) {
 }
 
 static __attribute__((noinline, minsize)) void leave_pictures(void) {
+    clip_stop();
     if (!beside && !behind && !art_system[0]) return;
     close_beside();
     restore_wallpaper();

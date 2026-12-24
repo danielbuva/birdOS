@@ -35,7 +35,7 @@ def fail(fn, reason):
 menu = [line.split("\t") for line in (ROOT/"launcher/menu.tsv").read_text().splitlines()]
 named = {row[3]: row[4] for row in menu if len(row) > 4 and row[2] == "open" and row[4]}
 assert named == {"portmaster": "portmaster-runtime", "bluetooth": "bluetooth", "wifi": "wifi",
-                 "import-saves": "save-import"}, named
+                 "together": "wifi", "import-saves": "save-import"}, named
 assert {"portmaster-runtime", "save-import"} <= parts.keys()
 
 

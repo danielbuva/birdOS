@@ -195,6 +195,16 @@ n=5 each, alternating, median and range. Direction only:
 answers, an early client plays on the dummy output and moves to the speaker at
 the saved volume, the child is reaped, and a job that fails costs nothing.
 
+## Menu sounds
+
+`bird-chime` ([MENU](MENU.md#sounds-screensaver-and-clips)) is an ordinary Pulse client of the sound process, only
+when a person turns menu sounds on. It holds no stream while a game runs, in standby, or at rest, so it adds nothing
+to a game's sound path. Its buffer is 160 ms at most and it starts after 40 ms. Host-tested against a PulseAudio null
+sink, not yet against our module on a unit.
+
+With clicks on, `bird-click` opens the codec directly before the service starts, and the service waits for it in
+place of its own `aplay` job ([MENU](MENU.md#the-first-press)).
+
 ## If the sound process dies in a game
 
 The daemon returns in 1.1 s on C, but clients do not reconnect by themselves.

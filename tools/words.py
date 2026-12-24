@@ -34,9 +34,13 @@ SCREENS = {
     "launcher/bird-input-tester.c": "Button test and messages", "launcher/bird-wifi-screen.h": "Wi-Fi",
     "tools/system/bird-bluetooth.c": "Bluetooth", "tools/system/bird-licenses.c": "Licenses",
     "tools/system/bird-part.h": "Messages", "tools/system/bird-pair.h": "Play together",
-    "tools/system/bird-playlimit.c": "Screen time limit", "tools/system/bird-run.h": "Messages",
+    "tools/system/bird-playlimit.c": "Screen time limit", "tools/system/bird-players.c": "Players",
+    "tools/system/bird-run.h": "Messages",
     "tools/system/bird-stats.h": "Speed display in a game", "tools/system/bird-store-screen.h": "App store",
     "tools/system/bird-store.h": "App store", "tools/system/bird-together.c": "Play together",
+    "tools/system/bird-players.c": "Players", "apps/game-menu/game-menu.c": "Menu in a game",
+    "apps/game-menu/game-menu.h": "Menu in a game", "tools/system/bird-menu.h": "Menu in a game",
+    "kernel/rocknix/stock-root/bird-kiosk.c": "Menu in a game",
 }
 LINE = 51  # letters on the help or status line of a screen (bird-kit.c)
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:[^"\\\n]|\\.)*"(?:\s*"(?:[^"\\\n]|\\.)*")*|\'(?:[^\'\\\n]|\\.)*\'', re.S)
@@ -54,10 +58,15 @@ def menu_tool():
 
 
 def is_text(value: str, marks: str) -> bool:
-    """Words for a person, not a name the code uses: two capitals and no small
-    letter, outside the %-marks."""
+    """Words for a person, not a name the code uses: capitals only outside the
+    %-marks, or a sentence. Lines for a log start with Bird or end a line, and
+    a text with a line break in it can't stand in a .tsv."""
     bare = re.sub(marks, "", value)
-    return (len(re.findall("[A-Z]", bare)) >= 2 and not re.search(r"[a-z_\\=<>{}\[\]#]|^[-/]|/$|\.ROM$", bare)
+    if "\\n" in value or re.match(r"Bird |Accepted |Failed password|Server listening", bare):
+        return False
+    if re.match(r"[A-Z][A-Za-z'-]*[,:]? [A-Za-z0-9]", bare) and re.search("[a-z]", bare):
+        return not re.search(r"[_\\{}]|=%", value)
+    return (len(re.findall("[A-Z]", bare)) >= 2 and not re.search(r"[a-z_\\=<{}\[\]#]|^[-/>]|/$|\.ROM$", bare)
             and bare not in ("XX:XX:XX:XX:XX:XX", "0123456789ABCDEF", "KILL", "HUP", "CONT", "USR1", "USR2", "SIG", "PATH"))
 
 

@@ -1,0 +1,147 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* The menu's optional extras (docs/MENU.md, Sounds, screensaver and clips).
+ * Part of bird-launcher.c, which includes it after bird-pictures.h. All are off
+ * until chosen; off, a press costs one test each and nothing is opened.
+ *
+ * Sounds are made by bird-chime, a program of its own. The menu only tells it
+ * what happened, after drawing it, with one datagram that nobody waits for.
+ * The screensaver draws on the screen while every other drawing goes to a copy,
+ * which is put back when it ends. A clip is frames the scraper made ahead, in
+ * the blocks of its pictures: the menu decodes no video. */
+
+#define CHIME_MOVE 'm'
+#define CHIME_SELECT 's'
+#define CHIME_BACK 'b'
+#define CHIME_HERE 'h'   /* the menu is on the screen */
+#define CHIME_GONE 'g'   /* something else takes it: be silent at once */
+
+struct unix_address { u16 family; char path[108]; };
+
+static int extras_socket(void) {
+    return (int)sys_socket(1, 2 | O_CLOEXEC | O_NONBLOCK, 0);
+}
+
+static void extras_send(int fd, const struct unix_address *to, u32 path_bytes,
+                        const char *text, u32 length) {
+    (void)syscall6(206, fd, (long)text, length, 0x40 /* MSG_DONTWAIT */,
+                   (long)to, 2U + path_bytes);
+}
+
+/* The name is abstract, so it is the same for the early menu, whose paths are
+ * gone after switch_root. Before the card has said whether sounds are on, a
+ * press is sent anyway: bird-click may be listening (docs/MENU.md, The first
+ * press), and if nobody is, the send fails and that is all. */
+static __attribute__((noinline, minsize)) void chime(char what) {
+    static const struct unix_address address = {1, "\0bird-chime"};
+    static int fd = -1;
+    if (chime_known && !chime_mode) return;
+    if (fd < 0) fd = extras_socket();
+    if (fd >= 0) extras_send(fd, &address, sizeof("\0bird-chime") - 1U, &what, 1U);
+}
+
+/* The setting changed. bird-init starts bird-chime again, which reads it, and
+ * does not start it for off: the file is gone then. */
+static __attribute__((noinline, minsize)) void restart_chime(void) {
+    static const struct unix_address address = {1, "init.sock"};
+    static const char command[] = "restart bird-chime";
+    int fd;
+    if (runtime_dir_fd < 0 || syscall6(50 /* fchdir */, runtime_dir_fd, 0, 0, 0, 0, 0) < 0)
+        return;
+    fd = extras_socket();
+    if (fd < 0) return;
+    extras_send(fd, &address, sizeof("init.sock"), command, sizeof(command) - 1U);
+    sys_close(fd);
+}
+
+/* ---- the screensaver ---- */
+
+#define SAVER_STEP_MS 10000U
+#define SAVER_TRIES 4U
+_Static_assert(RG34XX_FB_STRIDE == RG34XX_FB_WIDTH * 4U, "the copy has the screen's shape");
+static u32 saver_hold[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT]
+    __attribute__((aligned(RETURN_PAGE)));
+static volatile u8 *saver_display;
+static u64 saver_due_ms;
+static u32 saver_seed;
+
+static u32 saver_random(u32 below) {
+    saver_seed = saver_seed * 1664525U + 1013904223U;
+    return below ? (saver_seed >> 8) % below : 0U;
+}
+
+static __attribute__((noinline, minsize)) void copy_screen(volatile u32 *to, const volatile u32 *from) {
+    for (u32 i = 0U; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i++) to[i] = from[i];
+}
+
+/* A game's picture at a new place, or the name of the system it runs. */
+static __attribute__((noinline, minsize)) void draw_saver(void) {
+    volatile u8 *hold = fb;
+    fb = saver_display;
+    rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, 0U);
+    picture_width = 0U;
+    /* Kids see the name only: a random game could be any on the card. */
+    if (pictures_installed && storage_ready && catalog.entry_count && menu_lock != MENU_LOCK_KIDS)
+        for (u32 i = 0U; i < SAVER_TRIES && !picture_width; i++)
+            read_picture(saver_random(catalog.entry_count));
+    if (picture_width) {
+        const char *name = catalog_entry_name(picture_item);
+        u32 length = (u32)string_length(name);
+        u32 x = 16U + saver_random(RG34XX_FB_WIDTH - 32U - PICTURE_MAX_WIDTH);
+        u32 y = 16U + saver_random(RG34XX_FB_HEIGHT - 64U - picture_height);
+        art_draw((u32 *)fb + y * RG34XX_FB_WIDTH + x, RG34XX_FB_WIDTH,
+                 picture_blocks, picture_width, picture_height);
+        if (length > PICTURE_TEXT) length = PICTURE_TEXT;
+        draw_text_limited((int)x, (int)(y + picture_height) + 10, name,
+                          MENU_LABEL_SCALE, color(150, 150, 150), length);
+    } else {
+        draw_text(16 + (int)saver_random(RG34XX_FB_WIDTH - 248U),
+                  16 + (int)saver_random(RG34XX_FB_HEIGHT - 72U),
+                  "BIRDOS", 6, color(150, 150, 150));
+    }
+    framebuffer_barrier();
+    fb = hold;
+    picture_item = PICTURE_NOT_READ;
+    saver_due_ms = boot_ms() + SAVER_STEP_MS;
+}
+
+/* A minute without a press. 0: the person did not ask for one. */
+static __attribute__((noinline, minsize)) int start_saver(void) {
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
+        !storage_ready || read_setting(SETTING_SCREENSAVER) != 1U)
+        return 0;
+    finish_slide();
+    clip_stop();
+    copy_screen(saver_hold, (volatile u32 *)fb);
+    saver_display = fb;
+    fb = (volatile u8 *)saver_hold;
+    saver = 1;
+    saver_seed = (u32)boot_ms();
+    draw_saver();
+    return 1;
+}
+
+static __attribute__((noinline, minsize)) void stop_saver(void) {
+    if (!saver) return;
+    saver = 0;
+    fb = saver_display;
+    copy_screen((volatile u32 *)fb, saver_hold);
+    framebuffer_barrier();
+    discard_pages(saver_hold, sizeof(saver_hold));
+    forget_pictures();
+    menu_dim_deadline_ms = 0U;
+}
+
+static u64 saver_poll_timeout(u64 timeout_ms) {
+    u64 now, wait;
+    if (!saver || menu_dim_level) return timeout_ms;
+    now = boot_ms();
+    wait = saver_due_ms > now ? saver_due_ms - now : 0U;
+    return wait < timeout_ms ? wait : timeout_ms;
+}
+
+static __attribute__((noinline, minsize)) int service_saver(long poll_result) {
+    if (poll_result != 0 || !saver || menu_dim_level || boot_ms() < saver_due_ms)
+        return 0;
+    draw_saver();
+    return 1;
+}

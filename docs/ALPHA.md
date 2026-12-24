@@ -72,6 +72,8 @@ The rest of this page is for the people building birdOS.
   later: nobody starts on them yet.
 - **One signature covers every optional part of a build.** What a person chose is not
   signed. Changing it can only add or drop parts we signed ([design](CHOICES.md)).
+- **Apps are part of the alpha** (dani, 2026-12-24). Create and Tools are on Home only
+  once they hold an app the person added.
 - **There is no release date.** We get it ready and release when dani says so.
 
 ## What blocks each release
@@ -109,7 +111,42 @@ days, large more. Sizes are estimates and leave out waiting for a person.
 | Release build and public image: two release keys, the empty `release` file beside them, `image.py --signed` with the trust file. No image has been made with a release key | Medium |
 | Source offer, license texts and a credit for Exophase. The bundle command, the texts in the image, the viewer and the page links are on `main`, not in a build. Left: a run on a real build, a port that uses Box on a handheld, and where the menu background came from ([where it stands](ALPHA_SOURCE_OFFER.md)) | Medium |
 | Host tests on GitHub are green again on `8637971a` (24 December). Some are still skipped there for missing packages | Small |
-| Every app and menu row testers can see has been used once on a handheld, or is hidden. With the app store off no app is visible. The [tester pass](TESTER_PASS.md) lists the menu rows a handheld still has to show | Medium |
+| Every app and menu row testers can see has been used once on a handheld, or is hidden. The apps are part of the alpha ([below](#apps-in-the-alpha)), so each one counts. The [tester pass](TESTER_PASS.md) lists what a handheld still has to show | Large |
+| [The app store and its apps](#apps-in-the-alpha) | Large |
+
+#### Apps in the alpha
+
+The store, the package format and the menu's side are on `main` ([APPS](APPS.md)). The store is
+still switched off. In order:
+
+| Step | Who |
+| --- | --- |
+| Make the apps key and its spare | dani |
+| Build the alpha with `apps.pub` beside the build's key ([release.sh](../tools/system/release.sh)), so it trusts the packages | A build |
+| Open the store: its `menu.tsv` row from `later` to `open app:store` | One line, once the key exists |
+| Build every package with the system's own compiler, its musl compiler and Docker, and make the list (`app.py catalogue`). No one command does this yet | A thread, on a machine with the system's SDK |
+| Publish the packages and `apps.tsv` as the GitHub release `apps` | dani says when |
+| Store checks A1 to A7 ([APPS](APPS.md#on-a-handheld)), then each app once on a handheld, or leave it out of the list | A person with a unit |
+
+An app left out of `apps.tsv` is not offered, so one that isn't ready does not hold the alpha.
+
+**Built on 2026-12-24 from `main`, with a throwaway key.** 21 recipes make a package, the store's
+own code adds all 21 to a folder card, and their rows show in the emulated menu. The browser was not
+rebuilt (hours; a package was built on 2026-12-23). Where the system's SDK or musl compiler is named
+below, Ubuntu's compiler stood in, so those packages are not ones to publish. **No app has run on a
+handheld.**
+
+| App | Built with | Before it goes on the list, beyond its handheld try |
+| --- | --- | --- |
+| Clock, Photos, Game picture, Shortcuts, Terminal | Its own recipe | |
+| Moonlight | Its own recipe | A PC with Sunshine |
+| Kerf, SunVox | Its own recipe | |
+| LittleGPTracker | Its own recipe, after a fix (the container lacked Pillow) | Silent until a person adds drum samples |
+| Brattoi | Its own recipe, after a fix (took the build host's libraries) | The logo's OK for birdOS |
+| File sharing, Files, Playtime, Scraper | Stand-in for musl | Screen limits do not cover installed apps |
+| Backup, Own cloud, RomM, Radio, Syncthing, Tailscale | Stand-in for the SDK | A real server or account |
+| Achievements | Ubuntu's compiler and libcurl | An SDK build of RetroArch and PPSSPP with its patches, and RetroAchievements told about birdOS-Offline |
+| Web browser | Not rebuilt | Never drawn on the real graphics chip |
 
 **Unknown until the test is run**
 
@@ -126,7 +163,8 @@ days, large more. Sizes are estimates and leave out waiting for a person.
 - Pick the theme styles.
 - Say when to publish, and open the Discord invite.
 - Before the apps that need them ship: Habbening's OK for the Brattoi logo, RetroAchievements listing
-  "birdOS-Offline", and a key for signing apps (without one the store adds none).
+  "birdOS-Offline".
+- The [apps key](#apps-in-the-alpha), and saying when the app list is published.
 - The DraStic permission request is worth sending, but the alpha does not wait for the answer.
 
 **The alpha can wait for** two identical clean builds, power cuts during updates on

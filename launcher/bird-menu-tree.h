@@ -28,8 +28,15 @@ static u32 menu_lock; /* 0: everything */
 
 /* A bit a node this card leaves out. Roots always stay, so the bits start
  * behind them. The first bit: the card has been asked. */
-#define HIDDEN_BIT(node) (1UL << ((node) - MENU_ROOTS))
-static u64 menu_hidden;
+/* Two words. Shifts by a constant only: a 128-bit shift by a variable is a
+ * library call, and the launcher has no library. */
+typedef unsigned __int128 menu_mask;
+static inline __attribute__((always_inline)) menu_mask hidden_bit(u32 bit) {
+    u64 one = 1UL << (bit & 63U);
+    return bit < 64U ? (menu_mask)one : (menu_mask)one << 64;
+}
+#define HIDDEN_BIT(node) hidden_bit((node) - MENU_ROOTS)
+static menu_mask menu_hidden;
 /* Rows of installed apps are the nodes after the fixed ones. */
 static u32 menu_node_count = MENU_NODE_COUNT;
 static char app_rows_text[8193];

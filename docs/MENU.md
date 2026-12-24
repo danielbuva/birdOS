@@ -161,6 +161,52 @@ For all of them:
   beside the list: at most 288 by 272. A larger one counts as none. So does a system whose table is over 512 KB (16,000 games).
 - **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
 
+## Sounds, screensaver and clips
+
+Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS10).
+
+| Row | Choices | File in `Bird/state` |
+| --- | --- | --- |
+| Menu sound | Off, Clicks, Music, Both | `menu-sound` |
+| Screensaver | Off, On | `screensaver` |
+| Game clips (only with the scraper) | Off, On | `game-clips` |
+
+**Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
+datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
+skips the service. It starts after applications are ready ([the first press](#the-first-press) covers the time before), and lets go of the sound device when a game starts, in
+standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
+our own tune when there are none. The tune and the clicks are made by the program from numbers
+(`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
+
+### The first press
+
+With Clicks or Both, the first press after the picture is heard (dani, 2026-12-24). Host-tested with a stand-in sound
+chip, on no unit (MS8 to MS10). The sound service only comes once applications are ready, so until then a second
+program plays: `bird-click` (`kernel/rocknix/stock-root/bird-click.c`, 4 KB, no libraries).
+
+| Step | When | |
+| --- | --- | --- |
+| `post-flash.sh` starts it | Release check passed and BIRD-DATA mounted, about 225 ms after Linux starts (estimate) | Only if `Bird/state/click-level` is there |
+| It takes the menu's socket | At once | Presses wait there |
+| It sets the mixer as last heard, opens the codec | About 270 ms more (measured on C) | A press that waited sounds now |
+| `bird-chime` asks for the socket | When the sound service is up | It lets go at the next half second without a press, 3 s at the latest |
+| PipeWire opens the card | Once `bird-click` is gone (`BIRD_CODEC_JOB`) | It stays powered, so nothing should pop |
+
+A press can be made at about 380 ms and the codec is ready at about 495, so a very early click is up to about 115 ms
+late, never missing (estimate). It also lets go at once for a game or an app, and after 8 seconds whatever happens.
+
+`click-level` is the codec's mixer as it was when `bird-chime` last saw it, so volume and route are the person's. It
+is removed when clicks are turned off, and when sound goes to a TV or a headset. With no file, nothing is started:
+the start with sounds off tests for it once.
+
+**Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) or
+"BIRDOS", at a new place every 10 seconds. The first press only ends it. The screen still dims, 5 minutes after the
+last press instead of 1, and auto sleep counts from the same moment as before. A locked Kids menu shows the name only.
+
+**Clips:** when the highlight has rested a second on a game with its picture beside the list, the clip takes the
+picture's place and repeats. Any press stops it, so nothing is read or drawn while a person scrolls. The menu decodes
+no video: it draws frames the [scraper](SCRAPER.md#clips) made earlier.
+
 ## Settings are rows, not apps
 
 A setting that is a choice belongs in the tree. The menu draws it like every other row, so
@@ -242,7 +288,7 @@ offset 0, which reaches the first eight). Who else uses that block, read in the 
 
 | Who | What it uses there |
 | --- | --- |
-| Boot ROM | **Unknown.** Its CPU wake-up flag and address are outside the block, at 0x070005c0 and 0x070005c4 (U-Boot 2026.01, `fel_utils.S`, H616). No listing or register list of the H616 ROM was found, so nothing shows that it leaves these words alone |
+| Boot ROM | Not touched in the public H616 ROM ([BOOT_ROM](BOOT_ROM.md#what-depends-on-us)); that A has that ROM is unchecked. Its CPU wake-up flag and address are outside the block, at 0x070005c0 and 0x070005c4 (U-Boot 2026.01, `fel_utils.S`, H616). |
 | Allwinner's own first stage (stock firmware) | 0x108 on an older chip, the A23: 0x5aa5a55a there starts USB recovery ([Chen-Yu Tsai](https://www.mail-archive.com/linux-sunxi@googlegroups.com/msg34500.html)). Not read for the H700, so other words are open |
 | PaperPlane and other firmware | Not checked. A card of theirs in the same handheld could read or change the word |
 | BL31 (upstream, H616 port) | None. CPU entry and power are at 0x07000400 and up, 0x08100000 and 0x09010000 |

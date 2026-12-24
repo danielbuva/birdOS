@@ -66,6 +66,8 @@ pub enum A {
     /// The writer is killed with its claim still there: 0 the replaced state is in its slot,
     /// 1 the new one is on the card too, 2 and older failed copies are marked.
     WriteCut { how: u8 },
+    /// `bird-scope save-again`: what the card refused goes into the queue once more.
+    Retry,
 }
 
 /// Which safeguards the model keeps. The defaults are the code before this model; the code
@@ -107,6 +109,12 @@ pub struct Rules {
     pub keeps: bool = false,
     /// The copy's name has the start in it. A game's number comes back after a start.
     pub new_names: bool = true,
+    /// The Players screen has refused states tried again (eaf3b5be, fafc4b65).
+    pub retry: bool = false,
+    /// Only the newest of them, and not while a newer copy waits.
+    pub retry_newest: bool = true,
+    /// Look for an older state that takes a newer one's place on the card.
+    pub card_order: bool = false,
 }
 
 @derive(Copy)
@@ -324,6 +332,19 @@ pub fn rank(v: u8, x: u8, y: u8, z: u8) -> u8 {
     n
 }
 
+/// The progress that would be left if only the card was.
+pub fn on_card(s: S) -> u8 { if s.file && s.fbat == s.bat { s.fver } else { 0u8 } }
+
+/// requeue_failed().
+pub fn requeue(m: M, s: S) -> S {
+    let t = s
+    let a_waits = s.a.st != 0u8 && s.a.st != 4u8
+    let b_waits = s.b.st != 0u8 && s.b.st != 4u8
+    if s.a.st == 2u8 && !(m.r.retry_newest && b_waits && s.b.at > s.a.at) { t.a.st = 1u8 }
+    if s.b.st == 2u8 && !(m.r.retry_newest && a_waits && s.a.at > s.b.at) { t.b.st = 1u8 }
+    t
+}
+
 /// Which claim the writer takes next: 1 `a`, 2 `b`, 0 none.
 pub fn next_job(m: M, s: S) -> u8 {
     if s.a.st == 1u8 && s.b.st == 1u8 {
@@ -370,6 +391,7 @@ impl verify.Named<A> for M {
             A.LeaveCut { copy } => if copy { "the closing game is killed after its state is in RAM" } else { "the closing game is killed after its battery save" },
             A.LeaveLate => "leave the game, and the wait for the earlier state gives up",
             A.SyncCut { how } => if how == 0u8 { "the game is killed while it saves before leaving" } else if how == 1u8 { "the game is killed after its closing state is in RAM" } else if how == 2u8 { "the game is killed as it has saved before leaving" } else { "the game is killed after it saved before leaving, its copy still in RAM" },
+            A.Retry => "refused states go into the queue again",
             A.WriteCut { how } => if how == 0u8 { "the writer is killed after the replaced state is in its slot" } else if how == 1u8 { "the writer is killed as the state gets on the card" } else { "the writer is killed after the state is on the card" },
         }
     }
@@ -414,6 +436,7 @@ impl verify.Model<S, A> for M {
         if next_job(m, s) != 0u8 {
             if s.full == 0u8 { out.push(A.WriteOk) } else { out.push(A.WriteFail) }
         }
+        if m.r.retry && !s.running && requeue(m, s) != s { out.push(A.Retry) }
         if m.r.full != 0u8 {
             for how: u8 in 0..(m.r.full + 1u8) { if how != s.full { out.push(A.Fill { how }) } }
         }
@@ -475,6 +498,7 @@ impl verify.Model<S, A> for M {
                 // It notes the copy in the slot, so the next writer makes no second one.
                 if first { t.a.keep = false } else { t.b.keep = false }
             },
+            A.Retry => { t = requeue(m, s) },
             A.WriteOk => { t = write(m, s, true) },
             A.WriteFail => { t = write(m, s, false) },
             A.Fill { how } => { t.full = how },
@@ -502,6 +526,8 @@ impl verify.Model<S, A> for M {
                 t.a = empty()
                 t.b = empty() },
         }
+        let wrote = if a is A.WriteCut { .. } { true } else { a == A.WriteOk }
+        if m.r.card_order && wrote && on_card(t) < on_card(s) { t.bad = 7u8 }
         if !t.running { t.later = false }
         Option.Some { value: renumber(t) }
     }
@@ -518,6 +544,9 @@ impl verify.Model<S, A> for M {
         }
         if s.bad == 5u8 {
             broken.push(verify.FailureId.invariant("dropped-state", verify.FailureKind.Custom("a game was left and its state is nowhere")))
+        }
+        if s.bad == 7u8 {
+            broken.push(verify.FailureId.invariant("card-back", verify.FailureKind.Custom("an older state took a newer one's place on the card")))
         }
         if s.bad == 6u8 {
             broken.push(verify.FailureId.invariant("not-kept", verify.FailureKind.Custom("switched off without a save, and nobody was told")))

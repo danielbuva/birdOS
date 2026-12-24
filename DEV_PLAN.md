@@ -270,10 +270,10 @@ before starting anything.
 - **120 Hz without turning the panel off.** 26 and 52 MHz can share one PLL rate with
   two dividers (156 MHz by 6 and by 3), and doubling the clock of each
   [console record](docs/DISPLAY_REFRESH_PROPOSAL.md#the-records) gives 119.457
-  and 100.003 Hz with the same totals. Built behind `panel_rates=1`
+  and 100.003 Hz with the same totals. Built behind `panel_rates=2`
   ([h700-reclock.patch](tools/system/h700-reclock.patch)), waits for a unit.
-  The 60 Hz console rates come first: the panel can be watched with them on any
-  unit with build 17 or newer, with no new build ([check B5](docs/HANDHELD_CHECKS.md)).
+  The 60 and 50 Hz console rates come first: A's panel took all six
+  ([check B5](docs/HANDHELD_CHECKS.md)), and games with them on are next (B5d).
 - **The first light.** The panel driver waits 120 ms after waking the panel and
   120 ms more before the backlight. The menu may be ready before anyone can see
   it. Mainline's driver for this panel waits only once, so
@@ -301,9 +301,13 @@ show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). 
 [From one game straight to another](docs/GAME_SWITCH.md) without the menu, built 2026-12-24 (dani
 asked): host-tested and tried in a guest, off, in no build. Next: GS1 to GS8 on C.
 
+**[The last 30 seconds as a video](docs/CLIPS.md), built 2026-12-24 (dani asked).** The H700's own encoder reads
+the picture on the screen, so no game program changes. Host-tested and tried in an emulated Linux, off, hidden, in no build.
+Next: a build with the module, then CL1 on C, which finds the one number nobody has published.
+
 **[Players](docs/PLAYERS.md), built 2026-12-24 (dani asked).** Several people on one handheld, each with
 their own saves, states, Recent, Favorites and play time, and a guest instead of a lending mode. The first person's
-files stay where they are. Host-tested with real mounts, in no build. Next: PL1 to PL9 on a unit, PL2 first.
+files stay where they are. The second-card backup covers everybody. Host-tested, in no build. Next: PL1 to PL10 on a unit, PL2 first.
 
 **[The menu's tree](docs/MENU.md), built 2026-12-23 (dani asked).** Nine roots, one file for
 every frontend, simple settings as rows instead of apps, home tiles a person can change, and

@@ -39,6 +39,8 @@ static struct card {
     /* What the last menu did to the card, by file operation. */
     u32 log_opens, log_reads, log_writes, renames, syncs, setting_reads;
     u32 picture_opens, picture_reads, language_opens;
+    /* Datagrams: one letter each for bird-chime, the last command for bird-init. */
+    char chimes[64], command[32];
     int cut_at, mutations; /* lose power after this many changes */
     u32 torn;              /* and keep only this much of the last write */
     int garbage;           /* fill the lost part with old card contents */
@@ -198,6 +200,15 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         return 0;
     case 222: return a4 == FB ? (long)pixels : -ENOENT;
     case 198: return SOCKET;
+    case 50: return 0;
+    case 206:
+        if ((u64)a2 == 1U) {
+            size_t used = strlen(card->chimes);
+            if (used + 1U < sizeof(card->chimes)) card->chimes[used] = *path;
+        } else if ((u64)a2 < sizeof(card->command)) {
+            memcpy(card->command, path, (size_t)a2);
+        }
+        return a2;
     case 113:
         *(struct timespec *)a1 = (struct timespec){ (s64)(clock_ms / 1000), (s64)(clock_ms % 1000) * 1000000 };
         return 0;
@@ -1290,6 +1301,132 @@ static void collections(void) {
     printf("ok - collections: open, add, remove, new, edit, play and a random game\n");
 }
 
+/* Sounds, the screensaver and clips (docs/MENU.md). */
+static void silent(void) { expect(!card->chimes[0] && !card->command[0], "a datagram without sounds"); }
+static void before_the_card(void) {
+    chime_known = 0;
+    chime('m');
+    expect(!strcmp(card->chimes, "m"), "a press before the card was not offered to bird-click");
+}
+static void heard_move(void) { expect(!strcmp(card->chimes, "hm"), "not the start and one move"); }
+static void heard_open_and_back(void) { expect(!strcmp(card->chimes, "hmsb"), "not select and back"); }
+static void heard_gone(void) { size_t n = strlen(card->chimes); expect(n && card->chimes[n - 1U] == 'g', "not told to stop"); }
+static void at_sound_row(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_SOUND);
+    draw_screen();
+}
+static void chime_started(void) {
+    expect(chime_mode == 1U && !strcmp(card->command, "restart bird-chime"), "bird-chime was not started");
+    expect(find("menu-sound", 0) && !memcmp(find("menu-sound", 0)->data, "clicks", 6), "the choice was not kept");
+}
+static u32 saved_selection;
+static void saver_shows(void) {
+    u32 lit = 0U;
+    expect(saver, "no screensaver after a minute");
+    for (u32 i = 0U; i < sizeof(pixels) / 4U; i++) lit += pixels[i] != 0U;
+    expect(lit && lit < sizeof(pixels) / 16U, "the screensaver is not a few things on black");
+    saved_selection = selection;
+}
+static void saver_gone(void) {
+    expect(!saver && selection == saved_selection && view == VIEW_MENU, "the press did more than end the screensaver");
+    expect(!memcmp(kept_screen, pixels, sizeof(pixels)), "the menu did not come back as it was");
+}
+static void saver_dimmed(void) { expect(saver && brightness == (int)MENU_DIM_RAW, "no dimming behind the screensaver"); }
+static void not_dimmed(void) { expect(brightness != (int)MENU_DIM_RAW, "dimmed before the screensaver had its time"); }
+static void press_stays(void) { expect(selection == saved_selection + 1U, "the next press did not move"); }
+static void kids_saver(void) {
+    expect(saver && menu_lock == MENU_LOCK_KIDS, "no screensaver in the locked menu");
+    expect(!card->picture_opens && !card->picture_reads, "a child was shown a random game");
+}
+
+#define CLIP_W 32U
+#define CLIP_H 24U
+static void put_clip(void) {
+    static const u16 colors[3] = {0xf800U, 0x07e0U, 0x001fU};
+    struct clip_head head = {CLIP_MAGIC, CLIP_W, CLIP_H, 10U, 3U};
+    char name[40];
+    u32 bytes = art_bytes(CLIP_W, CLIP_H);
+    struct file *f;
+    snprintf(name, sizeof(name), "%016llx.clp", (unsigned long long)art_hash(catalog_entry_path(shelf)));
+    f = find(name, 1);
+    f->size = f->synced = ART_UNIT + 3U * bytes;
+    memset(f->data, 0, f->size);
+    memcpy(f->data, &head, sizeof(head));
+    for (u32 frame = 0U; frame < 3U; frame++)
+        for (u32 at = 0U; at < bytes; at += 8U) memcpy(f->data + ART_UNIT + frame * bytes + at, &colors[frame], 2U);
+}
+static u32 seen_colors;
+static void look_at_clip(void) {
+    u32 pixel = at_pixel(BESIDE_X + BESIDE_WIDTH / 2, PICTURE_TOP + 4);
+    seen_colors |= pixel == 0xff0000U ? 1U : pixel == 0x00ff00U ? 2U : pixel == 0x0000ffU ? 4U : 0U;
+}
+static void clip_runs(void) {
+    expect(clip_fd >= 0 && picture_width == CLIP_W && picture_height == CLIP_H, "the clip does not play");
+    look_at_clip();
+}
+static void all_frames(void) { expect(seen_colors == 7U, "not every frame was shown"); }
+static void clip_waits(void) { expect(clip_fd < 0 && picture_width == 288U, "a clip before the highlight rested"); }
+static void clip_stopped(void) { expect(clip_fd < 0, "the clip went on after a press"); }
+
+static void extras(void) {
+    static const char scraper[] = "bird-apps 1\nrow\tscraper\tmanage.content\tSCRAPER\nend\t1\n";
+    char system[32];
+
+    scenario = "a silent menu";
+    new_card();
+    RUN(0, {6000, press_down}, {6001, press_a}, {6002, press_b}, {6003, silent}, {6004, done});
+
+    scenario = "a press before the card is read";
+    new_card();
+    RUN(0, {6000, before_the_card}, {6001, done});
+
+    scenario = "clicks";
+    new_card();
+    put("menu-sound", "clicks");
+    RUN(0, {6000, press_down}, {6001, heard_move}, {6002, press_a}, {6003, press_b}, {6004, heard_open_and_back},
+        {6005, done});
+    new_card();
+    put("menu-sound", "clicks");
+    start_row = 0U;
+    RUN(ACTION_LAUNCH, {6000, at_game}, {6001, press_a});
+    heard_gone();
+
+    scenario = "switching sounds on";
+    new_card();
+    RUN(0, {6000, at_sound_row}, {6001, press_a}, {6002, chime_started}, {6003, done});
+
+    scenario = "the screensaver";
+    new_card();
+    put("screensaver", "on");
+    brightness = 1000;
+    RUN(0, {6000, keep_screen}, {30000, not_dimmed}, {70000, saver_shows}, {71000, press_down}, {71001, saver_gone},
+        {71002, press_down}, {71003, press_stays}, {71004, done});
+    brightness = 1000;
+    RUN(0, {70000, saver_shows}, {200000, not_dimmed}, {320000, saver_dimmed}, {320001, done});
+
+    for (shelf = 0U; catalog_entry_system(shelf) != catalog_entry_system(shelf + 5U); shelf++) {}
+    snprintf(system, sizeof(system), "%s", catalog_entry_path(shelf) + sizeof(CATALOG_GAME_ROOT));
+    *strchr(system, '/') = 0;
+    scenario = "the screensaver for kids";
+    new_card();
+    put("screensaver", "on");
+    put("lock", "kids");
+    put(APPS, scraper);
+    put_pictures(system, 1U, 0);
+    brightness = 1000;
+    RUN(0, {70000, kids_saver}, {70001, done});
+
+    scenario = "a clip beside the list";
+    new_card();
+    put(APPS, scraper);
+    put("game-clips", "on");
+    put_pictures(system, 1U, 0);
+    put_clip();
+    RUN(0, {6000, at_shelf}, {6600, clip_waits}, {7500, clip_runs}, {7600, clip_runs}, {7700, clip_runs},
+        {7800, clip_runs}, {7801, all_frames}, {7802, press_down}, {7803, clip_stopped}, {9000, done});
+    printf("ok - menu sounds, screensaver and clips, and nothing without them\n");
+}
+
 /* The menu in another language (docs/LANGUAGES.md). */
 static void put_languages(void) {
     static const char *const names[] = {"es.birdlang", "pt.birdlang"};
@@ -1376,6 +1513,7 @@ int main(void) {
     long_log();
     installed_apps();
     game_pictures();
+    extras();
     languages();
     collections();
     power_cuts();
