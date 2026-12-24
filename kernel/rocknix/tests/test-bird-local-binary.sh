@@ -65,7 +65,8 @@ cp "$ROOT/launcher/bird-launcher.c" "$ROOT/launcher/catalog.generated.h" \
 	"$ROOT/launcher/bird-menu-dim.h" "$ROOT/launcher/bird-battery-policy.h" \
 	"$ROOT/launcher/menu.generated.h" "$ROOT/launcher/bird-menu-tree.h" \
 	"$ROOT/launcher/bird-pictures.h" "$ROOT/launcher/bird-search.h" "$ROOT/launcher/bird-choices.h" \
-	"$ROOT/launcher/emulators.generated.h" "$ROOT/apps/scraper/bird-art.h" "$OVERRIDE/"
+	"$ROOT/launcher/emulators.generated.h" \
+	"$ROOT/launcher/bird-person.h" "$ROOT/launcher/bird-menu-extras.h" "$ROOT/apps/scraper/bird-art.h" "$OVERRIDE/"
 BIRD_LOCAL_LAUNCHER_DIR=$OVERRIDE sh "$HELPER" --contract final \
 	>"$TMP/final.override-contract"
 BIRD_LOCAL_LAUNCHER_DIR=$OVERRIDE sh "$HELPER" --contract early \

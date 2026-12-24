@@ -305,7 +305,7 @@ that verified mode the early payload omits the duplicate XRGB page and returns
 to the retained 262,144-byte compressed-overlay ceiling. The final-root asset
 remains present in either mode for recovery after content. No mode introduces
 a runtime PNG or BMP decoder.
-The builder allows 634,000 release / 678,000 profile bytes for the final
+The builder allows 640,000 release / 678,000 profile bytes for the final
 launcher and 637,000 / 688,000 for the early launcher. The early launcher is read
 before the first picture and stays the menu until the first game, so it can't drop
 features; instead code that runs rarely is marked `minsize` (and `noinline`, so it

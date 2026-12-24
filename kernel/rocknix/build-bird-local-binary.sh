@@ -220,7 +220,10 @@ compile_launcher() {
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
 			# +2 KB: the second card's row.
-			MAX_BYTES=634000
+			# +6 KB: search, emulator choices, profiles, menu sounds,
+			# screensaver and clips. This one is not read at start: about
+			# 0.2 ms once when it loads, against slower pixel loops.
+			MAX_BYTES=640000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))

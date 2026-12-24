@@ -1543,7 +1543,7 @@ static long sys_bind(int fd, const struct sockaddr_nl *address, u32 length) {
     return syscall6(200, fd, (long)address, length, 0, 0, 0);
 }
 
-static void sys_nanosleep(s64 nanoseconds) {
+__attribute__((noinline, minsize)) static void sys_nanosleep(s64 nanoseconds) {
     struct timespec request;
     request.sec = 0;
     request.nsec = nanoseconds;
@@ -1702,7 +1702,7 @@ static long fixed_create(const char *path, int flags, int mode) {
     return syscall6(56, dirfd, (long)relative, flags, mode, 0, 0);
 }
 
-static long fixed_unlink(const char *path) {
+__attribute__((noinline, minsize)) static long fixed_unlink(const char *path) {
     const char *relative;
     int dirfd = anchored_dirfd(path, &relative);
     BIRD_PROFILE_FILESYSTEM();
@@ -1801,7 +1801,7 @@ static int menu_dim_light_fd = -1;
 static u32 menu_dim_level;         /* raw level to restore, 0 while lit */
 static u64 menu_dim_deadline_ms;   /* 0: start counting at the next wait */
 
-static u32 read_menu_dim_number(int fd) {
+__attribute__((noinline, minsize)) static u32 read_menu_dim_number(int fd) {
     char text[8];
     long count = sys_pread(fd, text, sizeof(text), 0U);
     u32 value = 0U;
@@ -2655,11 +2655,11 @@ static int classify_poll_result(long result) {
     return POLL_RESULT_FAILED;
 }
 
-static int poll_descriptor_failed(short revents) {
+__attribute__((noinline, minsize)) static int poll_descriptor_failed(short revents) {
     return (revents & (POLLERR | POLLHUP | POLLNVAL)) != 0;
 }
 
-static int input_drain_allows_pending_dispatch(long terminal_result,
+__attribute__((noinline, minsize)) static int input_drain_allows_pending_dispatch(long terminal_result,
                                                int reconnect_required) {
     return terminal_result == -EAGAIN && !reconnect_required;
 }
@@ -3264,7 +3264,7 @@ __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui
  * split a write this small. Do not log moves: stdout can be on the card. */
 static int ui_resume_fd = -1;
 
-static int save_ui_resume(void) {
+__attribute__((noinline, minsize)) static int save_ui_resume(void) {
     struct ui_resume_state state;
     capture_ui_resume_state(&state);
     if (ui_resume_fd < 0) {
@@ -3729,7 +3729,7 @@ static u64 frame_resume_bytes(void) {
            catalog_favorites_bytes();
 }
 
-static void frame_resume_descriptor_hash(
+__attribute__((noinline, minsize)) static void frame_resume_descriptor_hash(
     const struct frame_resume_state *state, u64 *hash_a, u64 *hash_b) {
     const u8 *start = (const u8 *)&state->magic;
     *hash_a = 1469598103934665603UL;
@@ -6521,7 +6521,7 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
     }
 }
 
-static void read_installed_apps(void) {
+__attribute__((noinline, minsize)) static void read_installed_apps(void) {
     if (pictures_installed) return;
     read_app_rows();
     pictures_installed = find_menu_node("app:scraper", 11U) != 0U;
@@ -6533,7 +6533,7 @@ static void read_installed_apps(void) {
 
 static void read_chime_mode(void);
 
-static void read_card_menu(void) {
+__attribute__((noinline, minsize)) static void read_card_menu(void) {
     if (!storage_ready) return;
     read_installed_apps();
     read_menu_from_card();
@@ -8418,7 +8418,7 @@ __attribute__((noinline, minsize)) static int wait_fixed_framebuffer_watch(int w
     return -1;
 }
 
-static int open_fixed_framebuffer_poll_fallback(void) {
+__attribute__((noinline, minsize)) static int open_fixed_framebuffer_poll_fallback(void) {
     u64 deadline = boot_ms() + DEVICE_WAIT_MS;
 
     while (boot_ms() < deadline) {
