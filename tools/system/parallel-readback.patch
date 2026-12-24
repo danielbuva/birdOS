@@ -1,4 +1,24 @@
-GLideN64: read a picture back in wide loads, not pixel by pixel. The driver's mapping has no cache.
+GLideN64: fetch a picture read back from the graphics chip in wide loads.
+
+Why: some games need the finished picture back in the console's memory.
+GLideN64 reads it out of the buffer the driver mapped, one pixel at a time.
+Panfrost maps every buffer without a cache, so each pixel is a trip to the
+memory of its own. That one load took 20 to 70 % of the main thread's
+samples in Rogue Squadron, Battle for Naboo, World Driver Championship and
+Stunt Racer 64 on a handheld.
+
+What: a row is copied to the stack in pairs of vector loads, 256 pixels at a
+time, and converted there. What is written stays the same, byte for byte.
+
+Numbers, 320x240 pixels of 32 bits to 16 bits, from such a buffer on a
+handheld at 1416 MHz: 16.9 ms before, 3.8 ms with memcpy, 2.9 ms like this.
+From ordinary memory it stays at 0.9 ms. The project's own
+test_gliden64_write_rdram passes under the address sanitizer (16,000 cases).
+The gain inside a game is not measured yet.
+
+From: written for birdOS against parallel-n64 7c5fcd0. No code taken from
+elsewhere. License as the file it changes.
+
 --- a/mupen64plus-video-gliden64/src/RdramWrite.c
 +++ b/mupen64plus-video-gliden64/src/RdramWrite.c
 @@ -1,110 +1,143 @@
