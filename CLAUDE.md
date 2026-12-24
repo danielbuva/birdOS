@@ -31,10 +31,12 @@ only what the task needs:
 | xmbird, the cross-menu theme: what it shows, its cost, its legal points, how to build and film it | [xmbird](apps/xmbird/README.md) |
 | Warbler: the menu as a classic music player, its Listen player, and skins (.wsz) | [warbler](apps/warbler/README.md) |
 | Art Book Next as a look: layouts, the art pack made from the author's files, credits and terms | [artbook](apps/artbook/README.md) |
+| Peacock, one level at a time in very large cards of art: how a press never waits, its cost | [peacock](apps/peacock/README.md) |
 | Lifelist, the bird book theme: plates, sightings from Playtime, its legal points | [lifelist](apps/lifelist/README.md) |
 | Linnet, the pressed-flower journal theme: plants, page turn, game cards, cost | [linnet](apps/linnet/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
 | ES-DE and Batocera themes converted ahead of time: what is kept and lost, speed, safety, licenses | [ES_THEMES](docs/ES_THEMES.md) |
+| Skylark, one row under a wide sky that follows the clock: its sky, cost, credit | [skylark](apps/skylark/README.md) |
 | Turnstone, the view from an evening train: a stop for each press, its cost, credit | [turnstone](apps/turnstone/README.md) |
 | tern, the endless strip theme: buttons, what a scrolling frame costs, why the panel is not panned | [tern](apps/tern/README.md) |
 | Nightingale, the night sky theme: constellations that draw themselves, tonight's moon, its cost | [nightingale](apps/nightingale/README.md) |
@@ -42,17 +44,23 @@ only what the task needs:
 | Kingfisher, the glass aquarium theme: a grid of tiles, what moves, what is kept drawn, its cost | [kingfisher](apps/kingfisher/README.md) |
 | Treecreeper, the bonsai theme in text characters: it grows as the person plays, its cost | [treecreeper](apps/treecreeper/README.md) |
 | Hummingbird, the charm bracelet theme: charms that swing and settle, cost | [hummingbird](apps/hummingbird/README.md) |
+| Gannet, the dive into the sea: a level of the menu for every depth, sea life, its cost | [gannet](apps/gannet/README.md) |
 | Owlet, the rainy window theme with an owl: what moves, its rest, the clock, its cost | [owlet](apps/owlet/README.md) |
 | Roller, the pinball table theme: bumpers, lamps, the dot display, its cost | [roller](apps/roller/README.md) |
 | Goldcrest, boxes inside boxes: the zoom, what a box shows, its cost | [goldcrest](apps/goldcrest/README.md) |
+| Waxwing, the menu inside a lava lamp: how the wax moves, its cost, credit | [waxwing](apps/waxwing/README.md) |
 | Fantail, the fan of paint swatches: how it swings, its cost | [fantail](apps/fantail/README.md) |
+| Cardinal, big cards one behind the other: how the flight moves, its cost, credit | [cardinal](apps/cardinal/README.md) |
 | Finch, the café theme in soft colours: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
+| Crossbill, the menu as a crossword: the laid-out grid, letter squares, its cost | [crossbill](apps/crossbill/README.md) |
 | Raven, the haunted house theme: the rooms are Home, portraits, its cost | [raven](apps/raven/README.md) |
+| Bellbird, the arena scoreboard theme: lineup cards, floodlights, its cost | [bellbird](apps/bellbird/README.md) |
 | Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |
 | Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
 | Duckling, the menu for ages 2 to 4: only while locked, friends instead of names, what was found about small children | [duckling](apps/duckling/README.md) |
 | Shrike, the action anime theme: slanted slashes, the Morevna figures and their licence, its cost | [shrike](apps/shrike/README.md) |
 | Kestrel, the film computer theme: frames that draw in, real readouts, its cost | [kestrel](apps/kestrel/README.md) |
+| Shearwater, the tilted shelf of covers: a reached cover stands upright, its cost, credit | [shearwater](apps/shearwater/README.md) |
 | Lorikeet, one strong colour for each console: box art, a details page, its movement and cost | [lorikeet](apps/lorikeet/README.md) |
 | Bowerbird, the early-1990s desktop theme: icons, windows, outlines, its cost | [bowerbird](apps/bowerbird/README.md) |
 | Swift, the sticker wall theme (ages 11 to 13): the wall, made-up covers, its cost | [swift](apps/swift/README.md) |
