@@ -1077,7 +1077,14 @@
       }
       $("look-small").addEventListener("change", function () { filterLooks(lookFilter); });
       $("look-sort").hidden = ids.length < 2;
-      $("look-all").addEventListener("click", function () { everyLook = !everyLook; filterLooks(lookFilter); });
+      $("look-all").addEventListener("click", function () {
+        var shown = Array.from(box.querySelectorAll(".lookcard:not([hidden])"));
+        everyLook = !everyLook;
+        filterLooks(lookFilter);
+        if (!everyLook) return $("look-all").scrollIntoView({ block: "center" });
+        var first = Array.from(box.querySelectorAll(".lookcard:not([hidden])")).find(function (c) { return !shown.includes(c); });
+        if (first) first.querySelector("button, input").focus();
+      });
       ["look-like", "look-easy", "look-age"].forEach(function (i) { $(i).addEventListener("change", function () { filterLooks(lookFilter); }); });
       $("look-easy-row").hidden = !ids.some(function (id) { return lookOf(id).easy; });
       var ages = ids.map(function (id) { return lookOf(id).ages; }).filter(function (a, i, all) { return a && all.indexOf(a) === i; })
@@ -1089,7 +1096,14 @@
       filterLooks(lookFilter);
     }
     box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
+    showPicked();
     countLooks();
+  }
+  function lookNarrowed() { return lookFilter !== "all" || $("look-like").checked || $("look-easy").checked || !!$("look-age").value; }
+  // A pick that arrives later, from a link or a reload, is never behind "Show all".
+  function showPicked() {
+    if (lookNarrowed()) return;
+    document.querySelectorAll("#theme-list .lookcard").forEach(function (c) { if (chosenApps.has(c.dataset.look)) c.hidden = false; });
   }
   function filterLooks(key) {
     lookFilter = key;
@@ -1098,15 +1112,15 @@
     var order = lookIds();
     if ($("look-small").checked) order.sort(function (a, b) { return all[a].download - all[b].download; });
     closeLooks();
-    var found = 0;
+    var found = 0, narrowed = lookNarrowed();
     order.forEach(function (id) {
       var card = box.querySelector('[data-look="' + id + '"]');
       card.hidden = !filter[2](lookOf(id)) || $("look-like").checked && !lookOf(id).like ||
         $("look-easy").checked && !lookOf(id).easy || !!$("look-age").value && lookOf(id).ages !== $("look-age").value;
-      if (!card.hidden) card.hidden = ++found > FEW && !everyLook && order.length > LONG && !chosenApps.has(id);
+      if (!card.hidden) card.hidden = ++found > FEW && !everyLook && !narrowed && order.length > LONG && !chosenApps.has(id);
       box.append(card);
     });
-    var cut = found > FEW && order.length > LONG;
+    var cut = !narrowed && found > FEW && order.length > LONG;
     $("look-all").hidden = !cut;
     $("look-all").textContent = everyLook ? "Show fewer" : "Show all " + found;
     document.querySelectorAll("#look-filters button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.filter === key)); });
@@ -1515,6 +1529,11 @@
       var ask = el("a", { href: "https://github.com/" + REPO + "/issues/new?template=feature.yml", target: "_blank", rel: "noopener" }, "Ask for it");
       none.append(ask);
       box.append(none);
+      if (lookIds().length) {
+        var browse = el("li", null, "Looking for a menu look? ");
+        browse.append(el("a", { href: "#themes" }, "See them all"));
+        box.append(browse);
+      }
       return;
     }
     hits.slice(0, 8).forEach(function (x) {
@@ -2589,7 +2608,7 @@
     try {
       sessionStorage.setItem("birdos-y", String(window.scrollY));
       // What was open, or the same place is somewhere else.
-      sessionStorage.setItem("birdos-open", Array.from(document.querySelectorAll("details[open][id]"), function (d) { return d.id; }).join(" "));
+      sessionStorage.setItem("birdos-open", Array.from(document.querySelectorAll("details[open][id]"), function (d) { return d.id; }).concat(everyLook ? "look-all" : []).join(" "));
       history.scrollRestoration = "manual";
     } catch (e) { }
   });
@@ -2653,7 +2672,10 @@
     try {
       var nav = performance.getEntriesByType("navigation")[0];
       if (nav && nav.type !== "navigate") {
-        (sessionStorage.getItem("birdos-open") || "").split(" ").forEach(function (id) { if (id && $(id)) $(id).open = true; });
+        (sessionStorage.getItem("birdos-open") || "").split(" ").forEach(function (id) {
+          if (id === "look-all") $("look-all").click();
+          else if (id && $(id)) $(id).open = true;
+        });
         window.scrollTo(0, Number(sessionStorage.getItem("birdos-y")) || 0);
       }
       history.scrollRestoration = "auto";
