@@ -47,6 +47,7 @@ only what the task needs:
 | Dipper, the liquid border theme: tiles and panels that swell out of the screen's edge, cost | [Dipper](apps/dipper/README.md) |
 | Lyrebird, a theme the player makes their own: photo, colour, layout, favorites up front | [lyrebird](apps/lyrebird/README.md) |
 | wheelbird, the click-wheel style theme: lists, split view, shelf of covers, costs, legal points | [wheelbird](apps/wheelbird/README.md) |
+| Violetear, the violet tile theme: the tiles that divide anew, its cost | [violetear](apps/violetear/README.md) |
 | Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
 | A picture of one's own behind the menu at start | [START_PICTURE](docs/START_PICTURE.md) |
