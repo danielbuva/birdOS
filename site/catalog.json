@@ -346,6 +346,12 @@
     "depth": 2
    },
    {
+    "id": "menu-manage-system-information-licenses",
+    "name": "Licenses",
+    "root": "manage",
+    "depth": 2
+   },
+   {
     "id": "menu-manage-system-diagnostics",
     "name": "Diagnostics",
     "root": "manage",

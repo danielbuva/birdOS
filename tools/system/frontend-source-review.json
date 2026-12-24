@@ -85,5 +85,19 @@
     ],
     "restriction": "none-recorded",
     "sha256": "ba14ddf6fd6712185334cce15d1fa7d36f3419195a34ae6fd6f1ade42095e94f"
+  },
+  "assets.tgz": {
+    "sha256": "f32626950ebd6ab4e709431e8ed7e9124d8c46ddb034fba53b6f760e7f2ea5f6",
+    "license": "CC-BY-4.0 (repository COPYING); fonts OFL-1.1, M+, Apache-2.0, Bitstream Vera/DejaVu; menu sounds CC-BY-NC-3.0; wallpapers per their own credits",
+    "restriction": "non-commercial",
+    "patches": [],
+    "evidence": [
+      "Archive of 219275090 bytes downloaded and SHA-256 verified 2026-12-24; assets.sh selection reproduced file for file (assets.list ea9cfa17, 1927 files, 25 MB)",
+      "COPYING: CC BY 4.0 for the repository",
+      "sounds/Licence.txt: CC BY-NC 3.0, credit ViRiX Dreamcore",
+      "fonts/: a license file for each TrueType font; glui, ozone and xmb fonts are M+ and Inter merges (their README.md)",
+      "rgui/wallpaper/*.txt: CC BY 2.0, BY 4.0, BY-SA 3.0, CC0, Unsplash and Pixabay credits; gadsby_blue, gadsby_fires, gadsby_lines, c1902 and jcpenny name an author and no license",
+      "docs/ALPHA_SOURCE_OFFER.md: open questions for the owner"
+    ]
   }
 }

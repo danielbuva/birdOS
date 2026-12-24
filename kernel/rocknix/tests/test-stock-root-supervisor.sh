@@ -423,7 +423,7 @@ done
 HEALTH_REASON=
 # A normal choice between them starts the count again.
 eval "chosen() { $(grep -F 'MENU_CRASHES=0 ;; esac' "$SUPERVISOR"); }"
-for RESULT in 10 13 23; do
+for RESULT in 10 13 23 24; do
 	crashes '' 100 101
 	chosen
 	HEALTH_REASON=child-exit
@@ -432,7 +432,7 @@ for RESULT in 10 13 23; do
 	HEALTH_REASON=
 done
 crashes '' 100 101
-for RESULT in 0 1 9 24 139; do chosen; done
+for RESULT in 0 1 9 25 139; do chosen; done
 [ "$MENU_CRASHES" -eq 2 ]
 # Refused, with a save unfinished: the menu came back and crashed again.
 crashes 'screen 60s --notice;off;screen 60s --notice;off;' 1 2 3 4
@@ -568,7 +568,9 @@ grep -Fq '16) run_battery_settings ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --battery-settings' "$SUPERVISOR"
 grep -Fq '18) consume_handoff_action && run_bluetooth ;;' "$SUPERVISOR"
 grep -Fq '18) run_bluetooth ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23) return 0 ;;' "$SUPERVISOR"
+grep -Fq '24) consume_handoff_action && run_licenses ;;' "$SUPERVISOR"
+grep -Fq '24) run_licenses ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24) return 0 ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"

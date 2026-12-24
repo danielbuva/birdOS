@@ -3,7 +3,7 @@ name: Release page
 on:
   push:
     branches: [main]
-    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "tools/system/VERSION", "tools/system/alpha-parts.py", ".github/workflows/pages.yml"]
+    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "tools/system/VERSION", "tools/system/credits.txt", "tools/system/alpha-parts.py", ".github/workflows/pages.yml"]
   release:
     types: [published]
   workflow_dispatch:
@@ -37,6 +37,8 @@ jobs:
           print("download=" + str(o["download"] is not None).lower())
           print("release=" + (o["download"] or {}).get("release", ""))
           ' >> "$GITHUB_OUTPUT"
+      - name: Add the credits the page links to
+        run: cp tools/system/credits.txt site/credits.txt
       - name: Add the default menu background
         if: steps.offer.outputs.background == 'true'
         run: cp firmware/assets/bird-launcher-backdrop.png site/default-background.png

@@ -13,9 +13,10 @@
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
 # run: prepare fetch base boot cores apps providers system sign.
+# A release build also gets OUT/source, the source to offer beside it.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# = 4 || $# = 5 ]] || { sed -n '2,16s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# = 4 || $# = 5 ]] || { sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -78,6 +79,9 @@ if step system; then
     run system-multilib-test & checks=$!
     BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$out/guest run boot-test || { wait "$checks" || true; exit 1; }
     wait "$checks"
+    if [[ -f $keys/release ]] && grep -q 'license texts are missing' "$out/system-multilib.log"; then
+        echo "a release needs every license text, see $out/system-multilib.log"; exit 1
+    fi
     echo "$commit" >"$out/checked"
 fi
 if step sign; then
@@ -107,5 +111,11 @@ PY
     rm -f "$file"
     python3 -B kernel/rocknix/provision/handheld.py pack "$out/b$number" "$file"
     ls -l "$file"
+    # The source offered beside a release (docs/ALPHA_SOURCE_OFFER.md).
+    if [[ -f $keys/release ]]; then
+        rm -rf "${out:?}/source"
+        python3 -B "$here/source-bundle.py" "$out/source" --commit "$commit" --fetch \
+            --volume "$BIRD_SOURCE_VOLUME" || echo "DO NOT PUBLISH: the source is incomplete, see $out/source/MISSING.txt"
+    fi
 fi
 echo "done $(date +%T)"
