@@ -81,6 +81,14 @@ for waiting in sorted(menu.TEXTS.glob("*.tsv")):
     if waiting.stem not in languages:
         own = menu.translated(waiting.stem, waiting.read_text(), order, settings, words)
         assert len(own) == len(english), waiting.stem
+        # Its file: every text, then glyphs for the letters the launcher lacks.
+        data = menu.language_file(english, own)
+        at = 12
+        for _ in english:
+            at = data.index(0, at) + 1
+        tail = data[at:]
+        assert bool(tail) == any(ord(c) > 0x7F for t in own for c in t.translate(menu.LOOKALIKE).translate(menu.MARKS))
+        assert not tail or (len(tail) - 1 - 8 * tail[0]) % 24 == 0, waiting.stem
 
 
 def wrong(old, new, reason):

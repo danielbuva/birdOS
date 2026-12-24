@@ -81,6 +81,20 @@ stays there as a plan; the app that fills it brings the real row.
   The lines stay in the person's files and count again after a reinstall.
 - **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 32 rows and 8 KB.
 
+## Search
+
+Host-tested, on no unit ([M8](HANDHELD_CHECKS.md)). **Play > Search** finds games by name. The screen holds what was typed, four results and a keyboard of letters and
+digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
+
+- **Matching:** every word typed must be somewhere in the name. Signs are left out, so PACMAN finds PAC-MAN. Names that begin with the first
+  word come first, then names with a word that does, then the rest, each in library order. 18 letters at most.
+- **Keyboard:** the D-pad moves, A types, B erases, and leaves once nothing is typed. Up from the top row and Down from the bottom row go to the results.
+- **Results:** Up and Down move, L1 and R1 turn pages, A plays, Y marks a favorite, B goes back to the letters. The system of the lit game stands above the help line.
+- **After a game** the same search and the same row are there again. The Menu button leads to Recent and back.
+- **Cost:** nothing until the screen is opened. A letter reads every name once: under a millisecond for a few thousand games (estimate, not measured on a unit).
+  The program grows by the code and 200 KB of untouched memory. No index, no file.
+- The slot menu and `tools/frontend/plain.c` have no Search row.
+
 ## Game pictures
 
 Host-tested, on no unit (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
@@ -232,9 +246,16 @@ the screens outside the menu: Wi-Fi, Bluetooth, the input tester, updates, messa
 - **To add a language:** its file, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the launcher's font.
   The console build writes the files with `generate-launcher-menu.py --languages`.
 - **Hidden until a reader has checked it** (dani): a file without a line in `menu.tsv` is checked like the others and goes into no build.
-  French, German and Italian wait this way. Our translations, nobody who reads them has seen them. To release one, add its line.
+  French, German, Italian, Russian, Chinese (simplified), Japanese and Korean wait this way. Our translations, nobody who reads
+  them has seen them. To release one, add its line, with its name in Latin letters: the English menu has no other letters.
 - **A file of another build** changes nothing: it carries the identity of the English texts. The menu then stays as it was and says that the setting was not saved.
-- **Chinese is not possible this way.** Its characters don't fit five by seven dots, so it needs a second way to draw text and a font.
+- **Russian, Chinese, Japanese and Korean** bring their letters in their own file (about 7 KB for Chinese), so the other
+  languages carry none. Russian letters are five by seven like ours. The others are 12 by 12, drawn at two screen dots each, and
+  take two letter cells, so a row holds nine. They come from [glyphs.txt](../launcher/menu-text/glyphs.txt): after a text changes,
+  run `python3 tools/menu-glyphs.py FONT.ttf` ([licence](../LICENSING.md)). In English the menu pays one test per letter drawn
+  and about 1 KB of program (compiled, not timed on a device).
+- **For the reader to judge:** the wide characters stand apart, the name down the side lies on its side like the Latin ones,
+  and Japanese uses the Chinese shapes of the shared characters.
 - Spanish and Portuguese are ours too and no native speaker has read them.
 
 ## Locking the menu
@@ -252,7 +273,7 @@ no code, so none can be forgotten. **Manage > System > Lock mode** says which of
 | Manage, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
 | Y (favorite) | Off | Off |
 
-So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock.
+So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. [Search](#search) is not there in Kids, and a favorite of it does nothing.
 
 - **The mode in force** is one word, `kids` or `kiosk`, in `Bird/state/lock`. No file means unlocked. Anything else in it
   locks as a kiosk, so a damaged file doesn't open the settings. It survives a restart. Deleting the file on a computer unlocks too.
