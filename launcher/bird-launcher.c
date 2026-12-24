@@ -6849,6 +6849,8 @@ static __attribute__((noinline, minsize)) void refresh_menu(void) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
         draw_content_and_status_update();
     } else if ((muted ^= menu_row_muted)) {
+        /* A look draws the whole screen, never the plain menu's rows over it. */
+        LOOK(if (look_screen()) { show_view(); return; })
         load_launcher_palette(&palette);
         for (u32 row = 0U; row < count; row++) {
             if (!(muted >> row & 1U)) continue;
