@@ -144,7 +144,7 @@ up to three bits.
 selected; the first stage copies the ROM's two words about it before anything else, asks the card to
 confirm them and sets it up from there, without CMD0 or the power-up wait
 ([why and what it saves](../../docs/BOOT_ROM.md#keep-the-roms-card-session)). The linked check then
-runs [71 hand-overs](check/spl_session.py): the card as the ROM leaves it, every other state, and
+runs [74 hand-overs](check/spl_session.py): the card as the ROM leaves it, every other state, and
 each command of the new script failing in each way it can.
 
 ### Does the ROM's time follow the first stage's length?

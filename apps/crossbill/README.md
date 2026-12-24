@@ -6,8 +6,9 @@ every row is a word in letter squares, a space in a name is a black square, and 
 words is the clue: a game's picture, what a folder holds, a count. A carries the letters of the
 chosen word up to be the heading; B carries them back.
 
-State: in the source, **on no unit**. Host runs only, not yet the emulated handheld
-(`tools/frontend/check.py`). Not meant for build 20.
+State: in the source, **on no unit**. It runs on a computer and in the emulated handheld
+(`tools/frontend/check.py` with the keys `adaaa=10 rrraa=22 rrraua=11`: Home is a grid, so the way
+to Quit is not the plain menu's). Not meant for build 20.
 
 ## Moving
 

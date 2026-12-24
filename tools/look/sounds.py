@@ -493,6 +493,24 @@ def swift():
                     (100, tone(40, 1244, 1660, decay=12))), 3800))
 
 
+def phoebe():
+    """Magic on a small bird's wing: glass bells, chimes running upward, a
+    breath of sparkle."""
+    bell = ((1, 1.0), (2.0, 0.35), (3.01, 0.18), (4.2, 0.08))
+    def chime(ms, f, decay):
+        return tone(ms, f, attack=2, decay=decay, partials=bell)
+    def run(step, ms, notes, decay):
+        return mix(*((i * step, chime(ms, f, decay)) for i, f in enumerate(notes)))
+    def dust(at, ms, seed):
+        return (at, noise(ms, 5000, 11000, seed=seed, swell=True))
+    return dict(
+        move=(chime(60, 2093, 22), 2600),
+        open=(mix((0, run(45, 190, (1047, 1319, 1568, 2093), 70)), dust(60, 200, 141)), 4200),
+        back=(run(55, 170, (1568, 1175, 880), 60), 3800),
+        value=(run(30, 80, (1760, 2349), 24), 2800),
+        error=(mix((0, chime(130, 392, 50)), (120, chime(200, 370, 80))), 4400))
+
+
 def lyrebird():
     """The bird that copies what it hears: a small synth pluck, two bird notes
     and a camera's shutter."""
@@ -835,24 +853,29 @@ def dunnock():
         error=(mix((0, tone(40, 300, decay=14)), (70, tone(50, 300, decay=18))), 4000))
 
 
-def waxbill():
-    """Soft rubber buttons and a toy that is glad to see you."""
-    soft = ((1, 1.0), (2, 0.18), (3, 0.05))
+def roadrunner():
+    """A road at sunset: soft synthesizer notes, an engine of air, two bird beeps."""
+    saw = ((1, 1.0), (2, 0.45), (3, 0.28), (4, 0.16), (5, 0.1))
+    def synth(ms, a, b=None, decay=None):
+        return tone(ms, a, b, attack=6, decay=decay or ms * 0.45, partials=saw)
+    def beep(f):
+        return tone(55, f, f * 1.06, wave="square", attack=2, decay=30)
     return dict(
-        move=(tone(45, 740, 880, decay=14, partials=soft), 2800),
-        open=(mix((0, tone(90, 659, decay=32, partials=soft)), (60, tone(130, 988, 1047, decay=45, partials=soft))), 4200),
-        back=(mix((0, tone(90, 880, decay=32, partials=soft)), (60, tone(130, 587, 554, decay=45, partials=soft))), 3900),
-        value=(tone(40, 1175, decay=11, partials=soft), 2600),
-        error=(mix((0, tone(80, 277, decay=30, partials=soft)), (110, tone(110, 233, decay=40, partials=soft))), 4600))
+        move=(synth(60, 440, 466, 20), 2800),
+        open=(mix(*((at, synth(200, f, decay=75)) for at, f in ((0, 330), (55, 494), (110, 659)))), 3600),
+        back=(mix((0, synth(170, 494, decay=65)), (65, synth(200, 330, decay=80))), 3400),
+        value=(synth(55, 659, 740, 18), 2400),
+        error=(mix((0, synth(120, 156, 147, 70)), (130, synth(180, 139, 110, 90))), 4400),
+        extra1=(mix((0, beep(1320)), (90, beep(1320))), 2000))
 
 
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
+                                 bowerbird, dipper, phoebe, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
-                                 shearwater, bellbird, lovebird, dunnock, waxbill)}
+                                 shearwater, bellbird, lovebird, dunnock, roadrunner, albatross)}
 
 
 def sounds(look):
