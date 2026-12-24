@@ -115,7 +115,7 @@ about 70 E.
 **Left, in order:**
 
 1. **What an arcade game does with 160 ms more** (282 against 121 ms). Measured on C and mostly explained,
-   [below](#an-arcade-games-160-ms-more). Two cuts wait for a build after 20.
+   [below](#an-arcade-games-160-ms-more). Two parts are cut for build 20, untried on a unit.
    The largest open number.
 2. **Sound, 15 ms.** Let it close beside the display.
 3. **Step 5 and 7 as one flip**: flip to the menu's picture instead of setting the mode, when the mode is the same. One refresh
@@ -171,7 +171,7 @@ millisecond, main thread:
 **The last 39 ms are no compression.** From the source, that thread takes a checksum of the 10.3 MB (`crc32` lives in zlib) and copies them to RAM for the
 writer behind the menu. It only started after the core had closed, because a core that writes files while it closes must be done before the
 position can name those files. That holds for the record, a few hundred bytes, not for the position.
-This was written, tested on a host and taken out of build 20 (8080504d) until a RetroArch built for the handheld has passed its check:
+[bird-early.patch](../tools/system/bird-early.patch), for build 20:
 
 1. For FinalBurn Neo, MAME 2003-Plus, Nestopia and fake-08, checksum and copy run beside the closing, on another processor core. Afterwards only
    the record is added and the file gets its name. Until then it has none, so a killed game leaves nothing half done. The battery save still goes to the card first
