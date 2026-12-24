@@ -603,10 +603,21 @@ def robin():
         error=(mix((0, tone(80, 311, decay=30, partials=WOOD)), (110, tone(110, 262, decay=40, partials=WOOD))), 4800))
 
 
+def skylark():
+    """A lark high up: short clear whistles that climb, and a soft open air."""
+    return dict(
+        move=(chirp(45, 3300, 4200, 0.06, 60), 2000),
+        open=(mix((0, chirp(70, 2600, 3500, 0.1, 40)), (75, chirp(70, 3100, 4100, 0.1, 45)),
+                  (150, chirp(130, 3600, 4800, 0.14, 30))), 3200),
+        back=(mix((0, chirp(80, 3900, 3100, 0.08, 45)), (90, chirp(130, 3200, 2300, 0.08, 35))), 2800),
+        value=(chirp(60, 2900, 3000, 0.12, 80), 2000),
+        error=(mix((0, tone(90, 440, decay=40)), (120, tone(140, 370, decay=60))), 3600))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch, nightingale,
-                                 robin, turnstone)}
+                                 robin, turnstone, skylark)}
 
 
 def sounds(look):
