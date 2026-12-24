@@ -26,8 +26,11 @@ on 2026-12-24. **Pin again on the day**, and write down file name and SHA-256.
 | 6 | ROCKNIX | 20261202, H700 DDR4 image | [releases](https://github.com/ROCKNIX/distribution/releases) |
 | 7 | PaperPlane | latest release on the day (0.1.0 [measured on B](PAPERPLANE_BOOT.md#measured-on-b-2026-12-22)) | [releases](https://github.com/getpaperplane/paperplane/releases) |
 
-MinUI and NextUI run on top of stock and are extras. birdOS goes first, so the
-filming sheet is rehearsed on the system we know.
+MinUI and NextUI run on top of stock and are extras. So is
+[BaseOS](https://github.com/pvaibhav/BaseOS), a small base that lists the
+RG34XX-SP and has no menu of its own: film it with the frontend it starts, and
+name both. birdOS goes first, so the filming sheet is rehearsed on the system we
+know.
 
 ## The unit and the card
 
