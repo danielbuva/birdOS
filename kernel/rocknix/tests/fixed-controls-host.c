@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -57,6 +58,7 @@ static int fake_trace_snapshot;
 static u64 fake_trace_clock_ns;
 static const char *fake_trace_boot_id;
 static const char *fake_trace_bl_power;
+static int fake_switch, fake_switch_asked, *fake_switched;
 static int fake_sway;
 static int fake_family;
 static int fake_worker; /* 1: cannot start, else its exit status */
@@ -113,6 +115,15 @@ static int shown(const char *want) {
     return 0;
 }
 
+/* One button of the pad, as the kernel reports it. */
+static void pad(struct control_state *state, int code, int value) {
+    struct input_event key = {0};
+    key.type = EV_KEY;
+    key.code = (unsigned short)code;
+    key.value = value;
+    handle_gamepad(&key, state);
+}
+
 static int check(int condition, const char *message) {
     if (condition) return 1;
     fprintf(stderr, "fixed-controls C test failure: %s\n", message);
@@ -158,6 +169,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         int fd = open(panel_path((const char *)a1, path, sizeof(path)),
                       (int)a2 & O_ACCMODE);
         return fd < 0 ? -ENOENT_LINUX : fd;
+    }
+    if (number == 48 && !strcmp((const char *)a1, SWITCH_ENABLED)) {
+        fake_switch_asked++;
+        return fake_switch ? 0 : -ENOENT_LINUX;
     }
     if (number == 48) return fake_sway ? 0 : -ENOENT_LINUX;
     if (number == 198) {
@@ -338,6 +353,12 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             return -ENOENT_LINUX;
         return (long)execve("/usr/bin/true", args, (char *const *)a2);
     }
+    if (number == 221 && !strcmp((const char *)a0, EXIT_PROGRAM) && fake_switched) {
+        char *const *args = (char *const *)a1;
+        if (!args[1] || strcmp(args[1], "switch") || args[2]) return -ENOENT_LINUX;
+        ++*fake_switched;
+        return (long)execve("/usr/bin/true", args, (char *const *)a2);
+    }
     if (number == 221)
         return (long)execve((const char *)a0, (char *const *)a1,
                             (char *const *)a2);
@@ -497,6 +518,43 @@ int main(int argc, char **argv) {
     ok &= check(state.emergency_latched,
                 "late Menu edge did not upgrade held exit chord to recovery");
     clear_gamepad_state(&state);
+
+    /* Menu held and Select tapped goes to another game, once for each hold and
+     * only while the trial file is there. */
+    fake_switched = mmap(0, sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (fake_switched == MAP_FAILED) return 2;
+    pad(&state, BTN_SELECT, 1);
+    pad(&state, BTN_MODE, 1);
+    pad(&state, BTN_SELECT, 2);
+    pad(&state, BTN_SELECT, 0);
+    ok &= check(!fake_switch_asked, "Select before Menu asked for a game switch");
+    pad(&state, BTN_SELECT, 1);
+    ok &= check(fake_switch_asked == 1 && !*fake_switched, "a game switch without its file");
+    clear_gamepad_state(&state);
+    fake_switch = 1;
+    pad(&state, BTN_MODE, 1);
+    pad(&state, BTN_SELECT, 1);
+    pad(&state, BTN_SELECT, 0);
+    pad(&state, BTN_SELECT, 1);
+    ok &= check(*fake_switched == 1 && !state.exit_latched, "not one game switch for a hold of Menu");
+    pad(&state, BTN_START, 1);
+    ok &= check(state.emergency_latched, "a game switch took the emergency chord away");
+    clear_gamepad_state(&state);
+    pad(&state, BTN_MODE, 1);
+    pad(&state, BTN_SELECT, 1);
+    pad(&state, BTN_MODE, 0);
+    pad(&state, BTN_SELECT, 0);
+    pad(&state, BTN_MODE, 1);
+    pad(&state, BTN_SELECT, 1);
+    ok &= check(*fake_switched == 3, "no second game switch after Menu was let go");
+    clear_gamepad_state(&state);
+    pad(&state, BTN_START, 1);
+    pad(&state, BTN_MODE, 1);
+    pad(&state, BTN_SELECT, 1);
+    ok &= check(*fake_switched == 3 && state.emergency_latched, "a game switch from the emergency chord");
+    clear_gamepad_state(&state);
+    munmap(fake_switched, sizeof(int));
+    fake_switched = 0;
 
     ok &= check(brightness_raw_target(125, 2499, -1) == 75,
                 "five-percent brightness did not step down to three percent");

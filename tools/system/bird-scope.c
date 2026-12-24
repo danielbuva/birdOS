@@ -399,7 +399,7 @@ out:
 #endif
 #define LEASE BIRD_RUN "/standby.scope"
 struct lease {
-    char unit[64], invocation[33];
+    char unit[64], invocation[33], token[34]; /* boot, pid and start of its owner */
     dev_t dev;
     ino_t ino;
 };
@@ -463,6 +463,7 @@ static bool foreground(struct scope *s, struct lease *l)
         return false;
     if (sscanf(l->unit, "bird-content-%*8[0-9a-f]-%*10[0-9]-%12[0-9]", tick) != 1)
         return false;
+    snprintf(l->token, sizeof(l->token), "%s-%s-%s", prefix, pid, start);
     snprintf(expected, sizeof(expected), "bird-content-%s-%s-%s.scope", prefix, pid, tick);
     return !strcmp(expected, l->unit) && identity(s, l->unit, l->invocation);
 }
@@ -743,30 +744,39 @@ static int launch(struct scope *s)
 #define EXIT_SCRIPT "/flash/bird/bird-fixed-control-exit.sh"
 #endif
 #define EXIT_LOG LOGS "/content-exit-latest.log"
+#define NOT_TRIED 3
+static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t)
+{
+    int reply = memfd_create("exit", MFD_CLOEXEC);
+    if (reply < 0 || dup2(reply, 1) < 0)
+        return NOT_TRIED;
+    int fd = open(GOVERNOR, O_WRONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        (void)!write(fd, "performance\n", 12);
+        close(fd);
+    }
+    printf("Bird foreground exit request uptime=%lld.%02ld\n", (long long)t->tv_sec, t->tv_nsec / 10000000);
+    int result = complete(s, true);
+    printf("content_scope=%s invocation=%s state=%s\n", l->unit, l->invocation,
+           result == GONE ? "empty" : result == ACTIVE ? "not-empty" : "query-unknown metadata=preserved");
+    fflush(stdout);
+    int log = open(EXIT_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    for (off_t at = 0; log >= 0 && sendfile(log, reply, &at, 1 << 16) > 0;)
+        ;
+    return result == GONE ? 0 : result == ACTIVE ? 1 : 2;
+}
+
 static int exit_chord(struct scope *s)
 {
     struct lease l = {0}, now = {0};
     struct scope again = {0};
     struct timespec t = {0};
     clock_gettime(CLOCK_BOOTTIME, &t);
-    int reply = memfd_create("exit", MFD_CLOEXEC);
-    if (!native || reply < 0 || !foreground(s, &l) || dup2(reply, 1) < 0)
+    int result = native && foreground(s, &l) ? end_foreground(s, &l, &t) : NOT_TRIED;
+    if (result == NOT_TRIED)
         goto script;
-    int fd = open(GOVERNOR, O_WRONLY | O_CLOEXEC);
-    if (fd >= 0) {
-        (void)!write(fd, "performance\n", 12);
-        close(fd);
-    }
-    printf("Bird foreground exit request uptime=%lld.%02ld\n", (long long)t.tv_sec, t.tv_nsec / 10000000);
-    int result = complete(s, true);
-    printf("content_scope=%s invocation=%s state=%s\n", l.unit, l.invocation,
-           result == GONE ? "empty" : result == ACTIVE ? "not-empty" : "query-unknown metadata=preserved");
-    fflush(stdout);
-    int log = open(EXIT_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    for (off_t at = 0; log >= 0 && sendfile(log, reply, &at, 1 << 16) > 0;)
-        ;
-    if (result != GONE)
-        return result == ACTIVE ? 1 : 2;
+    if (result)
+        return result;
     /* A live owner removes its own record on the way to the menu. */
     for (int i = 0; foreground(&again, &now) && !strcmp(now.unit, l.unit) &&
                     !strcmp(now.invocation, l.invocation); i++) {
@@ -792,6 +802,8 @@ int main(int argc, char **argv)
     native = native_detect();
     if (argc == 2 && !strcmp(argv[1], "exit"))
         return exit_chord(&s);
+    if (argc == 2 && !strcmp(argv[1], "switch"))
+        return switch_game(&s);
     if (argc == 3 && !strcmp(argv[1], "run"))
         return run_game(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "app"))
