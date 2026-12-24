@@ -258,6 +258,7 @@ def main():
                 return {'KERNEL': bytes(data)}
             middle = len(pair) // (128 << 10) // 2 * (128 << 10) + 64    # a turn of the first half begins here
             two = {'KERNEL': pair}
+            small = b'arm64-2\0' in proper
             cases += (
                 ('two halves', two, {'held': True}, ours, 0),
                 ('two halves in pieces', two, {'held': True, 'scattered': True}, ours, 0),
@@ -265,7 +266,10 @@ def main():
                 # Its first instruction becomes an endless loop, or it finds its half taken.
                 ('the second core never comes', two, {'held': True, 'second': (0, 0x14000000), 'cores': b'0,2-3\n'}, ours, 0),
                 ('the second core comes too late', two, {'held': True, 'second': (16, 0x14000003)}, ours, 0),
-                # U-Boot can't read such a kernel, so nothing starts.
+                # U-Boot reads both small files with the item small-kernel, one half after the other.
+                ('two halves after an unfinished start', two, {'unfinished': 1}, theirs if small else None, 0 if small else 1),
+                ('a kernel packed for arm64 after an unfinished start', {'KERNEL': MARK + (work / 'arm64.zst').read_bytes()},
+                 {'unfinished': 1}, theirs if small else None, 0 if small else 1),
                 ('the first half damaged', spoiled(middle + 1000), {}, None, 2),
                 ('the second half damaged', spoiled(middle + 65536 + 1000), {}, None, 2),
                 ('sizes of the halves damaged', spoiled(24), {}, None, 2),

@@ -160,10 +160,9 @@ same Image falls from 5,929,573 to 5,567,245 bytes, about 15 ms less reading at 
 (estimate). bird-boot undoes it block by block (`branch.h`) while it waits for the card.
 xz has the same idea as its ARM64 filter. This code is our own.
 
-Such a file starts with `MARK`, 16 bytes in front of the zstd frame. **Only bird-boot reads it.**
-U-Boot refuses it, also the one behind bird-boot, so a card would need the
-ordinary KERNEL beside it, named for U-Boot, or the same step in U-Boot. Open until
-bird-boot is in a loader. It starts Linux on the emulated board. Its time on a unit is unknown.
+Such a file starts with `MARK`, 16 bytes in front of the zstd frame. bird-boot reads it. **U-Boot refuses it**, also the one
+behind bird-boot, unless that was built with [small-kernel](#u-boot-and-the-smaller-files). It starts Linux on the emulated board.
+Its time on a unit is unknown.
 
 ## Two halves on two cores
 
@@ -181,8 +180,7 @@ hide behind the card, so core 1 takes the second half ([numbers from A](../../do
   [kernel.sh](../../tools/system/kernel.sh). `pair.py` refuses a kernel without it.
 - **If core 1 doesn't come,** core 0 does both halves, later but right. A core that comes even later finds its half taken
   and only waits ([below](#between-the-two-cores)).
-- **A damaged half** restarts, as a damaged zstd kernel does. U-Boot behind bird-boot can't read such a file either, so after the second
-  restart nothing starts. That is the open question before a loader file: an ordinary KERNEL beside it for U-Boot, or the step in U-Boot.
+- **A damaged half** restarts, as a damaged zstd kernel does, and like with that one nothing starts after the second restart.
 - The emulated check tests it when `BROTLI_TGZ` is set: three good starts with all four cores in Linux, a
   core that never comes (Linux runs on three), one that comes too late (Linux gets all four) and four kinds of damage. The
   emulator has no caches, so the cache work between the cores is only reviewed.
@@ -217,8 +215,16 @@ writes `TAKEN`, then reads `HERE`. Each write is in memory before the read that 
 resets both, and the count leads to U-Boot. It is never overtaken by core 0. In
 [the model](../../tools/loader-model/cores.blood) that is `GivesUp`.
 
-**The model asks for something else in one place:** core 1 off before Linux, by the firmware's word. Here it stays on, in a page of its own that Linux
-keeps free, because switching a core off is not proven on this chip ([C's restart](../../docs/C_RESTART.md)). U-Boot is only reached by a restart.
+**Core 1 is never switched off,** because that is not proven on this chip ([C's restart](../../docs/C_RESTART.md)). It stays in a page that Linux
+keeps free. U-Boot is only reached by a restart. The model has these rules since 97f43093 and finds no order that breaks them in 156 states.
+It finds each rule that is left out, so keep the order of these reads and writes. It takes a write as visible to the read behind it: the table above is not in it.
+
+### U-Boot and the smaller files
+
+The item `small-kernel` teaches the U-Boot behind bird-boot both formats ([uboot/](uboot), `BROTLI_TGZ` needed, the last item in
+`uboot-fast/jump/build.sh` or `tools/cloud/build-proper.sh`). The same [halves.h](halves.h) decodes there, one half after the other on one core.
+Every other kernel file takes the way it took. U-Boot grows by 37 KB, which a normal start never reads. Off. On the emulated board it starts
+both formats after an unfinished start and refuses a damaged half. **A loader file whose bird-boot reads a small format needs this U-Boot too.**
 
 ## Into a loader file
 

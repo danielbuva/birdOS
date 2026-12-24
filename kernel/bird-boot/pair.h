@@ -3,8 +3,7 @@
 #ifndef PAIR_H
 #define PAIR_H
 
-#include "boot.h"
-
+/* What the file begins with. */
 #define PAIR_TURN	0x10000UL
 struct pair_head {
 	u32 mark[4];
