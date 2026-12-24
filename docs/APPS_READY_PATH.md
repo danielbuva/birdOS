@@ -92,6 +92,12 @@ emulated start went on as before. Smaller inode read-ahead (`inode_readahead_blk
 | **Menu adopted** | **595** (580 to 660) | **585** | **560** (550 to 570) |
 
 The hand-over and PID 1 come 6 to 10 ms later, probably because these reads share the card with theirs.
+Asking for PID 1's own files first changed nothing (emulator, medians of 8, three orders).
+
+**What the shell still does until the take-over** (emulator, with both rows): before its first line it loads. It touches 10 of bash's 12 blocks and all of
+the C library's, and the line comes 3 ms after the reader's last block. So only fewer bytes help, or no shell, which is row 9. After that line it
+started `readlink` three times to look at the menu's process. It now reads `/proc/PID/maps` itself: about 10 ms (2 starts), more on A, where
+`readlink` is coreutils and comes from the card (estimate). For the build after 20.
 
 **Row 1 is written, off, on no handheld** (2026-12-24). It turned out smaller than the row says: [two_lines.py](../kernel/rocknix/provision/two_lines.py)
 lets the hook's own mount worker go on with SYSTEM, `/storage` and the folders. The loader has checked that text before it runs, so
