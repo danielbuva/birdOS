@@ -62,3 +62,64 @@ All card operations are on private disposable regular files.
 Use the exact matched QEMU plugin and launcher addresses above
 for these inputs only; recompute for another launcher. No
 physical latency or cache claims.
+
+## Revised alias mapping probe
+
+**Guest, experimental, both panel models at speed 5.** As the boot
+owner directed, the initial identity and high executable maps still
+omit the late span. The linear alias stays writable and NX, but
+the existing RO update skips the late span. A read-only diagnostic
+checks known mapped control addresses, high translation faults,
+a successful write translation on the linear alias, and actual
+leaf PXN/UXN set and no RO bit for each late page. No actual write
+to late text, publication, or runtime fault handling is implemented.
+
+The first revised link timed out before output. A bounded exception
+log attributed the first breakpoint to the existing
+pgattr_change_is_safe gate inside __create_pgd_mapping_locked.
+The normal full linear mapping had blocks crossing the two late
+boundaries; the early RO update could not safely change partial
+blocks. **Retain that guard.** Form all three linear segments at
+initial mapping, with their original non-executable attributes, so
+the partial boundaries use proper page mappings. Also retain the
+observed is_valid_bugaddr fallback in ran.txt. This is an actual
+mapping-boundary correction, not weakened verification.
+
+The exact unselected six-file
+[guest patch](../tools/kernel-split/absence-review/guest-map.patch)
+supersedes the earlier absence-only patch at 9f93a21. It applies
+zero fuzz to the prepared current source; no default recipe changes.
+Final revised current link SHA
+`b5ed29f325698ef3a6c9a54ad2d758141c203f9cf7be28ba8bf13ff4f76911b3`.
+Packed 3,334,496 B front, 1,812,383 B late vs matched no-hole
+5,013,277 B: **70.54 ms transfer estimate**. Linked record audit
+0 late destinations of 12,593 alternatives, 1,025 switches, 20
+runtime constants. The old ordinary no-hole control and current
+fully loaded fixture are separate tests.
+
+**2/2 real early-menu traces with the actual new mapping**: one
+per panel model at speed 5, serial diagnostic high absent and
+linear late RW NX; both pass with zero late instructions, physical
+reads or writes before the verified marker. No unrelated future
+latency, cache, game or publication claims. The following reproduces
+the test on the exact inputs above (absolute paths: R is current
+fixture checkout, W disposable work directory not yet created,
+Q patched QEMU, C fully loaded control Image, I settled Image,
+E matched vmlinux, D1/D2 matching DTBs, B static BusyBox, DOS
+dosfstools source tar, S pinned scripts and INC QEMU include/qemu):
+
+    SCRIPTS=$PWD/tools/kernel-split/delay-review
+    cc -shared -fPIC -O2 -fvisibility=hidden -Wall -Wextra -Werror \
+      -DBIRD_STOP_AT_ENTRY=1 -I"$INC" "$SCRIPTS/preinit-trace.c" -o "$TRACE"
+    python3 -B "$SCRIPTS/check-menu-trace.py" --alias-gate --speed 5 \
+      --launcher-sha 149864fbe5ee063a994b61f46e51a2de36c978f6995b607e72136d38ccacfa1b \
+      --close-pc 0x29344c "$R" "$W" "$Q" "$C" "$I" "$E" "$D1" "$D2" \
+      "$B" "$DOS" "$S" "$TRACE"
+
+The actual menu gate here is a **negative mapping experiment**:
+the host exits at the real usable marker, before later part
+publication. The low identity-map absence is source-verified;
+the high/linear runtime translation check is at paging initialization
+on the boot CPU. Actual forced miss handling with private stack,
+flag ownership, timeout, verified decompression, publication,
+restart and final game remain outstanding.

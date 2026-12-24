@@ -10827,3 +10827,6 @@ unregister_console
 unregister_console_locked
 wait_for_completion_interruptible
 xxh64
+
+# Preserve observed BUG reporting fallback from the alias-boundary diagnostic.
+is_valid_bugaddr

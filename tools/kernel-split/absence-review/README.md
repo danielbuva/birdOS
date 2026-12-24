@@ -1,4 +1,6 @@
-# Version A negative-only mapping probe
+# Version A negative-only mapping probe (historical)
+
+**Historical experiment at commit 9f93a21, superseded by the [revised alias/menu proof](../../../docs/KERNEL_SPLIT_MENU_REVIEW.md#revised-alias-mapping-probe).** The earlier patch and old pre-init checker must be used from that exact commit if reproducing this historical result; the unselected patch on this branch now preserves the NX linear alias.
 
 **Experimental host + guest, 2026-12-24.** Not a usable boot, not an
 installer, not a runtime fault handler. This unselected patch is for

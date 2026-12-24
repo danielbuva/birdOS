@@ -139,14 +139,20 @@
  	/*
  	 * Remove the write permissions from the linear alias of .text/.rodata
  	 */
-@@ -1198,8 +1210,15 @@
+@@ -1198,8 +1210,21 @@
  	 * Note that contiguous mappings cannot be remapped in this way,
  	 * so we should avoid them here.
  	 */
 -	__map_memblock(pgdp, kernel_start, kernel_end,
 -		       PAGE_KERNEL, NO_CONT_MAPPINGS);
++	/* Keep the non-executable linear alias for later checked filling.
++	 * Separate the segments now, so a partial block at either boundary
++	 * does not need an unsafe attribute change when early text becomes RO.
++	 */
 +	if ((unsigned long)bird_late < (unsigned long)bird_late_end) {
 +		__map_memblock(pgdp, kernel_start, __pa_symbol(bird_late),
++			       PAGE_KERNEL, NO_CONT_MAPPINGS);
++		__map_memblock(pgdp, __pa_symbol(bird_late), __pa_symbol(bird_late_end),
 +			       PAGE_KERNEL, NO_CONT_MAPPINGS);
 +		__map_memblock(pgdp, __pa_symbol(bird_late_end), kernel_end,
 +			       PAGE_KERNEL, NO_CONT_MAPPINGS);
@@ -157,24 +163,69 @@
  	memblock_clear_nomap(kernel_start, kernel_end - kernel_start);
  	arm64_kfence_map_pool(early_kfence_pool, pgdp);
  }
-@@ -1421,9 +1440,35 @@
+@@ -1421,9 +1446,80 @@
  	}
  }
  
-+static u64 __init bird_translation_par(unsigned long addr)
++static u64 __init bird_translation_par(unsigned long addr, bool write)
 +{
 +	u64 par;
 +
-+	asm volatile("at s1e1r, %1; isb; mrs %0, par_el1"
-+		     : "=r" (par) : "r" (addr) : "memory");
++	if (write)
++		asm volatile("at s1e1w, %1; isb; mrs %0, par_el1"
++			     : "=r" (par) : "r" (addr) : "memory");
++	else
++		asm volatile("at s1e1r, %1; isb; mrs %0, par_el1"
++			     : "=r" (par) : "r" (addr) : "memory");
 +	return par;
 +}
 +
 +static bool __init bird_translation_absent(unsigned long addr)
 +{
-+	u64 par = bird_translation_par(addr);
-+	/* PAR F=1 and FSC=0b0001xx: translation fault at some level. */
++	u64 par = bird_translation_par(addr, false);
++
 +	return (par & 1) && ((par >> 1) & 0x3c) == 4;
++}
++
++/* Read-only diagnostic walk: a successful AT write plus PXN/UXN on the
++ * actual leaf, never infer NX from an ordinary read or translation fault.
++ */
++static bool __init bird_linear_rw_nx(unsigned long addr)
++{
++	pgd_t *pgdp = pgd_offset_k(addr);
++	p4d_t *p4dp;
++	pud_t *pudp, pud;
++	pmd_t *pmdp, pmd;
++	pte_t pte;
++	u64 leaf;
++
++	if (bird_translation_par(addr, true) & 1 || pgd_none(READ_ONCE(*pgdp)))
++		return false;
++	p4dp = p4d_offset(pgdp, addr);
++	if (p4d_none(READ_ONCE(*p4dp)))
++		return false;
++	pudp = pud_offset(p4dp, addr);
++	pud = READ_ONCE(*pudp);
++	if (pud_none(pud))
++		return false;
++	if (pud_leaf(pud)) {
++		leaf = pud_val(pud);
++	} else {
++		pmdp = pmd_offset(pudp, addr);
++		pmd = READ_ONCE(*pmdp);
++		if (pmd_none(pmd))
++			return false;
++		if (pmd_leaf(pmd))
++			leaf = pmd_val(pmd);
++		else {
++			pte = __ptep_get(pte_offset_kernel(pmdp, addr));
++			if (!pte_valid(pte))
++				return false;
++			leaf = pte_val(pte);
++		}
++	}
++	return (leaf & (PTE_PXN | PTE_UXN)) == (PTE_PXN | PTE_UXN) &&
++	       !(leaf & PTE_RDONLY);
 +}
 +
  void __init paging_init(void)
@@ -182,13 +233,13 @@
  	map_mem(swapper_pg_dir);
 +	if ((unsigned long)bird_late < (unsigned long)bird_late_end) {
 +		unsigned long addr;
-+		BUG_ON((bird_translation_par((unsigned long)_stext) & 1) ||
-+		       (bird_translation_par((unsigned long)lm_alias(_stext)) & 1));
++		BUG_ON((bird_translation_par((unsigned long)_stext, false) & 1) ||
++		       (bird_translation_par((unsigned long)lm_alias(_stext), false) & 1));
 +		for (addr = (unsigned long)bird_late; addr < (unsigned long)bird_late_end;
 +		     addr += PAGE_SIZE)
 +			BUG_ON(!bird_translation_absent(addr) ||
-+			       !bird_translation_absent((unsigned long)lm_alias((void *)addr)));
-+		pr_info("bird split A: high and linear late translations absent\n");
++			       !bird_linear_rw_nx((unsigned long)lm_alias((void *)addr)));
++		pr_info("bird split A: high absent, linear late RW NX\n");
 +	}
  
  	memblock_allow_resize();
