@@ -76,7 +76,7 @@ After it, on A with build 15's kernel (M, medians of 20 starts, ranges about
 ## Slow code
 
 The rows above and below remove work. This is about work that stays and was done in a slow way.
-**Written on 2026-12-24, off (`start_code` in [kernel.sh](../tools/system/kernel.sh), or one switch each), on no handheld.**
+**Written on 2026-12-24, off (`start_code` in [kernel.sh](../tools/system/kernel.sh), or one switch each), on no handheld, except `page_records`: measured on A and on.**
 Counted with main's kernel on the emulated board (G), all four cores, millions of instructions from the first one to the start of `/init`.
 Unpacking the archive and waiting are in the total, so it is not a share of the time.
 
