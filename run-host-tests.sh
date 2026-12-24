@@ -3,6 +3,7 @@
 #
 #   ./run-host-tests.sh            run everything
 #   ./run-host-tests.sh kiosk xor  run only tests whose file name contains a word
+#   BIRD_TEST_PART=1/2 ./run-host-tests.sh  one half of the tests (CI runs both)
 #   BIRD_TEST_JOBS=4 ./run-host-tests.sh  overlap only reviewed host fixtures
 #
 # A test exits 77 to skip itself with a "SKIP:" reason, when the host truly
@@ -21,6 +22,12 @@ jobs=${BIRD_TEST_JOBS:-1}
 case "$jobs" in
 	1|2|3|4) ;;
 	*) printf '%s\n' 'BIRD_TEST_JOBS must be 1, 2, 3 or 4' >&2; exit 2 ;;
+esac
+
+part=${BIRD_TEST_PART:-1/1}
+case "$part" in
+	1/1|1/2|2/2) ;;
+	*) printf '%s\n' 'BIRD_TEST_PART must be 1/2 or 2/2' >&2; exit 2 ;;
 esac
 
 # Record ownership before clearing BIRD_* from the test environment.
@@ -43,6 +50,7 @@ done
 export LC_ALL=C LANG=C TZ=UTC PYTHONDONTWRITEBYTECODE=1 COPYFILE_DISABLE=1
 
 TESTS=()
+count=0
 for test in kernel/rocknix/tests/test-* configurator/test_*.py; do
 	[ -f "$test" ] || continue
 	if [ "$#" -gt 0 ]; then
@@ -52,6 +60,9 @@ for test in kernel/rocknix/tests/test-* configurator/test_*.py; do
 		done
 		[ "$match" -eq 1 ] || continue
 	fi
+	count=$((count + 1))
+	# Pairs, because the slowest tests are all at odd places.
+	[ $((count / 2 % ${part#*/} + 1)) -eq "${part%/*}" ] || continue
 	TESTS+=("$test")
 done
 
