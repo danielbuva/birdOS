@@ -90,6 +90,8 @@ MODELS = {
         "kernel/bird-boot/boot.c": ("f", "uboot load boot"),
         "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
         "kernel/bird-boot/pair.c": ("a", ""),
+        "kernel/bird-boot/halves.h": ("a", ""),
+        "kernel/bird-boot/start.S": ("a", ""),
         "tools/system/late-archive.patch": ("a", ""),
         "firmware/bird-uboot-flash.sh": ("a", ""),
     },
