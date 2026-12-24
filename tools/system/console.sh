@@ -311,6 +311,11 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
+# The menu's sounds and music (docs/MENU.md). Started only when chosen.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -fno-asynchronous-unwind-tables -fno-unwind-tables \
+    -o usr/bin/bird-chime /recipe/bird-chime.c -lpulse
 # Manage > Software > Applications (docs/APPS.md). Idle until it is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \

@@ -53,6 +53,9 @@ manage.appearance.tiles.7	TILE 7	setting	tile-7
 manage.appearance.tiles.8	TILE 8	setting	tile-8
 manage.appearance.tiles.9	TILE 9	setting	tile-9
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
+manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
+manage.appearance.sound	MENU SOUND	setting	menu-sound
+manage.appearance.saver	SCREENSAVER	setting	screensaver
 manage.appearance.frontends	FRONTENDS	later
 manage.appearance.themes	THEMES	apps
 manage.hardware	HARDWARE	page
@@ -134,6 +137,14 @@ pictures	word	BESIDE		A GAME'S PICTURE, LIST AT LEFT
 pictures	word	BEHIND	behind	A GAME'S PICTURE BEHIND IT
 pictures	word	IN ROWS	rows	SMALL, BESIDE EVERY NAME
 pictures	word	OFF	off	ONLY THE LIST
+menu-sound	word	OFF		THE MENU IS SILENT
+menu-sound	word	CLICKS	clicks	A CLICK FOR EVERY PRESS
+menu-sound	word	MUSIC	music	BIRD/MUSIC, OR OUR TUNE
+menu-sound	word	BOTH	both	CLICKS AND MUSIC
+screensaver	word	OFF		ONLY THE MENU DIMS
+screensaver	word	ON	on	AT 1 MIN, DIMS AT 5 MIN
+game-clips	word	OFF		ONLY THE PICTURE
+game-clips	word	ON	on	A SHORT VIDEO BESIDE THE LIST
 tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-3	tiles	-	-	SWAPS PLACES IF IT HAS A TILE

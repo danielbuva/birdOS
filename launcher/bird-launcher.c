@@ -631,6 +631,15 @@ static struct selected_text_scroll_state selected_text_scroll;
 
 static void probe_storage(void);
 static void compact_recent(void);
+/* bird-menu-extras.h */
+static u8 chime_mode;     /* 0: silent */
+static u8 clips_on;
+static u8 saver;          /* the screensaver is on the screen */
+static int start_saver(void);
+static void stop_saver(void);
+static void chime(char what);
+static void restart_chime(void);
+static void clip_stop(void);
 static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
 #include "bird-menu-tree.h"
@@ -1880,10 +1889,17 @@ static int menu_dim_allowed(void) {
     return !menu_dim_turned_off(record, count);
 }
 
+/* A screensaver shows this long before the screen dims. */
+#define SAVER_BEFORE_DIM_MS 240000UL
+
 static __attribute__((noinline)) void dim_menu(void) {
     u32 level;
     int fd;
     int recorded;
+    if (!saver && start_saver()) {
+        menu_dim_deadline_ms = boot_ms() + SAVER_BEFORE_DIM_MS;
+        return;
+    }
     menu_dim_deadline_ms = MENU_DIM_WAIT_FOR_INPUT;
     if (backlight_dir_fd < 0 || !menu_dim_allowed() || !open_menu_light())
         return;
@@ -1913,6 +1929,9 @@ static u64 menu_dim_poll_timeout(u64 timeout_ms) {
         if (!menu_dim_deadline_ms)
             menu_dim_deadline_ms = now + MENU_DIM_AFTER_MS;
         deadline = menu_dim_deadline_ms;
+        /* Behind a screensaver the sleep may come first. */
+        if (saver && menu_sleep_ms && menu_sleep_ms < deadline)
+            deadline = menu_sleep_ms;
     }
     wait = deadline > now ? deadline - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -1924,9 +1943,13 @@ static int service_menu_dim(long poll_result) {
         menu_dim_deadline_ms == MENU_DIM_WAIT_FOR_INPUT ||
         boot_ms() < menu_dim_deadline_ms)
         return 0;
+    /* The sleep counts from the first idle minute, screensaver or not. */
+    int saving = saver;
     dim_menu();
-    menu_slept = 0;
-    plan_menu_sleep();
+    if (!saving) {
+        menu_slept = 0;
+        plan_menu_sleep();
+    }
     if (recent_compact_due) compact_recent();
     return 1;
 }
@@ -6124,6 +6147,12 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
 #endif
     } else if (index == SETTING_PICTURES) {
         pictures_mode = value;
+    } else if (index == SETTING_MENU_SOUND) {
+        chime_mode = (u8)value;
+        restart_chime();
+    } else if (index == SETTING_GAME_CLIPS) {
+        clips_on = value == 1U;
+        clip_stop();
     } else if (index == SETTING_RECENT_GAMES) {
         /* A hidden list holds nothing. Read it behind the menu when it shows. */
         recent_limit = value;
@@ -6261,13 +6290,19 @@ static void read_installed_apps(void) {
     if (pictures_installed) return;
     read_app_rows();
     pictures_installed = find_menu_node("app:scraper", 11U) != 0U;
-    if (pictures_installed) pictures_mode = read_setting(SETTING_PICTURES);
+    if (pictures_installed) {
+        pictures_mode = read_setting(SETTING_PICTURES);
+        clips_on = read_setting(SETTING_GAME_CLIPS) == 1U;
+    }
 }
+
+static void read_chime_mode(void);
 
 static void read_card_menu(void) {
     if (!storage_ready) return;
     read_installed_apps();
     read_menu_from_card();
+    read_chime_mode();
     if (language != LANGUAGE_UNKNOWN) return;
     language = read_setting(SETTING_LANGUAGE);
     if (!language) return;
@@ -6289,6 +6324,18 @@ static __attribute__((noinline)) void dismiss_pending_replacement(void) {
 static void return_from_recent(void);
 
 #include "bird-pictures.h"
+#include "bird-menu-extras.h"
+
+/* The choice of menu sounds, read once, when the card is there. */
+static __attribute__((noinline, minsize)) void read_chime_mode(void) {
+    static u8 done;
+    u32 value;
+    if (done) return;
+    done = 1;
+    value = read_setting(SETTING_MENU_SOUND);
+    chime_mode = value == SETTING_UNKNOWN ? 0U : (u8)value;
+    chime(CHIME_HERE);
+}
 
 static __attribute__((noinline, minsize)) void show_view(void) {
     BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
@@ -6680,6 +6727,7 @@ static void commit_navigation_batch(struct navigation_batch *batch) {
                             ? PROFILE_RENDER_VIEWPORT_CHANGE
                             : PROFILE_RENDER_SELECTION_MOVEMENT);
     draw_selection_update(batch->old_selection, batch->old_first);
+    chime(CHIME_MOVE);
 
     /* The queued identity is independent of the browsing selection. Publish
      * the movement first, then persist only that visible navigation state. */
@@ -6876,6 +6924,7 @@ static int handle_event(const struct input_event *event) {
 
     if (event->type == EV_KEY && event->value == 1) {
         if (event->code == BTN_EAST) { /* A */
+            chime(CHIME_SELECT); /* one datagram: nothing waits for it */
 #ifdef BIRD_PROFILE
             int action;
             if (pending_launch.kind == PENDING_LAUNCH_NONE ||
@@ -6891,6 +6940,7 @@ static int handle_event(const struct input_event *event) {
 #endif
         }
         if (event->code == BTN_SOUTH) { /* B */
+            chime(CHIME_BACK);
             if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
                 dismiss_pending_replacement();
                 BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
@@ -6904,6 +6954,7 @@ static int handle_event(const struct input_event *event) {
             return ACTION_NONE;
         if (event_changes_setting(event)) {
             change_setting(event->code == BTN_DPAD_LEFT ? -1 : 1);
+            chime(CHIME_MOVE);
             preserve_early_handoff_state();
             return 0;
         }
@@ -6936,6 +6987,18 @@ static int handle_batched_input_event(struct navigation_batch *batch,
     int direction;
     u32 steps;
     int navigation;
+
+    if (saver) {
+        navigation = decode_navigation_event(event, &direction, &steps);
+        if (navigation == NAVIGATION_EVENT_MOVEMENT ||
+            (event->type == EV_KEY && event->value == 1)) {
+            menu_chord = 0;
+            stop_saver();
+        }
+        return ACTION_NONE;
+    }
+    if (event->type == EV_KEY && event->value == 1 && clip_item != PICTURE_NOT_READ)
+        clip_stop();
 
 #ifdef BIRD_PROFILE
     if ((!batch->active && bird_profile_event_may_start(event)) ||
@@ -8594,10 +8657,13 @@ service_events:
         } else {
             timeout_ms = idle_background_poll_timeout(startup_ready, timeout_ms);
             timeout_ms = menu_dim_poll_timeout(timeout_ms);
-            if (!menu_dim_level)
+            if (!menu_dim_level && !saver) {
                 timeout_ms = picture_poll_timeout(timeout_ms);
-            if (!menu_dim_level && beside != BESIDE_SLIDING)
+                timeout_ms = clip_poll_timeout(timeout_ms);
+            }
+            if (!menu_dim_level && !saver && beside != BESIDE_SLIDING)
                 timeout_ms = selected_text_scroll_poll_timeout(timeout_ms);
+            timeout_ms = saver_poll_timeout(timeout_ms);
         }
         if (timeout_ms != (u64)-1) {
             poll_timeout.sec = (s64)(timeout_ms / 1000UL);
@@ -8687,14 +8753,17 @@ service_events:
                 input_reconnect_after_drain)) {
             continue;
         }
-        if (startup_ready && !menu_dim_level && service_pictures(poll_result))
+        if (startup_ready && !menu_dim_level && !saver &&
+            (service_pictures(poll_result) || service_clip(poll_result)))
             continue;
+        if (startup_ready && service_saver(poll_result)) continue;
         if (startup_ready && service_menu_dim(poll_result)) continue;
         if (startup_ready && menu_sleep_due(poll_result)) {
             exit_action = ACTION_SLEEP;
             break;
         }
-        if (startup_ready && !menu_dim_level && service_selected_text_scroll())
+        if (startup_ready && !menu_dim_level && !saver &&
+            service_selected_text_scroll())
             continue;
         if (service_post_input_work(
                 startup_ready,
@@ -8714,6 +8783,8 @@ service_events:
                 catalog_index >= 0);
     }
 
+    /* What is kept and shown next is the menu, not the screensaver. */
+    stop_saver();
     /* Standby keeps the level of a dimmed menu, so it need not flash first. */
     if (!menu_sleep_ms) light_menu();
     if (action_preserves_frame(exit_action)) {
@@ -8729,6 +8800,7 @@ service_events:
         goto service_events;
     }
 
+    chime(CHIME_GONE);
     log_text("exit reason=");
     if (exit_action == ACTION_LAUNCH) log_text("launch-request");
     else if (exit_action == ACTION_RECOVER) log_text("runtime-recovery");
