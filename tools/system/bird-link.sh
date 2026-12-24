@@ -7,6 +7,9 @@
 #   bird-link host CODE          open a network of our own
 #   bird-link join CODE          join the other handheld's
 #   bird-link lan                use the Wi-Fi network this handheld has saved
+#   bird-link bt-host CODE       be found over Bluetooth (bird-btlink relays)
+#   bird-link bt-join CODE       find the other handheld over Bluetooth
+#   bird-link bt-wait netplay|cable   until the other game is listening there
 #   bird-link wait [ADDRESS]     until the other game is listening
 #   bird-link session host|join netplay|cable|adhoc ROM [ADDRESS]
 #   bird-link tidy               undo what a cut-off session left behind
@@ -32,6 +35,11 @@ DEV=wlan0
 HOST_ADDRESS=10.42.42.1
 GUEST_ADDRESS=10.42.42.2
 PORT=55435
+BTLINK=${BIRD_BTLINK_PROGRAM:-/usr/bin/bird-btlink}
+BLUETOOTH=${BIRD_BLUETOOTH_PROGRAM:-/usr/bin/bird-bluetooth}
+SYS_BT=${BIRD_SYS_CLASS_BLUETOOTH:-/sys/class/bluetooth}
+# On the card: the switch is saved, so a cut-off session must not leave it on.
+BT_OFF=${BIRD_LINK_BT_MARK:-/storage/bird-data/Bird/state/link-bt-was-off}
 PSP_INI=${BIRD_PSP_CONFIG:-/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini}
 # Tries at the password before the link closes.
 GUESSES=5
@@ -146,6 +154,54 @@ lan() {
 	printf '%s\n' "$here" >"$RUN/address"
 	awake
 	say lan=up
+}
+
+bt_up() {
+	mkdir -p "$RUN" "${BT_OFF%/*}" || return 1
+	[ -x "$BLUETOOTH" ] && [ -x "$BTLINK" ] || { say bluetooth=missing; return 69; }
+	if [ ! -e "$SYS_BT/hci0" ]; then
+		: >"$BT_OFF" && sync "$BT_OFF" || return 1
+		"$BLUETOOTH" on || return 69
+		for ((i = 0; i < TRIES; i++)); do
+			[ ! -e "$SYS_BT/hci0" ] || break
+			sleep 0.2
+		done
+	fi
+	# The relay and the game meet on this handheld itself.
+	"$IP" link set lo up || :
+}
+
+bt_down() {
+	[ -e "$BT_OFF" ] || return 0
+	"$BLUETOOTH" off && rm -f "$BT_OFF"
+}
+
+# The relay outlives this script, as long as the game. One of its files says
+# how it went; which one to wait for comes as the arguments.
+relay() {
+	local side=$1 code=$2 name
+	shift 2
+	rm -f "$RUN/up" "$RUN/none" "$RUN/refused" "$RUN/locked" "$RUN"/ready-*
+	"$BTLINK" "$side" "$code" "$RUN" </dev/null &
+	printf '%s\n' "$!" >"$RUN/btlink.pid"
+	for ((i = 0; i < TRIES * 4; i++)); do
+		for name; do
+			[ ! -e "$RUN/$name" ] || { say "bluetooth=$name"; [ "$name" = up ]; return; }
+		done
+		sleep 0.2
+	done
+	say bluetooth=timeout
+	return 1
+}
+
+bt_wait() {
+	case "$1" in netplay|cable) ;; *) return 2 ;; esac
+	for ((i = 0; i < TRIES * 4; i++)); do
+		[ ! -e "$RUN/ready-$1" ] || return 0
+		sleep 0.2
+	done
+	say wait=timeout
+	return 1
 }
 
 ipv4() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
@@ -263,6 +319,10 @@ stop() {
 		kill "$pid" 2>/dev/null || :
 	fi
 	psp_restore || say psp=not-restored
+	if [ -r "$RUN/btlink.pid" ] && read -r pid <"$RUN/btlink.pid"; then
+		kill "$pid" 2>/dev/null || :
+	fi
+	bt_down || say bluetooth=left-on
 	pid=
 	if [ -r "$RUN/udhcpd.pid" ] && read -r pid <"$RUN/udhcpd.pid"; then
 		kill "$pid" 2>/dev/null || :
@@ -279,9 +339,10 @@ stop() {
 }
 
 case "${1:-}" in
-	host|join) [[ ${2:-} =~ ^[0-9]{4}$ ]] || exit 2 ;;
+	host|join|bt-host|bt-join) [[ ${2:-} =~ ^[0-9]{4}$ ]] || exit 2 ;;
 	session) [ $# -eq 4 ] || [ $# -eq 5 ] || exit 2 ;;
 	lan|wait|stop|tidy) ;;
+	bt-wait) [ $# -eq 2 ] || exit 2 ;;
 	*) exit 2 ;;
 esac
 mkdir -p "${LOG%/*}" 2>/dev/null || LOG=/dev/null
@@ -290,8 +351,12 @@ case "$1" in
 	host) host "$2" ;;
 	join) join "$2" ;;
 	lan) lan ;;
+	bt-host) bt_up && relay host "$2" up ;;
+	bt-join) bt_up && relay guest "$2" up none refused ;;
+	bt-wait) bt_wait "$2" ;;
 	wait) wait_host "${2:-$HOST_ADDRESS}" ;;
 	session) session "$2" "$3" "$4" "${5:-$HOST_ADDRESS}" ;;
-	tidy) psp_restore ;;
+	# Before any session of this start, so no relay of ours holds the radio.
+	tidy) psp_restore; bt_down ;;
 	stop) stop ;;
 esac

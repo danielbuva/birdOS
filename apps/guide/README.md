@@ -4,7 +4,7 @@
 played, and Menu + Y flips between guide and game, each left where it was
 (dani, 2026-12-24).
 
-State: **tested on a computer with a stand-in for StrategyWiki, and the ARM
+State: **in the system recipe for build 20 as text only; tested on a computer with a stand-in for StrategyWiki, and the ARM
 `bird-page` in an emulator. In no build and on no handheld. The download is off**
 until StrategyWiki has been asked (below): `build.sh` ships no `titles.txt`, and
 without it the reader offers only the search code. Your own files work.
@@ -66,8 +66,12 @@ Text with 80 columns, as most hand-written guides have, is shown in 8x16 letters
 ## For the in-game menu
 
 `guide.h` is the whole contract: `guide_has`, `guide_open`, `guide_find`, each
-with the game's full path. Compile `guide.c` with `apps/kit` and the
-`guide-font.h` that `build.sh` makes. About 80 KB of code and letters.
+with the game's full path. Compile `guide.c` with `apps/kit`; its letters,
+`guide-font.h`, are made from Spleen by `apps/terminal/font.py`. About 80 KB.
+
+**In the system build** (`console.sh`) the reader is part of `bird-game-menu`.
+`bird-page` and `get.py` are not in the image yet, so it reads text only there and
+offers no PDF, EPUB or picture it couldn't show.
 `bird-page` (PDF, EPUB, pictures; 7.4 MB, needs only the C library), `get.py`
 and `titles.txt` belong in
 `/usr/share/bird/guide`. Nothing runs or is loaded while the menu is closed.

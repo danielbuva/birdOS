@@ -59,8 +59,9 @@ static void no_guide(const struct game *g)
     snprintf(link + n, sizeof(link) - (size_t)n, "%swalkthrough", link[n - 1] == '+' ? "" : "+");
     kit_page("No guide to download");
     kit_qr(50, 84, 280, link);
-    snprintf(text, sizeof(text), "Scan to search on your phone. Save a text, PDF or EPUB as \"%.60s\" in "
-             "MEDIA/Read/Guides, with File sharing or a computer.", g->stem);
+    snprintf(text, sizeof(text), "Scan to search on your phone. Save a %s as \"%.60s\" in "
+             "MEDIA/Read/Guides, with File sharing or a computer.",
+             can_draw() ? "text, PDF or EPUB" : "text file", g->stem);
     kit_text_wrap(354, 84, 350, 2, KIT_TEXT, text);
     kit_help("B BACK");
 }
@@ -164,20 +165,21 @@ int guide_find(const char *path)
     char to[PATH], folder[PATH];
     if (!game_of(&g, path))
         return GUIDE_TO_MENU;
+    menu_down = leaving = false;
     matching(&t, &g);
     if (!t.count) {
         no_guide(&g);
         for (;;) {
-            struct kit_event e = kit_wait(-1);
-            if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_Y && kit_held(KIT_MENU)))
+            enum action a = next_action(false);
+            if (a == LEAVE_GAME)
                 return GUIDE_TO_GAME;
-            if (e.type == KIT_PRESS && e.code == KIT_B)
+            if (a == LEAVE_MENU)
                 return GUIDE_TO_MENU;
         }
     }
     int row = pick("Download which guide?", t.count, 0, title_name, &t);
     if (row < 0)
-        return GUIDE_TO_MENU;
+        return leaving ? GUIDE_TO_GAME : GUIDE_TO_MENU;
     snprintf(folder, sizeof(folder), "%s/READ", media());
     mkdir(folder, 0775);
     snprintf(folder, sizeof(folder), "%s/READ/Guides", media());

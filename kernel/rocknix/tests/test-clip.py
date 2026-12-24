@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""The last 30 seconds of a game as an MP4 (docs/CLIPS.md), without a handheld.
+
+The driver's real register writes go to a pretend encoder that stores its blocks
+as they are, the recorder's own code puts them into a ring, and the saver makes
+the file. ffmpeg then has to find every picture, exactly, at its time, and the
+sound beside it. The colours and the real encoder need a unit."""
+import array, os, pathlib, shutil, subprocess, sys, tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+TESTS = ROOT / "kernel/rocknix/tests"
+CC = os.environ.get("CC", "cc")
+WARN = ["-O2", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}/tools/system"]
+W, H, MBS, SECOND = 64, 48, 12, 10**9
+
+
+def skip(why):
+    print("SKIP:", why)
+    sys.exit(77)
+
+
+if sys.platform != "linux":
+    skip("the recorder and the saver are Linux programs")
+if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+    skip("ffmpeg is not installed")
+libs = subprocess.run(["pkg-config", "--cflags", "--libs", "libavformat", "libavcodec", "libavutil"],
+                      capture_output=True, text=True)
+if libs.returncode:
+    skip("the FFmpeg development files are not installed")
+
+
+def painted(n):
+    """Picture n as clip-host.c codes it, planar 4:2:0."""
+    y, u, v = bytearray(W * H), bytearray(W * H // 4), bytearray(W * H // 4)
+    for mb in range(MBS):
+        base = (n - (n - mb) % MBS) * 7 + mb
+        x0, y0 = mb % 4 * 16, mb // 4 * 16
+        for row in range(16):
+            at = (y0 + row) * W + x0
+            y[at:at + 16] = bytes([(base + row * 5) & 255]) * 16
+        for i in range(64):
+            at = (y0 // 2 + i // 8) * W // 2 + x0 // 2 + i % 8
+            u[at] = (base + 256 + i) & 255
+            v[at] = (base + 320 + i) & 255
+    return bytes(y + u + v)
+
+
+def run(*args, **more):
+    return subprocess.run([str(a) for a in args], check=True, capture_output=True, **more).stdout
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    ring, watch = tmp / "clip/ring", tmp / "WATCH"
+    ring.parent.mkdir()
+    paths = [f'-DCLIP_DIR="{tmp}/clip"', f'-DCLIP_WATCH="{watch}"', f'-DCLIP_OSD="{tmp}/osd"']
+    run(CC, *WARN, "-Wno-unused-function", "-o", tmp / "host", TESTS / "clip-host.c")
+    run(CC, *WARN, "-DCLIP_STAY", *paths, "-o", tmp / "save", ROOT / "tools/system/bird-clip-save.c",
+        *libs.stdout.split())
+
+    def save():
+        return subprocess.run([tmp / "save"], env={**os.environ, "TZ": "UTC"}).returncode
+
+    def clip(story):
+        shutil.rmtree(watch, ignore_errors=True)
+        lines = run(tmp / "host", ring, story).decode().split("\n")[:-1]
+        shown = [tuple(map(int, line.split())) for line in lines]
+        assert save() == 0, story
+        files = list((watch / "Clips").iterdir())
+        assert len(files) == 1, files
+        (ring.parent / "saved").unlink()
+        assert files[0].name.startswith("A Game_ _Two_ (Europe) 20") and files[0].suffix == ".mp4", files
+        return shown, files[0]
+
+    def pictures(file):
+        times = run("ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time",
+                    "-of", "csv=p=0", file).decode().replace(",", "").split()
+        got = subprocess.run(["ffmpeg", "-v", "error", "-i", file, "-map", "0:v", "-fps_mode", "passthrough",
+                              "-pix_fmt", "yuv420p", "-f", "rawvideo", "-"], capture_output=True, check=True)
+        assert not got.stderr, got.stderr
+        size = W * H * 3 // 2
+        raw = [got.stdout[i:i + size] for i in range(0, len(got.stdout), size)]
+        assert len(raw) == len(times), (len(raw), len(times))
+        return [float(t) for t in times], raw
+
+    def bursts(file):
+        """When each burst of sound begins, in seconds of the file."""
+        raw = array.array("h", run("ffmpeg", "-v", "error", "-i", file, "-map", "0:a", "-ac", "1", "-f",
+                                   "s16le", "-"))
+        found, quiet = [], 10**6
+        for i, sample in enumerate(raw):
+            if abs(sample) > 8000:
+                if quiet > 4800:
+                    found.append(i / 48000)
+                quiet = 0
+            else:
+                quiet += 1
+        return found, len(raw) / 48000
+
+    def same(story, at_least, at_most):
+        shown, file = clip(story)
+        times, raw = pictures(file)
+        kept = shown[-len(raw):]
+        assert kept[0][2] == 1, "a clip starts with a whole picture"
+        for (at, n, _), t, picture in zip(kept, times, raw):
+            assert picture == painted(n), (story, n)
+            assert abs((at - kept[0][0]) / SECOND - t) < 0.0011, (story, n, t)
+        length = float(run("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file))
+        assert at_least <= length <= at_most, (story, length)
+        return kept, file
+
+    # A picture each refresh for 100 s: the ring has gone round.
+    kept, file = same("full", 30, 31.1)
+    found, length = bursts(file)
+    assert 30 <= length <= 31.2 and len(found) >= 29, (length, len(found))
+    for t in found:
+        off = (kept[0][0] / SECOND + t) % 1
+        assert min(off, 1 - off) < 0.003, f"sound is {off:.4f} s off"
+    codecs = run("ffprobe", "-v", "error", "-show_entries", "stream=codec_name,profile,level,pix_fmt",
+                 "-of", "csv=p=0", file).decode()
+    assert "h264,Constrained Baseline,yuv420p,32" in codecs and "aac,LC" in codecs, codecs
+    head = file.read_bytes()
+    assert b"ftyp" in head[:16] and b"moov" in head
+    print("ok - 30 seconds, each picture exact and in time, sound beside it")
+
+    kept, _ = same("slow", 30, 32)
+    assert all(key for *_, key in kept)
+    print("ok - a game with less than a picture a second")
+
+    same("short", 4.9, 5.1)
+    print("ok - a game that only just started")
+
+    kept, file = same("silent", 30, 31.1)
+    assert bursts(file)[0] == []
+    print("ok - no sound at all")
+
+    shown, file = clip("still")
+    times, raw = pictures(file)
+    length = float(run("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file))
+    assert raw[-1] == painted(shown[-1][1]) and 30 <= length <= 31.1 and times[-1] < 0.1, (length, times)
+    print("ok - a picture that stood still for a minute")
+
+    shutil.rmtree(watch)
+    run(tmp / "host", ring, "empty")
+    assert save() == 1 and not watch.exists()
+    ring.unlink()
+    assert save() == 1 and not watch.exists()
+    print("ok - nothing to save makes no file")
+
+    import fcntl
+    run(tmp / "host", ring, "short")
+    with open(ring) as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert save() == 2
+    print("ok - a second press while one is being written")
+
+    average, worst, calm = map(int, run(tmp / "host", "rate").split())
+    assert average < 400000 * 1.1 and worst < 44 and calm == 22, (average, worst, calm)
+    print("ok - a wild game stays within the ring's rate, a calm one gets sharp")
+
+    # The trial that a unit runs once, against an encoder that knows RGB as 13.
+    run(CC, *WARN, "-o", tmp / "trial", TESTS / "clip-trial-host.c", *libs.stdout.split())
+    table = run(tmp / "trial").decode()
+    assert table.splitlines()[-1].startswith("best: 0x68000000 160  0.") and "BT.601" in table.splitlines()[-1], table
+    print("ok - the trial finds the encoder's word for RGB")

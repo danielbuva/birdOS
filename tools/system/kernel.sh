@@ -242,6 +242,10 @@ driver=$joy/rocknix-singleadc-joypad.c
 cp "$recipe/h700-gamepad.c" "$driver"
 cp "$contract/bird-device-contract.h" "$joy"
 echo 'obj-y += rocknix-singleadc-joypad.o' >>"$joy/Makefile"
+# The video engine's encoder for clips (docs/CLIPS.md). A module that only the
+# recorder loads, so a start and a game without clips never see it.
+cp "$recipe/bird-clip-ve.c" "$recipe/bird-clip-ve.h" "$recipe/bird-clip-regs.h" drivers/misc/
+echo 'obj-m += bird-clip-ve.o' >>drivers/misc/Makefile
 mkdir external-firmware
 cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels external-firmware/
 # Console refresh records, opt-in (dani, 2026-12-22). Each console rate a

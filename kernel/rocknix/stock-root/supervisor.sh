@@ -923,6 +923,11 @@ run_content() {
 		"$result" "$CONTENT_EXIT_CLASS"
 	uptime_now
 	[ ! -e "$LIBRARY_CHANGED" ] || renew_library app
+	# A clip saved while playing (docs/CLIPS.md): Watch gets it behind the menu.
+	if [ -e "$CLIP_SAVED" ]; then
+		rm -f "$CLIP_SAVED"
+		start_library_index
+	fi
 	# 129, 130 and 143: something ended the session, such as a shutdown.
 	case "$result" in
 		129|130|143) ;;
@@ -1541,6 +1546,7 @@ show_start_picture() {
 # The menu reads the catalogue as it starts, so this comes before it (0.54 s
 # on C) and only when something changed. An app says so with one file.
 LIBRARY_CHANGED=${BIRD_LIBRARY_CHANGED:-/run/bird/library-changed}
+CLIP_SAVED=${BIRD_CLIP_SAVED:-/run/bird/clip/saved}
 renew_library() {
 	rm -f "$LIBRARY_CHANGED"
 	[ -r "$LIBRARY_INDEX" ] && [ ! -e "$LIBRARY_INDEX_DISABLE" ] || return 0

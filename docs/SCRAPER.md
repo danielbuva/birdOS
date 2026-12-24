@@ -91,6 +91,17 @@ reach people with a new version of the app.
 - The box art files are 290 to 530 KB each on average, so a first run over 5,700 games moves about 2 GB (an
   estimate). How long it takes is the network's speed. Leaving halfway costs nothing.
 
+## Clips
+
+With **Game clips** on in the menu ([MENU](MENU.md#sounds-screensaver-and-clips)), opening the scraper also takes the
+videos already on the card apart (`clips.h`): `ROMS/<system>/videos` or `media/videos`, named like the game, with or
+without `-video`, as other systems' scrapers leave them. mpv writes the first 15 seconds as 12 pictures a second, at
+most 256x192, and they are stored as BC1 frames in `clips/<hash of the game's path>.clp`. That is about **4.4 MB a
+game**. A newer video is taken apart again; a broken one is tried again at each run.
+
+Nothing is downloaded: the picture server we use has no videos. ScreenScraper has them, but needs a developer key
+([Left out on purpose](#left-out-on-purpose)).
+
 ## The files
 
 In the app's own folder, `Bird/app-files/scraper/`, for each system folder:
@@ -149,6 +160,9 @@ Not in any build. Once the app format and `bird-phone` are on a unit:
 4. **S4** Walk out of Wi-Fi range and back. It goes on by itself.
 5. **S5** Open it with nothing new: finished at once, and Wi-Fi stays off.
 6. **S6** Time `art_draw` and the read of one large picture with the menu's own timer.
+
+7. **S7** With Game clips on, a few real videos in `ROMS/SNES/videos`: note the seconds each takes, and that B
+   leaves at once in the middle of one.
 
 Rejected if: a button press waits for a download, Wi-Fi stays on afterwards, or a game shows another game's picture.
 

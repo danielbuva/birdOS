@@ -13,6 +13,7 @@
 #define _GNU_SOURCE
 #include <curl/curl.h>
 #include <dirent.h>
+#include <errno.h>
 #include <spawn.h>
 #include <stdarg.h>
 #include <strings.h>
@@ -228,6 +229,8 @@ static void find_locals(struct locals *l, const char *directory)
             break;                      /* exFAT finds "Imgs" as "imgs" */
     }
 }
+
+#include "clips.h"
 
 /* A port brings its picture and names both in its gameinfo.xml. */
 static void find_port_pictures(struct locals *l, const char *directory)
@@ -1095,6 +1098,8 @@ static void screen(void)
         bool all_planned = planned, is_lost = lost, is_online = online, is_full = full, is_waiting = waiting;
         bool clock_wrong = broken_clock;
         over = planned && !open_jobs;
+        int videos = clip_count, filmed = clips_done;
+        bool filming = !clips_planned || clips_done < clip_count;
         pthread_mutex_unlock(&lock);
         if (fetch && !asked_wifi && !over) {
             asked_wifi = true;
@@ -1128,6 +1133,8 @@ static void screen(void)
                 line(364, 3, over ? KIT_GOOD : KIT_TEXT, "%s OF %s GAMES", number(got), number(game_count));
             if (is_full)
                 line(398, 2, KIT_BAD, "The card is full or can't be written. What is done is kept.");
+            else if (over && filming && videos)
+                line(398, 2, KIT_QUIET, "Making video clip %d of %d", filmed + 1, videos);
             else if (over)
                 line(398, 2, KIT_QUIET, bad ? "%s could not be fetched. Open this again later." : nothing ?
                      "%s without one. X shows them." : "New games: open this again.", number(bad ? bad : nothing));
@@ -1163,7 +1170,7 @@ static void screen(void)
         }
         /* A lost network is tried again a few times without anybody. */
         bool alone = problem && is_lost && !is_full && automatic < 5;
-        struct kit_event e = kit_wait(alone ? 10000 : over || problem ? -1 : 250);
+        struct kit_event e = kit_wait(alone ? 10000 : (over && !filming) || problem ? -1 : 250);
         if (alone && e.type == KIT_TIME)
             automatic++, e = (struct kit_event){ KIT_PRESS, KIT_A };
         if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
@@ -1194,7 +1201,7 @@ int main(void)
 {
     char name[512];
     size_t size;
-    pthread_t planner, net, keep, make[MAKERS];
+    pthread_t planner, net, keep, clips, make[MAKERS];
     int awake = open(env("BIRD_STAY_AWAKE", "/run/bird/stay-awake"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (awake >= 0)
         flock(awake, LOCK_EX | LOCK_NB);        /* a closed lid only darkens the screen */
@@ -1236,6 +1243,7 @@ int main(void)
     pthread_create(&planner, NULL, plan, NULL);
     pthread_create(&net, NULL, network, NULL);
     pthread_create(&keep, NULL, keeper, NULL);
+    pthread_create(&clips, NULL, clipper, NULL);
     for (int i = 0; i < MAKERS; i++)
         pthread_create(&make[i], NULL, maker, NULL);
     screen();
@@ -1247,6 +1255,8 @@ int main(void)
     pthread_cond_broadcast(&network_wake);
     curl_multi_wakeup(multi);
     pthread_mutex_unlock(&lock);
+    stop_clip_player();
+    pthread_join(clips, NULL);
     pthread_join(planner, NULL);
     pthread_join(net, NULL);
     for (int i = 0; i < MAKERS; i++)
