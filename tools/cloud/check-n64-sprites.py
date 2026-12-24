@@ -227,6 +227,19 @@ SCENES = {"plain pieces": plain, "pieces with a matrix": pieces, "chosen lists":
           "background twice as large": half}
 
 
+def compare(frame, wanted):
+    """What isn't where it has to be."""
+    bad = []
+    for x, y, w, h, color, what in wanted:
+        # Two pixels of the console at each side may belong to the neighbour.
+        seen = [frame[(row * 640 + column) * 4:(row * 640 + column) * 4 + 3][::-1]
+                for row in range((y + 2) * 2, (y + h - 2) * 2, 3) for column in range((x + 2) * 2, (x + w - 2) * 2, 3)]
+        off = sum(max(abs(a - b) for a, b in zip(pixel, color)) > 12 for pixel in seen)
+        if off > len(seen) * .02:
+            bad.append(f"{what} ({off * 100 // len(seen)} % wrong)")
+    return bad
+
+
 def main():
     options = argparse.ArgumentParser()
     options.add_argument("tree", type=Path)
@@ -255,14 +268,7 @@ def main():
                     frame = at.run(host, core, cartridge, temporary, "opengl", renderer)
                     if word.pictures:
                         microcodes.save(frame, word.pictures / f"{renderer}-{version}-{name.replace(' ', '-').replace(',', '')}.png")
-                    bad = []
-                    for x, y, w, h, color, what in scene.wanted:
-                        # Two pixels of the console at each side may belong to the neighbour.
-                        seen = [frame[(row * 640 + column) * 4:(row * 640 + column) * 4 + 3][::-1]
-                                for row in range((y + 2) * 2, (y + h - 2) * 2, 3) for column in range((x + 2) * 2, (x + w - 2) * 2, 3)]
-                        off = sum(max(abs(a - b) for a, b in zip(pixel, color)) > 12 for pixel in seen)
-                        if off > len(seen) * .02:
-                            bad.append(f"{what} ({off * 100 // len(seen)} % wrong)")
+                    bad = compare(frame, scene.wanted)
                     wrong += bool(bad)
                     print(f"{'WRONG' if bad else 'ok   '} {renderer}, S2DEX {version}, {name}" + (": " + "; ".join(bad) if bad else ""))
     return 1 if wrong else 0

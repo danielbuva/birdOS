@@ -189,12 +189,37 @@ If Harvest Moon is right, it goes back to gln64.
 
 ## Slower the longer it runs
 
-[parallel-textures.patch](../../system/parallel-textures.patch), last. gln64 compared each new texture with every one it
+[parallel-textures.patch](../../system/parallel-textures.patch). gln64 compared each new texture with every one it
 kept. It keeps 8 MB, which is up to 16,000 small ones, each somewhere else in memory. Now 1024 short lists by their sum
 hold them. With a cartridge of our own that makes 60 new textures a picture, 600 pictures took 16.5 s on x86 and take
 1.35 s, and they are the same. On the A53 with its slower memory such a walk is likely a millisecond or more, so
 this may be Harvest Moon 64's 9 % and some of the dips in other games. **Owed on C:** Harvest Moon 64 with gln64,
 and the lowest speeds of the 36 games again.
+
+## What the games' own graphics programs do differently
+
+[parallel-commands.patch](../../system/parallel-commands.patch), last. Instead of repairing one game after the other,
+this takes over what GLideN64, in the same archive, knows about the programs the games bring along. Upstream's
+master of 2026-12-23 lacks all of it.
+
+| Games | What gln64 did |
+| --- | --- |
+| All | Hid a list whose first corner alone is in the picture, so things vanish at the edges |
+| All | Stretched a texture's height by the number for its width, and kept an old scale until the colours changed |
+| All | Mirrored evenly spread reflections, dropped the sign and the fraction of numbers put into a matrix, drew triangles with both sides hidden |
+| Mario Kart 64 | Read the corners that hide a list by its successor's count |
+| Zelda | Chose the near or far shape by depth instead of distance |
+| F-Zero X | Drew a reflection, turned, where the shine of a car comes from a table |
+| GoldenEye | Took a command that sets a word for "drop a matrix" |
+| Turok 2 and 3, Armorines, South Park | Had no lights at a place |
+| Kirby 64 and others with a version H | Multiplied matrices by itself instead of when told |
+
+[check-n64-commands.py](../../cloud/check-n64-commands.py) names each program as the games do and uses these commands in
+13 scenes. All 13 were wrong and all are right now, on x86 with OpenGL. GLideN64 passes too. Not run on a handheld.
+
+Left out because few games need it: the programs of T3DUX, F3DTEXA, F3DSETA and F3DAM, lights at a place in Majora's
+Mask (it draws with Glide64), upside-down viewports, and games that draw nearer than the front of the picture. World
+Driver, Indiana Jones, Rogue Squadron and the like go to GLideN64 already.
 
 ## All games at once, without a handheld
 

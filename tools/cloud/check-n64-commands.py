@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""The N64 renderers do what the graphics programs of the games do with their less usual commands.
+
+    python3 tools/cloud/check-n64-commands.py TREE CORE.so [--renderers gln64,...] [--pictures FOLDER]
+
+Most games came with a program Nintendo wrote, and a few with one that differs in a command
+or two. A renderer that takes it for the ordinary one draws the wrong thing there: what lies
+outside the picture, the near or the far shape of an object, a light. Here a cartridge of our
+own names each program the way the games do and uses those commands. What has to be on the
+screen follows from what the command is for, so no renderer is the measure. No game is needed.
+
+TREE and how to build it: tools/cloud/check-n64-microcodes.py.
+"""
+import argparse
+import importlib.util
+import struct
+import sys
+import tempfile
+from pathlib import Path
+
+
+def beside(name):
+    found = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"check-n64-{name}.py"))
+    module = importlib.util.module_from_spec(found)
+    found.loader.exec_module(module)
+    return module
+
+
+sprites, microcodes = beside("sprites"), beside("microcodes")
+RED, GREEN, BLUE, YELLOW, PINK = sprites.RED, sprites.GREEN, sprites.BLUE, sprites.YELLOW, sprites.PINK
+BACK = sprites.BACK
+PLAIN = b"RSP Gfx ucode F3DEX       fifo 2.08  Yoshitaka Yasumoto 1999 Nintendo."
+SHADE, TEXTURE = 0xFFFE793C, 0xFFFCF87C                     # the corners' colour; the texture with the corners' alpha
+SOLID, CLEAR = 0x0F0A4000, 0x00504340                       # how a pixel goes over the one before it
+SMOOTH = 0x200004
+
+
+class Scene(sprites.Scene):
+    """Shapes at places of the screen: a corner's x and y are pixels from its middle."""
+
+    def __init__(self, at, name=PLAIN, total=None, old=False):
+        super().__init__(at, 2)
+        self.name, self.total, self.old = name, total, old
+        cmd = self.cmd = self.list.raw
+        self.lens = self.matrix(0, 0)
+        cmd(0xE7000000)
+        self.pixels(SHADE)
+        cmd(0xFC000000 | 0xFFFFFF, SHADE)
+        self.lights = 0
+        if old:
+            self.unit = self.keep(at.matrix([[float(a == b) for a in range(4)] for b in range(4)]))
+            cmd(0x03800010, self.view())
+            cmd(0x01030040, self.lens)
+            cmd(0x01020040, self.unit)
+            cmd(0xB6000000, 0xFFFFFFFF)
+            cmd(0xB7000000, 0x204)
+        else:
+            self.unit = self.keep(at.matrix([[float(a == b) for a in range(4)] for b in range(4)]))
+            cmd(0xDC080008, self.view())
+            cmd(0xDA380000 | 7, self.lens)                  # the lens, loaded
+            cmd(0xDA380000 | 3, self.unit)                  # the place, loaded
+            self.mode(SMOOTH)
+
+    def view(self):
+        return self.keep(struct.pack(">8h", 640, 480, 0x1FF, 0, 640, 480, 0x1FF, 0))
+
+    def matrix(self, x, y):
+        """Moved by so many pixels. 160 of its units are half a screen, sideways and up."""
+        return self.keep(self.at.matrix([[1, 0, 0, 0], [0, 4 / 3, 0, 0], [0, 0, 1, 0], [x, -y * 4 / 3, 0, 160]]))
+
+    def pixels(self, combine, over=SOLID, deep=True):
+        """@deep: a texture gets smaller with the distance, as in all but flat scenes."""
+        self.cmd(0xE7000000)
+        self.cmd(0xEF000000 | (1 << 19 if deep else 0) | 6 << 9, over)
+        self.cmd(0xFCFFFFFF, combine)
+
+    def mode(self, flags):
+        self.cmd(0xD9000000, flags)
+
+    def corners(self, x, y, w, h, color, first=0, depth=0, inside=None, alpha=255):
+        """Four corners into the console's memory for them, from number @first."""
+        across, down = inside or (0, 0)
+        data = b"".join(struct.pack(">hhhHhh4B", cx - 160, 120 - cy, depth, 0, s << 5, t << 5, *(part & 0xFF for part in color), alpha)
+                        for cx, cy, s, t in ((x, y, 0, 0), (x + w, y, across, 0), (x + w, y + h, across, down), (x, y + h, 0, down)))
+        place = self.keep(data)
+        if self.old == "0.95":
+            self.cmd(0x04000000 | first * 2 << 16 | 4 << 10 | 63, place)
+        elif self.old:
+            self.cmd(0x04000000 | (3 << 4 | first) << 16 | 64, place)
+        else:
+            self.cmd(0x01000000 | 4 << 12 | (first + 4) * 2, place)
+
+    def fill(self, first=0):
+        """The two triangles between four corners."""
+        a, b, c, d = (first + k for k in range(4))
+        if self.old == "0.95":
+            self.cmd(0xB1000000 | a * 2 << 16 | b * 2 << 8 | c * 2, a * 2 << 16 | c * 2 << 8 | d * 2)
+        elif self.old:
+            self.cmd(0xBF000000, a * 10 << 16 | b * 10 << 8 | c * 10)
+            self.cmd(0xBF000000, a * 10 << 16 | c * 10 << 8 | d * 10)
+        else:
+            self.cmd(0x06000000 | a * 2 << 16 | b * 2 << 8 | c * 2, a * 2 << 16 | c * 2 << 8 | d * 2)
+
+    def shape(self, x, y, w, h, color, **more):
+        self.corners(x, y, w, h, color, **more)
+        self.fill(more.get("first", 0))
+
+    def other(self, draw):
+        """A list of its own, and the address of it."""
+        mine, self.list = self.list, sprites.List(2)
+        self.cmd = self.list.raw
+        draw()
+        self.cmd(0xB8000000 if self.old else 0xDF000000)
+        place = self.keep(self.list.bytes())
+        self.list, self.cmd = mine, mine.raw
+        return place
+
+    def call(self, place):
+        self.cmd(0x06000000 if self.old else 0xDE000000, place)
+
+    def light(self, number, data):
+        """Into the place of a light. The first two are the directions a reflection is seen from."""
+        self.cmd(0xDC000000 | (len(data) - 1 & 0xF8) << 16 | number * 24 // 8 << 8 | 10, self.keep(data))
+
+    def shine(self, count=0):
+        """No light but the one that is everywhere, white, and corners that carry a direction."""
+        for number in range(count, count + 1):
+            self.light(2 + number, struct.pack(">4B4B4b4x", 255, 255, 255, 0, 255, 255, 255, 0, 0, 0, 0, 0))
+        self.cmd(0xDB020000, count * 24)
+
+    def paint(self, image, width, height, across, down):
+        """The texture, and how much of it one step of a corner's place takes."""
+        cmd = self.cmd
+        cmd(0xE7000000)
+        cmd(0xFD000000 | 2 << 19 | width - 1, image)
+        cmd(0xF5000000 | 2 << 19, 7 << 24)
+        cmd(0xE6000000)
+        cmd(0xF3000000, 7 << 24 | width * height - 1 << 12 | (2048 + width // 4 - 1) // (width // 4))
+        cmd(0xE7000000)
+        cmd(0xF5000000 | 2 << 19 | width // 4 << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+        cmd(0xF2000000, width - 1 << 14 | height - 1 << 2)
+        cmd(0xD7000002, across << 16 | down)
+
+    def finish(self):
+        if self.old:
+            self.list.version = 1                           # whose lists end with another number
+        memory = super().finish()
+        memory[self.at.UCODE] = microcodes.program(self.total) if self.total else bytes(0x1000)
+        memory[self.at.UDATA] = (b"\0" * 0x40 + self.name + b"\0").ljust(0x800, b"\0")
+        return memory
+
+
+def hidden(scene):
+    """A list says: leave the rest out when these corners are all beside the picture."""
+    def part(first, last, x, color):
+        def draw():
+            if scene.old:
+                scene.cmd(0xBE000000 | first * 40, (last + 1) * 40)
+            else:
+                scene.cmd(0x03000000 | first * 2, last * 2)
+            scene.shape(x, 100, 32, 32, color, first=8)
+        return scene.other(draw)
+
+    scene.corners(400, 0, 40, 40, RED)
+    scene.call(part(0, 3, 16, RED))
+    scene.want(16, 100, 32, 32, BACK, "a list whose corners are all to the right")
+    scene.corners(100, 0, 40, 40, RED, first=4)
+    scene.call(part(4, 7, 64, GREEN))
+    scene.want(64, 100, 32, 32, GREEN, "a list whose corners are in the picture")
+    scene.corners(300, 0, 200, 40, RED)
+    scene.corners(400, 0, 40, 40, RED, first=3)
+    scene.call(part(0, 5, 112, BLUE))
+    scene.want(112, 100, 32, 32, BLUE, "a list of which only the first corner is in the picture")
+
+
+def by_distance(scene):
+    """The Zelda games: another list for what is nearer than a distance."""
+    at = scene.at
+    lens = scene.keep(at.matrix([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, .5, 1], [0, 0, 0, 0]]))
+    for x, far, color, what in ((16, 100, GREEN, "something near"), (64, 900, RED, "something far")):
+        near = scene.other(lambda: scene.shape(x, 40, 32, 32, GREEN))
+        def choose():
+            scene.cmd(0xDA380000 | 7, lens)
+            scene.corners(160, 120, 4, 4, RED, first=8, depth=far)
+            scene.cmd(0xDA380000 | 7, scene.lens)
+            scene.cmd(0xE1000000, near)
+            scene.cmd(0x04000000 | 8 * 5 << 12 | 8 * 2, 400)
+            scene.shape(x, 40, 32, 32, RED)
+        scene.call(scene.other(choose))
+        scene.want(x, 40, 32, 32, color, what)
+
+
+def moved(scene):
+    """Two numbers of a matrix set by themselves, the whole part and then the fraction."""
+    scene.shape(100, 40, 32, 32, RED)
+    scene.want(100, 40, 32, 32, RED, "a shape")
+    for x, y, color in ((-40.5, 20.25, GREEN), (60.75, -10.5, BLUE)):
+        fixed = [round(v * 65536) & 0xFFFFFFFF for v in (x, -y * 4 / 3)]
+        scene.cmd(0xDB000000 | 0x18, fixed[0] >> 16 << 16 | fixed[1] >> 16)
+        scene.cmd(0xDB000000 | 0x38, (fixed[0] & 0xFFFF) << 16 | fixed[1] & 0xFFFF)
+        scene.shape(100, 40, 32, 32, color)
+        scene.want(round(100 + x), round(40 + y), 32, 32, color, f"the shape moved by {x} and {y}")
+
+
+def forced(scene):
+    """A matrix used in place of the two multiplied, and back to those."""
+    other = scene.matrix(48, 0)
+    scene.cmd(0xDC380000 | 0x0E, other)
+    scene.cmd(0xDB0C0000, 0x10000)
+    scene.shape(16, 40, 32, 32, RED)
+    scene.want(64, 40, 32, 32, RED, "a shape with the matrix forced")
+    scene.cmd(0xDB0C0000, 0)
+    scene.shape(16, 40, 32, 32, GREEN)
+    scene.want(16, 40, 32, 32, GREEN, "the shape with its own again")
+
+
+def multiplied(scene):
+    """Kirby 64: the game says when the two are multiplied."""
+    scene.cmd(0xDC380000 | 0x0E, scene.matrix(48, 0))
+    scene.cmd(0xDB0C0000, 0x10000)
+    scene.shape(16, 40, 32, 32, RED)
+    scene.want(64, 40, 32, 32, RED, "a shape with the matrix forced")
+    scene.cmd(0xD5000001)
+    scene.shape(16, 40, 32, 32, GREEN)
+    scene.want(16, 40, 32, 32, GREEN, "the shape after the game had them multiplied")
+
+
+def both_sides(scene):
+    """Neither the front nor the back of a triangle is to be seen."""
+    scene.shape(16, 40, 32, 32, GREEN)
+    scene.want(16, 40, 32, 32, GREEN, "a shape")
+    scene.mode(SMOOTH | 0x600)
+    scene.shape(64, 40, 32, 32, RED)
+    scene.want(64, 40, 32, 32, BACK, "a shape with both sides hidden")
+    scene.shape(144, 40, -32, 32, RED)
+    scene.want(112, 40, 32, 32, BACK, "the same seen from behind")
+    scene.mode(SMOOTH | 0x400)
+    scene.shape(160, 40, 32, 32, BLUE)
+    scene.shape(240, 40, -32, 32, BLUE)
+    scene.want(160, 40, 32, 32, BACK, "a shape seen from behind, with that side hidden")
+    scene.want(208, 40, 32, 32, BLUE, "one seen from the front")
+
+
+def mirrored(scene):
+    """What a polished surface shows lies where its side faces: left on the left."""
+    scene.paint(sprites.patches(scene, 32, 32, 4, 1, [RED, GREEN, BLUE, YELLOW], "colour"), 32, 32, 0x07C0, 0x07C0)
+    scene.pixels(TEXTURE)
+    scene.light(0, struct.pack(">8x4b4x", 127, 0, 0, 0))
+    scene.light(1, struct.pack(">8x4b4x", 0, 127, 0, 0))
+    scene.shine()
+    # The place in the texture goes from 0, facing left, to 1, facing right.
+    for flags, how in ((0x40000, "round"), (0xC0000, "evenly")):
+        y = 40 if how == "round" else 100
+        scene.mode(SMOOTH | 0x20000 | flags)
+        for x, side, color, what in ((16, (-120, 0, 40), RED, "far left"), (64, (-40, 0, 120), GREEN, "left"),
+                                     (112, (40, 0, 120), BLUE, "right"), (160, (120, 0, 40), YELLOW, "far right")):
+            scene.shape(x, y, 32, 32, side)
+            scene.want(x, y, 32, 32, color, f"spread {how}, a side that faces {what}")
+
+
+def textured(scene):
+    """How much of a texture one step of a corner's place takes."""
+    image = sprites.patches(scene, 32, 32, 2, 2, [RED, GREEN, BLUE, YELLOW], "colour")
+    scene.paint(image, 32, 32, 0x8000, 0x4000)
+    scene.pixels(TEXTURE)
+    scene.shape(16, 40, 64, 64, RED, inside=(64, 128))
+    for field, color in enumerate((RED, GREEN, BLUE, YELLOW)):
+        scene.want(16 + field % 2 * 32, 40 + field // 2 * 32, 32, 32, color, f"field {field + 1}, half across and a quarter down")
+    scene.cmd(0xD7000002, 0x4000 << 16 | 0x8000)
+    scene.shape(96, 40, 64, 64, RED, inside=(128, 64))
+    for field, color in enumerate((RED, GREEN, BLUE, YELLOW)):
+        scene.want(96 + field % 2 * 32, 40 + field // 2 * 32, 32, 32, color, f"field {field + 1}, a quarter across and half down")
+    # Without depth the drawing chip reads half of it.
+    scene.pixels(TEXTURE, deep=False)
+    scene.shape(176, 40, 64, 64, RED, inside=(256, 128))
+    for field, color in enumerate((RED, GREEN, BLUE, YELLOW)):
+        scene.want(176 + field % 2 * 32, 40 + field // 2 * 32, 32, 32, color, f"field {field + 1}, without depth")
+
+
+def shining(scene):
+    """F-Zero X: how clear a corner is comes from a table, by how much it faces a light."""
+    scene.paint(sprites.patches(scene, 32, 32, 2, 1, [RED, BLUE], "colour"), 32, 32, 0xFFFF, 0xFFFF)
+    scene.pixels(TEXTURE, CLEAR)
+    scene.shine()
+    scene.light(1, struct.pack(">8x4h", 0, 0, 0x100, 0))
+    table = scene.keep(bytes(255 if place >= 128 + 32 else 0 for place in range(256)))
+    scene.cmd(0xD6000000, table)
+    scene.mode(SMOOTH | 0x20000 | 0x40000)
+    scene.shape(16, 40, 64, 32, (0, 0, 120), inside=(32, 32))
+    scene.want(16, 40, 32, 32, RED, "the left of a sign that faces the light")
+    scene.want(48, 40, 32, 32, BLUE, "the right of it")
+    scene.shape(96, 40, 64, 32, (0, 0, -120), inside=(32, 32))
+    scene.want(96, 40, 64, 32, BACK, "a sign that faces away")
+
+
+def near_lights(scene):
+    """Turok 2 and South Park: a light at a place, which reaches so far."""
+    scene.shape(16, 40, 32, 32, BLUE)
+    scene.want(16, 40, 32, 32, BLUE, "a shape without the light")
+    # Where it is, its colour, how far it shines, and how much brighter each step nearer.
+    scene.cmd(0xDC080000 | 24 * 4 // 8 << 8 | 10,
+              scene.keep(struct.pack(">3h4Bh2H", 80 - 160, (120 - 56) * 4 // 3, 0, 248, 0, 0, 0, 32000, 2, 0)))
+    scene.mode(SMOOTH | 0x80)
+    scene.shape(64, 40, 32, 32, BLUE)
+    scene.want(64, 40, 32, 32, (242, 64, 248), "a blue shape in a red light")
+
+
+def words(scene):
+    """GoldenEye: a second command sets a word, here where a part of the memory begins."""
+    scene.cmd(0xBD000000 | 5 << 2 << 8 | 6, 0x200000)
+    place = scene.keep(b"".join(struct.pack(">hhhHhh4B", x - 160, 120 - y, 0, 0, 0, 0, *GREEN, 255)
+                                for x, y in ((16, 40), (48, 40), (48, 72), (16, 72), (64, 40), (96, 40), (96, 72), (64, 72))))
+    scene.cmd(0x04700080, 5 << 24 | place - 0x200000)
+    scene.cmd(0xB1002200 | 0x5566 & 0, 0)
+    triangles = ((0, 1, 2), (0, 2, 3), (4, 5, 6), (4, 6, 7))
+    scene.cmd(0xB1000000 | sum(c << 4 * k for k, (a, b, c) in enumerate(triangles)),
+              sum((a | b << 4) << 8 * k for k, (a, b, c) in enumerate(triangles)))
+    scene.want(16, 40, 32, 32, GREEN, "a shape from there")
+    scene.want(64, 40, 32, 32, GREEN, "the second one of the four triangles")
+
+
+def named(text):
+    return b"RSP Gfx ucode " + text + b" Yoshitaka Yasumoto Nintendo."
+
+
+OLD = b"RSP SW Version: 2.0D, 04-01-96"
+SCENES = {
+    "corners beside the picture": (hidden, {}),
+    "corners beside the picture, in Fast3D's numbers": (hidden, {"name": OLD, "old": True}),
+    "corners beside the picture, Mario Kart 64": (hidden, {"name": OLD, "old": "0.95", "total": 0x0ACE4C3F}),
+    "a list by distance, Zelda": (by_distance, {"name": named(b"F3DZEX.NoN  fifo 2.06H")}),
+    "numbers of a matrix": (moved, {}),
+    "a matrix forced": (forced, {}),
+    "matrices multiplied by command": (multiplied, {"name": named(b"F3DEX.NoN   fifo 2.04H")}),
+    "both sides hidden": (both_sides, {}),
+    "a texture, wider and higher": (textured, {}),
+    "reflections": (mirrored, {}),
+    "a table of light, F-Zero X": (shining, {"name": named(b"F3DFLX.Rej  fifo 2.04H")}),
+    "lights at a place, Turok 2": (near_lights, {"total": 0xE44DF568}),
+    "words, GoldenEye": (words, {"name": b"RSP SW Version: 2.0G, 09-30-96", "old": True, "total": 0x302BCA09}),
+}
+
+
+def main():
+    options = argparse.ArgumentParser()
+    options.add_argument("tree", type=Path)
+    options.add_argument("core", type=Path)
+    options.add_argument("--renderers", default="gln64")
+    options.add_argument("--pictures", type=Path)
+    word = options.parse_args()
+    sys.path.insert(0, str(word.tree / "tools/ci"))
+    import gliden64_hle_dl as at
+    at.UCODE, at.UDATA = 0x280000, 0x281000
+
+    host, core = str((word.tree / "lrhost_gl").resolve()), str(word.core.resolve())
+    wrong = 0
+    with tempfile.TemporaryDirectory() as temporary:
+        Path(temporary, "sys").mkdir()
+        for renderer in word.renderers.split(","):
+            for name, (draw, how) in SCENES.items():
+                scene = Scene(at, **how)
+                draw(scene)
+                cartridge = f"{temporary}/scene.z64"
+                at.cartridge(cartridge, False, "BIRD COMMANDS", areas=scene.finish())
+                frame = at.run(host, core, cartridge, temporary, "opengl", renderer)
+                if word.pictures:
+                    microcodes.save(frame, word.pictures / f"{renderer}-{name.replace(' ', '-').replace(',', '')}.png")
+                bad = sprites.compare(frame, scene.wanted)
+                wrong += bool(bad)
+                print(f"{'WRONG' if bad else 'ok   '} {renderer}, {name}" + (": " + "; ".join(bad) if bad else ""))
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
