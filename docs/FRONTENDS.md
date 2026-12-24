@@ -180,7 +180,8 @@ the start file. **With our menu every byte that starts is the same as without th
 * **A look's own digits** (layout, colour) can be in the first picture. The look keeps up to 8 digits and a newline in
   `Bird/state/theme-choice-ID`; `themes.py` puts them into the start as `/opt/bird/theme/choice` when the theme is chosen and when an update
   makes the start anew. When the card's digits differ later, the theme's row first asks "START WITH YOUR CHOICES IN PLAIN?", writes them
-  and needs no restart. A look may offer the same from its own settings: write its id as an app's address and leave with 23.
+  and needs no restart. A look may offer the same from its own settings: write its id as an app's address and leave with 23 (`look_press`
+  returns `ACTION_OPEN_APP`).
   Nothing writes them to BIRD unasked. The program has to check them, as it checks the card's.
 * **A theme that was updated or removed** in the store, or deleted on a computer: the next time a menu starts, the supervisor sees that its program is
   gone and `themes.py renew` puts the start right.
@@ -271,7 +272,7 @@ name every look can use, run [`check-default.sh`](../tools/look/check-default.sh
 | --- | --- | --- |
 | `look_frame()` | After anything changed: draw the whole screen (compose it in a buffer of your own) | 1, or 0 on a screen that is not the handheld's (`!look_screen()`) |
 | `look_startup()` | Once, before the buttons work | The same. It may draw nothing when `input_fd >= 0`, as the whole frame follows at once |
-| `look_press(code, &redraw)` | A button, before the menu's own handling. Not in search or on the Start page | 0 not yours, 1 done (`redraw`: the menu's place changed), 2 do what B does |
+| `look_press(code, &redraw)` | A button, before the menu's own handling. Not in search or on the Start page | 0 not yours, 1 done (`redraw`: the menu's place changed), 2 do what B does, `ACTION_OPEN_APP` open the app whose request you wrote |
 | `look_input()` | Any key down or up | |
 | `look_poll_timeout(ms)` | Before the loop sleeps | How long it may sleep, at most `ms` |
 | `look_service()` | Each turn of the loop | Draws the frame that is due |
