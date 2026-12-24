@@ -53,8 +53,11 @@ the refusals and the panel. No unit has run it.
 ## A game still open
 
 Quit > Shutdown never meets one, and standby ends it first. `supervisor.sh --request-reboot` over USB (`bird-bench.py
-shutdown`) did meet one, in every build up to 19: PID 1's TERM reached the game and its owner, the owner sent a second
-one, and RetroArch leaves at once at a second TERM, in the middle of its save. The state on the card stayed the one before it. For the build after 19:
+shutdown`) can. For RetroArch, builds up to 19 refuse it: its folder `/run/bird/unsaved-ID` stands as long as it runs. **A save
+could only be lost when PID 1 is asked directly**, with `systemctl --force reboot` typed over USB: TERM reaches the game and its
+owner, the owner sends a second one, and RetroArch leaves at once at a second TERM, in the middle of its save. The state on the
+card then stays the one before it. Programs without the folder (DS, ports, apps) got both TERMs from the request too; whether one of
+them minds is not known. For the build after 19:
 
 1. **The request ends the game first**, with the script of the exit buttons, before the light goes off, and then waits for its
    save as for any other. If the script can't tell (its status 2) and a content group still has processes, the request is refused,
@@ -64,9 +67,25 @@ one, and RetroArch leaves at once at a second TERM, in the middle of its save. T
    leave: `bird-scope` after 4 s, or 20 with a live save, PID 1 after 21.
 
 [test-shutdown-open-game.py](../kernel/rocknix/tests/test-shutdown-open-game.py) runs the real bird-init as PID 1 of its own
-namespaces with the real request, script and `bird-scope`, and a stand-in for the game. Without the first change the save
-is lost, with it it is whole at a restart and a power off. A deaf game is killed after 4 s and three kinds of stale record
+namespaces with the real request, script and `bird-scope`, and a stand-in for the game with RetroArch's folder. Asked of PID 1 directly the save
+is lost, with the request it is whole at a restart and a power off. A deaf game is killed after 4 s and three kinds of stale record
 hold nothing up. The second change compiles, but RetroArch has not run with it: P5.
+
+## After a game that crashed
+
+**Builds up to 19 can't be switched off after RetroArch crashed or was killed**, also by the 4 s limit or for lack of memory. Its folder
+stays, and Shutdown, Restart and the sleep timer's power off refuse until the button is held. For the build after 19:
+
+| What is in the folder | What happens |
+| --- | --- |
+| Nothing, the usual case | The game's owner removes it once the game's group is empty, or whoever cleans up after a dead owner. The request also passes over it |
+| A state that is complete, with its `job` | Written to the card as always, before power off |
+| Anything else: a state or battery save the card refused, or one cut short by the kill | Copied whole to `Bird/unsaved/ID` on the data partition, then power off goes on. `0.path` names the save it belongs to. It never replaces one by itself, as nobody knows which is newer or whole |
+| The same, and the card won't take the copy | The screen says so and the menu returns. The next request goes on. Holding the button would lose the same |
+
+Until the power is off the RAM copy stays and the next start of that game resumes from it. The sleep timer still refuses for a folder
+with something in it, since nobody is there to be told: Shutdown from the menu then does the above. Host-tested, on no unit. What a crash itself
+costs is unchanged: the play since the last state or battery save.
 
 A program that ignores TERM now makes a power off last up to 26 s behind a dark screen. If `not all ended, kill` shows up in an
 ordinary one on a unit, that program gets fixed, not the limit.
@@ -113,8 +132,8 @@ on the build after it. It reports the checkpoint and the hand-over to PID 1 too.
 the charger in, five times. Afterwards the card must show no new `bird-init-shutdown.log` entry.
 
 **P4, the panel wakes again** (with P1's file, A): make a shutdown fail with
-`mkdir /run/bird/unsaved-00000000000000000000000000000000; touch /run/bird/unsaved-00000000000000000000000000000000/job`, choose
-Shutdown, and the menu must come back lit and whole. Remove the folder afterwards.
+`mkdir /run/bird/unsaved-00000000000000000000000000000000; touch /run/bird/unsaved-00000000000000000000000000000000/job; touch /storage/bird-data/Bird/unsaved`
+(the file stops the copy), choose Shutdown: a message, then the menu comes back lit and whole. Remove both afterwards.
 
 **P5, two TERMs during a save** (C, no hands, **before a build with the changed RetroArch is signed**): in a game with a large state
 (N64 or Dreamcast), play some seconds, note the state file's time, then
