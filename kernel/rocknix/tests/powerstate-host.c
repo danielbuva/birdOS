@@ -85,7 +85,9 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
             return 8;
         }
         if (a0 >= 100) {
-            long n = (long)strlen(files[a0 - 100].data);
+            /* The settings record is four bytes, one of them a zero. */
+            long n = strcmp(files[a0 - 100].path, BATTERY_POLICY_PATH) ?
+                     (long)strlen(files[a0 - 100].data) : 4;
             if (n > a2) n = a2;
             memcpy((void *)a1, files[a0 - 100].data, (size_t)n);
             return n;
@@ -292,6 +294,24 @@ static void first_start(void) {
     put(GPU_GOVERNOR, "performance\n");
 }
 
+static void keeps_governor_end(int tenth) { if (tenth == 5) finish(); }
+/* What is left in the chip at power off. The stop's exit skips `finish`, so
+ * the cases below are judged after the run. */
+static const char *off_record;
+static const char *off_cell;
+static void off_setup(void) {
+    put(BATTERY "voltage_max", "4200000\n");
+    put(BATTERY "voltage_now", off_cell);
+    if (off_record) {
+        put(BATTERY_POLICY_PATH, "");
+        memcpy(files[find(BATTERY_POLICY_PATH)].data, off_record, 4);
+    }
+}
+static void off_steps(int tenth) { if (tenth == 5) stopped = 1; }
+/* A service restarted after a lowered voltage puts the full one back. */
+static void lowered(void) { put(BATTERY "voltage_max", "4000000\n"); }
+static void restored(int tenth) { if (tenth == 5) { assert(is(BATTERY "voltage_max", "4200000")); finish(); } }
+
 int main(int argc, char **argv) {
     static const struct {
         const char *name;
@@ -316,5 +336,29 @@ int main(int argc, char **argv) {
         if (argc > 1 && strcmp(argv[1], cases[i].name)) continue;
         simulate(cases[i].name, cases[i].native, cases[i].steps, cases[i].begin);
         printf("ok - %s\n", cases[i].name);
+    }
+    static const struct { const char *name, *record, *cell, *left; int native; } off[] = {
+        {"off at the default 80", 0, "3900000\n", "4000000", 1},
+        {"off at 70", "B1\x46\0", "4100000\n", "4000000", 1},
+        {"off at 90", "B1\x5a\0", "3900000\n", "4100000", 1},
+        {"off at 100", "B1\x64\0", "3900000\n", "4200000", 1},
+        {"off with passthrough", "B1\x64\1", "3900000\n", "4000000", 1},
+        {"off with a full cell", "B1\x46\0", "4180000\n", "4100000", 1},
+        {"off with a cell at the top", "B1\x46\0", "4250000\n", "4200000", 1},
+        {"off, cell unreadable", "B1\x46\0", "x\n", "4200000", 1},
+        {"off, reference worker", "B1\x46\0", "3900000\n", "4200000", 0},
+    };
+    for (unsigned i = 0; i < sizeof(off) / sizeof(*off); i++) {
+        if (argc > 1 && strcmp(argv[1], off[i].name)) continue;
+        off_record = off[i].record;
+        off_cell = off[i].cell;
+        /* The reference worker has no stop descriptor: it runs, then ends here. */
+        simulate(off[i].name, off[i].native, off[i].native ? off_steps : keeps_governor_end, off_setup);
+        assert(is(BATTERY "voltage_max", off[i].left));
+        printf("ok - %s\n", off[i].name);
+    }
+    if (argc < 2 || !strcmp(argv[1], "restart restores the charge voltage")) {
+        simulate("restart restores the charge voltage", 1, restored, lowered);
+        printf("ok - restart restores the charge voltage\n");
     }
 }
