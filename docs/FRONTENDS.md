@@ -363,4 +363,5 @@ open("th5.cpio.gz", "wb").write(themes.with_theme(whole, {"menu": menu, "noise":
 | --- | --- |
 | The runs above | A |
 | [xmbird](../apps/xmbird/README.md) is the first real second menu (dani, 2026-12-24): a [look](#adding-a-look), so it has the whole tree. The shelf lacks the [menu's work since then](../launcher/README.md#after-a-move) | TH runs with xmbird on A. It is in no build |
+| [Converted ES-DE and Batocera themes](ES_THEMES.md): thirteen tried on a computer | A signed package, then A |
 | Only if wanted: the hand-over and one GPU frontend | Its start, memory and return on A, beside ours |

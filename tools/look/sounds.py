@@ -346,6 +346,58 @@ def dipper():
         error=(mix((0, tone(90, 230, 150, decay=45)), (110, tone(130, 200, 120, decay=60))), 4800))
 
 
+def condor():
+    """A very large bird and very large letters: low, broad, unhurried."""
+    broad = ((1, 1.0), (2, 0.5), (3, 0.2), (4, 0.08))
+    return dict(
+        move=(tone(90, 220, 165, decay=35, partials=broad), 4400),
+        open=(mix((0, tone(300, 147, attack=10, decay=130, partials=broad)),
+                  (60, tone(300, 294, attack=10, decay=130, partials=broad))), 5600),
+        back=(mix((0, tone(180, 220, attack=8, decay=80, partials=broad)),
+                  (80, tone(230, 147, attack=8, decay=110, partials=broad))), 5200),
+        value=(tone(70, 392, decay=28, partials=broad), 4000),
+        error=(mix((0, tone(140, 98, decay=90, partials=broad)), (170, tone(200, 98, decay=120, partials=broad))), 6000))
+
+
+def halcyon():
+    """A calm sea and an island that grows: slow swells and a clear note."""
+    calm = ((1, 1.0), (2, 0.12))
+    return dict(
+        move=(tone(80, 494, decay=35, attack=12, partials=calm), 3000),
+        open=(mix((0, noise(380, 150, 500, 1600, seed=111, swell=True)),
+                  (40, tone(340, 370, 554, attack=90, decay=200, partials=calm))), 4200),
+        back=(mix((0, noise(320, 150, 1600, 400, seed=112, swell=True)),
+                  (0, tone(300, 554, 370, attack=50, decay=150, partials=calm))), 3800),
+        value=(tone(70, 740, attack=8, decay=26, partials=calm), 2600),
+        error=(mix((0, tone(150, 185, attack=20, decay=90, partials=calm)),
+                   (170, tone(210, 175, attack=20, decay=120, partials=calm))), 4600))
+
+
+def treecreeper():
+    """A garden with a bonsai: dry wood and a small wind chime."""
+    chime = ((1, 1.0), (2.93, 0.3), (5.1, 0.1))
+    def twig(seed):
+        return mix((0, noise(10, 1500, 4500, seed=seed, decay=2)), (0, tone(30, 830, decay=7, partials=WOOD)))
+    return dict(
+        move=(twig(121), 3400),
+        open=(mix(*((at, tone(230, f, decay=80, partials=chime)) for at, f in ((0, 1319), (55, 1760), (125, 1568)))), 3600),
+        back=(mix((0, twig(122)), (40, tone(220, 988, decay=80, partials=chime))), 3600),
+        value=(twig(123), 2800),
+        error=(mix((0, tone(70, 247, decay=25, partials=WOOD)), (100, tone(90, 220, decay=35, partials=WOOD))), 5200))
+
+
+def tern():
+    """Columns gliding past, and a sea bird's sharp call."""
+    return dict(
+        move=(tone(35, 1397, 1245, decay=14), 3000),
+        open=(mix((0, chirp(90, 2600, 3700, 0.12, 80)), (110, chirp(120, 3900, 2700, 0.1, 70))), 4000),
+        back=(chirp(170, 3200, 1900, 0.1, 65), 3600),
+        value=(tone(45, 1865, decay=16), 2800),
+        error=(mix((0, chirp(100, 1700, 1200, 0.25, 90)), (130, chirp(150, 1500, 1000, 0.25, 85))), 4400),
+        extra1=(mix((0, noise(170, 500, 1200, 4200, seed=131, swell=True)),
+                    (130, tone(30, 1568, decay=9))), 3600))
+
+
 def duckling():
     """For a child of 2 to 4: round wooden notes with a soft start, and a small peep. All quiet."""
     wood = ((1, 1.0), (2, 0.12), (4, 0.04))
@@ -363,7 +415,7 @@ def duckling():
 
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, duckling)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, duckling)}
 
 
 def sounds(look):

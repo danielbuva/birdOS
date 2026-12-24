@@ -1,0 +1,40 @@
+1500 .
+100 p 01-home
+900 r
+700 r
+900 p 02-home-moved
+700 l
+600 l
+800 a
+900 p 03-play
+500 d
+600 a
+1000 p 04-systems
+800 r
+100 p 05-moving
+700 r
+900 p 06-systems-moved
+700 a
+1000 p 07-games
+700 d
+900 p 08-games-moved
+700 d
+1000 .
+600 b
+600 b
+600 b
+500 .
+900 r
+500 r
+500 r
+500 r
+500 r
+500 r
+500 r
+700 p 09-manage
+500 a
+500 d
+900 p 10-list
+500 b
+500 b
+800 .

@@ -8,6 +8,7 @@ here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 root=$here/../..
 mkdir -p "$out/bin" "$out/early" "$out/LICENSES" "$out/.build"
 cp "$here/app.tsv" "$out/app.tsv"
+python3 -B "$root/tools/look/sounds.py" halcyon "$out/sounds"
 CC=${CC:-clang} sh "$root/tools/look/build.sh" halcyon "$out/.build"
 mv "$out/.build/bird-launcher" "$out/bin/menu"
 mv "$out/.build/bird-launcher-early" "$out/early/menu"
