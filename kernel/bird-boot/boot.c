@@ -7,6 +7,7 @@
 #include "uboot.h"		/* where build.sh put U-Boot, and its checksum */
 #include <libfdt.h>
 #include "bird-panel.h"
+#include "pair.h"
 
 #ifndef SELECTOR
 #define SELECTOR	"/extlinux/extlinux.conf"
@@ -45,6 +46,7 @@ static struct choice choice;
 static struct file kernel, archive;
 static u32 choice_bytes, tree_bytes;
 static bool panel_started;
+static bool two_halves;			/* the kernel is pair.py's */
 static bool leave_archive;		/* Linux waits for it, not this program */
 static u8 text[4096] NOINIT;
 
@@ -108,7 +110,11 @@ static void behind(u64 bytes, u64 to_come)
 {
 	(void)bytes;
 	cpu_clock();
-	if (to_come)
+	if (!to_come)
+		return;
+	if (two_halves)
+		pair_unpack(~0UL, to_come);
+	else
 		unpack_behind(to_come);
 }
 
@@ -201,14 +207,18 @@ static int load(void)
 	if ((err = card_read(kernel.at[0].sector, (u64)text, 1, NULL)))
 		return err;
 	kind = unpack_kind(text);
-	if (!kind)
+	two_halves = pair_known(text);
+	if (!kind && !two_halves)
 		return ODD;
 	/*
 	 * A failure after the jump leads to U-Boot only through the count, so the
 	 * build must clear it itself. A file in pieces needs somebody for the next.
 	 */
 	leave_archive = says("bird.unfinished=1") && says("bird.archive=late") && archive.extents == 1;
-	unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM, kind == 2);
+	if (!two_halves)
+		unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM, kind == 2);
+	else if (!pair_begin((const struct pair_head *)text, STAGED, kernel.bytes, KERNEL_ROOM))
+		return ODD;
 	if ((err = file_read(&kernel, STAGED, arriving)))
 		return err;
 	ticks[T_KERNEL] = counter();
@@ -344,6 +354,13 @@ static int tell_linux(void)
 	cells[0] = cpu_to_fdt64(archive_whole());
 	if (leave_archive && fdt_setprop(tree, node, "bird,late-archive", cells, 8))
 		return ODD;
+	if (pair_second_on()) {
+		/* Linux takes the second core from the page it waits in: held-core.patch. */
+		cells[0] = cpu_to_fdt64(1);
+		cells[1] = cpu_to_fdt64(PEN);
+		if (fdt_add_mem_rsv(tree, PEN, PEN_ROOM) || fdt_setprop(tree, node, "bird,held-core", cells, 16))
+			return ODD;
+	}
 	if (panel_started)
 		tell_panel(tree);
 	if (fdt_pack(tree))
@@ -392,7 +409,11 @@ static void arriving(u64 bytes, u64 to_come)
 		panel_started = bird_panel_start((void *)TREE);
 		told.err = tell_linux();
 	}
-	if (to_come)
+	if (!to_come)
+		return;
+	if (two_halves)
+		pair_unpack(bytes, to_come);
+	else
 		unpack(bytes, to_come);
 }
 
@@ -426,7 +447,7 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	else
 		err = two_gigabytes() ? load() : ODD;
 	if (!err) {
-		u64 bytes = unpack_end();
+		u64 bytes = two_halves ? pair_end() : unpack_end();
 
 		ticks[T_UNPACKED] = ticks[T_PLACED] = counter();
 		err = !bytes || !placed(bytes) ? ODD : told.err ? told.err : tell_rest();
@@ -441,6 +462,9 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 		err = card_going();
 	/* Masked here, as Linux wants it. Linux would die of it without a word. */
 	if (!err && bus_error())
+		err = BROKEN;
+	/* U-Boot's Linux could not switch on a core that is already on. */
+	if (err == ODD && pair_second_on())
 		err = BROKEN;
 	if (err == BROKEN) {
 		watchdog(WATCHDOG_HALF_S);

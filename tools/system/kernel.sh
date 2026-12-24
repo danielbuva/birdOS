@@ -250,6 +250,10 @@ records_beside=0
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
+# Take over the core that helped the loader unpack this kernel. Only a kernel file
+# from kernel/bird-boot/pair.py needs it (kernel/bird-boot/README.md). Off with that.
+held_core=0
+[ "$held_core" = 0 ] || recipe_patch "$recipe/held-core.patch" -p1 --fuzz=0
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
 # buttons, sound, display, serial ports and USB keep their turn, or their numbers would
 # depend on who is first. driver_async_probe= on the command line brings the old order back.

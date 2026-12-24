@@ -7,6 +7,7 @@
 # there. UBOOT_BIN is the U-Boot that takes over whatever bird-boot does not
 # know, and UBOOT_SECTOR the card's sector where it will be. Writes bird-boot.bin,
 # bird-boot.elf, bird-boot.dtb (tree.py) and a copy of UBOOT_BIN to DIRECTORY. CROSS_COMPILE names the compiler.
+# BROTLI_TGZ, off: Brotli's v1.1.0 archive, for kernel files from pair.py (README.md).
 # With "lab" as the sector it is for trials from memory only (check/lab.h).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -26,7 +27,7 @@ tar -xzf "$archive" -C "$out/source" --strip-components=1 \
 # compat.h stands in for all of these.
 for name in linux/kernel linux/stddef linux/math64 linux/printk linux/types linux/compiler linux/string \
     linux/errno linux/compat linux/module asm/unaligned asm/byteorder asm/io asm/system linux/libfdt \
-    bird_panel_hook bird_safe sunxi_gpio stdlib string; do
+    bird_panel_hook bird_safe sunxi_gpio stdio stdlib string; do
     mkdir -p "$(dirname "$out/headers/$name.h")"
     : >"$out/headers/$name.h"
 done
@@ -58,7 +59,17 @@ build() { # FLAGS FILE
     $cc $flags $1 -c "$2" -o "$out/$number.o"
     objects="$objects $out/$number.o"
 }
-$cc -x assembler-with-cpp -DBASE=0x4a000000 -c "$here/start.S" -o "$out/start.o"
+pair=
+if [ -n "${BROTLI_TGZ:-}" ]; then
+    echo "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff  $BROTLI_TGZ" | sha256sum -c - >/dev/null
+    mkdir "$s/brotli"
+    tar -xzf "$BROTLI_TGZ" -C "$s/brotli" --strip-components=2 brotli-1.1.0/c/common brotli-1.1.0/c/dec brotli-1.1.0/c/include
+    pair=-DPAIR
+    # pair.py never uses the word list, so its 123 KB stay out. A file that does is refused.
+    flags="$flags $pair -DBROTLI_EXTERNAL_DICTIONARY_DATA -I$s/brotli/include"
+    own="$own $here/pair.c"
+fi
+$cc -x assembler-with-cpp $pair -DBASE=0x4a000000 -c "$here/start.S" -o "$out/start.o"
 objects=$out/start.o
 for file in $own; do
     case $file in *.S) ;; *) build "-Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare" "$file" ;; esac
@@ -66,6 +77,13 @@ done
 for name in $zstd; do build "-Dmemcpy=__builtin_memcpy -Dmemset=__builtin_memset" "$s/lib/zstd/decompress/$name.c"; done
 for name in entropy_common error_private fse_decompress zstd_common; do build "" "$s/lib/zstd/common/$name.c"; done
 build "" "$s/lib/xxhash.c"
+if [ -n "$pair" ]; then
+    # It has its own words for two of ours, and pair.c gives it its memory.
+    printf '%s\n' '#undef noinline' '#undef __always_inline' '#define malloc(n) ((void)(n), NULL)' \
+        '#define free(p) ((void)(p))' >"$out/headers/brotli.h"
+    for name in common/constants common/context common/dictionary common/platform common/shared_dictionary common/transform \
+        dec/bit_reader dec/decode dec/huffman dec/state; do build "-include $out/headers/brotli.h" "$s/brotli/$name.c"; done
+fi
 for name in fdt fdt_ro fdt_rw fdt_wip fdt_strerror; do build "" "$s/scripts/dtc/libfdt/$name.c"; done
 # shellcheck disable=SC2086
 $cc -nostdlib -static -Wl,--gc-sections,--defsym=BASE=0x4a000000,-z,max-page-size=4096,--build-id=none,-Map="$out/bird-boot.map" \
