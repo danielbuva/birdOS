@@ -34,6 +34,9 @@ ALSO = {
     "providers/psp-aemu_postoffice.tgz": r"gpl-3\.0\.txt$",
     "providers/psp-debugger.tgz": r"^static/js/main\..*LICENSE\.txt$",
     "providers/psp-lua.tgz": r"^lua\.h$",
+    # Their license stands in the program's own file and in its manual.
+    "providers/reader-dkjson.tar": r"^dkjson\.lua$",
+    "providers/reader-lpeg.tar": r"^lpeg\.html$",
     "providers/reader-leptonica.tar": r"^leptonica-license\.txt$",
     "providers/reader-libk2pdfopt.tar": r"^gpl\.txt$",
     "core/fake08-z8lua.tgz": r"^lua\.h$",

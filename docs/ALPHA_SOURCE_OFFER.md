@@ -131,8 +131,10 @@ longer copies them, and the bundle repacks the archive without them.
 3. On a handheld, open Manage > System > Information > Licenses and page
    through one long text.
 
-Some notice extraction is unverified: the reader archives for dkjson, lpeg,
-MuPDF, SQLite, GLib, Spore and tar were not fetched when this was written.
+Checked on 24 December on a computer: the command fetched every lock and app
+source (2.2 GB) except MuPDF's, tar's and WebKit's, whose sites were not
+reachable, and a notice was found in every fetched archive. The legal-info,
+the kernel configuration and the browser's library list come only from a build.
 
 ## Open question for dani
 
