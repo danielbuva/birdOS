@@ -55,6 +55,7 @@ FILES = "opt/bird/theme"
 OURS = {MENU, "opt/bird/launcher-base.xrgb"}  # Only our menu reads these.
 UNPACKED_LIMIT = 8 << 20
 GROWTH_LIMIT = 2 << 20  # Packed, over our own archive: about 88 ms more start.
+PICTURE_ROOM = 376000  # What a picture may take, packed: what ours took through build 20.
 FILE = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}")
 SCOPE = "/usr/bin/bird-scope"
 # A start picture is kept in the same folder and named as a theme of this name
@@ -378,16 +379,25 @@ def with_picture(archive, base):
     return b"".join(part + bytes(-len(part) % 512) for part in out[:-1]) + out[-1]
 
 
+def room(archive):
+    """How far a start may grow for something of the person's own. Our picture is
+    a simple drawing and packs small; theirs may be as large as PICTURE_ROOM."""
+    ours = [whole for _, body in pieces(archive) for name, whole in entries(body) if name == WALL]
+    return max(0, PICTURE_ROOM - len(packed(ours))) if ours else 0
+
+
 def fits(archive, content):
-    """No larger than ours, as a whole and piece by piece: a start may one day
-    read the pieces apart, and the one with the picture must not grow either."""
-    return len(content) <= len(archive) and all(
-        len(new) <= len(old) for (old, _), (new, _) in zip(pieces(archive), pieces(content)))
+    """Within the room, as a whole and piece by piece: a start may one day read
+    the pieces apart, and the one with the picture must keep to it too."""
+    more = room(archive)
+    return len(content) <= len(archive) + more and all(
+        len(new) <= len(old) + (more if any(name == WALL for name, _ in entries(body)) else 0)
+        for (old, body), (new, _) in zip(pieces(archive), pieces(content)))
 
 
 def fitted(archive, rgb, colors=None):
-    """(wallpaper, start archive) for a picture, never larger than ours, so a
-    start takes no longer than with our own."""
+    """(wallpaper, start archive) for a picture, with no more than PICTURE_ROOM
+    for it, so a start with any photo takes about as long as any other."""
     for levels, block in PLAINER:
         base = wallpaper(plainer(rgb, levels, block), colors)
         content = with_picture(archive, base)
@@ -588,7 +598,8 @@ def use(flash, data, release, theme, work, *, folder=mounted):
         if body:
             try_own(package/"bin/menu", body, work)
             files["start.bird"] = body
-        content = with_theme((boot/ARCHIVE).read_bytes(), files, 0 if body else GROWTH_LIMIT)
+        signed_archive = (boot/ARCHIVE).read_bytes()
+        content = with_theme(signed_archive, files, room(signed_archive) if body else GROWTH_LIMIT)
     name = f"{theme}-{number}"
     target = flash/u.THEMES/release/f"{name}.cpio.gz"
     u.check_selector_scratch(flash)

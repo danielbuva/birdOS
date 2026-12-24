@@ -97,7 +97,7 @@ grep -Fq 'final-launcher-compile' "$TMP/profile.contract" &&
 		"$TMP/profile.contract" || fail 'profile launcher contract changed'
 BIRD_REUSE_UBOOT_FRAME=1 sh "$HELPER" --contract early \
 	>"$TMP/reuse.contract"
-grep -Fq -- '-DBIRD_BOOT_FRAME_ASSET_ID=0xfca1176e4247c5b3UL' \
+grep -Fq -- '-DBIRD_BOOT_FRAME_ASSET_ID=0x2e3c6b4839e45bf0UL' \
 	"$TMP/reuse.contract" || fail 'verified frame-reuse contract changed'
 if grep -Fq 'BIRD_STATIC_BASE_PATH' "$TMP/reuse.contract"; then
 	fail 'verified frame-reuse contract retained the early static base'

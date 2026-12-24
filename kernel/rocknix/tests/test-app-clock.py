@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The clock app: when things ring, on the screen, over a game and with the lid closed."""
+import errno
 import os
 import pathlib
 import shutil
@@ -172,8 +173,20 @@ class Clock(unittest.TestCase):
     def test_waits_alone_and_rings_over_a_game(self):
         self.soon()
         (self.run_folder / "osd-target").write_text("kiosk\n")
-        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as osd:
-            osd.bind(b"\0bird-kiosk-osd")
+        try:
+            osd = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+            try:
+                osd.bind(b"\0bird-kiosk-osd")
+            except BaseException:
+                osd.close()
+                raise
+        except OSError as e:
+            if e.errno in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT, errno.EPROTONOSUPPORT):
+                why = f"host cannot open the AF_UNIX datagram OSD socket: {e.strerror}"
+                print(f"skip - {why}")
+                self.skipTest(why)
+            raise
+        with osd:
             osd.settimeout(5)
             waiter = self.start(self.build / "bin/clock-wait")
             time.sleep(0.3)

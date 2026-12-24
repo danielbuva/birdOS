@@ -124,7 +124,7 @@ def mucollection(path):
     return f"{path}\nfolder\nname\n"
 
 
-def muos(work, card):
+def muos(work, card, extra=None):
     table(card, ((16, 64, "c"), (80, 256, "83"), (400, 2500, "7")))
     place(card, fat(work, write(work/"m1", {"boot.img": b"boot"*99}), 64), 16)
     place(card, ext4(work, write(work/"m2", SYSTEM), 256), 80)
@@ -146,6 +146,7 @@ def muos(work, card):
         "MUOS/info/collection/Lost-22222222.cfg": mucollection("/mnt/mmc/ROMS/snes/Lost.sfc"),
         "MUOS/theme/active.txt": "x", "Music/Album/01 Söng.mp3": SONG, "Music/mix.m3u": "#EXTM3U\n/mnt/mmc/Music/Album/01 Söng.mp3\nAlbum\\01 Söng.mp3\ngone.mp3\n",
         "Books/Story.epub": BOOK, ".DS_Store": b"x", "ROMS/gba/._Zelda.gba": b"x", "note.txt": "hello",
+        **(extra or {}),
     })
     place(card, exfat(work, tree, 400, 2500), 400)
     return ({
@@ -170,7 +171,7 @@ GAMELIST = """<?xml version="1.0"?>
 <game><path>./hacks/Metroid.gba</path></game></gameList>"""
 
 
-def knulli(work, card):
+def knulli(work, card, extra=None):
     # A logical partition behind an extended one, as real cards have.
     with open(card, "wb") as f:
         f.truncate(SIZE)
@@ -187,6 +188,7 @@ def knulli(work, card):
         "saves/gba/Zelda.srm": SAVE["zelda"], "saves/gb/Red.srm": SAVE["red"], "saves/snes/Mario.srm": SAVE["mario"],
         "saves/megadrive/Sonic: 1?.srm": SAVE["sonic"], "saves/gba/Zelda.state.auto": b"s"*50,
         "bios/gba_bios.bin": b"g"*16384, "screenshots/shot.png": PNG, "music/a.mp3": SONG,
+        **(extra or {}),
     })
     os.symlink("a.mp3", tree/"music/b.mp3")
     pieces(tree/"roms/gba/pieces.bin", 4000*4096+512)  # mke2fs loses a hole at the end with inline_data
@@ -205,17 +207,18 @@ def knulli(work, card):
         set(), ["-same", "MD"])
 
 
-def rocknix(work, card):
-    table(card, ((16, 128, "c"), (144, 2800, "83")))
+def rocknix(work, card, extra=None, data_mib=2800):
+    table(card, ((16, 128, "c"), (144, data_mib, "83")))
     place(card, fat(work, write(work/"r1", {"KERNEL": b"k"*5000}), 128), 16)
     tree = write(work/"r2", {
         ".config/emulationstation/es_settings.cfg": "x", ".config/retroarch/retroarch.cfg": "x",
         ".config/system/configs/system.cfg": "gba.core=mgba\n",
         "roms/gba/Zelda.gba": GAME["zelda"], "roms/gba/Zelda.srm": SAVE["zelda"], "roms/savestates/gba/Zelda.state": b"s"*50,
         "roms/bios/x.bin": b"b", "roms/snes/Mario.sfc": GAME["mario"], "roms/snes/Mario.srm": SAVE["mario"],
+        **(extra or {}),
     })
     pieces(tree/"roms/gba/pieces.bin", 4007*4096)
-    place(card, ext4(work, tree, 2800, "-b", "1024", "-O", "^extent,^64bit"), 144)
+    place(card, ext4(work, tree, data_mib, "-b", "1024", "-O", "^extent,^64bit"), 144)
     return ({
         "ROMS/GBA/Zelda.gba": GAME["zelda"], "Saves/mgba_p2/GBA/Zelda.gba/Zelda.srm": SAVE["zelda"], "ROMS/bios/x.bin": b"b",
         "ROMS/SNES/Mario.sfc": GAME["mario"], "ROMS/GBA/pieces.bin": (tree/"roms/gba/pieces.bin").read_bytes(),
@@ -223,7 +226,7 @@ def rocknix(work, card):
         "2:roms/savestates/gba/Zelda.state", "2:roms/snes/Mario.srm", "1: all 1 files"}, {("core", "SNES")}, [])
 
 
-def stock(work, card):
+def stock(work, card, extra=None):
     # GPT, with the games first and the system behind, as Anbernic ships it.
     with open(card, "wb") as f:
         f.truncate(SIZE)
@@ -239,6 +242,7 @@ def stock(work, card):
         "Roms/ARCADE/thing.zip": b"zip", "saves_RA/Roms/GBA/Zelda.srm": SAVE["zelda"], "states_RA/Roms/GBA/Zelda.state": b"s",
         "bios/gba_bios.bin": b"g"*16384, "anbernic/bezels/x.png": PNG,
         "lists/content_favorites.lpl": json.dumps({"items": [{"path": "/mnt/mmc/Roms/SFC/Mario.sfc"}, {"path": "/mnt/mmc/Roms/GBA/Zelda.gba"}]}),
+        **(extra or {}),
     })
     place(card, fat(work, tree, 2000), 36)
     return ({
@@ -270,7 +274,7 @@ def unknown(work, card):
     }, {"1:README.md", "1:Work/plan.gba.txt"}, set(), [])
 
 
-def birdos(work, card):
+def birdos(work, card, extra=None):
     """A birdOS card goes over as it is, with what belongs to a second card."""
     table(card, ((16, 128, "c"), (144, 2800, "7")))
     place(card, fat(work, write(work/"b1", {"SYSTEM": b"s"*5000}), 128), 16)
@@ -281,6 +285,7 @@ def birdos(work, card):
         "Saves/.games/SNES/Mario.sfc": b"0123456789abcdef\n",
         "States/snes9x_p2/SNES/Mario.sfc@04552b55/Mario.state": b"s"*70,
         "Bird/state/favorites.txt": b"/storage/roms/SNES/.sd2/sfc/Mario.sfc\n",
+        **(extra or {}),
     }
     tree = write(work/"b2", {**same, "Bird/layout": "bird-layout-v1-A\n", "Bird/state/save-profile": "bird-saves-v1\n",
                              "Bird/library/report.txt": "old"})
@@ -414,4 +419,5 @@ def main():
         print("ok - cut off at many writes, finished and taken back each time")
 
 
-main()
+if __name__ == "__main__":
+    main()
