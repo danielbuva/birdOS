@@ -24,7 +24,7 @@ December 2026 (7.4) has the old order too.
  #include <linux/buffer_head.h>
  #include <linux/nls.h>
  
-@@ -1132,6 +1133,70 @@
+@@ -1132,6 +1133,71 @@
  	return ret;
  }
  
@@ -73,6 +73,7 @@ December 2026 (7.4) has the old order too.
 +	if (!ret)
 +		ret = blkdev_issue_flush(sb->s_bdev);
 +	if (ret) {
++		ei->dir.dir = DIR_DELETED;
 +		exfat_put_dentry_set(&new_es, false);
 +		return ret;
 +	}
@@ -95,7 +96,7 @@ December 2026 (7.4) has the old order too.
  /* rename or move a old file into a new file */
  static int __exfat_rename(struct inode *old_parent_inode,
  		struct exfat_inode_info *ei, struct inode *new_parent_inode,
-@@ -1187,6 +1252,12 @@
+@@ -1187,6 +1253,12 @@
  
  	exfat_set_volume_dirty(sb);
  
