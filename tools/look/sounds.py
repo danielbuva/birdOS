@@ -655,12 +655,12 @@ def weaver():
     """A drawing office: a pencil's tick, compasses swung open and shut, a
     stamp, and the weaver bird's dry chatter."""
     return dict(
-        move=(mix((0, noise(14, 2600, 7200, seed=201, attack=1, decay=4)), (0, tone(12, 2100, decay=3))), 2400),
+        move=(mix((0, noise(28, 1800, 5200, seed=201, attack=1, decay=9)), (0, tone(26, 1760, decay=7))), 3000),
         open=(mix((0, noise(150, 900, 2200, end=6000, seed=202, swell=True)), (140, tone(40, 1320, decay=10))), 3400),
         back=(mix((0, noise(130, 900, 6000, end=1800, seed=203, swell=True)), (120, tone(40, 880, decay=10))), 3200),
-        value=(mix((0, noise(10, 2000, 6000, seed=204, attack=1, decay=3)), (28, noise(10, 2400, 7000, seed=205, attack=1, decay=3))), 2600),
+        value=(mix((0, noise(10, 2000, 6000, seed=204, attack=1, decay=5)), (28, noise(14, 2400, 7000, seed=205, attack=1, decay=5))), 3200),
         error=(mix((0, tone(60, 196, decay=18)), (0, noise(20, 200, 900, seed=206, decay=8))), 4600),
-        extra1=(mix(*((i * 34, tone(22, 3100 + 220 * (i % 2), 2600, decay=7)) for i in range(5))), 1500))
+        extra1=(mix(*((i * 30, tone(22, 2200 + 220 * (i % 2), 1800, decay=7)) for i in range(3))), 2000))
 
 
 def nuthatch():
@@ -678,19 +678,19 @@ def nuthatch():
 
 def jay():
     """A newspaper: a finger on the page, a sheet shaken open and folded
-    shut, a red pencil, and the jay's harsh call."""
+    shut, a red pencil, and a page flicked over sideways."""
     return dict(
-        move=(mix((0, noise(30, 1800, 6000, seed=221, decay=10))), 2200),
+        move=(mix((0, noise(30, 900, 3200, seed=221, decay=10)), (0, tone(24, 240, 180, decay=8))), 2800),
         open=(mix((0, noise(130, 700, 3000, end=7500, seed=222, swell=True)), (90, noise(50, 2000, 8000, seed=223, decay=14))), 3800),
         back=(mix((0, noise(120, 700, 6500, end=2000, seed=224, swell=True)), (110, noise(30, 300, 1800, seed=225, decay=8))), 3600),
-        value=(mix((0, noise(24, 3000, 7600, seed=226, swell=True)), (34, noise(30, 3000, 7600, seed=227, swell=True))), 2400),
+        value=(mix((0, noise(24, 1800, 4600, seed=226, swell=True)), (34, noise(30, 1800, 4600, seed=227, swell=True))), 2600),
         error=(mix((0, noise(70, 250, 900, seed=228, decay=22)), (110, noise(90, 220, 800, seed=229, decay=30))), 4400),
-        extra1=(mix((0, noise(110, 1700, 4200, seed=230, attack=8, decay=60)), (150, noise(140, 1600, 4000, seed=231, attack=8, decay=70))), 1700))
+        extra1=(mix((0, noise(90, 800, 1800, end=4200, seed=230, swell=True)), (80, noise(16, 1500, 4000, seed=231, decay=6))), 2600))
 
 
 def tumbler():
-    """A fairground wheel at dusk: a ratchet's click, the wheel going round
-    with a little organ, and the roller pigeon's soft double note."""
+    """A fairground wheel at dusk: a ratchet's click and the wheel going round
+    with a little organ."""
     pipe = ((1, 1.0), (2, 0.4), (3, 0.15))
     return dict(
         move=(mix((0, noise(8, 1200, 4200, seed=241, attack=1, decay=3)), (0, tone(30, 740, decay=10))), 2600),
@@ -699,8 +699,7 @@ def tumbler():
         back=(mix((0, tone(60, 784, attack=6, partials=pipe)), (60, tone(60, 659, attack=6, partials=pipe)),
                   (120, tone(150, 523, attack=6, decay=60, partials=pipe))), 3200),
         value=(tone(60, 1047, attack=4, decay=22, partials=pipe), 2400),
-        error=(mix((0, tone(80, 233, decay=40, partials=pipe)), (100, tone(120, 185, decay=50, partials=pipe))), 4200),
-        extra1=(mix((0, tone(90, 420, 470, attack=10, decay=50)), (120, tone(140, 440, 390, attack=10, decay=70))), 1800))
+        error=(mix((0, tone(80, 233, decay=40, partials=pipe)), (100, tone(120, 185, decay=50, partials=pipe))), 4200))
 
 
 def goldcrest():

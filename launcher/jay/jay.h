@@ -486,7 +486,7 @@ static int look_press(u32 code, int *redraw) {
     reset_selected_text_scroll();
     (void)go_to_menu_page(MENU_NODE_HOME, menu_row[next]);
     *redraw = 1;
-    chime(CHIME_MOVE);
+    chime(code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT ? '1' : CHIME_MOVE);
     return 1;
 }
 
