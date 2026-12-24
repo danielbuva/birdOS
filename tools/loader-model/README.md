@@ -1,0 +1,36 @@
+# Does every start end in a running Linux?
+
+Two models of the loader, checked over every order of events with [Blood](https://github.com/anomalyco/blood)'s
+`pkg/verify`. **A side check: no birdOS build or test depends on it, and nothing in Blood ships.** It checks a model
+of the code, not the code. The loaders' own checks run the built files ([uboot-fast/check](../../kernel/uboot-fast/check)).
+
+- [starts.blood](starts.blood): from the boot ROM to a running Linux, over as many restarts as it takes. The first stage with
+  [`spl:card-session`](../../docs/BOOT_ROM.md#written-splcard-session), [bird-boot](../../kernel/bird-boot/README.md), U-Boot
+  behind it, the shared count of unfinished starts, the watchdog and the archive that arrives after the jump.
+- [cores.blood](cores.blood): two cores that unpack the kernel. **Nothing of that is written**, so this is a proposal for its rules.
+
+## Result, 2026-12-24 (on paper, no handheld and no loader file)
+
+One thing broken for good, the same at every start, and one failure on top of it that happens once. Everything today's start
+needs works. **The loader on A always gets to Linux**, in at most a few restarts. Of the pieces that are off:
+
+| Found | State |
+| --- | --- |
+| The ROM's card session is taken again at every restart. If it is good enough for the first stage's read but for none after it, U-Boot can't be read either, and after three starts the light only blinks. Today's set-up would have worked | Proposed: **no session while the count of unfinished starts is not zero**, one word read in `bird_claims()`. With it the model holds |
+| Late archive: bird-boot finds something odd after the archive's read began (a damaged kernel) and reads U-Boot while the controller still sends. That read fails, costs a restart, and U-Boot then starts without its watchdog | Proposed: treat it like a broken read, a restart at once. With it the model holds |
+| A first stage that hangs in the session stays dark at every start, as nothing watches it | No such hang is known, every wait in it has a limit. Counting and watching the session would cover it, if the bytes are there |
+
+Two cores, the rules it needs: the second core starts on its piece only when all of it has arrived. Core 0 reads its result, never
+waits without a limit, and goes to Linux or U-Boot only once the firmware says that the core is off. If it does not go,
+the watchdog restarts and the count leads to U-Boot. Without a second core, core 0 unpacks both pieces.
+
+Every safeguard left out is found: the count, the watchdog, U-Boot's checksum, the second read, and each rule for two cores.
+A build whose selector lacks `bird.unfinished=1` restarts for ever if Linux hangs only when bird-boot starts it. That is known.
+
+Run it like the [others](../power-model/README.md#run-it). A second on four cores.
+
+## Assumed or left out
+
+- Which steps fail is made up, not measured. How likely a half good session is, nobody knows.
+- The ROM always reads the first stage. [A card still sending at a restart](../../kernel/bird-boot/README.md#a-card-that-was-still-sending) has to be tried on A.
+- Caches, times, sizes, BL31 and the lamp are not in it. Neither is a card or a U-Boot that is itself damaged.

@@ -896,7 +896,7 @@ static int look_press(u32 code, int *redraw) {
         selection = to;
     }
     reset_selected_text_scroll();
-    chime(CHIME_MOVE);
+    chime('1'); /* the look's sideways sound */
     *redraw = 1;
     return 1;
 }

@@ -3,7 +3,9 @@
  * No args inspects. A key supplies the percentage, boot adds "boot"
  * to preserve mute, a restore supplies the observed output and lease.
  * Standby remembers an audible output before muting that same index.
- * Resolve the default again after writing. Mutate only by server index. */
+ * Resolve the default again after writing. Mutate only by server index.
+ * release has the service let go of the sound chip, for a program that plays straight
+ * to it (apps/player). The next stream opens it again. */
 #include <pulse/pulseaudio.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -241,8 +243,9 @@ int main(int argc, char **argv)
     bool inspect = argc == 2 && !strcmp(argv[1], "audible");
     bool mute = argc == 3 && !strcmp(argv[1], "mute");
     bool wake = argc == 3 && !strcmp(argv[1], "wake");
+    bool release = argc == 2 && !strcmp(argv[1], "release");
     int percent = 0;
-    if (argc > 1 && !inspect && !mute && !wake) {
+    if (argc > 1 && !inspect && !mute && !wake && !release) {
         if (argc > 4 || (argc == 3 && strcmp(argv[2], "boot")) ||
             (argc == 4 && !strcmp(argv[3], STANDBY)) ||
             strlen(argv[1]) > 3 || (percent = percentage(argv[1])) < 0)
@@ -262,6 +265,10 @@ int main(int argc, char **argv)
     struct sink s;
     if (!current(&s))
         return 1;
+    if (release) {
+        bool ok = false;
+        return !complete(pa_context_suspend_sink_by_index(context, s.index, 1, done, &ok)) || !ok;
+    }
     if (inspect) {
         /* An admitted restore may still be releasing mute. Only this
          * ambiguous observation needs to join it. Never delay a mute of

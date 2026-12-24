@@ -21,6 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SYSTEM = HERE.parent / "system"
+PLAYER = HERE.parent.parent / "apps/player"
 
 
 def part(patch, first, last):
@@ -37,16 +38,17 @@ def build(tmp):
         (tmp / name).touch()
     (tmp / "resume-api.h").write_text(part("bird-resume.patch", "+enum bird_resume_phase", "+}"))
     (tmp / "pair-api.h").write_text(part("bird-pair.patch", "+enum bird_pair_result", "+void bird_slot_end"))
-    subprocess.run(["cc", "-std=gnu11", "-D_GNU_SOURCE", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
-                    "-Wno-unused-parameter", "-Wno-missing-field-initializers", f"-I{tmp}", f"-I{SYSTEM}",
-                    HERE / "record.c", "-lz", "-o", tmp / "record"], check=True)
+    for name, flags in ("record", []), ("small", ["-DSMALL"]):
+        subprocess.run(["cc", "-std=gnu11", "-D_GNU_SOURCE", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                        "-Wno-unused-parameter", "-Wno-unused-variable", "-Wno-missing-field-initializers", f"-I{tmp}",
+                        f"-I{SYSTEM}", f"-I{PLAYER}", *flags, HERE / "record.c", "-lz", "-lm", "-lpthread", "-ldl", "-o", tmp / name], check=True)
 
 
 def record(job):
     tmp, seed, steps = job
     home = tmp / f"run-{seed}"
     home.mkdir()
-    out = subprocess.run([tmp / "record", str(seed), str(steps)], cwd=home, capture_output=True, text=True, timeout=120)
+    out = subprocess.run([tmp / "record", str(seed), str(steps), tmp / "small"], cwd=home, capture_output=True, text=True, timeout=120)
     if out.returncode:
         raise SystemExit(f"record {seed}: {out.returncode}\n{out.stdout[-2000:]}\n{out.stderr}")
     shutil.rmtree(home)
@@ -72,7 +74,7 @@ def main():
         out += ['    ""', "}"]
         out += [f'test "replay: the model allows what the code did" {{ assert refused({len(logs)}u32, 0u8, true) == 0u32 }}',
                 'test "replay: a rule less is noticed" {',
-                f"    for how: u8 in 1..9u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}"]
+                f"    for how: u8 in 1..10u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}"]
         shutil.copytree(HERE, tmp / "model", ignore=shutil.ignore_patterns("*_tests.blood", "exfat-cut", "__pycache__"))
         (tmp / "model/logs.blood").write_text("\n".join(out) + "\n")
         print(f"{len(logs)} logs, {sum(len(x.splitlines()) - 1 for x in logs)} events")

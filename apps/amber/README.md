@@ -43,7 +43,7 @@ Bitter Bizarro and the MustardOS team."
   four across and a centred second row, five across when there are nine.
 * Their wallpaper is a film. Ours is a picture of our own with a disk that turns for a minute after
   the last press, then stands still.
-* No sounds (a theme can't carry them yet), no battery, volume or brightness overlays, no Wi-Fi
+* No battery, volume or brightness overlays, no Wi-Fi
   sign in the title bar (the menu doesn't know the state), no section bar over settings pages.
 * Add to, Search, and a game's emulator and power are birdOS screens in their colours.
 
@@ -104,3 +104,7 @@ someone wants their theme. Two things to know first:
   all but one are in the older `scheme/*.txt` format, not the `theme.json` of the current release.
 * Its repository licence doesn't settle who owns the pictures in each theme. A person converting
   their own download is fine; we would not ship converted ones.
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

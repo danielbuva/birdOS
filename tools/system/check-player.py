@@ -34,6 +34,7 @@ GAMES = {  # core: platform, game, folder under ROMS, its library's name
     "gambatte": ("gb", "gb", "GB", "Gambatte"), "mgba": ("gba", "gba", "GBA", "mGBA"),
     "nestopia": ("famicom", "nes", "FC", "Nestopia"), "snes9x": ("snes", "sfc", "SNES", "Snes9x"),
     "genesis_plus_gx": ("megadrive", "md", "MD", "Genesis Plus GX"),
+    "gearsystem": ("mastersystem", "sms", "MS", "Gearsystem"),
 }
 CONFIG = dict(video_driver="null", audio_driver="null", input_driver="null", input_joypad_driver="null",
               video_threaded=False, video_vsync=False, config_save_on_exit=False, menu_driver="rgui",
@@ -350,7 +351,7 @@ def main():
             ask.player = folder / "bird-play"
             # Every card is made at the same place, which is built in.
             subprocess.run([HERE.parent.parent / "apps/player/build.sh", ask.player, *ask.cc, "-DPLAY_TEST",
-                            "-DPLAY_ANY_SOUND", f'-DPLAY_ROOT="{folder}/card/root"',
+                            "-DPLAY_GUEST", f'-DPLAY_ROOT="{folder}/card/root"',
                             f'-DPLAY_OTHER="{folder}/card/retroarch"'], check=True)
 
             def make(zipped=False):

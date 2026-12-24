@@ -5966,7 +5966,7 @@ static void draw_selection_update(u32 old_selection, u32 old_first) {
 static u64 selected_text_scroll_poll_timeout(u64 timeout_ms) {
     u64 now;
     u64 wait;
-    LOOK(return timeout_ms;) /* a look moves long names itself */
+    LOOK(if (LOOK_DRAWS) return timeout_ms;) /* a look moves long names itself */
     bind_selected_text_scroll(current_selected_text());
     if (!selected_text_scroll.deadline_ms) return timeout_ms;
     now = boot_ms();
@@ -6849,6 +6849,8 @@ static __attribute__((noinline, minsize)) void refresh_menu(void) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
         draw_content_and_status_update();
     } else if ((muted ^= menu_row_muted)) {
+        /* A look draws the whole screen, never the plain menu's rows over it. */
+        LOOK(if (look_screen()) { show_view(); return; })
         load_launcher_palette(&palette);
         for (u32 row = 0U; row < count; row++) {
             if (!(muted >> row & 1U)) continue;

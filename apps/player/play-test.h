@@ -25,7 +25,7 @@ static void test_play(void)
         } else if (!strcmp(word, "save"))
             slot_save(play_settings.ints.state_slot);
         else if (!strcmp(word, "load"))
-            slot_load(play_settings.ints.state_slot);
+            slot_load();
         else if (!strcmp(word, "slot"))
             play_settings.ints.state_slot = a;
         else if (!strcmp(word, "unload"))

@@ -6,7 +6,7 @@
 #   build.sh OUTPUT [COMPILER [FLAGS...]]
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-system=$here/../../tools/system
+system=${BIRD_RECIPE:-$here/../../tools/system}
 out=$1
 shift
 [ $# -gt 0 ] || set -- cc -O2
