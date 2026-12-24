@@ -1,0 +1,279 @@
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd034]
+[    0.000000] Linux version 7.0.11 (bird@rg34xxsp) (aarch64-birdos-linux-gnu-gcc (Ubuntu 14.2.0-4ubuntu2~24.04.2) 14.2.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #1 SMP PREEMPT 2026-07-01 04:53:00 UTC
+[    0.000000] Machine model: Anbernic RG34XX-SP
+[    0.000000] OF: reserved mem: 0x0000000058000000..0x000000005801ffff (128 KiB) nomap non-reusable ramoops@58000000
+[    0.000000] OF: reserved mem: 0x0000000040000000..0x000000004003ffff (256 KiB) nomap non-reusable secmon@40000000
+[    0.000000] cma: Reserved 32 MiB at 0x00000000bde00000
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.5
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000040000000-0x000000004003ffff]
+[    0.000000]   node   0: [mem 0x0000000040040000-0x0000000057ffffff]
+[    0.000000]   node   0: [mem 0x0000000058000000-0x000000005801ffff]
+[    0.000000]   node   0: [mem 0x0000000058020000-0x00000000bfffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000] percpu: Embedded 22 pages/cpu s51288 r8192 d30632 u90112
+[    0.000000] pcpu-alloc: s51288 r8192 d30632 u90112 alloc=22*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 [0] 3 
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: kernel page table isolation disabled by kernel configuration
+[    0.000000] CPU features: detected: ARM erratum 845719
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.1.0-alpha.1-i4c5c0d5 quiet fbcon=map:1 vt.global_cursor_default=0 panic=5 pty.legacy_count=0 8250.nr_uarts=2 video=HDMI-A-1:720x480@60 bird.arm=R bird.trial=1
+[    0.000000] Unknown kernel command line parameters "boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.1.0-alpha.1-i4c5c0d5", will be passed to user space.
+[    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+[    0.000000] Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+[    0.000000] software IO TLB: area num 4.
+[    0.000000] software IO TLB: mapped [mem 0x00000000bbc00000-0x00000000bbe00000] (2MB)
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 524288
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU event tracing is enabled.
+[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 30 jiffies.
+[    0.000000] RCU Tasks: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GIC: Using split EOI/Deactivate mode
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] arch_timer: cp15 timer running at 24.00MHz (phys).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+[    0.000001] sched_clock: 56 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+[    0.000260] Console: colour dummy device 80x25
+[    0.000272] printk: legacy console [tty0] enabled
+[    0.000346] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=80000)
+[    0.000359] pid_max: default: 32768 minimum: 301
+[    0.000552] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.000568] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.000858] VFS: Finished mounting rootfs on nullfs
+[    0.002294] rcu: Hierarchical SRCU implementation.
+[    0.002300] rcu: 	Max phase no-delay instances is 1000.
+[    0.002472] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.002765] smp: Bringing up secondary CPUs ...
+[    0.003195] Detected VIPT I-cache on CPU1
+[    0.003313] CPU1: Booted secondary processor 0x0000000001 [0x410fd034]
+[    0.003808] Detected VIPT I-cache on CPU2
+[    0.003885] CPU2: Booted secondary processor 0x0000000002 [0x410fd034]
+[    0.004300] Detected VIPT I-cache on CPU3
+[    0.004375] CPU3: Booted secondary processor 0x0000000003 [0x410fd034]
+[    0.004435] smp: Brought up 1 node, 4 CPUs
+[    0.004446] SMP: Total of 4 processors activated.
+[    0.004450] CPU: All CPU(s) started at EL2
+[    0.004455] CPU features: detected: 32-bit EL0 Support
+[    0.004461] CPU features: detected: CRC32 instructions
+[    0.004470] CPU features: detected: PMUv3
+[    0.004500] alternatives: applying system-wide alternatives
+[    0.013282] node 0 deferred pages initialised in 7ms
+[    0.013326] Memory: 2009560K/2097152K available (10304K kernel code, 992K rwdata, 2800K rodata, 704K init, 308K bss, 52900K reserved, 32768K cma-reserved)
+[    0.014299] devtmpfs: initialized
+[    0.020409] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 6370867519511994 ns
+[    0.020439] posixtimers hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[    0.020537] futex hash table entries: 1024 (65536 bytes on 1 NUMA nodes, total 64 KiB, linear).
+[    0.021294] 28944 pages in range for non-PLT usage
+[    0.021300] 520464 pages in range for PLT usage
+[    0.022256] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.022835] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.023078] thermal_sys: Registered thermal governor 'bang_bang'
+[    0.023083] thermal_sys: Registered thermal governor 'step_wise'
+[    0.023088] thermal_sys: Registered thermal governor 'user_space'
+[    0.023092] thermal_sys: Registered thermal governor 'power_allocator'
+[    0.023125] cpuidle: using governor menu
+[    0.023142] NET: Registered PF_QIPCRTR protocol family
+[    0.023270] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.023333] ASID allocator initialised with 65536 entries
+[    0.028347] iommu: Default domain type: Translated
+[    0.028361] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.028922] usbcore: registered new interface driver usbfs
+[    0.028952] usbcore: registered new interface driver hub
+[    0.028978] usbcore: registered new device driver usb
+[    0.029661] sun6i-rtc 7000000.rtc: registered as rtc0
+[    0.029682] sun6i-rtc 7000000.rtc: setting system clock to 2026-12-24T23:25:00 UTC (1798154700)
+[    0.030024] Advanced Linux Sound Architecture Driver Initialized.
+[    0.030860] gpio gpiochip0: Static allocation of GPIO base is deprecated, use dynamic allocation.
+[    0.031188] sun50i-h616-r-pinctrl 7022000.pinctrl: initialized sunXi PIO driver
+[    0.031353] sun50i-h616-r-pinctrl 7022000.pinctrl: supply vcc-pl not found, using dummy regulator
+[    0.031569] clocksource: Switched to clocksource arch_sys_counter
+[    0.031785] axp20x-i2c 0-0034: AXP20x variant AXP717 found
+[    0.033683] NET: Registered PF_INET protocol family
+[    0.033850] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.035057] input: axp20x-pek as /devices/platform/soc/7081400.i2c/i2c-0/0-0034/axp20x-pek/input/input0
+[    0.035254] platform axp717-adc: DMA mask not set
+[    0.035257] tcp_listen_portaddr_hash hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.035356] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.035366] platform axp20x-usb-power-supply: DMA mask not set
+[    0.035366] TCP established hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.035398] TCP bind hash table entries: 4096 (order: 5, 131072 bytes, linear)
+[    0.035450] platform axp20x-battery-power-supply: DMA mask not set
+[    0.035492] axp20x-i2c 0-0034: AXP20X driver loaded
+[    0.035559] TCP: Hash tables configured (established 4096 bind 4096)
+[    0.035667] UDP hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.035741] UDP-Lite hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.035921] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.036152] Unpacking initramfs...
+[    0.040841] Initialise system trusted keyrings
+[    0.041072] workingset: timestamp_bits=62 max_order=19 bucket_order=0
+[    0.041395] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.041437] fuse: init (API version 7.45)
+[    0.042291] NET: Registered PF_ALG protocol family
+[    0.042307] Key type asymmetric registered
+[    0.042313] Asymmetric key parser 'x509' registered
+[    0.042318] Asymmetric key parser 'pkcs8' registered
+[    0.042365] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 247)
+[    0.042374] io scheduler mq-deadline registered
+[    0.043148] sun4i-usb-phy 5100400.phy: Couldn't request ID GPIO
+[    0.043905] gpio gpiochip1: Static allocation of GPIO base is deprecated, use dynamic allocation.
+[    0.044235] ledtrig-cpu: registered to indicate activity on CPUs
+[    0.045960] Serial: 8250/16550 driver, 2 ports, IRQ sharing enabled
+[    0.046442] sun50i-h616-pinctrl 300b000.pinctrl: initialized sunXi PIO driver
+[    0.047142] 5000000.serial: ttyS0 at MMIO 0x5000000 (irq = 322, base_baud = 1500000) is a 16550A
+[    0.047312] printk: legacy console [ttyS0] enabled
+[    0.054556] 5000400.serial: ttyS1 at MMIO 0x5000400 (irq = 323, base_baud = 1500000) is a 16550A
+[    0.054639] serial serial0: tty port ttyS1 registered
+[    0.056970] panfrost 1800000.gpu: clock rate = 420000000
+[    0.057004] panfrost 1800000.gpu: bus_clock rate = 200000000
+[    0.057457] panfrost 1800000.gpu: mali-g31 id 0x7093 major 0x0 minor 0x0 status 0x0
+[    0.057468] panfrost 1800000.gpu: features: 00000000,000027f7, issues: 00000000,00000400
+[    0.057477] panfrost 1800000.gpu: Features: L2:0x07100206 Shader:0x00000000 Tiler:0x00000209 Mem:0x1 MMU:0x00002821 AS:0xff JS:0x7
+[    0.057488] panfrost 1800000.gpu: shader_present=0x1 l2_present=0x1
+[    0.058291] panfrost 1800000.gpu: [drm] Using Transparent Hugepage
+[    0.058612] [drm] Initialized panfrost 1.6.0 for 1800000.gpu on minor 0
+[    0.060107] loop: module loaded
+[    0.060963] panel@0 enforce active low on GPIO handle
+[    0.061818] i2c_dev: i2c /dev entries driver
+[    0.063198] SMCCC: SOC_ID: ID = jep106:091e:1823 Revision = 0x00000002
+[    0.063858] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.064094] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.064171] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.064303] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.064493] sun8i-ce 1904000.crypto: will run requests pump with realtime priority
+[    0.064599] sun8i-ce 1904000.crypto: will run requests pump with realtime priority
+[    0.064842] sun8i-ce 1904000.crypto: will run requests pump with realtime priority
+[    0.065013] sun8i-ce 1904000.crypto: will run requests pump with realtime priority
+[    0.065069] sun8i-ce 1904000.crypto: Register cbc(aes)
+[    0.065132] sun8i-ce 1904000.crypto: Register ecb(aes)
+[    0.065148] sun8i-ce 1904000.crypto: Register cbc(des3_ede)
+[    0.065162] sun8i-ce 1904000.crypto: Register ecb(des3_ede)
+[    0.065422] sun8i-ce 1904000.crypto: CryptoEngine Die ID 0
+[    0.066245] hw perfevents: enabled with armv8_cortex_a53 PMU driver, 7 (0,8000003f) counters available
+[    0.066966] random: crng init done
+[    0.067725] input: H616 Audio Codec Headphone Jack as /devices/platform/soc/5096000.codec/sound/card0/input1
+[    0.068142] Freeing initrd memory: 828K
+[    0.068481] GACT probability NOT on
+[    0.068493] Mirror/redirect action on
+[    0.069171] NET: Registered PF_INET6 protocol family
+[    0.069871] Segment Routing with IPv6
+[    0.069898] In-situ OAM (IOAM) with IPv6
+[    0.069967] NET: Registered PF_PACKET protocol family
+[    0.070512] Loading compiled-in X.509 certificates
+[    0.076439] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.076497] usb_phy_generic usb_phy_generic.1.auto: dummy supplies not allowed for exclusive requests (id=vbus)
+[    0.076724] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.076969] musb-hdrc musb-hdrc.2.auto: MUSB HDRC host driver
+[    0.076997] musb-hdrc musb-hdrc.2.auto: new USB bus registered, assigned bus number 1
+[    0.077579] hub 1-0:1.0: USB hub found
+[    0.077605] hub 1-0:1.0: 1 port detected
+[    0.079202] panel-mipi spi0.0: supply io not found, using dummy regulator
+[    0.079326] panel-mipi spi0.0: firmware: panels/anbernic,rg34xx-sp-panel.panel: loaded successfully
+[    0.079343] panel-mipi spi0.0: Modeline "720x480": 60 26000 720 767 771 813 480 513 517 533 0x48 0xa added
+[    0.079356] panel-mipi spi0.0: Modeline "720x480": 120 52000 720 767 771 813 480 513 517 533 0x40 0xa added
+[    0.079717] sun4i-drm display-engine: bound 1280000.mixer (ops 0xffff800080aa7578)
+[    0.079804] sun4i-drm display-engine: bound 12a0000.mixer (ops 0xffff800080aa7578)
+[    0.079868] sun4i-drm display-engine: bound 6510000.tcon-top (ops 0xffff800080aabfe0)
+[    0.080162] sun4i-drm display-engine: bound 6511000.lcd-controller (ops 0xffff800080aa4830)
+[    0.080508] [drm] Initialized sun4i-drm 1.0.0 for display-engine on minor 1
+[    0.082362] sun4i-drm display-engine: [drm] fb0: sun4i-drmdrmfb frame buffer device
+[    0.083444] input: gpio-keys-volume as /devices/platform/gpio-keys-volume/input/input2
+[    0.083732] input: gpio-keys-lid as /devices/platform/gpio-keys-lid/input/input3
+[    0.085096] input: H700 Gamepad as /devices/platform/rocknix-singleadc-joypad/input/input4
+[    0.085438] clk: Disabling unused clocks
+[    0.085585] PM: genpd: Disabling unused power domains
+[    0.085699] ALSA device list:
+[    0.085705]   #0: h616-audio-codec
+[    0.086313] Freeing unused kernel memory: 704K
+[    0.086386] Run /init as init process
+[    0.086392]   with arguments:
+[    0.086396]     /init
+[    0.086400]   with environment:
+[    0.086404]     HOME=/
+[    0.086408]     TERM=linux
+[    0.086412]     boot=LABEL=BIRD
+[    0.086416]     disk=FILE=BIRD-STORAGE
+[    0.086420]     bird_release=v0.1.0-alpha.1-i4c5c0d5
+[    0.098691] bird-init step=load_modules
+[    0.098935] bird-init step=recovery_mode
+[    0.101469] bird-init step=check_disks
+[    0.110408] mmc0: new high speed SDHC card at address 0001
+[    0.111107] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.112843]  mmcblk0: p1 p2
+[    0.116071] Checking disk(s):  /dev/mmcblk0p1
+[    0.148358] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.148999] bird-init step=mount_flash
+[    0.152036] bird-init step=card_mode
+[    0.152206] bird-init step=release_loader
+[    0.162173] bird-init release=mount_setup
+[    0.163305] bird-init release=inventory
+[    0.165119] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.180110] loop0: detected capacity change from 0 to 496
+[    0.181999] bird-init release=wait_images
+[    0.189001] bird-init release=bind
+[    0.192090] bird-init step=release_loader_done
+[    0.192176] bird-init step=mount_sysroot
+[    0.193446] loop1: detected capacity change from 0 to 558112
+[    0.201960] bird-init step=mount_storage
+[    0.202168] bird-init step=storage_image
+[    0.204173] loop2: detected capacity change from 0 to 524288
+[    0.217312] EXT4-fs (loop2): mounted filesystem <uuid> r/w with ordered data mode. Quota mode: disabled.
+[    0.218218] bird-init step=storage_namespace
+[    0.238919] bird-init step=storage_done
+[    0.239378] bird-init step=load_splash
+[    0.239469] bird-init step=check_update
+[    0.253787] bird-init step=prepare_sysroot
+[    0.269475] bird-init step=done
+[    0.269542] bird-handoff mark=before-handoff
+[    0.270507] bird-handoff mark=before-moves
+[    0.270878] bird-handoff mark=overlays-enter
+[    0.274646] bird-handoff mark=overlays-direct
+[    0.274654] bird-handoff mark=overlays-exit
+[    0.275590] bird-handoff mark=switch-root
+[    0.294342] bird-fixed-controls: start
+[    0.294424] bird-fixed-controls: gamepad-ready
+[    0.294446] bird-fixed-controls: volume-ready
+[    0.294468] bird-fixed-controls: power-ready
+[    0.294496] bird-fixed-controls: lid-ready
+[    0.297408] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.308918] mmc2: new high speed SDIO card at address 0001
+[    0.540848] configfs-gadget.birdlink gadget.0: HOST MAC xx:xx:xx:xx:xx:xx
+[    0.540879] configfs-gadget.birdlink gadget.0: MAC xx:xx:xx:xx:xx:xx
+[    0.585180] panel-mipi spi0.0: woke -247 ms in the loader, picture on 81 ms, waits 120 and 20 ms, power mode 9c (0), self-test 00 (0)
+[    0.630746] ehci-platform 5101000.usb: EHCI Host Controller
+[    0.630800] ehci-platform 5101000.usb: new USB bus registered, assigned bus number 2
+[    0.630957] ehci-platform 5101000.usb: irq 340, io mem 0x05101000
+[    0.638302] ehci-platform 5101000.usb: USB 2.0 started, EHCI 1.00
+[    0.639425] hub 2-0:1.0: USB hub found
+[    0.639474] hub 2-0:1.0: 1 port detected
+[    0.650278] ohci-platform 5101400.usb: Generic Platform OHCI controller
+[    0.650331] ohci-platform 5101400.usb: new USB bus registered, assigned bus number 3
+[    0.650443] ohci-platform 5101400.usb: irq 341, io mem 0x05101400
+[    0.710113] hub 3-0:1.0: USB hub found
+[    0.710170] hub 3-0:1.0: 1 port detected
+[    1.008094] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[    1.017091] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[    1.017704] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[    1.149034] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+[    1.739473] pstore: Using crash dump compression: deflate
+[    1.739540] printk: legacy console [ramoops-1] enabled
+[    1.739855] pstore: Registered ramoops as persistent store backend
+[    1.739861] ramoops: using 0x20000@0x58000000, ecc: 16
+[    1.797445] configfs-gadget.birdlink gadget.0 gadget: renamed from usb0
