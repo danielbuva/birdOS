@@ -153,6 +153,20 @@ python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
+# Parts a start and a game hardly run, built for size: about 0.2 of 5.9 MB that
+# every start reads before the menu. Only what is linked into the kernel, not
+# modules such as Wi-Fi's. The start itself runs no more instructions. Sound's
+# and sockets' own paths, memory, files, the card, the screen, the buttons and
+# the device tree keep -O2. Off until the complete guest and A have run it
+# (docs/KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size).
+small_parts=0
+if [ "$small_parts" = 1 ]; then
+    for part in net/{bpf,ethtool,ipv4,ipv6,netfilter,netlink,packet,sched,switchdev} sound/{soc,usb} \
+        drivers/{crypto,extcon,firmware,hwmon,iio,leds,mailbox,media,misc,net,nvmem,perf,phy,pmdomain,power} \
+        drivers/{pwm,reset,rtc,soc,spi,spmi,thermal,usb,watchdog}; do
+        sed -i '1i KBUILD_CFLAGS_KERNEL += -Os' "$part/Makefile"
+    done
+fi
 # Linux may start while the card still copies the early archive, if the loader
 # and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card
 # does it yet. With another loader nothing waits. The selector's words may only
