@@ -93,15 +93,38 @@ static bool write_save(char *id)
     return waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status);
 }
 
+/* What the card refused goes into the queue once more, under the lock. One
+ * whose later state got there is `superseded` and must never be written. */
+static void requeue_failed(void)
+{
+    DIR *dir = opendir(BIRD_RUN);
+    struct dirent *e;
+    while (dir && (e = readdir(dir))) {
+        char job[128], failed[128], old[128];
+        const char *name = e->d_name + 8;
+        if (strncmp(e->d_name, "unsaved-", 8) || strlen(name) != 32 || strspn(name, "0123456789abcdef") != 32)
+            continue;
+        snprintf(job, sizeof(job), BIRD_RUN "/unsaved-%.32s/job", name);
+        snprintf(failed, sizeof(failed), BIRD_RUN "/unsaved-%.32s/failed", name);
+        snprintf(old, sizeof(old), BIRD_RUN "/unsaved-%.32s/superseded", name);
+        /* Its date stays, so the older of two is still written first. */
+        if (access(old, F_OK) && errno == ENOENT && access(job, F_OK) && errno == ENOENT)
+            (void)!rename(failed, job);
+    }
+    if (dir)
+        closedir(dir);
+}
+
 /* Write every waiting save, then return. A second caller waits for the first
  * and then finds nothing left, so shutdown can call this to wait. A save
  * that fails twice keeps its files and becomes `failed`, which ends the
- * wait and leaves the claim to refuse an ordinary power-off. */
-static int drain_saves(void)
+ * wait and leaves the claim to refuse an ordinary power-off. `again` tries
+ * those once more: a person may have made room. */
+static int drain_saves(bool again)
 {
     char id[33], job[128], failed[128];
     int result = 0;
-    if (!next_save(id) && access(BIRD_RUN "/save-queue.lock", F_OK))
+    if (!again && !next_save(id) && access(BIRD_RUN "/save-queue.lock", F_OK))
         return 0;
     int lock = open(BIRD_RUN "/save-queue.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     while (lock >= 0 && flock(lock, LOCK_EX))
@@ -111,6 +134,8 @@ static int drain_saves(void)
         }
     if (lock < 0)
         return SAVE_FAILED;
+    if (again)
+        requeue_failed();
     while (next_save(id)) {
         snprintf(job, sizeof(job), BIRD_RUN "/unsaved-%s/job", id);
         snprintf(failed, sizeof(failed), BIRD_RUN "/unsaved-%s/failed", id);
@@ -237,7 +262,7 @@ static void start_saves(bool played)
      * save in RAM. */
     setpriority(PRIO_PROCESS, 0, 10);
     oom_score(OOM_SAVE);
-    int result = drain_saves();
+    int result = drain_saves(false);
     if (played) {
         /* A shutdown syncs by itself and must not wait for this. The owner of a
          * game reads its signals from a file, so TERM is still blocked here. */

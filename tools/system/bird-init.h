@@ -205,6 +205,12 @@ static const struct service services[] = {
      * The second card waits for it, but not for a read that hangs. */
     { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-readahead", .nice = 19, .idle_io = true,
       .ignore_failure = true, .wait_ms = 10000, .argv = ARGV("/usr/bin/bird-ready", "last") },
+    /* The menu's sounds and music, when the person chose them (docs/MENU.md).
+     * After applications are ready and their files are in memory. The menu
+     * restarts it when the choice changes; without the file it is skipped. */
+    { .name = "bird-chime", .kind = SIMPLE, .after = "bird-last-game", .ignore_failure = true,
+      .if_exists = "/storage/bird-data/Bird/state/menu-sound", .argv = ARGV("/usr/bin/bird-chime"),
+      .restart = ON_FAILURE, .restart_ms = 2000, .stop_ms = 1000, .env = PW_ENV },
     /* The drivers of the USB ports for accessories are modules. Loading them
      * reads kmod from the card, so applications come first. bird-dev-watch
      * hears of what is plugged in. The USB cable's port is in the kernel. */

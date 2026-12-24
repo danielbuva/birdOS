@@ -10,8 +10,9 @@ https with a real certificate were not tried.
 **Syncthing** and **Tailscale** ran as upstream's real programs on a PC, on no handheld either.
 All of them need base pieces (app rows, `bird-phone` and the hooks) that build 17 has and no unit has run.
 
-With several [players](PLAYERS.md) all of them hold the first player's saves only, whoever plays: they use `/run/bird-data`,
-which another player's folders never cover.
+With several [players](PLAYERS.md) the ways to a server hold the first player's saves only, whoever plays: they use `/run/bird-data`,
+which another player's folders never cover. The [backup on a second card](../apps/backup/README.md#several-players) holds everybody's.
+`Card(person=...)` is one person's part of the card, so a server can follow once it has a place for each.
 
 | Way | For | State |
 | --- | --- | --- |

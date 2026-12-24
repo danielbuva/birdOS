@@ -1,13 +1,20 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Play > Together over Bluetooth (docs/NETPLAY.md). The games talk TCP as they
+ * Play > Together's two helpers that must stay while a game runs (docs/NETPLAY.md),
+ * started and ended by bird-link. Nothing of them runs otherwise.
+ *
+ * "guard" watches who knocks at our access point: the image has no iw, so it
+ * asks nl80211 itself.
+ *
+ * "host" and "guest" are the Bluetooth link. The games talk TCP as they
  * do over Wi-Fi: the guest's game connects to this handheld, this relay carries
  * the bytes over one L2CAP channel, and the host's relay connects to the host's
- * game. No kernel option, pairing or network stack. Started and ended by
- * bird-link; nothing of it runs otherwise.
+ * game. No kernel option, pairing or network stack.
  *
- *   bird-btlink host CODE DIR     be found, take one guest who knows the code
- *   bird-btlink guest CODE DIR    find that host, listen for our own game
+ *   bird-linkd guard DEVICE DIR  exit 0 once someone is let in, or note "locked"
+ *                                and exit 3 after GUESSES tries with nobody
+ *   bird-linkd host CODE DIR     be found, take one guest who knows the code
+ *   bird-linkd guest CODE DIR    find that host, listen for our own game
  *
  * DIR, in RAM, gets one file per thing that happened: locked, up, refused,
  * none, ready-netplay, ready-cable.
@@ -15,6 +22,10 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/genetlink.h>
+#include <linux/netlink.h>
+#include <linux/nl80211.h>
+#include <net/if.h>
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <signal.h>
@@ -268,6 +279,167 @@ static void carry(int radio, const int *listeners)
         close(game);
 }
 
+/* nl80211, by hand. In tests a Unix socket stands in for the kernel. */
+static const char *guard_test;
+static int family = 0x20;
+static unsigned device_index = 1;
+
+static const struct nlattr *attribute(const void *data, size_t length, int type)
+{
+    const uint8_t *at = data;
+    while (length >= NLA_HDRLEN) {
+        const struct nlattr *a = (const void *)at;
+        if (a->nla_len < NLA_HDRLEN || a->nla_len > length)
+            break;
+        if ((a->nla_type & NLA_TYPE_MASK) == type)
+            return a;
+        size_t step = NLA_ALIGN(a->nla_len);
+        if (step >= length)
+            break;
+        at += step, length -= step;
+    }
+    return NULL;
+}
+
+#define VALUE(a) ((const uint8_t *)(a) + NLA_HDRLEN)
+#define SIZE(a) ((size_t)(a)->nla_len - NLA_HDRLEN)
+
+static int ask_kernel(int fd, int type, int flags, int command, int what, const void *data, size_t size)
+{
+    struct {
+        struct nlmsghdr header;
+        struct genlmsghdr general;
+        uint8_t attributes[64];
+    } message = {.header = {.nlmsg_type = (uint16_t)type, .nlmsg_flags = (uint16_t)(NLM_F_REQUEST | flags)},
+                 .general = {.cmd = (uint8_t)command, .version = 1}};
+    struct nlattr *a = (void *)message.attributes;
+    a->nla_type = (uint16_t)what;
+    a->nla_len = (uint16_t)(NLA_HDRLEN + size);
+    memcpy(message.attributes + NLA_HDRLEN, data, size);
+    message.header.nlmsg_len = (uint32_t)(NLMSG_HDRLEN + GENL_HDRLEN + NLA_ALIGN(a->nla_len));
+    return send(fd, &message, message.header.nlmsg_len, 0) < 0;
+}
+
+/* The attributes of a general netlink message, or NULL. */
+static const uint8_t *payload(const struct nlmsghdr *h, int type, int *command, size_t *length)
+{
+    if (h->nlmsg_type != type || h->nlmsg_len < NLMSG_HDRLEN + GENL_HDRLEN)
+        return NULL;
+    const struct genlmsghdr *g = NLMSG_DATA(h);
+    *command = g->cmd;
+    *length = h->nlmsg_len - NLMSG_HDRLEN - GENL_HDRLEN;
+    return (const uint8_t *)g + GENL_HDRLEN;
+}
+
+static uint8_t netlink[16384] __attribute__((aligned(8)));
+
+/* The family's number, and its "mlme" events joined. */
+static int subscribe(int fd)
+{
+    if (ask_kernel(fd, GENL_ID_CTRL, 0, CTRL_CMD_GETFAMILY, CTRL_ATTR_FAMILY_NAME, "nl80211", 8))
+        return 1;
+    ssize_t n = recv(fd, netlink, sizeof(netlink), 0);
+    int command, group = 0;
+    size_t length;
+    const uint8_t *data = n > 0 && NLMSG_OK((struct nlmsghdr *)netlink, (size_t)n)
+                              ? payload((void *)netlink, GENL_ID_CTRL, &command, &length)
+                              : NULL;
+    if (!data)
+        return 1;
+    const struct nlattr *id = attribute(data, length, CTRL_ATTR_FAMILY_ID),
+                        *groups = attribute(data, length, CTRL_ATTR_MCAST_GROUPS);
+    if (!id || !groups)
+        return 1;
+    memcpy(&family, VALUE(id), 2);
+    for (size_t at = 0; at + NLA_HDRLEN <= SIZE(groups);) {
+        const struct nlattr *one = (const void *)(VALUE(groups) + at);
+        if (one->nla_len < NLA_HDRLEN || at + one->nla_len > SIZE(groups))
+            break;
+        const struct nlattr *name = attribute(VALUE(one), SIZE(one), CTRL_ATTR_MCAST_GRP_NAME),
+                            *number = attribute(VALUE(one), SIZE(one), CTRL_ATTR_MCAST_GRP_ID);
+        if (name && number && SIZE(name) == 5 && !memcmp(VALUE(name), "mlme", 5))
+            memcpy(&group, VALUE(number), 4);
+        at += NLA_ALIGN(one->nla_len);
+    }
+    return !group || setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, &group, sizeof(group));
+}
+
+/* Whether any station finished its handshake. */
+static int someone_in(int fd)
+{
+    uint32_t index = device_index;
+    if (ask_kernel(fd, family, NLM_F_DUMP, NL80211_CMD_GET_STATION, NL80211_ATTR_IFINDEX, &index, 4))
+        return 0;
+    struct pollfd in = {.fd = fd, .events = POLLIN};
+    int found = 0;
+    while (poll(&in, 1, 1000) == 1) {
+        ssize_t n = recv(fd, netlink, sizeof(netlink), 0);
+        if (n <= 0)
+            break;
+        unsigned left = (unsigned)n;
+        for (struct nlmsghdr *h = (void *)netlink; NLMSG_OK(h, left); h = NLMSG_NEXT(h, left)) {
+            if (h->nlmsg_type == NLMSG_DONE || h->nlmsg_type == NLMSG_ERROR)
+                return found;
+            int command;
+            size_t length;
+            const uint8_t *data = payload(h, family, &command, &length);
+            const struct nlattr *info = data ? attribute(data, length, NL80211_ATTR_STA_INFO) : NULL;
+            const struct nlattr *flags = info ? attribute(VALUE(info), SIZE(info), NL80211_STA_INFO_STA_FLAGS)
+                                              : NULL;
+            struct nl80211_sta_flag_update update;
+            if (flags && SIZE(flags) >= sizeof(update)) {
+                memcpy(&update, VALUE(flags), sizeof(update));
+                found |= (update.set >> NL80211_STA_FLAG_AUTHORIZED) & 1;
+            }
+        }
+    }
+    return found;
+}
+
+/* Sleeps on the kernel's events, so it costs a running game nothing. */
+static int guard(const char *device)
+{
+    int fd;
+    if (guard_test) {
+        struct sockaddr_un there = {.sun_family = AF_UNIX};
+        snprintf(there.sun_path, sizeof(there.sun_path), "%s", guard_test);
+        fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+        if (fd < 0 || connect(fd, (struct sockaddr *)&there, sizeof(there)))
+            return 1;
+    } else {
+        fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_GENERIC);
+        device_index = if_nametoindex(device);
+        if (fd < 0 || !device_index || subscribe(fd)) {
+            perror("nl80211");
+            return 1;
+        }
+    }
+    note("guarding");
+    int tries = 0;
+    while (tries < GUESSES && !ended) {
+        ssize_t n = recv(fd, netlink, sizeof(netlink), 0);
+        if (n <= 0)
+            return 1;
+        unsigned left = (unsigned)n;
+        for (struct nlmsghdr *h = (void *)netlink; NLMSG_OK(h, left); h = NLMSG_NEXT(h, left)) {
+            int command;
+            size_t length;
+            const uint8_t *data = payload(h, family, &command, &length);
+            if (!data || command != NL80211_CMD_NEW_STATION)
+                continue;
+            const struct nlattr *index = attribute(data, length, NL80211_ATTR_IFINDEX);
+            tries += index && SIZE(index) == 4 && !memcmp(VALUE(index), &device_index, 4);
+        }
+    }
+    /* The last may be the right one, still shaking hands. */
+    const char *grace = getenv("BIRD_LINK_GRACE");
+    sleep(grace ? (unsigned)atoi(grace) : 3);
+    if (someone_in(fd))
+        return 0;
+    note("locked");
+    return 3;
+}
+
 static int host(const char *code)
 {
     int server = radio_listen(), wrong = 0;
@@ -385,11 +557,15 @@ static int guest(const char *code)
 
 int main(int argc, char **argv)
 {
-    if (argc != 4 || strlen(argv[2]) != 4) {
-        fputs("usage: bird-btlink host|guest CODE DIR\n", stderr);
+    if (argc != 4 || (strcmp(argv[1], "guard") && strlen(argv[2]) != 4)) {
+        fputs("usage: bird-linkd guard DEVICE DIR | host|guest CODE DIR\n", stderr);
         return 2;
     }
     folder = argv[3];
+    if (!strcmp(argv[1], "guard")) {
+        guard_test = getenv("BIRD_GUARD_UNIX");
+        return guard(argv[2]);
+    }
     test_path = getenv("BIRD_BTLINK_UNIX");
     struct sigaction stop = {.sa_handler = end};
     sigaction(SIGTERM, &stop, NULL);

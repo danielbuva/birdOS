@@ -13,9 +13,10 @@ bird-init	-	ours	Kernel, first program. Also answers systemctl and systemd-run	P
 bird-dev	-	ours	PID 1 at start, then resident	Writes the built-in devices' records, runs udevd only around device events	usr/bin/bird-dev
 bird-scope	-	ours	Supervisor, each launch, save and return	Owns a game's processes	usr/bin/bird-scope
 bird-gain	-	ours	bird-volume.sh, boot and each volume key	Sets volume without pactl	usr/bin/bird-gain
-bird-store	-	ours	Supervisor, only when the App store row is opened	Adds, updates and removes apps. Nothing of it runs while it is closed	usr/bin/bird-store
-bird-clip, bird-clip-save, bird-clip-ve.ko	-	ours	bird-scope beside a game, only while clips are on; the saver by Menu + B	[Clips](CLIPS.md). Off until C has found the encoder's colour number	usr/bin/bird-clip usr/bin/bird-clip-save usr/lib/*/bird-clip-ve.ko
+bird-clip, bird-clip-save, bird-clip-ve.ko	-	ours	bird-scope beside a game, only while clips are on; the saver by Menu + B	[Clips](CLIPS.md). Off until C has found the encoder's colour number	usr/bin/bird-clip usr/bin/bird-clip-save
 bird-game-menu	-	ours	RetroArch, when Menu is tapped in a game. Gone when it closes	The menu inside a game ([GAME_MENU](GAME_MENU.md))	usr/bin/bird-game-menu
+bird-chime	-	ours	Supervisor, only with menu sounds chosen	Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music`	usr/bin/bird-chime
+bird-store	-	ours	Supervisor, only when the App store row is opened	Adds, updates and removes apps. Nothing of it runs while it is closed	usr/bin/bird-store
 bird-standby, bird-dim	-	ours	Lid, power key, menu dimming	Software standby	usr/bin/bird-standby usr/bin/bird-dim
 bird-playlimit	-	ours	supervisor.sh, only with the playtime app and a limit set	Screen limits	usr/bin/bird-playlimit
 bird-crashlog	-	ours	PID 1 after the coldplug, Manage > System > Diagnostics	Crash log	usr/bin/bird-crashlog

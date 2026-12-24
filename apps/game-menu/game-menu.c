@@ -119,6 +119,14 @@ static void own_rows(void)
     add("quit", "QUIT GAME", "", "k", "");
 }
 
+/* The kiosk's game stands still. If the kiosk crashed nobody else would wake it. */
+static pid_t paused;
+static void go_on(void)
+{
+    if (paused > 1)
+        kill(paused, SIGCONT);
+}
+
 /* All rows, up to "go". The menu's own ones stand around the host's. */
 static bool listen_to_host(void)
 {
@@ -135,6 +143,12 @@ static bool listen_to_host(void)
         if (n <= 0)
             return false;
         text[n] = 0;
+        if (!strncmp(text, "paused\t", 7)) {
+            if (!paused)
+                atexit(go_on);
+            paused = atoi(text + 7);
+            continue;
+        }
         if (!strncmp(text, "game\t", 5)) {      /* any name is allowed in a path */
             snprintf(game, sizeof(game), "%s", text + 5);
             continue;
