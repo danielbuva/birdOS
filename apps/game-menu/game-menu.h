@@ -8,6 +8,8 @@
  *
  *   game <path>                         the file under ROMS that is open
  *   guide                               go straight to the guide
+ *   paused <pid>                        a program that stands still for the menu. It goes on when
+ *                                       the menu ends, also if the host is gone by then
  *   row <id> <label> <value> <flags> <note>
  *   go                                  that was all, draw it
  *
@@ -51,6 +53,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 struct menu_host { int socket; pid_t pid; };
@@ -118,6 +121,22 @@ static void menu_hold(bool hold)
     else if (!access(MENU_CLIP_RING, F_OK) &&
              (fd = open(MENU_CLIP_HOLD, O_CREAT | O_WRONLY | O_CLOEXEC, 0644)) >= 0)
         close(fd);
+}
+
+/* "SAVED 5 MIN AGO", or nothing for a file from the future: the clock was set since. */
+static void menu_age(char *text, size_t size, const char *before, time_t when)
+{
+    long long s = (long long)time(NULL) - (long long)when;
+    if (s < 0)
+        snprintf(text, size, "%s", before);
+    else if (s < 60)
+        snprintf(text, size, "%s JUST NOW", before);
+    else if (s < 3600)
+        snprintf(text, size, "%s %lld MIN AGO", before, s / 60);
+    else if (s < 86400)
+        snprintf(text, size, "%s %lld H AGO", before, s / 3600);
+    else
+        snprintf(text, size, "%s %lld %s AGO", before, s / 86400, s < 172800 ? "DAY" : "DAYS");
 }
 
 /* One answer, split at its tab. False: the menu is gone. */
