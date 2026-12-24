@@ -21,6 +21,11 @@ static int list_known(u32 list);
 /* The most rows a page can have: fixed ones, every app and a root without a tile. */
 #define MENU_ROWS_MAX (MENU_PAGE_MAX + MENU_APPS + 1U)
 
+/* Kid and kiosk mode (docs/MENU.md, Locking the menu). */
+#define MENU_LOCK_KIOSK 1U
+#define MENU_LOCK_KIDS 2U
+static u32 menu_lock; /* 0: everything */
+
 /* A bit a node this card leaves out. Roots always stay, so the bits start
  * behind them. The first bit: the card has been asked. */
 #define HIDDEN_BIT(node) (1UL << ((node) - MENU_ROOTS))
@@ -64,9 +69,27 @@ static __attribute__((noinline, minsize)) u32 find_menu_node(const char *line, u
     return 0U;
 }
 
+/* Locked, nothing under Manage or Tools opens, nor PortMaster, however it is
+ * reached. Kids also lose every root but Favorites and Quit: what a grown-up
+ * made a favorite stays. */
+static __attribute__((noinline, minsize)) int node_is_locked(u32 node) {
+    u32 root = node;
+    if (!menu_lock || !node) return 0;
+    while (menu_node[root].parent) root = menu_node[root].parent;
+    if (root == MENU_NODE_MANAGE || root == MENU_NODE_TOOLS ||
+        node == MENU_NODE_PLAY_PORTS_PORTMASTER)
+        return 1;
+    /* Search would list every game, also from a favorite of its row. */
+    if (menu_lock == MENU_LOCK_KIDS && node == MENU_NODE_PLAY_SEARCH)
+        return 1;
+    return menu_lock == MENU_LOCK_KIDS && node <= MENU_ROOTS &&
+           node != MENU_NODE_FAVORITES && node != MENU_NODE_QUIT;
+}
+
 /* An app that is not wanted is removed, so only fixed rows can be hidden. */
 static __attribute__((noinline, minsize)) int node_is_hidden(u32 node) {
     const char *part = menu_node[node].part;
+    if (node_is_locked(node)) return 1;
     if (node >= MENU_NODE_COUNT || node <= MENU_ROOTS) return 0;
     if (part && string_starts_with(part, "app:") &&
         !find_menu_node(part, (u32)string_length(part)))
@@ -93,6 +116,7 @@ static __attribute__((noinline, minsize)) u32 spare_root(void) {
 
 /* Every root stays in reach: one without a tile is the last row of a page. */
 static __attribute__((noinline, minsize)) u32 menu_parent(u32 node) {
+    if (menu_lock == MENU_LOCK_KIDS && node == MENU_NODE_FAVORITES) return 0U;
     if (menu_node[node].parent || !node || node != spare_root())
         return menu_node[node].parent;
     return node == MENU_NODE_FAVORITES ? MENU_NODE_PLAY : MENU_NODE_MANAGE;
@@ -130,9 +154,16 @@ static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 inde
 static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, u32 *muted) {
     u32 count = 0U, spare = spare_root();
     *muted = 0U;
+    if (!page && menu_lock == MENU_LOCK_KIDS) {
+        row[0] = MENU_NODE_FAVORITES;
+        row[1] = MENU_NODE_QUIT;
+        *muted = !menu_node_leads_somewhere(MENU_NODE_FAVORITES);
+        return 2U;
+    }
     if (!page) {
         for (u32 tile = 0U; tile < MENU_TILES; tile++) {
             u32 root = home_tile[tile];
+            if (node_is_locked(root)) continue;
             if (!menu_node_leads_somewhere(root)) {
                 if (root == MENU_NODE_CREATE || root == MENU_NODE_TOOLS) continue;
                 *muted |= 1U << count;
@@ -348,6 +379,16 @@ static __attribute__((noinline, minsize, unused)) int read_menu_language(const c
     for (u32 i = 0U; i < WORD_COUNT; i++) NEXT_TEXT(menu_word[i]);
 #undef NEXT_TEXT
     return 1;
+}
+
+/* The mode in force, one word. A file that says anything but kids locks as a
+ * kiosk: a damaged one must not open the settings. */
+#define CARD_LOCK_PATH "/storage/bird-data/Bird/state/lock"
+#define CARD_LOCK_TEMP CARD_LOCK_PATH ".new"
+static __attribute__((noinline, minsize)) u32 read_menu_lock(void) {
+    char text[8];
+    if (read_small_file(CARD_LOCK_PATH, text, sizeof(text)) <= 0) return 0U;
+    return string_starts_with(text, "kids") ? MENU_LOCK_KIDS : MENU_LOCK_KIOSK;
 }
 
 /* Once the card is there. The second call does nothing. */

@@ -6,6 +6,7 @@
 #
 # id	label	kind	target	part	recent
 play	PLAY	page
+play.search	SEARCH	list	search
 play.systems	SYSTEMS	list	systems
 play.ports	PORTS	page
 play.ports.installed	INSTALLED	list	ports
@@ -77,6 +78,7 @@ manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
+manage.system.lock	LOCK MODE	setting	lock-mode
 manage.system.information	INFORMATION	page
 manage.system.information.reserve	RAM RESERVE	info	reserve
 manage.system.information.licenses	LICENSES	open	licenses
@@ -116,6 +118,8 @@ off-after	word	4 HOURS	240	ASLEEP, THEN SAVES AND IS OFF
 off-after	word	5 MIN	5	ASLEEP, THEN SAVES AND IS OFF
 resume-game	word	ON		STARTS WHERE POWER OFF LEFT IT
 resume-game	word	OFF	off	STARTS IN THE MENU
+lock-mode	word	KIOSK		HOLD L1 L2 R1 R2, SELECT LOCKS
+lock-mode	word	KIDS	kids	HOLD L1 L2 R1 R2, SELECT LOCKS
 language	word	ENGLISH		THE MENU'S OWN WORDS
 language	word	ESPAÑOL	es	EL MENÚ EN ESPAÑOL
 language	word	BRASIL	pt	MENU EM PORTUGUÊS DO BRASIL
@@ -158,6 +162,11 @@ back	BACK
 page	PAGE
 favorite	FAV
 unfavorite	DEL
+type	TYPE
+erase	ERASE
+space	SPC
+search-hint	TYPE A NAME
+no-match	NO GAMES FOUND
 replace	REPLACE
 keep	KEEP
 queued	QUEUED

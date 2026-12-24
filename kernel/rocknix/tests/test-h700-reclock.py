@@ -26,6 +26,9 @@ added = [l[1:] for l in patch.splitlines() if l.startswith("+") and not l.starts
 def function(first):
     start = added.index(first)
     return "\n".join(added[start:start + added[start:].index("}") + 1])
+# A divider can only be changed by a task, so only a clock change waits there.
+assert any("if (was->clock != crtc->state->adjusted_mode.clock) {" in l for l in added)
+assert any("sun4i_tcon0_reclock(scrtc->tcon," in l for l in added)
 code = "\n".join((
     next(l for l in added if l.startswith("#define BIRD_DCLK_PARENT_KHZ")),
     function("static unsigned int sun4i_tcon0_shared_div(int khz)"),

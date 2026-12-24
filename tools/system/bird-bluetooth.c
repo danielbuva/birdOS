@@ -34,6 +34,8 @@
 #define UART_ADAPTER "/sys/bus/serial/devices/serial0-0/bluetooth"
 #define OBJECTS "org.freedesktop.DBus.ObjectManager"
 #define PROPERTIES "org.freedesktop.DBus.Properties"
+/* The radio's Wi-Fi function: there whenever the chip answered at start. */
+#define BIRD_WIFI_CARD "/sys/bus/sdio/devices/mmc2:0001:1"
 #ifndef BIRD_BONDS
 #define BIRD_BONDS "/storage/.cache/bluetooth"
 #endif
@@ -557,6 +559,11 @@ static int scan(int seconds)
 
 static int start(void)
 {
+    /* The radio's Wi-Fi half didn't answer at start, which leaves the whole
+     * chip without power (bird-network.sh, recover_wifi_chip). Try it again
+     * before a driver goes looking for it. */
+    if (access(BIRD_WIFI_CARD, F_OK))
+        run((const char *const[]){ "bash", "/flash/bird/bird-network.sh", "chip", NULL });
     /* SYSTEM does not load the radio's driver at boot: while the chip is
      * silent it asks ten times a second for ever. Loading it here may fail on
      * a unit with only a USB adapter. uhid comes first: BlueZ needs it when a
