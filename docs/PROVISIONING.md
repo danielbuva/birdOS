@@ -32,34 +32,22 @@ hardcoded and never checked.
   Written since, in no loader: [the size as a fixed fact, checked at every start](LPDDR3.md#trained-once).
 * **A card moved to another handheld** carries the first one's answers. Setup
   must be able to run again without costing a normal start anything. [The
-  proposal](UNIT_SETUP.md#a-card-moved-to-another-handheld) uses the L2 and R2 start.
+  way out](UNIT_SETUP.md#the-start-file-is-the-answer) uses the L2 and R2 start.
 
 An outside hardware probe, and what a port to other H700 handhelds could take
 from it: [NachOS Probe](NACHOS_PROBE.md).
 
 ### Which panel (source and host only)
 
-Two panels exist: the original (NV3052C, 60 and 120 Hz) and a revised one
+Two panels ship: the original (NV3052C, 60 and 120 Hz) and a revised one
 (60 Hz only). [A, B and C](BASELINE.md#panels) all have the original. Each needs its
 own start-up commands, which the display tree selects. So setup picks a tree,
-and a start just uses it.
-
-* [bird-panel](../launcher/bird-panel.c) runs in setup only. It reads the
-  panel's ID, and only if that is not the original's it reads pin PE6. Both
-  must say "revised" before it answers revised. If it can't tell, the original
-  stays and setup asks again at the next start.
-* [h700-panel-id.patch](../tools/system/h700-panel-id.patch) removes the two
-  ID reads the panel driver made at every start. The ID is now a file that
-  only setup opens: `/sys/bus/spi/devices/spi0.0/panel_id`.
-* [kernel.sh](../tools/system/kernel.sh) builds a display tree for each panel.
-
-Still to do, by the birdOS project: run bird-panel after `grow` in
-[bird-card-mode.sh](../kernel/rocknix/stock-root/bird-card-mode.sh), sign both
-trees, let the selector name either (as already decided for
-[HDMI](OPTIONAL_HARDWARE.md), so panel and HDMI make four trees), and have the
-updater and rescue tool keep the card's choice. The design is in
-[UNIT_SETUP](UNIT_SETUP.md). Unknown: the ID a revised panel
-gives, and that PE6 means what the vendor's loader takes it to mean.
+and a start just uses it. Written, off (`PANEL2 = 0` in
+[card.py](../tools/system/card.py)), on no unit: [UNIT_SETUP](UNIT_SETUP.md) has
+what tells them apart, how the card keeps the answer and what only a unit can show.
+[h700-panel-id.patch](../tools/system/h700-panel-id.patch) removed the two ID
+reads the panel driver made at every start. The ID is now a file that only
+setup opens.
 
 ### CPU boost step (source only)
 
@@ -80,7 +68,7 @@ after a game can already run, and stores `boost yes` or `boost no` in
 Host tests cover each row. Linux 7.0.11 in the emulator, with and without the step,
 showed the refusal, the list, and that the switch starts off. The new program itself has
 not run on a handheld. Panel and TV answers would join the same file
-([proposal](UNIT_SETUP.md)); bird-ready must then accept their lines.
+(the panel does not: [its start file](UNIT_SETUP.md#the-start-file-is-the-answer) is the answer); bird-ready must then accept their lines.
 
 ### Checks that still break the rule (source, 2026-12-22)
 

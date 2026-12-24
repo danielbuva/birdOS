@@ -8,3 +8,4 @@ test "slots, the first look always writes" { run_slots("the first look always wr
 test "slots, not published first" { run_slots("not published first", .{ moves: 4u8, publish: false }, false) }
 test "slots, not held" { run_slots("not held", .{ moves: 4u8, hold: false }, false) }
 test "slots, the newer file not named" { run_slots("the newer file not named", .{ moves: 4u8, names: false }, false) }
+test "slots, a replaced file named" { run_slots("a replaced file named", .{ moves: 4u8, names_all: true }, false) }

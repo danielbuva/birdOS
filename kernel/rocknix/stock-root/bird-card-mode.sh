@@ -67,7 +67,24 @@ grow() {
 	fi
 	$BUSYBOX rm -f "$RUN/bird-grow"
 	note "fill the card: $GROW"
-	[ "$GROW" -ne 0 ] || consume "$FLASH/bird-grow" || note 'bird-grow could not be removed'
+	[ "$GROW" -eq 0 ] && ask_screen || return 0
+	consume "$FLASH/bird-grow" || note 'bird-grow could not be removed'
+}
+
+# The same first start asks once which screen this handheld has, when the build
+# carries a second display tree (docs/UNIT_SETUP.md). Without an answer bird-grow
+# stays, and so the next start asks again.
+ask_screen() {
+	for SCREEN in "$FLASH"/bird-releases/*/update/panel2.conf; do
+		[ -e "$SCREEN" ] || return 0
+	done
+	load_rescue "$FLASH/bird-releases" ''
+	[ -n "$RESCUE_SHA" ] && [ -x "$UPDATE" ] || return 0
+	SCREEN=0
+	"$UPDATE" screen "$FLASH" || SCREEN=$?
+	note "screen: $SCREEN"
+	[ "$SCREEN" -ne 0 ] || finish 'start file for this screen' reboot
+	[ "$SCREEN" -eq 1 ]
 }
 
 stop_process() {
@@ -272,10 +289,12 @@ enter() {
 	note 'entering'
 	load_rescue "$FLASH/bird-releases" ''
 	release_card || finish 'card is still writable here' "$1"
-	# Held keys only. The tool asks only when an unaccepted update left the
-	# previous build on the card, and 0 means it was selected again.
-	if [ "$1" = poweroff ] && [ -n "$RESCUE_SHA" ] && [ -x "$UPDATE" ] && "$UPDATE" offer; then
-		finish 'previous build selected' reboot
+	# Held keys only. First the way out of a dark screen: a card from a handheld
+	# with the other one. Then the tool asks only when an unaccepted update left
+	# the previous build on the card, and 0 means it was selected again.
+	if [ "$1" = poweroff ] && [ -n "$RESCUE_SHA" ] && [ -x "$UPDATE" ]; then
+		! "$UPDATE" screen || finish 'start file for this screen' reboot
+		! "$UPDATE" offer || finish 'previous build selected' reboot
 	fi
 	show_color '\240\100\000\000'
 	start_gadget || finish 'USB setup failed' "$1"

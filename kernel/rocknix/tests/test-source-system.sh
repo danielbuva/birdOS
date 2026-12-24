@@ -989,12 +989,12 @@ with tempfile.TemporaryDirectory() as work:
             transform.side_effect = lambda cmd, check: cmd[-1].write_bytes(b"panel")
             if mode == "invalid":
                 try:
-                    fixture["display"](card, dtb, mode)
+                    fixture["display"](card / "dtb.img", dtb, mode)
                 except ValueError:
                     assert not transform.called
                     continue
                 raise AssertionError(mode)
-            fixture["display"](card, dtb, mode)
+            fixture["display"](card / "dtb.img", dtb, mode)
             assert (card / "dtb.img").read_bytes() == (b"board" if mode == "on" else b"panel")
             assert volume.read_bytes() == (fixture["STOCK"] / volume.name).read_bytes()
 for name in fixture["dev"]["RUNTIME_FILES"]:

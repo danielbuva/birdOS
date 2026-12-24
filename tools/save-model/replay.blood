@@ -157,6 +157,7 @@ fn slot_act(what: u8) -> B {
     if what == 8u8 { return B.Kill }
     if what == 9u8 { return B.Fill { full: false } }
     if what == 10u8 { return B.Fill { full: true } }
+    if what == 12u8 { return B.Back }
     B.NoLoad
 }
 
@@ -177,6 +178,7 @@ pub fn slots_refused(count: u32, how: u8, loud: bool) -> u32 {
         if how == 2u8 { m.hold = false }
         if how == 3u8 { m.names = false }
         if how == 4u8 { m.writes_first = true }
+        if how == 5u8 { m.names_all = true }
         let l = slot_start()
         let events = log.len() / 12u64
         for k: u64 in 0..events {

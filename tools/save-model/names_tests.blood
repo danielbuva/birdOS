@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace saves
+
+test "names" { run_names("names", .{ moves: 5u8 }, true) }
+// One safeguard less each.
+test "names, the name before the copy's note" { run_names("names, the name before the copy's note", .{ moves: 5u8, due_first: false }, false) }
+test "names, one place for both" { run_names("names, one place for both", .{ moves: 5u8, apart: false }, false) }
+test "names, no copy" { run_names("names, no copy", .{ moves: 5u8, copies: false }, false) }
+test "names, a copy made twice" { run_names("names, a copy made twice", .{ moves: 5u8, leaves: false }, false) }
+test "names, copies queue behind each other" { run_names("names, copies queue behind each other", .{ moves: 5u8, waits: false }, false) }

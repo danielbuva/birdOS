@@ -66,16 +66,18 @@ static bool first_plain(void)
     static char apps[65536];
     char text[8192];
     struct stat st;
-    if (stat(FIRST_FRAME, &st) || st.st_size || load(FIRST_ACTION, text, sizeof(text)) < 0 ||
-        strcmp(text, "10\n") || load(FIRST_REQUEST, text, sizeof(text)) <= 0 ||
-        !strchr("1245", *text) || text[1] != '\n' || strstr(text, SECOND_MARK))
+    if (stat(FIRST_FRAME, &st) || st.st_size)
         return false;
     for (size_t i = 0; i < sizeof(first_shells) / sizeof(*first_shells); i++)
         if (!missing(first_shells[i]))
             return false;
-    if (load(FIRST_APPS, apps, sizeof(apps)) < 0)
-        return missing(FIRST_APPS);
-    return !strstr(apps, "\tplay-log\n") && !strstr(apps, "\tafter-game\t");
+    if (load(FIRST_APPS, apps, sizeof(apps)) < 0 ? !missing(FIRST_APPS) :
+        strstr(apps, "\tplay-log\n") || strstr(apps, "\tafter-game\t"))
+        return false;
+    /* The choice last, right before the claim: everything above may wait for the
+     * card, and by then a shell may have taken the choice and be gone again. */
+    return load(FIRST_REQUEST, text, sizeof(text)) > 0 && strchr("1245", *text) && text[1] == '\n' &&
+           !strstr(text, SECOND_MARK) && load(FIRST_ACTION, text, sizeof(text)) >= 0 && !strcmp(text, "10\n");
 }
 
 /* "PID START UPTIME", and after the game its result behind that. */

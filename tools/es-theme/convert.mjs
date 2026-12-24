@@ -61,4 +61,5 @@ try {
   console.log(`${result.title}: ${result.pictures} pictures, ${result.fonts} letter sizes, ${(result.full / 1048576).toFixed(1)} MB on the card, ${(result.packed / 1024).toFixed(0)} KB packed in the start${result.fewer ? `, where Home's picture has ${result.fewer} colours a strip` : ''}`);
   for (const [what] of result.missing) console.log(`  missing: ${what}`);
   for (const [what] of result.problems.slice(0, 20)) console.log(`  note: ${what}`);
+  console.log('To use it, copy start.bird and theme.bird to Bird/app-files/plumage/ on the card (BIRD-DATA) and open Manage > Appearance > Themes > PLUMAGE');
 } finally { await browser.close(); }

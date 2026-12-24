@@ -191,6 +191,14 @@ if [ "$zstd_registers" = 1 ]; then
     recipe_patch "$recipe/zstd-registers.patch" -p1 --fuzz=0
     [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-zstd.sh" . "$checks/zstd-before" lib/zstd
 fi
+# Copying and clearing ask memory for more at once (docs/CORTEX_A53.md#copies-that-ask-early).
+# Off until complete starts from memory on A. The C library has its own half in compose.sh.
+copy_ahead=0
+if [ "$copy_ahead" = 1 ]; then
+    cp -r arch/arm64/lib "$checks/copy-before"
+    recipe_patch "$recipe/copy-ahead.patch" -p1 --fuzz=0
+    [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-copy.sh" . "$checks/copy-before" arch/arm64/lib
+fi
 # RetroArch's six overlays on /storage without a write to it at each start
 # (docs/KERNEL_SPECIALIZATION.md#overlays-without-a-write).
 known_upper=1
@@ -274,6 +282,11 @@ if [ "$drivers_beside" = 1 ]; then
         drivers/base/dd.c
     grep -q "^static char async_probe_drv_names.*\"$beside\";$" drivers/base/dd.c
 fi
+# Linux's watchdog driver stops the loader's running watchdog. It comes last, after the wait for
+# all other drivers (late_initcall), so one that hangs beside it still restarts the handheld.
+wdt=drivers/watchdog/sunxi_wdt.c
+sed -i 's/^module_platform_driver(sunxi_wdt_driver);$/static int __init sunxi_wdt_init(void)\n{\n\treturn platform_driver_register(\&sunxi_wdt_driver);\n}\nlate_initcall_sync(sunxi_wdt_init);/' "$wdt"
+grep -qx 'late_initcall_sync(sunxi_wdt_init);' "$wdt"
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.
@@ -484,7 +497,7 @@ if grep -E "^CONFIG_($checkers)=" .config >&2; then
 fi
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
-# The revised panel's tree. Nothing ships it yet: setup has to choose it.
+# The revised panel's tree. A card carries it when PANEL2 in card.py is 1.
 revised=allwinner/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb
 make -j4 DTC_FLAGS=-@ "$dt" "$revised"
 sha256sum -c - <<EOF

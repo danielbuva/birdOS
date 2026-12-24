@@ -49,7 +49,8 @@ pub struct N4 {
     /// The program takes the claim only after it has started the game.
     pub late_claim: bool = false,
     /// The program may stand still between reading the action and the claim, longer than a
-    /// supervisor takes to come back (a second at least).
+    /// supervisor takes to come back (a second at least). It reads the action last, so nothing
+    /// there waits for the card.
     pub stuck: bool = false,
 }
 

@@ -289,7 +289,8 @@ can be hit, whatever its buffer.
 | | Now | With the fix |
 | --- | --- | --- |
 | C, V-Rally 3, stops in four minutes, build 17 | 5, then 1, 4 and 3 | owed |
-| A, N64 games, stops in 11 minutes, build 18 | at least 7 | owed |
+| A, N64 games, stops in 11 minutes, build 18 | at least 7 | not repeated |
+| A, Majora's Mask, Paper Mario, Banjo-Kazooie, stops in five minutes each from power-on, build 19 from memory | 4, 3 and 3 | **0, 0 and 0** |
 | C, block ends read wrong when asked without a pause | 953 of 1876 | 0 of 5628 |
 
 The fix is Linux's own, [c90b6973daa3](https://git.kernel.org/linus/c90b6973daa3)
@@ -298,7 +299,8 @@ not in 7.0.11): read the address again, and start over if it moved. It is in [h7
 The last row is that rule run beside a playing game from a small program that
 only reads the engine's registers. It costs one more register read, and at worst
 about 1.5 us at a block's end. The buffers stay as they are, so a press is heard
-no later. Owed: a kernel with it on C, the same four minutes, muted.
+no later. With it A's sound ran at 48,000.0 frames a second for the whole 15 minutes, without an underrun or a new kernel
+message (2026-12-24, volume 0). Owed: V-Rally 3 on C, three times four minutes, with a build that has it, and dani's ears.
 
 ### Clicks at a game's edges
 
@@ -308,12 +310,30 @@ click. Recordings of the speaker's monitor on C show it at the end of two PlaySt
 
 [sound-soft-edge.patch](../tools/system/sound-soft-edge.patch) lets the last value fall to silence within 5 ms and
 blends what comes next in over 2 ms. The graph's own thread does both, so nothing is held back, and rate control
-sees the same ring. A pause no longer waits for the sound server's answer (0.9 ms on a computer, now 0). A game's
-end fades while its position is saved. In play it costs one copy of two numbers a turn.
+sees the same ring. A pause no longer waits for the sound server's answer (0.9 ms on a computer, now 0). In play it costs one
+copy of two numbers a turn.
+
+**Leaving takes no longer.** The signal that ends a game starts the fade, while the last picture is still being made. The first version waited for the
+fade at the very end, which "Fix sound cutting in" pointed out. From the signal to the end of a very light core, 38 exits each on a computer:
+
+| | Installed | First version | Now |
+| --- | ---: | ---: | ---: |
+| With a saved position, middle / slowest tenth | 15.6 / 31.6 ms | 31.8 / 63.9 ms (15 exits) | 15.4 / 15.6 ms |
+| Without | 15.6 / 31.7 ms | 31.9 / 64.0 ms (15 exits) | 7.5 / 15.6 ms |
+
+A pause shorter than one turn of the graph fills the ring to its half again, which matters with [48 ms](#review-of-the-smaller-buffers).
 
 [check-sound-edges.py](../tools/cloud/check-sound-edges.py) plays an even tone through a real RetroArch and sound
 server on a computer, with a late picture every 0.8 s, two pauses and an end in each of six games: **66 clicks
-before, none after**, the same 16 s of tone. Next: a build with it, heavy N64 and Dreamcast games on C, dani's ears.
+before, none after**, the same 16 s of tone. Next: a build with it, heavy N64 and Dreamcast games on C, Crazy Taxi going on from a
+position (B39, where two ways to begin meet), dani's ears.
+
+**PSP, DS and ports** play through the PulseAudio server, so their edges are smoothed there, in
+[pipewire-soft-edge.patch](../tools/system/pipewire-soft-edge.patch), off as well: where a program is late, pauses, closes its sound or ends. The
+program is answered at once, as before. Its stream then fades out and rests or goes by itself, after 0.1 s at the latest.
+[check-server-edges.py](../tools/cloud/check-server-edges.py) runs eight programs against PipeWire 1.6.12 on a computer: **64 clicks before, none after**,
+and no stream stays awake in a pause. What it can't smooth is silence that a program writes into its own sound, as SDL does
+for `SDL_PauseAudioDevice`. Next: the same build, one PSP, one DS game and one port on C, left with the exit chord.
 
 The amplifier is another matter: it comes on within 3.6 ms after the line output in six cold starts on C, because
 [h700-codec.patch](../tools/system/h700-codec.patch) took out Linux's wait of 700 ms. Whether that pops, only an ear

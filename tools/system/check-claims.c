@@ -43,6 +43,8 @@ struct bird_record { uint8_t block[sizeof(struct bird_tail)]; size_t length; boo
 struct bird_image { uint32_t size, width, height, pitch, out_width, out_height, format, bgr24; };
 struct screenshot_task_state;
 static bool bird_keep_auto;
+static struct { const void *state; size_t size; uLong crc; int fd; } bird_early = { NULL, 0, 0, -1 };
+static void bird_early_drop(void) { bird_early.state = NULL; }
 static bool bird_thumbnail_describe(struct screenshot_task_state *s, const char *p, struct bird_image *i)
 { (void)s; (void)p; (void)i; return false; }
 static bool bird_thumbnail_pack(struct screenshot_task_state *s, struct bird_image *i, int fd)

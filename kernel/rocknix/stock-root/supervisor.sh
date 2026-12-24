@@ -1360,6 +1360,31 @@ settle_launcher() {
 }
 
 # It has ended. What it chose comes first, its log when a menu is up again.
+# A theme file the person converted has no signature (docs/ES_THEMES.md). When
+# the menu that draws it stops, the start gets our menu for good. The person can
+# choose the theme again. Fails when another menu was chosen, or could not go.
+START_SELECTOR=${BIRD_START_SELECTOR:-/flash/extlinux/extlinux.conf}
+leave_own_theme() {
+	local selector=
+	{ IFS= read -r -d '' selector <"$START_SELECTOR"; } 2>/dev/null || :
+	case "$selector" in */bird-menu/*/own-theme-*) ;; *) return 1 ;; esac
+	python3 -B "$THEMES" failed || return 1
+	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'YOUR THEME STOPPED' \
+		'THE BIRDOS MENU IS BACK.
+YOU CAN CHOOSE THE THEME AGAIN.' || :
+}
+
+# The menu of the start ended without saying what comes next: it crashed, or it
+# never drew and was stopped. A supervisor that started again finds no action
+# either, because the first one used it, so it is judged once. The boot in the log
+# can't tell: it is not on the card before a menu is up, and a first game is not one.
+EARLY_JUDGED=${BIRD_EARLY_JUDGED:-/run/bird/early-menu-judged}
+early_menu_stopped() {
+	[ ! -e "$EARLY_JUDGED" ] || return 0
+	: >"$EARLY_JUDGED"
+	read_completed_handoff_action || leave_own_theme || :
+}
+
 archive_early_launcher() {
 	EARLY_DUE=ended
 }
@@ -1371,12 +1396,21 @@ early_launcher_adoptable() {
 		printf 'bird ignored exited early pid=%s\n' "$pid"
 		return 1
 	fi
-	exe=$(readlink "/proc/$pid/exe" 2>/dev/null || :)
-	if [ "$exe" != /opt/bird/bird-launcher ] && \
-		[ "$exe" != '/opt/bird/bird-launcher (deleted)' ]; then
-		printf 'bird ignored stale early pid=%s exe=%s\n' "$pid" "$exe"
-		return 1
-	fi
+	# A program's own file is its first mapping, and the shell can read that itself.
+	# readlink would be the start's first use of coreutils, three times before the
+	# take-over, and has to come from the card. It decides when the mapping is unclear.
+	{ IFS= read -r exe <"/proc/$pid/maps"; } 2>/dev/null || exe=
+	case "$exe" in
+		*' /opt/bird/bird-launcher'|*' /opt/bird/bird-launcher (deleted)') ;;
+		*)
+			exe=$(readlink "/proc/$pid/exe" 2>/dev/null || :)
+			if [ "$exe" != /opt/bird/bird-launcher ] && \
+				[ "$exe" != '/opt/bird/bird-launcher (deleted)' ]; then
+				printf 'bird ignored stale early pid=%s exe=%s\n' "$pid" "$exe"
+				return 1
+			fi
+			;;
+	esac
 	# The process may have exited or execed between the stat and exe reads.
 	launcher_exited "$pid" && return 1
 	return 0
@@ -1622,7 +1656,6 @@ start_app_hooks() {
 # start shows, so both always agree. Behind the menu; a card that never chose a
 # picture or a theme pays one lookup.
 START_MENUS=${BIRD_START_MENUS:-/flash/bird-menu}
-START_SELECTOR=${BIRD_START_SELECTOR:-/flash/extlinux/extlinux.conf}
 START_WALL=${BIRD_START_WALL:-/flash/bird/launcher-base.xrgb}
 START_STATE=${BIRD_START_STATE:-/storage/bird-data/Bird/state}
 show_start_picture() {
@@ -1698,6 +1731,7 @@ if load_early_launcher; then
 else
 	archive_early_launcher
 fi
+early_menu_stopped
 choose_launcher
 service_handoff_action
 settle_launcher
@@ -1720,8 +1754,9 @@ menu_crashed() {
 		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
 		LAUNCHER=$OUR_LAUNCHER
 		rm -f /run/bird/look
-		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
-			'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
+		leave_own_theme ||
+			/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
+				'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
 		return 0
 	fi
 	now=$(uptime_now)

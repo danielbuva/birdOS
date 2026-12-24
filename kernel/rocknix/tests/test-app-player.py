@@ -218,6 +218,20 @@ class Player(unittest.TestCase):
         self.assertEqual(self.play("run 1\nbattery\n").returncode, 0)
         self.assertEqual(self.battery(), 51)
 
+    def test_an_older_save_put_back_counts(self):
+        """The same bird-pair.h as in RetroArch. The state left with the newer save goes to a slot."""
+        file = pathlib.Path(self.args[1], "Game.srm")
+        self.assertEqual(self.play("run 50\n").returncode, 0)
+        older = file.read_bytes()
+        self.assertEqual(self.play("run 20\n").returncode, 0)      # saved only while leaving
+        self.assertEqual(self.battery(), 70)
+        file.write_bytes(older)
+        state = pathlib.Path(self.args[2], "Game.state.auto")
+        left = state.read_bytes()
+        self.assertEqual(self.play("run 1\n").returncode, 0)
+        self.assertLess(self.battery(), 50)         # this core counts from 0 without a state
+        self.assertIn(left, [p.read_bytes() for p in state.parent.glob("Game.state[0-9]*")])
+
     def test_a_refused_copy_in_memory_blocks_nothing(self):
         """The card did not take a state and the game's own save is newer by now: the copy in
         memory goes to a slot, and this session's state is saved (bird_state_refused)."""

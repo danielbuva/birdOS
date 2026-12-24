@@ -62,6 +62,18 @@ prepare_dev() {
 		fail "first partition starts at sector $P1, inside the U-Boot window"
 }
 
+has_header() { [ "$(od -An -c -j4 -N8 "$1" | tr -d ' ')" = eGON.BT0 ]; }
+
+# For a card without a loader, as a write that was cut short leaves it: the
+# newest whole backup beside the image, or the one that was named.
+earlier_backup() {
+	found=
+	for old in "$(dirname "$FILE")"/uboot-backup-*.bin ${BIRD_UBOOT_BACKUP:+"$BIRD_UBOOT_BACKUP"}; do
+		[ -f "$old" ] && [ "$(bytes "$old")" -eq $((AREA_SECTORS * SECTOR)) ] && has_header "$old" && found=$old
+	done
+	echo "$found"
+}
+
 read_area() { dd if="$DEV" of="$1" bs=$SECTOR skip=$OFFSET_SECTORS count=$AREA_SECTORS 2>/dev/null; }
 
 flush() {
@@ -89,7 +101,10 @@ write_area() {
 	# The header's sector is zeroed first and written last, once the rest has
 	# been read back. Nothing checks what the first stage loads, so a power cut
 	# must leave no first stage to start (tools/loader-model/writes.blood).
+	# Ctrl-C or a lost SSH connection must not leave it like that either.
+	trap '' HUP INT TERM PIPE
 	count=$(( $(bytes "$1") / SECTOR ))
+	sync # the backup, before the card has no loader
 	put /dev/zero 0 1
 	put "$1" 1 $((count - 1))
 	same "$1" 1 $((count - 1))
@@ -103,7 +118,8 @@ DEV=$(resolve_dev "$2")
 FILE=$3
 [ "$(id -u)" = 0 ] || fail "run as root (sudo on the Mac)"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-uboot-flash.XXXXXX")
-trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+trap 'rm -rf "$TMP"' EXIT
+trap 'exit 1' HUP INT TERM
 
 case $ACTION in
 backup)
@@ -116,14 +132,21 @@ write)
 	[ -f "$FILE" ] || fail "missing image $FILE"
 	size=$(bytes "$FILE")
 	[ "$size" -gt 40960 ] && [ "$size" -le $((AREA_SECTORS * SECTOR)) ] || fail "implausible image size $size"
-	[ "$(od -An -c -j4 -N8 "$FILE" | tr -d ' ')" = eGON.BT0 ] || fail "$FILE has no Allwinner SPL header"
+	has_header "$FILE" || fail "$FILE has no Allwinner SPL header"
 	prepare_dev
 	BACKUP=${BIRD_UBOOT_BACKUP:-$(dirname "$FILE")/uboot-backup-$(date -u +%Y%m%dT%H%M%SZ).bin}
-	[ ! -e "$BACKUP" ] || fail "$BACKUP exists"
-	read_area "$BACKUP"
-	[ "$(bytes "$BACKUP")" -eq $((AREA_SECTORS * SECTOR)) ] || fail "short backup read"
-	say "backup of the current U-Boot: $BACKUP"
-	if head -c "$size" "$BACKUP" | cmp -s - "$FILE"; then
+	read_area "$TMP/area"
+	[ "$(bytes "$TMP/area")" -eq $((AREA_SECTORS * SECTOR)) ] || fail "short backup read"
+	if has_header "$TMP/area"; then
+		[ ! -e "$BACKUP" ] || fail "$BACKUP exists"
+		cp "$TMP/area" "$BACKUP"
+		say "backup of the current U-Boot: $BACKUP"
+	else
+		BACKUP=$(earlier_backup)
+		say "the card holds no loader (was an earlier write cut short?), so no new backup"
+		say "newest earlier backup here: ${BACKUP:-none}"
+	fi
+	if head -c "$size" "$TMP/area" | cmp -s - "$FILE"; then
 		say "card already holds this image; nothing written"
 		exit 0
 	fi
@@ -131,16 +154,17 @@ write)
 	# image changes.
 	padded=$(( (size + SECTOR - 1) / SECTOR * SECTOR ))
 	cp "$FILE" "$TMP/write"
-	tail -c +$((size + 1)) "$BACKUP" | head -c $((padded - size)) >> "$TMP/write"
+	tail -c +$((size + 1)) "$TMP/area" | head -c $((padded - size)) >> "$TMP/write"
 	write_area "$TMP/write"
 	say "wrote and verified $size bytes at $DEV byte 8192"
+	[ -n "$BACKUP" ] || exit 0
 	say "if the next boot fails, put the card in the Mac and run:"
 	say "  sudo $0 restore /dev/rdiskN $BACKUP"
 	;;
 restore)
 	[ -f "$FILE" ] || fail "missing backup $FILE"
 	[ "$(bytes "$FILE")" -eq $((AREA_SECTORS * SECTOR)) ] || fail "$FILE is not a 1 MiB backup"
-	[ "$(od -An -c -j4 -N8 "$FILE" | tr -d ' ')" = eGON.BT0 ] || fail "$FILE has no Allwinner SPL header"
+	has_header "$FILE" || fail "$FILE has no Allwinner SPL header"
 	prepare_dev
 	BACKUP=$FILE
 	write_area "$FILE"

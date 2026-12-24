@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// A TV cable (docs/HDMI.md, off): bird_tv.c's tv_look and tell in the kernel, and the sound
+/// session in bird-audio.c that follows them (hdmi_watch, hdmi_event, tv_check, place_stream),
+/// while a sound plays. Whenever nothing is left to happen, the picture and the sound
+/// are where the cable says.
+namespace snd
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct T {
+    /// The cable, and whether the TV says what it is. One in standby does not.
+    pub cable: bool,
+    pub talks: bool,
+    /// tv_look is due at once (the plug's interrupt), or by its timer.
+    pub irq: bool,
+    pub timer: bool,
+    pub on: bool,
+    pub gone: bool,
+    pub edid: bool,
+    /// What the module's two files say. `say`: changed, and the event is not out yet.
+    pub picture: bool,
+    pub sound: bool,
+    pub say: bool,
+    /// The sound card was added with the first TV that has speakers.
+    pub card: bool,
+    pub alive: bool,
+    /// The session: its node for the card, its ear for events, still to read after listening.
+    pub node: bool,
+    pub ear: bool,
+    pub first: bool,
+    /// Waiting in the socket: 0 nothing, 1 something, 2 with the TV's event lost.
+    pub queue: u8,
+    pub tv: bool,
+    /// A pass over the graph is due.
+    pub pass: bool,
+    /// The sound that plays: 0 on nothing, 1 the speaker, 2 the TV. And links that failed there.
+    pub out: u8,
+    pub fails: u8,
+    /// The TV's sound card refuses.
+    pub refuses: bool,
+    pub died: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum U { Plug, Unplug, Quiet, Wakes, Refuses, Look, Say, Flood, Node, FirstRead, Event, Pass, Dies, Back }
+
+@derive(Copy)
+pub struct Cable {
+    /// Looked at every two seconds while a TV is attached.
+    pub polls: bool = true,
+    /// A TV that said nothing is asked again.
+    pub asks_again: bool = true,
+    /// The session listens before it reads.
+    pub ear_first: bool = true,
+    /// It reads after a socket that overflowed.
+    pub full: bool = true,
+    /// It gave up on one output, not on every one.
+    pub gives_up_one: bool = true,
+    /// The files are written before the event goes out.
+    pub files_first: bool = true,
+}
+
+const TRIES: u8 = 2u8
+
+impl verify.Named<U> for Cable {
+    fn action_name(_m: Self, u: U) -> str {
+        match (u) {
+            U.Plug => "the cable goes in",
+            U.Unplug => "the cable comes out",
+            U.Quiet => "the TV lets go of one signal only",
+            U.Wakes => "the TV wakes and says what it is",
+            U.Refuses => "the TV's sound card refuses",
+            U.Look => "the module looks",
+            U.Say => "the module's second half of telling",
+            U.Flood => "too many device events",
+            U.Node => "the session sees the TV's output",
+            U.FirstRead => "the session's second half of starting to listen",
+            U.Event => "the session reads its events",
+            U.Pass => "the session goes over the graph",
+            U.Dies => "the sound service dies",
+            U.Back => "it is back, and the sound with it",
+        }
+    }
+}
+
+/// What happens by itself. Without any of it, everything has settled.
+fn own(m: Cable, s: T, mut out: Vec<U>) {
+    if s.say { out.push(U.Say) } else if s.irq || s.timer && m.polls && !settled(m, s) { out.push(U.Look) }
+    if !s.alive { out.push(U.Back) } else {
+        if s.card && !s.node { out.push(U.Node) }
+        if s.first { out.push(U.FirstRead) }
+        if s.queue != 0u8 { out.push(U.Event) }
+        if s.pass { out.push(U.Pass) }
+    }
+}
+
+/// A look by the timer that would change nothing.
+fn settled(m: Cable, s: T) -> bool { s.cable == s.on && !s.gone && (!s.on || s.edid || !s.talks || !m.asks_again) }
+
+fn event(s: T) -> T {
+    let t = s
+    if t.alive && t.ear && t.queue == 0u8 { t.queue = 1u8 }
+    t
+}
+
+fn read(s: T) -> T {
+    let t = s
+    if t.sound != t.tv { t.pass = true }
+    t.tv = t.sound
+    t
+}
+
+fn look(m: Cable, s: T) -> T {
+    let t = s
+    t.irq = false
+    t.timer = false
+    if !s.cable && s.on && !s.gone {
+        t.gone = true
+        t.timer = true
+        return t
+    }
+    t.gone = false
+    if s.cable {
+        if !s.edid && (m.asks_again || !s.on) { t.edid = s.talks }
+        t.on = true
+        t.timer = true
+    } else {
+        t.on = false
+        t.edid = false
+    }
+    if t.edid { t.card = true }
+    if t.on != s.picture || t.edid != s.sound {
+        if m.files_first {
+            t.picture = t.on
+            t.sound = t.edid
+        } else { t = event(t) }
+        t.say = true
+    }
+    t
+}
+
+impl verify.Model<T, U> for Cable {
+    fn init(_m: Self, mut out: Vec<T>) {
+        let s = T { cable: false, talks: true, irq: false, timer: false, on: false, gone: false, edid: false, picture: false,
+            sound: false, say: false, card: false, alive: true, node: false, ear: false, first: false, queue: 0u8, tv: false,
+            pass: false, out: 1u8, fails: 0u8, refuses: false, died: false }
+        out.push(s)
+        s.talks = false
+        out.push(s)
+    }
+
+    fn actions(m: Self, s: T, mut out: Vec<U>) {
+        own(m, s, mut out)
+        if s.cable {
+            out.push(U.Unplug)
+            if s.on { out.push(U.Quiet) }
+        } else { out.push(U.Plug) }
+        if !s.talks { out.push(U.Wakes) }
+        if !s.refuses { out.push(U.Refuses) }
+        if s.alive && s.ear && s.queue != 2u8 { out.push(U.Flood) }
+        if s.alive && !s.died { out.push(U.Dies) }
+    }
+
+    fn step(m: Self, s: T, u: U) -> Option<T> {
+        let t = s
+        match (u) {
+            U.Plug => { t.cable = true
+                t.irq = true },
+            U.Unplug => { t.cable = false
+                t.irq = true },
+            U.Quiet => { t.cable = false },
+            U.Wakes => { t.talks = true },
+            U.Refuses => { t.refuses = true },
+            U.Look => { t = look(m, s) },
+            U.Say => {
+                t.say = false
+                if m.files_first { t = event(t) } else {
+                    t.picture = t.on
+                    t.sound = t.on && t.edid
+                }
+            },
+            // Whether the TV's own event was in it does not matter: a full socket takes no more.
+            U.Flood => { t.queue = 2u8 },
+            U.Node => {
+                t.node = true
+                t.first = true
+                t.pass = true
+                if m.ear_first { t.ear = true } else { t = read(t) }
+            },
+            U.FirstRead => {
+                t.first = false
+                if m.ear_first { t = read(t) } else { t.ear = true }
+            },
+            U.Event => {
+                if s.queue == 1u8 || m.full { t = read(t) }
+                t.queue = 0u8
+            },
+            U.Pass => {
+                t.pass = false
+                let want = if s.tv && s.node { 2u8 } else { 1u8 }
+                if s.fails >= TRIES && (!m.gives_up_one || want == s.out) { return Option.Some { value: t } }
+                if want != s.out { t.fails = 0u8 }
+                t.out = want
+                if want == 2u8 && s.refuses {
+                    t.fails = t.fails + 1u8
+                    t.pass = true
+                }
+            },
+            U.Dies => {
+                t.died = true
+                t.alive = false
+                t.node = false
+                t.ear = false
+                t.first = false
+                t.queue = 0u8
+                t.tv = false
+                t.pass = false
+                t.out = 0u8
+                t.fails = 0u8
+            },
+            U.Back => { t.alive = true
+                t.pass = true },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(m: Self, s: T, mut broken: Vec<verify.FailureId>) {
+        if s.out == 2u8 && !s.card { broken.push(rule("card", move "a sound on an output that is not there")) }
+        let left = Vec<U>.new()
+        own(m, s, mut left)
+        if left.len() != 0u64 { return }
+        if s.picture != s.cable { broken.push(rule("picture", move "the picture stays on the wrong screen")) }
+        let want = if s.cable && s.talks { 2u8 } else { 1u8 }
+        if s.out != want { broken.push(rule("sound", move "the sound stays on the wrong side")) }
+    }
+}

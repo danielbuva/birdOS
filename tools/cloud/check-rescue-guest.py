@@ -4,13 +4,14 @@
 usage: check-rescue-guest.py KERNEL BUSYBOX [MODULE.ko ...]
 
 KERNEL is an uncompressed or gzip AArch64 Image with an SD host, vfat, exfat,
-evdev and uinput; pass whatever it builds as modules, in load order.
+evdev, uinput and gpio-sim; pass whatever it builds as modules, in load order.
 BUSYBOX is a static AArch64 one. Also needs qemu-system-aarch64,
 aarch64-linux-gnu-gcc, clang, lld, dosfstools, exfatprogs and cpio. No root,
 Docker, card or real key. The guest checks the kernel paths a host test can't:
 mounts, FAT and exFAT writes, power cuts, buttons and the frame.
 Optional QEMU_GUEST_LOG_DIR records serial/stderr and timing per boot;
 QEMU_GUEST_TIMEOUT sets the per-boot timeout in seconds (default 600).
+ONLY=REGEX runs the cases with such a name, for example ONLY=screens.
 """
 from concurrent.futures import ThreadPoolExecutor
 import gzip
@@ -59,13 +60,22 @@ prepare)
 	cp -r /tree/boot/. /mnt/f/; cp -r /tree/data/. /mnt/d/
 	truncate -s 268435456 /mnt/d/Bird/runtime/storage.ext4
 	umount /mnt/f; umount /mnt/d; echo PREPARED ;;
-repair|A|B|cut)
+repair|A|B|cut|first)
 	# As the early system does it: BIRD read-only at /flash, L2+R2 held, then
 	# the real card mode script. Only the USB gadget is stood in for, by plain
 	# files, because QEMU has no device controller.
 	mkdir -p /flash /run/udc/fake /run/cfg/usb_gadget/birdcard/functions/mass_storage.0/lun.0
 	mount -t vfat -o ro,noatime /dev/mmcblk0p1 /flash || echo "GUEST flash"
 	echo configured >/run/udc/fake/state
+	# A screen with this ID. Pin 134 floats, so the pull-up reads high, as the
+	# revised screen's does. gpio-sim stands in for the real pin controller.
+	case $at in screen=*)
+		mkdir -p /sys/bus/spi/devices/spi0.0 /run/sim
+		echo ${at#*=} >/sys/bus/spi/devices/spi0.0/panel_id
+		mount -t configfs configfs /run/sim && mkdir -p /run/sim/gpio-sim/pins/bank0 &&
+		echo 288 >/run/sim/gpio-sim/pins/bank0/num_lines && echo 300b000.pinctrl >/run/sim/gpio-sim/pins/bank0/label &&
+		echo 1 >/run/sim/gpio-sim/pins/live || echo "GUEST no pins" ;;
+	esac
 	lun=/run/cfg/usb_gadget/birdcard/functions/mass_storage.0/lun.0/file
 	keys=-; case $stage in A|B) keys=$stage ;; esac
 	/press "$keys" & usleep 500000
@@ -83,6 +93,11 @@ repair|A|B|cut)
 	) &
 	export BIRD_CARD_BUSYBOX=/early-busybox BIRD_CARD_CONFIGFS=/run/cfg BIRD_CARD_UDC_ROOT=/run/udc
 	export BIRD_CARD_KEYS=/card-keys BIRD_CARD_FATCHECK=/bin/true
+	if [ $stage = first ]; then
+		/bird-card-mode.sh grow
+		grep -q "/flash vfat ro" /proc/mounts || echo "GUEST flash stayed writable"
+		umount /flash; dmesg | grep card-mode; echo GOES ON; . /list.sh; list; poweroff -f
+	fi
 	if [ $stage != cut ]; then exec /bird-card-mode.sh check; fi
 	# Stop as soon as one file appears (+path) or goes away (-path).
 	/bird-card-mode.sh check & tool=$! w=/run/bird/rescue-${at#?}
@@ -341,15 +356,15 @@ def main(kernel, busybox, *modules):
         shutil.copy(ROOT/"kernel/rocknix/stock-root/bird-card-mode.sh", work/"overlay")
         listed = []
         rescue.install(public, work/"rescue", work/"tool", work/"overlay", listed)
-        for number, name in enumerate(("v1", "v2"), 1):
-            fixture(work/name/"boot", work/name/"runtime", name, ["music"],
-                    kernel=noise.randbytes(2*MIB), system=noise.randbytes(8*MIB))
-            release = work/name/"boot"
+        for number, name, folder in ((1, "v1", "v1"), (2, "v2", "v2"), (1, "v1", "both")):
+            release = work/folder/"boot"
+            fixture(release, work/folder/"runtime", name, ["music"], kernel=noise.randbytes(2*MIB),
+                    system=noise.randbytes(8*MIB), panel2=folder == "both")
             shutil.copy(work/"tool"/rescue.NAME, release)
             rows = release/"deploy-manifest.tsv"
             rows.write_text(rows.read_text() + "".join("\t".join(r)+"\n" for r in listed))
             (release/".complete").write_text(u.record(rows)[1]+"\n")
-            u.sign_build(work/name, keys[number-1], number, number-1)
+            u.sign_build(work/folder, keys[number-1], number, number-1)
         put(data, "Bird/layout", b"bird-layout-v1-A\n")
         put(data, "ROMS/GB/Test.sav", b"saved")
         put(data, u.STORAGE, bytes(1080)+b"\x53\xef"+bytes(3000))
@@ -397,12 +412,49 @@ def main(kernel, busybox, *modules):
         chosen = expected(with_theme)
         our_menu = {**chosen, "f/"+u.SELECTOR: after_update["f/"+u.SELECTOR]}
 
+        # A build for both screens on a new card, which starts with the first one's tree.
+        both = work/"both-screens"
+        for source, to in (("boot", "boot/bird-releases/v1"), ("runtime", "data/Bird/runtime/v1")):
+            shutil.copytree(work/"both"/source, both/to)
+        for name in u.BUILD_MEMBERS:
+            shutil.copyfile(work/"both"/name, both/"data/Bird/runtime"/f"v1.{name}")
+        put(both/"data", "Bird/layout", b"bird-layout-v1-A\n")
+        put(both/"data", u.STORAGE, bytes(1080)+b"\x53\xef"+bytes(3000))
+        plain = (work/"both/boot"/u.SELECTOR).read_bytes()
+        put(both/"boot", u.SELECTOR, plain)
+        original = expected(both)
+        revised = {**original, "f/"+u.SELECTOR: original["f/bird-releases/v1/"+u.PANEL2]}
+        put(both/"boot", "bird-grow", b"#!/bin/busybox sh\nexit 0\n")  # grown already
+        marker = {"f/bird-grow": expected(both)["f/bird-grow"]}
+
         guest = Guest(work, kernel, busybox, modules, public)
+        two = guest.card("two", both)
         broken = guest.card("broken", damaged)
         newer = guest.card("newer", updated)
         stranger = guest.card("stranger", foreign)
         no_tool = guest.card("no-tool", toolless)
         themed = guest.card("themed", with_theme)
+
+        def screens():
+            """One card from its first start, moved between handhelds with either screen."""
+            card = work/"screens"
+            run("cp", "--sparse=always", two, card)
+            chosen = ("reboot", "leaving: start file for this screen (reboot)")
+            for stage, panel, (left, note), want in (
+                    ("first", "ffffff", chosen, {**revised, **marker}),    # its marker goes last
+                    ("first", "ffffff", (None, "screen: 1"), revised),     # nothing left to do
+                    ("B", "ffffff", ("poweroff", "leaving: unplugged"), revised),
+                    ("B", "305201", chosen, original),                     # now in a known one
+                    ("B", "305201", ("poweroff", "leaving: unplugged"), original),
+                    ("B", "ffffff", chosen, revised)):
+                text = guest.boot(card, stage, at="screen="+panel, label=f"{stage}-{panel}")
+                found, _ = files(text)
+                assert found == want and note in text, (stage, panel, [
+                    x for x in text.splitlines() if not x.startswith("FILE ")], found.items() ^ want.items())
+                assert (f"LEAVE {left}\n" if left else "GOES ON\n") in text, text[-3000:]
+                guest.check_volumes(card)
+            card.unlink()
+            return "ok screens"
 
         def finish(name, source, stage, result, want, cut=None):
             card = work/name
@@ -455,9 +507,14 @@ def main(kernel, busybox, *modules):
         jobs += [("holes-repair", holed, "repair", repaired, intact),
                  ("holes-cut-kernel-writing", holed, "repair", repaired, intact, cuts["kernel-writing"]),
                  ("holes-cut-kernel-written", holed, "repair", repaired, intact, "+bird/bird-releases/v1/dtb.img")]
+        only = re.compile(os.environ.get("ONLY", ""))
+        jobs = [job for job in jobs if only.search(job[0])]
         with ThreadPoolExecutor(guest_jobs()) as pool:
+            other = pool.submit(screens) if only.search("screens") else None
             for line in pool.map(lambda job: finish(*job), jobs):
                 print(line, flush=True)
+            if other:
+                print(other.result(), flush=True)
 
 
 if __name__ == "__main__":

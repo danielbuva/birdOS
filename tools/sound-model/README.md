@@ -1,6 +1,6 @@
 # Who has the speaker, and who muted it?
 
-Two models of the sound around birdOS, checked over every order of events with
+Three models of the sound around birdOS, checked over every order of events with
 [Blood](https://github.com/anomalyco/blood)'s `pkg/verify`. **A side check: no birdOS build or test
 depends on it, and nothing in Blood ships.** It checks a model of the code, not the code.
 
@@ -9,22 +9,26 @@ depends on it, and nothing in Blood ships.** It checks a model of the code, not 
   `bird-chime` may die once and come back, `bird-click` may die too.
 - [route.blood](route.blood): sleep and wake while headphones, a headset or a TV come and go, the amplifier's switch
   (`standby-amp`), and the level `bird-chime` keeps for the next start.
+- [tv.blood](tv.blood): the TV cable (off): the module's look at the plug, what it tells, and the sound session that follows,
+  while a sound plays. The service may die once.
 
 ## Result, 2026-12-24 (host, on no handheld)
 
 The code before 8143e0a3 is found: the service ends up without a speaker, or `bird-click` changes the mixer under another's sound.
-With it, and the three fixes below, nothing is broken: the service always finds the speaker, no music plays over a game,
+With it, and the fixes below, nothing is broken: the service always finds the speaker, no music plays over a game,
 no output is silent after a wake, headphones and speaker never play together. Every rule left out is found.
 
 | Found | How likely | State |
 | --- | --- | --- |
 | Asleep on the speaker, a headset connects, wake, the headset goes: the speaker stayed muted until a volume key or the next game. The wake only released the output in use | Switching a headset on before opening the lid is enough | Fixed in `bird-gain`, `test-bird-gain.py` fails on the old one |
 | Menu sounds on, asleep within 8 s of a press, then switched off by the timer: `bird-chime` had kept the muted level, so the next start's first clicks were silent | Likely with clicks on | Fixed in `bird-chime`, by reading: no host test, it needs the codec |
+| TV cable: more device events than the session's socket holds, the TV's own among them. Sound stayed on the old side until the next plug | Rare: a stalled service and hundreds of events | Fixed in `bird-audio.c`: it reads after an overflow. `check-audio.sh` fails on the old one |
+| An output that refused a stream's links five times (a TV, a headset): that game stayed silent also on the speaker, until it ended | Rare | Fixed in `bird-audio.c`. Tried in the guest with a link made to fail |
 | Menu music on, a game chosen in the few milliseconds in which `bird-chime` starts: it missed the word and played on over the game | Rare | Fixed in `bird-chime`: it looks again after a second |
 
 **The small player** ([apps/player](../../apps/player/README.md), off) opens the codec itself, after `bird-gain release`. A sound service
 that died during its game found the codec taken and had no speaker until the next start. Since 2026-12-24 the player holds
-`/run/bird-player.sound` locked beside the codec, and a new service waits for that. Host only, on no unit.
+`/run/bird-player.sound` locked beside the codec, and a new service waits for that. Host, and the lock in the emulated machine (`apps/player/guest`), on no unit.
 
 Run it like the [others](../power-model/README.md#run-it). A second on four cores.
 
@@ -33,4 +37,6 @@ Run it like the [others](../power-model/README.md#run-it). A second on four core
 - **Time.** `bird-click` lets go after 8 s at the latest, a menu that is leaving is gone within a second.
 - Each wake, sleep and change of route is one step. Bluetooth itself, volume keys during a wake and the TV's own mute are not in it.
 - `bird-init` ends the whole group of a service that died before it starts it again, so no old `aplay` is left.
-- A headset and a TV are one kind of output here. Standby with an app that plays on mutes later, as one step.
+- `tv.blood`: a switch of the display that fails is not in it, nor whether a TV takes the signal. What a new panel mode does in the middle
+  of a plug is put right by the module's next look, two seconds at most (`check-tv.py`). The lid and the button are in the power model.
+- A headset and a TV are one kind of output in `route.blood`. Standby with an app that plays on mutes later, as one step.

@@ -1,7 +1,7 @@
 97c8796db04e3790  kernel/rocknix/stock-root/bird-click.c:claim_codec
 121e0a606b77e219  kernel/rocknix/stock-root/bird-click.c:listen
 cdb81c213ec7f736  kernel/rocknix/stock-root/bird-click.c:play
-d4d05e1f1c893ebe  kernel/rocknix/stock-root/bird-click.c:run_clicks
+f4bbd80890d76a8f  kernel/rocknix/stock-root/bird-click.c:run_clicks
 732b3d2c77183aa7  kernel/rocknix/stock-root/bird-click.c:click_main
 d24f235a997d6ef5  tools/system/bird-chime.c:keep_level
 c8490d6bdbb00538  tools/system/bird-chime.c:note_level
@@ -16,6 +16,12 @@ b518df8e274b61b1  tools/system/bird-audio.c:choose_profile
 d5a71e6c48cb4ef8  tools/system/bird-audio.c:codec_done
 8544b0fe3ebbacf3  tools/system/bird-audio.c:wait_for_codec
 3d3a1413b6d9af66  tools/system/bird-audio.c:find_cards
+b1a78ff4edfd21c9  tools/system/bird-audio.c:tv_check
+efd069495668cef0  tools/system/bird-audio.c:hdmi_event
+c824cd450afbdf5a  tools/system/bird-audio.c:hdmi_watch
+2ed19367226f7965  tools/system/bird-audio.c:place_stream
+8e7209f99c4eca3f  tools/system/bird-audio.c:node_available
+e68a4f59ee7e584a  tools/system/h700-tv.patch
 a4b1bd14e03c0a5e  tools/system/bird-gain.c:current
 0b775a7b7fbbaca6  tools/system/bird-gain.c:allowed
 9d87cdc618355a7a  tools/system/bird-gain.c:apply

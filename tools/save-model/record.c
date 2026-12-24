@@ -34,7 +34,7 @@
 enum { START, PLAY, IN_GAME, LEAVE, LEAVE_SYNC, CRASH, WRITE_OK, WRITE_FAIL, FILL_0, FILL_1, FILL_2,
        BATTERY_DIES, POWER_OFF, INTERVAL, LEAVE_CUT, WRITE_CUT, SYNC_CUT, LEAVE_LATE, RETRY };
 /* Those of slots.blood (replay.blood, slot_act()). */
-enum { S_START = 100, S_PLAY, S_SAVE, S_PERIOD, S_KEEP, S_LOAD, S_UNDO, S_LEAVE, S_KILL, S_FREE, S_FULL, S_NO_LOAD };
+enum { S_START = 100, S_PLAY, S_SAVE, S_PERIOD, S_KEEP, S_LOAD, S_UNDO, S_LEAVE, S_KILL, S_FREE, S_FULL, S_NO_LOAD, S_BACK };
 
 /* ---- The card: too full for a state (1) or for anything (2). A cut ends the
  * process at one of its steps, as a kill does. ---- */
@@ -361,6 +361,9 @@ static void leave_game(bool sync)
    s = bird_resume == BIRD_RESUME_IDLE ? serialize() : NULL;
    assert((record = bird_record_capture()));
    bird_exit_owns_ram();
+   /* A core that writes files as it closes: copied beside that (bird-early.patch). */
+   if (s && ram_in_state)
+      bird_state_early(s, sizeof(*s));
    published = bird_record_publish(record, true);
    written = !s;
    if (published && s)
@@ -693,7 +696,7 @@ static void say_slots(int what)
 /* Older slots loaded and undone, in either player. Each state reaches the card, or the game was killed. */
 static void slots(unsigned seed, int steps)
 {
-   int made = 0, n = 0;
+   int made = 0, n = 0, older = 0;
    bool undo = false;
    printf("%d\n", ram_in_state);
    while (steps--)
@@ -703,6 +706,16 @@ static void slots(unsigned seed, int steps)
       if (!running)
       {
          undo = false;
+         /* A person puts back what the card held before the last game. */
+         if (older && older < battery_now() && pick < 20)
+         {
+            uint8_t back[RAM_SIZE];
+            FILE *file = fopen(battery_file, "wb");
+            fill(back, sizeof(back), older);
+            assert(file && fwrite(back, 1, sizeof(back), file) == sizeof(back) && !fclose(file));
+            say_slots(S_BACK);
+         }
+         older = battery_now();
          start_game(++n, rand_r(&seed) % 2);
          say_slots(S_START);
          continue;

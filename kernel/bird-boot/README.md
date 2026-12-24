@@ -150,7 +150,20 @@ tools/cloud/check-bird-boot.py QEMU UBOOT_DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_
 The host test reads real FAT32 cards, whole, scattered and with 4,000 random
 damages. The emulated check has twenty-seven starts: ten that bird-boot
 finishes, fourteen that U-Boot finishes and three where nothing can start.
-`ONLY=REGEX` picks some of them. Emulated times say nothing about speed.
+`ONLY=REGEX` picks some of them. Emulated times say nothing about speed. Don't run more than three at once on four
+CPUs: the emulated panel tells a command from a register by a pause of 3 ms, and a slow host makes it report a fault (seen once).
+
+The workarounds for the Cortex-A53's errata 835769 and 843419 are on. [B's chip has both repaired](../../docs/CORTEX_A53.md#its-known-faults), so our units
+should not need them. They stay because a loader has to be right on every batch and they cost 10 of 25,031 instructions and no byte.
+
+## The instruction cache at the jump
+
+BL31 enters with it off, and Linux used to be entered the same way. Now `start.S` switches it on after the first lines are written
+back, `leave()` keeps it on while it cleans the data caches, then empties it and leaves it on for Linux. Linux's `booting.rst`
+allows that as long as nothing old is in it. For U-Boot it goes off before the cleaning,
+because U-Boot is moved over this program.
+By count, about 120,000 instructions in `leave()` and Linux's first 29,600 no longer come from RAM one line at a time.
+**Expected 1.5 to 2 ms, not measured.** The emulator has no caches. All its starts pass. In no loader file.
 
 ## A smaller kernel file
 
@@ -160,10 +173,9 @@ same Image falls from 5,929,573 to 5,567,245 bytes, about 15 ms less reading at 
 (estimate). bird-boot undoes it block by block (`branch.h`) while it waits for the card.
 xz has the same idea as its ARM64 filter. This code is our own.
 
-Such a file starts with `MARK`, 16 bytes in front of the zstd frame. **Only bird-boot reads it.**
-U-Boot refuses it, also the one behind bird-boot, so a card would need the
-ordinary KERNEL beside it, named for U-Boot, or the same step in U-Boot. Open until
-bird-boot is in a loader. It starts Linux on the emulated board. Its time on a unit is unknown.
+Such a file starts with `MARK`, 16 bytes in front of the zstd frame. bird-boot reads it. **U-Boot refuses it**, also the one
+behind bird-boot, unless that was built with [small-kernel](#u-boot-and-the-smaller-files). It starts Linux on the emulated board.
+Its time on a unit is unknown.
 
 ## Two halves on two cores
 
@@ -179,11 +191,76 @@ hide behind the card, so core 1 takes the second half ([numbers from A](../../do
 - **The second core** is switched on once, through BL31 (`CPU_ON`). It decodes, then waits with its caches and MMU off in a page of its own,
   `bird,held-core` in Linux's tree. Linux takes it from that page, with `held_core=1` in
   [kernel.sh](../../tools/system/kernel.sh). `pair.py` refuses a kernel without it.
-- **If core 1 doesn't come,** core 0 does both halves, later but right.
-- **A damaged half** restarts, as a damaged zstd kernel does. U-Boot behind bird-boot can't read such a file either, so after the second
-  restart nothing starts. That is the open question before a loader file: an ordinary KERNEL beside it for U-Boot, or the step in U-Boot.
-- The emulated check tests it when `BROTLI_TGZ` is set: three good starts with all four cores in Linux, and four kinds of damage. The
+- **If core 1 doesn't come,** core 0 does both halves, later but right. A core that comes even later finds its half taken
+  and only waits ([below](#between-the-two-cores)).
+- **A damaged half** restarts, as a damaged zstd kernel does, and like with that one nothing starts after the second restart.
+- The emulated check tests it when `BROTLI_TGZ` is set: five good starts with all four cores in Linux, one of them after [many rounds](#many-rounds-before-a-loader-file), a
+  core that never comes (Linux runs on three), one that comes too late (Linux gets all four) and four kinds of damage. The
   emulator has no caches, so the cache work between the cores is only reviewed.
+
+### Between the two cores
+
+Only reviewed on paper, against Arm's ARMv8-A and Cortex-A53 manuals. Both cores map RAM write-back and inner shareable at the
+same place, and BL31 sets `SMPEN` on each core before it hands it over, so with their caches on the hardware keeps them in step.
+Only the moments with a cache off, and the card's controller, need care:
+
+| Memory | Writes | Reads | What makes it safe |
+| --- | --- | --- | --- |
+| The program at `BASE`, its page table and its constants | the first stage, before this program | core 1, before its caches are on | Core 0 writes back and clears those lines at its start and never writes them after. Core 1 reads only instructions, constants and the table until its MMU is on |
+| The page `PEN`, 4 KiB at `0x4bff1000` | core 0, once | core 1, uncached | `cache_write` to memory and `dsb sy` before `CPU_ON` |
+| `half[]`, `head`, `source`, core 1's stack | core 0 before `CPU_ON`, then core 1 alone its own half | core 1, cached | Coherent, and `dsb sy` before the call |
+| The packed kernel at `STAGED` | the card's controller | both, cached | `cache_drop` after the bytes came, before `arrived` says so (release and acquire). It reaches both cores: `dc ivac` on inner shareable memory is broadcast. Lines a core fetched too early go with it |
+| Second half of the Image, `KERNEL + split` to its end, and the decoder's memory from `0x48000000` | core 1, cached | Linux on core 0, uncached at first | Core 1 cleans its own L1 and the shared L2 by set and way in `leave()`, then writes `PARKED`. Core 0 does the same with its L1 and the L2 before Linux, after it saw `PARKED` |
+| `second_done` | core 1, cached, release | core 0, acquire | Read only after `PARKED`, so the half's own result comes with it |
+| `PARKED` and `HERE`, one line | core 1, uncached | core 0 | Core 0 never writes the line after `CPU_ON` and drops it before every look |
+| `TAKEN`, a line of its own | core 0, written back at once | core 1, uncached | `dsb sy` on both sides |
+
+**Who does the second half.** Core 1 writes `HERE`, then reads `TAKEN`. Core 0, when its own half is finished and core 1 has not come,
+writes `TAKEN`, then reads `HERE`. Each write is in memory before the read that follows, so at least one of them sees the other:
+
+| Core 0 sees `HERE` | Core 1 sees `TAKEN` | Then |
+| --- | --- | --- |
+| no | yes, whenever it comes | Core 0 does both halves. Core 1 stays in `PEN`, which Linux keeps free, and Linux may still take it from there |
+| yes | yes | Core 1 writes `PARKED` without `second_done`. Core 0 does both halves |
+| yes | no | Core 1 does its half |
+
+**A core that came and then hangs** may still write, and no core can switch off another. So after 1 s the watchdog restarts, which
+resets both, and the count leads to U-Boot. It is never overtaken by core 0. In
+[the model](../../tools/loader-model/cores.blood) that is `GivesUp`.
+
+**Core 1 is never switched off,** because that is not proven on this chip ([C's restart](../../docs/C_RESTART.md)). It stays in a page that Linux
+keeps free. U-Boot is only reached by a restart. The model has these rules since 97f43093 and finds no order that breaks them in 156 states.
+It finds each rule that is left out, so keep the order of these reads and writes. It takes a write as visible to the read behind it: the table above is not in it.
+
+### Many rounds, before a loader file
+
+`STRESS=200 BROTLI_TGZ=ARCHIVE check/jump-payload.sh UBOOT_TGZ DIRECTORY UBOOT_BIN` makes a trial from memory that
+unpacks the kernel 200 more times on both cores before Linux starts ([check/stress.h](check/stress.h)). `STRESS` is for this lab form only.
+Every round overwrites the Image, reads the file from the card again and sends core 1 through its whole way: out of its page with
+caches off, on, half the kernel, written back, parked. Core 0 then compares the checksum, in even rounds through its caches, in odd ones
+from RAM, where a line that core 1 kept for itself would be missing. Linux finds the result in `/chosen/bird,two-cores`:
+
+```sh
+trial.py ... --kernel PAIR_KERNEL --check 'python3 -c "
+import struct
+r = struct.unpack(\">8Q\", open(\"/proc/device-tree/chosen/bird,two-cores\", \"rb\").read())
+print(\"rounds %d, wrong in the caches %d, wrong in RAM %d, wait %d to %d ticks, core 0 alone %d\" % (r[0], r[1], r[2], r[4], r[5], r[6]))
+raise SystemExit(r[:3] != (200, 0, 0) or r[6] != 0)"'
+```
+
+- `PAIR_KERNEL` is `pair.py`'s file of a kernel with `held_core=1`.
+- 200 rounds take about a minute, most of it reading (estimate), with the screen dark. Linux then wakes the panel itself.
+- **The card's own build comes back instead:** a round did not finish or refused its half's checksum, or the last Image was wrong. No count is left then.
+- It says nothing about the hand-over at `CPU_ON`, which happens once a start. Only many starts test that.
+- On the emulated board four rounds pass, and a byte changed on purpose in one round of each kind is counted. **Not run on a unit.**
+  The first start needs somebody beside A.
+
+### U-Boot and the smaller files
+
+The item `small-kernel` teaches the U-Boot behind bird-boot both formats ([uboot/](uboot), `BROTLI_TGZ` needed, the last item in
+`uboot-fast/jump/build.sh` or `tools/cloud/build-proper.sh`). The same [halves.h](halves.h) decodes there, one half after the other on one core.
+Every other kernel file takes the way it took. U-Boot grows by 37 KB, which a normal start never reads. Off. On the emulated board it starts
+both formats after an unfinished start and refuses a damaged half. **A loader file whose bird-boot reads a small format needs this U-Boot too.**
 
 ## Into a loader file
 

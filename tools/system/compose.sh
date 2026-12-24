@@ -14,17 +14,23 @@ case $1 in
 esac
 echo "$hosthash  host-packages" | sha256sum -c -
 config=/recipe/rg34xx_sp_defconfig
-lock=6a39e956eb10374c3572893674c88f87aa7d3b2001030d5cf419f3176b9b85ad
+lock=0f4169891892beb3cfe2523b146ca93443f89edfc436245f77762f717674208b
 if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
-    lock=e3e8acc35da3f4ea30e1e21e41489fe02f0e0d55943b9adafa2345d8848fa55d
+    lock=7303acbf6796ce57ea77c2d2a77c9a6554a0265a200c7feb08374bbeeaefa5b4
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch,wlroots-class.patch} \
     "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
 else
     fingerprint+=$(sha256sum /recipe/sdl2-gamepad.patch)
+fi
+# The C library's half of kernel.sh's copy_ahead (docs/CORTEX_A53.md#copies-that-ask-early).
+# On, the base needs a fresh volume. Off, nothing here changes.
+libc_copy_ahead=0
+if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/glibc-copy.patch)
 fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
@@ -52,8 +58,12 @@ if [[ ! -f prepared ]]; then
     cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
     cp /recipe/pipewire-midi.patch fresh/package/pipewire/0002-midi-finalize.patch
     cp /recipe/pipewire-tables.patch fresh/package/pipewire/0003-buffer-tables.patch
+    cp /recipe/wlroots-class.patch fresh/package/wlroots/0001-xwm-wm-class-bounds.patch
     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
     cp /recipe/systemd-syspath.patch fresh/package/systemd/0100-bird-syspath.patch
+    if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
+        cp /recipe/glibc-copy.patch fresh/package/glibc/0002-bird-copy-ahead.patch
+    fi
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.
         echo 'include /recipe/armhf.mk' >>fresh/Makefile
