@@ -10,6 +10,7 @@
  *   LOOK_CODE              "NAME/NAME.h", the look itself
  *   LOOK_OWNS_LEFT_RIGHT   1: Left and Right go to look_press, not up and down
  *   LOOK_PICTURES          1: the look shows game pictures itself
+ *   LOOK_MOVES             1: look_move says what the D-pad, L1 and R1 do (a grid)
  */
 #ifndef BIRD_LOOK_H
 #define BIRD_LOOK_H
@@ -33,6 +34,11 @@ static void look_input(void);
 static u64 look_poll_timeout(u64 timeout_ms);
 /* One turn of the loop: draw the frame that is due. */
 static void look_service(void);
+#ifdef LOOK_MOVES
+/* A press, before the menu moves (not in search or the Start page). 1: it moves
+ * *steps rows in *direction, none if *steps is 0. 0: the menu's own meaning. */
+static int look_move(u32 code, int *direction, u32 *steps);
+#endif
 #else
 #define LOOK(...)
 #endif

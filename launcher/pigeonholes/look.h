@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Pigeonholes as a look (launcher/bird-look.h). */
+#define LOOK_NAME "pigeonholes"
+#define LOOK_CODE "pigeonholes/pigeonholes.h"
+#define LOOK_PICTURES 1
+#define LOOK_MOVES 1
+#define LOOK_FILM_COST(wave) pg_scene(256U, 0U, 0U)

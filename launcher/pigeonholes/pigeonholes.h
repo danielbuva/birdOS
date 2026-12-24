@@ -2,7 +2,7 @@
 /* Pigeonholes: a theme for the menu (apps/pigeonholes/README.md). The menu as a
  * wall of twelve compartments a page, on paper white, with a perch and a clock
  * below. What is chosen lifts, a page slides and what is opened grows to fill
- * the screen. Part of bird-launcher.c, built with -DPIGEONHOLES.
+ * the screen. Part of bird-launcher.c, a look (launcher/bird-look.h).
  *
  * The menu itself is the launcher's: its tree, lists, settings, search, saved
  * places and launches. This file decides what they look like and what the
@@ -956,23 +956,24 @@ static void pg_put(void) {
     framebuffer_barrier();
 }
 
-static int pg_screen(void) {
-#ifdef PIGEON_GUEST /* tools/frontend/check.py: an emulated screen of the same shape */
-    if (fb_fix.line_length == RG34XX_FB_STRIDE && fb_var.bits_per_pixel == 32U)
-        framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
-#endif
-    return framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888;
-}
-
 /* A new frame after anything changed: what kind of movement leads to it. 0:
  * this framebuffer is not the handheld's, and the plain menu draws itself. */
+static int pg_opens(void);
+
 static int look_frame(void) {
     u32 code, depth;
     u64 now = boot_ms();
-    if (!pg_screen()) return 0;
+    if (!look_screen()) return 0;
     pg_read_clock();
     /* Gone elsewhere: the open compartment closes by itself. */
     if (pg_open && (pg_code() != pg_open_code || selection != pg_open_row)) pg_open = 0;
+    /* Back from a game: its compartment is still open, so one A plays again. */
+    if (!pg_shown && PIGEON_PREVIEW && view != VIEW_MENU && !pg_panel() &&
+        item_on_row(selection) < ITEM_NODE && pg_opens()) {
+        pg_open = 1;
+        pg_open_code = pg_code();
+        pg_open_row = selection;
+    }
     code = pg_code();
     depth = pg_depth();
     if (pg_shown && (code != pg_at.code || depth != pg_at.depth ||
@@ -996,6 +997,9 @@ static int look_frame(void) {
         pg_at.kind = PG_MOVE;
         pg_at.started = now - PG_FRAME_MS;
     }
+#ifdef LOOK_ANIMATE_AFTER_APPS
+    if (!look_may_animate()) pg_at.kind = PG_STILL;
+#endif
     pg_at.code = code, pg_at.depth = depth, pg_at.row = selection, pg_at.open = (u32)pg_open;
     if (pg_at.kind == PG_MOVE) {
         u32 t = pg_eased(now, PG_MOVE_MS);
@@ -1013,7 +1017,8 @@ static int look_frame(void) {
 
 /* Before anything can be chosen: the paper and the perch. */
 static int look_startup(void) {
-    if (!pg_screen()) return 0;
+    if (!look_screen()) return 0;
+    if (input_fd >= 0) return 1; /* the whole wall follows at once */
     pg_paper();
     pg_round((struct pg_rect){24, 376, 672, 3}, 1, 0xc3c8ceU, 0xc3c8ceU, 256U);
     pg_icon(262, 406, PI_BIRD, 38, PG_INK, 256U);
@@ -1027,7 +1032,14 @@ static int look_startup(void) {
  * nothing is there). 0: not ours, the launcher's own meaning holds. */
 static int look_move(u32 code, int *direction, u32 *steps) {
     u32 count = current_count(), cell = selection % PG_CELLS;
-    if (pg_open || pg_panel() || !pg_screen() || !count) return 0;
+    if (pg_panel() || !look_screen() || !count) return 0;
+    *direction = 0;
+    *steps = 0U;
+    if (pg_open) /* holds still: only a setting takes left and right */
+        return code == BTN_DPAD_UP || code == BTN_DPAD_DOWN || code == H700_BTN_TL ||
+               code == H700_BTN_TR || code == H700_BTN_TL2 || code == H700_BTN_TR2 ||
+               ((code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT) &&
+                selected_kind() != MENU_KIND_SETTING);
     *steps = 1U;
     if (code == BTN_DPAD_LEFT) *direction = -1;
     else if (code == BTN_DPAD_RIGHT) *direction = 1;
@@ -1064,7 +1076,7 @@ static int pg_opens(void) {
 /* A, B and the rest where a compartment is open. 1: done here. */
 static int look_press(u32 code, int *redraw) {
     *redraw = 0;
-    if (pg_panel() || code_state || !pg_screen()) return 0;
+    if (pg_panel() || code_state || !look_screen()) return 0;
     if (pg_open) {
         if (code == BTN_SOUTH && pending_replacement != PENDING_REPLACEMENT_CONFIRM) {
             chime(CHIME_BACK);
@@ -1072,12 +1084,6 @@ static int look_press(u32 code, int *redraw) {
             *redraw = 1;
             return 1;
         }
-        /* A compartment holds still: only a setting takes left and right. */
-        if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN || code == H700_BTN_TL ||
-            code == H700_BTN_TR || code == H700_BTN_TL2 || code == H700_BTN_TR2)
-            return 1;
-        if ((code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT) && selected_kind() != MENU_KIND_SETTING)
-            return 1;
         return 0;
     }
     if (code == BTN_EAST && pg_opens()) {
@@ -1098,6 +1104,7 @@ static int pg_awake(void) { return pg_shown && !saver && !menu_dim_level; }
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 wait;
     if (!pg_awake()) return timeout_ms;
+    timeout_ms = look_hold_timeout(boot_ms(), timeout_ms);
     if (pg_at.kind != PG_STILL) wait = PG_FRAME_MS;
     else wait = (u64)(61 - pg_seconds() % 60) * 1000UL; /* the clock */
     return wait < timeout_ms ? wait : timeout_ms;
@@ -1105,6 +1112,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
 
 static void look_service(void) {
     if (!pg_awake()) return;
+    (void)look_hold_over(boot_ms());
     if (pg_at.kind == PG_MOVE) {
         u32 t = pg_eased(boot_ms(), PG_MOVE_MS);
         pg_scene(t, 256U - t, pg_at.from_row);

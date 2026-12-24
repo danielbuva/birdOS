@@ -55,3 +55,15 @@ Not legal advice. What remains:
 | --- | --- |
 | [`launcher/pigeonholes/pigeonholes.h`](../../launcher/pigeonholes/pigeonholes.h) | The look and what the D-pad, A and B mean |
 | [`tools/pigeonholes/`](../../tools/pigeonholes) | Icons and letters (generator), the font and its license |
+
+```sh
+python3 -B tools/look/demo.py pigeonholes /tmp/out  # film the real menu on a computer, invented titles
+sh tools/look/build.sh pigeonholes /tmp/pg          # both programs
+sh apps/pigeonholes/build.sh FOLDER                 # then, where the keys are:
+python3 tools/apps/app.py pack FOLDER APPS_KEY pigeonholes-1.birdapp BUILD_KEY
+# the frontend check (docs/FRONTENDS.md), in an emulated handheld:
+sh tools/look/build.sh pigeonholes /tmp/pgg -DLOOK_GUEST
+```
+
+`-DLOOK_ANIMATE_AFTER_APPS` also holds every movement until applications are ready
+([the shared switch](../../docs/FRONTENDS.md#adding-a-look)).

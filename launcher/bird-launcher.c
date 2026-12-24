@@ -7633,6 +7633,10 @@ static int decode_navigation_event(const struct input_event *event,
     if (code_state) return NAVIGATION_EVENT_NONE; /* a press of the code */
     /* The search screen moves in two ways of its own (bird-search.h). */
     if (view == VIEW_SEARCH || view == VIEW_CHOICES) return NAVIGATION_EVENT_NONE;
+#ifdef LOOK_MOVES
+    if (event->type == EV_KEY && event->value == 1 && look_move(event->code, direction, steps))
+        return *steps ? NAVIGATION_EVENT_MOVEMENT : NAVIGATION_EVENT_NONE;
+#endif
     if (event_changes_setting(event)) return NAVIGATION_EVENT_NONE;
     if (event->type == EV_KEY && event->value == 1) {
         if (event->code == BTN_DPAD_UP || (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_LEFT)) {
