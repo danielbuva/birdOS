@@ -24,7 +24,7 @@ One colour for each month, darker at night, the date and the Clock app's time an
 battery, the setting's value at the right, a game's picture at the lower right. Search, "Add
 to" and a game's emulator and power have their own screens in the same look.
 
-**Not there yet:** menu sounds of its own ([it can bring them](../../docs/FRONTENDS.md#a-looks-sounds), none made yet), game clips,
+**Not there yet:** game clips,
 pictures in rows or behind, the colours of the in-game menu (a `look` file), accented letters in
 Spanish and Portuguese (those words use the plain menu's letters).
 
@@ -103,3 +103,7 @@ tools/frontend/check.py KERNEL MODULES /tmp/xmg/bird-launcher-early /tmp/xmg/bir
 
 A theme's early program needs a signature of a key of the build, so a release of it is made
 where that key is.
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
