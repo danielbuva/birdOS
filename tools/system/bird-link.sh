@@ -170,18 +170,25 @@ bt_down() {
 	"$BLUETOOTH" off && rm -f "$BT_OFF"
 }
 
+relay_lives() {
+	local pid=
+	read -r pid <"$RUN/btlink.pid" && kill -0 "$pid"
+} 2>/dev/null
+
 # The relay outlives this script, as long as the game. One of its files says
 # how it went; which one to wait for comes as the arguments.
 relay() {
-	local side=$1 code=$2 name
+	local side=$1 code=$2 name alive
 	shift 2
 	rm -f "$RUN/up" "$RUN/none" "$RUN/refused" "$RUN/locked" "$RUN/linked" "$RUN"/ready-*
 	"$LINKD" "$side" "$code" "$RUN" </dev/null &
 	printf '%s\n' "$!" >"$RUN/btlink.pid"
 	for ((i = 0; i < TRIES * 4; i++)); do
+		relay_lives; alive=$?
 		for name; do
 			[ ! -e "$RUN/$name" ] || { say "bluetooth=$name"; [ "$name" = up ]; return; }
 		done
+		[ "$alive" -eq 0 ] || { say bluetooth=ended; return 1; }
 		sleep 0.2
 	done
 	say bluetooth=timeout
@@ -192,6 +199,7 @@ bt_wait() {
 	case "$1" in netplay|cable) ;; *) return 2 ;; esac
 	for ((i = 0; i < TRIES * 4; i++)); do
 		[ ! -e "$RUN/ready-$1" ] || return 0
+		relay_lives || { say wait=link-lost; return 1; }
 		sleep 0.2
 	done
 	say wait=timeout

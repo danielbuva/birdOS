@@ -64,6 +64,22 @@ order costs 60% more. An indirect branch whose targets repeat in order is
 guessed right even with one shared branch: splitting an interpreter's dispatch
 saves 3 cycles for each step, not a wrong guess.
 
+## Its known faults
+
+Two faults of the r0p4 design make compilers insert extra code: 835769 (a 64-bit multiply-accumulate right after a
+memory access) and 843419 (`adrp` at the end of a page). **Ours has both repaired, so no recipe needs
+`-mfix-cortex-a53-835769` or `--fix-cortex-a53-843419`.** Arm's
+[errata notice](https://documentation-service.arm.com/static/5fa29fddb209f547eebd361d) (section 2.2.5) says that bit 7 and
+bit 8 of `REVIDR_EL1` mark a chip with the repair. B reads `0x380` on all four cores, so both bits are set (measured
+2026-12-24). Linux agrees: it looks for 843419 and reports only 845719. TF-A tests the same bits.
+
+- Read it again on a unit from another batch: `/sys/devices/system/cpu/cpu0/regs/identification/revidr_el1`. Without bit 7 or 8
+  that unit needs other programs: RetroArch alone has 1,494 multiply-accumulates right after a memory access and
+  331 `adrp` at a page's end, and nothing in our programs avoids them.
+- 845719 (a 32-bit program's load after a 64-bit one) is not repaired. Linux works around it, and `ARM64_ERRATUM_845719` must stay
+  on as long as 32-bit programs run. 855873 (cache cleaning) is handled by BL31 at every start.
+- `ARM64_ERRATUM_843419` in the kernel costs one detour and can stay.
+
 ## What it changed
 
 | Code | Before | After | State |
