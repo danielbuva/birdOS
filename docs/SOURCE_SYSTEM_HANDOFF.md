@@ -186,7 +186,9 @@ of an installed app. `offline.py build-verify` accepts it for four loaders, bird
 Its power-cut check, updating from 17, passed at every write for installing, going back, installing again and repair. **Keep failed
 after 8 of 337 cuts**: 18's own updater refuses the short names that a cut deletion of the old build leaves. The console still starts and
 no save is touched. `main` fixes it (255e1f6b), so don't use Keep in build 18's own Tools > Update either: remove 17 over USB with `main`'s
-`bird-update.py accept`. On A the install took 101 s, the file map was clean before and after, the saves are the same, and the screen's clock
+`bird-update.py accept`. With `main`'s updater (861eeb98) Keep then passed at all 337 cuts, and repair at all but one of 568,698: a cut
+after write 568693 leaves `Bird/log/rescue.txt` naming free blocks, which a later save could be given too. No other file is named.
+f003e4bf changes how that log is written. Whether it closes exactly this cut is still to be looked at. On A the install took 101 s, the file map was clean before and after, the saves are the same, and the screen's clock
 registers read the same as under 17, so the shorter clock search picks the same settings there.
 
 | Build 18 | SHA-256 |
