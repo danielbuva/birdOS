@@ -1,5 +1,5 @@
 # On the unit, detached, under quiet.sh, with lab.sh on and shadow.sh on. argv: OUT GAMES ARM...   Many games, each with the installed and with the new emulator.
-# After the arms, a game starts once more with `new` from what `old` saved (new-cross): the position and the battery save, for the N64 only the battery save, since its cores can't read each other's positions.
+# After the arms, a game starts once more with `new` from what `old` saved (new-cross): the position and the battery save. For the N64 only the battery save, since its cores can't read each other's positions, and also `old` from what `new` saved (old-cross).
 # GAMES: one SYSTEM/FILE a line (N64, DREAMCAST or PSP). Lines that OUT already has are left out, so a stopped check goes on where it was.
 # ARM names a folder arms/ARM: `binds` holds "SYSTEM SOURCE TARGET" lines, laid over the program for one launch and taken off again. An empty file is the installed build, no file ends the run.
 # One launch, seconds from the first sound: nothing pressed until 25 (openings and demos), START and A until 55, then A held with the stick forward until 85.
@@ -202,14 +202,14 @@ def inside(o, name, rel):
 def saves(rel): return {f[27:]: [os.path.getsize(f), hashlib.sha256(open(f, 'rb').read()).hexdigest()[:8]] for f in sorted(kept(rel))}
 
 
-def once(rel, arm, cross=False):   # cross: this arm opens what the arm `old` saved, and nothing else
+def once(rel, arm, cross=False):   # cross: this arm opens what the arm CROSS saved, and nothing else
     psp = rel.startswith('PSP/'); name = short(rel)+'-'+arm; o = dict(game=rel, arm=arm, heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'
     if SCENES: o['scene'] = f'{SCENES}/{short(rel)}.ppst'
     open(L+'scene', 'w').write(o.get('scene', ''))   # the arms' wrapper reads it
     if cross: name += '-cross'; o['arm'] = arm+'-cross'
     for f in positions(rel)+(kept(rel) if cross else [])+(glob.glob(PSPS+'*') if psp else []): os.path.isfile(f) and os.unlink(f)
     if psp: fresh()
-    if cross and os.path.isdir(L+'old-pos'): shutil.copytree(L+'old-pos', '/storage/bird-data', dirs_exist_ok=True)
+    if cross and os.path.isdir(L+cross+'-pos'): shutil.copytree(L+cross+'-pos', '/storage/bird-data', dirs_exist_ok=True)
     o['saves before'] = saves(rel)
     mark = r('/proc/uptime').split()[0]; keep = [], []; shot = None
     try:
@@ -221,9 +221,9 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm `old` sa
         if not cross: o['start'] = launch(rel); keep = play(o, name, psp); LOG and emulator() and inside(o, name, rel)
         if 'crash' not in o and not cross:
             o['leave'] = leave(); wait(lambda: not busy() and not claims(), 60, 'the save stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
-            if arm == 'old' and 'stopped' not in o and not psp:   # before going on: these are what the old core saved
-                shutil.rmtree(L+'old-pos', ignore_errors=True)
-                for f in ([] if rel.startswith('N64/') else positions(rel))+kept(rel): os.path.isfile(f) and (os.makedirs(os.path.dirname(L+'old-pos'+f[18:]), exist_ok=True), shutil.copy2(f, L+'old-pos'+f[18:]))
+            if arm in ('old', 'new') and 'stopped' not in o and not psp:   # before going on: these are what this core saved
+                shutil.rmtree(L+arm+'-pos', ignore_errors=True)
+                for f in ([] if rel.startswith('N64/') else positions(rel))+kept(rel): os.path.isfile(f) and (os.makedirs(os.path.dirname(f'{L}{arm}-pos{f[18:]}'), exist_ok=True), shutil.copy2(f, f'{L}{arm}-pos{f[18:]}'))
         if 'crash' not in o:
             if rel[:3] in ('PS/', 'GBA'):   # where the script got to: a position for late.py, when the last picture shows play
                 for f in positions(rel)+kept(rel): os.path.isfile(f) and shutil.copyfile(f, L+'shots/'+name+(os.path.splitext(f)[1] if f.endswith(('.srm', '.png')) else '.state'))
@@ -253,8 +253,8 @@ for n, rel in enumerate(x.strip() for x in open(games) if x.strip()):
         if not os.path.exists(f'{L}arms/{arm}/binds'): sys.exit('nothing to lay over for '+arm)
         if os.path.exists(L+'stop'): sys.exit('stopped')
         if (rel, arm) not in done: once(rel, arm)
-    if not SCENES and not rel.startswith('PSP/') and os.path.isdir(L+'old-pos'):
-        for arm in arms:
-            if arm == 'new' and (rel, arm+'-cross') not in done: once(rel, arm, True)
-        shutil.rmtree(L+'old-pos')
+    if not SCENES and not rel.startswith('PSP/'):
+        for arm, other in ('new', 'old'), ('old', 'new'):
+            if arm in arms and os.path.isdir(L+other+'-pos') and (arm == 'new' or rel.startswith('N64/')) and (rel, arm+'-cross') not in done: once(rel, arm, other)
+        for x in 'old', 'new': shutil.rmtree(L+x+'-pos', ignore_errors=True)
 open(out+'.done', 'w').close()
