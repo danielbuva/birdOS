@@ -135,6 +135,10 @@ Watch for these:
 - Start one game the script way (the run-content.sh fallback), after 2876618 removed six files.
 - The `cores` stage now runs [check-runahead.py](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames) on Nestopia, Snes9x, Gambatte, Beetle PCE Fast and Gearsystem, and stops if one of them isn't exact. Run it once by hand on the canonical mGBA and Genesis Plus GX: it exits 0.
 
+**The build after 20** also needs fresh volumes, `bird-source-2025.02.21` and its
+`-armhf` pair: the [upstream security fixes](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20)
+change Buildroot and FFmpeg, and no Docker build of them has run yet.
+
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
 2. Not covered on build 11: sound in DraStic and in a real PSP game (PPSSPP only opened a dummy file), a game queued before boot, headphones in and out during play, lid closed (muted) and open (same level), USB and Bluetooth headsets.
@@ -345,6 +349,30 @@ Watch for these:
 - **B40 The power light (build 19 or later, A, needs eyes):** Manage > Hardware > Battery > RED LIGHT AT shows 35%. Above that charge the light is steady green. Choose 50% with the battery under it: red at once, green again at a choice under the charge. With the cable in it follows the same rule. Sleep and wake: dark asleep, the right colour within 40 s. Note whether green and red are ever lit together. With a loader built after 2026-12-24: green from the moment it lights, never red, on a charged unit.
 
 - **B41 The radio's controller can be bound again (any unit but B, a build with `bird-network.sh chip`, over USB):** the [recovery](WIFI.md#a-radio-that-didnt-answer-at-start) for a radio missed at start has not run on the real controller. With Wi-Fi closed and Bluetooth off: `echo 4021000.mmc >/sys/bus/platform/drivers/sunxi-mmc/unbind`, then the same name into `bind`. `dmesg` shows a new SDIO card at address 0001 on `mmc2`, `rtw88` loads, and Manage > Network > Wi-Fi lists networks. Then Bluetooth on finds devices.
+- **B42 The early first game (build 20 or later, A or C):** a game chosen before the menu's shell is there starts beside it
+  ([row 9](APPS_READY_PATH.md#what-could-change-ranked)). With build 19 and build 20's two start switches, A's shell takes over at 550 ms and applications are ready at 375. Off without
+  the file `Bird/dev/first-game` on BIRD-DATA, and removing it takes it back. Use a card where nobody but the owner plays, no app takes part in
+  games (Playtime), and the first entry of Recent is a Game Boy game from the first card. Any of these leaves the game to the shell, as today.
+
+  **Part 1, times, needs no hands (starts from memory, USB, nothing installed).** Build [early-press](../tools/bench/early-press.c) with the
+  compiler line of `bird-warm` in `early.sh`, put it into the trial's early archive, and add as last line of the trial's `mount-storage.sh`:
+  `/usr/sbin/early-press /dev/input/event4 330 316 370 305 &`. That is Menu, which opens Recent, then A. Complete guest first, both arms, with a power cut in the early game and a press that comes too early. On A it belongs to the first trial of build 20 from memory, after the plain starts. On the
+  handheld eight starts without the file and eight with it, the first of each not counted. Per start:
+  1. `dmesg` has `early-press code=305 at_us=`, and `/run/bird/initramfs-launcher.log` has `launch_request boot_ms=` right after it. No such
+     line means that Recent was not there yet: press A later, the same for both arms.
+  2. After the game, `Bird/log/stock-root-content-latest.log` has its stages in both arms (`Bird content stage=session-start uptime=`,
+     `provider-start`). With the file the shell's log also says `bird first game owner=... joined`. Compare the press to `provider-start`, and
+     to the first picture where the trial can see it: the game's files may take longer while the shell still loads.
+  3. Leave with the exit chord. The menu is back on the same row, `/run/bird/first-game` ends in ` 0`, and the save is there.
+  `systemctl is-system-running` says `starting` until that game ends, so wait for `applications ready` in the log and not for that.
+
+  **It passes when** the game starts at least 100 ms sooner in the median, no start is later than the slowest without, and every game comes back
+  to the menu.
+
+  **Part 2, by hand, about 5 minutes (dani or anyone beside it, with the file, ordinary starts).** (1) Switch on, press Menu and then A as soon as the
+  picture is there, three times: the game comes, sound too, the exit chord leads back to the row. (2) Once wait ten seconds before A: the
+  same. (3) Once switch off with the power button in such a game: it saves and goes off, and the next start resumes there. (4) Once close
+  the lid in it and open it again. Afterwards remove the file, or say that it may stay on for the next build.
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.
@@ -361,6 +389,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
 | Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#the-one-session-with-dani), dimming [by hand](IDLE_POWER.md#dimming-by-hand) | Installed |
 | Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
+| Upstream security fixes (the build after 20, C, B for the PSP movie) | [UPSTREAM_SECURITY_REVIEW](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20) | On main for the build after 20. The Docker build is owed, in no build |
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
@@ -464,7 +493,13 @@ build 17 or later. Unattended except SP7. Stop at the first lost or changed save
 
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.
-- A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
+- **U1 Pin PE6 on a known unit** ([why](UNIT_SETUP.md#what-only-a-unit-can-show)): it should read low with its pull-up on.
+  Reading it switches the pin from function 7 to an input for a moment, so the unit's owner thread gives the slot. Nothing is written to the card.
+- **U2 The way out of a dark screen** (a trial build with `PANEL2 = 1`, dani beside the unit): put `update/panel2.conf` in place of
+  the start file and restart. The picture is dark or wrong. Over SSH the ID should still read 305201. Then off, L2 + R2 and on:
+  the unit restarts once by itself and the picture is back. If the ID can't be read, `PANEL2` stays 0.
+- **U3 A unit with the revised screen and LPDDR3 memory** (none here): a fresh card finds the screen on its first start
+  ([steps 3 to 5](UNIT_SETUP.md#what-only-a-unit-can-show)). Memory: set 14, 1.2 V and 1024 or 512 MiB, then [LPDDR3](LPDDR3.md#before-writing-a-unit) steps 4 and 5.
 - C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only). The [stress run](C_RESTART.md#the-stress-run-on-c) did what loops 6 and 7 were for.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.
 - HDMI sound: with TV2 to TV9 in [HDMI](HDMI.md#on-a-handheld), also headphones and a Bluetooth headset while on the TV: the jack changes nothing, the headset takes the sound.

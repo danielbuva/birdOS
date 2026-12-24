@@ -149,6 +149,20 @@ class Themes(console.Handheld):
         self.assertEqual(text.replace(b"/bird-menu/v1/plain-1.cpio.gz", b"/bird-releases/v1/bird-initramfs.cpio.gz"),
                          self.plain)
 
+    def test_a_theme_leaves_the_screen_alone(self):
+        self.with_panel2()
+        self.plain = (self.flash/"bird-releases/v1"/u.PANEL2).read_bytes()
+        put(self.flash, u.SELECTOR, self.plain)
+        self.theme()
+        self.use()
+        self.assertEqual((self.started(), u.start_file(self.flash)), (("plain", "1"), u.PANEL2))
+        self.copy("v2", 2, 1, panel2=True)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.started("v2"), u.start_file(self.flash)), (("plain", "1"), u.PANEL2))
+        t.leave(self.flash, self.data, "v2", self.root/"run")
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), (self.flash/"bird-releases/v2"/u.PANEL2).read_bytes())
+
     def test_back_to_ours_leaves_nothing(self):
         before = u.inventory(self.flash)
         self.theme()

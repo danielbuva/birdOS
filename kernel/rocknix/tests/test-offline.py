@@ -39,13 +39,17 @@ def archive(version):
     return base + bytes(-len(base) % 512) + themes.packed(ours)
 
 
-def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS, pack=None):
+def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS, pack=None,
+            panel2=False):
     """pack: bird/ as one file. test-packed.py runs the update tests with it for every build but the first."""
     pack = version != "v1" and bool(os.environ.get("BIRD_TEST_PACK")) if pack is None else pack
     root = f"/bird-releases/{version}"
     selector = (f"LABEL BIRD\n  LINUX {root}/KERNEL\n  INITRD {root}/bird-initramfs.cpio.gz\n"
                 f"  FDT {root}/dtb.img\n  APPEND bird_release={version}\n")
     put(boot, u.SELECTOR, selector.encode())
+    if panel2:  # A build for both screens (docs/UNIT_SETUP.md).
+        put(boot, u.PANEL2, u.second_panel(selector.encode(), version))
+        put(boot, u.PANEL2_TREE, b"revised"+version.encode())
     for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh",
                  "bird/bird-launcher", "bird/run-content.sh"):
         put(boot, path, (path+version).encode())

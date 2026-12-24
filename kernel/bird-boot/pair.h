@@ -3,8 +3,7 @@
 #ifndef PAIR_H
 #define PAIR_H
 
-#include "boot.h"
-
+/* What the file begins with. */
 #define PAIR_TURN	0x10000UL
 struct pair_head {
 	u32 mark[4];
@@ -29,11 +28,11 @@ bool pair_begin(const struct pair_head *first, u64 from, u32 bytes, u64 room);
 bool pair_second_on(void);
 void pair_unpack(u64 there, u64 to_come);
 u64 pair_end(void);
+struct file;
+bool pair_stress(const struct file *kernel, void *report, void (*feed_watchdog)(void));	/* check/stress.h */
 /* start.S */
 void second(void);
-void pen(void);
-extern char pen_end[];
-#define pen_code ((char *)pen)
+extern char arrive[], pen_end[];
 #else
 static inline bool pair_known(const void *start) { return false; }
 static inline bool pair_begin(const struct pair_head *first, u64 from, u32 bytes, u64 room) { return false; }

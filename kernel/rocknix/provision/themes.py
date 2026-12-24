@@ -549,8 +549,9 @@ def signed(flash, data, release):
     boot = flash/"bird-releases"/u.release_id(release)
     desc = u.read_description(*u.described(data, release), boot/"update/trust.pubs")
     u.require(desc["release"] == release and u.selected(flash/u.SELECTOR) == release, "restart first")
-    u.require(u.record(boot/u.SELECTOR) == desc["boot"][u.SELECTOR]
-              and u.plain_selector(flash/u.SELECTOR)[0] == (boot/u.SELECTOR).read_bytes(), "damaged selector")
+    start = u.fits_screen(flash, desc)
+    u.require(u.record(boot/start) == desc["boot"][start]
+              and u.plain_selector(flash/u.SELECTOR)[0] == (boot/start).read_bytes(), "damaged selector")
     u.require(u.record(boot/ARCHIVE) == desc["boot"][ARCHIVE], "damaged start archive")
     return boot, desc
 
@@ -598,7 +599,7 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     u.require(u.shutil.disk_usage(flash).free >= len(content) + later + u.MARGIN, "no room on the boot drive")
     # From here to the new selector nothing may tidy: it names no archive yet.
     write(content, target, flash/"bird-releases"/u.SCRATCH, work)
-    plain = (boot/u.SELECTOR).read_bytes()
+    plain = (boot/u.start_file(flash)).read_bytes()
     ours = f"/bird-releases/{release}/{ARCHIVE}".encode()
     u.require(plain.count(ours) == 1, "damaged selector")
     write(plain.replace(ours, f"/{u.THEMES}/{release}/{name}.cpio.gz".encode()),
@@ -613,8 +614,9 @@ def leave(flash, data, release, work):
     boot, desc = signed(flash, data, release)
     u.check_selector_scratch(flash)
     u.ready(flash)
-    write((boot/u.SELECTOR).read_bytes(), flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
-    u.require(u.record(flash/u.SELECTOR) == desc["boot"][u.SELECTOR], "the choice failed")
+    start = u.start_file(flash)
+    write((boot/start).read_bytes(), flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
+    u.require(u.record(flash/u.SELECTOR) == desc["boot"][start], "the choice failed")
     u.tidy(flash)
     keep_sounds(data, work)
 

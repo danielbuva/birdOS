@@ -289,7 +289,8 @@ can be hit, whatever its buffer.
 | | Now | With the fix |
 | --- | --- | --- |
 | C, V-Rally 3, stops in four minutes, build 17 | 5, then 1, 4 and 3 | owed |
-| A, N64 games, stops in 11 minutes, build 18 | at least 7 | owed |
+| A, N64 games, stops in 11 minutes, build 18 | at least 7 | not repeated |
+| A, Majora's Mask, Paper Mario, Banjo-Kazooie, stops in five minutes each from power-on, build 19 from memory | 4, 3 and 3 | **0, 0 and 0** |
 | C, block ends read wrong when asked without a pause | 953 of 1876 | 0 of 5628 |
 
 The fix is Linux's own, [c90b6973daa3](https://git.kernel.org/linus/c90b6973daa3)
@@ -298,7 +299,8 @@ not in 7.0.11): read the address again, and start over if it moved. It is in [h7
 The last row is that rule run beside a playing game from a small program that
 only reads the engine's registers. It costs one more register read, and at worst
 about 1.5 us at a block's end. The buffers stay as they are, so a press is heard
-no later. Owed: a kernel with it on C, the same four minutes, muted.
+no later. With it A's sound ran at 48,000.0 frames a second for the whole 15 minutes, without an underrun or a new kernel
+message (2026-12-24, volume 0). Owed: V-Rally 3 on C, three times four minutes, with a build that has it, and dani's ears.
 
 ### Clicks at a game's edges
 
@@ -314,6 +316,13 @@ end fades while its position is saved. In play it costs one copy of two numbers 
 [check-sound-edges.py](../tools/cloud/check-sound-edges.py) plays an even tone through a real RetroArch and sound
 server on a computer, with a late picture every 0.8 s, two pauses and an end in each of six games: **66 clicks
 before, none after**, the same 16 s of tone. Next: a build with it, heavy N64 and Dreamcast games on C, dani's ears.
+
+**PSP, DS and ports** play through the PulseAudio server, so their edges are smoothed there, in
+[pipewire-soft-edge.patch](../tools/system/pipewire-soft-edge.patch), off as well: where a program is late, pauses, closes its sound or ends. The
+program is answered at once, as before. Its stream then fades out and rests or goes by itself, after 0.1 s at the latest.
+[check-server-edges.py](../tools/cloud/check-server-edges.py) runs eight programs against PipeWire 1.6.12 on a computer: **64 clicks before, none after**,
+and no stream stays awake in a pause. What it can't smooth is silence that a program writes into its own sound, as SDL does
+for `SDL_PauseAudioDevice`. Next: the same build, one PSP, one DS game and one port on C, left with the exit chord.
 
 The amplifier is another matter: it comes on within 3.6 ms after the line output in six cold starts on C, because
 [h700-codec.patch](../tools/system/h700-codec.patch) took out Linux's wait of 700 ms. Whether that pops, only an ear

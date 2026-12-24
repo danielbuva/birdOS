@@ -62,7 +62,7 @@ usr/lib/libssl.so.3 100
 usr/lib/libsystemd.so.0.39.0 100
 usr/lib/libudev.so.1.7.9 100
 usr/lib/libz.so.1.4 100
-usr/lib/libzstd.so.1.5.7 100
+usr/lib/libzstd.so.1.6.0 100
 usr/lib/modprobe.d/systemd.conf 100
 usr/lib/os-release 100
 usr/lib/pipewire-0.3/libpipewire-module-access.so 100
@@ -155,7 +155,7 @@ usr/lib/libGLESv2.so.2.0.0 50
 usr/lib/libSDL2-2.0.so.0.3000.12 50
 usr/lib/libbz2.so.1.0.8 50
 usr/lib/libdrm.so.2.124.0 50
-usr/lib/libexpat.so.1.13.1 50
+usr/lib/libexpat.so.1.14.0 50
 usr/lib/libfontconfig.so.1.15.0 50
 usr/lib/libfreetype.so.6.20.2 50
 usr/lib/libgbm.so.1.0.0 50

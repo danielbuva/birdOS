@@ -375,7 +375,7 @@ def main():
             raise SystemExit(f"back after {took:.0f} s, before the watchdog could have fired")
         print(f"stopped before mounting and not fed: back in {selected} {took:.0f} s after the start")
     else:
-        trial = wait(working, 60)
+        trial = wait(working, 120)    # check/stress.h of bird-boot takes about a minute
         if running() != release or not trialled():
             raise SystemExit(f"{running()} answered instead: the trial did not come up")
         print(f"{release} answered after {time.time() - begin:.0f} s")

@@ -33,6 +33,9 @@ dev["OPTIONAL_SOURCE_KERNEL_INPUTS"].clear()
 digest = dev["sha256_file"]
 # 1 leaves out of dtb.img what Linux only reads to skip it (small_tree.py). Has run on no handheld.
 SMALL_TREE = 0
+# 1 also ships the tree of the revised screen (docs/UNIT_SETUP.md). A first start
+# and L2+R2 then ask the screen which it is. No unit with that screen was tried.
+PANEL2 = 0
 
 
 def source_input_header():
@@ -68,10 +71,9 @@ def install(src, dest, executable=False):
     dest.chmod(0o755 if executable else 0o644)
 
 
-def display(card, dtb, hdmi):
+def display(target, dtb, hdmi):
     if hdmi not in ("on", "off"):
         raise ValueError("expected HDMI on or off")
-    target = card / "dtb.img"
     # The existing transform checks both input and panel-only hashes.
     subprocess.run([sys.executable, INTEGRATION / "trim/make-hdmi-off-dtb.py", dtb, target], check=True)
     # The audio session routes HDMI sound itself (docs/HDMI.md).
@@ -154,7 +156,11 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
     install(work / "linux/Image.zst", card / "KERNEL", True)
-    display(card, work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
+    display(card / "dtb.img", work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
+    if PANEL2:
+        import offline
+        display(card / offline.PANEL2_TREE, work / "linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb", hdmi)
+        (card / offline.PANEL2).write_bytes(offline.second_panel(selector.read_bytes(), release))
     (card / "SYSTEM").touch()
     base = (work / "early/base.cpio.gz").read_bytes()
     overlay = (work / "overlay/card/bird-initramfs.cpio.gz").read_bytes()

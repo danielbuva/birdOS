@@ -57,7 +57,16 @@ static void watchdog(u32 mode)
 	writel(0x0a57 << 1 | 1, WATCHDOG + 0x10);
 }
 
-static void __attribute__((noreturn)) go(u64 entry, u64 tree, u64 to, u64 from, u64 bytes)
+#ifdef STRESS
+/* Before each round. One start has eight seconds for the card, many have more. */
+static void feed_watchdog(void)
+{
+	watchdog(WATCHDOG_16S);
+	card_renew();
+}
+#endif
+
+static void __attribute__((noreturn)) go(u64 entry, u64 tree, u64 to, u64 from, u64 bytes, u64 icache)
 {
 	typeof(leave) *there = (void *)LEAVE;
 	u64 size = leave_end - (char *)leave;
@@ -65,7 +74,7 @@ static void __attribute__((noreturn)) go(u64 entry, u64 tree, u64 to, u64 from, 
 	memcpy(there, leave, size);
 	cache_write(LEAVE, LEAVE + size);
 	asm volatile("ic iallu; dsb sy; isb");
-	there(entry, tree, to, from, bytes);
+	there(entry, tree, to, from, bytes, icache);
 	__builtin_unreachable();
 }
 
@@ -86,7 +95,7 @@ static void __attribute__((noreturn)) uboot(bool all)
 		if (~crc == UBOOT_CRC) {
 			if (all)
 				writel(COUNT_MAGIC, COUNT);
-			go(BASE, 0, BASE, UBOOT_COPY, sectors * SECTOR);
+			go(BASE, 0, BASE, UBOOT_COPY, sectors * SECTOR, 0);
 		}
 	}
 	/* Nothing can be read. After the second try stop, and blink to show it. */
@@ -361,6 +370,10 @@ static int tell_linux(void)
 		if (fdt_add_mem_rsv(tree, PEN, PEN_ROOM) || fdt_setprop(tree, node, "bird,held-core", cells, 16))
 			return ODD;
 	}
+#ifdef STRESS
+	if (fdt_setprop(tree, node, "bird,two-cores", cells, 64))
+		return ODD;
+#endif
 	if (panel_started)
 		tell_panel(tree);
 	if (fdt_pack(tree))
@@ -449,6 +462,12 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	if (!err) {
 		u64 bytes = two_halves ? pair_end() : unpack_end();
 
+#ifdef STRESS
+		if (two_halves && bytes && !pair_stress(&kernel, fdt_getprop_w((void *)TREE, fdt_path_offset((void *)TREE, "/chosen"),
+									       "bird,two-cores", NULL), feed_watchdog))
+			bytes = 0;
+#endif
+
 		ticks[T_UNPACKED] = ticks[T_PLACED] = counter();
 		err = !bytes || !placed(bytes) ? ODD : told.err ? told.err : tell_rest();
 		/*
@@ -482,5 +501,5 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	 */
 	if (!says("bird.unfinished=1"))
 		writel(0, COUNT);
-	go(KERNEL, TREE, 0, 0, 0);
+	go(KERNEL, TREE, 0, 0, 0, 1);
 }

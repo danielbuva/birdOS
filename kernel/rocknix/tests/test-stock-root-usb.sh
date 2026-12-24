@@ -414,10 +414,12 @@ rescue_case() {
 	mkdir -p "$CASE/flash/bird-releases/v1"
 	cat >"$CASE/flash/bird-releases/v1/bird-rescue" <<'EOF'
 #!/bin/sh
-printf 'rescue %s\n' "${1:-repair}" >>"$CASE/events"
+printf 'rescue %s\n' "${*:-repair}" >>"$CASE/events"
+if [ "${1:-}" = screen ]; then read -r ANSWER <"$CASE/screen"; exit "$ANSWER"; fi
 [ "${1:-}" = offer ] || exit 0
 [ -e "$CASE/go-back" ]
 EOF
+	echo 1 >"$CASE/screen" # the right one already
 	printf 'quiet bird_release=v1 rw\n' >"$CASE/cmdline"
 	chmod 0755 "$CASE/flash/bird-releases/v1/bird-rescue"
 	RESCUE_SHA=$(python3 -c 'import hashlib, sys
@@ -450,7 +452,7 @@ rescue_case rescue-declined
 hold_keys
 run_card check
 [ "$(cut -d' ' -f1,2 "$CASE/events" | grep -E '^(umount|rescue|publish|end)' | tr '\n' ' ')" = \
-	'umount /flash rescue offer publish rescue repair end reboot ' ] || die 'rescue order changed'
+	'umount /flash rescue screen rescue offer publish rescue repair end reboot ' ] || die 'rescue order changed'
 
 rescue_case rescue-went-back
 hold_keys
@@ -459,6 +461,37 @@ run_card check
 expect_event 'rescue offer'
 expect_event 'end reboot -f'
 reject_event publish
+
+# A card from a handheld with the other screen: nothing is asked before a picture is possible.
+rescue_case rescue-other-screen
+hold_keys
+echo 0 >"$CASE/screen"
+run_card check
+expect_event 'end reboot -f'
+reject_event 'rescue offer'
+reject_event publish
+
+# The first start asks once, and only when the build carries the other tree. The marker goes last.
+for SCREEN in none 0 1 2; do
+	rescue_case "first-screen-$SCREEN"
+	printf '#!/bin/sh\n' >"$CASE/flash/bird-grow"
+	chmod 0755 "$CASE/flash/bird-grow"
+	if [ "$SCREEN" != none ]; then
+		echo "$SCREEN" >"$CASE/screen"
+		mkdir "$CASE/flash/bird-releases/v1/update"
+		: >"$CASE/flash/bird-releases/v1/update/panel2.conf"
+	fi
+	run_card grow
+	case $SCREEN in
+		none) reject_event 'rescue ' ;;
+		*) expect_event "rescue screen $CASE/flash" ;;
+	esac
+	case $SCREEN in
+		none|1) [ ! -e "$CASE/flash/bird-grow" ] || die 'the first start never ends' ;;
+		*) [ -e "$CASE/flash/bird-grow" ] || die 'the screen is not asked again' ;;
+	esac
+	if [ "$SCREEN" = 0 ]; then expect_event 'end reboot -f'; else reject_event 'end '; fi
+done
 
 # A developer's own request is for the computer, so nothing is asked.
 rescue_case rescue-request
