@@ -181,7 +181,7 @@ Watch for these:
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
   3. Restart: how long is English visible before the words change? Play a game and come back: Spanish from the first picture.
-- **M2 Does the boot ROM use the clock's words?** Read only: copy the boot ROM with `sunxi-fel` and search it for 0x07000100 to 0x0700013c. Until then [the tiles stay out of them](MENU.md#the-first-picture).
+- **M2 Does the boot ROM use the clock's words?** The public H616 ROM does not ([BOOT_ROM](BOOT_ROM.md)): `rom-facts.py` shows whether that is this chip's ROM. Read only: copy the boot ROM with `sunxi-fel` and search it for 0x07000100 to 0x0700013c. Until then [the tiles stay out of them](MENU.md#the-first-picture).
 - **B2b Rows of parts left out:** with a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, PORTMASTER and IMPORT SAVES are gone, and so is the page Saves. Still right on the first frame after a game.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
 - **B4 Heat (f7158aa):** both trips bind on B, and the 60 °C step [slows nothing](GAMING_STACK.md#hardware-facts-that-shape-policy). Left: thirty minutes of a heavy game with the clock logged. Under 70 °C it stays at 1416 MHz; above, it drops and comes back.
@@ -378,8 +378,8 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | SunVox app | [apps/sunvox](../apps/sunvox/README.md#owed-on-a-handheld) | Built, on no unit |
 | Moonlight: delay part by part, Wi-Fi, buttons, sound (M1 to M9; the decoder needs a kernel with it) | [MOONLIGHT](MOONLIGHT.md#on-a-handheld) | Tested in an emulated machine against a real PC program, on no unit |
 | Themes: start time with none, one, several and one chosen, and the way back (TH1 to TH7, not in build 17) | [FRONTENDS](FRONTENDS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
-| Play > Together: two units, link and two players, saves (N1 to N11, and the round trip over Wi-Fi and Bluetooth, which needs no build) | [NETPLAY](NETPLAY.md#on-a-handheld) | Tried with two RetroArch on a computer, on no unit |
-| The menu inside a game (GM1 to GM9, needs the next RetroArch) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | Host-tested, tried with the real RetroArch on a computer, on no unit |
+| Play > Together: two units, link and two players, saves (N1 to N11, and the round trip over Wi-Fi and Bluetooth, which needs no build) | [NETPLAY](NETPLAY.md#on-a-handheld) | Wi-Fi hosting measured on A and C. Bluetooth re-test owed |
+| The menu inside a game (GM1 to GM12, needs the next RetroArch, PPSSPP and kiosk) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | Host-tested, tried with the real RetroArch on a computer, on no unit |
 | Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | Host-tested, on no unit |
 | Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |
 | Game notes (NT1 to NT3, needs the in-game menu) | [notes](../apps/notes/README.md#on-a-handheld) | Host-tested, on no unit |

@@ -50,6 +50,7 @@ only what the task needs:
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [bird-boot](kernel/bird-boot/README.md) (experiment), [LPDDR3 units](docs/LPDDR3.md) |
 | The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md), [brief for the Codex run](docs/FIRST_STAGE_BRIEF.md) |
+| What the boot ROM does, what of it depends on us, and early memory set-up (study) | [BOOT_ROM](docs/BOOT_ROM.md) |
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
 | Every instruction from reset to a ready app, counted, with ranked findings (audit) | [BOOT_AUDIT](docs/BOOT_AUDIT.md) |
 | Who calls what in Loader 2, BL31 and bird-boot, with counts: ask the map instead of reading the code | [LOADER_WEB](docs/LOADER_WEB.md) |

@@ -1,14 +1,15 @@
 --- a/libdrastouch.c
 +++ b/libdrastouch.c
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,8 @@
  #include <stdlib.h>
  #include <string.h>
  #include <math.h>
 +#include <unistd.h>
++#include "bird-pick.h"
  
  // --- Minimal GLES2 types and constants (no libGLESv2 header dependency) ---
  typedef unsigned int  GLenum;
-@@ -594,8 +595,45 @@
+@@ -594,8 +596,45 @@
      return result;
  }
  
@@ -54,7 +55,7 @@
      real_SDL_RenderPresent(r);
  }
  
-@@ -712,11 +750,41 @@
+@@ -712,11 +751,76 @@
      }
  }
  
@@ -64,11 +65,15 @@
 +#define BIRD_LOCK "/storage/bird-data/Bird/state/lock"
 +#endif
 +static int menu_button = -1, menu_key;
++// The handheld's own menu for every game (docs/GAME_MENU.md). NULL while it is off.
++static struct bird_pick *menu_pick;
++static SDL_JoystickID menu_pad;
 +static void find_menu_controls(void) {
 +    char line[128];
 +    int code;
 +    FILE *file;
-+    if (access(BIRD_LOCK, F_OK)) return;
++    menu_pick = bird_pick_open();
++    if (!menu_pick && access(BIRD_LOCK, F_OK)) return;
 +    menu_button = 11; // the seeded one, if the file does not say
 +    if (!(file = fopen("config/drastic.cfg", "re"))) return;
 +    while (fgets(line, sizeof(line), file)) {
@@ -87,16 +92,47 @@
 +           (int)event->key.keysym.sym == menu_key;
 +}
 +
++// "All settings" in the handheld's menu: press DraStic's own menu button for the
++// person, and let it go at the next look.
++static int picked_menu(SDL_Event *event) {
++    static unsigned seen;
++    static int down;
++    char id[28];
++    if (!event || !menu_pick) return 0;
++    if (!down && !(bird_pick_new(menu_pick, &seen, id) && !strcmp(id, "settings") &&
++                   access(BIRD_LOCK, F_OK)))
++        return 0;
++    down = !down;
++    memset(event, 0, sizeof(*event));
++    if (menu_button >= 0) {
++        event->type = down ? SDL_JOYBUTTONDOWN : SDL_JOYBUTTONUP;
++        event->jbutton.which = menu_pad;
++        event->jbutton.button = (Uint8)menu_button;
++        event->jbutton.state = down ? SDL_PRESSED : SDL_RELEASED;
++    } else if (menu_key) {
++        event->type = down ? SDL_KEYDOWN : SDL_KEYUP;
++        event->key.state = down ? SDL_PRESSED : SDL_RELEASED;
++        event->key.keysym.sym = menu_key;
++        event->key.keysym.scancode = SDL_GetScancodeFromKey(menu_key);
++    } else {
++        down = 0;
++        return 0;
++    }
++    return 1;
++}
++
  int SDL_PollEvent(SDL_Event* event) {
++    if (picked_menu(event)) return 1;
      // Loop required to filter events we don't want to pass along
      while (1) {
          int result = real_SDL_PollEvent(event);
          if (!result) return 0;
++        if (event && event->type == SDL_JOYBUTTONDOWN) menu_pad = event->jbutton.which;
 +        if (event && opens_menu(event)) continue;
  
          switch (event->type) {
              case SDL_FINGERDOWN: {
-@@ -823,6 +891,8 @@
+@@ -823,6 +927,8 @@
      real_SDL_GetAudioDeviceName = dlsym(RTLD_NEXT, "SDL_GetAudioDeviceName");
      real_SDL_RenderPresent = dlsym(RTLD_NEXT, "SDL_RenderPresent");
  

@@ -50,7 +50,7 @@ bird-pair bird-start bird-handover bird-compress bird-load-box bird-refresh
 bird-pipewire bird-pace bird-exact bird-input bird-repeat bird-leave bird-arrive
 bird-lean bird-order
 """.split()
-HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input bird-arrive bird-udev bird-frame bird-stats bird-stats-choice bird-recap bird-song bird-menu bird-menu-plane".split()
+HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input bird-arrive bird-udev bird-frame bird-plane-find bird-stats bird-stats-choice bird-recap bird-song bird-menu bird-menu-plane".split()
 
 with tempfile.TemporaryDirectory() as tmp:
     checkout = Path(tmp) / "checkout"

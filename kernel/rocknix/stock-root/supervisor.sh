@@ -270,7 +270,7 @@ claim_settled() {
 			[ ! -d "$2/$3" ] || exit 0
 			rm -rf "$2/new-$3"
 			mkdir -p "$2" && cp -r "$1" "$2/new-$3" &&
-				{ [ -z "$4" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
+				{ [ -z "$4" ] || [ -e "$2/new-$3/player" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
 				mv "$2/new-$3" "$2/$3" && exit 0
 			rm -rf "$2/new-$3"
 			exit 1' keep "$1" "$KEPT_SAVES" "$id" "$PLAYER" || return 1
@@ -365,6 +365,12 @@ PLAYER_CHOICE=${BIRD_PLAYER_CHOICE:-/storage/bird-data/Bird/state/player}
 PLAYER_NOW=${BIRD_PLAYER_NOW:-/run/bird/player}
 PLAYER=
 PLAYER_LOST=
+# For a request beside the supervisor: whose a save is that a power off keeps.
+# "-" says that it is not known. No folder is touched.
+player_known() {
+	{ IFS= read -r PLAYER <"$PLAYER_NOW"; } 2>/dev/null || PLAYER=
+	[ -n "$PLAYER" ] || [ ! -e "$PLAYER_CHOICE" ] || PLAYER=-
+}
 player_enter() {
 	PLAYER=
 	PLAYER_LOST=
@@ -675,6 +681,7 @@ request_poweroff() {
 if [ -n "$REQUEST_MODE" ]; then
 	exec 2>&1
 	uptime_now "bird dev request=$REQUEST_MODE uptime="
+	player_known
 	if [ "$REQUEST_MODE" = poweroff ]; then
 		request_poweroff
 	else

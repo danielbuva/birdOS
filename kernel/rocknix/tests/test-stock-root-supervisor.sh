@@ -255,7 +255,7 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
 PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player PLAYER_NOW=$TMP/player ADOPTION_PID=
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
@@ -395,7 +395,10 @@ notice WHO IS PLAYING?
 notice WHO IS PLAYING?' ]
 # The screen puts it right. The copy of older saves ends before it and goes on after.
 echo 0 >"$CALLS.players"
-rm "$PLAYER_CHOICE" "$PLAYER_NOW"
+# A request over USB runs beside the supervisor and has to look for itself.
+player_known; [ "$PLAYER" = 2 ]
+rm "$PLAYER_NOW"; player_known; [ "$PLAYER" = - ]
+rm "$PLAYER_CHOICE"; player_known; [ -z "$PLAYER" ]
 sleep 30 &
 ADOPTION_PID=$!
 WAS=$ADOPTION_PID
@@ -925,6 +928,17 @@ systemctl --force ${action#request_}"
 		[ "$(cat "$EVENTS")" = "$went" ] && diff -r "$CLAIM" "$KEPT" || exit 1
 		[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ -e "$CLAIM/$part" ] || exit 1
 	done
+	# Whose it is (docs/PLAYERS.md). What the folder says itself comes first.
+	reset_shutdown_case
+	rm -r "$TMP/kept"
+	PLAYER=2 run_shutdown_case "$action" >"$TMP/out"
+	[ "$(cat "$KEPT/player")" = 2 ] || exit 1
+	reset_shutdown_case
+	rm -r "$TMP/kept"; echo 1 >"$CLAIM/player"
+	PLAYER=2 run_shutdown_case "$action" >"$TMP/out"
+	[ "$(cat "$KEPT/player")" = 1 ] || exit 1
+	rm "$CLAIM/player" "$KEPT/player"
+	reset_shutdown_case
 	# The same ID from another start is another game's.
 	reset_shutdown_case
 	mv "$KEPT" "$TMP/kept/0badcafe-${KEPT##*-}"; printf 'newer' >"$CLAIM/0.data"
@@ -1290,6 +1304,7 @@ grep -A1 -F '= ordered ] || { backlight_power 4; panel_sleep; }' "$SUPERVISOR" |
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"
 grep -Fq -- '--request-reboot) REQUEST_MODE=reboot ;;' "$SUPERVISOR"
 grep -Fqx 'if [ -z "$REQUEST_MODE" ]; then' "$SUPERVISOR"
+sed -n '/^if \[ -n "$REQUEST_MODE" \]/,/^fi/p' "$SUPERVISOR" | grep -B9 request_poweroff | grep -Fqx '	player_known'
 
 # Exercise the real dispatch prefix, stopping before boot log rotation.
 sed -e '/^\[ -d \/run\/bird \]/,$d' \

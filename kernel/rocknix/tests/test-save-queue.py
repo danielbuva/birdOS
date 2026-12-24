@@ -58,8 +58,8 @@ with tempfile.TemporaryDirectory() as tmp:
         path.unlink(missing_ok=True)
         return got
 
-    def save(expected=0):
-        assert subprocess.run([client, "save"], timeout=20).returncode == expected
+    def save(expected=0, how="save"):
+        assert subprocess.run([client, how], timeout=20).returncode == expected
 
     save()
     assert not calls() and not list(run.iterdir())
@@ -85,6 +85,24 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (path / "failed").exists() and (path / "0.data").read_text() == "state"
         assert not (path / "job").exists()
         shutil.rmtree(path)
+
+    # Asked for again, once there is room: what the card refused, oldest first. One
+    # that a later save has replaced stays as it is. An ordinary run tries none.
+    refused = [claim(number, "full") for number in (13, 12, 14)]
+    save(74)
+    assert calls() == [13, 12, 14]
+    (refused[1] / "superseded").touch()
+    save()
+    save(74, "save-again")
+    assert calls() == [13, 14]
+    for path in refused:
+        assert (path / "failed").exists() and not (path / "job").exists()
+        (path / "failed").write_text("ok")
+        os.utime(path / "failed", (1000 - int(path.name[-1], 16),) * 2)
+    save(0, "save-again")
+    assert calls() == [14, 13]
+    assert (refused[1] / "0.data").read_text() == "state" and not refused[0].exists() and not refused[2].exists()
+    shutil.rmtree(refused[1])
 
     # A second caller waits for the running writer and does not repeat it.
     claim(10, "slow"), claim(11, "slow")
@@ -164,6 +182,6 @@ int main(int argc, char **argv)
                     "-o", Path(tmp) / "oom", probe], check=True)
     assert subprocess.check_output([Path(tmp) / "oom"], text=True) == "500\n"
     writer_start = source[source.index("static void start_saves(bool played)"):]
-    assert writer_start.index("oom_score(OOM_SAVE);") < writer_start.index("drain_saves();")
+    assert writer_start.index("oom_score(OOM_SAVE);") < writer_start.index("drain_saves(false);")
     assert "oom_score(OOM_GAME);" in (ROOT / "tools/system/bird-run.h").read_text()
 print("PASS background save queue")

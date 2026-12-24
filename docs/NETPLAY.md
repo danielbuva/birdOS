@@ -1,6 +1,8 @@
 # Playing together
 
-State: on `main`, in no build, on no unit. Tried off a handheld only.
+State: on `main`, in no build. The Wi-Fi link's radio half ran on A and C
+([measured](#measured-on-a-and-c)); the menu, the games and Bluetooth have not
+run on a handheld.
 
 **Play > Together** links two handhelds directly over Wi-Fi. No router, account or
 internet. One hosts and shows a four-digit code, the other enters it. Both pick
@@ -48,8 +50,12 @@ the problem. Other link games would not work. In the way:
   lists recent games of the systems above, then writes an ordinary launch request.
 - `tools/system/bird-link.sh` (`/usr/bin/bird-link`) is the network and the
   session. The host makes an access point with iwd (`birdOS-link`, password
-  `birdlink-CODE`, address 10.42.42.1). The guest is 10.42.42.2. Power saving is
-  off while linked. NetworkManager and the other network services are not started.
+  `birdlink-CODE`, address 10.42.42.1). The guest is 10.42.42.2.
+  NetworkManager and the other network services are not started. The image has no
+  `iw`, so [bird-linkd](../tools/system/bird-linkd.c) asks the kernel itself who
+  knocks.
+- A guest waits until the host has answered 40 times in a row (about 2 s, giving
+  up on the wait after 20 s) before its game starts.
 - `/run/bird/netplay` holds the session, in RAM. `run-content.sh` adds it to the
   one game named there. Linked games use the script runner, not `bird-scope`, so
   RetroArch needs no change.
@@ -100,12 +106,29 @@ Another device can join by hand: network `birdOS-link`, password
 `birdlink-CODE`, then RetroArch 1.22 with the same core and game, connecting to
 10.42.42.1, port 55435. Not tried. The handheld as a guest joins only a birdOS host.
 
+## Measured on A and C
+
+2026-12-24, A hosting, 64 bytes a frame for 30 s a run, five runs.
+
+| | Result |
+| --- | --- |
+| Can the chip host | Yes: host and join both succeeded |
+| Round trip, settled | Median 1.9 ms, 95 % 3.0 to 3.2 ms, 99 % about 5 ms, longest 15 to 38 ms |
+| Right after joining (both joins) | About 230 of 1,800 lost, others up to 4 s. Cause unknown |
+| Power saving | Left on (no `iw`). The settled figures are with it |
+| Bluetooth | Did not connect: seven tries, "Host is down". No kernel error |
+
+The same run found that `stop` left the address server running, fixed since.
+The likeliest reason for Bluetooth is that the adapter was not answering pages:
+the probe did not ask it to. The relay does, and the probe now does too and
+prints the state. Not confirmed.
+
 ## Bluetooth
 
 The second link; Wi-Fi stays first. **Host** and **Join on Bluetooth**, for every
-kind but PSP, whose local play needs a real network. Built, never run on a radio.
+kind but PSP, whose local play needs a real network. Built, never connected on a radio.
 
-- [bird-btlink](../tools/system/bird-btlink.c) carries the game's connection over
+- [bird-linkd](../tools/system/bird-linkd.c) carries the game's connection over
   one L2CAP channel: the guest's game connects to its own handheld, the relay
   takes it across, the host's relay connects to the host's game. The games and
   RetroArch are unchanged. No kernel option or network stack.
@@ -141,7 +164,7 @@ USB, since Wi-Fi is the thing under test.
 | Step | A | C | Note |
 | --- | --- | --- | --- |
 | 1. Wi-Fi | `bash bird-link.sh host 1234`, then `./bird-linkprobe serve udp` | `bash bird-link.sh join 1234`, then `./bird-linkprobe ping udp 10.42.42.1` | This also answers whether the chip can host. Then `bash bird-link.sh stop` on both |
-| 2. Bluetooth | `bird-bluetooth on`, `./bird-linkprobe serve bt` (prints its address) | `bird-bluetooth on`, `./bird-linkprobe ping bt ADDRESS` | If it cannot connect, that is a finding: note the error |
+| 2. Bluetooth | `bird-bluetooth on`, `./bird-linkprobe serve bt` (prints its address, `page_scan` and `inquiry_scan`) | `bird-bluetooth on`, `./bird-linkprobe scan`, then `./bird-linkprobe ping bt ADDRESS` | If it cannot connect, note the error, both state lines and whether `scan` saw A |
 | 3. Under load | 2 again | with a pad connected to C | |
 | 4. | 2 again, with headphones playing on A | | |
 
@@ -184,7 +207,7 @@ cards' saves first.
 | N5 | Pull the plug on one side: switch C off mid-game | A frozen game on A, or a damaged save |
 | N6 | Leave the game, and cancel from each waiting screen | `rfkill` still unblocked, `iwd` still running, or ordinary Wi-Fi broken after |
 | N7 | Boot and menu times with `bird-bench.py` | Any change |
-| N8 | Join with a wrong code five times | The host stays open, or a right code is locked out before that |
+| N8 | Join with a wrong code five times | The host stays open (the guard has not run on a radio), or a right code is locked out before that |
 | N9 | Both on one Wi-Fi: Host and Join on shared Wi-Fi, one netplay and one cable game | Not found, or ordinary Wi-Fi broken after |
 | N10 | PSP: host and join, open the game's ad hoc menu, play, leave | They don't see each other, speed below playing alone, or `ppsspp.ini` changed after |
 | N11 | Bluetooth: N1, then N4, then both with a pad on C | Not found, asked to pair, no wait ends, or worse than the note says |

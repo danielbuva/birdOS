@@ -64,8 +64,10 @@ An ID is up to 16 of `a-z0-9`: a number, or `guest`. A C program reads its lists
 ## Rules that keep saves apart
 
 1. **Nobody changes while a save is only in RAM.** Such a save is known by its path, so the next game
-   at that path would take it, or write it into someone else's folder. The screen writes it first, and
-   refuses when the card is full.
+   at that path would take it, or write it into someone else's folder. The screen writes it first, also one
+   the card refused before (`bird-scope save-again`), and refuses while the card is full. Make room and choose again.
+   A refused save whose later one is on the card (`superseded`) is only kept for rescue: it gets its owner's ID
+   in a file `player` and holds nobody up. With nobody's folders in place nothing is written at all.
 2. **The choice is written last.** A power cut in between leaves the player from before.
 3. **Not in place means nothing starts.** A file nobody can read, a missing folder or a failed mount:
    a game, a port and PortMaster only show WHO IS PLAYING?, and Manage > Players puts it right.
@@ -90,7 +92,8 @@ any one of rules 1, 3 or 4 is found.
 ## Left for later
 
 - Sync with a server for each player, and their own ports' saves.
-- Saves that a power off had to keep in `Bird/unsaved` name their player in a file `player`. Nothing reads it back yet.
+- Saves that a power off had to keep in `Bird/unsaved` name their player in a file `player`, also after a request over USB.
+  No file is the first player, `-` is not known. Nothing reads it back yet.
 
 ## On a handheld
 
@@ -101,7 +104,7 @@ any one of rules 1, 3 or 4 is found.
   goes on where it was left. Then the second player's again.
 - **PL3 Restart** as the second player, cold, with a game chosen as soon as the menu is up: whose save, and how long did it wait
   (`bird player=` in the supervisor's log)? Also Power held in a game, and a pulled battery or a 6 second hold in one.
-- **PL4 Change right after leaving** a PSP or a Dreamcast game: SAVING THE LAST GAME, then the change. With a full card: refused.
+- **PL4 Change right after leaving** a PSP or a Dreamcast game: SAVING THE LAST GAME, then the change. With a full card: refused, and after making room the same choice works without a restart.
 - **PL5 Guest:** a port and PortMaster refuse with a sentence. Start fresh empties the guest's saves only. PLAYER 1's are the same
   bytes before and after (compare a copy on the computer).
 - **PL6 Kid:** choosing locks the menu with only that player's Favorites. The buttons unlock it.

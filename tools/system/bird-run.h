@@ -696,12 +696,16 @@ static bool audio_ready(struct scope *s, int cancel)
  * lives, and the kernel kills it with its owner. */
 static bool kiosk_start(struct game *g)
 {
-    char listening[32];
+    char listening[32], game[sizeof("BIRD_GAME=") + sizeof(g->path)];
     const char *const env[] = {
         "HOME=/storage", "PATH=/usr/bin:/usr/sbin", "XDG_RUNTIME_DIR=/var/run/0-runtime-dir",
         "WLR_DRM_DEVICES=/dev/dri/card1", "WLR_BACKENDS=drm,libinput",
         "WLR_LIBINPUT_NO_DEVICES=1", "XKB_CONFIG_ROOT=/usr/share/X11/xkb", NO_WORKAROUNDS,
-        listening, NULL,
+        listening,
+        /* The in-game menu is for these three (docs/GAME_MENU.md). */
+        g->app == PSP ? "BIRD_GAME_KIND=psp" : g->app == DS ? "BIRD_GAME_KIND=ds" :
+        g->app == PORT ? "BIRD_GAME_KIND=port" : NULL,
+        game, NULL,
     };
     const struct sockaddr_un address = { AF_UNIX, DISPLAY_SOCKET };
     pid_t owner = getpid();
@@ -711,6 +715,8 @@ static bool kiosk_start(struct game *g)
     /* A dead compositor's socket may remain. The lock proves it is dead. */
     unlink(DISPLAY_SOCKET);
     unlink(KIOSK_READY);
+    unlink(BIRD_RUN "/menu-pick");
+    snprintf(game, sizeof(game), "BIRD_GAME=%s", g->path);
     display = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (display < 0 || bind(display, (const struct sockaddr *)&address, sizeof(address)) ||
         listen(display, 128))
