@@ -233,22 +233,28 @@ after a position is loaded; that cause is likely, not measured. From power-on Cr
 and a Game Boy game on C starts small (largest step 0.044). The recordings can't hear the amplifier, which also switches on
 at every start: a click of its own is neither shown nor ruled out.
 
-The [driver patch](../tools/system/bird-pipewire.patch) now begins every stream like this:
+A game started from power-on is left exactly as it was. When a saved position has been loaded,
+[bird-resume.h](../tools/system/bird-resume.h) tells the [driver](../tools/system/bird-pipewire.patch), and that sound begins like this:
 
-- The graph gets silence while the ring fills to the level rate control holds anyway. More than that
-  is dropped while it is silent.
-- The ring is then read at the normal pace, still silent. After 150 ms without a miss the sound fades in over
-  20 ms. A miss starts this again. While it reads, the game's own sound of that time is dropped, so play has no extra delay.
-- A game that never keeps up is heard after one second.
-- Once the sound has begun, the cost is one test a cycle. The picture never waits for any of this.
+- The first sound waits for the next batch, until one and a half pictures are there. A game that brings them
+  within 50 ms starts there, from its first sample, with a fade of 20 ms. **It loses nothing.**
+- One that doesn't, like Flycast, is behind. The graph gets silence while the ring fills to the level rate control holds
+  anyway and is then read at the normal pace, still silent. After 150 ms without a miss the sound fades in. A miss starts this
+  again, and after one second it is heard anyway. The game's own sound of that time is dropped, so play has no extra delay.
+- Once the sound has begun, the cost is two tests a cycle. The picture never waits for any of this.
 
-**Delay in play** (emulated guest, 64 ms, press to sound, median): 40 s after the start 54.1 ms with the change and 57.9
-without, one run each. In the first seconds 53.5 and 55.9 against 52.1 and 50.0, because the ring used to start empty
-and took some seconds to reach its level. No gaps in either.
+**Measured in the emulated guest** (64 ms, twelve starts each, December 24, 2026): from the core handing over its first sound to
+the speaker's monitor, median and range in ms. The core is a stand-in with each system's picture and sound rate, not the real
+one, and plays from its third picture on, where a position is loaded.
 
-The price: up to 0.2 s of silence at the start of a game that keeps up. With A's Soulcalibur times the sound begins about
-0.33 s after the first batch, whole, in place of a burst and holes (host, `test-bird-audio.py`). Only RetroArch does this. PSP, DS
-and ports have their own sound. Loading a position during play, and pause, are as before.
+| | Before the change | From power-on | Going on |
+| --- | --- | --- | --- |
+| Game Boy (59.73 Hz, 32768 a second) | 33.6 (30.3 to 34.9) | 33.9 (27.8 to 36.0) | 47.9 (42.1 to 51.7), nothing missing, no break |
+| SNES (60.10 Hz, 32040 a second) | 33.7 (30.6 to 34.8) | 33.4 (30.6 to 34.6) | 49.0 (47.3 to 52.7), nothing missing, no break |
+| Stalls 110 ms after its first batch, as Flycast does | 33.8 (30.5 to 35.0), then a hole of 101 to 104 | The same | 314.7 (310.6 to 317.1), no burst, no break |
+
+Only RetroArch does this. PSP, DS and ports have their own sound. Loading a position during play, and pause, are as before.
+Not covered: a game that keeps up for two pictures and stalls after that.
 
 ## Press to sound
 
