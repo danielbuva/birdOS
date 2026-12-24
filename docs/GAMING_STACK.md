@@ -821,7 +821,7 @@ installed one in memory, loads the same scene and takes it all back.
 | --- | --- | --- |
 | Everything of [Before build 20](#before-build-20) | On `main` | Its rows on C |
 | [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, dani's ears |
-| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, the rest with gln64. **Harvest Moon 64 is black** in the core made for 20; its line in the list is on main | 36 games on C, old against new |
+| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, the rest with gln64. **Harvest Moon 64 and Donkey Kong 64 are black** in the core made for 20. Harvest Moon 64's line in the list is on main, and [every S2DEX background](../tools/a53/gaming-trial/PARALLEL.md#nintendos-program-for-flat-pictures), black until now, is repaired there, and so are [the commands of the games' own graphics programs](../tools/a53/gaming-trial/PARALLEL.md#what-the-games-own-graphics-programs-do-differently). Both on a computer only | 36 games on C, old against new |
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
 | [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed, on C also seven games' positions and an own save both ways with 19's | Longer play, own saves of a second game |
 | [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 18 (A and B), not in the 17 on C | A disc change. The breaks after loading a position |
@@ -1088,6 +1088,45 @@ runs on a unit. PSn00bSDK builds with Debian's `gcc-mipsel-linux-gnu`
 unless it loses on frame time, sound or a resume. If it wins, repeat the
 [short queue test](#retroarch-frame-queue-on-b): PCSX kept the long queue only
 because it fell to 58.7 fps, and it now has less to do before the flip.
+
+## Saturn games at speed
+
+2026-12-24. **On main, off, in no build:** `saturn_nuub=1` in
+[cores.sh](../tools/system/cores.sh) adds three patches from nuubOS to the core. The
+largest cost of the game's own thread was copying: 14 to 36% of its time. The core
+keeps the parts of a picture in one large image, wrote it straight into the GPU's memory,
+and the driver read it back from there, which is slow memory without a cache.
+
+| Patch | What changes |
+| --- | --- |
+| [atlas](../tools/system/saturn-nuub-atlas.patch) | The image stays in ordinary memory. Four textures take turns, so an upload doesn't wait for the GPU |
+| [dirty bitmap](../tools/system/saturn-nuub-dirty-bitmap.patch) | A write to memory finds changed code by a bit, not a search |
+| [idle](../tools/system/saturn-nuub-scsp-idle.patch) | The sound thread sleeps 50 microseconds at a time when it has caught up, and no longer keeps a whole core busy |
+
+Measured on B from memory, build 19's RetroArch, the games playing their own openings,
+the same emulated frames. Medians of three starts for Virtua Fighter 2 (its last 3,000
+of 9,000 frames, the heavy part) and two for the others. Full speed is 60:
+
+| Game | Speed before | Speed after | Game's thread, ms a frame | Sound thread, ms a frame |
+| --- | ---: | ---: | --- | --- |
+| Virtua Fighter 2 | 19.9 | 30.9 | 34.0 to 23.5 | 30.4 to 10.2 |
+| Sega Rally | 24.1 | 35.1 | 41.8 to 29.4 | 40.2 to 7.6 |
+| NiGHTS | 47.5 | 56.4 | 19.3 to 15.9 | 16.5 to 5.4 |
+
+One patch at a time in Virtua Fighter 2: atlas 29.5, dirty bitmap 20.5, idle 19.9.
+Our own [sound in batches](#saturns-sound-chip-in-batches) alone changed nothing (20.0),
+and together with the three it was no faster (30.9) or slower (NiGHTS 53.8): it stays
+off. Memory use is the same.
+
+**Checked.** The core with all three passes its own check: eight generated programs, 0
+of 960 frames differ between its sound threads, 0 after a resume, and older states load
+(`check-saturn.py source`, on the host, nothing drawn). Against the core without them
+only one patch at a time was compared, with
+[equal states and frames](SATURN_UPSTREAM_REVIEW.md#independent-target-object-results-verified-arm64-qemu-user-only).
+The pictures in the three games show no visible damage. **Owed before it is switched
+on:** a saved position made before and opened after on a handheld, somebody listening,
+and more games for the pictures. Virtua Fighter 2 and Sega Rally are still far from
+full speed.
 
 ## Saturn's sound chip in batches
 

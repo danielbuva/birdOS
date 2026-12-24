@@ -166,9 +166,69 @@ does the same by itself: Conker 100 % with short stretches of 74 to 92, Majora's
 | Harvest Moon 64 | 9 %, **black** | 100 %, 2.4 s, playable, **letters of the name page, hand and text box missing** | **graphics chip hung**, recovered by itself | 39 %, 33 s, complete |
 | Tsumi to Batsu | 100 %, none, spaces read as "U", strip at the edge in one scene, **menu background black** | 100 %, 9.0 s, menu background in wrong colours | 100 %, 0.1 s, menu background missing | 60 %, 28 s, complete |
 
-Tsumi to Batsu stays with gln64, because no renderer is both right and fast. Why gln64 is black in Harvest Moon
-isn't known. What Glide64 leaves out there may come from its own setting for this game: `zmode_compare_less` in `Glide64_Ini.c` drops
+Tsumi to Batsu stays with gln64, because no renderer is both right and fast. The black backgrounds have [a cause of
+their own](#nintendos-program-for-flat-pictures), found after these runs. What Glide64 leaves out there may come from its own setting for this game: `zmode_compare_less` in `Glide64_Ini.c` drops
 whatever lies at the same depth as what is already drawn. To try with the next core that is built: the same game without that line. **Owed on C:** the rest of the 36.
+
+## Nintendo's program for flat pictures
+
+[parallel-backgrounds.patch](../../system/parallel-backgrounds.patch). Menus, letters and backgrounds of many
+games come from S2DEX, Nintendo's own program for flat pictures. gln64 drew **every background of it black**:
+
+- The copy out of the console's memory took the size of that memory for a mask, so each byte landed on the first place.
+- The texture kept a chance number of smaller copies. Any but 0 makes it black, in some runs and not in others.
+
+It also drew "load and draw a rectangle" with the matrix of turned pieces, left out the lists a game chooses by a
+status, and never set that status. All of it is in upstream's master of 2026-12-23 too.
+
+[check-n64-sprites.py](../../cloud/check-n64-sprites.py) uses each command of versions 1 and 2 in ten scenes and compares with
+what Nintendo's description asks for. Before: 18 of 20 wrong. Now: none, with OpenGL and OpenGL ES 3, four runs each. Glide64 leaves out
+the chosen lists. GLideN64 reads the status of version 1 from the wrong place. Both are left alone.
+**Owed on C:** Harvest Moon 64, Donkey Kong 64 and Tsumi to Batsu with gln64, then the speed of one game that worked before.
+If Harvest Moon is right, it goes back to gln64.
+
+## Slower the longer it runs
+
+[parallel-textures.patch](../../system/parallel-textures.patch). gln64 compared each new texture with every one it
+kept. It keeps 8 MB, which is up to 16,000 small ones, each somewhere else in memory. Now 1024 short lists by their sum
+hold them. With a cartridge of our own that makes 60 new textures a picture, 600 pictures took 16.5 s on x86 and take
+1.35 s, and they are the same. On the A53 with its slower memory such a walk is likely a millisecond or more, so
+this may be Harvest Moon 64's 9 % and some of the dips in other games. **Owed on C:** Harvest Moon 64 with gln64,
+and the lowest speeds of the 36 games again.
+
+## What the games' own graphics programs do differently
+
+[parallel-commands.patch](../../system/parallel-commands.patch), last. Instead of repairing one game after the other,
+this takes over what GLideN64, in the same archive, knows about the programs the games bring along. Upstream's
+master of 2026-12-23 lacks all of it.
+
+| Games | What gln64 did |
+| --- | --- |
+| All | Hid a list whose first corner alone is in the picture, so things vanish at the edges |
+| All | Stretched a texture's height by the number for its width, and kept an old scale until the colours changed |
+| All | Mirrored evenly spread reflections, dropped the sign and the fraction of numbers put into a matrix, drew triangles with both sides hidden |
+| Mario Kart 64 | Read the corners that hide a list by its successor's count |
+| Zelda | Chose the near or far shape by depth instead of distance |
+| F-Zero X | Drew a reflection, turned, where the shine of a car comes from a table |
+| GoldenEye | Took a command that sets a word for "drop a matrix" |
+| Turok 2 and 3, Armorines, South Park | Had no lights at a place |
+| Kirby 64 and others with a version H | Multiplied matrices by itself instead of when told |
+
+[check-n64-commands.py](../../cloud/check-n64-commands.py) names each program as the games do and uses these commands in
+13 scenes. All 13 were wrong and all are right now, on x86 with OpenGL. GLideN64 passes too. Not run on a handheld.
+
+Left out because few games need it: the programs of T3DUX, F3DTEXA, F3DSETA and F3DAM, lights at a place in Majora's
+Mask (it draws with Glide64), upside-down viewports, and games that draw nearer than the front of the picture. World
+Driver, Indiana Jones, Rogue Squadron and the like go to GLideN64 already.
+
+## All games at once, without a handheld
+
+[check-games.py](../../cloud/check-games.py) plays every game of a folder with each renderer and lays the pictures of the
+same moments side by side. The very file of a build runs in an arm64 container on the Mac, where nothing
+has to be installed, no screen is needed and several games run together. It counts the moments that are black or far
+from GLideN64's picture, which is the most complete renderer. So a missing background shows up in every game at
+once, and the handheld is left with what only it can tell: speed, heat, sound and feel. Its pictures are of games: keep them beside
+the games and delete them after.
 
 ## Licenses of what is compiled
 

@@ -11,6 +11,8 @@ recipe_patch() {
     patch "$@" <"$file"
 }
 cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed picodrive puae2021 yabasanshiro"
+# nuubOS's three patches for the Saturn (docs/GAMING_STACK.md, "Saturn games at speed").
+saturn_nuub=0
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
 cores_vendor_inputs() {
@@ -137,6 +139,9 @@ cores_prepare_source() {
             sed -i 's/\r$//' mupen64plus-video-gliden64/src/{Graphics/OpenGLContext/GLFunctions.h,PluginAPI.c}
             recipe_patch "$recipe/parallel-renderer.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-files.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-backgrounds.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-textures.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-commands.patch" -p1 --fuzz=0
             rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
@@ -159,7 +164,12 @@ cores_prepare_source() {
         yabasanshiro)
             sed -i 's/\r$//' yabause/src/yabause.c
             recipe_patch "$recipe/saturn-sound.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/saturn-state.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/saturn-state.patch" -p1 --fuzz=0
+            if (( saturn_nuub )); then
+                for patch in atlas dirty-bitmap scsp-idle; do
+                    recipe_patch "$recipe/saturn-nuub-$patch.patch" -p1 --fuzz=0
+                done
+            fi ;;
     esac
     # Compressed disc images, with the same bytes in under half the work.
     if [[ " $cores_with_discs " = *" $core "* ]]; then python3 -B "$recipe/disc/disc-fast.py" .; fi

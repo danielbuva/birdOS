@@ -64,6 +64,11 @@ Times are guesses.
    time of the first light, which no log has. **This waits for the end of the
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
+**Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
+- **The kernel that spares three card reads** (`folder_pages`, `loop_read_only`, `closed_list`, [why](SD_CARD.md#folders-on-the-data-partition)) against the same kernel without them.
+  Files and steps: project files `boot-audit/trial-kernel-reads`. One start of each to watch, then eight of each alone. Expected (estimate): applications ready at 300 to 325 ms, today 375.
+- The kernel split's test module ([publish](../tools/kernel-split/publish/README.md)), before anything is mounted.
+
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
    loudness. The same for each headset.
