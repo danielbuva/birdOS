@@ -71,6 +71,43 @@ After it, on A with build 15's kernel (M, medians of 20 starts, ranges about
 | 120.5 to 123.6 | Volume, lid, gamepad, `/init` | 3 | Needed |
 | to 128 to 130 | bird-init and the launcher's first picture | 5 | Needed |
 
+## Slow code
+
+The rows above and below remove work. This is about work that stays and was done in a slow way.
+**Written on 2026-12-24, off (`start_code` in [kernel.sh](../tools/system/kernel.sh), or one switch each), on no handheld.**
+Counted with main's kernel on the emulated board (G), all four cores, millions of instructions from the first one to the start of `/init`.
+Unpacking the archive and waiting are in the total, so it is not a share of the time.
+
+| Switch | What was slow | Before the clock starts | After it |
+|---|---|---:|---:|
+| none | | 16.1 | 135.3 |
+| `page_records` | Every page record is written, then walked over twice more to mark it as free. Now written once, as free | | -14.1 |
+| `driver_match` | For each entry of each driver's table, Linux looks for the node's `compatible` again and compares letter by letter without regard to case | -1.8 | -10.5 |
+| `quiet_events` | The text of about 1,100 events is put together while no program can listen | | -9.9 |
+| `sysfs_activate` | For each of 14,000 new files the lock is let go, taken again and an empty tree walked | | -3.3 |
+| `tree_names` | Names in the packed device tree are checked letter by letter, bounds included | -1.1 | |
+| all | | **13.2** | **100.0** |
+
+**Page records: about 12 of the 19 ms** (E, from [the measured loop](#row-2-write-them-once)). The form matters: four pairs of stores in rising
+order and no read in between. On A clearing the line first takes 70 ms and `stnp` 8 with one core and 13 with four (M). GCC reordered the
+stores of the same loop in C, so the patch writes them in assembly, and Linux no longer wakes helpers for it.
+
+**The other four: open.** About 10 ms on A (E): together 27 million instructions fewer, and `fw_devlink=off` gave 4 ms for its 10 million (M).
+
+**Same results.** [check-start-code.py](../tools/cloud/check-start-code.py) compares an old and a new kernel on the emulated board: what Linux manages in
+memory with five ways to reserve parts of it, all 12,911 names in `/sys` with modes and targets, and the text of 605 events for a program that
+listens only after the start and asks for them, as `bird-dev` and udev do. With `page-records-check.patch` the kernel also makes every record the old way beside
+the new one: 2,256 blocks of 1,024, no difference, and one wrong record put in on purpose is found. `check-boot-order.py --all-devices` passes.
+
+- **Another loader:** only free blocks of 4 MB that nothing touches take the short way. What a loader reserves, down to one page, goes the old way.
+  Linux still waits for all records, so row 2's risk is not in here.
+- **An event before anyone listens** is lost with the old kernel too. The count in `/sys/kernel/uevent_seqnum` still rises.
+- **Parsing the links between devices** clears a buffer about 35,000 times for nothing. Not written up, because row 3 would remove all of it.
+
+**Only work to remove, no slow code:** the files of the device tree, the devices' files in `/sys` (12,900 names, roughly 15 of the 100 million), pin
+interrupts (rows 5 and 7). **Not touched:** until the random numbers are ready each request for one makes a new key, about 4 million instructions. A seed from
+the loader would end that, but it is a question of trust, not of speed.
+
 ## The rows
 
 **1. The display clock.** From the panel's message to the first display part
