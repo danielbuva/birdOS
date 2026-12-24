@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from urllib.parse import parse_qs, urlsplit
 
 REPO = Path(__file__).resolve().parents[3]
@@ -583,6 +584,11 @@ class Server(Base):
         self.assertFalse(romm.exposed("http://100.101.102.103"))
         self.assertTrue(romm.exposed("http://8.8.8.8"))
         self.assertFalse(romm.exposed("https://8.8.8.8"))
+        # A name of the internet stays one, whatever this network says it is.
+        with unittest.mock.patch.object(web.socket, "getaddrinfo", lambda *_: [(0, 0, 0, "", ("192.168.1.9", 0))]):
+            self.assertTrue(web.exposed("http://romm.example.com"))
+            for home in ("romm", "romm.home", "nas.local", "romm.lan", "x.home.arpa", "10.0.0.2"):
+                self.assertFalse(web.exposed(f"http://{home}"), home)
 
 
 if __name__ == "__main__":
