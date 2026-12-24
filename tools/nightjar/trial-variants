@@ -1,0 +1,3 @@
+# Arms for tools/look/trial.py, beside the look as built and with LOOK_ANIMATE_AFTER_APPS.
+no-opening -DNJ_OPENING_MS=0U
+still -DNJ_OPENING_MS=0U -DNJ_ALIVE_MS=0U

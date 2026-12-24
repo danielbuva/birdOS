@@ -1,0 +1,60 @@
+150 p 00a
+350 p 00b
+500 p 00c
+1800 p 01-home
+700 d
+700 d
+900 p 02-home-lit
+700 u
+700 u
+400 a
+900 p 03-play
+500 d
+600 a
+1200 p 04-systems
+400 r
+500 r
+700 p 05-systems-moved
+500 a
+1200 p 06-games
+500 r
+700 r
+900 d
+900 p 07-games-moved
+600 y
+1200 p 08-add-to
+600 b
+600 b
+600 b
+600 b
+500 d
+500 d
+500 d
+500 d
+500 d
+500 a
+900 p 09-manage
+500 d
+400 d
+400 d
+500 a
+900 p 10-appearance
+500 d
+400 d
+600 a
+900 p 11-value-changed
+600 b
+600 b
+500 u
+600 u
+600 u
+600 u
+500 a
+1100 p 12-music
+500 a
+1100 p 13-songs
+600 b
+600 b
+600 m
+1200 p 14-recent
+1500 .

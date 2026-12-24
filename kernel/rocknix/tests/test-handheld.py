@@ -190,8 +190,9 @@ class Handheld(built.BuildFixture):
             for name in ("build.json", "build.sig"):
                 archive.writestr(name, b"x"*64)
         central = plain.getvalue().index(b"PK\1\2")
-        for i, (field, value) in enumerate(((8, 1), (10, 77), (10, 8), (10, 12), (10, 14))):
-            raw = bytearray(plain.getvalue())   # encrypted, unknown, not really packed in three ways
+        # Encrypted, unknown, not really packed in three ways, from a later ZIP.
+        for i, (field, value) in enumerate(((8, 1), (10, 77), (10, 8), (10, 12), (10, 14), (6, 250))):
+            raw = bytearray(plain.getvalue())
             struct.pack_into("<H", raw, central + field, value)
             struct.pack_into("<H", raw, field - 2, value)
             put(self.data, f"a{i}"+h.SUFFIX, bytes(raw))
