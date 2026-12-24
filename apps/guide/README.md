@@ -4,18 +4,30 @@
 played, and Menu + Y flips between guide and game, each left where it was
 (dani, 2026-12-24).
 
-State: **tested on a computer with a stand-in for StrategyWiki. In no build,
-on no handheld, and the in-game menu that holds it is not on main yet.** Nothing
-was tried against the real site from the handheld's program.
+State: **tested on a computer with a stand-in for StrategyWiki, and the ARM
+`bird-page` in an emulator. In no build and on no handheld. The download is off**
+until StrategyWiki has been asked (below): `build.sh` ships no `titles.txt`, and
+without it the reader offers only the search code. Your own files work.
 
 ## Where guides come from
 
 | Source | May birdOS fetch it? | |
 | --- | --- | --- |
-| [StrategyWiki](https://strategywiki.org/wiki/StrategyWiki:Guide/License) | Yes. Text is CC BY-SA 4.0 (3.0 before October 2024); most images are not | Downloaded as text, with its source and license at the top. Its [bot rules](https://strategywiki.org/wiki/StrategyWiki:Guide/Bots) say one request in ten seconds and no bulk downloading: we bring up to 50 pages a request, wait ten seconds between, and fetch one guide when a person asks. Those rules are written for bots that edit |
+| [StrategyWiki](https://strategywiki.org/wiki/StrategyWiki:Guide/License) | The text's license allows it (CC BY-SA 4.0, 3.0 before October 2024; most images are not free). The site's access rules are not clear: **ask first** | See below |
 | The person's own files | Yes | Text, PDF, EPUB, PNG or JPEG |
 | GameFAQs and other sites | Not fetched. Their guides belong to their authors and we have no permission | When there is no open guide, a code to scan opens a search on the phone |
 | Wikibooks | Would be allowed (CC BY-SA) | Not used yet |
+
+### StrategyWiki's rules, looked at 2026-12-24
+
+- [robots.txt](https://strategywiki.org/robots.txt) asks every crawler to stay out of `/w/`, which holds the API,
+  and shuts some AI crawlers out altogether.
+- The ordinary `/wiki/` pages answer a program with a browser check (403), which we don't try to pass. The API answers.
+- The [bot rules](https://strategywiki.org/wiki/StrategyWiki:Guide/Bots) say one request in ten seconds, no bulk
+  downloading, dumps on request. They are written for bots that edit, which need an approved account.
+
+A person fetching one guide is not a crawler, but that is our reading, not theirs. `get.py` and `index.py` are
+written to the bot rules (10 s between requests, up to 50 pages a request) and have **not** been run against the site.
 
 **Which guide** is decided on the handheld from `titles.txt`, the list of
 StrategyWiki's guides that `index.py` makes when birdOS is built, with the
@@ -56,7 +68,8 @@ Text with 80 columns, as most hand-written guides have, is shown in 8x16 letters
 `guide.h` is the whole contract: `guide_has`, `guide_open`, `guide_find`, each
 with the game's full path. Compile `guide.c` with `apps/kit` and the
 `guide-font.h` that `build.sh` makes. About 80 KB of code and letters.
-`bird-page` (PDF, EPUB, pictures), `get.py` and `titles.txt` belong in
+`bird-page` (PDF, EPUB, pictures; 7.4 MB, needs only the C library), `get.py`
+and `titles.txt` belong in
 `/usr/share/bird/guide`. Nothing runs or is loaded while the menu is closed.
 
 ## Licenses

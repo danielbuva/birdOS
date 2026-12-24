@@ -1,7 +1,7 @@
 # Playtime and screen time
 
-How long each game was played, per system, day and week, how long the screen was on, and limits a
-person sets for themselves or a child. An optional [app](APPS.md). Nothing leaves the card.
+How long each game was played, per system, day, week and month, a year in review, how long the
+screen was on, and limits a person sets for themselves or a child. An optional [app](APPS.md). Nothing leaves the card.
 
 ## State, 23 December 2026
 
@@ -9,6 +9,7 @@ person sets for themselves or a child. An optional [app](APPS.md). Nothing leave
 | --- | --- |
 | The app: [counting](../apps/playtime/playtime.c), [screens](../apps/playtime/screen.c), [recipe](../apps/playtime/build.sh) | On main. Builds into an 80 KB package. Host-tested, the screens also as an ARM program in an emulator |
 | Recorder hooks and the [limit program](../tools/system/bird-playlimit.c) in the base | In build 17, on A since 2026-12-24. Host-tested |
+| History, game details, year in review and its picture | On main, for build 20. Host-tested with stand-in box art |
 | On a handheld | Nothing tried |
 
 ## What others show
@@ -38,6 +39,7 @@ One file, `Bird/state/play-log` on BIRD-DATA, written only while the installed l
 | `q` | supervisor.sh | Restart or power off |
 | `s`, `w` | bird-standby | Asleep, awake |
 | `a` | bird-powerstate | The battery moved by a percent |
+| `u` | supervisor.sh, with player profiles | Written in one write directly before a `g`: who that start is. The rest is the person's id. None for the first person |
 
 Each line has a newline before and after it, one write, no wait for the card (except `s`, where the
 screen is already off). A reader skips anything else and a last line without its end.
@@ -54,19 +56,42 @@ mean the saves are on the card: they may still be written behind the menu (`/run
 - **Sleep and a closed lid** are taken out of game and screen time. The game is frozen then.
 - **A crash or an empty battery:** the game lasts until the last line of that boot, at most one
   battery percent short while discharging.
+- **People:** a start belongs to the person its `u` line names, only that one start, so nothing is
+  carried across boots or journal trimming. Screen time and limits are the whole handheld's. The
+  app shows the person chosen now (`Bird/state/player`, no file or `1`: the first) with their name
+  from `Bird/players/names` (`ID<tab>NAME<tab>KIND`). Guests count together.
 - **Screen time** is the time since boot without sleep, in the menu, in games and in players.
   Music playing with the lid closed counts as neither.
 - **Playtime** is games and ports. Books, films, music and apps count as screen time only.
 
 `bird-playtime` moves finished boots into `playtime-totals` in its own folder on ext4 when someone
 opens it, and remembers which boots it holds, so a power cut counts none twice. The running boot
-stays in the journal. It never runs by itself. Days are kept for 400 days, a game's days for 62,
-a game's totals for good. The journal grows by a few KB a day of use.
+stays in the journal. It never runs by itself. Everything counted is kept for good: screen and
+play time per day, each game's time per day, its totals, and when it was first and last started.
+Five years of daily play is about 400 KB. The journal grows by a few KB a day of use.
+
+In `playtime-totals`, after `bird-playtime 1`: `b BOOT` counted boots, `d DATE SCREEN PLAY`,
+`t SECONDS STARTS LAST PATH`, `f FIRST PATH`, `p DATE SECONDS PATH`. `PATH` has `@ID ` in front
+for anyone but the first person. The limit program reads only `b` and `d`, so history costs a
+game start nothing.
 
 ## Screens
 
-**Tools > PLAYTIME:** games, systems and days, switched with L1 and R1. X switches between all time,
-the last 7 days and today. A on a game (all time) shows how often and how long on average.
+**Tools > PLAYTIME:** four views, switched with L1 and R1.
+
+- **Games** and **systems:** X switches between all time, the last 7 days and today.
+- **History:** what was played by day, week (from Monday) or month, switched with X, newest first.
+  A opens one: its games, X for systems, with the time played and the screen time.
+- **Year:** played time, games and days, the three games played longest with their box art, the
+  main system, new games, the longest run of days and the months as bars. Left and right change
+  the year. A saves it as a 1440 x 960 PNG in `MEDIA/Photos/My year`, where Photos shows it and
+  File sharing can send it. Nothing is uploaded.
+
+A on a game shows its box art, system, time, starts, average, first and last start, this year and
+the last 30 days. Box art is read from the [scraper's files](SCRAPER.md#the-files) if they are
+there. Without them the system's name stands in its place.
+
+`bird-playtime history day|week|month` and `year YYYY` print the same for scripts and tests.
 
 **Manage > System > SCREEN LIMITS:** screen time a day, bedtime and morning, what happens at the
 limit, a code, and what is used today. Left and right change a value. With a code set, the page
@@ -95,6 +120,10 @@ Estimates, nothing measured on a handheld. Without the app: one failed open at e
 end, sleep, wake and battery step. With it: one small read and one append at those moments, with
 builtins in the supervisor, and no new process, timer or wakeup.
 
+History, the year and its picture are worked out only while the app is open: no new writer, hook,
+process or timer. On a computer, with five made-up years of daily play, opening took 0.05 s at
+most and the limit's gate 0.003 s.
+
 With a limit set a start also runs the gate, which reads the totals and the journal (an estimate
 of a few milliseconds), and one watcher sleeps beside the game on one timer. [On a handheld](#on-a-handheld) lists what to check before it ships.
 
@@ -107,3 +136,10 @@ of a few milliseconds), and one watcher sleeps beside the game on one timer. [On
 5. Set 30 minutes a day: the RetroArch message and the light come, the next start asks, and with
    sleep chosen the handheld sleeps and wakes without losing the game.
 6. Time a start with a limit set against one without.
+7. After a few days of play: History and Year against what was played. Time from opening the app
+   to the first list.
+8. With the scraper's pictures on the card: the box art of a game and on the year, its colours and
+   shape. Without the scraper: the system's name stands there.
+9. Save the year's picture, open it in Photos, fetch it with File sharing on a phone.
+10. With a limit set, use a base from build 20: an older limit program drops the history when it
+    counts.
