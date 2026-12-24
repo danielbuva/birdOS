@@ -361,9 +361,6 @@ static void leave_game(bool sync)
    s = bird_resume == BIRD_RESUME_IDLE ? serialize() : NULL;
    assert((record = bird_record_capture()));
    bird_exit_owns_ram();
-   /* A core that writes files as it closes: copied beside that (bird-early.patch). */
-   if (s && ram_in_state)
-      bird_state_early(s, sizeof(*s));
    published = bird_record_publish(record, true);
    written = !s;
    if (published && s)

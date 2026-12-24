@@ -31,10 +31,10 @@ The four machines are other people's 3D models, drawn here as cel pictures by
 [CREDITS.txt](CREDITS.txt), which goes into the package. The panels, motion and sounds are our own. Nothing is taken
 from any game or series.
 
-The pictures are CC BY-SA 4.0 and compiled into the menu program. CC BY-SA 4.0 can be combined with GPL version 3, not
-version 2; our code is "version 2 or later", so the built program is shared under GPL version 3, as with Shrike. One
-model (uskir) is CC BY 3.0, whose attribution goes with it; whether that sits well beside the GPL is one for
-[the licence review](../../LICENSING.md) before a release.
+The pictures are CC BY-SA 4.0 and are **not** part of the program: they are one file, [`art.gsk`](art.gsk), which the
+start archive carries beside the menu and the program maps at its first frame. So the program stays
+GPL-2.0-or-later, and one model's CC BY 3.0, which is not clearly allowed inside a GPL program, never goes into one.
+Without the file, or with another build's, the menu works and no machine stands on the pad.
 
 ## Cost
 
@@ -42,7 +42,7 @@ Host measurements of 2026-12-24. **No time was measured on a handheld.**
 
 | | |
 | --- | ---: |
-| Early program, gzip -9 (no wallpaper is read) | 303 KB. Our menu: 217 KB and a 388 KB wallpaper |
+| Early program and pictures, gzip -9 (no wallpaper is read) | 256 KB and 48 KB, 304 KB together. Our menu: 217 KB and a 388 KB wallpaper |
 | Of that, the three machines the first picture does not show | about 30 KB, about 1 ms of reading (estimate). They are in the start so that they can change before anything is read from the card |
 | One whole frame (qemu, instructions) | 4.8 million, so about 3 to 5 ms on the A53 plus the copy (estimate) |
 | Frames for one press | 4, the whole screen each |
@@ -58,7 +58,7 @@ They play only with menu sounds on, and none has been heard on a unit.
 
 ## Files
 
-`launcher/goshawk/` is the look, `tools/goshawk/` the pictures of the machines (`art/`), the letters
+`launcher/goshawk/` is the look, `apps/goshawk/art.gsk` the pictures as the menu reads them, `tools/goshawk/` their sources (`art/`), the letters
 ([Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch), SIL Open Font License) and the film's presses,
 `apps/goshawk/` the package.
 

@@ -13,6 +13,8 @@ CC=${CC:-clang} sh "$root/tools/look/build.sh" goshawk "$out/.build"
 mv "$out/.build/bird-launcher" "$out/bin/menu"
 mv "$out/.build/bird-launcher-early" "$out/early/menu"
 rmdir "$out/.build"
+# The machines' pictures, a file of their own: in the start and beside bin/menu.
+cp "$here/art.gsk" "$out/early/art.gsk"
 cp "$root/LICENSE" "$out/LICENSES/GPL-2.0.txt"
 cp "$root/tools/goshawk/chakrapetch-OFL.txt" "$out/LICENSES/ChakraPetch-OFL.txt"
 # The machines are drawn from other people's models: who, and on what terms.

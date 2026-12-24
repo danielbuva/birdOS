@@ -17,7 +17,7 @@ ee5a86640976b9ea  tools/system/bird-pair.h:bird_held_take
 e010dea89d865402  tools/system/bird-handover.h:bird_claim_find
 f67afd608b78c7cd  tools/system/bird-handover.h:bird_state_settle
 db71cd270aa14344  tools/system/bird-handover.h:bird_state_open
-f721826ee05439dc  tools/system/bird-handover.h:bird_record_handover
+136e944e8f45879f  tools/system/bird-handover.h:bird_record_handover
 f51f7b2d80ccdcf2  tools/system/bird-handover.h:bird_state_refused
 a7357d2536d38374  tools/system/bird-handover.h:bird_job_run
 62d9d9edbcf5742f  tools/system/bird-handover.h:bird_write_save
