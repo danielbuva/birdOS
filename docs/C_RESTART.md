@@ -3,8 +3,9 @@
 State: **analysis from source, docs and git history only.** Nothing ran on a
 unit and no code changed. This ranks causes for the one restart recorded in
 [reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence) and lists the
-checks that would confirm or rule out each one. The rule in CLAUDE.md stands:
-no real CPU hotplug or system sleep on C.
+checks that would confirm or rule out each one. dani decided on 2026-12-24 that a
+stress run on build 17 tries to repeat it ([the rule](../CLAUDE.md#house-rules)); until then, no real
+CPU hotplug or system sleep on C.
 
 ## What is recorded
 

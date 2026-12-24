@@ -200,9 +200,10 @@ static const struct service services[] = {
      * a second. If a read hangs, the drivers below are loaded without it. */
     { .name = "bird-readahead", .kind = ONESHOT, .after = "rocknix-autostart", .nice = 19, .idle_io = true,
       .ignore_failure = true, .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
-    /* Then what most people start again: the game played last, and its core. */
+    /* Then what most people start again: the game played last, and its core.
+     * The second card waits for it, but not for a read that hangs. */
     { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-readahead", .nice = 19, .idle_io = true,
-      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "last") },
+      .ignore_failure = true, .wait_ms = 10000, .argv = ARGV("/usr/bin/bird-ready", "last") },
     /* The drivers of the USB ports for accessories are modules. Loading them
      * reads kmod from the card, so applications come first. bird-dev-watch
      * hears of what is plugged in. The USB cable's port is in the kernel. */
@@ -211,8 +212,10 @@ static const struct service services[] = {
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
      * systemd-hwdb-update: compiled only when a rule file is nonempty, with
      * /run seen as /etc/udev so it writes /run/hwdb.bin. Otherwise libudev
-     * reads the image's prebuilt database. Before the remaining devices. */
+     * reads the image's prebuilt database. Before the remaining devices,
+     * which do without a rule file that takes too long. */
     { .name = "bird-hwdb", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
+      .wait_ms = 10000,
       .binds = ARGV("/run /etc/udev"),
       .argv = ARGV("/bin/sh", "-c",
                    "for f in /storage/.config/hwdb.d/*.hwdb; do [ -s \"$f\" ] || continue; "

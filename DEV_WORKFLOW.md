@@ -1,8 +1,8 @@
 # Development workflow
 
 Every card gets the [independent build](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7).
-B and C run it today with [bird-init](docs/SUPERVISOR.md) as PID 1, and A is
-being moved to it. Read the local device lab guide and select the
+A and C run it today with [bird-init](docs/SUPERVISOR.md) as PID 1. B runs
+PaperPlane as the baseline to beat. Read the local device lab guide and select the
 matching wrapper before SSH. USB supports diagnostics and personal file
 checks. The boot and data filesystems need offline recovery. Keep C open
 and avoid CPU and sleep transitions. The stock ROCKNIX release tooling was

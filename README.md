@@ -27,8 +27,8 @@ The [ownership map](ROCKNIX_AUDIT.md#stage-1-ownership-map) shows the whole syst
 There is one build: birdOS's own Linux, launcher, services and apps, built
 from pinned source with Buildroot. A small birdOS program,
 [bird-init](docs/SUPERVISOR.md), starts and stops everything after the menu
-in place of systemd. Development units B and C run this build with an
-experimental fast loader, and unit A is next. There is no public image yet.
+in place of systemd. Development units A and C run this build with an
+experimental fast loader. There is no public image yet.
 The [roadmap](ROADMAP.md) lists features, and the [dev plan](DEV_PLAN.md) has
 the ranked work, open decisions and checks that need a person.
 

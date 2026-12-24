@@ -125,6 +125,26 @@ class SecondCard(unittest.TestCase):
         self.assertEqual([p.name for p in (self.top/"app/roms/GB/.sd2").iterdir()], ["gb"])
         self.assertEqual(list(sub.iterdir()), [])
 
+    def test_partitions_that_come_after_the_disk(self):
+        card = {"mmcblk1p1": ("vfat", ["boot.img"]), "mmcblk1p2": ("exfat", ["roms/gb/Tetris.gb"])}
+        self.insert(3, "aa", card)
+        late = [self.top/"block"/part for part in card]
+        for missing in late, late[1:]:      # none found yet, or not all
+            self.slot.state.unlink(missing_ok=True)
+            where = [(link, link.readlink()) for link in missing]
+            for link in missing:
+                link.unlink()
+            self.slot.settle()
+            self.assertEqual(self.state()["roots"], [])
+            for link, target in where:
+                link.symlink_to(target)
+            self.slot.settle()
+            self.assertEqual([r[1] for r in self.state()["roots"]], ["GB"])
+            mounted = list(self.kernel.list)
+            self.slot.settle()
+            self.assertEqual(self.kernel.list, mounted)
+            self.slot.detach()
+
     def test_unreadable_card(self):
         self.insert(3, "aa", {"mmcblk1p1": ("ntfs", ["roms/gb/Tetris.gb"])})
         self.slot.settle()

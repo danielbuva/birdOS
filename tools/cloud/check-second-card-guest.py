@@ -29,6 +29,8 @@ import tempfile
 import threading
 import time
 
+from guest_diagnostics import awake
+
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 SLOT = "0000:00:04.0"
@@ -395,22 +397,23 @@ def boot(work, kernel, stage, drives, talk=None):
                "-display", "none", "-serial", "stdio", "-no-reboot", "-net", "none", "-kernel", kernel, "-initrd", work/"initrd",
                "-qmp", f"unix:{work}/qmp,server=on,wait=off",
                "-append", f"console=ttyAMA0 quiet loglevel=3 panic=-1 stage={stage}", *drives]
-    # As PCI devices the slots get their numbers in this order: 3 and 4.
-    guest = subprocess.Popen([str(c) for c in command], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    timer = threading.Timer(280, guest.kill)
-    timer.start()
-    said, begin = [], time.monotonic()
-    try:
-        for raw in guest.stdout:
-            line = raw.decode(errors="replace").rstrip()
-            said.append(line)
-            print(f"{time.monotonic() - begin:6.1f} {line}", flush=True)
-            if talk and "GUEST WANT " in line:
-                talk(line.split("GUEST WANT ")[1].split())
-    finally:
-        timer.cancel()
-        guest.kill()
-        guest.wait()
+    with awake([str(c) for c in command]) as command:
+        # As PCI devices the slots get their numbers in this order: 3 and 4.
+        guest = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        timer = threading.Timer(280, guest.kill)
+        timer.start()
+        said, begin = [], time.monotonic()
+        try:
+            for raw in guest.stdout:
+                line = raw.decode(errors="replace").rstrip()
+                said.append(line)
+                print(f"{time.monotonic() - begin:6.1f} {line}", flush=True)
+                if talk and "GUEST WANT " in line:
+                    talk(line.split("GUEST WANT ")[1].split())
+        finally:
+            timer.cancel()
+            guest.kill()
+            guest.wait()
     return "\n".join(said)
 
 

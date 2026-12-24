@@ -182,51 +182,42 @@ Validate add, omit, upgrade and re-enable paths, including shared dependencies.
 Keep saves and preferences when a component is removed. Preserve existing
 installs and distinguish planned options from published support.
 
-## Paused: resume here
+## Where things stand (24 December)
 
-dani paused development on 2026-12-22 at a safe stopping point. Nothing was
-consolidated and no new build was made. Start with this section, then the note
-of the piece you pick up.
+dani paused development on 2026-12-22 and ended the pause on 2026-12-23: close the open work, make one
+latest build, then boot latency again.
 
-**Installed:** A runs build 17 (`9d5b19a8`), C build 15 (`607a8df1`). Neither has an older build. B keeps PaperPlane as the baseline. The next build must contain the
-[card check](docs/ONE_BUILD_UPDATE.md#two-files-on-one-block).
+| What | State |
+| --- | --- |
+| A | Build 17 (`9d5b19a8`), kept on 24 December, with no older build beside it. Loader 2 (`3b970cbb`) |
+| C | Build 17 since 24 December, with 15 beside it as the way back until dani says keep. Loader `fe50103b` |
+| B | PaperPlane, the baseline to beat. birdOS goes on it only if dani says so |
+| Build 18 (`52d1f6ba`) | Signed, installed nowhere. From memory on A, ten starts each: applications ready 490 ms against 620 with build 17, menu 128 against 130, Linux time (measured). Its power-cut check was still running on 24 December |
+| Build 19 | On `main`, not built. A test candidate comes first |
 
-**Before the next build:**
+**What `main` holds for build 19**, checked on a computer or in the emulator unless a page says it ran on A:
+[BIRD's files as one pack](docs/BIRD_PACK.md), one program for the hand-over from the early start, the
+kernel start cuts and page records, the first game's files read ahead, saves written sooner after a game,
+an [exFAT fix](docs/ALPHA.md#what-blocks-each-release) for a save lost in a power cut, the charge limit while
+switched off, [games on a second card](docs/SECOND_CARD.md) and [added themes](docs/FRONTENDS.md).
 
-1. The kiosk timing: done. The wait is off, because
-   [games gain nothing clear from it](docs/FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13).
-2. It must contain 0a39e6b4, on `main`, or
-   [Bluetooth headphones stay silent](docs/AUDIO_SESSION.md#bluetooth-headsets).
-3. No install before its complete start passes in the guest. Then A, then C.
-
-| Open piece | Where it stands | Resume note |
-| --- | --- | --- |
-| Faster start | One roadmap from the first instruction to the first game, with our own version of every part. First loader stage at Codex, panel next, the film against PaperPlane last. Build 15 brought the zstd kernel, FAT gate and release check | [BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work) |
-| Failed-start message, storage step, trials from memory | The message, the storage step and its guards are on `main`, for the next build. The tool for trials from memory has not run on a unit | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
-| Heavy games | N64 and Dreamcast fixes are on `main`. ParaLLEl N64 runs F-Zero X at 97% on A and is being checked in more games. PSP: two patches bring WipEout Pulse to full speed on A, and PPSSPP 2.0.2, which goes further, waits for a build | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
-| Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
-| 48 ms sound buffer | A patch on `main` that no build uses | [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
-| Faster loader start | Loader 1 (`3fa22401`) stays on A by dani's decision of 2026-12-23: menu at 690 ms after a restart, 900 before. B, C and new cards keep `fe50103b`. Loader 2 is written and built, on no card. | [First-stage results](docs/FIRST_STAGE_RESULTS.md) |
-| Deep sleep | After the loader start | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
-| DSperate instead of DraStic | One partial run on B, slower than DraStic so far. The comparison on the screen is owed | [DSPERATE](docs/DSPERATE.md) |
-| Checks on the units | One list | [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) |
+**What is running:** start-up work ([BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work), with three cloud
+studies being built: Linux starting while the card still copies, smaller Linux cuts before the menu, apps
+ready sooner), [heavy and light games](docs/GAMING_STACK.md#resume-here), and a comparison of the save and
+start models with real recordings. The [safety checks of the handhelds](docs/HANDHELD_CHECKS.md) are one list.
 
 **Branches that stay until their work lands:**
 
 - `claude/project-thread-o6pfff`: scripts from the start-up trials, not for `main`.
 
-**Host tests:** all of them on 065b74f4, 2026-12-22, Linux: 151 passed, none failed,
-10 skipped for missing inputs; two of those passed later. Up to 9292b2e7 only the 24 tests its
-changes touch were run again, and passed. The Mac still owes `test-bird-update.py` before a build.
-
 ## Current state
 
 | State | What it is |
 | --- | --- |
-| Installed | A runs build 17, C [build 15, v0.1.0-alpha.1-i607a8df](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df), with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). B runs PaperPlane as the baseline to beat. The [baseline](docs/BASELINE.md) is build 12's. Build 15 [starts sooner](docs/BOOT_STAGES.md#what-build-15-brought). |
-| Integrated development build | `main`, named `v0.1.0-alpha.1-i<commit>` ([rules](docs/ALPHA.md#version-and-build-name)). What it has beyond build 15 is in `git log 607a8df1..`. |
+| Installed | See [where things stand](#where-things-stand-24-december). Both birdOS units run bird-init as PID 1 and have the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). The [baseline](docs/BASELINE.md) is build 12's. |
+| Integrated development build | `main`, named `v0.1.0-alpha.1-i<commit>` ([rules](docs/ALPHA.md#version-and-build-name)). What it has beyond build 17 is in `git log 9d5b19a8..`. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
-| Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the only supported one, [on A, B and C](docs/LPDDR3.md). Cold starts on A and C are open. |
+| Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the one for new cards, on B and C ([memory types](docs/LPDDR3.md)). A runs [Loader 2](docs/FIRST_STAGE_RESULTS.md) (`3b970cbb`) on trial. The next file, with bird-boot, is built and on no card. Cold starts on A and C are open. |
 
 Stage 1 stays open for update and rescue qualification, device coverage
 and the C reset investigation. Keep the pre-release architecture review
@@ -239,8 +230,9 @@ detail; this says what each phase is for and when it ends. Phases overlap in
 the cloud. On the handhelds phase 1 goes first, because later results need its
 baseline.
 
-**Where birdOS stands.** Boot, launch and return are measured and mostly done:
-menu about 1.05 s after the counter starts, a Game Boy game heard 0.24 to 0.28 s
+**Where birdOS stood on 2026-12-22.** Boot, launch and return were measured and mostly done:
+menu about 1.05 s after the counter starts (A with Loader 2 is at about
+[0.63 s after a restart](docs/LOADER_STUDY.md#how-low-it-can-go) since), a Game Boy game heard 0.24 to 0.28 s
 after the menu hands over, menu back 0.3 to 0.4 s after a Dreamcast exit. The
 largest latency left is inside play: about 25 ms from press to flip on the six
 RetroArch cores with the short queue, about 40 ms on the rest, up to two
@@ -303,20 +295,20 @@ the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-spee
 **[Recent games](docs/RECENT_GAMES.md), built 2026-12-22 (dani asked).** Menu opens
 the list, each game going on where it stopped, and Manage > Content > RECENT LIST sets how many
 show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). Since
-2026-12-23 it holds everything that is opened and has its own root.
+2026-12-23 it holds everything that is opened and has its own root. It is in build 17.
 
 **[The menu's tree](docs/MENU.md), built 2026-12-23 (dani asked).** Nine roots, one file for
 every frontend, simple settings as rows instead of apps, home tiles a person can change, and
-favorites of any kind. Host-tested, on no unit yet ([M1](docs/HANDHELD_CHECKS.md)). The release
+favorites of any kind. In build 17 on A, its check still owed ([M1](docs/HANDHELD_CHECKS.md)). The release
 page sets tiles and rows for a new card. Changed tiles in the first picture wait for [M2](docs/HANDHELD_CHECKS.md).
-Next: M1. [Rows that installed apps bring](docs/MENU.md#rows-of-installed-apps) (M3) and [game pictures](docs/MENU.md#game-pictures) (M4) are host-tested and come after build 16.
+Next: M1. [Rows that installed apps bring](docs/MENU.md#rows-of-installed-apps) (M3) and [game pictures](docs/MENU.md#game-pictures) (M4) are in build 17 and not run yet.
 
 **What PaperPlane offers and birdOS doesn't, planned 2026-12-23 (dani asked).** [The ranked list](docs/PAPERPLANE_FEATURES.md)
 starts with Wi-Fi transfer (decided), going on in a game after power-off, and box art. Box art is built as [an app](docs/SCRAPER.md), in no build yet, and waits for
 dani's choice of how the menu shows it. Holding Power to save and go on at the next start, sleep times,
-letter jump and [chosen shortcuts](apps/shortcuts/README.md) are host-tested and on main since
-build 16 was frozen, on no unit yet ([checks H1 to H5](docs/RECENT_GAMES.md#going-on-after-power-off)). It
-follows the install and the boot work.
+letter jump and [chosen shortcuts](apps/shortcuts/README.md) are host-tested and in build 17 on A,
+not tried there ([checks H1 to H5](docs/RECENT_GAMES.md#going-on-after-power-off)). This work
+follows the boot work.
 
 ## Active work
 
@@ -348,18 +340,18 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | Defect | Seen | State |
 | --- | --- | --- |
 | C restarted once by itself | 2026-12-14, C | [Cause unknown](docs/C_RESTART.md). Core parking, the first suspect, is off since build 12 |
-| A renamed save can carry a wrong exFAT checksum, so a repair tool may offer to delete it | Guest, all builds up to 13 | Fixed on `main` (d727405e), not installed. Answer no to such a tool ([P4](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)) |
+| A renamed save can carry a wrong exFAT checksum, so a repair tool may offer to delete it | Guest, all builds up to 13 | Fixed on `main` (d727405e), in build 17 on A. On older builds answer no to such a tool ([P4](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)) |
 | A power cut while a save is replaced can leave no save of that name, or an older one that comes back later | Emulator, all builds up to 18, not seen on a unit | Fixed on `main` ([exfat-replace.patch](tools/system/exfat-replace.patch), [check](tools/cloud/README.md#exfat-replace-check)), in no build. Its cost on A is not timed |
-| A start without its storage shows a menu that opens nothing | A, a trial packed wrongly | Fixed on `main` (16f06d2): a message, then off. Not installed |
+| A start without its storage shows a menu that opens nothing | A, a trial packed wrongly | Fixed on `main` (16f06d2): a message, then off. In build 17 on A |
 | Start-up logs are never cleaned up | C, build 12 | Fixed on `main` (fee893a2) |
-| Saturn, Master System, Game Gear, Mega Drive, PC Engine and Game Boy games can resume with wrong sound or slightly off | Host and guest | Fixed on `main` (0d428c19, e544eae3, 933356cb, 67a72c48, ae751bc1), not installed |
-| A rare SNES file, one with a title a letter too long, takes the game program down while loading | Host | Fixed on `main` (d8acccff), not installed |
-| N64 games run slow and sound broken (Super Mario 64 at half speed, F-Zero X at a quarter) | All builds up to 13 | [Fixed on `main`](docs/GAMING_STACK.md#the-n64-fix-on-a) for Super Mario 64 and Mario Kart 64, not installed. F-Zero X reaches 56% and still sounds bad |
-| Soulcalibur shows about 38 pictures a second and its sound breaks up in the intro | All builds up to 16 | [Fixed on `main`](docs/GAMING_STACK.md#soulcaliburs-sound), measured on A, not installed |
+| Saturn, Master System, Game Gear, Mega Drive, PC Engine and Game Boy games can resume with wrong sound or slightly off | Host and guest | Fixed on `main` (0d428c19, e544eae3, 933356cb, 67a72c48, ae751bc1), in build 17 on A |
+| A rare SNES file, one with a title a letter too long, takes the game program down while loading | Host | Fixed on `main` (d8acccff), in build 17 on A |
+| N64 games run slow and sound broken (Super Mario 64 at half speed, F-Zero X at a quarter) | All builds up to 13 | [Fixed on `main`](docs/GAMING_STACK.md#the-n64-fix-on-a) for Super Mario 64 and Mario Kart 64, in build 17 on A. F-Zero X reaches 56% and still sounds bad |
+| Soulcalibur shows about 38 pictures a second and its sound breaks up in the intro | All builds up to 16 | [Fixed on `main`](docs/GAMING_STACK.md#soulcaliburs-sound), measured on A, in build 18, not installed |
 | Games under the kiosk can repeat pictures when the CPU is busy | B, builds 12 and 13 | [The wait is off on `main`](docs/FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), in the next build |
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |
-| If storage fails to mount, the menu stays but does nothing | A, 2026-12-22, with a trial packed wrongly | Fixed on `main` (16f06d2a: a message, then power off), guest only, not installed |
+| If storage fails to mount, the menu stays but does nothing | A, 2026-12-22, with a trial packed wrongly | Fixed on `main` (16f06d2a: a message, then power off), guest only, in build 17 on A |
 | A unit with the revised panel would probably stay dark | Inferred, no unit | [Setup must pick the display tree](docs/PROVISIONING.md#which-panel-source-and-host-only) |
 | Low Energy pads can pair late or not at all | 8BitDo Ultimate 2 | [Open](docs/BLUETOOTH_LE_PAIRING.md) |
 

@@ -285,13 +285,16 @@ def main():
             assert log.index("hangs still runs after 400 ms") < log.index("after-hangs start"), log
             assert "in-time still runs" not in log and len(lines(root / "after-in-time")) == 1, log
 
+            wait_for(lambda: ask("state late").startswith("done"), "the end of a oneshot after its limit")
+            assert len(lines(root / "after-late")) == 1
+
             # A bus name for readiness, asked of a fake dbus-send.
             fake = root / "dbus-send"
             fake.write_text('#!/bin/sh\nfor a; do n=${a#string:}; done\n[ -e "$T/name-$n" ]\n')
             fake.chmod(0o755)
             assert ask("start needs-named") == "ok"
             wait_for(lambda: (root / "needs-named").exists(), "a requirement up once on the bus")
-            assert ask("state needs-named").startswith("done")
+            wait_for(lambda: ask("state needs-named").startswith("done"), "its end")
 
             # The systemctl-shaped client in the same binary.
             ctl_bin = tmp / "systemctl"
@@ -322,7 +325,8 @@ def main():
             # A restart ends the old one, and its clean-up, before the new one starts.
             wait_for(lambda: len(lines(root / "single")) == 1, "single")
             assert systemctl("restart", "single").returncode == 0
-            assert len(lines(root / "single")) == 2 and ask("state single").startswith("running"), ask("state single")
+            assert ask("state single").startswith("running"), ask("state single")
+            wait_for(lambda: len(lines(root / "single")) == 2, "the restarted one's first line")
             assert systemctl("--no-block", "restart", "single").returncode == 0
             wait_for(lambda: len(lines(root / "single")) == 3, "a restart nobody waits for")
             assert not (root / "two").exists(), "two of one service at once"

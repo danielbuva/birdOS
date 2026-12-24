@@ -1,7 +1,7 @@
 # birdOS supervisor
 
 State: **the only PID 1**. Every SYSTEM build contains bird-init and there is
-no systemd variant. B and C run it since 2026-12-21. udevd and hwdb are still
+no systemd variant. A and C run it (C was first, on 2026-12-21). udevd and hwdb are still
 in SYSTEM, and the button, hotplug, lid and jack checks are
 [open](#milestones). Sections below keep the systemd figures as the baseline.
 
@@ -211,6 +211,9 @@ Four changes on `main` since 2026-12-24, in no build yet:
 - **The menu's supervisor starts again** 1 s after a crash, once `bird-scope recover` is
   done, and also starts when `rocknix-automount` failed. If it keeps crashing the pause doubles, up to 30 s; a
   minute without a crash resets it. If it hangs, nothing notices.
+- **A one-off step that hangs** (`wait_ms`): what comes after it goes on once the limit is over. The step
+  is left running, since a process stuck in a card read can't be killed. Set for the read-ahead (4 s),
+  the last game's files and a user's own hardware rules (10 s each).
 - **`systemctl restart` ends the old one first.** It used to start a second menu supervisor beside
   the first.
 

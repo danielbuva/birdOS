@@ -76,6 +76,9 @@ static const struct service services[] = {
     /* Never ends. The next one waits for it 0.4 s, and it is left running. */
     { .name = "hangs", .kind = ONESHOT, .wait_ms = 400, .argv = SH("exec sleep 100") },
     { .name = "after-hangs", .kind = ONESHOT, .after = "hangs", .argv = SH(MARK("after-hangs")) },
+    /* Ends after its limit. */
+    { .name = "late", .kind = ONESHOT, .wait_ms = 200, .argv = SH("sleep 1") },
+    { .name = "after-late", .kind = ONESHOT, .after = "late", .argv = SH("echo x >>$T/after-late") },
     /* Ends in time: its limit starts nothing twice. */
     { .name = "in-time", .kind = ONESHOT, .wait_ms = 400, .argv = SH("sleep 0.1") },
     { .name = "after-in-time", .kind = ONESHOT, .after = "in-time", .argv = SH("echo x >>$T/after-in-time") },
