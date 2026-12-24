@@ -5,6 +5,7 @@ results, timer ticks and saved positions.
 - A memory access is one instruction: x29 always holds the start of the game's address
   space. The target of a jump no longer needs that register. An access that faults
   becomes a call to a small routine for its two registers.
+  A write to the store queues, eight for every point a game draws, stays in that routine.
 - Vectors are read and written without computing an address first, and the rows of
   a matrix are read while the sum before them is computed.
 - a53_order.h puts each straight piece of a block in the order the A53 runs fastest,
@@ -947,7 +948,7 @@ results, timer ticks and saved positions.
  				if (size == 0)
  				{
  					GenCallRuntime(ReadMem8);
-@@ -1547,38 +1558,52 @@
+@@ -1547,38 +1558,75 @@
  					GenCallRuntime(ReadMem16);
  					Sxth(w0, w0);
  				}
@@ -965,14 +966,37 @@ results, timer ticks and saved positions.
 +				ReturnFromSlowAccess();
  
 -				Bind(&writes[size][slot]);
-+				for (u32 address = ARRAY_SIZE(address_regs); address-- > 1; )
++				Label slow_write;
++				for (u32 address = ARRAY_SIZE(address_regs); address-- > 0; )
 +				{
++					const Register target = Register::GetWRegFromCode(address_regs[address]);
 +					Bind(&writes[size][slot][address]);
-+					Mov(w0, Register::GetWRegFromCode(address_regs[address]));
-+					if (address > 1)
-+						B(&writes[size][slot][0]);
++					// The store queues, which games fill word by word. x2 to x7 are free here.
++					if (size >= 2)
++					{
++						Label other;
++						Lsr(w2, target, 26);
++						And(w3, target, 63);
++						Cmp(w2, 0xe0 >> 2);
++						Sub(x2, x28, offsetof(Sh4RCB, cntx) - offsetof(Sh4RCB, sq_buffer));
++						B(&other, ne);
++						const MemOperand queue(x2, x3);
++						if (size == 3)
++							Str(x1, queue);
++						else if (reg >= 32)
++							Str(VRegister::GetSRegFromCode(reg - 32), queue);
++						else
++							Str(reg == 0 ? w1 : Register::GetWRegFromCode(reg), queue);
++						Ret();
++						Bind(&other);
++					}
++					if (address > 0)
++					{
++						Mov(w0, target);
++						B(&slow_write);
++					}
 +				}
-+				Bind(&writes[size][slot][0]);
++				Bind(&slow_write);
  				if (reg >= 32)
  					Fmov(w1, VRegister::GetSRegFromCode(reg - 32));
  				else if (reg != 0)
@@ -1012,7 +1036,7 @@ results, timer ticks and saved positions.
  
  		// Flush and invalidate caches
  		vmem_platform_flush_cache(
-@@ -1825,23 +1850,33 @@
+@@ -1825,23 +1873,33 @@
  	}
  
  private:
@@ -1061,7 +1085,7 @@ results, timer ticks and saved positions.
  	}
  
  	bool GenReadMemoryShort(const shil_opcode& op)
-@@ -1850,8 +1885,7 @@
+@@ -1850,8 +1908,7 @@
  			return false;
  
  		u32 size = op.flags & 0x7f;
@@ -1071,7 +1095,7 @@ results, timer ticks and saved positions.
  		if (size == 8)
  		{
  			Ldr(x0, from);
-@@ -1887,15 +1921,13 @@
+@@ -1887,15 +1944,13 @@
  			shil_param_to_host_reg(op.rs2, x1);
  		else if (size == 4 && regalloc.IsAllocf(op.rs2))
  		{
@@ -1089,7 +1113,7 @@ results, timer ticks and saved positions.
  		const Register value = direct ? regalloc.MapRegister(op.rs2) : w1;
  		if (size == 8)
  			Str(x1, to);
-@@ -1910,24 +1942,17 @@
+@@ -1910,24 +1965,17 @@
  	}
  
  public:
@@ -1122,7 +1146,7 @@ results, timer ticks and saved positions.
  	}
  
  private:
-@@ -2264,7 +2289,7 @@
+@@ -2264,7 +2312,7 @@
  			Mov(*call_regs[1], 0x800);			// event
  			Mov(*call_regs[2], 0x100);			// vector
  			CallRuntime(Do_Exception);
@@ -1131,7 +1155,7 @@ results, timer ticks and saved positions.
  			GenBranch(*arm64_no_update);
  
  			Bind(&fpu_enabled);
-@@ -2339,6 +2364,7 @@
+@@ -2339,6 +2387,7 @@
  	std::vector<const VRegister*> call_fregs;
  	Arm64RegAlloc regalloc;
  	RuntimeBlockInfo* block = NULL;
@@ -1139,7 +1163,7 @@ results, timer ticks and saved positions.
  	const int read_memory_rewrite_size = 3;	// ubfx, add, ldr
  	const int write_memory_rewrite_size = 3; // ubfx, add, str
  };
-@@ -2438,11 +2464,10 @@
+@@ -2438,11 +2487,10 @@
  
  	if (Arm64Assembler::ShortMemory())
  	{

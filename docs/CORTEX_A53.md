@@ -233,6 +233,15 @@ cores end with the same results, sound and size of the saved state:
 | Distances between points | 93.1 | 76.6 | 56.5 (39%) | 56 |
 | Calls through pointers | 90.8 | 78.0 | 64.1 (29%) | 66 |
 
+Sending display lists was missing from this test, and there the first form was
+**slower**: 388 million cycles a picture against 284 (emulated). Games write every point
+through the SH4's store queues, eight words each. Those writes are outside the game's
+memory, so each one became a call that saved seven registers and then asked where the
+address belongs. The call now tests for the store queues first and writes the word
+itself: 205 million, 28% fewer than before. The other kinds of work did not change, and
+130 of 130 random programs end the same. In Soulcalibur's fight on B that write alone
+was 6% of the emulation thread, so without this the game would have lost speed.
+
 The order alone, with the same instructions, was never compared on its own: the last
 step also removes 6 to 14% of the instructions. The data of these programs mostly fits
 the caches. In a game part of the thread is not translated code and part waits for
