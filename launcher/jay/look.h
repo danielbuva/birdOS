@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Jay as a look (launcher/bird-look.h). On the front page the d-pad goes from
+ * story to story; on the pages inside it keeps the menu's own meaning. */
+#define LOOK_NAME "jay"
+#define LOOK_CODE "jay/jay.h"
+#define LOOK_OWNS_LEFT_RIGHT (view == VIEW_MENU && !menu_page)
+#define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
+#define LOOK_PICTURES 1
+#define LOOK_FILM_COST(wave) ((wave) ? (jy_at.way = 1, jy_fold(96)) : jy_compose(jy_back[0]))

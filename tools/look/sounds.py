@@ -676,6 +676,33 @@ def nuthatch():
         extra1=(mix((0, tone(60, 2350, 2500, decay=30)), (85, tone(60, 2350, 2500, decay=30))), 1500))
 
 
+def jay():
+    """A newspaper: a finger on the page, a sheet shaken open and folded
+    shut, a red pencil, and the jay's harsh call."""
+    return dict(
+        move=(mix((0, noise(30, 1800, 6000, seed=221, decay=10))), 2200),
+        open=(mix((0, noise(130, 700, 3000, end=7500, seed=222, swell=True)), (90, noise(50, 2000, 8000, seed=223, decay=14))), 3800),
+        back=(mix((0, noise(120, 700, 6500, end=2000, seed=224, swell=True)), (110, noise(30, 300, 1800, seed=225, decay=8))), 3600),
+        value=(mix((0, noise(24, 3000, 7600, seed=226, swell=True)), (34, noise(30, 3000, 7600, seed=227, swell=True))), 2400),
+        error=(mix((0, noise(70, 250, 900, seed=228, decay=22)), (110, noise(90, 220, 800, seed=229, decay=30))), 4400),
+        extra1=(mix((0, noise(110, 1700, 4200, seed=230, attack=8, decay=60)), (150, noise(140, 1600, 4000, seed=231, attack=8, decay=70))), 1700))
+
+
+def tumbler():
+    """A fairground wheel at dusk: a ratchet's click, the wheel going round
+    with a little organ, and the roller pigeon's soft double note."""
+    pipe = ((1, 1.0), (2, 0.4), (3, 0.15))
+    return dict(
+        move=(mix((0, noise(8, 1200, 4200, seed=241, attack=1, decay=3)), (0, tone(30, 740, decay=10))), 2600),
+        open=(mix((0, tone(60, 523, attack=6, partials=pipe)), (60, tone(60, 659, attack=6, partials=pipe)),
+                  (120, tone(150, 784, attack=6, decay=60, partials=pipe))), 3200),
+        back=(mix((0, tone(60, 784, attack=6, partials=pipe)), (60, tone(60, 659, attack=6, partials=pipe)),
+                  (120, tone(150, 523, attack=6, decay=60, partials=pipe))), 3200),
+        value=(tone(60, 1047, attack=4, decay=22, partials=pipe), 2400),
+        error=(mix((0, tone(80, 233, decay=40, partials=pipe)), (100, tone(120, 185, decay=50, partials=pipe))), 4200),
+        extra1=(mix((0, tone(90, 420, 470, attack=10, decay=50)), (120, tone(140, 440, 390, attack=10, decay=70))), 1800))
+
+
 def goldcrest():
     """Wooden boxes, one in another: a knock, a lid off, a lid on, and the
     very high thin call of the smallest bird."""
@@ -957,7 +984,7 @@ LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonho
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
                                  shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, goshawk, waxbill, courser,
-                                 peacock, weaver, nuthatch)}
+                                 peacock, weaver, nuthatch, jay, tumbler)}
 
 
 def sounds(look):
