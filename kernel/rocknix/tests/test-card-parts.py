@@ -44,6 +44,7 @@ TILES = "Bird/state/home-tiles"
 APPS = "Bird/apps"
 LANGUAGES = "Bird/languages"
 LANGUAGE = "Bird/state/language"
+LOOK = "Bird/state/start-look"
 NODE = r"""
 const {readFile, writeFile} = require('node:fs/promises');
 const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
@@ -55,6 +56,7 @@ const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
   const codes = lang ? lang.split(',') : [];
   if (plan.languages) texts.language = codes.length === 1 ? codes[0] : '';
   if (plan.apps) texts.list = birdCompose.apps(plan, ids);
+  if (plan.look) texts.look = ids.includes('clock') ? 'clock' : '';
   const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i), codes.map(c => 'lang:' + c)), texts, read, (n, all) => { last = n; sum = all; });
   if (last !== sum) throw new Error('progress');
   await writeFile(out, Buffer.from(await blob.arrayBuffer()));
@@ -121,6 +123,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     (data/CHOICES).write_bytes(b" "*4095 + b"\n")
     (data/TILES).parent.mkdir(parents=True, exist_ok=True)
     (data/TILES).write_bytes(b" "*127 + b"\n")
+    (data/LOOK).write_bytes(b" "*31 + b"\n")
     # Two apps, signed with a throwaway key.
     spec = importlib.util.spec_from_file_location("app", ROOT/"tools/apps/app.py")
     tool = importlib.util.module_from_spec(spec)
@@ -193,12 +196,15 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
 
     everything = files(work/"full.img")
     blank = compose(bodies, apps=("clock", "radio", "xmbird"), lang="es,pt")
-    assert {k: v for k, v in files(blank).items() if k != APPS + "/installed.tsv"} == {
-        k: v for k, v in everything.items() if k != APPS + "/installed.tsv"}
+    written = (APPS + "/installed.tsv", LOOK)
+    assert {k: v for k, v in files(blank).items() if k not in written} == {
+        k: v for k, v in everything.items() if k not in written}
     room, length = plan["list"]
     with open(blank, "rb") as a, open(work/"full.img", "rb") as b:
-        assert a.read(room) == b.read(room), "all packs must give the original image"
-        assert a.read(length) != b.read(length), "the list of apps is written"
+        changed = sorted([plan["list"], plan["look"]])
+        for at, size in changed:
+            assert a.read(at - a.tell()) == b.read(at - b.tell()), "all packs must give the original image"
+            assert a.read(size) != b.read(size), "the list of apps and the look are written"
         while x := a.read(1 << 20):
             assert x == b.read(1 << 20), "all packs must give the original image"
     print("ok - every pack chosen gives the original image back")
@@ -243,6 +249,7 @@ int main(void) {{
         want[APPS + "/installed.tsv"] = files(image)[APPS + "/installed.tsv"]
         want[CHOICES] = hashlib.sha256(text.encode().ljust(4095) + b"\n").hexdigest()
         want[TILES] = hashlib.sha256(tiles.encode().ljust(127) + b"\n").hexdigest()
+        want[LOOK] = hashlib.sha256((b"clock" if "clock" in apps else b"").ljust(31) + b"\n").hexdigest()
         want[LANGUAGE] = hashlib.sha256(lang.encode().ljust(15) + b"\n").hexdigest()
         assert files(image) == want, chosen
         assert prefix_digest(image, start) == fixed, "choice changed the raw prefix or the BIRD boot volume"

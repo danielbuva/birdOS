@@ -64,7 +64,7 @@ var birdCompose = (function () {
     });
   }
 
-  // chosen: packs, apps as app:ID and languages as lang:CODE. texts is { choices, tiles, list, language }: what
+  // chosen: packs, apps as app:ID and languages as lang:CODE. texts is { choices, tiles, list, language, look }: what
   // goes into those files of the card.
   // read(file) resolves to an ArrayBuffer. Resolves to the .img.gz as a Blob.
   function compose(plan, chosen, texts, read, progress) {

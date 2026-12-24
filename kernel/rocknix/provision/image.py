@@ -234,6 +234,8 @@ def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data, ap
         if "packs" not in desc:
             raise ValueError("only a build in parts is cut for the page, so only it takes apps")
         put_apps(apps, tree/"update/apps.pubs", tree/"update/trust.pubs", data)
+        # The look to start with, when the page is asked for one.
+        (data/"Bird/state/start-look").write_bytes(b" "*31 + b"\n")
     stage_source_loader(loader, loader_sha, work/"uboot.bin", start)
     if offline.installed_build(boot, data, public) != desc:
         raise ValueError("staged build differs from its signed description")

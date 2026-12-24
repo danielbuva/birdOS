@@ -638,8 +638,8 @@ class Chooser(unittest.TestCase):
         ids = self.card()
         plan = json.loads(self.files["card/card.json"])
         self.assertFalse(self.offer["parts"]["apps"])
-        at, raw = plan["raw"], b"\x85\x85\x85\xff" + b" " * 1000
-        plan.update(raw=at + len(raw), list=[at + 4, 1000], apps={})
+        at, raw = plan["raw"], b"\x85\x85\x85\xff" + b" " * 1000 + b" " * 31 + b"\n"
+        plan.update(raw=at + len(raw), list=[at + 4, 1000], look=[at + 1004, 32], apps={})
         self.files["card/list"] = raw
         plan["parts"].append(dict(file="list", bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), raw=len(raw), at=at))
         for n, (app, name, more) in enumerate((("tiny", "Tiny Web", {"pick": "FAST, BUT NO VIDEO", "later": 5_000_000}),
@@ -679,7 +679,8 @@ class Chooser(unittest.TestCase):
         text = out[at + 4:at + 1004].decode()
         self.assertTrue(text.startswith("bird-apps 1\napp\ttiny\t1\t1.0\t4000\tTINY WEB\nrow\ttiny\ttools\tWEB\npad\t"))
         self.assertTrue(text.endswith("  \nend\t3\n"))
-        self.assertEqual(out[at + 1004:], b"tiny" * 1000 + bytes(4000) + bytes(5000))
+        self.assertEqual(out[at + 1004:at + 1036], b" " * 31 + b"\n")  # the birdOS menu starts
+        self.assertEqual(out[at + 1036:], b"tiny" * 1000 + bytes(4000) + bytes(5000))
         # A theme stands apart and is counted as one.
         theme = self.page.locator("#theme-list input")
         self.assertEqual(theme.evaluate_all("els => els.map(e => e.value)"), ["night"])
@@ -693,7 +694,18 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator('#menu-layout input[value="menu-manage-appearance"]')).to_be_disabled()
         expect(self.page.locator("#picked")).to_contain_text("switch on the handheld")
         expect(self.page.locator("#sum-detail")).to_contain_text("1 app · 1 extra look")
+        # The birdOS menu starts the card until a picked look is asked to.
+        start = self.page.locator("#look-start")
+        expect(start).to_have_value("")
+        start.select_option("night")
+        expect(self.page.locator("#look-start-note")).to_contain_text("Quit > Shutdown or Restart")
+        expect(self.page.locator("#picked")).to_contain_text("Starts with Night after Quit > Shutdown or Restart")
+        self.assertIn("&look=night", self.page.url)
+        out = gzip.decompress(self.download(".img.gz"))
+        self.assertEqual(out[at + 1004:at + 1036], b"night".ljust(31) + b"\n")
         theme.uncheck()
+        expect(self.page.locator("#look-start-row")).to_be_hidden()
+        self.assertNotIn("look=", self.page.url)
         boxes.nth(1).uncheck()
         self.assertNotIn("apps=", self.page.url)
 

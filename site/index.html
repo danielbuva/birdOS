@@ -100,6 +100,7 @@
   #look-age-row { display: flex; gap: .4rem; align-items: center; font-size: .85rem; }
   #look-age-row[hidden] { display: none; }
   #look-mine .pair { white-space: nowrap; }
+  #look-start { font: inherit; max-width: 100%; }
   #look-view { width: min(44rem, 100vw - 1rem); max-height: calc(100vh - 1rem); padding: .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
   #look-view::backdrop { background: rgba(0,0,0,.75); }
   #look-view video, #look-view img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #0b0d14; display: block; max-height: 55vh; }
@@ -384,8 +385,9 @@
   <details class="card fold" id="themes" hidden>
     <summary><strong>Menu look</strong><span class="state" id="themes-state"></span></summary>
     <div class="body">
-      <p class="meta">A new card shows the birdOS menu. Tick any others you might want, then switch on the handheld under Manage &gt; Appearance &gt; Themes. Adding one later means making the card again. Press a picture to see it move.</p>
+      <p class="meta">A new card shows the birdOS menu. Tick any others you might want. Switch between them on the handheld under Manage &gt; Appearance &gt; Themes. Adding one later means making the card again. Press a picture to see it move.</p>
       <p id="look-mine" hidden></p>
+      <p id="look-start-row" hidden><label>Starts with <select id="look-start"></select></label> <span class="meta" id="look-start-note"></span></p>
       <input type="search" id="look-find" placeholder="Find a look: rain, train, pinball..." aria-label="Find a menu look">
       <p class="meta" id="look-count" aria-live="polite"></p>
       <div id="look-narrow">
@@ -957,6 +959,9 @@
     ["Tools", ["files", "file-transfer", "browser", "terminal", "clock", "tailscale", "brattoi"]]];
   // They come with the image and not from the catalog, which knows no sizes.
   var chosenApps = new Set();
+  // The picked look the card starts with. "" is the birdOS menu.
+  var startLook = "";
+  function startsWith() { var a = appsOffered()[startLook]; return a && a.menu && chosenApps.has(startLook) ? startLook : ""; }
   function appsOffered() { return offer.parts.apps && image && image.apps || {}; }
   function renderApps() {
     // A theme is a package like any app, with a section of its own.
@@ -1189,6 +1194,7 @@
         $("look-table").replaceChildren(table);
       }
       $("look-find").hidden = $("look-narrow").hidden = ids.length < 6;
+      $("look-start").addEventListener("change", function () { startLook = this.value; render(); });
       $("look-find").addEventListener("input", function () {
         // Words are looked for in every look, whatever was narrowed before.
         if (this.value.trim()) { if (!galleryStep && !everyLook) { galleryStep = { y: window.scrollY }; history.pushState({ gallery: true }, ""); } lookKind = ""; lookTags.clear(); $("look-age").value = ""; }
@@ -1328,6 +1334,13 @@
     $("look-count").hidden = !$("look-count").textContent;
     var mine = $("look-mine");
     mine.hidden = !on.length;
+    var start = startsWith(), pick = $("look-start");
+    $("look-start-row").hidden = !on.length;
+    pick.replaceChildren.apply(pick, [""].concat(on).map(function (id) {
+      return el("option", { value: id }, id ? all[id].name : "The birdOS menu");
+    }));
+    pick.value = start;
+    $("look-start-note").textContent = start ? "After you first use Quit > Shutdown or Restart. That one time takes longer, with the screen dark, so let it finish." : "";
     var only = document.querySelector('#look-kinds [data-kind="picked"]');
     if (only) { only.hidden = !on.length && lookKind !== "picked"; only.textContent = "Picked " + on.length; }
     mine.replaceChildren(el("span", null, "On your card too (+" + size(on.reduce(function (n, id) { return n + all[id].download; }, 0)) + "):"));
@@ -1528,7 +1541,7 @@
       (offer.download ? " · ~" + size(t.installed) + " file budget" : " · preview");
     var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "") +
       (menu.tiles ? "&tiles=" + menu.tiles.join(",") : "") + (menu.hide ? "&hide=" + menu.hide.join(",") : "") +
-      (apps.length ? "&apps=" + apps.join(",") : "") +
+      (apps.length ? "&apps=" + apps.join(",") : "") + (startsWith() ? "&look=" + startsWith() : "") +
       (langs.size ? "&lang=" + Array.from(langs).sort().join(",") + (startIn ? "&start=" + startIn : "") : "");
     history.replaceState(history.state, "", changes || langs.size || apps.length || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
     renderSummary(d, apps, menu, t);
@@ -1579,6 +1592,8 @@
     // How to switch is said once, over one short line for each look.
     var extra = apps.filter(function (id) { return all[id].menu; });
     if (extra.length) row("Extra menu looks: " + SWITCH, null);
+    var first = startsWith();
+    if (first) row("Starts with " + all[first].name + " after Quit > Shutdown or Restart", "Use the birdOS menu", function () { startLook = ""; render(); });
     extra.forEach(function (id) { row(all[id].name + (untriedLook(id) ? ", untested" : "") + ", +" + size(all[id].download), "Remove", drop(id)); });
     langs.forEach(function (c) {
       row("Language: " + tongueName(c) + (startIn === c ? ", starts in it" : ""), "Remove", function () { setLanguage(c, false); });
@@ -1589,7 +1604,9 @@
     box.replaceChildren();
     var looks = apps.filter(function (id) { return all[id].menu; }).map(function (id) { return all[id].name; });
     $("step-look").hidden = !looks.length;
-    $("step-look").textContent = " It is the birdOS menu at first. For " + (looks.length > 2 ? "your other looks" : looks.join(" or ")) + ", " + SWITCH + ".";
+    var begins = startsWith();
+    $("step-look").textContent = begins ? " It is the birdOS menu at first. " + all[begins].name + " takes over after you first use Quit > Shutdown or Restart. That one time takes longer, with the screen dark, so let it finish. To change the look, " + SWITCH + "."
+      : " It is the birdOS menu at first. For " + (looks.length > 2 ? "your other looks" : looks.join(" or ")) + ", " + SWITCH + ".";
     var n = -1;
     rows.forEach(function (r) {
       if (!r[1]) { box.append(el("li", null, r[0])); return; }
@@ -1843,6 +1860,7 @@
         gone.push(id);
         return false;
       }));
+      startLook = q.get("look") || "";
       langs = new Set((q.get("lang") ? q.get("lang").split(",") : []).filter(function (c) { return tongues().includes(c); }));
       startIn = langs.has(q.get("start")) ? q.get("start") : "";
       var came = !!location.hash; // render() drops the hash of untouched Standard
@@ -2546,6 +2564,7 @@
     };
     if (image.languages) texts.language = startIn;
     if (image.apps) texts.list = birdCompose.apps(image, apps);
+    if (image.look) texts.look = startsWith();
     downloading = true;
     cancelled = false;
     var was = location.hash;
