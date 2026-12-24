@@ -1,0 +1,101 @@
+--- a/yabause/src/scspdsp.c
++++ b/yabause/src/scspdsp.c
+@@ -113,32 +113,15 @@
+    if (sign != 0)
+       i_val = (~i_val) & 0x7FFFFF;
+ 
+-   if (i_val <= 0x1FFFF)
+-   {
+-      i_val *= 64;
+-      exponent += 0x3000;
+-   }
+-
+-   if (i_val <= 0xFFFFF)
+-   {
+-      i_val *= 8;
+-      exponent += 0x1800;
+-   }
+-
+-   if (i_val <= 0x3FFFFF)
+-   {
+-      i_val *= 2;
+-      exponent += 0x800;
+-   }
+-
+-   if (i_val <= 0x3FFFFF)
+-   {
+-      i_val *= 2;
+-      exponent += 0x800;
+-   }
+-
+-   if (i_val <= 0x3FFFFF)
+-      exponent += 0x800;
++   // Move the leading bit towards bit 22. The original sequence allows
++   // at most 11 shifts; its final test increments only the exponent.
++   // OR 1 gives a defined CLZ at zero. Clamp over-width inputs to the
++   // original zero exponent as well (the normal caller passes 24 bits).
++   const unsigned leading = clz(i_val | 1);
++   const unsigned needed = leading > 9 ? leading - 9 : 0;
++   const unsigned shift = needed > 11 ? 11 : needed;
++   i_val <<= shift;
++   exponent = (needed > 12 ? 12 : needed) << 11;
+ 
+    i_val >>= 11;
+    i_val &= 0x7ff;
+@@ -180,13 +163,15 @@
+ 
+   const int INPUTS = sign_x_to_s32(24, dsp->inputs);
+   const int TEMP = sign_x_to_s32(24, dsp->temp[TEMPReadAddr]);
+-  const int X_SEL_Inputs[2] = { TEMP, INPUTS };
+-  const u16 Y_SEL_Inputs[4] = { 
+-    dsp->frc_reg, dsp->coef[inst.part.coef],
+-    (u16)((dsp->y_reg >> 11) & 0x1FFF), 
+-    (u16)((dsp->y_reg >> 4) & 0x0FFF) 
+-  };
+-  const u32 SGA_Inputs[2] = { (u32)TEMP, dsp->shift_reg }; // ToDO:?
++  const int x_input = inst.part.xsel ? INPUTS : TEMP;
++  const unsigned ys = inst.part.ysel;
++  // These values belong to this DSP step, before YRL/FRCL/TWT.
++  // Do not cache program or coefficient values across steps.
++  const u16 y_input = (ys & 2)
++    ? ((ys & 1) ? (u16)((dsp->y_reg >> 4) & 0x0FFF)
++                : (u16)((dsp->y_reg >> 11) & 0x1FFF))
++    : ((ys & 1) ? dsp->coef[inst.part.coef] : dsp->frc_reg);
++  const u32 sga_input = inst.part.bsel ? dsp->shift_reg : (u32)TEMP;
+ 
+   if (inst.part.yrl) {
+     dsp->y_reg = INPUTS & 0xFFFFFF;
+@@ -213,17 +198,16 @@
+ 
+   if (inst.part.frcl)
+   {
+-    const unsigned F_SEL_Inputs[2] = { (unsigned)(ShifterOutput >> 11), (unsigned)(ShifterOutput & 0xFFF) };
+-
+-    dsp->frc_reg = F_SEL_Inputs[inst.part.shift0 & inst.part.shift1];
++    dsp->frc_reg = (inst.part.shift0 & inst.part.shift1)
++      ? (unsigned)(ShifterOutput & 0xFFF) : (unsigned)(ShifterOutput >> 11);
+     //printf("FRCL: 0x%08x\n", DSP.FRC_REG);
+   }
+ 
+-  dsp->product = ((s64)sign_x_to_s32(13, Y_SEL_Inputs[inst.part.ysel]) * X_SEL_Inputs[inst.part.xsel]) >> 12;
++  dsp->product = ((s64)sign_x_to_s32(13, y_input) * x_input) >> 12;
+ 
+   u32 SGAOutput;
+ 
+-  SGAOutput = SGA_Inputs[inst.part.bsel];
++  SGAOutput = sga_input;
+ 
+   if (inst.part.negb)
+     SGAOutput = -SGAOutput;
+@@ -281,9 +265,8 @@
+     }
+     if (inst.part.adrl)
+     {
+-      const u16 A_SEL_Inputs[2] = { (u16)((INPUTS >> 16) & 0xFFF), (u16)(ShifterOutput >> 12) };
+-
+-      dsp->adrs_reg = A_SEL_Inputs[inst.part.shift0 & inst.part.shift1];
++      dsp->adrs_reg = (inst.part.shift0 & inst.part.shift1)
++        ? (u16)(ShifterOutput >> 12) : (u16)((INPUTS >> 16) & 0xFFF);
+     }
+   }
+ }
