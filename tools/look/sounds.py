@@ -617,11 +617,48 @@ def robin():
         error=(mix((0, tone(80, 311, decay=30, partials=WOOD)), (110, tone(110, 262, decay=40, partials=WOOD))), 4800))
 
 
-LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
+def cardinal():
+    """Big cards in flight: a card sliding, and a red bird's clear whistle."""
+    return dict(
+        move=(mix((0, noise(34, 900, 4200, 2400, seed=191, swell=True)), (8, chirp(34, 2600, 3300))), 2700),
+        open=(mix((0, noise(150, 500, 1500, 5000, seed=192, swell=True)), (50, chirp(110, 3400, 2100)),
+                  (170, chirp(120, 2300, 3200))), 3800),
+        back=(mix((0, noise(130, 600, 4200, 1200, seed=193, swell=True)), (60, chirp(150, 3100, 2000))), 3400),
+        value=(chirp(55, 2900, 3500), 2400),
+        error=(mix((0, tone(80, 320, decay=35, partials=WOOD)), (110, tone(120, 270, decay=55, partials=WOOD))), 4400))
+
+
+def raven():
+    """An old house: a floorboard, a door that creaks, a music box and a raven."""
+    box = ((1, 1.0), (3.0, 0.22), (5.9, 0.07))
+    def creak(ms, a, b, seed):
+        """A hinge: little knocks that come faster or slower, ringing in the wood."""
+        draw, out, at = random.Random(seed), silence(ms), 0.0
+        while at < len(out):
+            done = at / len(out)
+            knock = tone(14, 620 * (1 + 0.2 * done), decay=3, attack=1, partials=WOOD)
+            for i, v in enumerate(knock[:len(out) - int(at)]):
+                out[int(at) + i] += v * math.sin(math.pi * (0.15 + 0.7 * done))
+            at += RATE / (a + (b - a) * done) * draw.uniform(0.8, 1.2)
+        return shape(out, 4)
+    def board(seed):
+        return mix((0, noise(14, 300, 1800, seed=seed, decay=3)), (0, tone(45, 210, 150, decay=12, partials=WOOD)))
+    def croak(ms, f):
+        out = tone(ms, f, f * 0.8, attack=8, decay=ms * 0.6, partials=((1, 1.0), (2, 0.7), (3, 0.45), (5, 0.2)))
+        return [v * (0.55 + 0.45 * math.sin(2 * math.pi * 62 * i / RATE)) for i, v in enumerate(out)]
+    return dict(
+        move=(board(141), 3400),
+        open=(mix((0, creak(270, 55, 120, 142)), (280, board(143))), 4200),
+        back=(mix((0, creak(170, 110, 60, 144)), (185, board(145)), (185, tone(120, 98, decay=40))), 4200),
+        value=(tone(90, 1568, decay=30, partials=box), 2600),
+        error=(mix((0, croak(150, 420)), (175, croak(190, 380))), 4600))
+
+
+LOOKS = {f.__name__: f for f in (cardinal, xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
-                                 nightingale, goldcrest, robin, turnstone)}
+                                 nightingale, goldcrest, robin, turnstone, raven)}
 
 
 def sounds(look):
