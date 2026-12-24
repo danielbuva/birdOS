@@ -107,7 +107,9 @@ def make_card(card):
             image = cover(name, system in ("PS", "GB", "GBA", "GBC", "PSP", "FC"))
             file = kept / hashlib.sha1(f"2{name}{image.size}".encode()).hexdigest()
             if not file.exists():
-                file.write_bytes(bc1(image) + bc1(image.resize(((image.width + 3) // 4 + 3 & ~3, (image.height + 3) // 4 + 3 & ~3))))
+                part = file.with_suffix(f".{os.getpid()}.{id(image)}")  # others may be making the same one
+                part.write_bytes(bc1(image) + bc1(image.resize(((image.width + 3) // 4 + 3 & ~3, (image.height + 3) // 4 + 3 & ~3))))
+                part.replace(file)
             at = len(pix) // 512
             pix += file.read_bytes()
             pix += bytes(-len(pix) % 512)
