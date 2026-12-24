@@ -57,7 +57,7 @@ def one(arm, rel, d, gap, last):   # last = the picture before the last exit and
     for x in b:
         try: o['whole'][x[-9:]] = whole(d+'/'+x)
         except Exception as e_: o['whole'][x[-9:]] = 'NOT WHOLE '+repr(e_)
-    o['left'] = {c: sorted(os.listdir(c)) for c in claims()}; o['log'] = r(LOGS+'stock-root-content-latest.log').splitlines()[-12:]; o['exitlog'] = r(LOGS+'content-exit-latest.log').splitlines()[-3:]
+    o['left'] = {c: sorted(os.listdir(c)) if os.path.isdir(c) else os.path.getsize(c) for c in claims()}; o['log'] = r(LOGS+'stock-root-content-latest.log').splitlines()[-12:]; o['result'] = next((x.split('result=')[1].split()[0] for x in o['log'] if 'session result=' in x), None); o['exitlog'] = r(LOGS+'content-exit-latest.log').splitlines()[-3:]
     for c in o['left']: os.rename(c, L+f'left-{k}-'+os.path.basename(c))   # ours, from memory: out of the way of the next game
     print(json.dumps(o), file=open(out, 'a')); time.sleep(2); return here
 try:

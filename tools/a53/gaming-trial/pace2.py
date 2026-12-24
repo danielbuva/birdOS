@@ -7,6 +7,11 @@ PAIRS = int(sys.argv[2])
 CFG = f'/storage/.config/retroarch/config/{GAME[0]}/{GAME[3]}.cfg'; ROM = f'/storage/roms/{GAME[2]}/{GAME[3]}.{GAME[4]}'
 find = lambda: glob.glob(f'/storage/bird-data/States/{GAME[1]}_p2_s1/{GAME[2]}/{GAME[3]}.{GAME[4]}/{GAME[3]}.state.auto'); FIX = L+'fixture-'+GAME[2]+GAME[3]
 STATES = find()
+SAVE = f'/storage/bird-data/Saves/{GAME[1]}_p2/{GAME[2]}/{GAME[3]}.{GAME[4]}/{GAME[3]}.srm'
+def srm():   # a position counts only beside the in-game save it was made with (memory only: shadow.sh)
+    if not re.search(r'bird-shadow\S* /storage/bird-data/Saves ', open('/proc/self/mountinfo').read()): return
+    if os.path.exists(SAVE): os.unlink(SAVE)
+    if os.path.exists(FIX+'.srm'): os.makedirs(os.path.dirname(SAVE), exist_ok=True); open(SAVE, 'wb').write(open(FIX+'.srm', 'rb').read())
 MAX = '/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq'
 def top(v):
     with open(MAX, 'w') as f: f.write(v)
@@ -67,6 +72,7 @@ def session(mode, body):
     else: STATES[:] = find(); assert len(STATES) == 1, STATES
     if mode not in ('prep', 'more') and not os.path.exists(FIX): open(FIX,'wb').write(open(STATES[0],'rb').read())
     if mode not in ('prep', 'more'): open(STATES[0],'wb').write(open(FIX,'rb').read())
+    srm()
     if mode not in ('prep', 'more') and GAME[2] == 'DREAMCAST':  # the saved positions name these exact memory cards
         for f in os.listdir(L+'vmu0'): open('/storage/roms/bios/dc/'+f, 'wb').write(open(L+'vmu0/'+f, 'rb').read())
     if os.path.exists(L+'trace'): os.unlink(L+'trace')
