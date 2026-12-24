@@ -4202,12 +4202,12 @@ static int run_setting_row_tests(void) {
                     fake_rename_calls == 1 &&
                     strstr(fake_rename_new_path, "menu-dim") != 0 &&
                     strcmp(fake_rename_new_path, fake_rename_old_path) != 0 &&
-                    !strcmp(current_selected_text(), "MENU DIMMING: OFF") &&
+                    !strcmp(current_selected_text(), "MENU DIMMING  OFF") &&
                     note_is("THE MENU STAYS LIT"),
                 "Menu dimming did not turn off in place");
     action = press_row(DISPLAY, DIM, "D10");
     ok &= check(action == ACTION_NONE && !captured("D10") &&
-                    !strcmp(current_selected_text(), "MENU DIMMING: ON"),
+                    !strcmp(current_selected_text(), "MENU DIMMING  ON"),
                 "Menu dimming did not turn back on");
 
     action = press_row(BATTERY, POWER, "");
@@ -4220,7 +4220,7 @@ static int run_setting_row_tests(void) {
     (void)press_row(BATTERY, POWER, "saver");
     ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
                     !captured("saver") && !captured("performance") &&
-                    !strcmp(current_selected_text(), "POWER: BALANCED"),
+                    !strcmp(current_selected_text(), "POWER  BALANCED"),
                 "Power did not go back to balanced by removing its file");
     (void)press_row(BATTERY, POWER, "turbo");
     ok &= check(captured("performance"),
@@ -4231,15 +4231,15 @@ static int run_setting_row_tests(void) {
     open_test_page(SLEEP, AUTO);
     reset_fake_file(FAKE_FD, "", 0);
     (void)read_page_settings();
-    ok &= check(!strcmp(current_selected_text(), BIRD_RELEASE_BUILD ? "AUTO SLEEP: 10 MIN" : "AUTO SLEEP: OFF"),
+    ok &= check(!strcmp(current_selected_text(), BIRD_RELEASE_BUILD ? "AUTO SLEEP  10 MIN" : "AUTO SLEEP  OFF"),
                 "Auto sleep did not start as its kind of build does");
     (void)press_row(SLEEP, AUTO, "30");
     ok &= check(captured("0") && !fake_unlink_calls &&
                     strstr(fake_rename_new_path, "auto-sleep") != 0 &&
-                    !strcmp(current_selected_text(), "AUTO SLEEP: OFF"),
+                    !strcmp(current_selected_text(), "AUTO SLEEP  OFF"),
                 "Auto sleep off was not written down");
     (void)press_row(SLEEP, AUTO, "0");
-    ok &= check(captured("5") && !strcmp(current_selected_text(), "AUTO SLEEP: 5 MIN"),
+    ok &= check(captured("5") && !strcmp(current_selected_text(), "AUTO SLEEP  5 MIN"),
                 "a chosen off was not read as off");
 
     /* Left and right step through the values, both ways. */
@@ -4273,7 +4273,7 @@ static int run_setting_row_tests(void) {
     end_fake_file_write_capture();
     ok &= check(fake_write_capture_bytes >= 4U &&
                     !memcmp(fake_write_capture, "B1\x55\x00", 4U) &&
-                    !strcmp(current_selected_text(), "CHARGE LIMIT: 85%") &&
+                    !strcmp(current_selected_text(), "CHARGE LIMIT  85%") &&
                     note_is("CHARGING STOPS HERE"),
                 "the charge limit was not saved with passthrough");
     reset_fake_file(FAKE_FD, 0, 0);
@@ -4288,7 +4288,7 @@ static int run_setting_row_tests(void) {
     end_fake_file_write_capture();
     ok &= check(fake_write_capture_bytes >= 4U &&
                     !memcmp(fake_write_capture, "B1\x55\x01", 4U) &&
-                    !strcmp(current_selected_text(), "PASSTHROUGH: ON"),
+                    !strcmp(current_selected_text(), "PASSTHROUGH  ON"),
                 "passthrough was not saved with the charge limit");
 
     /* The new value shows before the card is written, and a write that
@@ -4307,7 +4307,7 @@ static int run_setting_row_tests(void) {
     ok &= check(favorite_visible_at_create,
                 "a setting was written before it was drawn");
     ok &= check(note_is("SETTING NOT SAVED") &&
-                    !strcmp(current_selected_text(), "MENU DIMMING: ON"),
+                    !strcmp(current_selected_text(), "MENU DIMMING  ON"),
                 "a failed setting write was not noticed");
     ok &= dirty_framebuffer_matches_full(1U, "a failed setting differs from a full render");
 
@@ -4336,7 +4336,7 @@ static int run_setting_row_tests(void) {
     storage_ready = 1;
     reset_fake_file(FAKE_FD, "D10", 0);
     refresh_menu();
-    ok &= check(!strcmp(current_selected_text(), "MENU DIMMING: OFF"),
+    ok &= check(!strcmp(current_selected_text(), "MENU DIMMING  OFF"),
                 "an open settings page stayed without a value");
     ok &= dirty_framebuffer_matches_full(1U, "values that arrived differ from a full render");
 
@@ -4560,7 +4560,7 @@ static int run_card_menu_tests(void) {
                     !strncmp(fake_write_capture,
                              "play listen read watch tools create recent manage quit\n", 55) &&
                     strstr(fake_rename_new_path, "home-tiles") != 0 &&
-                    !strcmp(current_selected_text(), "TILE 5: TOOLS"),
+                    !strcmp(current_selected_text(), "TILE 5  TOOLS"),
                 "a tile did not swap with the next root");
     memcpy(tile_seen, home_tile, sizeof(tile_seen));
     recall_home_tiles();
