@@ -19,10 +19,12 @@ cp -a --no-preserve=ownership "$profiles/." joypads/
 # Anything a user puts in /storage/overlays or /storage/assets still shows.
 tar -xf /inputs/overlays.tgz --no-same-owner --strip-components=1 -C overlays \
     --exclude='*/ctr' --wildcards '*/borders/*' '*/effects/*'
+# Five wallpapers name an author and no license (gadsby_*, c1902, jcpenny).
 tar -xf /inputs/assets.tgz --no-same-owner --strip-components=1 -C assets \
     --exclude=src --exclude=wallpapers --exclude='*/xmb/automatic' --exclude='*/xmb/dot-art' \
     --exclude='*/xmb/daite' --exclude='*/xmb/flatui' --exclude='*/xmb/flatux' --exclude='*/xmb/pixel' --exclude='*/xmb/retrosystem' \
-    --exclude='*/xmb/systematic' --wildcards '*/COPYING' '*/README.md' \
+    --exclude='*/xmb/systematic' --exclude='*/rgui/wallpaper/gadsby_*' --exclude='*/rgui/wallpaper/c1902*' \
+    --exclude='*/rgui/wallpaper/jcpenny*' --wildcards '*/COPYING' '*/README.md' \
     '*/fonts/*' '*/glui/*' '*/ozone/*' '*/rgui/*' '*/sounds/*' '*/xmb/*'
 
 # A different controller set needs a new review of the H700 affinity shortcut.
@@ -31,7 +33,7 @@ for dir in joypads assets overlays; do
 done
 sha256sum -c - <<'SUM'
 eedadd113300da8493d32db601c38cb5eab9a07799187c7b2bee2ea97c566b8f  joypads.list
-ea9cfa17b67b57c0e44fb62253447ccfa1cfa8eb48ef0c2bef1cf2c5e27cdade  assets.list
+245dd4c903b9eef90c2819d5e110eaa7b51c751e8d24f62943cf47e7bcb1a652  assets.list
 067d4dc85805b4bb9e2cca0278fd14c6b30b4d1927c4ca80c8f340dbd4dc3c04  overlays.list
 SUM
 cp -a joypads/. "$dest/libretro/autoconfig/"

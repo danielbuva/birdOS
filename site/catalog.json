@@ -298,6 +298,12 @@
     "depth": 2
    },
    {
+    "id": "menu-manage-hardware-battery-light",
+    "name": "Red light at",
+    "root": "manage",
+    "depth": 2
+   },
+   {
     "id": "menu-manage-hardware-sleep",
     "name": "Sleep",
     "root": "manage",

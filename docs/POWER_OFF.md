@@ -13,7 +13,7 @@ took 265 ms from the request to the last USB reply (n=5), and USB ends before th
 | # | Step | Code | Waits for | Before | Now |
 | --- | --- | --- | --- | ---: | ---: |
 | 1 | Menu ends with 11 | launcher | Nothing | 1 ms E | same |
-| 2 | Refuse if a save is in doubt, light off | `request_poweroff` | Nothing. **The screen is dark** | 1 E | same |
+| 2 | End a game that is still open (never from the menu), refuse if a save is in doubt, light off | `request_poweroff` | Nothing. **The screen is dark** | 1 E | same |
 | 3 | Log line, governor, playtime note | same | One small write each | 2 E | same |
 | 4 | Saves still being written | `bird-scope save` | The writer and the card. Usually there are none | 0 | same |
 | 5 | Settings equal to their copy? | `bird-save-config.sh`: three programs | Reading two small files | 25 E | 1 E |
@@ -32,8 +32,8 @@ don't shorten it.
 
 ## What was cut
 
-1. **Wait for the last process, not for a clock** (step 7). TERM, up to 10 s, KILL, up to 5 s, as before. A program that
-   writes its save after TERM is waited for exactly as before.
+1. **Wait for the last process, not for a clock** (step 7). TERM, up to 21 s, KILL, up to 5 s. 21 s
+   is what `bird-scope` gives a live save. The old "10 s" lasted 11 to 13 E, since it also read `/proc` every round.
 2. **Settings compared without a program** (step 5). bash compares the two files itself. A difference, a missing or empty
    file or a zero byte starts the script as before. The log keeps its lines, so `bird-bench.py shutdown` reads it.
 3. **No `timeout` around `systemctl --force`** (step 6). The client now gives up by itself after 2 s for asking and 2 s for
@@ -45,10 +45,62 @@ don't shorten it.
 Together 35 to 50 ms E without the trial and up to 120 more with it.
 
 **Checked** in a guest with the real bird-init as PID 1 over exFAT, with the root and `/storage` as images on it
-([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py)): ten endings, among them 24 programs of which
-half are orphans, one that writes its save 400 ms after TERM and one that ignores TERM. Every save was whole at the
+([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py)): eleven endings, among them 24 programs of which
+half are orphans, one that writes its save 400 ms after TERM, or 12 s, and one that ignores TERM. Every save was whole at the
 next start and the volume was marked clean after every orderly ending. The host test covers the settings,
 the refusals and the panel. No unit has run it.
+
+## A game still open
+
+Quit > Shutdown never meets one, and standby ends it first. `supervisor.sh --request-reboot` over USB (`bird-bench.py
+shutdown`) can. For RetroArch, builds up to 19 refuse it: its folder `/run/bird/unsaved-ID` stands as long as it runs. **A save
+could only be lost when PID 1 is asked directly**, with `systemctl --force reboot` typed over USB: TERM reaches the game and its
+owner, the owner sends a second one, and RetroArch leaves at once at a second TERM, in the middle of its save. The state on the
+card then stays the one before it. Programs without the folder (DS, ports, apps) got both TERMs from the request too; whether one of
+them minds is not known. For the build after 19:
+
+1. **The request ends the game first**, with the script of the exit buttons, before the light goes off, and then waits for its
+   save as for any other. If the script can't tell (its status 2) and a content group still has processes, the request is refused,
+   once per start (`/run/bird/shutdown-refused-game`): the next one goes on, and PID 1 still gives everything its 21 s.
+   A record without a game, of another start or torn, holds nothing up, and the script gets 27 s at most.
+2. **RetroArch ignores a second TERM** ([bird-leave.patch](../tools/system/bird-leave.patch)). Whoever asks kills one that does not
+   leave: `bird-scope` after 4 s, or 20 with a live save, PID 1 after 21.
+
+[test-shutdown-open-game.py](../kernel/rocknix/tests/test-shutdown-open-game.py) runs the real bird-init as PID 1 of its own
+namespaces with the real request, script and `bird-scope`, and a stand-in for the game with RetroArch's folder. Asked of PID 1 directly the save
+is lost, with the request it is whole at a restart and a power off. A deaf game is killed after 4 s and three kinds of stale record
+hold nothing up. The second change compiles, but RetroArch has not run with it: P5.
+
+## After a game that crashed
+
+**Builds up to 19 can't be switched off after RetroArch crashed or was killed**, also by the 4 s limit or for lack of memory. Its folder
+stays, and Shutdown, Restart and the sleep timer's power off refuse until the button is held. For the build after 19:
+
+| What is in the folder | What happens |
+| --- | --- |
+| Nothing, the usual case | The game's owner removes it once the game's group is empty, or whoever cleans up after a dead owner. The request also passes over it |
+| A state that is complete, with its `job` | Written to the card as always, before power off |
+| Anything else: a state or battery save the card refused, or one cut short by the kill | Copied whole to `Bird/unsaved/START-ID` on the data partition, then power off goes on. START is the start's first eight digits: an ID alone comes back in other starts. `0.path` names the save it belongs to. It never replaces one by itself, as nobody knows which is newer or whole |
+| The same, and the card won't take the copy | The screen names the saves and why, and the menu returns. The next request goes on. Holding the button would lose the same |
+
+**A card that no longer answers** (for build 20): no unwritten save holds the request up. A program stuck in the card's driver can't be
+killed, and `timeout` with TERM first waits for it for ever. `card_work` sends KILL to the whole group, itself included, so the request goes on without
+the stuck program: after 60 s for a copy and 100 s for each state still being written. It then leaves `/run/bird/shutdown-card-silent`. While that is
+there, a small file is written and synced first, with 5 s: a card that answers gets the full time again, one that doesn't is given up for this
+request. Tried on the host with a frozen ext4, whose writers can't be killed.
+
+This covers saves only. The request's own log, the previous start's logs, the settings and the playtime line go to the card without such a limit, as
+that would start another program for each in every power off (not timed). Normally they only reach memory, but a dead card can still stop one of them.
+
+**A game that hangs beside an older unwritten save** (for build 20): after the one refusal only the running game's own folder is passed over. Every other
+is copied, or named on the screen. A game that runs without a session record gets "a game is still open", not the message about the card.
+
+Until the power is off the RAM copy stays and the next start of that game resumes from it. The sleep timer still refuses for a folder
+with something in it, since nobody is there to be told: Shutdown from the menu then does the above. Host-tested, on no unit. What a crash itself
+costs is unchanged: the play since the last state or battery save.
+
+A program that ignores TERM now makes a power off last up to 26 s behind a dark screen. If `not all ended, kill` shows up in an
+ordinary one on a unit, that program gets fixed, not the limit.
 
 ## Ranked, what is left
 
@@ -88,9 +140,18 @@ step 10 but not the marks of steps 7 to 9.
 **P2, request to the last USB reply** (A or C, no hands): `bird-bench.py shutdown --action reboot --mode fast -n 10` on 19 and
 on the build after it. It reports the checkpoint and the hand-over to PID 1 too.
 
+**The value before, build 18 on A, 2026-12-24:** P2 gives 216.7 ms (208.3 to 221.0, n=10), the checkpoint after 10 ms (10 to 20). P1 on 18 (n=5) sees only
+step 10. Its two gaps that mean something are the display with 132.4 ms (131.6 to 133.3) and 40.8 ms (37.8 to 53.0) between the last unmount
+and the first device. With printk at 8 the lines also go out on the serial port, 5 to 9 ms each, so P1's total of 575 ms is not what a restart costs.
+
 **P3, power off to really off** (dani's hands): film the green light and the screen, or watch the current on a USB meter with
 the charger in, five times. Afterwards the card must show no new `bird-init-shutdown.log` entry.
 
 **P4, the panel wakes again** (with P1's file, A): make a shutdown fail with
-`mkdir /run/bird/unsaved-00000000000000000000000000000000; touch /run/bird/unsaved-00000000000000000000000000000000/job`, choose
-Shutdown, and the menu must come back lit and whole. Remove the folder afterwards.
+`mkdir /run/bird/unsaved-00000000000000000000000000000000; touch /run/bird/unsaved-00000000000000000000000000000000/job; touch /storage/bird-data/Bird/unsaved`
+(the file stops the copy), choose Shutdown: a message, then the menu comes back lit and whole. Remove both afterwards.
+
+**P5, two TERMs during a save** (C, no hands, **before a build with the changed RetroArch is signed**): in a game with a large state
+(N64 or Dreamcast), play some seconds, note the state file's time, then
+`p=$(pidof retroarch); kill -TERM $p; usleep 50000; kill -TERM $p`. The menu comes back, the state is new, and Resume continues at the
+last picture. Five times, with 20, 50, 100, 200 and 400 ms between the two.

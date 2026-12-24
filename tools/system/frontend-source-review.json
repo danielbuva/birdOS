@@ -93,7 +93,7 @@
     "restriction": "non-commercial",
     "patches": [],
     "evidence": [
-      "Archive of 219275090 bytes downloaded and SHA-256 verified 2026-12-24; assets.sh selection reproduced file for file (assets.list ea9cfa17, 1927 files, 25 MB)",
+      "Archive of 219275090 bytes downloaded and SHA-256 verified 2026-12-24; assets.sh selection reproduced file for file (assets.list ea9cfa17, 1927 files, 25 MB; since without five unlicensed wallpapers, 245dd4c9, 1907 files)",
       "COPYING: CC BY 4.0 for the repository",
       "sounds/Licence.txt: CC BY-NC 3.0, credit ViRiX Dreamcore",
       "fonts/: a license file for each TrueType font; glui, ozone and xmb fonts are M+ and Inter merges (their README.md)",

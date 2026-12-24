@@ -1,5 +1,5 @@
 diff --git a/drivers/gpu/drm/sun4i/sun4i_crtc.c b/drivers/gpu/drm/sun4i/sun4i_crtc.c
-index 18e74047b..8ffc5b867 100644
+index 18e7404..9989870 100644
 --- a/drivers/gpu/drm/sun4i/sun4i_crtc.c
 +++ b/drivers/gpu/drm/sun4i/sun4i_crtc.c
 @@ -57,6 +57,25 @@ static int sun4i_crtc_atomic_check(struct drm_crtc *crtc,
@@ -9,7 +9,7 @@ index 18e74047b..8ffc5b867 100644
 +	/*
 +	 * birdOS: a new mode that only moves the front porches at the same
 +	 * clock is a retime, not a modeset (as i915 does for its fastset):
-+	 * the panel stays on and atomic_flush writes the new totals.
++	 * the panel stays on and the next vertical blank takes the new totals.
 +	 * drm_atomic_helper_check_modeset() already ran, so clearing
 +	 * mode_changed here keeps the disable, mode_set and enable away.
 +	 */
@@ -28,16 +28,19 @@ index 18e74047b..8ffc5b867 100644
  	return ret;
  }
  
-@@ -88,6 +107,33 @@ static void sun4i_crtc_atomic_flush(struct drm_crtc *crtc,
+@@ -88,6 +107,32 @@ static void sun4i_crtc_atomic_flush(struct drm_crtc *crtc,
  {
  	struct sun4i_crtc *scrtc = drm_crtc_to_sun4i_crtc(crtc);
  	struct drm_pending_vblank_event *event = crtc->state->event;
 +	struct drm_crtc_state *old_state = drm_atomic_get_old_crtc_state(state,
 +									 crtc);
-+	unsigned int tries = 4;
-+	bool late;
 +
-+	/* A retime from atomic_check: new totals from the next frame. */
++	/*
++	 * birdOS: a retime from atomic_check. The interrupt handler writes
++	 * the totals at the next vertical blank, before it reports the flip,
++	 * so the commit waits no longer than for any other and no task can
++	 * run between the start of the blank and the write.
++	 */
 +	if (crtc->state->active && old_state->active &&
 +	    !drm_atomic_crtc_needs_modeset(crtc->state) &&
 +	    !drm_mode_equal(&old_state->adjusted_mode,
@@ -45,28 +48,54 @@ index 18e74047b..8ffc5b867 100644
 +		DRM_DEBUG_DRIVER("Retiming to %d x %d totals\n",
 +				 crtc->state->adjusted_mode.crtc_htotal,
 +				 crtc->state->adjusted_mode.crtc_vtotal);
-+		/*
-+		 * The counter may already be past a shorter total when this
-+		 * thread wakes late, so take the next blank instead. The
-+		 * shortest record leaves about 0.8 ms from the interrupt.
-+		 */
-+		do {
-+			ktime_t blank;
-+
-+			drm_crtc_wait_one_vblank(crtc);
-+			drm_crtc_vblank_count_and_time(crtc, &blank);
-+			late = ktime_us_delta(ktime_get(), blank) > 300;
-+		} while (late && --tries);
-+		sun4i_tcon0_retime(scrtc->tcon, &crtc->state->adjusted_mode);
++		if (drm_crtc_vblank_get(crtc) == 0) {
++			spin_lock_irq(&crtc->dev->event_lock);
++			scrtc->retime_mode = crtc->state->adjusted_mode;
++			scrtc->retime = true;
++			spin_unlock_irq(&crtc->dev->event_lock);
++		} else {
++			sun4i_tcon0_retime(scrtc->tcon,
++					   &crtc->state->adjusted_mode);
++		}
 +	}
  
  	DRM_DEBUG_DRIVER("Committing plane changes\n");
  
+@@ -113,6 +158,14 @@ static void sun4i_crtc_atomic_disable(struct drm_crtc *crtc,
+ 
+ 	DRM_DEBUG_DRIVER("Disabling the CRTC\n");
+ 
++	/* birdOS: a full modeset writes every total itself. */
++	spin_lock_irq(&crtc->dev->event_lock);
++	if (scrtc->retime) {
++		scrtc->retime = false;
++		drm_crtc_vblank_put(crtc);
++	}
++	spin_unlock_irq(&crtc->dev->event_lock);
++
+ 	drm_crtc_vblank_off(crtc);
+ 
+ 	sun4i_tcon_set_status(scrtc->tcon, encoder, false);
+diff --git a/drivers/gpu/drm/sun4i/sun4i_crtc.h b/drivers/gpu/drm/sun4i/sun4i_crtc.h
+index ed7aa7c..b541385 100644
+--- a/drivers/gpu/drm/sun4i/sun4i_crtc.h
++++ b/drivers/gpu/drm/sun4i/sun4i_crtc.h
+@@ -13,6 +13,10 @@ struct sun4i_crtc {
+ 	struct drm_crtc			crtc;
+ 	struct drm_pending_vblank_event	*event;
+ 
++	/* birdOS: totals for the next vertical blank, under event_lock. */
++	struct drm_display_mode		retime_mode;
++	bool				retime;
++
+ 	struct sunxi_engine		*engine;
+ 	struct sun4i_tcon		*tcon;
+ };
 diff --git a/drivers/gpu/drm/sun4i/sun4i_tcon.c b/drivers/gpu/drm/sun4i/sun4i_tcon.c
-index 566a44b33..8856808f8 100644
+index 566a44b..2e99e9a 100644
 --- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
 +++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c
-@@ -736,6 +736,53 @@ void sun4i_tcon_mode_set(struct sun4i_tcon *tcon,
+@@ -736,6 +736,71 @@ void sun4i_tcon_mode_set(struct sun4i_tcon *tcon,
  }
  EXPORT_SYMBOL(sun4i_tcon_mode_set);
  
@@ -117,11 +146,38 @@ index 566a44b33..8856808f8 100644
 +						    mode->crtc_vsync_start));
 +}
 +
++static void sun4i_tcon_apply_retime(struct drm_device *dev,
++				    struct sun4i_crtc *scrtc)
++{
++	unsigned long flags;
++
++	/* Nearly every blank has nothing to write and takes no lock here. */
++	if (!READ_ONCE(scrtc->retime))
++		return;
++
++	spin_lock_irqsave(&dev->event_lock, flags);
++	if (scrtc->retime) {
++		sun4i_tcon0_retime(scrtc->tcon, &scrtc->retime_mode);
++		scrtc->retime = false;
++		drm_crtc_vblank_put(&scrtc->crtc);
++	}
++	spin_unlock_irqrestore(&dev->event_lock, flags);
++}
++
  static void sun4i_tcon_finish_page_flip(struct drm_device *dev,
  					struct sun4i_crtc *scrtc)
  {
+@@ -765,6 +830,8 @@ static irqreturn_t sun4i_tcon_handler(int irq, void *private)
+ 			SUN4I_TCON_GINT0_TCON0_TRI_FINISH_INT)))
+ 		return IRQ_NONE;
+ 
++	/* birdOS: first, while the blank has just begun. */
++	sun4i_tcon_apply_retime(drm, scrtc);
+ 	drm_crtc_handle_vblank(&scrtc->crtc);
+ 	sun4i_tcon_finish_page_flip(drm, scrtc);
+ 
 diff --git a/drivers/gpu/drm/sun4i/sun4i_tcon.h b/drivers/gpu/drm/sun4i/sun4i_tcon.h
-index 98bee2bd9..8c789e437 100644
+index 98bee2b..8c789e4 100644
 --- a/drivers/gpu/drm/sun4i/sun4i_tcon.h
 +++ b/drivers/gpu/drm/sun4i/sun4i_tcon.h
 @@ -300,6 +300,13 @@ void sun4i_tcon_mode_set(struct sun4i_tcon *tcon,

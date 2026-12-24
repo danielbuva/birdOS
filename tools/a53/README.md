@@ -537,6 +537,11 @@ clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu
     tools/a53/refresh-look.c -o "$scratch/refresh-look"
 ```
 
+`--console` shows each console's rate in turn
+([check B5](../../docs/HANDHELD_CHECKS.md)). Those modes need not be in the
+panel's file: a mode that only moves mode 0's front porches is made on the spot,
+on the original panel only.
+
 The upper white block moves on every refresh, the lower one on every second
 refresh. At a real 120 Hz the upper one is clearly smoother. The twelve cells at
 the bottom light one per refresh, so a slow-motion film shows whether each

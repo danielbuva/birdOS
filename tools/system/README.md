@@ -752,7 +752,7 @@ Neither has been observed on a handheld.
 | --- | --- | --- |
 | Charge enable, faults, health | Kernel AXP717 driver | Same |
 | Charge ceiling, passthrough, USB input limit | `bird-powerstate --charge-policy`, or a local charge-limit unit | Same |
-| Low-battery LEDs | `bird-powerstate` | `bird-standby` |
+| Power light | `bird-powerstate` | `bird-standby` |
 | Lid, power and volume keys, brightness | `bird-fixed-controls` | Lid and power only |
 | Panel power, mute, stick polling, online CPUs | Their normal defaults | `bird-standby`, from a RAM record |
 | CPU and GPU governor | `bird-ready` at startup, with the saved setting (the start-up scripts when it hands over), then the supervisor and the content runner | `bird-standby` |
@@ -763,10 +763,20 @@ The lid switch reports only changes. So that a start with the lid already shut
 goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
 and sends a shut lid on as a close. Host-tested only.
 
-`bird-powerstate` writes no LED while `/run/bird/standby.state` exists.
-It restores an interrupted warning on its next battery check, up to 40 s
-after wake. Before this a warning could relight a sleeping device and
-standby could save the warning colour as the normal one.
+The power light is green, and red at or below a level: 35%, or the choice in
+Manage > Hardware > Battery > RED LIGHT AT (`Bird/state/low-light`). The charge
+alone decides, on the cable or off it, with one percent of slack on the way
+back to green. It is steady, as on the Game Boy Advance SP. Until the charging
+thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
+
+`bird-powerstate` writes no LED while `/run/bird/standby.state` exists, so
+standby can't save a colour that changed under it. The next battery check after
+a wake corrects the light, up to 40 s later on battery.
+
+At power-on the loader lights it. The source of both loaders now drives the
+green pin (PI12), so the next loader written shows green from the start, and
+blinks green if it cannot read its files. Loaders written before light red
+(PI11) until Linux's device tree turns on green.
 
 `bird-powerstate` writes neither governor. It used to set a default at its
 start, beside `bird-ready`, and could replace the saved setting.
@@ -1321,7 +1331,8 @@ review. A digest establishes identity only.
   runtimes. The separate /work/providers/reader tree reproduces the selected
   KOReader port import, including HarbourMaster's signature line. Never copy
   this over books or installed settings.
-* Box64's guest bash and x64lib files and 38 of the original 48 legacy
+* Box64's and Box86's guest bash and GCC libraries come from Ubuntu
+  packages (x86.tsv, x86-libs.sh); 38 of the original 48 legacy
   port libraries still use upstream binaries from the compatibility
   inputs. SDL comes from the source build.
 * Box86 also stages an i386 bash and five guest libraries from its pinned

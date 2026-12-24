@@ -41,10 +41,73 @@ A release build (`release.sh` with the empty `release` file beside the key)
 runs the command itself into `<out>/source` and prints `DO NOT PUBLISH` when
 it is incomplete.
 
-**It is incomplete today.** `providers/compat.tar.gz` is a prebuilt set of old
-libraries (x264, x265, Xvid, FFmpeg, SDL2 and others) without source or
-notices. The build replaces ten of them with its own; about forty ship as they
-are. The command names the file as missing until they are replaced or dropped.
+With a real build's legal-info and library lists nothing is expected to be
+missing.
+
+## Old port libraries
+
+`providers/compat.tar.gz` holds old libraries that only downloaded PortMaster
+ports load; nothing birdOS ships opens them. Apart from ROCKNIX's libxml2 and
+SDL2 (the image leaves that SDL2 out), every one is byte for byte the file in
+an Ubuntu 19.10 arm64 package. [compat.tsv](../tools/system/compat.tsv) says
+which, [compat.lock](../tools/system/compat.lock) pins their sources, the
+bundle carries them and the image takes their license texts from them. Nothing
+was dropped. libxml2 is matched by version (2.11.5), not byte for byte.
+
+Ubuntu 19.10 ended in 2020, so these libraries get no security fixes (OpenSSL
+is 1.1.1c). Replacing them is work for after build 19.
+
+## Box64 and Box86
+
+Box64 and Box86 ship x86 programs ready-built in their repositories. The image
+now replaces the two kinds that need source, `bash` (GPL-3.0) and the GCC
+libraries, with files from Ubuntu packages ([x86.tsv](../tools/system/x86.tsv),
+[x86-libs.sh](../tools/system/x86-libs.sh)), whose sources are locked. The
+bundle repacks the two archives without the originals.
+
+| File | x86-64 | i386 |
+| --- | --- | --- |
+| `bash` 5.1.16 | Ubuntu 22.04 | Ubuntu 22.04 |
+| `libstdc++.so.5` | 22.04 | 22.04 |
+| `libstdc++.so.6`, `libgcc_s.so.1` | 26.04 | 20.04 |
+
+22.04 does not fit the last row: on x86-64 it is older than what Box64 ships
+and drops `GLIBCXX_3.4.31` to `3.4.34`, and on i386 it calls four C library
+functions Box86 has no wrapper for. The chosen files keep every versioned
+symbol of the ones they replace and call nothing unwrapped, except that the
+x86-64 `libstdc++.so.5` has 17 template symbols fewer. These are checks of
+the files on a computer, not a run under Box64.
+
+OpenSSL, libpng, mbedTLS and libunwind stay as shipped. Their licenses need
+their text, not their source, and the image takes it from Ubuntu's sources.
+
+**Ports to try on C.** PortMaster's own list names two that run through Box:
+
+| Port | Runs through | Needs |
+| --- | --- | --- |
+| Deponia | Box64 | The bought Linux game files |
+| Airline Tycoon Deluxe | Box86 | The bought game files |
+
+Other ports may use Box without saying so. Without a bought game,
+`box64 /usr/bin/bash-x64 -c 'echo $BASH_VERSION'` and the same with `box86`
+and `bash-x86` show that the new shell and `libgcc_s` load.
+
+## Apps
+
+`--app ID` adds what an app's `upstream.tsv` pins; for Go programs (Syncthing,
+Tailscale) every module `go.mod` requires, checked against `go.sum`. The
+browser copies Ubuntu libraries, so also give
+`--ubuntu browser=<built package>/LICENSES/ubuntu-sources.txt`; their sources
+come from the same Ubuntu snapshot day as the build. For the full set:
+
+```sh
+for a in apps/*/app.tsv; do set -- "$@" --app "$(basename "${a%/app.tsv}")"; done
+```
+
+SunVox is closed freeware that its author allows anyone to pass on. Moonlight's
+libraries taken from Ubuntu are permissive and need no source. Not yet run: a
+build of the browser or of the Syncthing package with these changes. Still
+needed before Brattoi ships: its author's OK for the logo.
 
 ## License texts and credits on the console
 
@@ -55,7 +118,8 @@ writes `/usr/share/bird-licenses`. A part without a notice is listed in
 `01 MISSING.txt` there, and a release build fails on it. From the archives
 fetched on a computer: 139 files, 2.6 MB, about 0.6 MB compressed.
 
-On the console: **Manage > System > Information > Licenses**. The viewer,
+On the console: **Manage > System > Information > Licenses**. It shows the
+system's texts; an app's stay in its own `LICENSES` folder on the card. The viewer,
 `bird-licenses`, loads nothing until opened.
 
 Once a download is offered, the page links the credits and the source of that
@@ -71,7 +135,7 @@ the bundle there is a step dani starts.
 | --- | --- | --- |
 | Menu icons and fonts (`glui`, `ozone`, `xmb/monochrome`, `rgui`, `pkg`) | CC BY 4.0, fonts carry their own | Fine with credit |
 | Menu sounds, 1.4 MB, mostly `bgm.ogg` | CC BY-NC 3.0 (ViRiX Dreamcore) | Non-commercial. Off by default |
-| Wallpapers under `rgui/wallpaper` | Mostly stated (CC BY, CC BY-SA, CC0, Pixabay, Unsplash). Five (`gadsby_blue`, `gadsby_fires`, `gadsby_lines`, `c1902`, `jcpenny`) name an author and no license; `mystery_blocks` is a CC BY 2.0 photo that shows Nintendo imagery | Only used if a user picks a theme |
+| Wallpapers under `rgui/wallpaper` | Mostly stated (CC BY, CC BY-SA, CC0, Pixabay, Unsplash). Five (`gadsby_blue`, `gadsby_fires`, `gadsby_lines`, `c1902`, `jcpenny`) name an author and no license; `mystery_blocks` is a CC BY 2.0 photo that shows Nintendo imagery | The five are no longer copied. `mystery_blocks` stays, only used if a user picks it |
 
 Separately, ROCKNIX's `patches.tgz` carried clips of game and console sounds
 into the image (`usr/share/libretro/sounds`). Nothing used them. The build no
@@ -81,24 +145,21 @@ longer copies them, and the bundle repacks the archive without them.
 
 1. Build as usual. The `system` step must compile `bird-licenses` and must not
    print `license texts are missing`.
-2. Run the command above and read `MISSING.txt`. Expected: `compat.tar.gz`
-   only.
+2. Run the command above, with the apps, and read `MISSING.txt`. Expected:
+   nothing missing.
 3. On a handheld, open Manage > System > Information > Licenses and page
    through one long text.
 
-Some notice extraction is unverified: the reader archives for dkjson, lpeg,
-MuPDF, SQLite, GLib, Spore and tar could not be fetched where this was written.
-Go apps' module dependencies are not collected by `--app`; the app store is off.
+Checked on 24 December on a computer: the command fetched every lock and app
+source (2.2 GB) except MuPDF's, tar's and WebKit's, whose sites were not
+reachable, and a notice was found in every fetched archive. The legal-info,
+the kernel configuration and the browser's library list come only from a build.
 
-## Open questions for dani
+## Open question for dani
 
-| Question | Reading | Recommendation |
-| --- | --- | --- |
-| The old libraries in `compat.tar.gz` | GPL and LGPL code without its source cannot go in a public download | Before the alpha, build what ports need from source and drop the rest |
-| Box64 and Box86 carry a prebuilt x86 `bash` and x86 libraries | `bash` is GPL-3.0; we pass on a binary we cannot tie to a source | Find the source they were built from and add it, or build our own |
-| The five wallpapers without a license | No license means no permission | Remove them |
-| The non-commercial menu sounds | Fine while birdOS is free | Keep, or drop to save 1.4 MB |
-| The default menu background (`firmware/assets/bird-launcher-backdrop.png`) | Its origin is not recorded | Say where it came from, so it can be credited or replaced |
+Where did the default menu background
+(`firmware/assets/bird-launcher-backdrop.png`) come from? Its origin is not
+recorded. The menu sounds (CC BY-NC) stay while birdOS is free.
 
 Permission for DraStic is still unasked; that message is dani's to send. The
 lawyer questions stay in [DISTRIBUTION_READINESS](DISTRIBUTION_READINESS.md).

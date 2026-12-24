@@ -88,6 +88,12 @@ static void put(const char *name, const char *text) {
     memcpy(f->data, text, f->size);
 }
 
+static void append(const char *name, const char *text) {
+    struct file *f = find(name, 1);
+    memcpy(f->data + f->size, text, strlen(text));
+    f->size = f->synced = f->size + (u32)strlen(text);
+}
+
 static int changed(void) { return card->cut_at >= 0 && card->mutations++ == card->cut_at; }
 
 static long wait_for_event(struct pollfd *polls, u64 count, const struct timespec *timeout) {
@@ -657,6 +663,40 @@ static void go_on_after_power_off(void) {
     }
 }
 
+/* After games that followed each other without a menu, the menu gets the last
+ * one's file (docs/GAME_SWITCH.md). The supervisor has noted it as opened. */
+static void on_switched(void) {
+    expect(view == VIEW_GAMES && item_on_row(selection) == games[2], "not on the row of the game played last");
+}
+static void on_top_of_recent(void) { expect(view == VIEW_RECENT && !selection, "not on top of Recent"); }
+static void from_game_to_game(void) {
+    static char gone[] = "/storage/roms/GB/Gone.gb";
+    char text[256];
+    scenario = "from game to game";
+    for (u32 from_recent = 0; from_recent < 2U; from_recent++) {
+        new_card();
+        play(1);
+        play(0);
+        if (from_recent)
+            RUN(ACTION_LAUNCH, {6000, press_menu}, {6001, on_top_of_recent}, {6002, press_a});
+        snprintf(text, sizeof(text), "\n%s\n", catalog_entry_path(games[2]));
+        append(LOG, text);
+        switched_path = catalog_entry_path(games[2]);
+        want(3, (const u32[]){ 2, 0, 1 });
+        if (from_recent) RUN(0, {5000, on_top_of_recent}, {5001, list_open}, {6002, done});
+        else RUN(0, {5000, on_switched}, {6000, press_menu}, {6001, list_open}, {6002, done});
+        switched_path = 0;
+    }
+    /* One that is gone by now: the menu opens where it was left. */
+    new_card();
+    play(0);
+    start_row = 0;
+    switched_path = gone;
+    RUN(0, {5000, on_game}, {6002, done});
+    switched_path = 0;
+    printf("ok - after a switch the menu opens on the game played last\n");
+}
+
 static void jump_next(void) { key(H700_BTN_TR2, 1); key(H700_BTN_TR2, 0); }
 static void jump_back(void) { key(H700_BTN_TL2, 1); key(H700_BTN_TL2, 0); }
 static u32 row_before;
@@ -724,17 +764,21 @@ static void on_clock(void) {
 }
 static void on_timer(void) { on_row(MENU_NODE_TOOLS, "TIMER"); }
 static void on_kerf(void) { on_row(MENU_NODE_CREATE_MUSIC, "KERF"); }
-static void music_gone(void) { expect(view == VIEW_MENU && !menu_page && selected_node() == MENU_NODE_CREATE,
-                                      "an emptied page did not lead back to its root"); }
+static void music_gone(void) { expect(view == VIEW_MENU && !menu_page && !selection && menu_row_count == MENU_TILES - 2U,
+                                      "an emptied Create did not leave Home without it"); }
 static void no_apps(void) {
     expect(menu_node_count == MENU_NODE_COUNT, "a row without an app");
     expect(!menu_node_leads_somewhere(MENU_NODE_TOOLS) && !menu_node_leads_somewhere(MENU_NODE_CREATE) &&
                !menu_node_leads_somewhere(MENU_NODE_CREATE_MUSIC), "a page without anything on it");
+    expect(view == VIEW_MENU && !menu_page && menu_row_count == MENU_TILES - 2U &&
+               menu_row[4] == MENU_NODE_RECENT, "Home shows Create or Tools without an app");
 }
 static void rows_in_place(void) {
     u32 clock = app("app:clock"), radio = app("app:radio"), manager = app("app:manager");
     expect(menu_node_count == MENU_NODE_COUNT + 6U, "the wrong number of app rows");
     expect(app("app:clock/timer") != ITEM_NONE && app("app:broken") == ITEM_NONE, "the wrong rows");
+    expect(menu_row_count == MENU_TILES && menu_row[4] == MENU_NODE_CREATE && menu_row[5] == MENU_NODE_TOOLS &&
+               !(menu_row_muted >> 4 & 3U), "apps did not bring Create and Tools to Home");
     /* A page this build does not have, and one nothing may be put on. */
     expect(menu_node[app("app:kerf") & ITEM_INDEX].parent == MENU_NODE_CREATE_MUSIC &&
                menu_node[app("app:later") & ITEM_INDEX].parent == MENU_NODE_TOOLS &&
@@ -1176,6 +1220,7 @@ int main(void) {
     languages();
     power_cuts();
     go_on_after_power_off();
+    from_game_to_game();
     by_letter();
     printf("ok - goes on with the game saved at power off, and jumps by letter\n");
     printf("ok - recent games: one write at a launch, none twice, no read after a game\n");

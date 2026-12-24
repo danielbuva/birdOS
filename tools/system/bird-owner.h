@@ -170,7 +170,7 @@ static bool own_place(const char *title, const char *tag, const char *from, cons
  * without replacing what it already holds. */
 static void keep_was(const struct game *g, const char *title, const char *note, int lock)
 {
-    char from[2][4096], to[2][4096];
+    char from[2][4096], to[2][4096 + sizeof("@was")];
     int folders_of = g->app == DS ? 1 : 2;
     if (g->app == DS) {
         snprintf(from[0], sizeof(from[0]), DATA "/ROMS/%s", title);
