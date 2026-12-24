@@ -75,8 +75,10 @@ the single fixes first.
   a trace shows one dropout following another.
 - **Bluetooth sound that never starts**, PipeWire [`d183728`](https://github.com/PipeWire/pipewire/commit/d183728).
   The state it repairs exists in 1.2.8. Take it if a headset connects silently.
-- **HDMI black or stale panel**, nuubOS kernel 0026 and 0027. The second is already
-  the answer named in [HDMI](HDMI.md). Take them with the HDMI checks.
+- **HDMI**, nuubOS kernel patches. Taken for the TV part, which is off ([HDMI](HDMI.md)): 0004 and
+  0021, HDMI sound. Its answers to a silent TV (0030) and a panel clock that moves (0027) are
+  solved inside our module. 0026 is not needed, because the panel's controller never stops.
+  Left: 0005, the audio clock, which without 0025 halves our speaker's pitch.
 - **Card controller that never answers**, nuubOS kernel 0110. After one failed write
   every later access waited forever. A timer per request costs a little on every
   read, so measure it first.
