@@ -14,5 +14,5 @@ grep -q phoebe "$TMP/bin/bird-launcher-early"
 [ -n "${PHOEBE_ART:-}" ] && command -v ffmpeg >/dev/null && python3 -c "import PIL, numpy" 2>/dev/null ||
 	{ echo "skip - no PHOEBE_ART, ffmpeg or Pillow: the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" phoebe "$TMP/out" >"$TMP/log"
-[ -s "$TMP/out/13-deeper.png" ]
+[ -s "$TMP/out/09-no-art.png" ]
 echo "phoebe: ok"
