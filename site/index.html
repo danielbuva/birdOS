@@ -2684,7 +2684,7 @@
   $("rows-all").addEventListener("click", function () { hide.clear(); render(); });
   $("find").addEventListener("input", find);
   $("download-here").addEventListener("click", download);
-  $("see").addEventListener("click", function () { $("summary").scrollIntoView({ block: "start" }); });
+  $("see").addEventListener("click", function () { jump("summary"); });
   $("start-over").addEventListener("click", function () {
     undoable("Choices cleared.", function () {
       chosenApps.clear();
