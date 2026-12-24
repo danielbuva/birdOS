@@ -24,8 +24,15 @@ d0858b67f3f1f46d  kernel/rocknix/stock-root/run-content.sh:ensure_content_servic
 dc8a721121223601  kernel/rocknix/stock-root/supervisor.sh:load_early_launcher
 23ad58aa328aa540  kernel/rocknix/stock-root/supervisor.sh:accept_early_frame
 bde59a1d1601059c  kernel/rocknix/stock-root/supervisor.sh:adopt_early_launcher
-6d079618bc7ff15f  kernel/rocknix/stock-root/supervisor.sh:supervisor_signal
+6be41e5167df7e7f  kernel/rocknix/stock-root/supervisor.sh:supervisor_signal
 22c950edaa081a38  kernel/rocknix/stock-root/supervisor.sh:leave_logs
+44d42239004848fc  kernel/rocknix/stock-root/supervisor.sh:stop_first_game
+6791e359920526c9  kernel/rocknix/stock-root/supervisor.sh:first_game
+0b3106d397b539e8  kernel/rocknix/stock-root/supervisor.sh:join_first_game
+2e11203323b0eacb  kernel/rocknix/stock-root/supervisor.sh:run_games
+a98ce60b6d437328  kernel/rocknix/stock-root/supervisor.sh:run_content
+0571201e0c504562  kernel/rocknix/stock-root/supervisor.sh:wait_content_cleanup
+4cfef6423be6ae87  tools/system/bird-first.h
 e6632510023d3c04  launcher/bird-launcher.c:probe_storage
 6923e9fcc0b6a89a  launcher/bird-launcher.c:select_current
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
