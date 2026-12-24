@@ -30,7 +30,7 @@ ROOT = HERE.parents[1]
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(ROOT/"kernel/rocknix/tests"), str(ROOT)]
 KEEP, BACK, INSTALL = 0, 1, 2       # the last one plus the build, 1 or 2
-FRESH, EVENT = 5, 17                # a new card, and the numbers of an event
+FRESH, EVENT = 5, 18                # a new card, and the numbers of an event
 
 
 class Cut(BaseException):
@@ -39,7 +39,7 @@ class Cut(BaseException):
 
 class Power:
     """Ends everything before the n-th write of an operation."""
-    left, root = None, "/nowhere"
+    left, root, before = None, "/nowhere", None
 
     def __call__(self, event, args):
         if self.left is None:
@@ -55,7 +55,7 @@ class Power:
         if isinstance(path, int) or not os.fsdecode(path).startswith(self.root):
             return
         self.left -= 1
-        if self.left <= 0:
+        if self.left <= 0 or self.before and event == "os.rename" and str(args[1]).endswith(self.before):
             raise Cut
 
 
@@ -65,13 +65,21 @@ def history(t, u, power, dice, steps, log):
     card.setUp()
     names = ("v1", "v2", "v3")
     exchange = u.exchange
+    # Half the handhelds have the revised screen. The build they start with knows it, a newer one may not.
+    revised, fits = dice.random() < .5, [dice.random() < .7 for _ in names]
+    fits[0] |= revised
+    if fits[0]:
+        card.with_panel2()
+    if revised:
+        t.put(card.flash, u.SELECTOR, (card.flash/"bird-releases/v1"/u.PANEL2).read_bytes())
+    log += [FRESH, revised, sum(1 << b for b in range(3) if fits[b])] + [0]*(EVENT - 3)
 
     def swap(one, other):       # not a call that the audit hook sees
         power("os.rename", (str(one),))
         return exchange(one, other)
 
     with patch.object(u, "exchange", swap):
-        bundles = [None, card.bundle("v2", 2, 1), card.bundle("v3", 3, 1)]
+        bundles = [None, card.bundle("v2", 2, 1, panel2=fits[1]), card.bundle("v3", 3, 1, panel2=fits[2])]
         files = {n: sum(1 for p in root.rglob("*") if p.is_file()) for n, root in
                  (("v1", card.flash/"bird-releases/v1"), ("v2", bundles[1]/"boot"), ("v3", bundles[2]/"boot"))}
         power.root = str(card.root)
@@ -84,6 +92,10 @@ def history(t, u, power, dice, steps, log):
                 shutil.copy(card.root/f"pack-{what}", card.data/"new.birdupdate") if (card.root/f"pack-{what}").exists() \
                     else pack(t.h, bundles[what - INSTALL], card.root/f"pack-{what}", card.data/"new.birdupdate")
             power.left = int(2 ** dice.uniform(0, 8)) if dice.random() < .5 else None
+            # Half a description takes a cut between two late writes, which chance finds too seldom.
+            power.before = None
+            if dice.random() < .08:
+                power.left, power.before = 1 << 30, ".sig"
             cut = False
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
@@ -92,7 +104,7 @@ def history(t, u, power, dice, steps, log):
                 cut = True
             power.left = None
             log += [what, usb, cut, *look(card, u, names, files)]
-            if log[-EVENT + 3] == 2 and not any(log[-12:-4]):
+            if log[-EVENT + 3] == 2 and not any(log[-13:-5]):
                 break
     card.doCleanups()
     return steps
@@ -109,7 +121,6 @@ def record(job):
     log = []
     while steps > 0:
         steps = history(t, u, power, dice, steps, log)
-        log += [FRESH] + [0]*(EVENT - 1)
     t.Handheld.doClassCleanups()
     return "".join(chr(97 + int(x)) for x in log)
 
@@ -165,7 +176,9 @@ def look(card, u, names, files):
                 2 if runtime.is_dir() else 3 if runtime.with_name(f".{name}.deleting").exists()
                 else int(u.staging(runtime).exists()),
                 *(p.exists() for p in u.described(card.data, name))]
-    return out
+    # The start file is one build's own for one screen, or the first look refuses it.
+    start = (card.flash/u.SELECTOR).read_bytes()
+    return out + [start != (card.flash/"bird-releases"/names[out[0]]/u.SELECTOR).read_bytes()]
 
 
 def main():
@@ -183,7 +196,7 @@ def main():
         out += ['    ""', "}",
                 f'test "replay: the model allows what the code did" {{ assert refused({len(logs)}u32, 0u8, true) == 0u32 }}',
                 'test "replay: a rule less is noticed" {',
-                f"    for how: u8 in 1u8..4u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}"]
+                f"    for how: u8 in 1u8..6u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}"]
         shutil.copytree(HERE, tmp/"model", ignore=shutil.ignore_patterns("*_tests.blood", "__pycache__"))
         (tmp/"model/logs.blood").write_text("\n".join(out) + "\n")
         print(f"{len(logs)} runs, {len(logs)*ask.steps} operations")
