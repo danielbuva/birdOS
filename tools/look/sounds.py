@@ -241,8 +241,101 @@ def lifelist():
                     (210, noise(50, 300, 2000, seed=86, decay=10))), 4000))
 
 
+def amber():
+    """Amber lamps and round tiles: warm, rounded notes and a soft push."""
+    warm = ((1, 1.0), (2, 0.35), (3, 0.12))
+    return dict(
+        move=(tone(55, 587, decay=20, partials=warm), 3600),
+        open=(mix((0, tone(200, 440, decay=80, partials=warm)), (70, tone(220, 880, decay=80, partials=warm))), 4800),
+        back=(mix((0, tone(150, 659, decay=55, partials=warm)), (60, tone(190, 440, decay=70, partials=warm))), 4400),
+        value=(tone(60, 1175, decay=18, partials=warm), 3200),
+        error=(mix((0, tone(100, 196, decay=50, partials=warm)), (130, tone(140, 165, decay=70, partials=warm))), 5200),
+        extra1=(mix((0, tone(110, 260, 150, decay=40)), (0, noise(90, 200, 1500, seed=91, decay=25))), 4400))
+
+
+def artbook():
+    """A quiet picture book: felted notes and a heavy page."""
+    felt = ((1, 1.0), (2.01, 0.2), (3.02, 0.05))
+    return dict(
+        move=(mix((0, tone(70, 392, decay=22, attack=4, partials=felt)), (0, noise(12, 800, 3000, seed=92, decay=3))), 3400),
+        open=(mix(*((at, tone(280, f, attack=6, decay=110, partials=felt)) for at, f in ((0, 330), (45, 494)))), 4400),
+        back=(mix((0, tone(180, 494, attack=6, decay=70, partials=felt)),
+                  (70, tone(220, 330, attack=6, decay=90, partials=felt))), 4000),
+        value=(tone(70, 740, attack=4, decay=24, partials=felt), 2800),
+        error=(mix((0, tone(130, 147, decay=70, partials=felt)), (150, tone(170, 139, decay=90, partials=felt))), 5400),
+        extra1=(mix((0, noise(240, 300, 900, 3600, seed=93, swell=True)),
+                    (200, noise(50, 100, 700, seed=94, decay=12))), 3800))
+
+
+def familiar():
+    """A small toy: round bright blips."""
+    def blip(ms, a, b=None):
+        return tone(ms, a, b, wave="triangle", decay=ms * 0.45)
+    return dict(
+        move=(blip(40, 1047), 3400),
+        open=(mix((0, blip(80, 784)), (65, blip(80, 1047)), (130, blip(160, 1568))), 4600),
+        back=(mix((0, blip(80, 1047)), (70, blip(150, 698))), 4200),
+        value=(blip(50, 880, 1320), 3200),
+        error=(mix((0, blip(100, 262, 220)), (130, blip(140, 233, 196))), 5200))
+
+
+def nightjar():
+    """Lights in the dark: slow airy tones, and the bird's churr."""
+    def churr(ms, f, pulses=34):
+        out = tone(ms, f, attack=15, partials=((1, 1.0), (2, 0.15)))
+        return [v * (0.55 + 0.45 * math.sin(2 * math.pi * pulses * i / RATE)) for i, v in enumerate(out)]
+    pair = ((1, 1.0), (1.004, 0.8), (2.5, 0.12))
+    return dict(
+        move=(tone(90, 660, decay=35, attack=8, partials=pair), 2800),
+        open=(mix((0, tone(380, 330, attack=40, decay=200, partials=pair)),
+                  (90, tone(290, 990, attack=20, decay=120, partials=pair))), 4200),
+        back=(tone(320, 660, 330, attack=25, decay=170, partials=pair), 3800),
+        value=(tone(80, 990, decay=30, attack=6, partials=pair), 2400),
+        error=(churr(350, 185, 24), 4800))
+
+
+def warbler():
+    """An old player's keys and a warbler singing."""
+    def key(seed, f):
+        return mix((0, noise(16, 500, 3500, seed=seed, decay=3)), (0, tone(18, f, decay=5, partials=WOOD)))
+    return dict(
+        move=(key(95, 900), 3400),
+        open=(mix((0, chirp(75, 3200, 4300, 0.09, 50)), (85, chirp(75, 3000, 4500, 0.09, 50)),
+                  (170, chirp(160, 4600, 3400, 0.12, 34))), 4200),
+        back=(mix((0, chirp(90, 4200, 3100, 0.08, 45)), (110, chirp(130, 3300, 2500, 0.06, 40))), 3800),
+        value=(key(96, 1700), 3000),
+        error=(mix((0, key(97, 300)), (110, key(98, 260))), 5600))
+
+
+def wheelbird():
+    """A thumb on a wheel: a small dry tick, and clear short notes."""
+    def tick(seed, ms=7):
+        return mix((0, noise(ms, 1800, 7000, seed=seed, attack=1, decay=1.5)), (0, tone(ms, 2450, decay=2)))
+    clear = ((1, 1.0), (3, 0.1))
+    return dict(
+        move=(tick(99), 2800),
+        open=(mix((0, tick(100)), (25, tone(120, 1245, decay=40, partials=clear))), 3600),
+        back=(mix((0, tick(101)), (25, tone(120, 831, decay=40, partials=clear))), 3600),
+        value=(mix((0, tick(102)), (35, tick(103))), 3000),
+        error=(mix((0, tone(80, 415, wave="triangle", decay=40)), (110, tone(100, 415, wave="triangle", decay=50))), 4200))
+
+
+def bowerbird():
+    """An early desktop: a mouse click, a window that opens, a soft bonk."""
+    def fm(ms, f, decay):
+        return tone(ms, f, decay=decay, partials=((1, 1.0), (2, 0.5), (3, 0.33), (7, 0.08)))
+    return dict(
+        move=(mix((0, noise(6, 1000, 5000, seed=104, attack=1, decay=1.5)),
+                  (28, noise(6, 1000, 4000, seed=105, attack=1, decay=1.5))), 3400),
+        open=(mix(*((i * 38, fm(120, f, 40)) for i, f in enumerate((349, 440, 523, 698)))), 3800),
+        back=(mix(*((i * 38, fm(110, f, 35)) for i, f in enumerate((698, 523, 349)))), 3600),
+        value=(fm(45, 1397, 14), 2600),
+        error=(fm(260, 175, 100), 5600))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
-                                 lookout, lifelist)}
+                                 lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
+                                 bowerbird)}
 
 
 def sounds(look):

@@ -36,7 +36,7 @@ one has a layout written for 720x480, so it is the one followed.
 | Game lists: list at the left, box art at the right, help bar, clock and battery | Left and Right change the system, as there; in other lists they move a page |
 | Colour schemes and art sets | Box art only: birdOS's scraper has no screenshots, videos or ratings |
 | Release date and players under the picture | Shown where the theme would show a description, because the scraper has none yet. The theme shows them only with its help bar off |
-| | Long names are cut with dots instead of scrolling. No Wi-Fi icon, no navigation sounds of the theme's |
+| | Long names are cut with dots instead of scrolling. No Wi-Fi icon, sounds of our own, not the theme's |
 
 ## Cost (computer counts, not the handheld)
 
@@ -65,3 +65,7 @@ Without its pack the program draws the plain menu.
 
 `tools/frontend/check.py`, a signed package, times and memory on a handheld, a look at the
 colours on the panel, and the [author's answer](CREDITS.md). The configurator does not offer it.
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
