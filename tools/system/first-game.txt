@@ -4,8 +4,9 @@
 # Names a program asks for, not versions. A missing file costs nothing. The build adds a
 # line for each system's core, "GB /usr/lib/libretro/...".
 #
-# After those come the lines with a name in front. kiosk: what shows every program but
-# RetroArch.
+# After those come the lines with a name in front. PSP: PPSSPP and what it opens before its
+# first picture, when a PSP game was played last (psp-start-list.txt, same branch).
+# kiosk: what shows every program but RetroArch.
 /usr/bin/bird-scope
 /usr/bin/retroarch
 /usr/bin/timeout
@@ -61,6 +62,42 @@
 /usr/lib/pipewire-0.3/libpipewire-module-session-manager.so
 /usr/lib/spa-0.2/audioconvert/libspa-audioconvert.so
 /usr/share/retroarch-assets/xmb/monochrome/font.ttf
+PSP /usr/bin/ppsspp
+PSP /usr/lib/libfribidi.so.0
+PSP /usr/lib/libavformat.so.60
+PSP /usr/lib/libavcodec.so.60
+PSP /usr/lib/libswscale.so.7
+PSP /usr/lib/libavutil.so.58
+PSP /usr/lib/libssl.so.3
+PSP /usr/lib/libcrypto.so.3
+PSP /usr/lib/libswresample.so.4
+PSP /usr/lib/libopus.so.0
+PSP /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
+PSP /usr/config/ppsspp/assets/lang/en_US.ini
+PSP /usr/share/X11/locale/locale.alias
+PSP /usr/share/X11/locale/compose.dir
+PSP /usr/config/ppsspp/assets/ui_images/icon.png
+PSP /usr/config/ppsspp/assets/sfx_back.wav
+PSP /usr/config/ppsspp/assets/sfx_select.wav
+PSP /usr/config/ppsspp/assets/sfx_confirm.wav
+PSP /usr/config/ppsspp/assets/sfx_toggle_on.wav
+PSP /usr/config/ppsspp/assets/sfx_toggle_off.wav
+PSP /usr/config/ppsspp/assets/sfx_achievement_unlocked.wav
+PSP /usr/config/ppsspp/assets/sfx_leaderbord_submitted.wav
+PSP /usr/config/ppsspp/assets/themes/1995.ini
+PSP /usr/config/ppsspp/assets/themes/alpine.ini
+PSP /usr/config/ppsspp/assets/themes/defaultthemes.ini
+PSP /usr/config/ppsspp/assets/themes/slateforest.ini
+PSP /usr/config/ppsspp/assets/themes/strawberry.ini
+PSP /usr/config/ppsspp/assets/themes/vinewood.ini
+PSP /usr/config/ppsspp/assets/compat.ini
+PSP /usr/config/ppsspp/assets/langregion.ini
+PSP /usr/config/ppsspp/assets/ui_images/images.svg
+PSP /usr/config/ppsspp/assets/ui_images/bg.png
+PSP /usr/config/ppsspp/assets/ui_images/drop_shadow.png
+PSP /usr/config/ppsspp/assets/ui_images/icon_gold.png
+PSP /usr/config/ppsspp/assets/ui_images/psp_display.png
+PSP /usr/config/ppsspp/assets/ui_images/retroachievements_logo.png
 kiosk /usr/lib/libwlroots-0.19.so
 kiosk /usr/lib/libpixman-1.so.0
 kiosk /usr/lib/libseat.so.1

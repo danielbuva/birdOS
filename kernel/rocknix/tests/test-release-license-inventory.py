@@ -60,9 +60,9 @@ reviews = [RECIPE/name for name in ("port-source-review.json", "firmware-source-
                                    "reader-final-source-review.json", "final-asset-source-review.json")]
 merged = ns["load_reviews"](reviews)
 psp = json.loads((RECIPE/"psp-source-review.json").read_text())
-assert set(psp) == {key for key in expected if key.startswith("providers/psp-")} | {"providers/ppsspp.tgz"}
-assert psp["providers/psp-debugger.tgz"]["restriction"] == "unknown"
-assert psp["providers/psp-aemu_postoffice.tgz"]["restriction"] == "unknown"
+assert set(psp) == {key for key in expected if key.startswith("providers/ppsspp-")}
+ppsspp = psp["providers/ppsspp-2.0.2.tar.xz"]
+assert ppsspp["restriction"] == "unknown"  # the terms of aemu_postoffice's client code
 additional = json.loads((RECIPE/"alpha-additional-source-review.json").read_text())
 assert len(additional) == 28
 assert additional["providers/box64.tgz"]["restriction"] == "unknown"
@@ -70,8 +70,7 @@ assert additional["providers/box86.tgz"]["restriction"] == "unknown"
 assert additional["providers/PortMaster.zip"]["restriction"] == "unknown"
 assert additional["providers/crengine.tgz"]["restriction"] == "unknown"
 assert len(additional["boot/musl-1.2.6.tar.gz"]["patches"]) == 7
-assert psp["providers/psp-rapidjson.tgz"]["restriction"] == "redistribution-limited"
-assert len(psp["providers/ppsspp.tgz"]["patches"]) == 7
+assert len(ppsspp["patches"]) == 4
 rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
 final_assets = json.loads((RECIPE/"final-asset-source-review.json").read_text())
 assert set(final_assets) == {"providers/reader-mupdf.tar", "providers/koreader.zip"}
@@ -143,8 +142,10 @@ assert rows["core/nestopia.tgz"]["license"].startswith("GPL-2.0-or-later")
 for arcade in ("core/fbneo.tgz", "core/mame2003_plus.tgz"):
     assert rows[arcade]["restriction"] == "non-commercial"
 assert rows["core/fbneo.tgz"]["patches"] == [
-    "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile"]
-assert rows["core/mame2003_plus.tgz"]["patches"] == []
+    "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile",
+    "tools/system/fbneo-names.py: add a number for each name to src/dep/generated/driverlist.h",
+    "tools/system/fbneo-start.patch"]
+assert rows["core/mame2003_plus.tgz"]["patches"] == ["tools/system/mame-start.patch"]
 assert rows["core/handy.tgz"]["restriction"] == "unknown"
 assert rows["core/beetle_ngp.tgz"]["patches"] == ["tools/system/ngp-flash.patch", "tools/system/ngp-lineage.patch"]
 try:

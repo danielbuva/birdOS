@@ -202,7 +202,7 @@ Read on 2026-12-23 from their own pages ([Knulli](https://knulli.org/play/game-s
 | 4 | **Warmer colours in the evening** | muOS colour filters | A row, if the display engine can do it by itself. Its colour registers need a read on a handheld first. Never a filter drawn over each frame |
 | 5 | **A game by chance, own collections** | muOS, Knulli | One row in Favorites, and folders of favorites. Wait until someone asks |
 | 6 | **A and B swapped for each system** | muOS control schemes | RetroArch's own menu can do it and keep it. A row in Shortcuts if people look for it there |
-| 7 | **Network play** | ROCKNIX | Wi-Fi in play costs battery and delay. Leave out for now |
+| 7 | **Network play** | ROCKNIX | **Written:** [Play > Together](NETPLAY.md), a direct link between two handhelds, in no build. Wi-Fi is on only during a session |
 | 8 | **Screen filters, bezels** | All three | **Written:** [drawn by the display hardware](PICTURE_FRAMES.md), no GPU work and no extra frame, in no build. GPU shaders are left out |
 
 Level or ours already: playtime, achievements, Syncthing, Tailscale, scraping, a terminal, stick test, recent games, power modes, HDMI and Bluetooth.

@@ -66,6 +66,22 @@ else
 	printf '%s\n' 'skip - kiosk pace check: no host C compiler'
 fi
 
+# The short keymap for the handheld's own keys, against the full one.
+if [ -n "$HOST_CC" ] && XKB=$(pkg-config --cflags --libs xkbcommon 2>/dev/null); then
+	# shellcheck disable=SC2086
+	"$HOST_CC" -std=c11 -Wall -Wextra -Werror \
+		"$ROOT/kernel/rocknix/tests/check-kiosk-keymap.c" -o "$TMP/check-kiosk-keymap" $XKB
+	STATUS=0
+	"$TMP/check-kiosk-keymap" || STATUS=$?
+	case "$STATUS" in
+	0) ;;
+	77) printf '%s\n' 'skip - kiosk keymap check: no xkb-data' ;;
+	*) exit 1 ;;
+	esac
+else
+	printf '%s\n' 'skip - kiosk keymap check: no libxkbcommon'
+fi
+
 # The lab frame-queue client (tools/a53/kiosk-latency.c) still compiles
 # against the kiosk sysroot. Running it needs a unit.
 PROBE_CLANG=$(command -v clang || :)

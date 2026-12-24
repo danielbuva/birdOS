@@ -92,7 +92,7 @@ These tests do not authorize redistribution.
 local producer and the independent chooser plan. Before admitting a new
 private contract it reads back the SquashFS: the complete expected core
 and info inventory, AArch64 load segments and libretro exports, provider
-executability, defaults link and fallback, language menus, regional INIs,
+executability, defaults and fallback, language menus, regional INIs,
 hidden catalogs and saved Vietnamese alias. It checks projected hashes
 against the builder manifest and separately checks 128 provider inputs
 at their original build paths, including the 35 core pairs, wrappers and
@@ -455,7 +455,7 @@ portmaster-runtime, which waits for task 44.
 | list-guid, control-gen | ? | list-guid: PortMaster's control.txt for an extra pad. control-gen: nobody | remove | control-gen's one caller was replaced. Move list-guid to the PortMaster part |
 | SDL2 | ≈2.0 MB | PPSSPP, DraStic, OpenBOR, ports, and today every RetroArch start | keep | The kiosk games' toolkit. Drop its X11 half with XWayland |
 | SDL2 image, mixer, net | ≈0.4 MB | PortMaster's screens and ports | part | No program in the base opens them |
-| SDL2 ttf | ≈0.1 MB | PPSSPP and PortMaster | part | Two parts use it, so it can move only when a part may bring a shared file |
+| SDL2 ttf | ≈0.1 MB | PortMaster | part | PPSSPP has its own SDL3 and SDL3_ttf inside since 2.0.2 |
 | JPEG | ≈0.9 MB | SDL2 image; MPV's screenshots if its build found it | part | Goes with SDL2 image after MPV is built without it |
 | Ogg, Vorbis, VPX | ≈3.8 MB | OpenBOR music and films, ports | keep | Small. vorbisenc has no user in the base |
 

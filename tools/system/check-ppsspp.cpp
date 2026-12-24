@@ -7,7 +7,7 @@
 int main(int argc, char **argv) {
     if (argc != 4)
         return 2;
-    g_VFS.Register("", new DirectoryReader(Path("/storage/.config/ppsspp/assets")));
+    g_VFS.Register("", new DirectoryReader(Path("/usr/config/ppsspp/assets")));
     bool loaded = g_i18nrepo.LoadIni(argv[1]);
     auto dialog = g_i18nrepo.GetCategory(I18NCat::DIALOG);
     auto title = dialog->T("Settings");

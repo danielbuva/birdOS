@@ -233,6 +233,7 @@ static void search_type(u32 key) {
 static __attribute__((noinline, minsize)) int search_input(u32 code) {
     u32 old_selection = selection, old_key = search_key;
     int keys = selection == SEARCH_KEYS, typed = 0;
+    if (code == BTN_START) return keys; /* on a result: its choices */
     int up = code == BTN_DPAD_UP, down = code == BTN_DPAD_DOWN;
     int left = code == BTN_DPAD_LEFT, right = code == BTN_DPAD_RIGHT;
     int page = code == H700_BTN_TL ? -1 : code == H700_BTN_TR ? 1 : 0;

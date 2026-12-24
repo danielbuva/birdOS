@@ -4,9 +4,9 @@
     unshare -m python3 tools/cloud/check-psp-resume.py BUILD/PPSSPPSDL
 
 BUILD is a build of the sources that tools/system/providers.sh prepares, with
-its options but USING_FBDEV and the Wayland ones off. Needs root for the
-private mounts, Mesa's software renderer, libsdl2-dev and a C compiler. The
-disc is our own: it adds one to the word at 0x08900000 at every vblank.
+its options, and SDL3 with SDL_OFFSCREEN on. Needs root for the private
+mounts and Mesa's software renderer. The disc is our own: it adds one to the
+word at 0x08900000 at every vblank.
 """
 import os
 import random
@@ -18,16 +18,6 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-
-# SDL's offscreen screen reports 0 Hz, and PPSSPP then waits forever.
-HZ = r"""
-#define _GNU_SOURCE
-#include <dlfcn.h>
-#include <SDL2/SDL.h>
-#define W(name, T) int name(T a, SDL_DisplayMode *m) { static int (*f)(T, SDL_DisplayMode *); \
-    if (!f) f = dlsym(RTLD_NEXT, #name); int r = f(a, m); if (!r && m) m->refresh_rate = 60; return r; }
-W(SDL_GetCurrentDisplayMode, int) W(SDL_GetDesktopDisplayMode, int) W(SDL_GetWindowDisplayMode, SDL_Window *)
-"""
 
 
 def iso_entry(name, where, size, folder=0):
@@ -79,12 +69,17 @@ body = (body.replace(module, module[:-8] + struct.pack("<II", E, E + 40)) + tabl
 segment = struct.pack("<8I", 1, 0x100, base, 0x100 + 256, len(body), len(body), 7, 0x40)
 elf = (b"\x7fELF\1\1\1" + b"\0" * 9 + struct.pack("<HHIIIIIHHHHHH", 2, 8, 1, C, 52, 0, 0x10a23001, 52, 32, 1, 40, 0, 0) +
        segment).ljust(0x100, b"\0") + body
-s = sfo(dict(DISC_ID="ULUS99999", TITLE="Made up", CATEGORY="UG", DISC_VERSION="1.00", PSP_SYSTEM_VER="1.00"))
-here = lambda me, up: iso_entry(b"\0", me, 2048, 2) + iso_entry(b"\1", up, 2048, 2)
-sectors = {16: volume(20), 20: here(20, 20) + iso_entry(b"PSP_GAME", 21, 2048, 2),
-           21: here(21, 20) + iso_entry(b"PARAM.SFO", 23, len(s)) + iso_entry(b"SYSDIR", 22, 2048, 2),
-           22: here(22, 21) + iso_entry(b"EBOOT.BIN", 24, len(elf)), 23: s, 24: elf}
-DISC = b"".join(sectors.get(i, b"").ljust(2048, b"\0") for i in range(300))
+
+
+def disc(elf):
+    s = sfo(dict(DISC_ID="ULUS99999", TITLE="Made up", CATEGORY="UG", DISC_VERSION="1.00", PSP_SYSTEM_VER="1.00"))
+    here = lambda me, up: iso_entry(b"\0", me, 2048, 2) + iso_entry(b"\1", up, 2048, 2)
+    sectors = {16: volume(20), 20: here(20, 20) + iso_entry(b"PSP_GAME", 21, 2048, 2),
+               21: here(21, 20) + iso_entry(b"PARAM.SFO", 23, len(s)) + iso_entry(b"SYSDIR", 22, 2048, 2),
+               22: here(22, 21) + iso_entry(b"EBOOT.BIN", 24, len(elf)), 23: s, 24: elf}
+    data = b"".join(sectors.get(i, b"").ljust(2048, b"\0") for i in range(25))
+    return data.ljust(300 * 2048, b"\0")
+
 
 EXE = str(Path(sys.argv[1]).resolve())
 RUN, ROMS = Path("/run/bird"), Path("/storage/roms")
@@ -99,13 +94,13 @@ def play(seconds=4, writer=True):
     global games
     games += 1
     env = dict(os.environ, HOME="/storage", SDL_VIDEODRIVER="offscreen", SDL_AUDIODRIVER="dummy",
-               LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="1", LD_PRELOAD=f"{TMP}/hz.so", INVOCATION_ID=f"{games:032x}")
+               LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="1", INVOCATION_ID=f"{games:032x}")
     if writer:
         env["BIRD_SAVE_WRITER"] = "1"
     with open(TMP / "log", "w") as log:
         p = subprocess.Popen([EXE, "-d", "--pause-menu-exit", GAME], env=env, stdout=log, stderr=log)
         time.sleep(seconds)
-        assert p.poll() is None, "it ended by itself"
+        assert p.poll() is None, (TMP / "log").read_text(errors="replace")[-3000:]
         p.terminate()
         assert p.wait(30) == 0
     assert not list(RUN.glob("saving-*"))
@@ -221,10 +216,9 @@ if __name__ == "__main__":
                    "mount -t tmpfs t /run/bird", shell=True, check=True)
     with tempfile.TemporaryDirectory() as directory:
         TMP = Path(directory)
-        subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-xc", "-", "-o", TMP / "hz.so"], input=HZ, text=True, check=True)
         SAVED.parent.mkdir(parents=True)
         CARD.mkdir(parents=True)
-        GAME.write_bytes(DISC)
+        GAME.write_bytes(disc(elf))
         ini = Path("/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini")
         ini.parent.mkdir(parents=True)
         ini.write_text("[General]\nFirstRun = False\n[Graphics]\nGraphicsBackend = 0 (OPENGL)\nVSync = False\n")
