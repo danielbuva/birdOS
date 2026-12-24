@@ -249,7 +249,7 @@
      "colourful",
      "big"
     ],
-    "words": "cute toddler little child poor eyesight mode blue white",
+    "words": "cute toddler little child poor eyesight mode blue white baby",
     "measured": null,
     "like": "",
     "moves": false,
@@ -319,7 +319,7 @@
      "colourful",
      "big"
     ],
-    "words": "cute toddler little child poor eyesight mode cartoon blue green",
+    "words": "cute toddler little child poor eyesight mode cartoon blue green baby",
     "measured": null,
     "like": "",
     "moves": false,
@@ -334,7 +334,7 @@
      "dark",
      "calm"
     ],
-    "words": "minimal simple plain peaceful cozy mode black white",
+    "words": "minimal simple plain peaceful cozy mode black white cosy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -375,7 +375,7 @@
      "light",
      "calm"
     ],
-    "words": "cute pink cozy peaceful mode orange cream",
+    "words": "cute pink cozy peaceful mode orange cream cosy",
     "measured": null,
     "like": "",
     "moves": true,
@@ -389,7 +389,7 @@
      "calm",
      "colourful"
     ],
-    "words": "ocean sea peaceful cozy blue",
+    "words": "ocean sea peaceful cozy blue cosy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -431,7 +431,7 @@
      "dark",
      "calm"
     ],
-    "words": "minimal simple plain ocean peaceful cozy mode blue",
+    "words": "minimal simple plain ocean peaceful cozy mode blue cosy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -500,7 +500,7 @@
      "light",
      "calm"
     ],
-    "words": "peaceful cozy mode cream white brown",
+    "words": "peaceful cozy mode cream white brown cosy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -514,7 +514,7 @@
      "light",
      "calm"
     ],
-    "words": "peaceful cozy plant mode cream white pink",
+    "words": "peaceful cozy plant mode cream white pink cosy",
     "measured": null,
     "like": "a flower press journal",
     "moves": false,
@@ -527,7 +527,7 @@
     "tags": [
      "calm"
     ],
-    "words": "peaceful cozy green",
+    "words": "peaceful cozy green cosy",
     "measured": null,
     "like": "slide viewers",
     "moves": false,
@@ -554,7 +554,7 @@
      "light",
      "old"
     ],
-    "words": "mode green white",
+    "words": "mode green white two screens",
     "measured": null,
     "like": "two-screen handhelds",
     "moves": false,
@@ -596,7 +596,7 @@
      "dark",
      "calm"
     ],
-    "words": "stars space sky peaceful cozy mode blue purple violet",
+    "words": "stars space sky peaceful cozy mode blue purple violet cosy",
     "measured": null,
     "like": "old star atlases",
     "moves": false,
@@ -624,7 +624,7 @@
      "dark",
      "calm"
     ],
-    "words": "cute peaceful cozy mode purple violet brown",
+    "words": "cute peaceful cozy mode purple violet brown cosy",
     "measured": null,
     "like": "",
     "moves": true,
@@ -708,7 +708,7 @@
      "dark",
      "calm"
     ],
-    "words": "snow winter peaceful cozy mode blue",
+    "words": "snow winter peaceful cozy mode blue cosy",
     "measured": null,
     "like": "",
     "moves": true,
@@ -734,7 +734,7 @@
     "tags": [
      "calm"
     ],
-    "words": "peaceful cozy orange pink blue",
+    "words": "peaceful cozy orange pink blue cosy",
     "measured": null,
     "like": "",
     "moves": true,
@@ -760,7 +760,7 @@
     "tags": [
      "calm"
     ],
-    "words": "minimal simple plain peaceful cozy pink orange purple",
+    "words": "minimal simple plain peaceful cozy pink orange purple cosy",
     "measured": null,
     "like": "a simple row under a big sky",
     "moves": false,
@@ -830,7 +830,7 @@
     "tags": [
      "calm"
     ],
-    "words": "peaceful cozy pink blue purple",
+    "words": "peaceful cozy pink blue purple cosy",
     "measured": null,
     "like": "a view from a train window",
     "moves": true,
@@ -857,7 +857,7 @@
      "dark",
      "calm"
     ],
-    "words": "peaceful cozy plant mode black green",
+    "words": "peaceful cozy plant mode black green cosy bonsai",
     "measured": null,
     "like": "",
     "moves": false,
@@ -913,7 +913,7 @@
      "dark",
      "calm"
     ],
-    "words": "pink peaceful cozy mode purple violet",
+    "words": "pink peaceful cozy mode purple violet cosy",
     "measured": null,
     "like": "a lava lamp",
     "moves": false,
