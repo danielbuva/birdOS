@@ -144,7 +144,7 @@ def compose(work, release, hdmi, profile="console-full"):
     supervisor.write_text(supervisor.read_text().replace(default, f"RELEASE_ID={release}\n"))
     dev["verify_selector_for_release"]((card / "extlinux/extlinux.conf").read_bytes(), release)
     for name in ("bird-launcher", "bird-pidwait", "bird-fixed-controls",
-                 "bird-powerstate", "bird-input-tester", "bird-mpv-controls"):
+                 "bird-powerstate", "bird-input-tester", "bird-mpv-controls", "bird-click"):
         subprocess.run(["sh", INTEGRATION / "build-bird-local-binary.sh", "--build",
                         "final-launcher" if name == "bird-launcher" else name,
                         "--object", work / (name + ".o"), "--output", bird / name], check=True)
