@@ -1,0 +1,31 @@
+Review only: run built-in SquashFS and FUSE registrations before the unchanged PMIC barrier. Modules retain module_init.
+--- a/fs/squashfs/super.c
++++ b/fs/squashfs/super.c
+@@ -699,7 +699,13 @@
+ 	.show_options = squashfs_show_options,
+ };
+ 
++/* H700 trial: regulator-independent built-in registration before
++ * the unchanged rootfs PMIC settle, preserving normal module init. */
++#ifdef MODULE
+ module_init(init_squashfs_fs);
++#else
++fs_initcall_sync(init_squashfs_fs);
++#endif
+ module_exit(exit_squashfs_fs);
+ MODULE_DESCRIPTION("squashfs 4.0, a compressed read-only filesystem");
+ MODULE_AUTHOR("Phillip Lougher <phillip@squashfs.org.uk>");
+--- a/fs/fuse/inode.c
++++ b/fs/fuse/inode.c
+@@ -2316,5 +2316,11 @@
+ 	fuse_dev_cleanup();
+ }
+ 
++/* H700 trial: regulator-independent built-in registration before
++ * the unchanged rootfs PMIC settle, preserving normal module init. */
++#ifdef MODULE
+ module_init(fuse_init);
++#else
++fs_initcall_sync(fuse_init);
++#endif
+ module_exit(fuse_exit);
