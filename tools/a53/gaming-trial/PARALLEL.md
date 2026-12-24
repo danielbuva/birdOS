@@ -228,7 +228,7 @@ master of 2026-12-23 lacks all of it.
 | Kirby 64 and others with a version H | Multiplied matrices by itself instead of when told |
 
 [check-n64-commands.py](../../cloud/check-n64-commands.py) names each program as the games do and uses these commands in
-15 scenes. All 15 were wrong and all are right now, on x86 with OpenGL. GLideN64 passes too. Not run on a handheld.
+16 scenes. All 16 were wrong and all are right now, on x86 with OpenGL. GLideN64 passes too. Not run on a handheld.
 
 Left out because few games need it: the programs of T3DUX, F3DTEXA, F3DSETA and F3DAM, lights at a place in Majora's
 Mask (it draws with Glide64), upside-down viewports, and games that draw nearer than the front of the picture. World
@@ -285,10 +285,12 @@ for a signal with glN64, which C has to show.
 ## Small pictures beside the screen
 
 For a shadow, a mirror or a portrait a game draws into a small picture of its own. glN64 has one window and drew that into
-the corner of the screen as well, and clearing it cleared all that had been drawn. With
-[parallel-aside.patch](../../system/parallel-aside.patch) a small picture stays off the screen. Fills go into the console's memory
-and come back as a texture; shapes and textured pieces in it are still missing, so a shadow is a plain square or not there.
-Two scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py) show it.
+the corner of the screen as well, and clearing it cleared all that had been drawn.
+[parallel-aside.patch](../../system/parallel-aside.patch) keeps it off the screen, and
+[parallel-small.patch](../../system/parallel-small.patch) gives it a buffer of its own, whose content goes back into the console's
+memory when the game takes a texture from there. Three scenes of
+[check-n64-commands.py](../../cloud/check-n64-commands.py) show it. Reading back waits for the graphics chip: **owed on C**, what
+a game with such a picture pays. Build 20's core has the first patch only.
 
 ## Any numbers a game may send
 
