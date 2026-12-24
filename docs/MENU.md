@@ -202,7 +202,7 @@ program plays: `bird-click` (`kernel/rocknix/stock-root/bird-click.c`, 4 KB, no 
 | --- | --- | --- |
 | `post-flash.sh` starts it | Release check passed and BIRD-DATA mounted, about 225 ms after Linux starts (estimate) | Only if `Bird/state/click-level` is there. It writes the pid file at once |
 | It takes the menu's socket | At once | Presses wait there |
-| It opens the codec without waiting, sets the mixer as last heard | About 270 ms more (measured on C with an older kernel; on A with build 18 [2 to 45 ms](AUDIO_SESSION.md#start-up)) | A press that waited sounds now |
+| It opens the codec without waiting, sets the mixer as last heard | [2 to 45 ms](AUDIO_SESSION.md#start-up) more (A, build 18) | A press that waited sounds now |
 | `bird-chime` asks for the socket | When the sound service is up | It lets go at the next half second without a press, 3 s at the latest |
 | PipeWire opens the card | Once `bird-click` is gone (`BIRD_CODEC_JOB`) | It stays powered, so nothing should pop |
 
@@ -211,8 +211,9 @@ copied, so the sound service never starts its own wake beside it. `bird-click` n
 taken: it leaves the mixer alone and goes. It removes the file however it ends, and a number left by one that died
 no longer runs, so the speaker is then woken as usual.
 
-A press can be made at about 380 ms and the codec is ready at about 495, so a very early click is up to about 115 ms
-late, never missing (estimate). It also lets go at once for a game or an app, and after 8 seconds whatever happens.
+A press can be made at about 380 ms. With A's build 18 figures the codec takes samples from about 270 to 280
+(estimate), so the first press should be on time. When the speaker is really audible after power-up has not been
+measured (MS8). It also lets go at once for a game or an app, and after 8 seconds whatever happens.
 
 `click-level` is the codec's mixer as it was when `bird-chime` last saw it, so volume and route are the person's. It
 is removed when clicks are turned off, and when sound goes to a TV or a headset. With no file, nothing is started:
