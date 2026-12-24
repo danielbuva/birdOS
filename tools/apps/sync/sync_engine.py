@@ -25,7 +25,13 @@ from sync_cards import md5
 MAIN = tuple(s for s in ios.BATTERY if s != ".rtc")
 # Systems whose saves lie elsewhere: {folder: (suffix, emulator)}.
 OTHERS = {"NDS": (".dsv", "drastic"), "PSP": (".zip", "ppsspp"), "DREAMCAST": (".dci", "flycast")}
-KINDS = MAIN + tuple(suffix for suffix, _ in OTHERS.values())
+# Genesis GX names a Sega CD's memory by the console's region, and its cartridge
+# by size, not by the game. In a store that is Game.scd_U.brm.
+MEMORY = {".scd_U.brm": "USA", ".scd_E.brm": "Europe", ".scd_J.brm": "Japan",
+          **{f".{size}bit_cart.brm": "cartridge" for size in ("128K", "256K", "512K", "1M", "2M", "4M")}}
+CD_CORE, CD_FOLDER = "genesis_plus_gx", "SEGACD"
+CD_FORMAT = b"RAM_CARTRIDGE___"  # ends the 64 bytes that format such a memory
+KINDS = MAIN + tuple(suffix for suffix, _ in OTHERS.values()) + (".brm",)
 VMU = "ROMS/bios/dc/vmu_save_A1.bin"
 PSP_SAVES = "ROMS/PSP/PSP/SAVEDATA"      # ms0:/PSP/SAVEDATA, its memory stick being ROMS/PSP
 DRASTIC = Path("/storage/.config/drastic/backup")
@@ -46,23 +52,37 @@ class Busy(Exception):
 
 
 def suffixes(folder):
-    return (OTHERS[folder][0],) if folder in OTHERS else MAIN
+    return (OTHERS[folder][0],) if folder in OTHERS else MAIN + (tuple(MEMORY) if folder == CD_FOLDER else ())
+
+
+def leaf(stem, kind):
+    """The file's name on the card."""
+    return kind[1:] if kind in MEMORY else stem + kind
 
 
 def suffix_of(folder, name):
     """The suffix of a save of this system in a store, or None."""
     found = next((s for s in suffixes(folder) if name.endswith(s) and len(name) > len(s)), None)
-    return found and (found if folder in OTHERS else ios.save_suffix(name))
+    return found and (found if folder in OTHERS or found in MEMORY else ios.save_suffix(name))
 
 
 def split_suffix(suffix):
     """(another emulator's core or "", ".srm") of ".mgba.srm" or ".srm"."""
+    for kind in MEMORY:
+        if suffix.endswith(kind):
+            return suffix.removesuffix(kind)[1:], kind
     core, _, kind = suffix[1:].rpartition(".")
     return core, "." + kind
 
 
 def emulator(core):
     return EMULATORS.get(core, core.replace("_", " "))
+
+
+def which(suffix):
+    """What tells it from the game's other saves, for the person."""
+    core, kind = split_suffix(suffix)
+    return ", ".join(filter(None, (core and emulator(core), kind in MEMORY and f"{MEMORY[kind]} memory")))
 
 
 def other_cores(path):
@@ -88,9 +108,11 @@ def digest(suffix, data):
 
 
 def blank(data):
-    """Unused cartridge memory. A game opened once without its save leaves it."""
+    """Unused cartridge memory, or a Sega CD's that is only formatted. A game opened once without its save leaves it."""
     if data[-16:] == FOOTER:
         data = data[:-122]
+    elif data[-16:] == CD_FORMAT:
+        data = data[:-64]
     return not data or (data[0] in (0, 255) and data.count(data[:1]) == len(data))
 
 
@@ -141,6 +163,11 @@ class Item:
         return split_suffix(self.suffix)[1]
 
     @property
+    def tag(self):
+        """mgba of .mgba.srm, scd_U of .scd_U.brm, nothing for .srm."""
+        return self.suffix[1:].rpartition(".")[0]
+
+    @property
     def clock(self):
         """.rtc or .mgba.rtc, the clock beside it in a store."""
         return self.suffix.removesuffix(self.kind) + ".rtc"
@@ -148,7 +175,7 @@ class Item:
     @property
     def said(self):
         return (f"{self.person.name}: " if self.person else "") + (self.label or self.name) + \
-            (f" ({emulator(self.other)})" if self.other else "")
+            (f" ({which(self.suffix)})" if which(self.suffix) else "")
 
     @property
     def system(self):
@@ -326,8 +353,15 @@ class Card:
     def slots(self, title):
         """The suffix of every save this game can have."""
         folder = title.split("/")[0]
-        return [before + kind for before in ("", *("." + core for core in self.more.get(folder, ())))
-                for kind in suffixes(folder)]
+        return [before + kind for before, core in self.writers(folder) for kind in self.kinds(folder, core)]
+
+    def writers(self, folder):
+        """[(".mgba" or "", core)], the usual one first."""
+        return [("", self.routes[folder][0]), *(("." + core, core) for core in self.more.get(folder, ()))]
+
+    @staticmethod
+    def kinds(folder, core):
+        return [k for k in suffixes(folder) if k not in MEMORY or core == CD_CORE]
 
     def entries(self, game):
         """The saves a game may have changed while it ran."""
@@ -392,7 +426,7 @@ class Card:
             core, owner = other, f"{other}_p2"
         path = {"NDS": f"{self.at('ROMS/NDS')}/{Path(title).stem}{suffix}", "PSP": f"{self.at(PSP_SAVES)}/{name}",
                 "DREAMCAST": self.at(VMU)}.get(
-                    folder, f"{self.at('Saves')}/{owner}/{title}/{Path(title).stem}{kind}")
+                    folder, f"{self.at('Saves')}/{owner}/{title}/{leaf(Path(title).stem, kind)}")
         return Item(title, suffix, path, core, person=self.person)
 
     # -- PSP: every folder of a game
@@ -475,15 +509,16 @@ class Card:
             if folder in OTHERS:
                 yield from self.others(folder)
                 continue
-            for before, place in (("", owner), *((f".{core}", f"{core}_p2") for core in self.more.get(folder, ()))):
-                saves = self.data/self.at("Saves")/place
+            for before, core in self.writers(folder):
+                saves = self.data/self.at("Saves")/(f"{core}_p2" if before else owner)
                 top = saves/folder
                 if not top.is_dir():
                     continue
                 for path in ios.walk(top):
                     title = path.parent.relative_to(saves).as_posix()
-                    kind = ios.save_suffix(path.name)
-                    if kind in MAIN and path.name == Path(title).stem + kind:
+                    for kind in self.kinds(folder, core):
+                        if path.name != leaf(Path(title).stem, kind):
+                            continue
                         yield self.look(self.item(title, before + kind))
 
     def others(self, folder):
@@ -697,6 +732,66 @@ class Card:
         elif path.exists():
             path.unlink()
 
+    def resume_aside(self, dest):
+        """A resume point holds a Sega CD's memory, and RetroArch doesn't know these
+        files: it would put the older memory back. So it moves to a free slot, as
+        bird-carry does. A copy first, because exFAT can lose a file in a rename."""
+        before, _, rest = dest.rpartition("Saves/")
+        owner, _, title = rest.rpartition("/")[0].partition("/")
+        for folder in sorted((self.data/f"{before}States").glob(f"{owner}_s*")):
+            place = folder/title
+            state = place/f"{Path(title).stem}.state.auto"
+            if not state.is_file():
+                continue
+            for path in (state, Path(f"{state}.png")):
+                if not path.is_file():
+                    continue
+                data = path.read_bytes()
+                if path == state:
+                    # After a cut the copy may be there already.
+                    slot = next(s for n in range(1, 10000) for s in [place/f"{Path(title).stem}.state{n}"]
+                                if not os.path.lexists(s) or s.is_file() and s.read_bytes() == data)
+                target = slot if path == state else Path(f"{slot}.png")
+                if not os.path.lexists(target):
+                    tmp = place/".bird-sync-new"
+                    write_new(tmp, data, path.stat().st_mtime)
+                    os.rename(tmp, target)
+                    sync_dir(place)
+            Path(f"{state}.png").unlink(missing_ok=True)
+            state.unlink()              # last: while it is there, a cut starts over
+            sync_dir(place)
+
+    def note_newer(self, title):
+        """The game opens its usual emulator's save, though the newer one that came
+        here is another's. So leave bird-carry's note (docs/SAVE_CARRY.md) that the
+        other ran last: the next start then asks, and every other start stays as
+        it is. A note that is there knows better."""
+        path = ios.safe(self.data, f"{self.at('Saves')}/.cores/{title}")
+        if os.path.lexists(path):
+            return False
+        saves = [i for i in (self.look(self.item(title, suffix)) for suffix in self.slots(title)) if i.here]
+        others, usual = [i for i in saves if i.other], [i for i in saves if not i.other]
+        if not others:
+            return False
+        last = max(others, key=lambda i: i.when)
+        # A server may date saves by when they were sent, one just after the other.
+        if any(i.here == last.here or i.when > last.when + 3600 for i in usual):
+            return False
+        with open(self.run/"save-adopt.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if playing(self.run, self.own) or os.path.lexists(path):
+                return False
+            self.stage.mkdir(parents=True, exist_ok=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.stage/"note"
+            write_new(tmp, f"{last.other}\n".encode())
+            os.rename(tmp, path)
+            at = path.parent
+            while at != self.data:
+                sync_dir(at)
+                at = at.parent
+        return True
+
     def settle(self, note):
         """Put staged saves in place. The staged copy goes last, so a cut at any
         point leaves either the old save or everything needed to do it again."""
@@ -708,6 +803,8 @@ class Card:
             if (now not in (None, new, before) and (target.is_dir() or not blank(target.read_bytes()))) or \
                     self.state(staged) != new:
                 continue
+            if now != new and dest.endswith(".brm"):
+                self.resume_aside(dest)
             if staged.is_dir():
                 # A folder is swapped whole. A cut in between leaves no folder
                 # for a moment, never one with files of both saves.
@@ -857,6 +954,8 @@ class Sync:
                 self.trusted.append([item.system, ios.canonical(item.there.core)])
                 write_state(self.home/"cores.json", self.trusted)
             self.fetch(item)
+            if item.system not in OTHERS:
+                self.card.note_newer(item.title)
 
     def run(self, titles=None, note=lambda *a: None):
         result = Result()
@@ -892,6 +991,10 @@ class Sync:
                     result.failed.append((item, "it changed meanwhile, sync again"))
             except (ValueError, Busy) as error:
                 result.failed.append((item, str(error) or "a game is open"))
+        # All of them, not only what came just now: a run may have been cut.
+        for title in sorted({item.title for item in items if item.other}):
+            if title not in self.card.trouble:
+                self.card.note_newer(title)
         return result
 
 

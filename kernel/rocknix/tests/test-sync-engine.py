@@ -32,6 +32,14 @@ ROUTES = ios.read_routes(REPO/"kernel/rocknix/stock-root/run-content.sh")
 MORE = engine.other_cores(REPO/"kernel/rocknix/stock-root/run-content.sh")
 INDEX = ios.load_index()
 MGBA = ".mgba.srm"
+DISC = "SEGACD/Disc Hero (USA).chd"
+USA, CART = ".scd_U.brm", ".4Mbit_cart.brm"
+
+
+def cd_memory(data=b"", size=8192):
+    """A Sega CD's memory: formatted, with `data` in it."""
+    end = b"_"*11 + bytes(4) + b"\x40" + bytes(16) + b"SEGA_CD_ROM\0\1\0\0\0RAM_CARTRIDGE___"
+    return bytes(1) + data.ljust(size - 65, b"\0") + end
 
 
 def save(seed, size=8192):
@@ -119,7 +127,72 @@ class Emulators:
         self.assertEqual(self.path(self.one, CLOCKED, MGBA).read_bytes(), save(2))
 
 
+    def test_sega_cd(self):
+        """Genesis GX names these files by region. Each travels by itself, an empty one not at all."""
+        for card in (self.one, self.two):
+            (card.data/"ROMS/SEGACD").mkdir(parents=True, exist_ok=True)
+            (card.data/"ROMS"/DISC).write_bytes(b"game")
+        self.know_sega_cd()
+        self.put(self.one, DISC, cd_memory(b"one"), suffix=USA)
+        self.put(self.one, DISC, cd_memory(b"big", 1 << 19), suffix=CART)
+        self.put(self.one, DISC, cd_memory(), suffix=".scd_E.brm")
+        self.put(self.one, DISC, cd_memory(b"pico"), suffix=".picodrive.srm")
+        self.assertEqual(self.path(self.one, DISC, USA).name, "scd_U.brm")
+        self.assertEqual(self.run_(self.one, [DISC]), (3, 0, 0, 0))
+        self.assertEqual(self.run_(self.two), (0, 3, 0, 0))
+        self.assertEqual(self.path(self.two, DISC, USA).read_bytes(), cd_memory(b"one"))
+        self.assertEqual(self.path(self.two, DISC, CART).read_bytes(), cd_memory(b"big", 1 << 19))
+        self.assertEqual(self.path(self.two, DISC, ".picodrive.srm").read_bytes(), cd_memory(b"pico"))
+        self.assertFalse(self.path(self.two, DISC, ".scd_E.brm").exists())
+        self.put(self.two, DISC, cd_memory(b"two"), suffix=USA)
+        self.put(self.one, DISC, cd_memory(b"three"), suffix=USA)
+        self.run_(self.two)
+        self.assertEqual([i.said for i in self.sync(self.one).run().asked], ["Disc Hero (USA) (USA memory)"])
+
+    def know_sega_cd(self):
+        pass
+
+    def test_the_next_start_asks_which_save(self):
+        """On a new card the newer save is mGBA's, and nobody chose mGBA there."""
+        self.put(self.one, CLOCKED, save(1))
+        self.put(self.one, CLOCKED, save(2), suffix=MGBA)
+        os.utime(self.path(self.one, CLOCKED), (1e9, 1e9))
+        self.run_(self.one)
+        self.run_(self.two)
+        self.assertEqual((self.two.data/"Saves/.cores"/CLOCKED).read_text(), "mgba\n")
+        self.assertEqual(self.run_(self.two), (0, 0, 0, 2))
+
+
 class Choices(Base):
+    def test_the_note_for_the_next_start(self):
+        card = self.card("a")
+        note = card.data/"Saves/.cores"/CLOCKED
+
+        def there(usual, other, age=0):
+            shutil.rmtree(card.data/"Saves")
+            for data, suffix, when in ((usual, ".srm", 1e9 + age), (other, MGBA, 1e9)):
+                if data:
+                    self.put(card, CLOCKED, data, suffix=suffix)
+                    os.utime(self.path(card, CLOCKED, suffix), (when, when))
+            card.note_newer(CLOCKED)
+            return note.read_text() if note.exists() else None
+        self.assertEqual(there(save(1), save(2)), "mgba\n")
+        self.assertEqual(there(None, save(2)), "mgba\n")
+        self.assertEqual(there(bytes(8192), save(2)), "mgba\n")
+        self.assertEqual(there(save(1), save(2), 60), "mgba\n")      # sent one after the other
+        self.assertIsNone(there(save(1), save(2), 7200))            # the usual one was played since
+        self.assertIsNone(there(save(1), save(1)))
+        self.assertIsNone(there(save(1), None))
+        self.assertIsNone(there(save(1), bytes(8192)))
+        there(save(1), save(2))
+        note.write_text("gambatte\n")                               # bird-carry knows better
+        card.note_newer(CLOCKED)
+        self.assertEqual(note.read_text(), "gambatte\n")
+        note.unlink()
+        (card.run/"content-runner-1.state").touch()
+        card.note_newer(CLOCKED)
+        self.assertFalse(note.exists())
+
     def test_the_list(self):
         self.assertEqual(MORE["GB"], ("mgba",))
         self.assertEqual(MORE["MS"], ("genesis_plus_gx", "picodrive"))
@@ -155,6 +228,8 @@ class Choices(Base):
             note.mkdir(parents=True)
             (note/"Block Drop.srm").write_bytes(save(3))
         (card.data/"Saves/.cores/GB/Other.gb").write_text("mgba\n")
+        note = card.data/"Saves/.cores/GB/Other.gb"
+        self.assertEqual(note.read_text(), "mgba\n")
         self.assertEqual([(i.title, i.suffix, i.core, i.here) for i in card.saved()],
                          [(CLOCKED, MGBA, "mgba", engine.md5(save(1)))])
 
@@ -219,7 +294,7 @@ class Rules(unittest.TestCase):
                         self.assertIn(there, (None, base))
 
     def test_blank(self):
-        for data, want in ((b"", True), (bytes(99), True), (b"\xff"*99, True), (b"\1"*99, False),
+        for data, want in ((cd_memory(), True), (cd_memory(b"x"), False), (cd_memory(size=1 << 19), True), (b"", True), (bytes(99), True), (b"\xff"*99, True), (b"\1"*99, False),
                            (bytes(98)+b"\1", False), (b"\xff"*98+b"\0", False)):
             self.assertEqual(engine.blank(data), want)
 
@@ -256,6 +331,14 @@ class Replace(Base):
         while True:
             card = self.card(f"cut-{exfat}-{step}")
             self.put(card, title, old, b"old clock", suffix)
+            state = None
+            if suffix == USA:
+                states = card.data/"States/genesis_plus_gx_p2_s3"/title
+                states.mkdir(parents=True)
+                state = states/"Disc Hero (USA).state.auto"
+                state.write_bytes(b"holds the old memory")
+                Path(f"{state}.png").write_bytes(b"its picture")
+                (states/"Disc Hero (USA).state1").write_bytes(b"a slot of the person's")
             if suffix != ".srm":
                 self.put(card, title, save(3), b"usual clock")
             item = card.look(card.item(title, suffix))
@@ -282,7 +365,7 @@ class Replace(Base):
             try:
                 for name in real:
                     setattr(os, name, wrap(name))
-                card.replace(item, new, 1e9, (b"new clock", 1e9))
+                card.replace(item, new, 1e9, None if state else (b"new clock", 1e9))
                 done = True
             except Cut:
                 done = False
@@ -292,12 +375,22 @@ class Replace(Base):
             path = self.path(card, title, suffix)
             # At any moment: the old or new save is whole, or finish() has all it needs.
             after = engine.Card(card.data, ROUTES, INDEX, card.home, card.run, more=MORE)
+            if state and path.exists() and path.read_bytes() == new:
+                self.assertFalse(state.exists(), f"step {step}: the old memory would come back")
             after.finish()
             data = path.read_bytes()
+            if state:
+                found = {p.name: p.read_bytes() for p in states.glob("*[!w]")}
+                self.assertEqual(found.pop("Disc Hero (USA).state1"), b"a slot of the person's")
+                self.assertIn(b"holds the old memory", found.values())
+                if data == new:
+                    self.assertEqual(found, {"Disc Hero (USA).state2": b"holds the old memory",
+                                             "Disc Hero (USA).state2.png": b"its picture"})
             self.assertIn(data, (old, new), f"step {step}")
             if data == new:
                 self.assertIn(old, self.kept(card), f"step {step}: old save not kept")
-                self.assertEqual(path.with_suffix(".rtc").read_bytes(), b"new clock")
+                if not state:
+                    self.assertEqual(path.with_suffix(".rtc").read_bytes(), b"new clock")
             self.assertFalse((card.home/"replacing.json").exists())
             again = after.look(after.item(title, suffix))
             after.replace(again, new, 1e9)
@@ -318,6 +411,10 @@ class Replace(Base):
     def test_a_cut_with_another_emulator(self):
         self.assertGreater(self.cuts(False, CLOCKED, MGBA), 20)
         self.assertGreater(self.cuts(True, CLOCKED, MGBA), 20)
+
+    def test_a_cut_with_a_sega_cd(self):
+        self.assertGreater(self.cuts(False, DISC, USA), 30)
+        self.assertGreater(self.cuts(True, DISC, USA), 30)
 
     def test_progress_after_a_cut_stays(self):
         card = self.card("a")
@@ -442,7 +539,9 @@ class Romm(http.server.BaseHTTPRequestHandler):
                                 {"id": 3, "slug": "switch", "fs_slug": "switch", "rom_count": 9, "display_name": "Switch"},
                                 {"id": 4, "slug": "psx", "fs_slug": "psx", "rom_count": 1, "display_name": "PlayStation"},
                                 {"id": 5, "slug": "psp", "fs_slug": "psp", "rom_count": 0, "display_name": "PSP"},
-                                {"id": 6, "slug": "dc", "fs_slug": "dc", "rom_count": 0, "display_name": "Dreamcast"}])
+                                {"id": 6, "slug": "dc", "fs_slug": "dc", "rom_count": 0, "display_name": "Dreamcast"}] + [
+                                {"id": 7, "slug": "segacd", "fs_slug": "segacd", "rom_count": 1, "display_name": "Sega CD"}
+                                for r in lab.roms if r["platform_id"] == 7])
         if at.path == "/api/roms":
             rows = [r for r in lab.roms if "platform_ids" not in query or r["platform_id"] == int(query["platform_ids"])]
             if "updated_after" in query:
@@ -550,6 +649,10 @@ class Server(Emulators, Base):
         result = self.sync(card).run(titles)
         self.assertEqual(result.failed, [])
         return tuple(len(x) for x in (result.sent, result.fetched, result.asked)) + (result.same,)
+
+    def know_sega_cd(self):
+        self.lab.roms.append({"id": 4, "platform_id": 7, "fs_name": Path(DISC).name, "fs_name_no_ext": Path(DISC).stem,
+                              "updated_at": "2026-01-01T00:00:04+00:00"})
 
     def test_two_handhelds(self):
         self.put(self.one, GAME, save(1))

@@ -527,7 +527,7 @@ class App:
         return (people[got[1]],) if got and got[0] == "row" else None
 
     def older_of(self, person):
-        from sync_engine import Card, emulator, split_suffix
+        from sync_engine import Card, which
         at = 0
         while True:
             names = self.work(lambda note: {t: card.called(t) for card in [self.card(person)] for t in card.kept_titles()})
@@ -542,14 +542,14 @@ class App:
             at, title = got[1], titles[got[1]]
             copies = self.work(lambda note: self.card(person).copies(title))
             # Each goes back to the emulator that wrote it. The usual one isn't named.
-            wrote = [emulator(split_suffix(Card.kept_suffix(name))[0]) for name, _, _ in copies]
+            wrote = [which(Card.kept_suffix(name)) for name, _, _ in copies]
             got = self.screen.list(names[title], [(day(when), ("FROM HERE" if who == "here" else "FROM " + self.SERVER)
                                                    + (f", {core.upper()}" if core else ""))
                                                   for (_, when, who), core in zip(copies, wrote)], 0, "A USE THIS ONE   B BACK")
             if got is None or got[0] != "row":
                 continue
             name, core = copies[got[1]][0], wrote[got[1]]
-            if self.screen.confirm(names[title], f"Go back to the save of {day(copies[got[1]][1])}{core and f' for {core}'}? "
+            if self.screen.confirm(names[title], f"Go back to the save of {day(copies[got[1]][1])}{core and f' ({core})'}? "
                                    "The one you have now is kept here too.", "GO BACK TO IT", "NO"):
                 self.settled()
                 self.work(lambda note: self.card(person).restore(title, name))
