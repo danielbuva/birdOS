@@ -1,0 +1,2 @@
+# Every press cuts straight to its end, nothing moves.
+cuts -DPK_SLIDE_MS=0U
