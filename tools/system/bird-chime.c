@@ -4,6 +4,7 @@
  * person chose sounds. The menu tells it what happened in one datagram each:
  *
  *   m s b   a move, a select, a step back
+ *   v e 1-4 a value changed, an error, a look's extras (bird-look-sounds.h)
  *   h       the menu is on the screen
  *   g       a game or an app takes the screen: be silent at once
  *
@@ -37,7 +38,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
-#include "bird-tune.h"
+#include "bird-look-sounds.h"
 #define MIXER_IOCTL(fd, request, argument) ioctl(fd, request, argument)
 #include "bird-mixer.h"
 
@@ -48,6 +49,8 @@
 #define MUSIC ROOT "/storage/bird-data/Bird/music"
 #define LEVEL ROOT "/storage/bird-data/Bird/state/click-level"
 #define RUN ROOT "/run/bird"
+#define SOUNDS ROOT "/storage/bird-data/Bird/state/menu-sounds"
+#define MARKER RUN "/bird-first-frame-ready"
 #define STANDBY RUN "/standby.state"
 #ifndef PLAYER
 #define PLAYER "/usr/bin/mpv"
@@ -77,7 +80,28 @@ static pa_time_event *idle, *again;
 static int menu_socket;         /* the menu's datagrams, once ours */
 static bool listening, asked;
 
+static struct look_sounds look;
+static bool looking;            /* the menu on the screen is the file's look */
 static void apply(void);
+
+/* The menu names itself in its marker once it is drawn. */
+static void note_look(void)
+{
+    char marker[32];
+    int fd = open(MARKER, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? 0 : read(fd, marker, sizeof(marker)), bytes;
+    if (fd >= 0)
+        close(fd);
+    looking = false;
+    click.at = click.length = 0;
+    if (n < 2)
+        return;
+    fd = open(SOUNDS, O_RDONLY | O_CLOEXEC);
+    bytes = fd < 0 ? -1 : read(fd, &look, sizeof(look));
+    if (fd >= 0)
+        close(fd);
+    looking = look_sounds_good(&look, bytes, marker, n);
+}
 
 /* ---- the level for the next start ---- */
 
@@ -261,15 +285,16 @@ static void heard(char what)
     }
     if (what == 'h') {
         menu = true;
+        note_look();
         apply();
         return;
     }
-    if (what != 'm' && what != 's' && what != 'b')
+    if (look_slot(what) < 0)
         return;
     menu = true; /* only the menu says these */
     apply();
     if (clicks && !asleep) {
-        click_start(&click, what);
+        press_start(&click, what, looking ? &look : NULL);
         open_stream();
         rest_later();
     }
@@ -436,6 +461,7 @@ static void take_socket(void)
         api->io_new(api, menu_socket, PA_IO_EVENT_INPUT, on_datagram, NULL);
         menu = menu_runs();
         if (menu) {
+            note_look();
             pa_timeval_add(pa_gettimeofday(&tv), PA_USEC_PER_SEC);
             api->time_new(api, &tv, on_second_look, NULL);
         }

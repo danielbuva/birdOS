@@ -159,6 +159,18 @@ class Handheld(built.BuildFixture):
     def test_a_newer_file_after_only_a_signature(self):
         self.half_a_description("build.json")
 
+    def test_the_same_file_after_a_cut_deletion(self):
+        """Gone back, then the power went while the newer build was being deleted."""
+        update = self.copy("v2", 2, 1)
+        kept = update.read_bytes()
+        self.press(True)
+        self.press(False, True)
+        (self.flash/"bird-releases/v2/KERNEL").unlink()
+        update.write_bytes(kept)
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v2"), shown)
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
+
     def test_cancel_changes_nothing(self):
         self.copy("v2", 2, 1)
         before = u.inventory(self.flash), u.inventory(self.data)
@@ -182,6 +194,23 @@ class Handheld(built.BuildFixture):
         self.refused("THIS UPDATE CAN NOT BE USED")
         self.copy("v0", 0, 0)
         self.refused("THIS CARD IS UP TO DATE")
+
+    def test_a_strange_zip_does_not_hide_a_good_update(self):
+        self.copy("v2", 2, 1)
+        plain = io.BytesIO()
+        with zipfile.ZipFile(plain, "w") as archive:
+            for name in ("build.json", "build.sig"):
+                archive.writestr(name, b"x"*64)
+        central = plain.getvalue().index(b"PK\1\2")
+        # Encrypted, unknown, not really packed in three ways, from a later ZIP.
+        for i, (field, value) in enumerate(((8, 1), (10, 77), (10, 8), (10, 12), (10, 14), (6, 250))):
+            raw = bytearray(plain.getvalue())
+            struct.pack_into("<H", raw, central + field, value)
+            struct.pack_into("<H", raw, field - 2, value)
+            put(self.data, f"a{i}"+h.SUFFIX, bytes(raw))
+            with self.assertRaises((ValueError, OSError, EOFError, zipfile.BadZipFile)):
+                h.read_update(self.data/f"a{i}{h.SUFFIX}", self.trusted)
+        self.assertEqual(h.newest(self.card())[0][0], 2)
 
     def test_newest_file_wins_and_a_skipped_build_is_refused(self):
         self.copy("v2", 2, 1)

@@ -683,6 +683,13 @@ static int ready(void) {
     return sys_unlink(paths[1]) >= 0 && ok;
 }
 
+static int rename_over(const char *from, const char *to) {
+    long old = sys_open(to);  /* Its blocks stay taken until its name is off the card. */
+    int ok = sys_rename(from, to) >= 0 && sync_volume(to) >= 0;
+    if (old >= 0) sys_close(old);
+    return ok;
+}
+
 /* Copy through the volume's one scratch name. The card must return the exact
  * bytes before the rename makes them visible. Same order as offline.publish. */
 static int publish(const char *source, const char *to, const char *scratch, u64 size, const u8 *digest) {
@@ -709,12 +716,7 @@ static int publish(const char *source, const char *to, const char *scratch, u64 
     if (!ok) { drop(scratch); return 0; }
     /* A rename over a file on FAT frees the old one on the card before the name
      * points to the new one (docs/ONE_BUILD_UPDATE.md). */
-    if (!kind(to, 0) || !on_fat(scratch)) {
-        long old = sys_open(to);  /* Its blocks stay taken until its name is off the card. */
-        ok = sys_rename(scratch, to) >= 0 && sync_volume(to) >= 0;
-        if (old >= 0) sys_close(old);
-        return ok;
-    }
+    if (!kind(to, 0) || !on_fat(scratch)) return rename_over(scratch, to);
     if (sys_exchange(scratch, to) < 0) { sys_unlink(scratch); return 0; }
     return sync_volume(to) >= 0 && sys_unlink(scratch) >= 0 && sync_volume(flash) >= 0;
 }
@@ -1224,18 +1226,24 @@ static const char *running(void) {
     name[j] = 0;
     return name;
 }
+/* In publish's order: emptying the old log in place would free blocks that its
+ * name still leads to on the card. */
 static void publish_report(int writable) {
-    char path[PATH_BYTES];
-    long fd;
+    char path[PATH_BYTES], scratch[PATH_BYTES];
+    long out;
+    int ok;
     put("/dev/kmsg", report, report_bytes);
     if (!report_bytes || !writable) return;
     join(path, data, "/Bird/log", 0, 0);
     (void)sys_mkdir(path);
     join(path, data, "/Bird/log/rescue.txt", 0, 0);
-    if ((fd = call(56, HERE, (long)path, 01 | 0100 | 01000, 0644, 0)) < 0) return;
-    (void)sys_write(fd, report, report_bytes);
-    (void)sys_fsync(fd);
-    sys_close(fd);
+    join(scratch, data, "/Bird/log/" SCRATCH, 0, 0);
+    if (!drop(scratch) || (out = sys_create(scratch)) < 0) return;
+    ok = sys_length(out, report_bytes) >= 0 && sync_volume(scratch) >= 0 &&
+         sys_write(out, report, report_bytes) == (long)report_bytes && sys_fsync(out) >= 0;
+    sys_close(out);
+    if (!ok || sync_volume(scratch) < 0) { drop(scratch); return; }
+    (void)rename_over(scratch, path);
 }
 static int after_eject(void) {
     char path[PATH_BYTES];

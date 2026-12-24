@@ -125,7 +125,7 @@ Up to 16 fields. The answers come back as `name TAB value`. Wi-Fi stays 5 second
 
 | Test | |
 | --- | --- |
-| `test-file-transfer.py` | 128 checks: who gets in, what may be written, a cut at every step |
+| `test-file-transfer.py` | 161 checks: who gets in, what may be written, a cut at every step |
 | `test-file-transfer-page.py` | 46 dropped files, on the page (needs node) and on the handheld's side. ZIPs with deflate, stored and 64-bit |
 | `test-files.py` | 76 checks: each job, stopping, downloads, a damaged ZIP, the screen |
 | `test-bird-phone.py` | 40 checks: Wi-Fi on once for any number of jobs, and off however they end |

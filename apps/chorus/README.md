@@ -32,11 +32,12 @@ Two variants exist to be measured against it, both built by
 | `-DLOOK_ANIMATE_AFTER_APPS` | Jumps until applications are ready, then moves |
 | `-DCHORUS_MOTION=0` | Never moves |
 
-## Not there yet
+## Sounds and what is not there yet
 
-**Sounds.** [`tools/chorus/sounds.py`](../../tools/chorus/sounds.py) makes a detent click and one
-short call for each bird. Nothing plays them: a theme can't bring sounds yet. The menu's own clicks
-work as they do in the plain menu. Also missing: game clips, pictures in rows or behind, a `look`
+**Sounds.** The detent click and bird calls of [`tools/chorus/sounds.py`](../../tools/chorus/sounds.py) are its menu sounds,
+put into the package by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
+
+Also missing: game clips, pictures in rows or behind, a `look`
 file for the in-game menu's colours, and accented letters in Spanish and Portuguese (those words use
 the plain menu's letters).
 

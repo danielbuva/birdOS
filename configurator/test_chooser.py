@@ -91,7 +91,7 @@ class Chooser(unittest.TestCase):
             self.requests.append(path)
             if path == "catalog.json":
                 return route.fulfill(json=self.catalog)
-            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png"):
+            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png", "looks/xmbird.png"):
                 return route.fulfill(path=SITE / path)
             if path == "default-background.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
@@ -659,7 +659,12 @@ class Chooser(unittest.TestCase):
         theme = self.page.locator("#theme-list input")
         self.assertEqual(theme.evaluate_all("els => els.map(e => e.value)"), ["night"])
         theme.check()
-        expect(self.page.locator("#sum-detail")).to_contain_text("1 app · 1 theme")
+        # What a look costs is shown only once a handheld has measured it.
+        expect(self.page.locator("#theme-list .costs")).to_contain_text("Not measured yet against the birdOS menu")
+        # The page that switches looks stays while there is one to switch to.
+        expect(self.page.locator('#menu-layout input[value="menu-manage-appearance"]')).to_be_disabled()
+        expect(self.page.locator("#picked")).to_contain_text("switch on the handheld")
+        expect(self.page.locator("#sum-detail")).to_contain_text("1 app · 1 extra look")
         theme.uncheck()
         boxes.nth(1).uncheck()
         self.assertNotIn("apps=", self.page.url)

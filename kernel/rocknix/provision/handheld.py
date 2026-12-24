@@ -268,12 +268,17 @@ class Card:
 
 def read_update(path, trust):
     """(description, zip) once a trusted key has signed it."""
-    archive = zipfile.ZipFile(path)
-    sizes = {i.filename: i.file_size for i in archive.infolist()}
-    u.require(0 < sizes.get("build.json", 0) <= 1 << 20 and 0 < sizes.get("build.sig", 0) <= 8192,
-              "not an update file")
-    body = archive.read("build.json")
-    u.check_signature(body, archive.read("build.sig"), trust)
+    try:
+        archive = zipfile.ZipFile(path)
+        sizes = {i.filename: i.file_size for i in archive.infolist()}
+        u.require(0 < sizes.get("build.json", 0) <= 1 << 20 and 0 < sizes.get("build.sig", 0) <= 8192,
+                  "not an update file")
+        body, signature = archive.read("build.json"), archive.read("build.sig")
+    except (OSError, ValueError, zipfile.BadZipFile):
+        raise
+    except Exception as error:  # each way of packing has errors of its own
+        raise ValueError("damaged update file") from error
+    u.check_signature(body, signature, trust)
     desc = json.loads(body)
     u.release_id(desc["release"])
     return desc, archive
@@ -418,6 +423,16 @@ def clear_strays(flash, data, keep):
                 u.clear(tree)
 
 
+def half_gone(card, desc):
+    """This very build is on the card and the power went while it was being
+    deleted. An install takes a whole folder as it is, and refuses any other."""
+    if desc["release"] == card.running or desc["release"] not in u.stored_builds(card.data):
+        return False
+    boot = u.paths(card.flash, card.data, desc["release"])[0]
+    return boot.is_dir() and {p.relative_to(boot).as_posix(): p.stat().st_size for p in boot.rglob("*") if p.is_file()} \
+        != {name: size for name, (size, _) in desc["boot"].items()}
+
+
 def apply(card, path, trust):
     """The new build's half. Its offline.py checks and installs everything."""
     console = card.console
@@ -447,6 +462,8 @@ def apply(card, path, trust):
     need = 2*total + SPARE
     u.require(shutil.disk_usage(card.data).free >= need, f"free up {need >> 20} mb on the card")
     others = [n for n in u.stored_builds(card.data) if n not in (card.running, desc["release"])]
+    if not others and half_gone(card, desc):
+        others = [desc["release"]]
     if others:  # A version the user went back from.
         card.change(u.accept_build, card.both_keys(others[0]))
     card.change(clear_strays, {card.running, desc["release"]})

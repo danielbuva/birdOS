@@ -305,6 +305,15 @@ only in increasing order between zero and proper's first reading at
 24 MHz. The intervals subdivide the time to that reading. The final
 interval also includes early code in proper.
 
+A first stage with [`spl:card-session`](BOOT_ROM.md#written-splcard-session)
+(in no loader yet) also leaves nine 32-bit words at `0x200a0`, behind the
+marks and in the header's skipped bytes: a magic, the outcome, the ROM's
+OCR and RCA words as found, the card's CMD13 status and four of the ROM's
+counter readings (low words). `bird-boot` passes the last eight on as
+`bird,spl-card`, big-endian cells. The 56-byte mark record is unchanged.
+Without the magic, which is how every other first stage leaves it, the
+property is absent. Nothing needs it: it says what a trial did.
+
 ## Cold start of the candidate on B (Experimental)
 
 On 2026-12-18, with dani's approval and dani at the device, the packaged

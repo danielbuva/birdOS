@@ -513,32 +513,33 @@ static void draw_entry(const struct entry *e)
     if (e->installed && add)
         LINE(KIT_GOOD, kit_word("NEW VERSION %s, YOU HAVE %s"), e->app.version, e->version);
     else if (!e->problem || *e->app.version)
-        LINE(KIT_QUIET, "VERSION %s", e->app.version);
+        LINE(KIT_QUIET, kit_word("VERSION %s"), e->app.version);
     if (e->problem)
         LINE(KIT_BAD, "%s", e->problem);
     if (e->least)
-        LINE(KIT_TEXT, e->least == e->most ? "%s, AND A DOWNLOAD OF %s" : "%s, AND A DOWNLOAD OF %s TO %s",
+        LINE(KIT_TEXT, e->least == e->most ? kit_word("%s, AND A DOWNLOAD OF %s") : kit_word("%s, AND A DOWNLOAD OF %s TO %s"),
              size_text(e->bytes), size_text(e->least), size_text(e->most));
     else
         LINE(KIT_TEXT, "%s", size_text(e->bytes));
-    LINE(enough(e) ? KIT_TEXT : KIT_BAD, "%s FREE ON THE CARD%s", size_text(store_free()),
-         enough(e) ? "" : ", NOT ENOUGH");
+    LINE(enough(e) ? KIT_TEXT : KIT_BAD, kit_word("%s FREE ON THE CARD%s"), size_text(store_free()),
+         enough(e) ? "" : kit_word(", NOT ENOUGH"));
     if (*e->place)
-        LINE(KIT_QUIET, "IN THE MENU UNDER %s", place_text(e->place));
+        LINE(KIT_QUIET, kit_word("IN THE MENU UNDER %s"), place_text(e->place));
     if (e->wifi)
         LINE(KIT_QUIET, "NEEDS WI-FI");
     if (*e->pick) {
-        LINE(KIT_TEXT, "TAKE THIS ONE: %s", e->pick);
+        LINE(KIT_TEXT, kit_word("TAKE THIS ONE: %s"), e->pick);
         for (int i = 0; i < entry_count && y < 370; i++)
             if (&entries[i] != e && !strcmp(entries[i].job, e->job))
-                LINE(KIT_QUIET, "OR %s: %s", entries[i].app.name, entries[i].pick);
+                LINE(KIT_QUIET, kit_word("OR %s: %s"), entries[i].app.name, entries[i].pick);
     }
     if (*e->license && y < 385)
-        LINE(KIT_QUIET, "LICENSE %s", e->license);
+        LINE(KIT_QUIET, kit_word("LICENSE %s"), e->license);
 #undef LINE
-    snprintf(line, sizeof(line), kit_word("%s%s%sB BACK"), e->problem || !enough(e) ? "" : !add && !e->incomplete ? "A OPEN   " :
-             add && !e->installed ? "A ADD   " : add ? "A UPDATE   " : "A FINISH   ",
-             e->installed && !*e->file ? "X REMOVE   " : "", e->installed && e->choice && !*e->file ? "Y DOWNLOADS   " : "");
+    snprintf(line, sizeof(line), kit_word("%s%s%sB BACK"), e->problem || !enough(e) ? "" : !add && !e->incomplete ? kit_word("A OPEN   ") :
+             add && !e->installed ? kit_word("A ADD   ") : add ? kit_word("A UPDATE   ") : kit_word("A FINISH   "),
+             e->installed && !*e->file ? kit_word("X REMOVE   ") : "",
+             e->installed && e->choice && !*e->file ? kit_word("Y DOWNLOADS   ") : "");
     kit_help(line);
 }
 
@@ -797,7 +798,7 @@ static void draw_languages(struct kit_list *list, const char *said)
     if (!tongues[i].there && !tongues[i].offered)
         kit_text_center(330, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
                         "NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
-    snprintf(catalogue_help, sizeof(catalogue_help), "%s%s%sB BACK",
+    snprintf(catalogue_help, sizeof(catalogue_help), kit_word("%s%s%sB BACK"),
              fetch ? kit_word("A ADD   ") : tongues[i].there ? kit_word("A CHOOSE   ") : "",
              *released[i].code && tongues[i].there ? kit_word("X REMOVE   ") : "",
              tongue_url && !net.online && !net.joining ? kit_word("Y LOOK AGAIN   ") : "");

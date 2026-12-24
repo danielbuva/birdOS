@@ -4664,11 +4664,14 @@ static void draw_text_limited(int x, int y, const char *text, int scale, u32 val
     }
 }
 
+/* A name that goes on past its row ends in two dots. */
 static void draw_item_text_limited(int x, int y, const char *text,
                                    u32 value, u32 limit) {
+    int cut = string_length(text) > limit;
     while (*text && limit) {
-        draw_character_scaled(x, y, *text++, MENU_ITEM_SCALE_X,
-                              MENU_ITEM_SCALE_Y, value);
+        char c = *text++;
+        draw_character_scaled(x, y, cut && limit <= 2U ? '.' : c,
+                              MENU_ITEM_SCALE_X, MENU_ITEM_SCALE_Y, value);
         x += 6 * MENU_ITEM_SCALE_X;
         limit--;
     }
@@ -5168,12 +5171,17 @@ static void draw_sidebar_label(const struct launcher_palette *palette) {
     int height;
     int x;
     int y;
+    char shown[(MENU_CONTENT_H - 5 * MENU_SIDEBAR_SCALE) /
+               MENU_SIDEBAR_LETTER_ADVANCE + 1];
 
     length = (u32)string_length(label);
-    if (length > (u32)((MENU_CONTENT_H - 5 * MENU_SIDEBAR_SCALE) /
-                       MENU_SIDEBAR_LETTER_ADVANCE + 1))
-        length = (u32)((MENU_CONTENT_H - 5 * MENU_SIDEBAR_SCALE) /
-                       MENU_SIDEBAR_LETTER_ADVANCE + 1);
+    if (length > (u32)sizeof(shown)) {
+        for (length = 0U; length < (u32)sizeof(shown) - 2U; length++)
+            shown[length] = label[length];
+        shown[length++] = '.';
+        shown[length++] = '.';
+        label = shown;
+    }
     width = 7 * MENU_SIDEBAR_SCALE;
     height = length ? (int)(length - 1U) *
                           MENU_SIDEBAR_LETTER_ADVANCE +
@@ -5601,7 +5609,7 @@ static void draw_pending_status(const struct launcher_palette *palette) {
 }
 
 static void draw_help(const struct launcher_palette *palette) {
-    const int gap = 10;
+    int gap = 10;
     const char *action = selected_action();
     int paged = view_has_pages();
     int favorite_action = selected_can_be_favorite();
@@ -5631,20 +5639,26 @@ static void draw_help(const struct launcher_palette *palette) {
     if (random) width += control_group_width(random_label) + gap;
     if (show_back) width += control_group_width(back) + gap;
     /* The strip under the list holds no more. The page's word goes first,
-     * then the random game's: its button says "?", then L1 and R1. */
+     * then some of the room between groups, then L1 and R1 whole: paging is
+     * found by trying, and a button that only says "?" reads as help. What
+     * runs past the strip would stay on the screen, so the random game's word
+     * is the last to go. */
     if (width > HELP_WIDTH_MAX && paged) {
         width -= page_control_width(1) - page_control_width(0);
         page_word = 0;
     }
-    if (width > HELP_WIDTH_MAX && random) {
-        width -= control_group_width(random_label) - control_group_width("?");
-        random_label = "?";
+    if (width > HELP_WIDTH_MAX) {
+        width -= 4 * (paged + !!action + favorite_action + random +
+                      show_back - 1);
+        gap = 6;
     }
-    /* A longer language still over: the shoulder buttons go unnamed. What
-     * runs past the strip would stay on the screen. */
     if (width > HELP_WIDTH_MAX && paged) {
         width -= page_control_width(0) + gap;
         paged = 0;
+    }
+    if (width > HELP_WIDTH_MAX && random) {
+        width -= control_group_width(random_label) - control_group_width("?");
+        random_label = "?";
     }
     x = MENU_FOOTER_X + (MENU_TOP_BAR_WIDTH - width) / 2 +
         MENU_HELP_X_OFFSET;
@@ -7639,6 +7653,10 @@ static int decode_navigation_event(const struct input_event *event,
     if (code_state) return NAVIGATION_EVENT_NONE; /* a press of the code */
     /* The search screen moves in two ways of its own (bird-search.h). */
     if (view == VIEW_SEARCH || view == VIEW_CHOICES) return NAVIGATION_EVENT_NONE;
+#ifdef LOOK_MOVES
+    if (event->type == EV_KEY && event->value == 1 && look_move(event->code, direction, steps))
+        return *steps ? NAVIGATION_EVENT_MOVEMENT : NAVIGATION_EVENT_NONE;
+#endif
     if (event_changes_setting(event)) return NAVIGATION_EVENT_NONE;
     if (event->type == EV_KEY && event->value == 1) {
         if ((!LOOK_OWNS_UP_DOWN && event->code == BTN_DPAD_UP) ||
@@ -7756,7 +7774,7 @@ static int handle_event(const struct input_event *event) {
             return ACTION_NONE;
         if (event_changes_setting(event)) {
             change_setting(event->code == BTN_DPAD_LEFT ? -1 : 1);
-            chime(CHIME_MOVE);
+            chime(CHIME_VALUE);
             preserve_early_handoff_state();
             return 0;
         }

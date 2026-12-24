@@ -1,0 +1,11 @@
+birdapp	1
+id	familiar
+number	1
+version	0.1
+name	Familiar
+about	Laid out like the handheld's maker's own system
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	FAMILIAR
+menu	1

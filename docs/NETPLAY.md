@@ -85,7 +85,8 @@ is one file test at each launch. No port is open unless a session is running.
   undo what the link saved, such as a trade. It is moved aside for the session
   and returned only if the save did not change. If it did, the next start boots
   the game from its save. After a power cut or a kill, `bird-link tidy` does the same behind the
-  next start's menu (`Bird/state/link-resume` names the game). It also puts Bluetooth and PPSSPP's lines back.
+  next start's menu (`Bird/state/link-resume` names the game).
+  Another [player](PLAYERS.md) has that record and `link-backup` in `Bird/players/ID/`, and gets the resume point back once chosen. It also puts Bluetooth and PPSSPP's lines back.
 - **The last game's progress** may still be on its way from memory to the card. A linked game waits for
   it. If the card refused it, the link refuses that game: open it from Play first.
 - **A link nobody owns**, after a supervisor that died, is ended before any other game starts. A guest's game
@@ -101,7 +102,8 @@ asks for A, which opens it under a new code. A guest of ours tries twice.
 That stops guessing, not listening: someone who records the guest's join can
 work the code out afterwards, and join while that session is still open.
 RetroArch and the cable take one player only, and nothing else of ours listens
-(no SSH, no file sharing).
+(no SSH, no file sharing). RetroArch's own command port takes commands only
+from the handheld itself ([bird-local.patch](../tools/system/bird-local.patch), builds from 20 on).
 
 On shared Wi-Fi the five tries cover finding the host. The game's own port has
 no password (RetroArch asks the player to type one), so anyone on that network

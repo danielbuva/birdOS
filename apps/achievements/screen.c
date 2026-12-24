@@ -219,7 +219,7 @@ static int run(const char *command, const char *option, const char *input, const
         if (work.all) {
             char text[64];
             kit_fill(0, 190, KIT_W, 110, KIT_BACK);
-            snprintf(text, sizeof(text), work.lists ? "Getting lists: game %d of %d" : "Handing in %d of %d",
+            snprintf(text, sizeof(text), work.lists ? kit_word("Getting lists: game %d of %d") : kit_word("Handing in %d of %d"),
                      work.now, work.all);
             kit_text_center(200, 3, KIT_TEXT, text);
             kit_progress(260, work.now, work.all);
@@ -245,7 +245,7 @@ static void sync_now(const char *option)
     if (status < 0)
         return;
     if (status == 77)
-        snprintf(text, sizeof(text), "RetroAchievements wants you to sign in again. Nothing is lost: %zu wait%s on the card.",
+        snprintf(text, sizeof(text), kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu wait%s on the card."),
                  me.waiting, me.waiting == 1 ? "s" : "");
     else if (status == 75)
         snprintf(text, sizeof(text), "RetroAchievements didn't answer. What you earned stays on the card and goes next time.");

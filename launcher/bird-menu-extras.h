@@ -12,6 +12,7 @@
 #define CHIME_MOVE 'm'
 #define CHIME_SELECT 's'
 #define CHIME_BACK 'b'
+#define CHIME_VALUE 'v'  /* a setting changed: ours sounds as a move */
 #define CHIME_HERE 'h'   /* the menu is on the screen */
 #define CHIME_GONE 'g'   /* something else takes it: be silent at once */
 
