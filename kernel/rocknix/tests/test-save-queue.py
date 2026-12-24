@@ -111,7 +111,14 @@ static void note(const char *what, int fd)
 }
 int __wrap_syncfs(int fd) { note("syncfs", fd); return 0; }
 int __wrap_fsync(int fd) { note("fsync", fd); return 0; }
-unsigned __wrap_sleep(unsigned s) { note(access(BIRD_RUN "/calls", F_OK) ? "early" : "sleep", -1); return s - 1; }
+unsigned __wrap_sleep(unsigned s)
+{
+    struct sigaction term;
+    if (access(BIRD_RUN "/calls", F_OK) || sigaction(SIGTERM, NULL, &term) || term.sa_handler != SIG_DFL)
+        _exit(9);
+    note(s > 1 ? "game" : "menu", -1);
+    return 0;
+}
 int main(int argc, char **argv)
 {
     (void)argv;
@@ -133,7 +140,12 @@ int main(int argc, char **argv)
     assert not order.exists()
     claim(12, "ok")
     subprocess.run([Path(tmp) / "sync", "played"], check=True)
-    assert order.read_text().split("\n") == ["sleep ", "syncfs storage", "fsync storage", "syncfs data", "fsync data", ""]
+    synced = ["syncfs storage", "fsync storage", "syncfs data", "fsync data", ""]
+    assert order.read_text().split("\n") == ["menu ", *synced]
+    order.unlink()
+    (run / "osd-target").write_text("retroarch\n")     # the next game is already starting
+    subprocess.run([Path(tmp) / "sync", "played"], check=True)
+    assert order.read_text().split("\n") == ["menu ", "game ", *synced]
     assert calls() == [12] and (Path(tmp) / "slice/bird-save.scope").is_dir()
 
     # Out of memory, the game goes first and the writer behind the menu last.
