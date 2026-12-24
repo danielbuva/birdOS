@@ -173,7 +173,7 @@ static const struct service services[] = {
      * off. So it starts again, and also when rocknix-automount failed. */
     { .name = "essway", .kind = SIMPLE, .after = "rocknix-automount seatd",
       .argv = ARGV("/flash/bird/supervisor.sh"), .restart = ON_FAILURE, .restart_ms = 1000,
-      .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
+      .restart_backs_off = true, .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
       .env = ENV("BIRD_INLINE_PANEL=1") },
     /* bird-ready compares what the start-up scripts would write and hands
      * over to them (/flash/bird/bird-autostart) at the first difference.
