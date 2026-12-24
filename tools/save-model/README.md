@@ -112,8 +112,9 @@ Read from the pinned sources, not tested.
 
 - **PPSSPP's in-game saves were written in place**: each file was opened with truncate and written without `fsync`,
   `PARAM.SFO` before the data. Fixed in source with 2.0.2: all files of a save are written and synced beside the old
-  ones, then take their places, `PARAM.SFO` last. Power lost between two of those renames can still leave files of
-  two saves together. Each file is whole.
+  ones, then take their places, `PARAM.SFO` last. A synced note lists the renames while they run, and the next start
+  of PPSSPP finishes them, so files of two saves don't stay together. `check-psp.cpp` ends the process between any two
+  renames and tears the note at every byte. The model and the exFAT cut test don't cover it.
 - **Arcade cores, DOSBox, ScummVM, ports** write files without `fsync`, and nothing synced when a game was left.
   Linux wrote them back after about 30 s. Fixed in source: [behind the menu](../../docs/RETURN_PATH.md#saving-behind-the-menu),
   a second after the game. While a game runs its last 30 s are still exposed.

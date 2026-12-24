@@ -61,6 +61,8 @@ void clock_load(struct clock_data *data)
                 strcpy(data->zone, zone);
             else if (sscanf(line, "hours\t%d", &a) == 1)
                 data->twelve = a == 12;
+            else if (sscanf(line, "week\t%d", &a) == 1)
+                data->monday = a == 1;
             else if (sscanf(line, "sound\t%d", &a) == 1)
                 data->sound = a;
             else if (sscanf(line, "length\t%d", &a) == 1 && a > 0 && a < 360000)
@@ -127,6 +129,8 @@ bool clock_save(const struct clock_data *data)
     char text[2048], path[512];
     int n = snprintf(text, sizeof(text), "bird-clock 1\nzone\t%s\nhours\t%d\nsound\t%d\nlength\t%d\n",
                      data->zone, data->twelve ? 12 : 24, data->sound, data->length);
+    if (data->monday)
+        n += snprintf(text + n, sizeof(text) - n, "week\t1\n");
 #define ADD(...) n += snprintf(text + n, sizeof(text) - n, __VA_ARGS__)
     for (int i = 0; i < data->alarms; i++) {
         const struct alarm *a = &data->alarm[i];

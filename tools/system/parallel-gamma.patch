@@ -1,0 +1,259 @@
+Brighten the picture where the game asks the video interface to.
+
+Star Fox 64 and others draw dark and let the console brighten the finished picture on its
+way out (VI_STATUS bit 3): isqrt(c * 64) * 2 for each colour. None of the renderers here did
+it, only glN64 for a cleared background. The last copy of a finished picture, from the
+core's own target into the frontend's, becomes a draw with that curve while the bit is
+set. It costs the same one pass. The two dither bits of the curve are left out.
+Test: tools/test_glsm_draw_target.c, extended.
+
+diff --git a/gles2n64/src/gDP_gles2n64.c b/gles2n64/src/gDP_gles2n64.c
+index 04a2a90..5420096 100644
+--- a/gles2n64/src/gDP_gles2n64.c
++++ b/gles2n64/src/gDP_gles2n64.c
+@@ -831,12 +831,6 @@ void gln64gDPFillRectangle( int32_t ulx, int32_t uly, int32_t lrx, int32_t lry )
+ 			gln64gDPFillRDRAM(gDP.colorImage.address, ulx, uly, lrx, lry,
+                gDP.colorImage.width, gDP.colorImage.size, gDP.fillColor.color, true);
+ 
+-			if ((*gfx_info.VI_STATUS_REG & 8) != 0)
+-         {
+-				fillColor[0] = sqrtf(fillColor[0]);
+-				fillColor[1] = sqrtf(fillColor[1]);
+-				fillColor[2] = sqrtf(fillColor[2]);
+-			}
+          OGL_ClearColorBuffer(&fillColor[0]);
+          return;
+       }
+diff --git a/libretro/glsm/glsm.c b/libretro/glsm/glsm.c
+index 5f024a7..89dad22 100644
+--- a/libretro/glsm/glsm.c
++++ b/libretro/glsm/glsm.c
+@@ -294,6 +294,7 @@ static bool front_valid;
+ static unsigned draw_w, draw_h;           /* the target allocated */
+ static unsigned draw_want_w, draw_want_h; /* the one asked for: 0 for none */
+ static bool draw_failed;                  /* the frontend's can only be drawn into */
++static GLuint gamma_program, gamma_buffer; /* made with the target */
+ static GLuint frontend_framebuffer;
+ 
+ static GLenum active_texture;
+@@ -2802,6 +2803,8 @@ static void glsm_state_setup(void)
+    front_fbo   = 0;
+    front_color = 0;
+    front_valid = false;
++   gamma_program = 0;
++   gamma_buffer  = 0;
+    draw_w      = 0;
+    draw_h      = 0;
+    draw_failed = false;
+@@ -2882,6 +2885,12 @@ static void glsm_draw_target_free(void)
+       glDeleteTextures(1, &front_color);
+    if (draw_depth)
+       glDeleteRenderbuffers(1, &draw_depth);
++   if (gamma_program)
++      glDeleteProgram(gamma_program);
++   if (gamma_buffer)
++      glDeleteBuffers(1, &gamma_buffer);
++   gamma_program = 0;
++   gamma_buffer  = 0;
+    draw_fbo    = 0;
+    draw_color  = 0;
+    draw_depth  = 0;
+@@ -2901,11 +2910,62 @@ static GLuint glsm_colour_texture(unsigned w, unsigned h)
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)w, (GLsizei)h,
+          0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    return tex;
+ }
+ 
++/* birdOS: some games (Star Fox 64) draw dark and let the video interface
++ * brighten the picture on its way out: isqrt(c * 64) * 2 for each colour.
++ * The renderers leave that out. Made here, not when a game first asks. */
++static GLuint glsm_gamma_shader(GLenum type, const char *text)
++{
++   GLuint shader = glCreateShader(type);
++   glShaderSource(shader, 1, &text, NULL);
++   glCompileShader(shader);
++   return shader;
++}
++
++static void glsm_gamma_alloc(void)
++{
++   static const GLfloat corners[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
++   GLint good    = 0;
++   GLuint vertex = glsm_gamma_shader(GL_VERTEX_SHADER,
++         "attribute vec2 at;\n"
++         "varying vec2 from;\n"
++         "void main() { from = at; gl_Position = vec4(at * 2.0 - 1.0, 0.0, 1.0); }\n");
++   GLuint pixel  = glsm_gamma_shader(GL_FRAGMENT_SHADER,
++         "#ifdef GL_ES\n"
++         "precision highp float;\n"
++         "#endif\n"
++         "varying vec2 from;\n"
++         "uniform sampler2D picture;\n"
++         "void main() {\n"
++         "  vec3 c = floor(texture2D(picture, from).rgb * 255.0 + 0.5);\n"
++         "  gl_FragColor = vec4(floor(sqrt(c * 64.0) + 0.001) * 2.0 / 255.0, 1.0);\n"
++         "}\n");
++   gamma_program = glCreateProgram();
++   glAttachShader(gamma_program, vertex);
++   glAttachShader(gamma_program, pixel);
++   glBindAttribLocation(gamma_program, 0, "at");
++   glLinkProgram(gamma_program);
++   glDeleteShader(vertex);
++   glDeleteShader(pixel);
++   glGetProgramiv(gamma_program, GL_LINK_STATUS, &good);
++   if (!good)
++   {
++      glDeleteProgram(gamma_program);
++      gamma_program = 0;
++      return;
++   }
++   glGenBuffers(1, &gamma_buffer);
++   glBindBuffer(GL_ARRAY_BUFFER, gamma_buffer);
++   glBufferData(GL_ARRAY_BUFFER, sizeof(corners), corners, GL_STATIC_DRAW);
++   glBindBuffer(GL_ARRAY_BUFFER, 0);
++}
++
+ static void glsm_draw_target_alloc(void)
+ {
+    GLint prev_tex = 0, prev_rb = 0;
+@@ -2976,6 +3036,8 @@ static void glsm_draw_target_alloc(void)
+       glClear(GL_COLOR_BUFFER_BIT);
+    }
+ 
++   if (draw_fbo)
++      glsm_gamma_alloc();
+    glBindTexture(GL_TEXTURE_2D, (GLuint)prev_tex);
+    glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)prev_rb);
+    glBindFramebuffer(GL_FRAMEBUFFER, frontend_framebuffer);
+@@ -3032,13 +3094,31 @@ void glsm_draw_target_present(void)
+  * is a frame to present: the frontend gets one every slice, as from
+  * GLideN64, and never has to present one again from a framebuffer it
+  * has since handed out for another. */
+-bool glsm_draw_target_show(void)
++bool glsm_draw_target_show(bool gamma)
+ {
+ #ifndef GLSM_HAVE_BLIT
+    GLint type = 0, tex = 0;
+ #endif
+    if (!draw_fbo || !front_valid)
+       return false;
++   if (gamma && gamma_program)
++   {
++      glBindFramebuffer(GL_FRAMEBUFFER, frontend_framebuffer);
++      glViewport(0, 0, (GLsizei)draw_w, (GLsizei)draw_h);
++      glUseProgram(gamma_program);
++      glActiveTexture(GL_TEXTURE0);
++      glBindTexture(GL_TEXTURE_2D, front_color);
++      glBindBuffer(GL_ARRAY_BUFFER, gamma_buffer);
++      glEnableVertexAttribArray(0);
++      glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, NULL);
++      glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++      glDisableVertexAttribArray(0);
++      glBindBuffer(GL_ARRAY_BUFFER, 0);
++      glBindTexture(GL_TEXTURE_2D, 0);
++      glUseProgram(0);
++      glBindFramebuffer(GL_FRAMEBUFFER, 0);
++      return true;
++   }
+ #ifdef GLSM_HAVE_BLIT
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, front_fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, frontend_framebuffer);
+@@ -3363,6 +3443,8 @@ static bool glsm_state_ctx_destroy(void *data)
+    front_fbo   = 0;
+    front_color = 0;
+    front_valid = false;
++   gamma_program = 0;
++   gamma_buffer  = 0;
+    draw_w      = 0;
+    draw_h      = 0;
+    return true;
+diff --git a/libretro/glsm/glsm.h b/libretro/glsm/glsm.h
+index 2017a03..c7318db 100644
+--- a/libretro/glsm/glsm.h
++++ b/libretro/glsm/glsm.h
+@@ -136,10 +136,10 @@ bool glsm_context_is_core(void);
+  * frame finished with glsm_draw_target_present as the renderer swaps;
+  * after GLSM_CTL_STATE_UNBIND, glsm_draw_target_show puts the frame last
+  * finished in the frontend's framebuffer for this slice and returns
+- * whether there is one. */
++ * whether there is one. gamma: through the video interface's curve. */
+ void glsm_draw_target(unsigned width, unsigned height);
+ void glsm_draw_target_present(void);
+-bool glsm_draw_target_show(void);
++bool glsm_draw_target_show(bool gamma);
+ 
+ /* While set, deleting GL objects does nothing: for tearing down a
+  * renderer whose context was lost, after GLSM_CTL_STATE_CONTEXT_RESET,
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 82472f6..794dc5a 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -1193,7 +1193,7 @@ void emu_step_render(void)
+     * framebuffers presents the one it last had again; under threaded
+     * video that was not always the frame last finished. */
+    if ((gfx_plugin == GFX_GLIDE64 || gfx_plugin == GFX_GLN64 || gfx_plugin == GFX_RICE)
+-         && !gliden64_on_vulkan && !glide64_on_vulkan && glsm_draw_target_show())
++         && !gliden64_on_vulkan && !glide64_on_vulkan && glsm_draw_target_show((g_dev.vi.regs[VI_STATUS_REG] & 8) != 0))
+    {
+       frame_latched = false;
+       present_frame();
+diff --git a/tools/test_glsm_draw_target.c b/tools/test_glsm_draw_target.c
+index 1562e6e..45e3f75 100644
+--- a/tools/test_glsm_draw_target.c
++++ b/tools/test_glsm_draw_target.c
+@@ -124,6 +124,21 @@ static void clear_to(uint32_t rgb)
+ 
+ /* frames drawn as Glide64 draws them; returns how many the frontend
+  * presented as they were swapped, in full */
++static uint32_t curve(uint32_t rgb)
++{
++   uint32_t out = 0;
++   int shift;
++   for (shift = 16; shift >= 0; shift -= 8)
++   {
++      unsigned c = (rgb >> shift) & 0xff, root = 0;
++      while ((root + 1) * (root + 1) <= c * 64)
++         root++;
++      out |= (root * 2) << shift;
++   }
++   return out;
++}
++
++static bool with_gamma;
+ static unsigned run_frames(unsigned w, unsigned h, unsigned frames, unsigned first)
+ {
+    const unsigned pw = w ? w : FB_W, ph = h ? h : FB_H;
+@@ -175,11 +190,12 @@ static unsigned run_frames(unsigned w, unsigned h, unsigned frames, unsigned fir
+ 
+       /* the end of the slice: the frontend is handed the frame last
+        * finished, in the framebuffer it gave for this slice */
+-      if (glsm_draw_target_show())
++      if (glsm_draw_target_show(with_gamma))
+          assert(gl_error() == GL_NO_ERROR);
+ 
+-      if (last && presented(4, 4) == last && presented(pw - 1, ph - 1) == last
+-            && presented(pw / 2, ph / 2) == last)
++      const uint32_t want = with_gamma ? curve(last) : last;
++      if (last && presented(4, 4) == want && presented(pw - 1, ph - 1) == want
++            && presented(pw / 2, ph / 2) == want)
+          good++;
+    }
+    glDeleteTextures(1, &core_tex);
+@@ -233,6 +249,12 @@ int main(void)
+    assert(run_frames(FB_W, FB_H, 9, 0) == 9);
+    /* a smaller frame: the target follows it */
+    assert(run_frames(40, 30, 6, 9) == 6);
++   /* through the video interface's curve */
++   with_gamma = true;
++   assert(run_frames(FB_W, FB_H, 9, 0) == 9);
++   assert(run_frames(40, 30, 6, 9) == 6);
++   with_gamma = false;
++   assert(run_frames(FB_W, FB_H, 9, 0) == 9);
+    /* set up again, as on a context reset */
+    assert(glsm_ctl(GLSM_CTL_STATE_SETUP, NULL));
+    assert(glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL));

@@ -472,7 +472,7 @@ static const char *amount(unsigned long long n)
 {
     static char out[24];
     if (n >= 1000000000)
-        snprintf(out, sizeof(out), "%llu.%llu GB", n / 1000000000, n / 100000000 % 10);
+        snprintf(out, sizeof(out), kit_word("%llu.%llu GB"), n / 1000000000, n / 100000000 % 10);
     else
         snprintf(out, sizeof(out), "%llu %s", n >= 1000000 ? n / 1000000 : (n + 999) / 1000, n >= 1000000 ? "MB" : "KB");
     return out;
@@ -829,7 +829,7 @@ static void more(void)
         return;
     char title[64];
     if (several)
-        snprintf(title, sizeof(title), "%d MARKED", several);
+        snprintf(title, sizeof(title), kit_word("%d MARKED"), several);
     else
         snprintf(title, sizeof(title), "%.40s", *name ? name : "HERE");
     int row = kit_choose(title, names, count);

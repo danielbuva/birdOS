@@ -1,0 +1,39 @@
+Read less of RetroArch from the card at a start.
+
+A start runs a seventh of the program, but it lay in small pieces all over it, and the
+system file is packed in blocks of 128 KB: half of the blocks had to come. The functions a
+start runs (retroarch-start.txt) go to the front, and the translations of the menu out of
+the shared text table, where English words were the tails of foreign sentences. See
+docs/SD_CARD.md, "Programs laid out by use".
+
+--- a/Makefile
++++ b/Makefile
+@@ -235,9 +235,14 @@
+ media.list: $(MEDIA_OBJ)
+ 	$(Q)$(CC:gcc=nm) -u $^ | awk 'NF==2 {print $$2";"}' | sort -u | (echo "{"; cat; echo "};") > $@
+ 
+-$(TARGET): $(RARCH_OBJ) media.list
++# What a start runs lies in one stretch, so that the card delivers that and not the rest.
++start.ld: start-order.awk retroarch-start.txt config.mk
++	$(Q)echo 'int main(void) { return 0; }' | $(CC) -xc - $(LDFLAGS) -Wl,--verbose -o /dev/null | \
++		awk -f start-order.awk retroarch-start.txt - > $@
++
++$(TARGET): $(RARCH_OBJ) media.list start.ld
+ 	@$(if $(Q), $(shell echo echo LD $@),)
+-	$(Q)$(LINK) -o $@ $(RARCH_OBJ) -Wl,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
++	$(Q)$(LINK) -o $@ $(RARCH_OBJ) -Wl,-T,start.ld,-z,pack-relative-relocs -Wl,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
+ 
+ libretroarch-media.so: $(MEDIA_OBJ)
+ 	@$(if $(Q), $(shell echo echo LD $@),)
+@@ -260,6 +265,11 @@
+ 	$(Q)xcrun -sdk macosx metallib $(METAL_AIR_FILES) -o $@
+ endif
+ 
++CFLAGS += -ffunction-sections
++CXXFLAGS += -ffunction-sections
++# Merged with all other text, the end of one language's sentence serves as an English word.
++$(OBJDIR)/msg_hash.o: CFLAGS += -fno-merge-constants
++
+ $(OBJDIR)/%.o: %.c config.h config.mk
+ 	@mkdir -p $(dir $@)
+ 	@$(if $(Q), $(shell echo echo CC $<),)

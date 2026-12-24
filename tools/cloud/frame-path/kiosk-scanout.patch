@@ -6,7 +6,7 @@
  #include <errno.h>
 +#include <drm_fourcc.h>
  #include <fcntl.h>
- #include <pthread.h>
+ #include <linux/input-event-codes.h>
  #include <signal.h>
 @@ -32,6 +33,7 @@
  #include <stdlib.h>
@@ -16,7 +16,7 @@
  #include <sys/un.h>
  #include <time.h>
  #include <unistd.h>
-@@ -41,8 +43,10 @@
+@@ -42,8 +44,10 @@
  #include <wlr/render/wlr_renderer.h>
  #include <wlr/types/wlr_compositor.h>
  #include <wlr/types/wlr_data_device.h>
@@ -27,7 +27,7 @@
  #include <wlr/types/wlr_output.h>
  #include <wlr/types/wlr_output_layout.h>
  #include <wlr/types/wlr_scene.h>
-@@ -782,6 +786,76 @@
+@@ -828,6 +832,76 @@
  	return fd;
  }
  
@@ -104,7 +104,7 @@
  /* ---- main ------------------------------------------------------------ */
  
  /* The owner's listening socket, or our own. */
-@@ -827,7 +901,7 @@
+@@ -875,7 +949,7 @@
  	kiosk.renderer = wlr_renderer_autocreate(kiosk.backend);
  	if (!kiosk.renderer)
  		return 1;
@@ -113,7 +113,7 @@
  	kiosk.allocator = wlr_allocator_autocreate(kiosk.backend, kiosk.renderer);
  	if (!kiosk.allocator)
  		return 1;
-@@ -882,6 +956,8 @@
+@@ -930,6 +1004,8 @@
  
  	if (!wlr_backend_start(kiosk.backend))
  		return 1;

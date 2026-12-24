@@ -25,6 +25,7 @@ struct missed {
 struct clock_data {
     char zone[64];
     bool twelve;                /* 1:30 PM */
+    bool monday;                /* the calendar's weeks start there */
     int sound;
     struct alarm alarm[ALARMS];
     int alarms;

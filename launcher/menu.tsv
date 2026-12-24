@@ -11,6 +11,7 @@ play.systems	SYSTEMS	list	systems
 play.ports	PORTS	page
 play.ports.installed	INSTALLED	list	ports
 play.ports.portmaster	PORTMASTER	open	portmaster	portmaster-runtime	recent
+play.together	TOGETHER	open	together	wifi
 listen	LISTEN	list	listen
 read	READ	list	read
 watch	WATCH	list	watch
@@ -177,6 +178,16 @@ erase	ERASE
 space	SPC
 search-hint	TYPE A NAME
 no-match	NO GAMES FOUND
+emulator	EMULATOR
+power	POWER
+as-system	AS SYSTEM
+default	DEFAULT
+one-emulator	ONLY ONE
+as-settings	AS IN SETTINGS
+as-its-system	AS ITS SYSTEM
+saves-note	EACH KEEPS ITS OWN SAVES
+rom-set-note	SOME GAMES FAIL ON THE OTHER
+options-hint	START: EMULATOR, POWER
 replace	REPLACE
 keep	KEEP
 queued	QUEUED
