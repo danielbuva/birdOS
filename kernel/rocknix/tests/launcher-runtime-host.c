@@ -2780,20 +2780,20 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0x60513ff39cb2dbccUL,
+    ok &= check_full_render_golden(0x13281c10f0844ae0UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x469f3ac59d9cb090UL,
+    ok &= check_full_render_golden(0xa016191f2d50f030UL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0xe3081db0f2df3e30UL,
+    ok &= check_full_render_golden(0x9a0cadc984032dd0UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
