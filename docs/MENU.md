@@ -127,6 +127,15 @@ isn't on the card is not shown, and a system with one core says **Only one**.
 
 On no unit. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.
 
+## Time left
+
+On no unit. **Manage > Hardware > Battery** starts with TIME LEFT, and the title bar of the
+[menu in a game](GAME_MENU.md) shows the same number beside the percent. `bird-powerstate` times each percent that goes
+by while awake and off the cable ([bird-timeleft.h](../launcher/bird-timeleft.h)) and writes whole minutes, to the
+nearest ten, to `/run/bird/battery-left`. It shows nothing until it has timed five percent, nothing on the cable, and
+from one hour on only whole hours: the chip can't measure what is drawn. The learned rate is kept over a restart
+(`Bird/state/battery-rate`), so a much heavier game than usual is followed only percent by percent.
+
 ## Start picture
 
 On no unit. **Manage > Appearance > Start picture** (action 28) chooses the picture behind the menu:

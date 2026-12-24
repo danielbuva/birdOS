@@ -88,7 +88,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.
 - **Night light, screen colours and colour-blind filters**, applied by the screen hardware so a game loses nothing.
-- **Battery history** and an estimate of the time left.
+- **Time left on the battery**, in the menu and in a game, learned from how you play. And a history of the battery.
 - **A picture of your own** behind the menu from the start: the screen of a photo, or plain black.
 
 ## Not planned

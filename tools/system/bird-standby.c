@@ -881,6 +881,8 @@ static bool standby(enum policy policy, struct settings s)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
     if (!off)
         bird_playlog('s', 1); /* the screen is off, with or without sound */
+        /* bird-powerstate doesn't count a sleep towards the battery's rate. */
+        close(open("/run/bird/slept", O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
     if (awake) {
         play_on();
         /* Woken, or the button is now held, before the app let go. */
