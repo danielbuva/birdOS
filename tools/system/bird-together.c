@@ -351,7 +351,8 @@ static enum waited show_code(const struct game *g, const char *code, bool shared
             return GO;
         if (fd >= 0)
             wrong = hello_answer(fd, code, wrong, &heard);
-        if (heard >= STEADY && !told) {
+        /* Over Bluetooth the relay says so, after the other side confirmed. */
+        if ((heard >= STEADY || (fd < 0 && !told && link_file("linked", NULL, 0))) && !told) {
             told = true;
             kit_text_center(380, 2, KIT_ACTIVE, "The other handheld is linked.");
         }
