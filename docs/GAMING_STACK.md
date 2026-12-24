@@ -762,7 +762,7 @@ unit. What it replaces is one revert away.
 | --- | --- | --- |
 | [PPSSPP 2.0.2](#wipeout-on-psp) | 15 games, two races | The sound reserve in a saved Ridge Racer race, the game's own save made by the old version, and by the new one read by the old, resume without a wrapper (PR1 to PR4) |
 | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) in place of Mupen64Plus-Next | Three games on A | 36 games old against new, battery saves with progress both ways with a Controller Pak |
-| [The sound's position read right](AUDIO_SESSION.md#the-crackle-in-every-game) in the kernel | The rule beside a game on C, 5628 block ends | On A with 19's recipe first, then V-Rally 3 on C, three times four minutes, no stop |
+| [The sound's position read right](AUDIO_SESSION.md#the-crackle-in-every-game) in the kernel | On A with 19's recipe: 10 stops in 15 minutes of three N64 games became none | V-Rally 3 on C, three times four minutes, no stop. dani's ears |
 | Less work at a PSP start: no names for functions, no filling of the translator's 24 MB, branches looked up only where one can be | Every branch word gives the same target, all resume checks | Several games: start, play, go on from a position of 19's PPSSPP, one that uses replaced functions |
 | [The lean RetroArch start](#what-a-retroarch-start-leaves-out), [starting while the file comes in](#starting-while-the-file-comes-in) | Host | Ten warm starts each, pads and a USB keyboard, the first message, a save and a normal close |
 | A saved position's preview picture is drawn again before it is read. Since `bird-repeat.patch` it could be black in games drawn by the GPU | Compiles, the RetroArch path read | Leave Super Mario 64 and Soulcalibur in play: the picture beside the position shows the game |
@@ -817,7 +817,7 @@ installed one in memory, loads the same scene and takes it all back.
 | Work | State | Next |
 | --- | --- | --- |
 | Everything of [Before build 20](#before-build-20) | On `main` | Its rows on C |
-| [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Cause found, Linux's own fix on `main` for 20 | The same count on A with and without it, then V-Rally 3 on C |
+| [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, dani's ears |
 | [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, the rest with gln64 | 36 games on C, old against new |
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
 | [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed | Resume and own saves both ways on C |
