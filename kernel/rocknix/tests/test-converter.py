@@ -6,7 +6,10 @@ mtools and FATtools. What comes out is read by FATtools, fsck.exfat, bird-grow
 and bird-fat-check, never by the converter's own reader alone.
 """
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
+import functools
 import hashlib
+import http.server
 import importlib.util
 import json
 import os
@@ -17,6 +20,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT/"kernel/rocknix/provision"))
@@ -30,7 +34,7 @@ def skip(why):
 
 if not importlib.util.find_spec("FATtools"):
     skip("FATtools missing")
-for tool in ("go", "clang", "mformat", "mcopy", "mdel", "mkfs.fat", "fsck.fat", "fsck.exfat", "mke2fs", "debugfs", "sfdisk"):
+for tool in ("go", "clang", "mformat", "mcopy", "mdel", "mkfs.fat", "fsck.fat", "fsck.exfat", "mke2fs", "debugfs", "sfdisk", "node"):
     if not shutil.which(tool):
         skip(f"{tool} missing")
 
@@ -303,8 +307,84 @@ def bird_image(work):
     data = empty_data(work, "A")
     (data/"Bird/runtime/v1").mkdir()
     (data/"Bird/runtime/v1/SYSTEM").write_bytes(rng.randbytes(4 << 20))
+    (data/"Bird/runtime/v1/packs").mkdir()
+    for part in ("koreader", "ppsspp", "scummvm", "ds"):
+        (data/f"Bird/runtime/v1/packs/{part}.birdpack").write_bytes(rng.randbytes(300_000))
+    for name, size in (("choices.txt", 4096), ("state/home-tiles", 128)):
+        (data/"Bird"/name).write_bytes(b" "*(size-1) + b"\n")
     assemble_files(work, geometry("A", (144 + 2048)*2048), work/"birdos.img", host_fs=True, grow=True)
     return work/"birdos.img"
+
+
+@contextlib.contextmanager
+def serving(page):
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(quiet, directory=page))
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    try:
+        yield {**os.environ, "BIRD_PAGE": f"http://127.0.0.1:{web.server_port}/"}
+    finally:
+        web.shutdown()
+        web.server_close()
+
+
+def fetched(work, app, bird, base):
+    """The app fetches birdOS in pieces from the page, as a browser does."""
+    page = work/"page"
+    page.mkdir()
+    card_parts.split(bird, page/"card", "v1", "Bird/runtime/v1/packs", "Bird/choices.txt", "Bird/state/home-tiles")
+    catalog = json.loads((ROOT/"site/catalog.json").read_text())
+    catalog["offer"]["download"] = {"release": "v1", "sha256": sum_of(page/"card/card.json")}
+    (page/"catalog.json").write_text(json.dumps(catalog))
+    (work/"get").mkdir()
+    with serving(page) as env:
+        out = run(app, "get", "-part", "scummvm", work/"get", env=env).strip()
+        assert out == run(app, "get", "-part", "scummvm", work/"get", env=env).strip() and len(list((work/"get").iterdir())) == 1
+        (page/"card/000.gz").write_bytes(b"x"*(page/"card/000.gz").stat().st_size)
+        assert "damaged" in run(app, "get", work/"get", ok=False, env=env)
+    raw = work/"fetched.img"
+    with open(raw, "wb") as f:
+        subprocess.run(["gzip", "-dc", out], stdout=f, check=True)
+    got, parts = files(raw, 144*MIB), {n.split("/")[-1][:-9] for n in base if n.endswith(".birdpack")}
+    text = got.pop("Bird/choices.txt").decode()
+    assert text.split() == ["bird-choices", "1", "ds", "koreader", "ppsspp", "scummvm"], text  # Standard, and what was asked for
+    assert got.pop("Bird/state/home-tiles").split() == [t.encode() for t in catalog["menu"]["tiles"]]
+    assert got == {k: v for k, v in base.items() if k not in ("Bird/choices.txt", "Bird/state/home-tiles")} and len(parts) == 4
+    out = run(app, "get", work/"get", env={**os.environ, "BIRD_PAGE": "http://127.0.0.1:1/"}, ok=False)
+    assert "can't be reached" in out
+    raw.unlink()
+
+
+JOIN = """
+const {readFileSync, writeFileSync} = require('node:fs');
+const [dir, out, choices, tiles] = process.argv.slice(2);
+const read = async f => new Uint8Array(readFileSync(dir + '/' + f)).buffer;
+birdCompose.compose(JSON.parse(readFileSync(dir + '/card.json')), ['koreader'], {choices, tiles}, read)
+  .then(async b => writeFileSync(out, Buffer.from(await b.arrayBuffer())));
+"""
+
+
+def as_the_page(work, app, bird):
+    """Leaving parts out gives the very card that site/compose.js makes."""
+    page = work/"page"
+    catalog = json.loads((page/"catalog.json").read_text())
+    catalog["presets"] = []
+    (page/"catalog.json").write_text(json.dumps(catalog))
+    card_parts.split(bird, page/"card2", "v1", "Bird/runtime/v1/packs", "Bird/choices.txt", "Bird/state/home-tiles")
+    shutil.rmtree(page/"card")
+    (page/"card2").rename(page/"card")
+    with serving(page) as env:
+        ours = run(app, "get", "-part", "koreader", work/"get", env=env).strip()
+    (work/"join.js").write_text((ROOT/"site/compose.js").read_text() + JOIN)
+    run("node", work/"join.js", page/"card", work/"js.gz", "bird-choices 1\n-ds\nkoreader\n-ppsspp\n-scummvm\n",
+        " ".join(catalog["menu"]["tiles"]) + "\n")
+    a, b = (subprocess.run(["sh", "-c", 'gzip -dc "$1" | sha256sum', "sh", f], capture_output=True, check=True).stdout for f in (ours, work/"js.gz"))
+    assert a == b, "the page and the app make different cards"
+    return ours
+
+
+class quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
 
 
 def files(card, start):
@@ -354,6 +434,10 @@ def main():
         (work/"bird").mkdir()
         bird = bird_image(work/"bird")
         base = files(bird, 144*MIB)
+        (work/"net").mkdir()
+        fetched(work/"net", app, bird, base)
+        less = as_the_page(work/"net", app, bird)
+        print("ok - birdOS from its page, in pieces")
         with open(f"{bird}.gz", "wb") as f:
             subprocess.run(["gzip", "-1c", bird], stdout=f, check=True)
         cards = work/"cards"
@@ -393,8 +477,10 @@ def main():
             assert "On the new card" in Path(f"{backup}.txt").read_text()
             # And back. What was played on birdOS is saved first.
             keep = folder/f"{kind}-bird.birdbackup"
+            assert "would be lost" in run(app, "back", card, backup, ok=False)
+            assert "file of its own" in run(app, "back", "-keep", keep, "-report", backup, card, backup, ok=False)
             run(app, "back", "-keep", keep, card, backup)
-            run(app, "back", card, backup, ok=False)  # it is the old card now
+            run(app, "back", "-drop", card, backup, ok=False)  # it is the old card now
             check = json.loads(run(app, "preview", *options, card, bird, folder/"none"))
             assert [m["to"] for m in check["moves"]] == [m["to"] for m in plan["moves"]]
             for option in ("-other",):  # and forward again from the saved birdOS card

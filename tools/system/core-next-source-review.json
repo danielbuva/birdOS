@@ -339,9 +339,9 @@
       "core/mupen64plus_next.tgz:mupen64plus-video-paraLLEl/parallel-rdp/parallel-rdp/temporal_upscaler.c, sha256:83742accb7d903412a41762691d37f31157bf09776293d2d2cdcce5a2fb79ccc",
       "tools/a53/gaming-trial/PARALLEL.md",
       "Debian copyright file of the predecessor, https://metadata.ftp-master.debian.org/changelogs/main/libr/libretro-mupen64plus/stable_copyright",
-      "The archive is ParaLLEl N64, installed under the name of the core before it. The recipe removes Angrylion (no license in the archive) and paraLLEl RSP before the build. Of paraLLEl RDP it compiles two MIT files that GLideN64 uses. GLideN64's folder names no license; the project itself is GPL-2.0. The Graphics folder, shared RDP and RSP code, names no license in any file; libretro labels the whole core GPLv2. Keep the archive, our patch and the removal together when offering source."
+      "The archive is ParaLLEl N64, installed under the name of the core before it. The recipe removes Angrylion (no license file in the archive; the source download leaves it out too) and paraLLEl RSP before the build. Of paraLLEl RDP it compiles two MIT files that GLideN64 uses. GLideN64's folder names no license; the project itself is GPL-2.0. The Graphics folder, shared RDP and RSP code, names no license in any file; libretro labels the whole core GPLv2. Keep the archive, our patch and the removal together when offering source."
     ],
-    "license": "GPL-2.0-or-later Mupen64Plus Core, RSP HLE, Glide64 and Rice renderers; GLideN64 GPL-2.0; gles2n64 LGPL-3.0; cxd4 CC0; libretro parts MIT; combined GPL-3.0-or-later. Graphics folder without a notice",
+    "license": "GPL-2.0-or-later Mupen64Plus Core, RSP HLE, Glide64 and Rice renderers; GLideN64 GPL-2.0; gles2n64 LGPL-3.0; cxd4 CC0; libretro parts MIT; combined GPL-3.0-or-later. Graphics folder without a notice. Angrylion, without a license file, is neither built nor passed on",
     "patches": [
       "tools/system/parallel-angrylion.patch",
       "tools/system/parallel-aside.patch",
