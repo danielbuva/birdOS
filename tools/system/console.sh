@@ -105,6 +105,10 @@ for dir in logind resolved sleep timesyncd; do
     ln -s "/storage/.config/$dir.conf.d" "etc/systemd/$dir.conf.d"
 done
 ln -s /storage/.config/modprobe.d etc/modprobe.d
+# By itself the resolver tells everyone on the Wi-Fi this handheld's name, on
+# two ports nothing here needs open. Looking up .local names keeps working.
+mkdir -p usr/lib/systemd/resolved.conf.d
+printf '%s\n' '[Resolve]' LLMNR=resolve MulticastDNS=resolve >usr/lib/systemd/resolved.conf.d/00-bird.conf
 ln -s ../libexec/iwd usr/lib/iwd
 ln -s ../../libexec/sftp-server usr/lib/openssh/sftp-server
 install -m644 "$vendor/network/networkmanager/config/NetworkManager.conf" etc/NetworkManager/
