@@ -107,6 +107,11 @@ static struct {
 
 static const char *root = "";
 static bool pid1, shutting_down;
+/* Services get this long to end, KILL included. The longest stop_ms is 20 s. */
+#ifndef SHUTDOWN_LIMIT_MS
+#define SHUTDOWN_LIMIT_MS 60000
+#endif
+static long long shutdown_limit;
 static int shutdown_how;
 static int epfd, sigfd, timerfd, ctlfd, logfd = -1;
 static long long boot_ns;
@@ -510,6 +515,8 @@ static void arm_timer(void)
         if ((run[i].state == RESTARTING || run[i].state == STOPPING || awaiting_ready(i)) &&
             (!next || run[i].deadline < next))
             next = run[i].deadline;
+    if (shutting_down && (!next || shutdown_limit < next))
+        next = shutdown_limit;
     struct itimerspec t = { 0 };
     if (next) {
         t.it_value.tv_sec = next / 1000000000LL;
@@ -526,7 +533,9 @@ static void timer(void)
     for (size_t i = 0; i < N; i++) {
         if (run[i].deadline > t)
             continue;
-        if (run[i].state == RESTARTING) {
+        if (run[i].state == RESTARTING && run[i].post_pid) {
+            run[i].deadline = t + 100 * MS;  /* What cleans up after it still runs. */
+        } else if (run[i].state == RESTARTING) {
             run[i].state = WAITING;
             start((int)i);
         } else if (awaiting_ready(i)) {
@@ -620,8 +629,10 @@ static void begin_shutdown(int how)
     shutdown_how = how;
     say("shutdown %s", how == RB_POWER_OFF ? "poweroff" : "reboot");
     save_oops();
+    shutdown_limit = now() + SHUTDOWN_LIMIT_MS * MS;
     for (size_t i = N; i-- > 0;)
         stop((int)i);
+    arm_timer();
 }
 
 /* User processes left, after reaping orphans. Kernel threads are pid 2
@@ -655,6 +666,25 @@ static int remaining_processes(void)
     if (d)
         closedir(d);
     return left;
+}
+
+/* An app's package, a port's runtime and a pack lie on the data partition and
+ * stay mounted once used. Their loop devices keep it from going read-only. */
+static bool unmount_packages(void)
+{
+    static char where[64][256];
+    char dev[256], type[64];
+    int n = 0;
+    bool any = false;
+    FILE *f = fopen("/proc/self/mounts", "re");
+    while (f && n < 64 && fscanf(f, "%255s %255s %63s %*s %*d %*d", dev, where[n], type) == 3)
+        if (!strcmp(type, "squashfs") && !strncmp(dev, "/dev/loop", 9) && strcmp(where[n], "/"))
+            n++;
+    if (f)
+        fclose(f);
+    while (n-- > 0)
+        any |= !umount2(where[n], 0);
+    return any;
 }
 
 /* Writable mounts in mount order, without the kernel's own filesystems. */
@@ -708,23 +738,12 @@ static bool detach_free_loops(void)
 }
 
 #define SHUTDOWN_TERM_MS 10000
+#define SHUTDOWN_KILL_MS 5000
+#define CARD_STUCK_S 30
 
-static void finish_shutdown(void)
+/* Everything that waits for the card. */
+static void put_card_away(void)
 {
-    say("all services stopped");
-    if (!pid1) {
-        note_clean();
-        exit(0);
-    }
-    /* As systemd-shutdown: TERM and CONT, then wait for every process to
-     * exit (a game may be writing its save) before KILL. */
-    kill(-1, SIGTERM);
-    kill(-1, SIGCONT);
-    for (int ms = 0; ms < SHUTDOWN_TERM_MS && remaining_processes(); ms += 10)
-        usleep(10000);
-    kill(-1, SIGKILL);
-    while (remaining_processes())
-        usleep(10000);
     sync();
     /* Only now is every save on the card. The sync below writes the note. */
     note_clean();
@@ -734,7 +753,7 @@ static void finish_shutdown(void)
      * clean. A refusal is written to its Bird/log for the next boot. */
     static struct mnt m[64];
     for (int pass = 0; pass < 4; pass++) {
-        bool progress = false;
+        bool progress = unmount_packages();
         int n = writable_mounts(m, 64);
         while (n-- > 0)
             if (!umount2(m[n].where, 0))
@@ -781,7 +800,73 @@ static void finish_shutdown(void)
         umount2("/run/bird-shutdown", 0);
     }
     sync();
-    reboot(shutdown_how);
+}
+
+/* What still has to reach the card, in KiB. */
+static long unwritten(void)
+{
+    char line[128];
+    long sum = 0, kib;
+    FILE *f = fopen("/proc/meminfo", "re");
+    while (f && fgets(line, sizeof line, f))
+        if (sscanf(line, "Dirty: %ld", &kib) == 1 || sscanf(line, "Writeback: %ld", &kib) == 1)
+            sum += kib;
+    if (f)
+        fclose(f);
+    return sum;
+}
+
+/* A card that stopped answering holds whoever waits for it, KILL or not. That
+ * must not be PID 1, or the handheld could only be switched off by force. */
+static void finish_shutdown(void)
+{
+    say(anything_running() ? "services left behind" : "all services stopped");
+    if (!pid1) {
+        note_clean();
+        exit(0);
+    }
+    /* As systemd-shutdown: TERM and CONT, then wait for every process to
+     * exit (a game may be writing its save) before KILL. */
+    kill(-1, SIGTERM);
+    kill(-1, SIGCONT);
+    for (int ms = 0; ms < SHUTDOWN_TERM_MS && remaining_processes(); ms += 10)
+        usleep(10000);
+    kill(-1, SIGKILL);
+    for (int ms = 0; ms < SHUTDOWN_KILL_MS && remaining_processes(); ms += 10)
+        usleep(10000);
+
+    pid_t card = fork();
+    if (card <= 0) {
+        put_card_away();
+        if (!card)
+            _exit(0);
+        reboot(shutdown_how);  /* No process to be had. */
+    }
+    /* It may take as long as it needs while anything still gets written. */
+    sigset_t child;
+    sigemptyset(&child);
+    sigaddset(&child, SIGCHLD);
+    long left = -1;
+    for (int quiet = 0; quiet < CARD_STUCK_S && waitpid(card, NULL, WNOHANG) != card;) {
+        struct timespec second = { .tv_sec = 1 };
+        if (sigtimedwait(&child, NULL, &second) >= 0)
+            continue;
+        long now_left = unwritten();
+        quiet = now_left == left ? quiet + 1 : 0;
+        left = now_left;
+    }
+    if (waitpid(card, NULL, WNOHANG))
+        reboot(shutdown_how);  /* The usual end. */
+    /* The kernel's own way out also stops the card first and may never return.
+     * The other way restarts at once, whatever was asked for. */
+    if (!fork()) {
+        reboot(shutdown_how);
+        _exit(1);
+    }
+    sleep(5);
+    write_file("/proc/sysrq-trigger", "b");
+    for (;;)
+        pause();
 }
 
 /* Commands, one per datagram: start NAME, stop NAME, restart NAME,
@@ -1753,7 +1838,7 @@ int main(int argc, char **argv)
             }
         }
         schedule();
-        if (shutting_down && !anything_running())
+        if (shutting_down && (!anything_running() || now() >= shutdown_limit))
             finish_shutdown();
     }
 }

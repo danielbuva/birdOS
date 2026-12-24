@@ -303,7 +303,7 @@ instructions says little here, because most of the time is the card's):
 
 **What could overlap or move** beyond these steps, first of all the card running on across the jump, is studied in [LOADER_STUDY](LOADER_STUDY.md). Nothing of it is built.
 
-**What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#findings-ranked-by-what-they-give).
+**What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#what-is-left-ranked).
 
 **For the loader after 2**, from Codex's map of the first stage ([LOADER_WEB](LOADER_WEB.md)). Source and counts only, tried nowhere:
 
@@ -422,8 +422,9 @@ that is no longer read, or is read beside something else. **On main, installed n
   `bird-ready picture` when the start is over. A damaged one no longer stops the start: it is hidden and the menu draws
   its plain background. Every other file is checked as before, by both checks (902 damaged releases). Guest: accepted and hidden.
 - **Hand-over:** [PID 1, `bird-ready` and `bird-dev`](../tools/system/alone.sh) are one file each, linked with musl. The first
-  two no longer wait for the loader and the C library. The early archive also makes the module folder's link itself
-  (Dot's `bird-overlay-base.sh`), so nothing of SYSTEM runs before PID 1.
+  two no longer wait for the loader and the C library. The early archive also makes the module folder's link itself,
+  so nothing of SYSTEM runs before PID 1. For the build after 18 [one program](NATIVE_EARLY_INIT.md#the-hand-over-in-one-program)
+  does the whole hand-over.
 - **The menu's answer:** the early menu now opens `/storage` itself while init does its next steps, and init waits for it only
   before the mount moves. Before, init moved the mount first and then stood still. The menu needs 1 ms (guest), the rest of
   the 24 was starting the script and asking. Also gone: the search for a ROCKNIX update file when the folder is empty, and a

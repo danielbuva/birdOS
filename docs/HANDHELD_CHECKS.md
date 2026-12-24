@@ -325,6 +325,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
 | Shortcuts app (P1, P2, needs the same build) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |
+| Power off after an app was used: no new `Bird/log/bird-init-shutdown.log` entry, and as quick as before. The menu comes back after its supervisor is killed (for build 19) | [SUPERVISOR](SUPERVISOR.md) | Emulator and host test, on no unit |
 | Apps and the app store (A1 to A7, not in build 16) | [APPS](APPS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Achievements without Wi-Fi: start, frames, power cut (R1 to R7) | [ACHIEVEMENTS](ACHIEVEMENTS.md#on-a-handheld) | Host-tested, on no unit |
 | Photos: speed, a real iPhone picture, memory (P1 to P5) | [photos](../apps/photos/README.md#on-a-handheld) | Host-tested, on no unit |

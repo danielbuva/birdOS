@@ -272,6 +272,7 @@ class Manifest:
     dirs: list[tuple[str, str]]
     files: list[tuple[str, str, int, str]]
     artifacts: dict[str, tuple[str, str]]
+    packed: list[tuple[str, str, int, str]] = dataclasses.field(default_factory=list)
 
     @property
     def file_modes(self) -> dict[str, str]:
@@ -289,6 +290,7 @@ def parse_manifest(path: pathlib.Path, expected_release: str | None = None) -> M
     input_names: set[str] = set()
     dirs: list[tuple[str, str]] = []
     files: list[tuple[str, str, int, str]] = []
+    packed: list[tuple[str, str, int, str]] = []  # Inside bird.sqfs (docs/BIRD_PACK.md).
     paths: set[str] = set()
     artifacts: dict[str, tuple[str, str]] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -326,14 +328,14 @@ def parse_manifest(path: pathlib.Path, expected_release: str | None = None) -> M
                 fail("deploy manifest has invalid directory records")
             paths.add(relative)
             dirs.append((relative, fields[2]))
-        elif kind == "file" and len(fields) == 5:
+        elif kind in ("file", "packed") and len(fields) == 5:
             relative = safe_relative(fields[1])
             if relative in paths or not re.fullmatch(r"[0-7]{3}", fields[2]):
                 fail("deploy manifest has invalid file records")
             if not fields[3].isdigit() or not re.fullmatch(r"[0-9a-f]{64}", fields[4]):
                 fail("deploy manifest has invalid file records")
             paths.add(relative)
-            files.append((relative, fields[2], int(fields[3]), fields[4]))
+            (files if kind == "file" else packed).append((relative, fields[2], int(fields[3]), fields[4]))
         else:
             fail(f"deploy manifest is malformed at record: {line!r}")
     if (schema, release, policy, source) != (1, 1, 1, 1):
@@ -355,7 +357,13 @@ def parse_manifest(path: pathlib.Path, expected_release: str | None = None) -> M
         fail("deploy manifest device-contract path changed")
     if artifacts["catalog"][0] != "launcher/catalog.generated.h":
         fail("deploy manifest catalog path changed")
-    return Manifest(release_id, source_commit, source_state, inputs, dirs, files, artifacts)
+    named = {row[0] for row in files}
+    if bool(packed) != ("bird.sqfs" in named) or bool(packed) != ("launcher-base.xrgb" in named):
+        fail("deploy manifest mixes bird/ and its pack")
+    if packed and any(not name.startswith("bird/") for name, *_ in packed) or \
+            packed and any(name.startswith("bird/") for name in named):
+        fail("deploy manifest mixes bird/ and its pack")
+    return Manifest(release_id, source_commit, source_state, inputs, dirs, files, artifacts, packed)
 
 def effective_mode_ok(path: pathlib.Path, intended: str, synthetic: bool) -> bool:
     if synthetic:
@@ -422,8 +430,8 @@ def verify_release(
     expected_empty = {relative for relative, _mode in manifest.dirs}
     if actual_empty != expected_empty:
         fail(f"release empty-directory inventory differs from manifest: {release_id}")
-    contract_file = root / "bird/bird-device-contract.tsv"
-    if sha256_file(contract_file) != manifest.artifacts["device-contract"][1]:
+    contract = {path: digest for path, _mode, _size, digest in manifest.packed}.get("bird/bird-device-contract.tsv")
+    if (contract or sha256_file(root / "bird/bird-device-contract.tsv")) != manifest.artifacts["device-contract"][1]:
         fail(f"release device-contract artifact binding changed: {release_id}")
     return manifest
 

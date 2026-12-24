@@ -144,8 +144,22 @@ test "one fault at a time" {
         }
     }
 }
-test "power off that gives up" {
+test "planted: a power off that waits without a limit" {
     let r = one(PIPEWIRE, 3u8)
-    r.off_gives_up = true
-    assert live("gives up", r, 1u8)
+    r.no_shutdown_limit = true
+    assert !live("no limit", r, 1u8)
+}
+// essway restarts, and no longer requires the storage check.
+test "a supervisor that dies comes back" {
+    let r = one(ESSWAY, 2u8)
+    assert safe("essway dies", r)
+    assert live("essway dies", r, 0u8)
+    assert live("essway dies", r, 1u8)
+    assert live("essway dies", r, 2u8)
+}
+test "a failed storage check leaves the menu served" {
+    let r = one(ROCKNIX_AUTOMOUNT, 0u8)
+    assert live("automount fails", r, 0u8)
+    assert live("automount fails", r, 1u8)
+    assert live("automount fails", r, 2u8)
 }

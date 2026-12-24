@@ -121,7 +121,7 @@ def check_order(cc, tmp):
     table = tmp / "table.h"
     table.write_text(text)
     starts = []
-    for late in sorted({n for what in uses.values() for n in what}):
+    for late in sorted({n for what in uses.values() for n in what}) + ["nothing"]:
         root = tmp / f"late-{late}"
         for folder in ("made", "run", "tmp", "var", "storage", "sys/fs/cgroup"):
             (root / folder).mkdir(parents=True)
@@ -133,6 +133,8 @@ def check_order(cc, tmp):
         script += [f"{n}) mkdir -p $T{Path(path).parent}; : >$T{path} ;;" for n, path in ready.items()] + ["esac"]
         staying = re.findall(r'\.name = "([^"]+)", \.kind = SIMPLE', text)
         script += [f"case $name in {'|'.join(staying)}) exec sleep 100 ;; esac"]
+        if late == "nothing":  # The storage check fails instead.
+            script += ["[ $name != rocknix-automount ]"]
         (root / "stand-in").write_text("\n".join(script) + "\n")
         bus = root / "dbus-send"
         bus.write_text("#!/bin/sh\n"
@@ -156,6 +158,13 @@ def check_order(cc, tmp):
                 asked = subprocess.run([client, "start", name], env=env, capture_output=True, text=True)
                 assert asked.returncode == 0, (late, name, asked.stderr)
             early |= set((root / "early").read_text().splitlines()) if (root / "early").exists() else set()
+            if late == "nothing":
+                log = root / "run/bird/log/init"
+                pids = lambda: re.findall(r"essway start pid (\d+)", log.read_text())
+                assert "rocknix-automount exit code 1" in log.read_text()
+                wait_for(pids, "the menu's supervisor without the storage check")
+                os.kill(int(pids()[0]), 9)
+                wait_for(lambda: len(pids()) == 2, "the menu's supervisor again after a crash")
     finally:
         for *_, init in starts:
             init.terminate()
@@ -190,8 +199,8 @@ def main():
         root.mkdir()
         binary = tmp / "bird-init"
         subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers",
-                        f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-o", binary, SOURCE],
-                       check=True)
+                        f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-DSHUTDOWN_LIMIT_MS=4000",
+                        "-o", binary, SOURCE], check=True)
         env = {"BIRD_INIT_ROOT": str(root), "PATH": "/usr/bin:/bin"}
         boot = "0123abcd-0000-4000-8000-000000000001"
         (root / "proc/sys/kernel/random").mkdir(parents=True)
@@ -210,6 +219,8 @@ def main():
             log = (root / "run/bird/log/init").read_text()
             assert log.index("b start") < log.index("c start"), log
             wait_for(lambda: len(lines(root / "flaky")) == 3, "two restarts of flaky")
+            wait_for(lambda: len(lines(root / "crashy")) == 2, "a restart after the clean-up")
+            assert not (root / "too-early").exists(), "restarted before its clean-up was done"
             time.sleep(0.2)
             assert len(lines(root / "flaky")) == 3, "flaky restarted after it stayed up"
             assert not (root / "ran-needs").exists(), "ran despite a failed requirement"
@@ -373,6 +384,19 @@ def main():
             log = (root / "run/bird/log/init").read_text()
             assert "stubborn did not stop, killing" in log, log
             assert "all services stopped" in log, log
+            # What cleans up after a service hangs. The end comes all the same,
+            # and such a service does not start again beside it.
+            (root / "hang-post").touch()
+            (root / "crashy").unlink()
+            last = subprocess.Popen([binary], env=env)
+            wait_for(lambda: len(lines(root / "crashy")) == 1, "the service that dies once")
+            time.sleep(0.5)
+            assert len(lines(root / "crashy")) == 1, "restarted beside its own clean-up"
+            started = time.monotonic()
+            last.terminate()
+            assert last.wait(30) == 0
+            assert 3 <= time.monotonic() - started < 12, "the limit for a stuck service"
+            assert "services left behind" in (root / "run/bird/log/init").read_text()
         finally:
             if init.poll() is None:
                 init.terminate()  # an ordered stop of every service
@@ -383,7 +407,7 @@ def main():
                     init.wait()
         print("ok - bird-init ordering, restarts, control socket and ordered stop")
         check_order(cc, tmp)
-    print("ok - nothing in the real table starts before what it uses")
+    print("ok - nothing in the real table starts before what it uses, and the menu's supervisor comes back")
 
 
 if __name__ == "__main__":

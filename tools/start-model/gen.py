@@ -29,7 +29,7 @@ GAME_NEEDS = {
     # An application with a window, under bird-kiosk.
     "KIOSK": ["rocknix-automount", "bird-mounts", "bird-dev", "pipewire", "seatd"],
 }
-# The C that pid1.blood and early.blood copy by hand. A change means: read the
+# The code that the three models copy by hand. A change means: read the
 # change, put it into the model, then update the mark with `gen.py --marks`.
 COPIED = {
     f"{INIT}:settled": "f", f"{INIT}:pull": "f", f"{INIT}:not_failed": "f", f"{INIT}:start": "f",
@@ -37,6 +37,9 @@ COPIED = {
     f"{INIT}:begin_shutdown": "f", f"{INIT}:finish_shutdown": "f", f"{INIT}:control": "f",
     "tools/system/bird-run.h:contracts": "f", "tools/system/bird-run.h:wait_contract": "f",
     "tools/system/bird-run.h:needs_audio": "f", "tools/system/bird-run.h:audio_ready": "f",
+    "kernel/rocknix/stock-root/supervisor.sh:load_early_launcher": "s",
+    "kernel/rocknix/stock-root/supervisor.sh:accept_early_frame": "s",
+    "kernel/rocknix/stock-root/supervisor.sh:adopt_early_launcher": "s",
     "launcher/bird-launcher.c:probe_storage": "f", "launcher/bird-launcher.c:select_current": "f",
     "kernel/rocknix/stock-root/bird-early.sh:root-ready": "c",
     "kernel/rocknix/stock-root/bird-early.sh:watchdog": "c",
@@ -50,12 +53,14 @@ def text(rel):
 
 
 def piece(key, kind):
-    """The source text a mark covers: a whole file, a C function or a case arm."""
+    """The source text a mark covers: a whole file, a C or shell function or a case arm."""
     rel, _, name = key.partition(":")
     body = text(rel)
     if kind == "a":
         return body
-    if kind == "c":
+    if kind == "s":
+        found = re.search(rf"^{name}\(\) \{{.*?^\}}\n", body, re.M | re.S)
+    elif kind == "c":
         found = re.search(rf"^\t{name}\)\n.*?^\t\t;;\n", body, re.M | re.S)
     else:
         found = re.search(rf"^(?:static )?[^\n;=]*\b{name}\([^;{{]*\)\s*\{{.*?^\}}\n", body, re.M | re.S)

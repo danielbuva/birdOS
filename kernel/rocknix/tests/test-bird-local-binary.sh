@@ -163,6 +163,7 @@ legacy_worker() {
 		bird-card-keys) SOURCE=$ROOT/launcher/bird-card-keys.c; INCLUDE=1 ;;
 		bird-early-fifo) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-early-fifo.c; INCLUDE=0 ;;
 		bird-wait-tf1) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-wait-tf1.c; INCLUDE=0 ;;
+		bird-hand-over) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-hand-over.c; INCLUDE=0 ;;
 		bird-pidwait) SOURCE=$ROOT/launcher/bird-pidwait.c; INCLUDE=0 ;;
 		bird-powerstate) SOURCE=$ROOT/launcher/bird-powerstate.c; INCLUDE=0 ;;
 		bird-fixed-controls)
@@ -216,7 +217,7 @@ for COMPONENT in final-launcher early-launcher; do
 		--output "$TMP/shared/$COMPONENT-profile"
 done
 
-for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-sha256 bird-pidwait bird-powerstate bird-fixed-controls \
+for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-hand-over bird-sha256 bird-pidwait bird-powerstate bird-fixed-controls \
 	bird-mpv-controls bird-input-tester; do
 	legacy_worker "$COMPONENT" "$TMP/legacy/$COMPONENT.o" \
 		"$TMP/legacy/$COMPONENT"
