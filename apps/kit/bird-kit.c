@@ -184,7 +184,7 @@ static void words_start(void)
     static bool done;
     const char *folder = getenv("KIT_WORDS"), *chosen = getenv("KIT_LANGUAGE");
     char code[8] = "", path[256];
-    long size;
+    long size = 0;
     if (done)
         return;
     done = true;
@@ -229,7 +229,6 @@ int kit_text_width(const char *text, int scale)
 }
 
 /* At most n letters. Returns the x after them. */
-#define HINT_BUTTON 24          /* pixels high, and wide around one letter */
 static int draw_letters(int x, int y, int scale, uint32_t color, const char *text, int n)
 {
     int from = x;
@@ -278,78 +277,22 @@ void kit_text_center(int y, int scale, uint32_t color, const char *text)
     draw_letters((KIT_W - letters(text) * 6 * scale + scale) / 2, y, scale, color, text, KIT_W);
 }
 
-/* How much of the button lies under a pixel, of 16. Its ends are half circles. */
-static int button_cover(int px, int py, int w)
+static int hint_letters(int x, int y, uint32_t color, const char *text, int bytes)
 {
-    int n = 0, radius = HINT_BUTTON * 4;            /* in eighths of a pixel */
-    for (int i = 0; i < 16; i++) {
-        int x = px * 8 + i % 4 * 2 + 1, y = py * 8 + i / 4 * 2 + 1 - radius;
-        int past = x < radius ? radius - x : x > w * 8 - radius ? x - (w * 8 - radius) : 0;
-        n += past * past + y * y <= radius * radius;
-    }
-    return n;
+    char part[128];
+    snprintf(part, sizeof(part), "%.*s", bytes, text);
+    return draw_letters(x, y, 2, color, part, letters(part));
 }
-
-/* n sixteenths of a colour over another one. */
-static uint32_t mix(uint32_t color, uint32_t behind, int n)
-{
-    uint32_t mixed = 0;
-    for (int shift = 0; shift < 24; shift += 8)
-        mixed |= ((color >> shift & 255) * (uint32_t)n + (behind >> shift & 255) * (uint32_t)(16 - n)) / 16 << shift;
-    return mixed;
-}
-
-static void draw_button(int x, int y, int w, uint32_t color, uint32_t behind)
-{
-    for (int row = 0; row < HINT_BUTTON; row++)
-        for (int column = 0; column < w; column++) {
-            int n = button_cover(column, row, w);
-            if (n)
-                paint(x + column, y + row, 1, 1, mix(color, behind, n));
-        }
-    kit_changed(x, y, w, HINT_BUTTON);
-}
-
-/* The length of the button's name that text starts with, or 0. */
-static int button_name(const char *text)
-{
-    static const char *const names[] = {
-        "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "L3", "R3", "START", "SELECT", "MENU",
-    };
-    int n = (int)strcspn(text, " ");
-    for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++)
-        if ((int)strlen(names[i]) == n && !strncmp(text, names[i], (size_t)n))
-            return n;
-    return 0;
-}
+#define HINT_PIXEL(x, y, color) paint(x, y, 1, 1, color)
+#define HINT_LETTERS hint_letters
+#include "../../launcher/bird-hint.h"
 
 void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
 {
     text = words_of(text);
-    uint32_t button = kit_look.buttons ? kit_look.button : mix(color, behind, 5);
-    uint32_t ink = kit_look.buttons ? kit_look.button_text : color;
-    while (*text) {
-        /* "A OPEN" or "L1 R1 NEXT": what comes first are buttons, but not the last word. */
-        int n = button_name(text), end = 0;
-        while (text[end] && !(text[end] == ' ' && text[end + 1] == ' '))
-            end++;
-        bool single = n == 1 || (n && *text != 'L' && *text != 'R');
-        while (n && n < end) {
-            int w = n * 12 - 2 + (n == 1 ? 14 : 10);
-            draw_button(x + (n * 12 - 2 - w) / 2, y - 5, w, button, behind);
-            draw_letters(x, y, 2, ink, text, n);
-            x += (n + 1) * 12;
-            text += n + 1;
-            end -= n + 1;
-            n = single ? 0 : button_name(text);
-        }
-        char part[128];
-        while (text[end] == ' ')
-            end++;
-        snprintf(part, sizeof(part), "%.*s", end, text);
-        x = draw_letters(x, y, 2, color, part, letters(part));
-        text += end;
-    }
+    hint_draw(x, y, color, behind, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5),
+              kit_look.buttons ? kit_look.button_text : color, text);
+    kit_changed(x - 7, y - 5, letters(text) * 12 + 14, HINT_BUTTON);
 }
 
 /* Bytes and letters of the line that starts at text and has room for n letters. */

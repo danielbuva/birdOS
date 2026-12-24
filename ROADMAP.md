@@ -23,6 +23,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   albums, systems and apps as favorites with one button.
 - **Kid and kiosk mode.** One button combination locks the menu: play only, or
   only the games you picked.
+- **Players.** Several people share a handheld, each with their own saves, Recent
+  and Favorites. Lend it to a guest, and your saves can't change. Mark a child, and the menu locks.
 - **Recent.** What you opened last, newest first. Press Menu from anywhere.
 - **Switch off in the middle of a game.** Hold Power for a second. The next start goes
   on where you were.

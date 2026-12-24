@@ -26,6 +26,7 @@
 #include <unistd.h>
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
+#include "bird-player.h"
 #include "bird-playlog.h"
 
 #define RUN "/run/bird"
@@ -778,10 +779,10 @@ static bool saves_complete(void)
  * it was left, but RetroArch can't do that for DOS. */
 static bool last_game(char *line, size_t size)
 {
-    char osd[16];
+    char osd[16], log[192];
     if (!exists(SESSION) || !get(OSD, osd, sizeof(osd)))
         return false;
-    int fd = open(CHOICES "/recent.txt", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = open(player_file(log, sizeof(log), "recent.txt"), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return false;
     off_t end = lseek(fd, 0, SEEK_END);

@@ -312,13 +312,31 @@ static void wifi_draw_name(int x, int y, const struct wifi_network *network,
     label_text(x + (columns - 3) * 6 * scale, y, "...", scale, color);
 }
 
+static int wifi_hint_letters(int x, int y, u32 color, const char *text, int bytes) {
+    const char *end = text + bytes;
+    while (text < end) {
+        u32 c = words_decode(&text);
+        words_character(x, y, c, 2, color);
+        x += words_columns(c) * 12;
+    }
+    return x;
+}
+#define HINT_PIXEL pixel
+#define HINT_LETTERS wifi_hint_letters
+#include "bird-hint.h"
+
+static void wifi_hint(const char *help) {
+    hint_draw(50, 440, WIFI_COLOR_BAR, WIFI_COLOR_BACKGROUND,
+              hint_mix(WIFI_COLOR_BAR, WIFI_COLOR_BACKGROUND, 5U), WIFI_COLOR_BAR, words_of(help));
+}
+
 static void wifi_message(const char *first, const struct wifi_network *network,
                          const char *second, const char *help, u32 color) {
     wifi_clear();
     label_text(50, 150, first, 3, color);
     if (network) wifi_draw_name(50, 200, network, 34, 3, COLOR_TEXT);
     if (second) label_text(50, 260, second, 2, COLOR_MUTED);
-    if (help) label_text(50, 440, help, 2, WIFI_COLOR_BAR);
+    if (help) wifi_hint(help);
 }
 
 static void wifi_draw_row(const struct wifi_screen *screen, int index) {
@@ -374,7 +392,7 @@ static void wifi_draw_list(struct wifi_screen *screen) {
     for (index = screen->top; index < screen->count && index < screen->top + WIFI_LIST_ROWS; index++)
         wifi_show_row(screen, index);
     wifi_list_status(screen);
-    label_text(50, 440, "A JOIN  X MORE  Y SCAN AGAIN  B BACK", 2, WIFI_COLOR_BAR);
+    wifi_hint("A JOIN  X MORE  Y SCAN AGAIN  B BACK");
 }
 
 static void wifi_list_move(struct wifi_screen *screen, int step) {
@@ -454,7 +472,7 @@ static void wifi_draw_more(struct wifi_screen *screen) {
     for (index = screen->more_top;
          index < screen->more_count && index < screen->more_top + WIFI_LIST_ROWS; index++)
         wifi_draw_more_row(screen, index);
-    label_text(50, 440, screen->more_selected ? "A FORGET   B BACK" : "A JOIN   B BACK", 2, WIFI_COLOR_BAR);
+    wifi_hint(screen->more_selected ? "A FORGET   B BACK" : "A JOIN   B BACK");
 }
 
 static void wifi_more_move(struct wifi_screen *screen, int step) {
@@ -566,9 +584,8 @@ static void wifi_draw_keyboard(struct wifi_screen *screen, const struct wifi_net
     wifi_keyboard_status(screen, screen->naming ? "CAPITALS AND SPACES COUNT"
                                  : screen->unseen && !screen->password_length
                                        ? "LEAVE IT EMPTY FOR AN OPEN NETWORK" : 0);
-    label_text(50, 440, screen->naming ? "A TYPE  B DELETE  Y PAGE  START NEXT"
-                                       : "A TYPE  B DELETE  Y PAGE  X HIDE  START JOIN",
-               2, WIFI_COLOR_BAR);
+    wifi_hint(screen->naming ? "A TYPE  B DELETE  Y PAGE  START NEXT"
+                             : "A TYPE  B DELETE  Y PAGE  X HIDE  START JOIN");
 }
 
 static void wifi_redraw_keys(const struct wifi_screen *screen) {

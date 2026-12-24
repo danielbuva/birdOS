@@ -26,7 +26,8 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "problem-report": 20, "wifi": 21, "sleep": 22,
            "open-app": 23,  # which app is in the request file
            "licenses": 24,
-           "together": 25}
+           "together": 25,
+           "players": 27}
 STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
 TILES = 9          # the first nine roots; at most one more waits for a tile

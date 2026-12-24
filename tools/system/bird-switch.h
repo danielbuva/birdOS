@@ -20,7 +20,9 @@
 #define SWITCH_WANTED BIRD_RUN "/switch-wanted"
 #define SWITCH_NEXT BIRD_RUN "/switch-next"
 #define SWITCH_LOCK BIRD_RUN "/switch.lock"
-#define RECENT_LOG STATE_DIR "/recent.txt"
+#define PLAYER_NOW BIRD_RUN "/player"
+#define PLAYER_ROOT DATA "/Bird/"
+#include "bird-player.h"
 #define RECENT_SHOWN STATE_DIR "/recent-games"
 #define MENU_LOCK STATE_DIR "/lock"
 #define SWITCH_LOG 8192      /* as much of the log as the menu reads */
@@ -49,7 +51,8 @@ static int switch_limit(void)
  * and apps below it are left out. */
 static int switch_games(char *text, char *games[], int limit)
 {
-    int fd = open(RECENT_LOG, O_RDONLY | O_CLOEXEC), count = 0;
+    char log[128];
+    int fd = open(player_file(log, sizeof(log), "recent.txt"), O_RDONLY | O_CLOEXEC), count = 0;
     struct stat st;
     if (fd < 0)
         return 0;
