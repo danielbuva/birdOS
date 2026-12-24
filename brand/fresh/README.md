@@ -1,37 +1,32 @@
 # A fresh mascot for birdOS: a quail
 
-A California quail, drawn from nothing to compare with Pip the wren in `brand/` and `brand/alt/`. dani likes
-the quail, but found chick-like versions "too baby-y" and asked for "kind of like bt21 or hello kitty
-characters cute" in other colors (2026-12-24): one bold shape, one even outline, flat color, tiny wide-set
-eyes, the curl, and nobody else's character. Of five in `character.py` dani chose the fifth, whose
-body sweeps up into its feather, in orange, with "slightly more life", and keeps every color.
+An orange quail whose whole body sweeps up into its curled feather. dani approved the character on 2026-12-24
+and saw the set below after that. It is meant to replace Pip the wren in `brand/` and `brand/alt/`; both wrens
+stay until dani has settled the set. Nothing here is on the README, the release page, Discord or a handheld.
 
-`quail.py` is that character: poses as numbers, ten named color sets (persimmon is the main one), and a
-feather that says what the bird feels. dani said a drawing from the front reminded them of Duolingo's owl, liked the turned bird that followed, and then went back to the
-simple body of `character.py` with the turned eyes and beak and a hint of a tail (2026-12-24): that is what stands here.
-`python3 quail.py plum` writes every pose in one set.
-`python3 brand_set.py` writes the name logo, icons, banners and start picture from it: drafts, waiting for the final quail.
-`python3 animate.py OUT.mp4 [set]` films the moods as a loop. The wordmark, icons and banner in `build.py`
-still show the first, teal quail; they are redrawn once dani has seen this one. Both
-wrens stay until the final quail is settled. Nothing here is on the README, the release page, Discord or a
-handheld.
+- **One bird, any angle.** It is not tied to one view: front, turned, side and behind share one outline, one
+  curl, one face and one plain body color, and every mood exists in each. The turned view is the fixed one for
+  the logo and icons.
+- **The feather shows the mood**: springs up when excited, hangs when sleepy, lies flat when unimpressed, stands
+  straight up when startled.
+- **Ten named color sets**, all official. Persimmon (orange) is the main one.
+- **Not Duolingo's owl**: no mouth below the beak, no pair of paddle wings, no scaled belly, no half-closed
+  lids, no face patch. From the front the beak is a plain oval that opens as an O.
+- The outline is even and dark. On dark grounds the quail gets a pale edge around it.
 
-- Why a quail: small, quick off the mark, runs with its family, and the curled feather is one odd
-  feature that survives at 16 px. In a blind look at 12 silhouettes at 16 px it came first.
-- The mark is not the "b" any more, so the name is spelled in full beside it. Tall stems end in a slant,
-  the r carries the feather, and the dot of the i is the colour of the bill.
-- Pieces: mark (colour and one colour), wordmark, app icon, small icons, one banner.
+```sh
+python3 quail.py                  # every mood from every side, and every color set
+python3 quail.py plum             # every mood from every side in one set
+python3 brand_set.py              # name logo, marks, icons, banners, start picture (needs fonttools and Inter)
+python3 animate.py OUT.mp4 [set]  # the moods as a loop (needs ffmpeg and Playwright)
+node ../shot.js svg/*.svg         # PNGs beside them, not committed
+```
 
-    python3 brand/fresh/build.py      # writes brand/fresh/svg; change the drawing there, not in the SVG
-    node brand/shot.js brand/fresh/svg/*.svg   # PNGs beside them, needs Playwright; not committed
+Change the drawing in the scripts, not in `svg/`. 16 px is placed by hand in `brand_set.py`; 24 to 48 px use a
+heavier line and larger eyes. The start picture leaves the area of the menu free, see `themes/`.
 
-16 and 24 px are placed by hand in `build.py`; 32 and 48 use a rounder bird. Below 40 px the one colour
-bird keeps only its eye.
+Superseded, to be deleted with the wrens: `character.py` (the five to choose from) and the teal bird in
+`build.py`, whose letters `brand_set.py` still uses.
 
-Ratings: two new reviewers a round, the same written brief, told neither the author nor earlier marks:
-6.5 6.5, 7 7, 7 7, 7 7.5, 7.5 7.5, 7 7.5, 7 7.5 of 10. After the last round the 16 px icon lost its cheek mark
-and the shadow was tilted; that was not rated again. Side by side, two reviewers put it first (7.5 and 7.5,
-the first wren 7 and 7, the flat wren 5.5 and 5.5). They kept asking for more character in the O and S,
-better feet in the banner and a less stiff icon crop.
-
-Owed before public use: a trademark and reverse-image search.
+Owed before public use: a look at registered trademarks and a reverse-image search by eye (a text search found
+no orange quail with a body that becomes its curl), and the start picture seen on a handheld.
