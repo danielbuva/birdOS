@@ -98,8 +98,9 @@ cards as `vmu0/`; keep a copy on the host.
 | `kiosk-games.sh` | DS and PSP in a race with both kiosk timings |
 | `kiosk.sh` | The adaptive kiosk. `GAMES=1` adds the two games |
 
-`cgspawn.c` times a new process in its own cgroup: moved there by a write to `cgroup.procs`, as bird-init and bird-scope
-do, or born there with `CLONE_INTO_CGROUP`. Its head has the compile line. It needs nothing but the kernel.
+A process moved into its own cgroup by a write to `cgroup.procs`, as bird-init and bird-scope do, waits 0.07 ms for it on A,
+0.17 after a pause. Born there with `CLONE_INTO_CGROUP` it is ready 0.01 to 0.09 ms sooner (2026-12-24, `cgspawn.c` in cdeedb94).
+Not worth a change while `rcu_expedited` is on.
 
 ## Traps
 
