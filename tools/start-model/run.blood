@@ -22,8 +22,9 @@ pub fn live(name: str, r: R, which: u8) -> bool needs { std.test.Asserts } {
     if which == 1u8 { props.push(verify.Property.LeadsTo { trigger: P.PowerWanted, response: P.IsOff }) }
     if which == 2u8 { props.push(verify.Property.Eventually { pred: P.MenuServed }) }
     if which == 3u8 { props.push(verify.Property.Eventually { pred: P.DevicesLoaded }) }
+    if which == 4u8 { props.push(verify.Property.Eventually { pred: P.SecondCard }) }
     let v = sp.try_liveness_of(found.space.clone(), props, fair, .{ name: name.clone() })
-    let what = if which == 0u8 { "press answered" } else if which == 1u8 { "power off" } else if which == 2u8 { "supervisor up" } else { "devices loaded" }
+    let what = if which == 0u8 { "press answered" } else if which == 1u8 { "power off" } else if which == 2u8 { "supervisor up" } else if which == 3u8 { "devices loaded" } else { "second card" }
     report(sp, "${name} ${what}", v)
 }
 

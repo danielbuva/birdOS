@@ -10,24 +10,24 @@ cut at a time. This looks for what that can't reach: long histories.
 Writes between two flushes of a volume reach the card in any order, or not at all. Three builds, each
 with its own version of the code (15, 17, today's `main`), so a card can go through mixed steps.
 
-## Result, 2026-12-24 (host, `main` e56de451)
+## Result, 2026-12-24 (host, `main` d5cd43db)
 
-**With one change that no code has yet, every rule holds**: after any power loss a whole build starts,
+**On today's `main` every rule holds**: after any power loss a whole build starts,
 the previous one stays whole until Keep, no save's blocks are freed or shared, a damaged SYSTEM can be
 repaired from L2+R2, and the newest build can still be reached. Covered completely within the model for
-up to 2 power losses, and 3 for the largest run (themes, next-b and damage together: 7.3 million
+up to 2 power losses, and 3 for the largest run (themes, next-b and damage together: 7.7 million
 states). All runs take under a minute.
 
 ### Found
 
-1. **Half a description locks the updater** (today's `main` and every build). Power lost between
+1. **Half a description locks the updater** (fixed on main in cb8c4bc6, open in the builds before it). Power lost between
    `build.json` and `build.sig` of a new build, then a newer update: install says "accept or switch back
    the previous update first", accept says "undescribed build trees", go back says "repair it with a
    reader first". The old build still starts and nothing is damaged. The only way out is to install the
    very same update again. Replayed with `offline.py` and through the handheld's menu (`handheld.py`).
    The same with only `build.sig`: go back, install a newer build and lose power while it drops the old
    description, install the old one again and lose power before its `build.json`.
-   The change the model tests: accept also removes a build that has only half its description.
+   Accept now also removes a build that has only half its description.
 2. **Build 17's menu, after an interrupted install.** `Bird/incoming/update` is left behind. 17 deletes
    it with its own code, which frees blocks before the name is off the card, when Manage > Software >
    Updates is opened, also just to install the next build. After a second power loss a new save can
@@ -45,7 +45,8 @@ Blood 0.0.21 (tag `v0.0.21`, early pre-alpha), in a container or throwaway direc
 
 ```sh
 blood pkg lock
-blood test --show-output --timeout='up.fixed, everything, 3 cuts=1500'
+python3 ../model-marks.py         # has the code it describes changed?
+blood test --show-output --timeout='up.main, everything, 3 cuts=1500'
 ```
 
 A failing run prints every step and write that leads to it.
@@ -53,7 +54,7 @@ A failing run prints every step and write that leads to it.
 ## Assumed or left out
 
 - Each file or folder is one name and one "blocks used" mark. No torn sectors, no directory entries
-  in two halves, no rename that leaves both names or neither, no FAT folder without blocks.
+  in two halves (a cut deletion that left short names is handled since 255e1f6b, tested there), no rename that leaves both names or neither, no FAT folder without blocks.
 - One write of each thing between flushes. The order within a build's own files is not modelled.
 - Damage is a SYSTEM only. Boot files, the loader's own bytes and STORAGE are not damaged.
 - Not modelled: optional parts and `choices.txt`, key changes, low space or battery, a theme being

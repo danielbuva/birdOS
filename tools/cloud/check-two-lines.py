@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The early start with the data partition opened beside the release check (two_lines.py) and with bird/ in one file (packed.py).
 
-usage: check-two-lines.py [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
+usage: check-two-lines.py [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
 
 Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
 programs, release loader and hooks, on the same card in these forms: one (today's), both
@@ -11,7 +11,9 @@ All have to arrive with the same mounts. A damaged release, and every step of
 the data partition that can fail, has to stop all with the same reason, with
 nothing left mounted and PID 1 never started. --times compares the marks
 of N starts each, with the emulated card's own speed. They show order and
-a rough gain, not the handheld's times.
+a rough gain, not the handheld's times. --late starts them from the card through
+bird-boot, which leaves while the early archive still arrives: IMAGE then needs
+late_archive=1, and DIRECTORY is what kernel/bird-boot/build.sh made for sector 384.
 
 QEMU, IMAGE and DOSFSTOOLS are as for check-update-writes.py. DTB is the board's. BUSYBOX is a
 static AArch64 one. INIT_SCRIPTS is the folder of ROCKNIX's initramfs scripts at
@@ -66,7 +68,8 @@ echo written >/storage/bird-data/ROMS/new && echo written >/storage/new && echo 
 cat /run/bird/boot-watchdog-disarmed
 sed 's/^/MENU /' /run/bird/initramfs-launcher.log
 ls -l /run/bird
-dmesg | grep -E 'bird-(init|handoff)|bird mount_storage|error|EXT4-fs|SQUASHFS|exfat' | sed 's/^/LOG /'
+echo "LOADER $(cat /proc/device-tree/chosen/bird,boot-loader)"
+dmesg | grep -E 'bird-(init|handoff|archive)|bird mount_storage|error|EXT4-fs|SQUASHFS|exfat' | sed 's/^/LOG /'
 for f in bird-launcher supervisor.sh bird-device-contract.tsv launcher-base.xrgb; do sha256sum "/flash/bird/$f"; done | sed 's/^/SUM /'
 ls -l /flash/bird/supervisor.sh | sed 's/^/MODE /'
 for d in /sys/block/loop*/loop; do echo "LOOP $(cat "$d/backing_file") $(cat "$d/dio") $(cat "$d/../ro")"; done
@@ -258,17 +261,42 @@ class Bench:
         shutil.rmtree(work/"fill")
         return image
 
+    def late(self, image, initrd, line):
+        """Everything on the card, bird-boot where our first stage puts it. Returns what replaces QEMU's own start."""
+        work, release = image.parent, f"/bird-releases/{RELEASE}"
+        run("zstd", "-q", "-f", "-3", "--check", self.args.image, "-o", work/"KERNEL")
+        put(work, "extlinux.conf", f"LABEL BIRD\n  LINUX {release}/KERNEL\n  INITRD {release}/bird-initramfs.cpio.gz\n"
+            f"  FDT {release}/dtb.img\n  APPEND {line} bird.unfinished=1 bird.archive=late\n")
+        env, fat = dict(os.environ, MTOOLS_SKIP_CHECK="1"), f"{image}@@{BOOT_AT}"
+        run("mmd", "-i", fat, "::extlinux", env=env)
+        for source, target in ((work/"KERNEL", release+"/KERNEL"), (initrd, release+"/bird-initramfs.cpio.gz"),
+                               (self.args.dtb, release+"/dtb.img"), (work/"extlinux.conf", "/extlinux/extlinux.conf")):
+            run("mcopy", "-o", "-i", fat, source, "::"+target, env=env)
+        with image.open("r+b") as f:
+            f.truncate(4 << 30)  # It knows cards above 2 GB, which count in blocks.
+            f.seek(384*512)
+            f.write((self.args.late/"uboot.bin").read_bytes())
+        (work/"bird-boot").write_bytes(b"".join((self.args.late/f"bird-boot.{x}").read_bytes() for x in ("bin", "dtb")))
+        # Leaves the card selected, as our first stage does.
+        run("aarch64-linux-gnu-gcc", "-O2", "-ffreestanding", "-nostdlib", "-static", "-mgeneral-regs-only",
+            "-fno-stack-protector", "-Wl,-e,begin", "-Wl,-Ttext=0x4c000000", "-Wl,--build-id=none",
+            ROOT/"kernel/bird-boot/check/first-stage.c", "-o", work/"stage")
+        return ["-device", f"loader,file={work/'bird-boot'},addr=0x4a000000,force-raw=on",
+                "-device", f"loader,file={work/'stage'},cpu-num=0"]
+
     def start(self, image, initrd, limit, slow=False):
         console = image.parent/"console"
         console.unlink(missing_ok=True)
         more = ["-icount", "shift=0"] if slow else []
+        line = (f"quiet boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release={RELEASE} panic=5 fbcon=map:1 "
+                "vt.global_cursor_default=0 pty.legacy_count=0 8250.nr_uarts=2 console=ttyS0,115200")
+        first = self.late(image, initrd, line) if self.args.late and initrd.name != "fill.gz" else \
+            ["-kernel", self.args.image, "-initrd", initrd, "-dtb", self.args.dtb, "-append", line]
         command = [self.args.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-monitor", "none",
-                   "-serial", f"file:{console}", "-accel", "tcg,thread=single", *more, "-no-reboot",
-                   "-kernel", self.args.image, "-initrd", initrd, "-dtb", self.args.dtb, "-append",
-                   f"quiet boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release={RELEASE} panic=5 fbcon=map:1 "
-                   "vt.global_cursor_default=0 pty.legacy_count=0 8250.nr_uarts=2 console=ttyS0,115200",
+                   "-serial", f"file:{console}", "-accel", "tcg,thread=single", *more, "-no-reboot", *first,
                    "-drive", f"if=sd,index=0,format=raw,file={image}"]
-        env = dict(os.environ, H700_PANEL=str(image.parent/"panel"), **({"H700_SLOW": "1"} if slow else {}))
+        env = dict(os.environ, H700_PANEL=str(image.parent/"panel"), **({"H700_SLOW": "1"} if slow else {}),
+                   **({"H700_CARD_SLOW": "10"} if self.args.late else {}))
         done = subprocess.Popen([str(x) for x in command], env=env, stdout=subprocess.DEVNULL)
         until = time.monotonic()+limit
         while time.monotonic() < until and done.poll() is None:
@@ -378,6 +406,7 @@ def main():
     parser.add_argument("--forms", default=",".join(FORMS))
     parser.add_argument("--times", type=int, default=0)
     parser.add_argument("--keep", type=Path)
+    parser.add_argument("--late", type=lambda x: Path(x).resolve())
     for name in ("qemu", "image", "dtb", "busybox", "dosfstools", "scripts"):
         parser.add_argument(name, type=lambda x: Path(x).resolve())
     args = parser.parse_args()
@@ -407,6 +436,8 @@ def main():
                     good = "PID1" not in text and any(x in notes for x in ([reason] if isinstance(reason, str) else reason))
                     found = (x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
                     seen[form] = sorted(x for x in found if x != "/flash/bird/launcher-base.xrgb")  # Lies beside the pack.
+                if args.late and reason is None and not re.search(r"^LOADER bird-boot[^\0]*\0?\n(.*\n)*LOG .*bird-archive: complete", text, re.M):
+                    good = False
                 if not good:
                     failed.append(image.parent.name)
                 print(f"{'ok  ' if good else 'FAIL'} {image.parent.name}", flush=True)

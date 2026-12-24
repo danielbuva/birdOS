@@ -227,8 +227,7 @@ The pinned DraStic, run on the test cartridge with a shim that records its SDL c
 
 ## Test on B
 
-Use disposable copies of games and saves. Never on C, whose CPU mask is fixed:
-DSperate pins threads to cores.
+Use disposable copies of games and saves. DSperate pins threads to cores.
 
 Build the binaries with [build.sh](../tools/dsperate/build.sh) (Docker, Ubuntu
 24.04, GCC 13.3). It pins the source commit and refuses another compiler.

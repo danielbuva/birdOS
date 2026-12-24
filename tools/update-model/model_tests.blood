@@ -1,38 +1,38 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 namespace up
 
-/// main's code with the one change proposed in the README, which no code has.
-pub fn fixed() -> Code { .{ drops_half: true } }
 pub fn all(v: Code) -> M { .{ v0: v, v1: v, v2: v } }
 /// Unit A's next steps: build 15 on the card, then 17, then a later one.
 pub fn unit_a() -> M { .{ v0: code15(), v1: code17(), v2: main_code(), cuts: 3u8, check_way_on: false, no_shared: true } }
 
-// With the proposed change every rule holds.
-test "fixed, 2 cuts" { run("fixed, 2 cuts", all(fixed()), true) }
-test "fixed, 3 cuts, no shared blocks" { let m = all(fixed())
+// main as it is: every rule holds.
+test "main, 2 cuts" { run("main, 2 cuts", all(main_code()), true) }
+test "main, 3 cuts, no shared blocks" { let m = all(main_code())
     m.cuts = 3u8
     m.no_shared = true
-    run("fixed, 3 cuts", m, true) }
-test "fixed, damaged SYSTEM" { let m = all(fixed())
+    run("main, 3 cuts", m, true) }
+test "main, damaged SYSTEM" { let m = all(main_code())
     m.damage = true
-    run("fixed, damage", m, true) }
-test "fixed, themes" { let m = all(fixed())
+    run("main, damage", m, true) }
+test "main, themes" { let m = all(main_code())
     m.themes = true
-    run("fixed, themes", m, true) }
-test "fixed, next-b" { let m = all(fixed())
+    run("main, themes", m, true) }
+test "main, next-b" { let m = all(main_code())
     m.nextb = true
-    run("fixed, next-b", m, true) }
-test "fixed, everything, 3 cuts" { let m = all(fixed())
+    run("main, next-b", m, true) }
+test "main, everything, 3 cuts" { let m = all(main_code())
     m.cuts = 3u8
     m.themes = true
     m.damage = true
     m.nextb = true
-    run("fixed, everything", m, true) }
-test "15 and 17 with a fixed computer: the newest build stays reachable" {
-    run("15, 17, fixed", .{ v0: code15(), v1: code17(), v2: fixed() }, true) }
+    run("main, everything", m, true) }
+test "15 and 17 with main's computer: the newest build stays reachable" {
+    run("15, 17, main", .{ v0: code15(), v1: code17(), v2: main_code() }, true) }
 
-// Findings in today's code.
-test "finding: half a description locks the updater" { run("main as it is", all(main_code()), false) }
+// Findings.
+test "before cb8c4bc6: half a description locks the updater" { let v = main_code()
+    v.drops_half = false
+    run("half a description", all(v), false) }
 test "A over USB and L2+R2" { let m = unit_a()
     m.menu = false
     run("A, USB and L2+R2", m, true) }
@@ -47,29 +47,29 @@ test "A on a card whose cache is not flushed" { let m = unit_a()
     run("write-back card", m, false) }
 
 // Controls: a safeguard taken out, and the faults fixed on 2026-12-23. Each must be found.
-test "control: selector renamed over" { let v = fixed()
+test "control: selector renamed over" { let v = main_code()
     v.exchange = false
     run("selector renamed over", all(v), false) }
-test "control: unpack unmarked and temporaries deleted" { let v = fixed()
+test "control: unpack unmarked and temporaries deleted" { let v = main_code()
     v.mark_first = false
     v.aside = false
     run("unmarked, deleted", all(v), false) }
-test "control: blocks freed before names" { let v = fixed()
+test "control: blocks freed before names" { let v = main_code()
     v.names_first = false
     let m = all(v)
     m.check_way_on = false
     run("freed before names", m, false) }
-test "control: damaged SYSTEM can not be replaced" { let v = fixed()
+test "control: damaged SYSTEM can not be replaced" { let v = main_code()
     v.replace = false
     let m = all(v)
     m.damage = true
     run("can not replace", m, false) }
-test "control: flush lost" { let m = all(fixed())
+test "control: flush lost" { let m = all(main_code())
     m.flush_works = false
     m.check_way_on = false
     run("flush lost", m, false) }
 
 // One safeguard alone is enough here: the other still holds.
-test "unpack unmarked, temporaries moved aside" { let v = fixed()
+test "unpack unmarked, temporaries moved aside" { let v = main_code()
     v.mark_first = false
     run("unmarked, moved aside", all(v), true) }

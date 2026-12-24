@@ -1,7 +1,8 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A runs build 17 and has no older build. C runs [build 15](#installed-build-v010-alpha1-i607a8df). B runs
+A runs build 17 and has no older build. C runs build 17 since 24 December, with
+[build 15](#installed-build-v010-alpha1-i607a8df) beside it until dani says keep. B runs
 PaperPlane as the baseline. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
@@ -30,8 +31,7 @@ Game Boy game, and Wi-Fi on a saved network. Going back to build 13 took 38 s on
 
 A's build 13 was deleted on 24 December to make room for 17. C can't go back to 13: a [fault in its card's free-space
 record](ONE_BUILD_UPDATE.md#two-files-on-one-block) had damaged build 13's SYSTEM, and the
-repair removed it. Parts of build 13 without its SYSTEM are left on C. "Keep" in the next
-update removes them.
+repair removed it. The parts that were left went on 24 December, before 17 was installed.
 
 **On `main` since build 15:** the [card check](ONE_BUILD_UPDATE.md#two-files-on-one-block) in the
 updater and after each start, and the RAM RESERVE row's number on the first menu after
@@ -178,7 +178,7 @@ Wi-Fi before that card goes into any computer.** macOS may check it by itself.
 saves aren't touched. The ways out are going back to the old build with L2+R2, or `offline.py build-repair` from `main`
 under Linux with a card reader. The fix is on `main` and in build 18's commits. `bird-update.py` has no repair.
 
-**Build 18 is signed and installed nowhere. Its power-cut check has not run yet** (2026-12-24, `v0.1.0-alpha.1-i52d1f6b`,
+**Build 18 is signed and installed nowhere. Its power-cut check was running on 24 December** (2026-12-24, `v0.1.0-alpha.1-i52d1f6b`,
 development key, floor 3). Its source is `52d1f6ba`: `295bf331` plus a line without which the static musl didn't build.
 The kernel, early archive, Dreamcast core and SYSTEM are compiled anew, the rest comes from 17's stages, whose sources did
 not change. In the guest it started in all three variants, with 512, 1024 and 2048 MiB, with four test games and both rows
@@ -729,11 +729,10 @@ a supply event. The builds of that time had no RAM or block pstore
 backend. Every build since has a [crash log](CRASH_LOG.md)
 (a note on the card plus the PMIC power-off cause; RAM does not survive a
 restart on C). Preserve the
-existing recovery media. Keep C's CPU mask fixed. No hotplug or
-system sleep cycles on that unit.
+existing recovery media.
 
-Ranked candidate causes and the checks that would confirm them are in
-[C's restart](C_RESTART.md) (analysis only).
+A [stress run](C_RESTART.md#the-stress-run-on-c) on 2026-12-24 did not bring it back, so C's old limits on core
+switching and standby are gone. Ranked candidate causes are in [C's restart](C_RESTART.md). None is proven.
 
 Separate the following checks. None identifies a cause for C's reset.
 

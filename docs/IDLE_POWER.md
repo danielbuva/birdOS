@@ -262,12 +262,12 @@ for new cards says 0.
 
 - **Why off:** bringing cores back on wake takes milliseconds before the menu
   answers, and CPU hotplug is the path the [C restart](C_RESTART.md) points
-  at. The CLAUDE.md rules already forbid it on C.
+  at, though it did not come back in a [stress run](C_RESTART.md#the-stress-run-on-c).
 - **What it gave up:** some standby battery, unmeasured. Without a CPU idle
   driver an idle core only stops its clock, so an offline core saves its
   leakage. Real [deep sleep](DEEP_SLEEP.md) would save far more than parking.
 - **No configurator option.** A boot-time contract value cannot differ by
-  unit, so "never on C" could not hold, and deep sleep replaces it. Revisit
+  unit, and deep sleep replaces it. Revisit
   only if deep sleep fails and a battery run shows parking is worth it.
 - Games are unaffected: standby is the only path that parked cores. The
   `threads` setting is the user's own and stays.

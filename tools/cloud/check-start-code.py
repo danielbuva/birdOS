@@ -12,7 +12,8 @@ OLD_IMAGE is a kernel without, NEW_IMAGE one with start_code=1 in kernel.sh. Com
 - the text of every event, asked for by a program that listens only after the start, as
   bird-dev and udev do.
 
-RECORDS_IMAGE is NEW_IMAGE's tree built once more with page-records-check.patch. It also makes
+RECORDS_IMAGE is NEW_IMAGE's tree built once more with page-records-check.patch, or with
+early-records-check.patch if early_records=1. It also makes
 each page record the old way and reports records that differ. Needs aarch64-linux-gnu-gcc
 (or CC), dtc and cpio. Takes about two minutes.
 """
@@ -157,7 +158,10 @@ def memory(text):
     """What Linux manages, without what is free or used at the moment."""
     kept = re.findall(r'^(MemTotal:.*|CmaTotal:.*|Node \d+, zone.*|\s+(?:spanned|present|managed) .*)$',
                       text, re.M)
-    return kept + re.findall(r'\] Memory: \S+?/(\S+) available (.*)$', text, re.M)
+    # records-beside.patch prints this line once the DMA pool no longer counts as reserved.
+    # MemTotal above holds all that is reserved in the end. The sizes of the kernel's own parts are
+    # left out: another 4 KB of constants is not a difference in what Linux manages.
+    return kept + re.findall(r'\] Memory: \S+?/(\S+) available \(.*, \d+K reserved,(.*)$', text, re.M)
 
 
 def plain(line):
@@ -223,10 +227,13 @@ def main():
             if records:
                 text = boot(qemu, tree, records, archive, work)
                 last = re.findall(r'page records: (\d+) blocks, (\d+) differ', text)
+                copies = re.findall(r'reserved records: (\d+) copies, (\d+) differ', text)
+                failed |= bool(copies) and copies[-1][1] != '0'
                 if not last or int(last[-1][0]) < 400 or last[-1][1] != '0':
                     failed = True
                 print(f'  page records, {name}: ' +
-                      ('%s blocks of 1,024, %s differ' % last[-1] if last else 'NO ANSWER'))
+                      ('%s blocks of 1,024, %s differ' % last[-1] if last else 'NO ANSWER') +
+                      (', %s copies for reserved memory, %s differ' % copies[-1] if copies else ''))
     print('FAIL' if failed else 'PASS')
     return failed
 

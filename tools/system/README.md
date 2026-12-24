@@ -87,6 +87,8 @@ every OpenGL ES process, the kiosk and its client both. See
 [mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
 driver, by the list in [mesa-start.txt](mesa-start.txt) and [start-order.awk](start-order.awk).
 A start then reads 1.3 instead of 3.3 MB of it from SYSTEM (x86-64, shaders cached).
+[mesa-mapped-bo.patch](mesa-mapped-bo.patch) keeps a buffer mapped while it waits to be used again
+([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
@@ -457,7 +459,7 @@ independent of CPU and GPU notifier order and USB role policy.
 The kernel build [tests the patched clock paths](check-phy.c) including
 each acquisition failure. These are host models and linked AArch64
 checks. C's installed kernel lacks debugfs clock counters. No reset,
-latency or energy inference. See [current limits on testing](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+latency or energy inference.
 
 ### Codec power-up
 
@@ -788,7 +790,7 @@ This is scheduling work, not a measured battery saving.
   battery difference on B. A kernel pause that needs no restore was
   [guest-tested and not merged](../../docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged).
 - Linux has no registered CPU idle driver and no qualified deep sleep.
-  Both wait on the [reset evidence](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+  Both need a [trial loader](../../docs/DEEP_SLEEP.md).
 
 The native handoff runs `check-charge.py` on the exact card binary
 with regular files in a second isolated root. No device mounts enter

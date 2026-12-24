@@ -41,7 +41,7 @@ screen. A dot in the id puts a row on the page before it.
 as activity.
 
 After a change run `./generate-launcher-menu.py`. It writes `launcher/menu.generated.h` and
-refuses a label that would not fit, a tenth row on a page, an unknown action or a row
+refuses a label that would not fit, a tenth row on a page, more than 64 fixed rows behind the roots, an unknown action or a row
 without its page. The menu parses nothing at run time.
 
 - **An app a person installs** needs no line here: [it brings its own](#rows-of-installed-apps).
@@ -56,7 +56,7 @@ without its page. The menu parses nothing at run time.
 
 ## Rows of installed apps
 
-State: on main after build 16, host-tested, in no installed build. The store's own row stays `later` until dani opens it.
+State: in build 17 (on A), host-tested, not yet run there. The store's own row stays `later` until dani opens it.
 
 The rows come from `Bird/apps/installed.tsv`, so an app needs no rebuild and no action number.
 `launcher/menu.tsv` stays the only place for fixed rows. A `later` row such as `tools.clock`

@@ -21,7 +21,9 @@ static int list_known(u32 list);
 /* The most rows a page can have: fixed ones, every app and a root without a tile. */
 #define MENU_ROWS_MAX (MENU_PAGE_MAX + MENU_APPS + 1U)
 
-/* A bit a node this card leaves out. Home's bit: the card has been asked. */
+/* A bit a node this card leaves out. Roots always stay, so the bits start
+ * behind them. The first bit: the card has been asked. */
+#define HIDDEN_BIT(node) (1UL << ((node) - MENU_ROOTS))
 static u64 menu_hidden;
 /* Rows of installed apps are the nodes after the fixed ones. */
 static u32 menu_node_count = MENU_NODE_COUNT;
@@ -65,11 +67,11 @@ static __attribute__((noinline, minsize)) u32 find_menu_node(const char *line, u
 /* An app that is not wanted is removed, so only fixed rows can be hidden. */
 static __attribute__((noinline, minsize)) int node_is_hidden(u32 node) {
     const char *part = menu_node[node].part;
-    if (node >= MENU_NODE_COUNT) return 0;
+    if (node >= MENU_NODE_COUNT || node <= MENU_ROOTS) return 0;
     if (part && string_starts_with(part, "app:") &&
         !find_menu_node(part, (u32)string_length(part)))
         return 1; /* a setting of an app that is not installed */
-    return (int)(menu_hidden >> node & 1U);
+    return (menu_hidden & HIDDEN_BIT(node)) != 0U;
 }
 
 /* The next app on a page or in a list after the given node, or 0. */
@@ -358,7 +360,7 @@ static __attribute__((noinline, minsize)) void read_menu_from_card(void) {
         if (choices_leave_out(text, menu_node[node].key) ||
             (menu_node[node].part &&
              choices_leave_out(text, menu_node[node].part)))
-            menu_hidden |= 1UL << node;
+            menu_hidden |= HIDDEN_BIT(node);
 }
 
 #endif

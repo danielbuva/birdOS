@@ -126,6 +126,22 @@ bool bird_state_settle(const char *path)
    return true;
 }
 
+bool bird_record_commit(const char *path, const void *state, size_t size,
+      struct bird_record *record, bool compress, bool worker);
+
+/* The state of a closing game. It waits for an earlier one still on its way,
+ * and when that takes too long it stays in RAM, where the next start reads it. */
+bool bird_state_commit(const char *path, const void *state, size_t size,
+      struct bird_record *record, bool compress, bool worker)
+{
+   if (bird_state_settle(path))
+      return bird_record_commit(path, state, size, record, compress, worker);
+   if (*bird_pending && bird_record_seal(state, &size, record) &&
+         !bird_rescue(0, path, state, size, record->block, record->length, compress))
+      RARCH_ERR("[State] Failed to retain a RAM recovery copy.\n");
+   return false;
+}
+
 /* A resume never waits for the writer. An open file outlives the claim. If
  * the claim goes between the two steps, its state is already on the card. */
 struct intfstream_internal *bird_state_open(const char *path)
@@ -290,7 +306,7 @@ static int bird_job_run(const char *claim)
    {
       snprintf(file, sizeof(file), "%s/job", claim);
       if (!lstat(file, &st))
-         bird_claim_supersede(path, &st.st_mtim);
+         bird_claim_supersede(path, &st.st_mtim, NULL);
    }
 done:
    if (data != MAP_FAILED)

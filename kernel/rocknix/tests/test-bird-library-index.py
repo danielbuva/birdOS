@@ -136,6 +136,9 @@ class IndexerTests(unittest.TestCase):
             for f in INDEX.find_libraries(top)]}))
         return f"--second={facts}"
 
+    def said(self) -> str:
+        return (self.card.parent / "second-card.txt").read_text().strip()
+
     def test_folder_names_of_other_systems(self) -> None:
         for name, directory in {
             "sfc": "SNES", "SNES": "SNES", "gb": "GB", "Game Boy (GB)": "GB", "Game Boy Color (GBC)": "GBC",
@@ -167,12 +170,15 @@ class IndexerTests(unittest.TestCase):
         for path in ("Run me", "Tetris", "cover", "bios"):
             self.assertNotIn(path, inventory)
         self.assertEqual(sorted(other.rglob("*")), before)
+        self.assertEqual(self.said(), "files 5")
 
         # Nothing new: nothing is written.
         age_tree(self.card)
         run_index(second, str(self.card))
         with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt model")):
+            (self.card.parent / "second-card.txt").unlink()     # the next start, the same card
             run_index(second, str(self.card))
+            self.assertEqual(self.said(), "files 5")
         # A new file is found although its folder's time didn't move.
         when = (other / "Roms/SFC").stat()
         touch(other / "Roms/SFC/New.sfc")
@@ -221,11 +227,16 @@ class IndexerTests(unittest.TestCase):
         report = (self.card / "Bird/library/report.txt").read_text()
         self.assertIn("another game on the first card has its name", report)
         self.assertIn("this card has it twice", report)
+        self.assertEqual(self.said(), f"some {catalog.count(b'.sd2/')}")
         # Which one is the same game is not worked out again.
         touch(other / "roms/snes/More.sfc")
         with patch.object(INDEX, "fingerprint", side_effect=AssertionError("compared again")):
             run_index(second, str(self.card))
         self.assertIn(b"More.sfc", self.catalog.read_bytes())
+        shutil.rmtree(other)
+        game(other / "roms/snes/same.sfc", b"s" * 9000)
+        run_index(self.second_card(other), str(self.card))
+        self.assertEqual(self.said(), "same")
 
     def test_two_cards_too_large_together(self) -> None:
         other = self.card.parent / "other"
