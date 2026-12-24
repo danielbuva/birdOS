@@ -296,6 +296,17 @@ def main():
             assert systemctl("start", "nothing").returncode == 1
             assert systemctl("list-jobs").returncode == 1
 
+            # A restart ends the old one, and its clean-up, before the new one starts.
+            wait_for(lambda: len(lines(root / "single")) == 1, "single")
+            assert systemctl("restart", "single").returncode == 0
+            assert len(lines(root / "single")) == 2 and ask("state single").startswith("running"), ask("state single")
+            assert systemctl("--no-block", "restart", "single").returncode == 0
+            wait_for(lambda: len(lines(root / "single")) == 3, "a restart nobody waits for")
+            assert not (root / "two").exists(), "two of one service at once"
+            assert systemctl("stop", "single").returncode == 0
+            assert systemctl("restart", "single").returncode == 0
+            wait_for(lambda: len(lines(root / "single")) == 4, "a restart of a stopped service")
+
             # show, kill and list-units, as the game and compositor cleanup use them.
             def show(*args):
                 r = systemctl("show", *args)
