@@ -95,7 +95,8 @@ The unit wakes itself once an hour with the screen off to look at the
 battery. After five refused sleeps in a row it powers off as today.
 
 **The 70% cap.** Deep sleep never starts on a cable. Before sleeping,
-`bird-standby` stops the charger and checks that it stopped. A cable wakes the
+`bird-standby` stops the charger and checks that it stopped, and looks once more
+right before sleeping, for a cable that arrived in between. A cable wakes the
 unit and `bird-powerstate` then applies its policy. If that wake ever failed,
 the battery would not charge at all, instead of charging past the cap with
 nobody watching. Without the native charge owner there is no deep sleep.
