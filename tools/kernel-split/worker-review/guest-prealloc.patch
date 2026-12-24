@@ -1,0 +1,132 @@
+--- a/arch/arm64/kernel/pi/map_kernel.c
++++ b/arch/arm64/kernel/pi/map_kernel.c
+@@ -89,6 +89,21 @@
+ 	if ((u64)bird_late < (u64)bird_late_end) {
+ 		map_segment(init_pg_dir, &pgdp, va_offset, _stext, bird_late,
+ 			    prot, false, root_level);
++		/*
++		 * Test-only: reserve invalid high leaf tables before faults.
++		 * A single PAGE_SIZE zero mapping at each intersected PMD
++		 * forces a leaf table; pa=0 keeps the leaf descriptor empty.
++		 * The matched 4KiB guest reserves four extra pages. Reject
++		 * a different extent rather than assuming more table space.
++		 */
++		u64 first = ((u64)bird_late + va_offset) & ~PAGE_OFFSET;
++		u64 end = ((u64)bird_late_end + va_offset) & ~PAGE_OFFSET;
++		u64 at;
++		if (((end - 1) >> PMD_SHIFT) - (first >> PMD_SHIFT) + 1 > 4)
++			__builtin_trap();
++		for (at = first; at < end; at = (at | (PMD_SIZE - 1)) + 1)
++			map_range(&pgdp, at, at + PAGE_SIZE, 0, __pgprot(0),
++				  root_level, (pte_t *)init_pg_dir, false, 0);
+ 		map_segment(init_pg_dir, &pgdp, va_offset, bird_late_end, _etext,
+ 			    prot, false, root_level);
+ 	} else {
+@@ -103,6 +118,8 @@
+ 		    __initdata_end, data_prot, false, root_level);
+ 	map_segment(init_pg_dir, &pgdp, va_offset, _data, _end, data_prot,
+ 		    true, root_level);
++	if (pgdp > (phys_addr_t)init_pg_end)
++		__builtin_trap();
+ 	dsb(ishst);
+ 
+ 	idmap_cpu_replace_ttbr1((phys_addr_t)init_pg_dir);
+--- a/arch/arm64/mm/mmu.c
++++ b/arch/arm64/mm/mmu.c
+@@ -1218,7 +1218,7 @@
+ 		__map_memblock(pgdp, kernel_start, __pa_symbol(bird_late),
+ 			       PAGE_KERNEL, NO_CONT_MAPPINGS);
+ 		__map_memblock(pgdp, __pa_symbol(bird_late), __pa_symbol(bird_late_end),
+-			       PAGE_KERNEL, NO_CONT_MAPPINGS);
++			       PAGE_KERNEL, NO_CONT_MAPPINGS | NO_BLOCK_MAPPINGS);
+ 		__map_memblock(pgdp, __pa_symbol(bird_late_end), kernel_end,
+ 			       PAGE_KERNEL, NO_CONT_MAPPINGS);
+ 	} else {
+@@ -1466,43 +1466,50 @@
+ 	return (par & 1) && ((par >> 1) & 0x3c) == 4;
+ }
+ 
+-/* Read-only diagnostic walk: a successful AT write plus PXN/UXN on the
+- * actual leaf, never infer NX from an ordinary read or translation fault.
++/* Read-only diagnostic: both ranges must have existing 4KiB leaves.
++ * No block or contiguous descriptor may require splitting at publication.
+  */
+-static bool __init bird_linear_rw_nx(unsigned long addr)
++static pte_t *__init bird_existing_leaf(unsigned long addr)
+ {
+ 	pgd_t *pgdp = pgd_offset_k(addr);
+ 	p4d_t *p4dp;
+ 	pud_t *pudp, pud;
+ 	pmd_t *pmdp, pmd;
+-	pte_t pte;
+-	u64 leaf;
+ 
+-	if (bird_translation_par(addr, true) & 1 || pgd_none(READ_ONCE(*pgdp)))
+-		return false;
++	if (pgd_none(READ_ONCE(*pgdp)))
++		return NULL;
+ 	p4dp = p4d_offset(pgdp, addr);
+ 	if (p4d_none(READ_ONCE(*p4dp)))
+-		return false;
++		return NULL;
+ 	pudp = pud_offset(p4dp, addr);
+ 	pud = READ_ONCE(*pudp);
+-	if (pud_none(pud))
++	if (pud_none(pud) || pud_leaf(pud))
++		return NULL;
++	pmdp = pmd_offset(pudp, addr);
++	pmd = READ_ONCE(*pmdp);
++	if (pmd_none(pmd) || pmd_leaf(pmd))
++		return NULL;
++	return pte_offset_kernel(pmdp, addr);
++}
++
++static bool __init bird_high_empty_leaf(unsigned long addr)
++{
++	pte_t *ptep = bird_existing_leaf(addr);
++	return ptep && pte_none(__ptep_get(ptep)) && bird_translation_absent(addr);
++}
++
++static bool __init bird_linear_rw_nx(unsigned long addr)
++{
++	pte_t *ptep = bird_existing_leaf(addr);
++	pte_t pte;
++	u64 leaf;
++
++	if (!ptep || (bird_translation_par(addr, true) & 1))
+ 		return false;
+-	if (pud_leaf(pud)) {
+-		leaf = pud_val(pud);
+-	} else {
+-		pmdp = pmd_offset(pudp, addr);
+-		pmd = READ_ONCE(*pmdp);
+-		if (pmd_none(pmd))
+-			return false;
+-		if (pmd_leaf(pmd))
+-			leaf = pmd_val(pmd);
+-		else {
+-			pte = __ptep_get(pte_offset_kernel(pmdp, addr));
+-			if (!pte_valid(pte))
+-				return false;
+-			leaf = pte_val(pte);
+-		}
+-	}
++	pte = __ptep_get(ptep);
++	if (!pte_valid(pte) || pte_cont(pte))
++		return false;
++	leaf = pte_val(pte);
+ 	return (leaf & (PTE_PXN | PTE_UXN)) == (PTE_PXN | PTE_UXN) &&
+ 	       !(leaf & PTE_RDONLY);
+ }
+@@ -1516,9 +1523,9 @@
+ 		       (bird_translation_par((unsigned long)lm_alias(_stext), false) & 1));
+ 		for (addr = (unsigned long)bird_late; addr < (unsigned long)bird_late_end;
+ 		     addr += PAGE_SIZE)
+-			BUG_ON(!bird_translation_absent(addr) ||
++			BUG_ON(!bird_high_empty_leaf(addr) ||
+ 			       !bird_linear_rw_nx((unsigned long)lm_alias((void *)addr)));
+-		pr_info("bird split A: high absent, linear late RW NX\n");
++		pr_info("bird split A: high absent, linear late RW NX; all leaf tables reserved\n");
+ 	}
+ 
+ 	memblock_allow_resize();

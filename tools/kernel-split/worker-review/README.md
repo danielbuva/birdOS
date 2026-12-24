@@ -128,3 +128,29 @@ separate. Real step 3 needs immutable descriptor binding, a complete
 preallocated worker loop with owner/self-miss/flag and background
 deadline semantics, verified W→RO then RX publication and return on
 all CPUs. No change to the loader, trust or release contract here.
+
+## Guest: reserve page-table leaves before any fault
+
+Experimental, unselected incremental patch `guest-prealloc.patch` applies
+after the revised alias patch, independently of the entry and worker
+diagnostics. The matched 4 KiB page-table build reserves empty high-address
+leaf tables during initial mapping and uses ordinary 4 KiB RW/NX linear
+leaves for the same span. The read-only guest gate verifies every high
+leaf is empty and translation-faulting, and every direct leaf is present,
+non-contiguous, writable and PXN/UXN. It does not change protection from
+exception context or publish any executable page.
+
+Matched real-menu guest fixture (source f612f18, both RG34XX-SP H700
+panel models, speed 5): **2/2** reached the actual launcher marker with
+the above gate and zero late instruction, read or write accesses. Image
+SHA-256 `5884bfcb94517aacb1fcaefe2063889f9d19d4dc0af27a898d47474ca73c012a`;
+ELF `6396b92198c91f075ac9525789c6c2ed94f75d853c88555177617fdad8fd7ec5`.
+The matched front is 3,334,704 B versus 5,013,497 B all-loaded
+(70.54 ms transfer estimate at 23,800 B/ms), late frame 1,812,264 B.
+Linked patch-site audit still reports zero destinations in the late range
+(12,593 alternatives, 1,025 switches, 20 constants).
+
+This is a mapping prerequisite only. The bounded worker diagnostic has
+not become a returning handler. The authenticated handoff, complete
+publication/rollback protocol, concurrent access, real game and hardware
+coherency evidence remain open. No target configuration changed.
