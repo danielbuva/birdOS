@@ -161,6 +161,20 @@ struct intfstream_internal *bird_state_open(const char *path)
    return intfstream_open_rzip_file(path, RETRO_VFS_FILE_ACCESS_READ);
 }
 
+/* The state a start could not use goes to a slot. When that was a copy in RAM, the file
+ * is an older one or not there, and the next save may replace both: 0 if no slot took it.
+ * Below 0 the file must stay where it is. */
+int bird_state_refused(const char *path, int bound)
+{
+   char claim[64], file[96];
+   int slot;
+   if (!bird_claim_find(path, claim, false))
+      return bird_state_keep(path, bound);
+   snprintf(file, sizeof(file), "%s/0.data", claim);
+   slot = bird_state_slot(path, file, bound, true, NULL);
+   return slot < 0 ? 0 : slot;
+}
+
 static bool bird_ram_spare(uint64_t need)
 {
    char line[128];

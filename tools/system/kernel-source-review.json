@@ -74,6 +74,7 @@
       "tools/system/h700-retime.patch",
       "tools/system/h700-panel-id.patch",
       "tools/system/h700-panel-light.patch (conditional panel_light=1, currently disabled)",
+      "tools/system/h700-tv.patch (conditional tv_out=1, currently disabled; its audio hub driver is from github.com/baf93/nuubOS at 7be237d, GPL-2.0-or-later)",
       "kernel/rocknix/trim/exfat-dir-plug.patch",
       "kernel/rocknix/trim/sun4i-panel-orientation.patch",
       "kernel/rocknix/trim/omit-slab-sysfs.patch",

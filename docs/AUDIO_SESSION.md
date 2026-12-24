@@ -27,7 +27,7 @@ build time.
 | Follow the jack | PipeWire's ACP switches between `bird-speaker` and `bird-headphones` |
 | Volume | The saved `audio.volume`, set when a card appears and kept across routes |
 | Default output and input | Highest priority, or the client's choice while that device exists |
-| Follow a TV | An attached TV outranks the codec; unplugged, the codec returns. The connector decides ([HDMI](HDMI.md#sound-the-audio-session)) |
+| Follow a TV | An attached TV outranks the codec; unplugged, the codec returns. The connector decides ([HDMI](HDMI.md#sound)) |
 | Connect streams | Named target or default, moved when either changes |
 | Close idle devices | Five seconds after the last sound, as WirePlumber did |
 

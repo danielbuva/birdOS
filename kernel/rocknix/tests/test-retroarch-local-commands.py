@@ -42,7 +42,7 @@ int main(void)
     struct sockaddr_in at;
     socklen_t size = sizeof(at);
     unsigned short port = 0;
-CALL
+    int CALL
     if (fd < 0 || bind(fd, res->ai_addr, res->ai_addrlen) || getsockname(fd, (struct sockaddr *)&at, &size))
         return 1;
     puts(inet_ntoa(at.sin_addr));

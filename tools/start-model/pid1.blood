@@ -91,6 +91,8 @@ pub struct R {
     pub no_contract_wait: bool = false,
     /// Planted mistake: bird-run does not wait for RetroArch's views.
     pub no_views_wait: bool = false,
+    /// bird-run's games for the panel are the small player's: they start without PipeWire (small_player() in bird-run.h).
+    pub small: bool = false,
     /// Leave out the games run-content.sh starts.
     pub no_script: bool = false,
     /// PipeWire no longer waits for bird-mounts.
@@ -335,7 +337,7 @@ impl verify.Model<S, A> for M {
             // ended. The script has no such wait, only PipeWire's order.
             let held = s.kind == 0u8 && !m.r.no_views_wait && !all_settled(s, bit(BIRD_MOUNTS))
             // bird-run.h: needs_audio() and audio_ready().
-            let sound = s.kind == 1u8 || audio_up(s)
+            let sound = s.kind == 1u8 || (m.r.small && s.kind == 0u8) || audio_up(s)
             if contract_ok(m.r, s) && sound && !held { out.push(A.Launch) }
             // Its waits end by time: only worth a step when something went wrong.
             if s.faults > 0u8 { out.push(A.Timeout) }
@@ -456,6 +458,9 @@ pub fn raw(m: M, s: S, a: A) -> S {
                 t.what = 32u8
             }
             if m.r.assume_seatd { needs = needs & ~bit(SEATD) }
+            // It opens the pad, the display and the sound chip by their names, and waits for PipeWire
+            // itself before it asks for the chip or becomes RetroArch.
+            if m.r.small && s.kind == 0u8 { needs = needs & ~bit(PIPEWIRE) & ~bit(BIRD_DEV) }
             t = uses(t, 99u8, needs)
         },
         A.Timeout => { t.game = 4u8 },
