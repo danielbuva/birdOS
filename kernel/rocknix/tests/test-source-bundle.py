@@ -197,6 +197,12 @@ class Apps(unittest.TestCase):
             self.assertFalse(re.search(pattern, "/"+name), name)
 
 
+    def test_angrylion_is_not_passed_on(self):
+        pattern = bundle.STRIP["core/mupen64plus_next.tgz"]
+        self.assertTrue(re.search(pattern, "/n64-1/mupen64plus-video-angrylion/n64video.c"))
+        self.assertFalse(re.search(pattern, "/n64-1/gles2n64/src/RDP.c"))
+        self.assertTrue(set(bundle.STRIP) - {"box86.tgz"} <= set(locked.entries(SYSTEM)))
+
     def test_go_modules_follow_go_mod(self):
         mod = ("module x\nrequire a.org/b v1.2.0\nrequire (\n\tc.org/d v1.0.0 // indirect\n)\n"
                "replace a.org/b v1.1.0 => e.org/f v1.1.1\nreplace c.org/d => ./local\n")

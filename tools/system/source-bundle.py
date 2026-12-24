@@ -51,10 +51,12 @@ NOT_SOURCE = {
 # Members of an upstream archive that must not be passed on. The archive is
 # repacked without them; the manifest names the original's digest.
 # Box's repositories carry x86 programs without source; the image replaces them
-# (x86.tsv), and the bundle does not pass them on.
+# (x86.tsv), and the bundle does not pass them on. ParaLLEl N64's archive holds
+# Angrylion, which has no license file; cores.sh builds without it.
 BOX = r"/(tests/(box64-)?bash|x8[6]lib/lib(stdc\+\+|gcc_s)\.[^/]*|x64lib/lib(stdc\+\+|gcc_s)\.[^/]*)$"
 STRIP = {"patches.tgz": r"/projects/ROCKNIX/packages/emulators/libretro/retroarch/sounds/",
-         "providers/box64.tgz": BOX, "providers/box86.tgz": BOX, "box86.tgz": BOX}
+         "providers/box64.tgz": BOX, "providers/box86.tgz": BOX, "box86.tgz": BOX,
+         "core/mupen64plus_next.tgz": r"/mupen64plus-video-angrylion/"}
 # Buildroot host packages whose code ends up on the card (libgcc, libstdc++).
 HOST_SHIPPED = ("gcc-final-",)
 # Legal-info folders in the build volumes, and the volume they come from.
