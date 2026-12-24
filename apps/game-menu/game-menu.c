@@ -268,7 +268,8 @@ static void draw(void)
     draw_note();
     /* Small and centred at the bottom, no part of the list. */
     const char *help = kit_word("A CHOOSE   B BACK");
-    kit_hint(box.x + (box.w - kit_text_width(help, 2)) / 2, foot_y + 5, KIT_TEXT, KIT_BACK, help);
+    kit_hint(box.x + (box.w - kit_text_width(help, 2)) / 2, foot_y + 5,
+             kit_mix(KIT_QUIET, KIT_BACK, 11), KIT_BACK, help);
 }
 
 static void move(int by)
