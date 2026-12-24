@@ -1,0 +1,106 @@
+Use GLideN64 for the few games whose graphics program glN64 has no code for.
+
+Rogue Squadron, Battle for Naboo, Indiana Jones, World Driver Championship, Stunt Racer 64
+and the two Toukon Road games would show nothing with glN64. The present core draws them
+with GLideN64, and this one still can: built for OpenGL ES 3 it holds both. The cartridge's
+own number decides, before the first picture.
+
+Two build lines: our SDK has no desktop OpenGL headers, so GLideN64 takes its own copy.
+
+diff --git a/Makefile.common b/Makefile.common
+index 9211865..f3f97fa 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -42,6 +42,10 @@ endif
+ endif
+ 
+ INCFLAGS += -I$(VIDEODIR_GLIDE)/Glitch64/inc
++# Its own copy of glcorearb.h. A system with only OpenGL ES has none.
++ifeq ($(HAVE_GLIDEN64),1)
++INCFLAGS += -I$(VIDEODIR_GLIDEN64)/src/inc
++endif
+ endif
+ 
+ INCFLAGS += \
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 3a5f6fa..1935cd2 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -545,6 +545,28 @@ static void core_settings_autoselect_gfx_plugin(void)
+ #endif
+ }
+ 
++/* These games bring a graphics program that only GLideN64 knows. With OpenGL ES both
++ * renderers use the same context, so the change may wait for the cartridge's header. */
++static void core_settings_renderer_for_game(void)
++{
++#if defined(HAVE_GLN64) && defined(HAVE_GLIDEN64) && defined(HAVE_OPENGLES)
++   static const char games[][3] = {
++      "IJ", /* Indiana Jones and the Infernal Machine */
++      "NA", /* Star Wars Episode I: Battle for Naboo */
++      "RS", /* Star Wars: Rogue Squadron */
++      "WO", /* World Driver Championship */
++      "R3", /* Stunt Racer 64 */
++      "TO", /* Shin Nihon Pro Wrestling: Toukon Road */
++      "T3"  /* Toukon Road 2 */
++   };
++   unsigned i;
++
++   for (i = 0; gfx_plugin == GFX_GLN64 && i < sizeof(games) / sizeof(*games); i++)
++      if (!memcmp(&ROM_HEADER.Cartridge_ID, games[i], 2))
++         gfx_plugin = GFX_GLIDEN64;
++#endif
++}
++
+ static void core_settings_autoselect_rsp_plugin(void);
+ 
+ static void core_settings_set_defaults(void)
+@@ -589,6 +611,8 @@ static void core_settings_set_defaults(void)
+ #endif
+    }
+ 
++   core_settings_renderer_for_game();
++
+    gfx_var.key = "parallel-n64-gfxplugin-accuracy";
+    gfx_var.value = NULL;
+ 
+@@ -957,6 +981,7 @@ static bool emu_step_load_data()
+             log_cb(RETRO_LOG_ERROR, "mupen64plus; Failed to query ROM header information\n");
+          goto load_fail;
+       }
++      core_settings_renderer_for_game();
+ 
+    }
+    if (disk_data != NULL && disk_size != 0)
+diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
+index 80a77c2..da206d5 100644
+--- a/libretro/libretro_core_options.h
++++ b/libretro/libretro_core_options.h
+@@ -139,15 +139,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+ #endif
+             { NULL, NULL },
+         },
+-#ifdef HAVE_PARALLEL
+-        "parallel"
+-#elif defined(HAVE_GLIDEN64)
+-        "gliden64"
+-#elif defined(HAVE_THR_AL)
+-        "angrylion"
+-#else
+         "gln64"
+-#endif
+     },
+     {
+         CORE_NAME "-rspplugin",
+diff --git a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h b/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
+index d4117ea..e6fc3f2 100644
+--- a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
++++ b/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
+@@ -19,6 +19,7 @@
+  * nothing itself.  The GLES headers have to arrive here, before the
+  * glX -> g_glX macros below, or their prototypes expand into bogus
+  * declarations. */
++#include <stddef.h> /* ptrdiff_t, for GL/glext.h below */
+ #include <glsym/rglgen_headers.h>
+ #include <GL/glcorearb.h>
+ #elif defined(OS_MAC_OS_X)

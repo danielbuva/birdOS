@@ -45,12 +45,14 @@ def reviews(recipe):
 
 
 def compat(recipe):
-    """The old port libraries in providers/compat.tar.gz. Returns the rows of
-    compat.tsv and the locked source files of compat.lock by name."""
+    """The prebuilt libraries of others: compat.tsv for compat.tar.gz, x86.tsv
+    for Box64 and Box86. Returns their rows and compat.lock's source files by
+    name."""
     recipe = Path(recipe)
     libraries = [dict(zip(("name", "sha256", "package", "binary", "source", "version"),
                           line.split("\t")))
-                 for line in (recipe/"compat.tsv").read_text().splitlines()
+                 for table in ("compat.tsv", "x86.tsv") if (recipe/table).is_file()
+                 for line in (recipe/table).read_text().splitlines()
                  if line and not line.startswith("#")]
     sources = {name: dict(sha256=sha, url=url)
                for sha, name, url in rows((recipe/"compat.lock").read_text())}

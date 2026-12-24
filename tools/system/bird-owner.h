@@ -170,7 +170,7 @@ static bool own_place(const char *title, const char *tag, const char *from, cons
  * without replacing what it already holds. */
 static void keep_was(const struct game *g, const char *title, const char *note, int lock)
 {
-    char from[2][4096], to[2][4096];
+    char from[2][4096], to[2][4096 + sizeof("@was")];
     int folders_of = g->app == DS ? 1 : 2;
     if (g->app == DS) {
         snprintf(from[0], sizeof(from[0]), DATA "/ROMS/%s", title);
@@ -284,6 +284,7 @@ static int print_owner(const char *path)
     if (!g.tuple)
         return 1;
     g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : !strcmp(g.tuple->program, "drastic") ? DS : PSP;
+    apply_choice(&g);
     int out = dup(1);
     if (out < 0 || dup2(2, 1) < 0 || !save_paths(&g) || !owned_saves(&g))
         return 1;

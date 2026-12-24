@@ -28,6 +28,9 @@ Songs, films and books go on where mpv and KOReader remember them.
 
 Coming back from something opened here returns to the list, with it first.
 
+[Menu held and Select tapped](GAME_SWITCH.md) walks the games of this list from inside a game (a
+trial, off).
+
 ## The setting
 
 **Manage > Content > RECENT LIST** changes it in place: 9, 18, 36, OFF.

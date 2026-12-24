@@ -69,10 +69,15 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-input.patch"
     recipe_git_apply "$recipe/bird-repeat.patch"
     recipe_git_apply "$recipe/bird-leave.patch"
+    recipe_git_apply "$recipe/bird-arrive.patch"
+    recipe_git_apply "$recipe/bird-lean.patch"
+    recipe_git_apply "$recipe/bird-order.patch"
     recipe_git_apply "$cheevos/emulator/retroarch.patch"
+    # A frame and a screen effect on a display plane (docs/PICTURE_FRAMES.md).
+    recipe_git_apply "$recipe/bird-frame.patch"
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h
-    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" .
+    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
     python3 -B "$recipe/h700-pad.py" "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         "$contract/bird-device-contract.h" >tasks/bird_h700.h
 }
@@ -141,7 +146,7 @@ kiosk() (
     xdg=$sdk/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
     wayland-scanner server-header "$xdg" xdg-shell-protocol.h
     wayland-scanner client-header "$xdg" xdg-shell-client-protocol.h
-    libs=(wlroots-0.19 wayland-server xkbcommon)
+    libs=(wlroots-0.19 wayland-server xkbcommon libinput)
     flags=$(pkg-config --cflags --libs "${libs[@]}")
     # Keep the launcher's freestanding objects separate from the kiosk.
     "$cc" --sysroot="$sdk" -mcpu=cortex-a53 -O2 -std=c11 -ffunction-sections -fdata-sections \
