@@ -10,7 +10,7 @@
 #define COLLECTION_REQUEST "/run/bird/bird-launch-request"
 #define COLLECTION_NAME_LIMIT 63
 #define COLLECTION_VALUE_MAX 511
-#define COLLECTION_PATH_MAX (sizeof(COLLECTION_DIRECTORY) + COLLECTION_NAME_LIMIT + 8U)
+#define COLLECTION_PATH_MAX (sizeof(COLLECTION_DIRECTORY) + PERSON_MAX + COLLECTION_NAME_LIMIT + 32U)
 
 #define COLLECTION_ROWS 0    /* rename or delete */
 #define COLLECTION_NAMING 1
@@ -25,8 +25,13 @@ struct collection_screen {
     struct keyboard keys;
 };
 
+/* Whoever plays has their own (bird-person.h). */
+static const char *collection_folder(void) {
+    return person_path(COLLECTION_DIRECTORY);
+}
+
 static void collection_file_path(const char *name, const char *suffix, char *out) {
-    const char *parts[4] = {COLLECTION_DIRECTORY "/", name, suffix, 0};
+    const char *parts[5] = {collection_folder(), "/", name, suffix, 0};
     int at = 0;
     for (int part = 0; parts[part]; part++)
         for (const char *from = parts[part]; *from; from++) out[at++] = *from;
@@ -49,7 +54,7 @@ static void collection_unlink(const char *path) {
 }
 
 static void collection_sync_directory(void) {
-    long fd = sys_open(COLLECTION_DIRECTORY, O_RDONLY | O_CLOEXEC);
+    long fd = sys_open(collection_folder(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return;
     (void)syscall6(82, fd, 0, 0, 0, 0, 0);
     sys_close((int)fd);
@@ -79,7 +84,7 @@ static int collection_add(const char *name, const char *address) {
     char last = '\n';
     int failed = 0;
     int length = string_length(address);
-    (void)syscall6(34, AT_FDCWD, (long)COLLECTION_DIRECTORY, 0700, 0, 0, 0);
+    (void)syscall6(34, AT_FDCWD, (long)collection_folder(), 0700, 0, 0, 0);
     collection_file_path(name, ".txt", path);
     collection_file_path(name, ".tmp", temp);
     out = sys_open_mode(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
@@ -302,6 +307,7 @@ static void collection_application(void) {
     static struct collection_screen screen;
     int input;
     if (!collection_take_request(&screen)) return;
+    read_person();
     input = open_gamepad();
     if (input < 0) return;
     framebuffer_fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);

@@ -1471,6 +1471,9 @@ static int draw_notice(const char *title, const char *text, int page) {
 
 #include "bird-keyboard.h"
 #include "bird-wifi-screen.h"
+static long fixed_open(const char *path, int flags);
+#include "bird-person.h"
+static long fixed_open(const char *path, int flags) { return sys_open(path, flags); }
 #include "bird-collection-screen.h"
 
 #ifndef BIRD_HOST_TEST
@@ -1799,7 +1802,7 @@ static void start_c(u64 *stack) __attribute__((used, noinline, noreturn));
 #define BIRD_LANGUAGE_PATH "/storage/bird-data/Bird/state/language"
 #endif
 #ifndef BIRD_WORDS_DIR
-#define BIRD_WORDS_DIR "/usr/share/bird-words/"
+#define BIRD_WORDS_DIR "/storage/bird-data/Bird/languages/"
 #endif
 
 /* A file of up to size bytes, or -1. */
@@ -1815,22 +1818,17 @@ static long read_words_file(const char *path, char *out, u64 size) {
 /* The menu's language for these screens (docs/LANGUAGES.md). English has no
  * catalogue, so then only the setting is read. */
 static __attribute__((noinline)) void words_start(void) {
-    static char words[49152], glyphs[49152];
-    char path[sizeof(BIRD_WORDS_DIR) + 8] = BIRD_WORDS_DIR;
+    static char file[131072];
+    char path[sizeof(BIRD_WORDS_DIR) + 24] = BIRD_WORDS_DIR;
     char code[8];
     long size = read_words_file(BIRD_LANGUAGE_PATH, code, sizeof(code) - 1U);
     u32 at = sizeof(BIRD_WORDS_DIR) - 1U;
     for (long i = 0; i < size && code[i] >= 'a' && code[i] <= 'z'; i++) path[at++] = code[i];
     if (at == sizeof(BIRD_WORDS_DIR) - 1U) return;
+    for (const char *end = ".birdlang"; *end;) path[at++] = *end++;
     path[at] = 0;
-    size = read_words_file(path, words, sizeof(words) - 1U);
-    if (size <= 0) return;
-    words_use(words, size);
-    size = read_words_file(BIRD_WORDS_DIR "glyphs.txt", glyphs, sizeof(glyphs) - 1U);
-    if (size > 0) {
-        glyphs[size] = 0;
-        words_glyphs = glyphs;
-    }
+    size = read_words_file(path, file, sizeof(file));
+    if (size > 0) (void)words_file(file, size);
 }
 
 static void start_c(u64 *stack) {

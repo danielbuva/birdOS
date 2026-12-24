@@ -24,7 +24,7 @@ with status 26, with `new` and an address or `edit` and a name in `/run/bird/bir
 
 ## The files
 
-`Bird/state/collections/NAME.txt`, one [address](MENU.md#addresses) a line, as in `favorites.txt`. The file's name is the
+`Bird/state/collections/NAME.txt` (another [player](PLAYERS.md)'s under `Bird/players/ID/collections/`), one [address](MENU.md#addresses) a line, as in `favorites.txt`. The file's name is the
 collection's: up to 63 bytes, none of `" * / : < > ? \ |`, no leading dot. The menu shows it in capitals, and `?` for a
 letter its font lacks. Up to 32 are read. The [converter](CONVERTER.md) writes the same files.
 

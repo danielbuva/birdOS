@@ -25,6 +25,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   and let the handheld pick a random game.
 - **Kid and kiosk mode.** One button combination locks the menu: play only, or
   only the games you picked.
+- **Players.** Several people share a handheld, each with their own saves, Recent
+  and Favorites. Lend it to a guest, and your saves can't change. Mark a child, and the menu locks.
 - **Recent.** What you opened last, newest first. Press Menu from anywhere.
 - **Switch off in the middle of a game.** Hold Power for a second. The next start goes
   on where you were.
@@ -50,6 +52,10 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 
 ## Coming next
 
+- **More systems.** Atari ST, Atari 8-bit, Sharp X68000, ZX81, Odyssey 2,
+  Channel F, Mega Duck, SuperGrafx, Sega Pico, Arduboy, CHIP-8, WASM-4, Uzebox,
+  Vircon32, Doom, Quake and Cave Story.
+
 - **Even faster starts and returns.** Shorter time from selecting a game to
   playing it, from quitting back to the menu, and on shutdown.
 - **First sound and first frame** without stalls or pops.
@@ -61,6 +67,9 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Bring your saves along** from muOS, Knulli or ROCKNIX. Put the old card
   in the second slot and use Manage > Content > Saves. It never replaces a save.
 - **Smoother, quicker games.** Less delay between a button and the picture.
+- **Your play history and your year.** With the Playtime app: what you played by
+  day, week and month, and a year in review you can save as a picture and share.
+  Everything stays on the console.
 - **Send games over Wi-Fi.** Open a page on your phone or computer, drop your
   files, and they land in the right folder. It never replaces a save without asking.
 - **Updates over Wi-Fi.** Look for a new version from the menu, and it downloads and installs. Only when you ask.
@@ -70,8 +79,10 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Games on a second SD card.** Put it in and its games join the menu, also a card from another
   system. Your saves stay on the first card.
 - **Better battery life** in the menu, in games and in standby.
+- **One menu in every game.** Press Menu while you play: save, load, guide, notes, all settings and quit, in
+  the same look everywhere.
 - **Play together.** Two handhelds link directly over Wi-Fi for two-player
-  games and the Game Boy link cable.
+  games, the Game Boy link cable and PSP multiplayer.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.
 

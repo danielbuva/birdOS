@@ -113,11 +113,14 @@ cores_prepare_source() {
         # draw's vertex range. Unpack large disc reads beside the game, at a steady
         # pace, which pays for the pictures the range adds: they belong together. The
         # new name of the option keeps old saved settings from turning that off.
+        # The console's language follows the menu's, under a new name for the same reason.
         flycast2021)
             recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-range.patch" -p1 --fuzz=0
             sed -i 's/"_gdrom_fast_loading"/"_disc_fast_loading"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
-            recipe_patch "$recipe/flycast-ahead.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/flycast-ahead.patch" -p1 --fuzz=0
+            sed -i 's/"_language"/"_console_language"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
+            recipe_patch "$recipe/flycast-language.patch" -p1 --fuzz=0 ;;
         # ParaLLEl N64. It keeps the name of the core before it, which every card's
         # catalogue and saves use. Without Angrylion, which has no license file, and
         # without paraLLEl, which needs Vulkan. GLideN64 wants two files of its folder.
@@ -300,6 +303,9 @@ one() (
     esac
     case "$core" in
         a5200|cap32|dosbox_pure|freeintv|neocd|pokemini|prosystem) ;;
+        atari800|freechaf|nxengine|o2em|prboom|px68k|tyrquake) ;;
+        81|hatari|jaxe|uzem) args=(-f Makefile.libretro) ;;
+        sameduck) args=(-C libretro) ;;
         fmsx) args=(-f /recipe/msx.mk) ;;
         puae2021) args=("LDFLAGS=-Wl,--no-undefined $fixed -lm -lpthread") ;;
         beetle_pce_fast)
@@ -348,6 +354,20 @@ one() (
         yabasanshiro)
             export CFLAGS="$CFLAGS -Wno-implicit-function-declaration"
             args=(-C yabause/src/libretro FORCE_GLES=1 platform=rockpro64 HAVE_NEON=0) ;;
+        arduous)
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+            args=(-C build) ;;
+        vircon32)
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DPLATFORM=EMUELEC -DENABLE_OPENGLES2=1 -DOPENGL_LIBRARIES=GLESv2 \
+                -DOPENGL_INCLUDE_DIR="$BUILD_SYSROOT/usr/include" -DCMAKE_BUILD_TYPE=Release
+            args=(-C build) ;;
+        wasm4)
+            # The runtime calls libm and upstream does not link it.
+            cmake -S runtimes/native -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DLIBRETRO=ON -DCMAKE_C_STANDARD_LIBRARIES=-lm -DCMAKE_BUILD_TYPE=Release
+            args=(-C build) ;;
         tic80)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DBUILD_DEMO_CARTS=OFF -DBUILD_EDITORS=OFF -DBUILD_LIBRETRO=ON -DBUILD_PLAYER=OFF \

@@ -173,7 +173,7 @@ Watch for these:
   5. Behind: how long from rest to a changed screen, and is B out of the list as fast as with Pictures off? In rows: a step and a page turn against off.
   6. Start with and without `launcher/bird-pictures.h` in the early menu: about 0.35 ms is expected.
 - **M6 Chevrons around values:** Manage > Content, Battery and Home tiles show `<` and `>` around each value, clear at arm's length, also on the longest row in each language.
-- **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game.
+- **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game. In a RetroArch, a PSP and a DS game the menu button opens nothing while locked. Set an unlock code: a wrong one stays locked, the right one unlocks.
 - **M8 Search:** [the rules](MENU.md#search). Play > Search: type a few letters quickly and watch that every press shows at once, with the whole library. Play a result and leave the game: the same letters and row are back. Menu from the keyboard and back. Do the letters read well at arm's length?
 - **M9 Collections:** [the rules](COLLECTIONS.md). Host-tested only.
   1. Against the build before: first picture, step in a list and return from a game, no change expected.
@@ -182,7 +182,8 @@ Watch for these:
   4. Start a song from a collection with several: it plays on, the bumpers skip, and the chosen song is first.
   5. Rename a listed game on a computer after one start with it listed, start twice: it is still in the list.
 - **M9 Emulator and power:** [the rules](MENU.md#emulator-and-power). Start on Game Boy, choose mGBA, play: the old save is not there; save, go back to Gambatte: the old save is. Start on one game, choose Saver, and see `scaling_max_freq` drop in it and not in the next game. Mega Drive with PicoDrive and one arcade game with the other core start. Also from a search result and after a restart.
-- **M5 Languages:** [the rules](MENU.md#languages).
+- **PL1 to PL9 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) comes first: it guards saves.
+- **M5 Languages:** [the rules](LANGUAGES.md). The card needs `Bird/languages/es.birdlang` and `pt.birdlang`, from `generate-launcher-menu.py --languages`.
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
   3. Restart: how long is English visible before the words change? Play a game and come back: Spanish from the first picture.
@@ -351,10 +352,11 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
 | Updates over Wi-Fi (UW1 to UW4, in no build) | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#over-wi-fi) | Host-tested and in an ARM guest, on no unit |
-| Playtime (in build 17) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, in build 17, not run |
+| Playtime (in build 17; history and year in review for build 20) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, not run |
 | File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
 | Remote access, SSH and SFTP (R1 to R7, in no build) | [REMOTE_ACCESS](REMOTE_ACCESS.md#on-a-handheld) | Host-tested with a real sshd, on no unit |
 | RomM, own cloud, Tailscale, Syncthing (need the app hooks) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, in build 17, not run |
+| New game systems (in no build): for each folder, a game starts, has sound, saves, loads a state and leaves to the menu; 3D speed of Vircon32 and Quake; Atari ST and X68000 key controls with only the buttons; Doom and Cave Story find their files | [configurator](../configurator/README.md) table | Built in the cloud, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
@@ -381,7 +383,11 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | SunVox app | [apps/sunvox](../apps/sunvox/README.md#owed-on-a-handheld) | Built, on no unit |
 | Moonlight: delay part by part, Wi-Fi, buttons, sound (M1 to M9; the decoder needs a kernel with it) | [MOONLIGHT](MOONLIGHT.md#on-a-handheld) | Tested in an emulated machine against a real PC program, on no unit |
 | Themes: start time with none, one, several and one chosen, and the way back (TH1 to TH7, not in build 17) | [FRONTENDS](FRONTENDS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
-| Play > Together: two units, link and two players, saves (N1 to N7, in no build) | [NETPLAY](NETPLAY.md#on-a-handheld) | Tried with two RetroArch on a computer, on no unit |
+| Play > Together: two units, link and two players, saves (N1 to N10, and the round trip over Wi-Fi and Bluetooth, which needs no build) | [NETPLAY](NETPLAY.md#on-a-handheld) | Tried with two RetroArch on a computer, on no unit |
+| The menu inside a game (GM1 to GM9, needs the next RetroArch) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | Host-tested, tried with the real RetroArch on a computer, on no unit |
+| Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | Host-tested, on no unit |
+| Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |
+| Game notes (NT1 to NT3, needs the in-game menu) | [notes](../apps/notes/README.md#on-a-handheld) | Host-tested, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

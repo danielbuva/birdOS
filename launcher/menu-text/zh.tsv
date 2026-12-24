@@ -1,4 +1,4 @@
-# The menu in Chinese (simplified): the English text, a tab, this language (docs/MENU.md, Languages).
+# The menu in Chinese (simplified): the English text, a tab, this language (docs/LANGUAGES.md).
 # An id and a colon before the English text is for one row or word only.
 #
 # Rows
@@ -55,6 +55,7 @@ RESUME GAME	继续游戏
 STORAGE	存储
 CARD 2	SD 2
 RAM RESERVE	内存预留
+manage.players:PLAYERS	玩家
 LICENSES	许可证
 PROBLEM REPORT	问题报告
 #
@@ -180,3 +181,11 @@ EACH KEEPS ITS OWN SAVES	各模拟器存档独立
 SOME GAMES FAIL ON THE OTHER	另一个可能打不开某些游戏
 START: EMULATOR, POWER	START：模拟器和电源模式
 TOGETHER	联机
+UNLOCK CODE	解锁密码
+CODE	密码
+WRONG CODE	密码错误
+L1 L2 R1 R2 SELECT UNLOCKS	L1L2R1R2 SELECT解锁
+UNLOCKING ASKS FOR 4 BUTTONS	解锁需按4个键
+USE IN GAMES	游戏跟随
+GAMES FOLLOW WHERE THEY CAN	支持的游戏使用此语言
+GAMES KEEP THEIR OWN LANGUAGE	游戏保留自己的语言

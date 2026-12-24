@@ -1,4 +1,4 @@
-# The menu in Japanese: the English text, a tab, this language (docs/MENU.md, Languages).
+# The menu in Japanese: the English text, a tab, this language (docs/LANGUAGES.md).
 # An id and a colon before the English text is for one row or word only.
 #
 # Rows
@@ -55,6 +55,7 @@ RESUME GAME	再開
 STORAGE	容量
 CARD 2	SD 2
 RAM RESERVE	RAM予約
+manage.players:PLAYERS	プレイヤー
 LICENSES	ライセンス
 PROBLEM REPORT	不具合報告
 #
@@ -180,3 +181,11 @@ EACH KEEPS ITS OWN SAVES	セーブは別々に保存
 SOME GAMES FAIL ON THE OTHER	動かないゲームもあります
 START: EMULATOR, POWER	START：エミュと電源
 TOGETHER	いっしょに
+UNLOCK CODE	解除コード
+CODE	コード
+WRONG CODE	コードが違います
+L1 L2 R1 R2 SELECT UNLOCKS	L1L2R1R2 SELECTで解除
+UNLOCKING ASKS FOR 4 BUTTONS	解除には4ボタン
+USE IN GAMES	ゲームも
+GAMES FOLLOW WHERE THEY CAN	対応ゲームも同じ言語
+GAMES KEEP THEIR OWN LANGUAGE	ゲームは元の言語のまま

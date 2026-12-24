@@ -217,6 +217,8 @@ bool bird_record_handover(const char *path, const void *state, size_t size,
       ok   = save && bird_thumbnail_pack(thumbnail, &job.image, save->fd);
       ok   = bird_save_end(save, ok, NULL);
    }
+   if (ok)
+      bird_recap_leave(bird_pending);
    job.crc = BIRD_JOB_CRC(&job);
    snprintf(file, sizeof(file), "%s/job", bird_pending);
    if (ok && bird_save_buffer(file, &job, sizeof(job), false))
@@ -304,6 +306,12 @@ static int bird_job_run(const char *claim)
          close(fd);
       if (pixels == MAP_FAILED || !bird_thumbnail_write(path, &job.image, pixels, note))
          fprintf(stderr, "Bird save: no thumbnail for %s\n", path);
+   }
+   if (ok)
+   {
+      char note[96];
+      snprintf(note, sizeof(note), "%s/stage", claim);
+      bird_recap_write(claim, path, tail->crc, note);
    }
    if (ok)
    {

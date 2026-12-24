@@ -83,13 +83,20 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "A5200": ("atari5200", "atari 5200", "5200"),
     "A7800": ("atari7800", "atari 7800", "7800"),
     "AMIGA": ("commodore amiga", "amiga500", "amiga1200"),
+    "ARDUBOY": (),
+    "ATARI800": ("atari 800", "atari 8-bit", "eighthundred", "xegs"),
+    "ATARIST": ("atari st", "atari-st"),
     "ATOMISWAVE": ("atomiswave", "awave"),
     "C64": ("commodore 64", "commodore64"),
+    "CAVESTORY": ("cave story",),
+    "CHANNELF": ("channel f", "fairchild"),
+    "CHIP8": ("chip-8", "chip 8", "chai", "schip"),
     "COLECO": ("colecovision",),
     "CPC": ("amstradcpc", "amstrad cpc", "amstrad"),
     "CPS1": ("cps-1", "capcom cps1", "capcom cps i"),
     "CPS2": ("cps-2", "capcom cps2", "capcom cps ii"),
     "CPS3": ("cps-3", "capcom cps3", "capcom cps iii"),
+    "DOOM": ("prboom",),
     "DOS": ("msdos", "ms-dos", "dosbox"),
     "DREAMCAST": ("dc", "sega dreamcast"),
     "FBNEO": ("fba", "finalburn", "finalburn neo", "fbalpha", "fb neo"),
@@ -104,6 +111,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "LYNX": ("atarilynx", "atari lynx"),
     "MAME": ("mame2003", "mame2003plus", "mame2003-plus", "mame 2003 plus"),
     "MD": ("megadrive", "mega drive", "genesis", "sega genesis", "smd"),
+    "MEGADUCK": ("mega duck", "duck"),
     "MS": ("sms", "mastersystem", "master system", "sega master system"),
     "MSX": ("msx1", "msx2", "msx2+", "msxturbor"),
     "N64": ("nintendo 64", "nintendo64"),
@@ -112,6 +120,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "NEOCD": ("neogeocd", "neo geo cd", "neo-geo cd"),
     "NEOGEO": ("neo geo", "neo-geo"),
     "NGP": ("ngpc", "neo geo pocket", "neogeo pocket", "neo geo pocket color"),
+    "ODYSSEY2": ("odyssey", "o2em", "videopac", "magnavox odyssey 2"),
     "OPENBOR": (),
     "PCE": ("pcengine", "pc engine", "tg16", "tg-16", "turbografx16", "turbografx-16", "turbografx"),
     "PCECD": ("pcenginecd", "pc engine cd", "tg16cd", "turbografx-cd", "turbografx cd",
@@ -121,17 +130,25 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "PS": ("psx", "ps1", "playstation", "sony playstation"),
     "PSP": ("playstation portable",),
     "Ports": (),
+    "QUAKE": ("tyrquake",),
     "SATURN": ("sega saturn",),
     "SEGACD": ("sega cd", "megacd", "mega cd", "mega-cd", "mdcd"),
+    "SEGAPICO": ("sega pico",),
     "SG1000": ("sg-1000", "sega sg-1000"),
     "SGB": ("super game boy", "supergameboy"),
     "SNES": ("sfc", "super nintendo", "super famicom", "supernintendo",
              "satellaview", "snes-msu1"),
+    "SUPERGRAFX": ("super grafx", "sgfx", "sgx"),
     "SUPERVISION": ("supa", "watara", "watara supervision"),
     "TIC80": ("tic-80",),
+    "UZEBOX": (),
     "VB": ("virtualboy", "virtual boy"),
     "VECTREX": (),
+    "VIRCON32": (),
+    "WASM4": ("wasm-4",),
     "WS": ("wonderswan", "wsc", "wonderswan color", "wonderswancolor", "wswan", "wswanc"),
+    "X68000": ("sharp x68000", "x68k"),
+    "ZX81": ("zx-81", "sinclair zx81"),
     "ZXS": ("zxspectrum", "zx spectrum", "spectrum"),
 }
 MEDIA_ALIASES: dict[str, tuple[str, ...]] = {
@@ -157,9 +174,16 @@ def unique_extension_routes(
     }
 
 
+# Folders people choose: of their endings only these place a loose file, so a
+# shared ending keeps its usual home (.pak OpenBOR, .pce PC Engine, .tzx ZX).
+ROUTE_ONLY = {
+    # A loose Game Boy game belongs in GB.
+    "SGB": (".sgb",), "SUPERGRAFX": (".sgx",), "QUAKE": (), "CAVESTORY": (),
+    "SEGAPICO": (), "ATARI800": (".atr", ".xex", ".xfd", ".atx"),
+    "X68000": (".xdf", ".hdf", ".2hd"), "ATARIST": (".msa", ".stx"),
+}
 ROM_ROUTES = unique_extension_routes(
-    # A loose Game Boy game belongs in GB. SGB is a folder people choose.
-    [(system.directory, system.extensions if system.directory != "SGB" else (".sgb",))
+    [(system.directory, ROUTE_ONLY.get(system.directory, system.extensions))
      for system in CATALOG.SYSTEMS]
 )
 MEDIA_ROUTES = unique_extension_routes(
@@ -736,7 +760,7 @@ def append_moves(paths: Paths, moves: list[tuple[str, str]]) -> None:
         os.fsync(handle.fileno())
 
 
-# The lists that hold addresses, under Bird/state.
+# The lists that hold addresses, under Bird/state and each Bird/players/ID.
 ADDRESS_LISTS = ("favorites.txt", "recent.txt", "collections/*.txt")
 ADDRESS_ROOTS = (("/storage/roms/", "roms"), ("/storage/media/", "media"))
 MARK_BLOCK = 1 << 20
@@ -800,10 +824,11 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
     when it is gone, the one file that matches takes over its lines. `files`
     (games, media) is None when no folder changed, so nothing can have moved.
     """
-    state = paths.data_root / "Bird" / "state"
+    bird = paths.data_root / "Bird"
     lists = []
-    for pattern in ADDRESS_LISTS:
-        for path in sorted(state.glob(pattern)):
+    # The first player's, then everybody else's (docs/PLAYERS.md).
+    for folder in [bird / "state", *sorted((bird / "players").glob("*/"))]:
+        for path in sorted(found for pattern in ADDRESS_LISTS for found in folder.glob(pattern)):
             if path.name.startswith("."):
                 continue
             try:

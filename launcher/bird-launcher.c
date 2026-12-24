@@ -474,6 +474,8 @@ struct glyph {
     u8 row[7];
 };
 
+#include "bird-person.h"
+
 /* Letters a search holds (bird-search.h). */
 #define SEARCH_MAX 18U
 
@@ -494,6 +496,7 @@ struct ui_resume_state {
     u32 favorite_exit;
     u32 language; /* a choice of the setting, or LANGUAGE_UNKNOWN */
     u32 lock;     /* menu_lock, so the next menu starts locked and reads nothing */
+    char person[PERSON_MAX + 4U]; /* person_id, for the same reason */
     u8 home_tile[(MENU_TILES + 3U) & ~3U];
     char collection[COLLECTION_NAME_MAX + 1U]; /* the open one */
     u32 search_length;
@@ -598,7 +601,19 @@ static u32 active_system;
 static u32 active_media_category;
 static u32 media_section;
 static int storage_ready;
-static int lock_known; /* menu_lock is what the card says */
+static int lock_known; /* menu_lock and person_id are what the card says */
+/* The optional unlock code: four buttons being pressed, for a new one or to unlock. */
+#define CODE_NONE 0U
+#define CODE_NEW 1U
+#define CODE_UNLOCK 2U
+#define CODE_LENGTH 4U
+static u32 code_state;
+static u32 code_length;
+static char code_typed[CODE_LENGTH + 1U];
+static char code_note[MENU_TEXT_MAX + 12U];
+static int code_wrong;
+static __attribute__((noinline, minsize)) void start_code(u32 state);
+static __attribute__((noinline, minsize)) void press_code(u16 code);
 static int favorites_loaded;
 static int favorites_unresolved;
 static u32 favorite_count;
@@ -3171,7 +3186,7 @@ static void load_favorites(void) {
 
     favorites_unresolved = 0;
     favorite_place_count = 0;
-    fd = fixed_open(FAVORITES_PATH, O_RDONLY);
+    fd = fixed_open(person_path(FAVORITES_PATH), O_RDONLY);
     if (fd < 0) {
         if (fd == -ENOENT) {
             finish_favorites_load(candidate, 0, "new");
@@ -3231,6 +3246,7 @@ static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->favorite_exit = favorite_exit;
     state->language = language;
     state->lock = menu_lock;
+    for (u32 i = 0U; i < sizeof(state->person); i++) state->person[i] = person_id[i];
     for (u32 i = 0U; i < sizeof(state->home_tile); i++)
         state->home_tile[i] = i < MENU_TILES ? home_tile[i] : 0U;
     /* The "Add to" page is not a place to come back to. */
@@ -3293,7 +3309,7 @@ static int write_handoff_action(int action) {
 #ifdef HANDOFF_ACTION_PATH
     char value[3];
     long fd;
-    if (action < ACTION_LAUNCH || action > ACTION_COLLECTIONS) return 0;
+    if (action < ACTION_LAUNCH || action > ACTION_PLAYERS) return 0;
     value[0] = (char)('0' + action / 10);
     value[1] = (char)('0' + action % 10);
     value[2] = '\n';
@@ -3542,8 +3558,9 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     if (MENU_NODE_COUNT - MENU_ROOTS < 64U &&
         hidden >> ((MENU_NODE_COUNT - MENU_ROOTS) & 63U)) goto invalid;
     if (!tiles_are_valid(state.home_tile)) goto invalid;
-    if (state.lock > MENU_LOCK_KIDS) goto invalid;
+    if (state.lock > MENU_LOCK_KIDS || !person_is_valid(state.person)) goto invalid;
     menu_lock = state.lock;
+    for (u32 i = 0U; i < sizeof(state.person); i++) person_id[i] = state.person[i];
     lock_known = 1;
     /* English is what the program holds, so only another language is a read. */
     if (state.language < menu_setting[SETTING_LANGUAGE].count &&
@@ -4017,7 +4034,7 @@ static __attribute__((noinline, minsize)) int preserve_unresolved_favorites(int 
     char chunk[512], line[CATALOG_PATH_MAX_BYTES + 1U];
     u32 length = 0;
     int overflow = 0;
-    long source = fixed_open(FAVORITES_PATH, O_RDONLY);
+    long source = fixed_open(person_path(FAVORITES_PATH), O_RDONLY);
     if (source < 0) return -1;
     for (;;) {
         long i, n = sys_read((int)source, chunk, sizeof(chunk));
@@ -4072,27 +4089,27 @@ static __attribute__((noinline)) int write_visible_favorites(int fd) {
 /* Negative means unchanged. A positive result means visible but the
  * directory sync failed. Never undo a rename only in memory. */
 static int save_favorites(void) {
-    long fd, dir = config_dir_fd;
+    long fd, dir = person_id[0] ? -1 : config_dir_fd;
     int failed;
     if (!favorites_loaded) {
         log_text("favorites_save result=blocked reason=load-incomplete\n");
         return -1;
     }
-    fd = fixed_create(FAVORITES_TEMP,
+    fd = fixed_create(person_path(FAVORITES_TEMP),
                       O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd < 0) return -1;
     failed = write_visible_favorites((int)fd) < 0 ||
              (favorites_unresolved && preserve_unresolved_favorites((int)fd) < 0) ||
              sys_fsync((int)fd) < 0;
     if (sys_close((int)fd) < 0 || failed ||
-        fixed_rename(FAVORITES_TEMP, FAVORITES_PATH) < 0) {
-        fixed_unlink(FAVORITES_TEMP);
+        fixed_rename(person_path(FAVORITES_TEMP), person_path(FAVORITES_PATH)) < 0) {
+        fixed_unlink(person_path(FAVORITES_TEMP));
         return -1;
     }
-    if (dir < 0) dir = fixed_open("/storage/bird-data/Bird/state", O_RDONLY);
+    if (dir < 0) dir = fixed_open(person_path("/storage/bird-data/Bird/state/."), O_RDONLY);
     if (dir < 0) return 1;
     failed = sys_fsync((int)dir) < 0;
-    if (config_dir_fd < 0) sys_close((int)dir);
+    if (dir != config_dir_fd) sys_close((int)dir);
     return failed;
 }
 
@@ -4142,7 +4159,7 @@ static __attribute__((minsize)) u32 read_recent_limit(void) {
 
 /* The end of the log. Returns its bytes, or an error. */
 static long read_recent_tail(char *text, u32 *skipped) {
-    long fd = fixed_open(RECENT_PATH, O_RDONLY | O_CLOEXEC);
+    long fd = fixed_open(person_path(RECENT_PATH), O_RDONLY | O_CLOEXEC);
     long size, count;
     *skipped = 0U;
     if (fd < 0) return fd;
@@ -4234,7 +4251,7 @@ static __attribute__((noinline, minsize)) void compact_recent(void) {
         kept[used++] = '\n';
     }
     kept[used] = 0;
-    log_text(store_setting(RECENT_TEMP, RECENT_PATH, kept)
+    log_text(store_setting(person_path(RECENT_TEMP), person_path(RECENT_PATH), kept)
                  ? "recent_compact result=failed\n"
                  : "recent_compact result=ready\n");
 }
@@ -4255,7 +4272,7 @@ static __attribute__((noinline, minsize)) void save_recent(u32 item) {
     }
     line[0] = '\n';
     line[length + 1U] = '\n';
-    fd = fixed_create(RECENT_PATH,
+    fd = fixed_create(person_path(RECENT_PATH),
                       O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
     failed = fd < 0 ||
              sys_write((int)fd, line, length + 2U) != (long)(length + 2U);
@@ -6203,6 +6220,16 @@ static int setting_is_tile(u32 setting) {
     return setting >= SETTING_TILE_1 && setting < SETTING_TILE_1 + MENU_TILES;
 }
 
+/* Four of A to J, one a button. Anything else is no code: a damaged file must
+ * not keep a grown-up out. */
+static __attribute__((noinline, minsize)) u32 read_lock_code(char *code) {
+    u32 i = 0U;
+    if (read_small_file(menu_setting[SETTING_LOCK_CODE].path, code, CODE_LENGTH + 2U) <
+        (long)CODE_LENGTH) return 0U;
+    while (i < CODE_LENGTH && code[i] >= 'A' && code[i] <= 'J') i++;
+    return i == CODE_LENGTH;
+}
+
 /* A choice, or for the special ones the number itself. */
 static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     const struct menu_setting *setting = &menu_setting[index];
@@ -6210,6 +6237,7 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     char text[20];
     long count;
     if (index == SETTING_RECENT_GAMES) return read_recent_limit();
+    if (index == SETTING_LOCK_CODE) return read_lock_code(text);
     if (setting_is_tile(index)) return home_tile[index - SETTING_TILE_1];
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         if (!read_battery_settings(&battery)) return SETTING_UNKNOWN;
@@ -6217,7 +6245,9 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
                                              : battery.passthrough;
     }
     count = read_small_file(setting->path, text, sizeof(text));
-    if (count > 0 && text[count - 1] == '\n') text[count - 1] = 0;
+    /* The configurator fills a file it can't shorten with spaces. */
+    for (long end = count; end > 0 && (text[end - 1] == '\n' || text[end - 1] == ' '); end--)
+        text[end - 1] = 0;
     for (u32 i = 0U; count > 0 && i < setting->count; i++)
         if (string_equal(text, setting->choice[i].value)) return i;
     /* Otherwise the first choice is the one without a file. */
@@ -6368,14 +6398,13 @@ static __attribute__((noinline, minsize)) void show_setting(u32 node, u32 value)
     draw_setting();
 }
 
-/* Every text comes from the language's own file, English too: the menu may
- * hold another one by now. */
+/* English is in the menu; another language is a file the card may hold. */
 static __attribute__((noinline, minsize)) int use_language(u32 choice) {
-    static const char folder[] = LIVE_ROOT "/usr/share/bird-menu/";
+    static const char folder[] = LIVE_STORAGE_ROOT "/bird-data/Bird/languages/";
     const char *name = menu_setting[SETTING_LANGUAGE].choice[choice].value;
-    char path[sizeof(folder) + 16U];
-    (void)append_text(path, append_text(path, 0U, folder), name[0] ? name : "en");
-    if (!read_menu_language(path)) {
+    char path[sizeof(folder) + 24U];
+    (void)append_text(path, append_text(path, append_text(path, 0U, folder), name), ".birdlang");
+    if (!read_menu_language(name[0] ? path : 0)) {
         log_text("menu_language result=unreadable\n");
         return 0;
     }
@@ -6392,17 +6421,19 @@ static void show_view(void);
 
 /* The whole screen reads differently, so all of it is drawn, before the card
  * is written as with every setting. */
-static __attribute__((noinline, minsize)) void change_language(u32 node, u32 previous, u32 value) {
-    int known = use_language(value), failed = 1;
-    if (known) {
-        (void)set_setting_value(node, value);
-        show_view();
-        failed = write_setting(SETTING_LANGUAGE, value);
-    }
+/* A language whose file the card doesn't have is passed over. English needs
+ * none, so this ends. */
+static __attribute__((noinline, minsize)) void change_language(
+    u32 node, u32 previous, u32 value, int direction) {
+    int failed;
+    while (!use_language(value)) value = next_setting_value(SETTING_LANGUAGE, value, direction);
+    (void)set_setting_value(node, value);
+    show_view();
+    failed = write_setting(SETTING_LANGUAGE, value);
     log_text(failed ? "setting menu_language result=failed\n"
                     : "setting menu_language result=ready\n");
     if (!failed) return;
-    if (known) (void)use_language(previous);
+    (void)use_language(previous);
     setting_failed = 1;
     pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     (void)set_setting_value(node, previous);
@@ -6422,6 +6453,15 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         return;
     }
     setting_failed = 0;
+    if (index == SETTING_LOCK_CODE) {
+        if (!read_setting(index)) {
+            start_code(CODE_NEW);
+            return;
+        }
+        setting_failed = fixed_unlink(menu_setting[index].path) < 0;
+        show_setting(node, read_setting(index));
+        return;
+    }
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH)
         (void)read_page_settings();
     previous = read_setting(index);
@@ -6432,7 +6472,7 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     for (u32 i = 0U; i < MENU_TILES; i++) tiles[i] = home_tile[i];
     value = next_setting_value(index, previous, direction);
     if (index == SETTING_LANGUAGE) {
-        change_language(node, previous, value);
+        change_language(node, previous, value, direction);
         return;
     }
     show_setting(node, value);
@@ -6479,11 +6519,13 @@ static const struct { char name[8]; u8 value, note; } card_states[] = {
 /* The line under the list, about the selected row. */
 static __attribute__((noinline, minsize)) const char *selected_note(void) {
     const struct menu_node *node = &menu_node[selected_node()];
+    if (code_state) return code_note;
     if (view == VIEW_SEARCH) return search_note();
     if (view == VIEW_CHOICES) return choices_note();
     if (view == VIEW_SYSTEMS && !menu_lock && storage_ready)
         return menu_word[WORD_OPTIONS_HINT];
     if (view != VIEW_MENU) return 0;
+    if (code_wrong) return menu_word[WORD_WRONG_CODE];
     if (node->kind == MENU_KIND_INFO)
         return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE
                                                            : card_states[card_state].note];
@@ -7317,17 +7359,9 @@ static __attribute__((noinline, minsize)) void apply_menu_lock(void) {
 /* L1, L2, R1 and R2 held, then Select: lock the menu in the mode Manage >
  * System names, or unlock it. No code to forget, and nothing else uses it. */
 #define LOCK_SHOULDERS (15UL << (H700_BTN_TL % 64))
-static __attribute__((noinline, minsize)) void toggle_menu_lock(void) {
-    u64 held[12] = {0};
-    u32 previous, next = 0U;
+static __attribute__((noinline, minsize)) void change_menu_lock(u32 next) {
+    u32 previous = menu_lock;
     int failed;
-    if (!storage_ready ||
-        sys_ioctl(input_fd, EVIOCGKEY_HELD, held) < 0 ||
-        (held[H700_BTN_TL / 64] & LOCK_SHOULDERS) != LOCK_SHOULDERS)
-        return;
-    previous = menu_lock;
-    if (!previous)
-        next = read_setting(SETTING_LOCK_MODE) ? MENU_LOCK_KIDS : MENU_LOCK_KIOSK;
     menu_lock = next;
     visibly_cancel_pending_launch("menu-locked");
     setting_failed = 0;
@@ -7343,6 +7377,92 @@ static __attribute__((noinline, minsize)) void toggle_menu_lock(void) {
         show_view();
     }
     preserve_early_handoff_state();
+}
+
+static __attribute__((noinline, minsize)) void toggle_menu_lock(void) {
+    u64 held[12] = {0};
+    char code[CODE_LENGTH + 2U];
+    if (!storage_ready ||
+        sys_ioctl(input_fd, EVIOCGKEY_HELD, held) < 0 ||
+        (held[H700_BTN_TL / 64] & LOCK_SHOULDERS) != LOCK_SHOULDERS)
+        return;
+    if (!menu_lock)
+        change_menu_lock(read_setting(SETTING_LOCK_MODE) ? MENU_LOCK_KIDS
+                                                         : MENU_LOCK_KIOSK);
+    else if (read_lock_code(code))
+        start_code(CODE_UNLOCK);
+    else
+        change_menu_lock(0U);
+}
+
+static void draw_code(void) {
+    pending_render_invalid |= RENDER_INVALID_PENDING_STATUS | RENDER_INVALID_HELP;
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    draw_status_update();
+}
+
+/* The word and a mark for each of the four presses. */
+static __attribute__((noinline, minsize)) void write_code_note(void) {
+    u32 length = append_text(code_note, 0U, menu_word[WORD_CODE]);
+    code_note[length++] = ' ';
+    for (u32 i = 0U; i < CODE_LENGTH; i++) {
+        code_note[length++] = ' ';
+        code_note[length++] = i < code_length ? '*' : '-';
+    }
+    code_note[length] = 0;
+}
+
+static __attribute__((noinline, minsize)) void start_code(u32 state) {
+    /* Only Home and the menu's pages have the line it is written on. */
+    if (view != VIEW_MENU) {
+        (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+        show_view();
+    }
+    code_state = state;
+    code_length = 0U;
+    code_wrong = 0;
+    write_code_note();
+    draw_code();
+}
+
+/* Any four of the pad's ten buttons. Select or Menu gives up. */
+static __attribute__((noinline, minsize)) void press_code(u16 code) {
+    static const u16 button[10] = {BTN_EAST, BTN_SOUTH, BTN_NORTH, BTN_WEST,
+                                   BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT,
+                                   BTN_DPAD_RIGHT, H700_BTN_TL, H700_BTN_TR};
+    char saved[CODE_LENGTH + 2U];
+    u32 state = code_state, i = 0U;
+    if (code != BTN_SELECT && code != BTN_MODE) {
+        while (i < 10U && button[i] != code) i++;
+        if (i == 10U) return;
+        code_typed[code_length++] = (char)('A' + i);
+        write_code_note();
+        if (code_length < CODE_LENGTH) {
+            draw_code();
+            return;
+        }
+    }
+    code_state = CODE_NONE;
+    if (code_length < CODE_LENGTH) {
+        draw_code();
+        return;
+    }
+    code_typed[CODE_LENGTH] = 0;
+    if (state == CODE_NEW) {
+        setting_failed = store_setting(menu_setting[SETTING_LOCK_CODE].temp,
+                                       menu_setting[SETTING_LOCK_CODE].path, code_typed) != 0;
+        if (selected_kind() == MENU_KIND_SETTING &&
+            menu_node[selected_node()].target == SETTING_LOCK_CODE)
+            show_setting(selected_node(), read_setting(SETTING_LOCK_CODE));
+    } else if (read_lock_code(saved)) {
+        for (i = 0U; i < CODE_LENGTH && saved[i] == code_typed[i]; i++) {}
+        if (i == CODE_LENGTH) {
+            change_menu_lock(0U);
+            return;
+        }
+        code_wrong = 1;
+    }
+    draw_code();
 }
 
 static void abandon_input(void) {
@@ -7382,6 +7502,7 @@ static int decode_navigation_event(const struct input_event *event,
                                    int *direction, u32 *steps) {
     *direction = 0;
     *steps = 0U;
+    if (code_state) return NAVIGATION_EVENT_NONE; /* a press of the code */
     /* The search screen moves in two ways of its own (bird-search.h). */
     if (view == VIEW_SEARCH || view == VIEW_CHOICES) return NAVIGATION_EVENT_NONE;
     if (event_changes_setting(event)) return NAVIGATION_EVENT_NONE;
@@ -7414,7 +7535,7 @@ static int decode_navigation_event(const struct input_event *event,
 
 static int input_event_is_action_boundary(const struct input_event *event) {
     if (event->type != EV_KEY || event->value != 1) return 0;
-    if (view == VIEW_SEARCH || view == VIEW_CHOICES) return 1;
+    if (code_state || view == VIEW_SEARCH || view == VIEW_CHOICES) return 1;
     if (event->code == BTN_EAST || event->code == BTN_SOUTH ||
         event->code == BTN_MODE || event->code == BTN_SELECT ||
         event->code == BTN_START || event_changes_setting(event))
@@ -7442,6 +7563,11 @@ static int handle_event(const struct input_event *event) {
     }
 
     if (event->type == EV_KEY && event->value == 1) {
+        if (code_state) {
+            press_code(event->code);
+            return 0;
+        }
+        code_wrong = 0;
         if (view == VIEW_SEARCH && search_input(event->code)) return 0;
         if (view == VIEW_CHOICES && event->code != BTN_MODE &&
             choices_input(event->code))
@@ -8318,7 +8444,10 @@ static void probe_storage(void) {
     log_text("\n");
     adopt_card_catalog_after_storage();
     /* Before anything queued can start. */
-    if (!lock_known) apply_menu_lock();
+    if (!lock_known) {
+        read_person();
+        apply_menu_lock();
+    }
     refresh_menu();
     if (STORAGE_READY_SIGNAL[0]) take_resume_note();
 }

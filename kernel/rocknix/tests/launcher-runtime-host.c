@@ -612,6 +612,37 @@ static int run_phase7_catalog_and_favorites_tests(void) {
         reset_favorites();
         reset_fake_file(FAKE_FD, favorites_file, 0);
         load_favorites();
+        ok &= check(fake_opened_path(FAVORITES_PATH),
+                    "the first person's Favorites are not where they were");
+        {
+            /* Whoever plays has lists of their own (docs/PLAYERS.md), and
+             * a file that says anything but an ID is the first person. */
+            static const struct { const char *text; int own; } choices[] = {
+                {"2\n", 1}, {"guest\n", 1}, {"1\n", 0}, {"2", 0}, {"", 0},
+                {"../2\n", 0}, {"12345678901234567\n", 0}, {"2\n3\n", 0}};
+            for (u32 i = 0U; i < sizeof(choices) / sizeof(choices[0]); i++) {
+                reset_fake_file(FAKE_FD, choices[i].text, 0);
+                read_person();
+                ok &= check(!!person_id[0] == choices[i].own &&
+                                fake_opened_path(CARD_PERSON_PATH),
+                            "who is playing was misread");
+            }
+            reset_fake_file(FAKE_FD, "2\n", 0);
+            read_person();
+            ok &= check(!strcmp(person_path(FAVORITES_PATH), PERSON_FOLDERS "2/favorites.txt") &&
+                            !strcmp(person_path(RECENT_PATH), PERSON_FOLDERS "2/recent.txt"),
+                        "someone else's lists have another place");
+            reset_favorites();
+            reset_fake_file(FAKE_FD, favorites_file, 0);
+            load_favorites();
+            ok &= check(fake_opened_path(PERSON_FOLDERS "2/favorites.txt") &&
+                            !fake_opened_path(FAVORITES_PATH) && favorite_count == 3U,
+                        "someone else got the first person's Favorites");
+            person_id[0] = 0;
+            reset_favorites();
+            reset_fake_file(FAKE_FD, favorites_file, 0);
+            load_favorites();
+        }
         ok &= check(favorites_loaded && favorite_count == 3U &&
                         favorite_catalog_index(0U) == 0U &&
                         favorite_catalog_index(1U) ==
@@ -827,7 +858,7 @@ static int run_glyph_tests(void) {
                  "scaled or rotated glyph runs changed pixels");
 }
 
-/* Letters that came with a language file (docs/MENU.md, Languages). */
+/* Letters that came with a language file (docs/LANGUAGES.md). */
 static u32 lit_pixels(const char *text) {
     u32 lit = 0U;
     memset(fake_framebuffer, 0, RG34XX_FB_BYTES);
@@ -5146,6 +5177,81 @@ static void press_select(u64 shoulders) {
     (void)handle_event(&event);
 }
 
+static void press_key(u16 code) {
+    struct input_event event = {0};
+    event.type = EV_KEY;
+    event.value = 1;
+    event.code = code;
+    (void)handle_event(&event);
+}
+
+/* The optional unlock code: set with four buttons, asked for on the way out. */
+static int run_unlock_code_tests(void) {
+    struct input_event event = {0};
+    int direction = 0;
+    u32 steps = 0U;
+    int ok = 1;
+
+    menu_lock = 0U;
+    open_test_page(MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_CODE);
+    reset_fake_file(-ENOENT, 0, 0);
+    (void)select_current();
+    ok &= check(code_state == CODE_NEW, "A on an unset code did not ask for one");
+    event.type = EV_KEY;
+    event.value = 1;
+    event.code = BTN_DPAD_DOWN;
+    ok &= check(decode_navigation_event(&event, &direction, &steps) == NAVIGATION_EVENT_NONE,
+                "a press of the code would also move the menu");
+    reset_fake_file(FAKE_FD, "", 0);
+    begin_fake_file_write_capture();
+    press_key(BTN_EAST);
+    press_key(BTN_DPAD_DOWN);
+    press_key(H700_BTN_TL);
+    ok &= check(code_state == CODE_NEW && !fake_rename_calls, "a part of a code was kept");
+    press_key(H700_BTN_TR);
+    end_fake_file_write_capture();
+    ok &= check(!code_state && fake_rename_calls == 1U && fake_write_capture_bytes >= 4U &&
+                    !memcmp(fake_write_capture, "AFIJ", 4U),
+                "the four presses were not kept as the code");
+
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    menu_lock = MENU_LOCK_KIOSK;
+    refresh_menu();
+    memset(fake_held_keys, 0, sizeof(fake_held_keys));
+    fake_held_keys[H700_BTN_TL / 64] = 15UL << (H700_BTN_TL % 64);
+    reset_fake_file(FAKE_FD, "AFIJ", 0);
+    press_key(BTN_SELECT);
+    ok &= check(menu_lock && code_state == CODE_UNLOCK, "the chord did not ask for the code");
+    press_key(BTN_EAST);
+    press_key(BTN_EAST);
+    press_key(BTN_EAST);
+    fake_payload_offset = 0U; /* the file is read again */
+    press_key(BTN_EAST);
+    ok &= check(menu_lock && !code_state && code_wrong && !fake_unlink_calls,
+                "a wrong code unlocked");
+    press_key(BTN_SELECT);
+    press_key(BTN_SELECT); /* gives up */
+    ok &= check(menu_lock && !code_state, "Select did not give up");
+    fake_payload_offset = 0U;
+    press_key(BTN_SELECT);
+    ok &= check(code_state == CODE_UNLOCK, "the chord did not ask again");
+    press_key(BTN_EAST);
+    press_key(BTN_DPAD_DOWN);
+    press_key(H700_BTN_TL);
+    fake_payload_offset = 0U;
+    press_key(H700_BTN_TR);
+    ok &= check(!menu_lock && !code_state && fake_unlink_calls &&
+                    !strcmp(fake_unlink_path, "lock"),
+                "the right code did not unlock");
+
+    /* A damaged file is no code. */
+    menu_lock = MENU_LOCK_KIOSK;
+    reset_fake_file(FAKE_FD, "A?", 0);
+    press_key(BTN_SELECT);
+    ok &= check(!menu_lock && !code_state, "a damaged code kept a grown-up out");
+    return ok;
+}
+
 /* Kid and kiosk mode (docs/MENU.md, Locking the menu). */
 static int run_menu_lock_tests(void) {
     static const u32 kiosk[] = {MENU_NODE_PLAY, MENU_NODE_LISTEN, MENU_NODE_READ,
@@ -5207,6 +5313,7 @@ static int run_menu_lock_tests(void) {
     (void)handle_back();
     ok &= check(home_is(kids, 2U), "B from a game list left kids outside Home");
 
+    ok &= run_unlock_code_tests();
     menu_lock = 0U;
     menu_hidden = hidden;
     (void)go_to_menu_page(MENU_NODE_HOME, 0U);

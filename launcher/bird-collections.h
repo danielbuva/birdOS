@@ -11,6 +11,12 @@
 #define BIRD_COLLECTIONS_H
 
 #define COLLECTION_SUFFIX ".txt"
+/* Room for the folder of whoever plays (bird-person.h) and a name in it. */
+#define COLLECTION_PATH_BYTES (sizeof(COLLECTIONS_PATH) + PERSON_MAX + COLLECTION_NAME_MAX + 32U)
+
+static const char *collections_folder(void) {
+    return person_path(COLLECTIONS_PATH);
+}
 
 static long sys_getdents64(int fd, void *buffer, u64 length) {
     return syscall6(61, fd, (long)buffer, (long)length, 0, 0, 0);
@@ -18,7 +24,8 @@ static long sys_getdents64(int fd, void *buffer, u64 length) {
 
 static __attribute__((noinline, minsize)) void collection_path(
     const char *name, const char *suffix, char *path) {
-    u32 length = append_text(path, 0U, COLLECTIONS_PATH "/");
+    u32 length = append_text(path, 0U, collections_folder());
+    length = append_text(path, length, "/");
     length = append_text(path, length, name);
     (void)append_text(path, length, suffix);
 }
@@ -57,7 +64,7 @@ static __attribute__((noinline, minsize)) void add_collection_name(const char *f
 static __attribute__((noinline, minsize)) void read_collections(void) {
     u64 buffer[128];
     long count;
-    int fd = (int)fixed_open(COLLECTIONS_PATH, O_RDONLY | O_CLOEXEC);
+    int fd = (int)fixed_open(collections_folder(), O_RDONLY | O_CLOEXEC);
     collection_count = 0U;
     if (fd < 0) {
         collections_read = fd == -ENOENT;
@@ -141,7 +148,7 @@ static int take_open_line(char *line, u32 length, void *context) {
 
 /* Reads the rows of the open collection. 0 if it has none. */
 static __attribute__((noinline, minsize)) u32 load_open_collection(void) {
-    char path[sizeof(COLLECTIONS_PATH) + COLLECTION_NAME_MAX + 8U];
+    char path[COLLECTION_PATH_BYTES];
     open_count = 0U;
     collection_path(open_name, COLLECTION_SUFFIX, path);
     if (walk_addresses(path, take_open_line, 0) < 0) open_count = 0U;
@@ -172,8 +179,8 @@ static int edit_line(char *line, u32 length, void *context) {
  * collection with it. */
 static __attribute__((noinline, minsize)) int write_collection(
     const char *name, const char *address, int add) {
-    char path[sizeof(COLLECTIONS_PATH) + COLLECTION_NAME_MAX + 8U];
-    char temp[sizeof(COLLECTIONS_PATH) + COLLECTION_NAME_MAX + 8U];
+    char path[COLLECTION_PATH_BYTES];
+    char temp[COLLECTION_PATH_BYTES];
     struct address_edit edit = {address, -1, 0, 0U};
     long dir;
     int failed;
@@ -199,7 +206,7 @@ static __attribute__((noinline, minsize)) int write_collection(
         fixed_unlink(temp);
         return -1;
     }
-    dir = fixed_open(COLLECTIONS_PATH, O_RDONLY | O_CLOEXEC);
+    dir = fixed_open(collections_folder(), O_RDONLY | O_CLOEXEC);
     if (dir >= 0) {
         (void)sys_fsync((int)dir);
         sys_close((int)dir);
@@ -209,7 +216,7 @@ static __attribute__((noinline, minsize)) int write_collection(
 
 static __attribute__((noinline, minsize)) int collection_holds(
     const char *name, const char *address) {
-    char path[sizeof(COLLECTIONS_PATH) + COLLECTION_NAME_MAX + 8U];
+    char path[COLLECTION_PATH_BYTES];
     struct address_edit edit = {address, -1, 0, 0U};
     collection_path(name, COLLECTION_SUFFIX, path);
     (void)walk_addresses(path, edit_line, &edit);

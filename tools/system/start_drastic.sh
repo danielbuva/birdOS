@@ -14,6 +14,15 @@ roms=/storage/roms
 game=${1##*/}
 stem=${game%.*}
 
+# Someone other than the first person plays (docs/PLAYERS.md): a profile and
+# saves of their own. Their savestates folder already shows in the usual place.
+player=
+if [[ -e /run/bird/player ]]; then
+    IFS= read -r player </run/bird/player && [[ $player =~ ^[a-z0-9]+$ ]] || exit 1
+    first=$profile
+    profile=/storage/.config/bird-players/$player/drastic
+fi
+
 fail() {
     printf 'DraStic could not start. Check %s.\n' "$1" >&2
     exit 1
@@ -50,11 +59,15 @@ save_directory() {
 # Normal profiles are seeded before first use. A newly added component
 # can be missing on an existing card. Never merge over a partial copy.
 if [[ ! -e $profile && ! -L $profile ]]; then
+    [[ -z $player ]] || mkdir -p "${profile%/*}" || fail "$profile"
     tmp=$(mktemp -d "$profile.XXXXXX") || fail "$profile"
     trap 'rm -rf -- "$tmp"' EXIT
     files=()
-    for file in "$defaults"/*; do
-        [[ $file == "$defaults/drastic" ]] || files+=("$file")
+    from=$defaults
+    # The first person's buttons and settings, without what they saved.
+    [[ -z $player || ! -f $first/config/drastic.cfg ]] || from=$first
+    for file in "$from"/*; do
+        case ${file##*/} in drastic|backup|savestates) ;; *) files+=("$file") ;; esac
     done
     cp -a "${files[@]}" "$tmp/" && ln -sT "$defaults/drastic" "$tmp/drastic" &&
         mv -nT "$tmp" "$profile" && [[ ! -e $tmp ]] || fail "$profile"
@@ -63,8 +76,11 @@ fi
 cd "$profile" || fail "$profile"
 [[ -x $defaults/drastic && -f config/drastic.cfg ]] || fail "$profile"
 backup=$roms/nds
+[[ -z $player ]] || backup=/storage/bird-data/Bird/players/$player/nds
 # On case-sensitive storage the catalogue spelling may be the only one.
-if [[ ! -e $backup && ! -L $backup && -d $roms/NDS ]]; then
+if [[ -n $player ]]; then
+    :
+elif [[ ! -e $backup && ! -L $backup && -d $roms/NDS ]]; then
     backup=$roms/NDS
 elif [[ -d $roms/NDS && ! $backup -ef $roms/NDS &&
         ( ! -L backup || backup -ef $backup ) &&
@@ -91,7 +107,22 @@ fi
 cfg=config/drastic.cfg
 settings=$J_CONF
 if [[ ! -e $settings && ! -L $settings ]]; then settings=/dev/null; fi
-options=$(BIRD_GAME="$game" LC_ALL=C awk '
+# The DS speaks the menu's language, and English for those it doesn't have. The
+# file beside its settings holds the number written here. Any other number but the
+# English it came with was picked in DraStic, and stays.
+code= wrote=1 games=
+{ read -r code </storage/bird-data/Bird/state/language; } 2>/dev/null
+if [[ -n $code ]]; then { read -r games </storage/bird-data/Bird/state/game-language; } 2>/dev/null; fi
+if [[ $games == off ]]; then code=; fi
+{ IFS= read -r wrote <language-from-menu; } 2>/dev/null
+case $code in
+    fr) language=2 ;;
+    de) language=3 ;;
+    it) language=4 ;;
+    es) language=5 ;;
+    *) language=1 ;;
+esac
+options=$(BIRD_GAME="$game" LC_ALL=C awk -v language="$language" -v wrote="$wrote" '
     function setting(key,    i, v) {
         for (i = 1; i <= 5; i++) {
             v = values[prefix[i] key]
@@ -118,23 +149,26 @@ options=$(BIRD_GAME="$game" LC_ALL=C awk '
     /^hires_3d = /          { if ($3 != (setting("hires_3d") == "1")) dirty = 1 }
     /^threaded_3d = /       { if ($3 != (setting("threaded_3d") == "1")) dirty = 1 }
     /^fix_main_2d_screen = / { if ($3 != (setting("follow_3d_renderer") == "1")) dirty = 1 }
+    /^firmware.language = / { if ($3 != wrote) language = $3; else if ($3 != language) dirty = moved = 1 }
     END {
         print setting("microphone_sensitivity")
         print setting("shader")
         print (setting("hires_3d") == "1"), (setting("threaded_3d") == "1"), \
-              (setting("follow_3d_renderer") == "1"), dirty + 0
+              (setting("follow_3d_renderer") == "1"), language, moved + 0, dirty + 0
     }
 ' "$settings" "$cfg") || fail "$settings and $cfg"
 {
     IFS= read -r mic
     IFS= read -r shader
-    read -r hires threaded follow dirty
+    read -r hires threaded follow language moved dirty
 } <<<"$options" || fail "$cfg"
 if [[ $dirty == 1 ]]; then
     if [[ -L $cfg ]]; then cfg=$(readlink -f "$cfg") || fail "$profile/config"; fi
     sed -i -e "s/^hires_3d = .*/hires_3d = $hires/" \
         -e "s/^threaded_3d = .*/threaded_3d = $threaded/" \
-        -e "s/^fix_main_2d_screen = .*/fix_main_2d_screen = $follow/" "$cfg" || fail "$cfg"
+        -e "s/^fix_main_2d_screen = .*/fix_main_2d_screen = $follow/" \
+        -e "s/^firmware.language = .*/firmware.language = $language/" "$cfg" || fail "$cfg"
+    [[ $moved == 0 ]] || printf '%s\n' "$language" >language-from-menu || fail "$profile/language-from-menu"
 fi
 
 # control-gen only supplied a link to this same database and the command

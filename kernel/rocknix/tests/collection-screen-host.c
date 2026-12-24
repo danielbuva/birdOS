@@ -33,6 +33,10 @@ static const char *host_path(const char *path) {
     static int next;
     char *to = out[next++ & 3];
     const char *name = strrchr(path, '/');
+    if (!strncmp(path, PERSON_FOLDERS, strlen(PERSON_FOLDERS))) {
+        snprintf(to, sizeof(out[0]), "%s/players/%s", root, path + strlen(PERSON_FOLDERS));
+        return to;
+    }
     if (!strncmp(path, COLLECTION_DIRECTORY, strlen(COLLECTION_DIRECTORY)))
         snprintf(to, sizeof(out[0]), "%s/collections%s", root,
                  path + strlen(COLLECTION_DIRECTORY));
@@ -260,6 +264,18 @@ int main(void) {
     press(BIRD_BUTTON_A);
     run("edit\nloose\n");
     CHECK(!get("collections/loose.txt"));
+
+    /* Somebody else's collections are theirs. */
+    put("player", "2\n");
+    snprintf(path, sizeof(path), "%s/players", directory);
+    CHECK(!mkdir(path, 0700));
+    snprintf(path, sizeof(path), "%s/players/2", directory);
+    CHECK(!mkdir(path, 0700));
+    type("kart");
+    press(BTN_START);
+    run("new\nSNES/one.sfc\n");
+    CHECK(get("players/2/collections/kart.txt"));
+    CHECK(!get("collections/kart.txt"));
 
     /* A request that is not whole does nothing. */
     run("new\nSNES/one");

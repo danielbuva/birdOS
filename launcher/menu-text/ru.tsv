@@ -1,4 +1,4 @@
-# The menu in Russian: the English text, a tab, this language (docs/MENU.md, Languages).
+# The menu in Russian: the English text, a tab, this language (docs/LANGUAGES.md).
 # An id and a colon before the English text is for one row or word only.
 #
 # Rows
@@ -55,6 +55,7 @@ RESUME GAME	ПРОДОЛЖАТЬ
 STORAGE	ПАМЯТЬ
 CARD 2	SD 2
 RAM RESERVE	РЕЗЕРВ ОЗУ
+manage.players:PLAYERS	ИГРОКИ
 LICENSES	ЛИЦЕНЗИИ
 PROBLEM REPORT	ОТЧЕТ О СБОЕ
 #
@@ -180,3 +181,11 @@ EACH KEEPS ITS OWN SAVES	У КАЖДОГО СВОИ СОХРАНЕНИЯ
 SOME GAMES FAIL ON THE OTHER	НЕ ВСЕ ИГРЫ ПОЙДУТ
 START: EMULATOR, POWER	START: ЭМУЛЯТОР, ПИТАНИЕ
 TOGETHER	ВМЕСТЕ
+UNLOCK CODE	КОД СНЯТИЯ
+CODE	КОД
+WRONG CODE	НЕВЕРНЫЙ КОД
+L1 L2 R1 R2 SELECT UNLOCKS	L1 L2 R1 R2, SELECT: СНЯТЬ
+UNLOCKING ASKS FOR 4 BUTTONS	ДЛЯ СНЯТИЯ НУЖНЫ 4 КНОПКИ
+USE IN GAMES	И В ИГРАХ
+GAMES FOLLOW WHERE THEY CAN	ИГРЫ МЕНЯЮТСЯ, ГДЕ МОГУТ
+GAMES KEEP THEIR OWN LANGUAGE	У ИГР СВОЙ ЯЗЫК

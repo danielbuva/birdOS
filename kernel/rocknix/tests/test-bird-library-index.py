@@ -383,6 +383,9 @@ index["main"](["--no-normalize", str(card)])
         rpg = state / "collections" / "rpg.txt"
         rpg.write_text("/storage/roms/SNES/Twin.sfc\n/storage/roms/SNES/Old.sfc\n"
                        "/storage/media/LISTEN/song.mp3\n/storage/roms/SNES/never-there.sfc\n")
+        friend = self.card / "Bird" / "players" / "2" / "collections"
+        friend.mkdir(parents=True)
+        (friend / "mine.txt").write_text("/storage/roms/SNES/Old.sfc\n")
         run_index(str(self.card))
 
         # A rename, a move into a folder, and a game copied twice before the
@@ -402,6 +405,7 @@ index["main"](["--no-normalize", str(card)])
         self.assertEqual(rpg.read_text(),
                          f"/storage/roms/SNES/Twin.sfc\n{new}\n"
                          "/storage/media/LISTEN/Song.mp3.mp3\n/storage/roms/SNES/never-there.sfc\n")
+        self.assertEqual((friend / "mine.txt").read_text(), f"{new}\n")
         moves = (self.card / "Bird" / "library" / "moves.tsv").read_text()
         self.assertIn(f"/storage/roms/SNES/Old.sfc\t{new}\n", moves)
         # One copy goes, and what is left is no guess any more.

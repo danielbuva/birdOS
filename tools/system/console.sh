@@ -324,6 +324,20 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 install -m755 /recipe/bird-link.sh usr/bin/bird-link
+# Manage > Players (docs/PLAYERS.md). Runs from its row, and once behind the menu
+# when someone other than the first person plays.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped. The guide
+# joins it once its letters are made before this step (apps/guide/build.sh).
+menu_flags=(-DMENU_NO_GUIDE)
+if [[ -f /tmp/guide/guide-font.h ]]; then menu_flags=(-I/tmp/guide /kit/apps/guide/guide.c -lm); fi
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
+    /kit/apps/notes/notes.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c "${menu_flags[@]}"
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
 # bird-init's table starts "pipewire -c bird.conf", the one audio process.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
@@ -341,8 +355,6 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 # system's python3; a card made without that choice leaves the folder out.
 install -d usr/lib/bird-import
 install -m644 /import/import_os_saves.py /import/import_screen.py /import/relocate.py usr/lib/bird-import/
-# The menu's words in other languages, read by the menu when one is chosen (docs/MENU.md).
-python3 -B /kit/generate-launcher-menu.py --languages usr/share/bird-menu
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
