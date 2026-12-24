@@ -22,7 +22,7 @@ only what the task needs:
 | PID 1, services, device events | [SUPERVISOR](docs/SUPERVISOR.md) |
 | The public alpha: decisions, checklist, known problems | [ALPHA](docs/ALPHA.md) |
 | Every menu row and app a tester can see, how each was tried, what a handheld still has to show | [TESTER_PASS](docs/TESTER_PASS.md) |
-| Making the menu interchangeable: the contract, adding a frontend and its check, what is still a proposal | [FRONTENDS](docs/FRONTENDS.md) |
+| Making the menu interchangeable: the contract, adding a frontend or a look and its check, what is still a proposal | [FRONTENDS](docs/FRONTENDS.md) |
 | Configurator, packs, a card made from choices | [CHOICES](docs/CHOICES.md), [configurator](configurator/README.md) |
 | Apps: package format, starting, data, the app store (draft) | [APPS](docs/APPS.md) |
 | App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
@@ -46,7 +46,7 @@ only what the task needs:
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
 | Models of the start, saves, power, updates, sound, a game's life and the split kernel, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [sound](tools/sound-model/README.md), [a game's life](tools/game-model/README.md), [split kernel](tools/kernel-split/model) |
-| Can a save be lost: model and exFAT power-cut test | [tools/save-model](tools/save-model/README.md) |
+| Can a save be lost: model, exFAT power-cut test, all-night run on a handheld | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |

@@ -1,0 +1,11 @@
+birdapp	1
+id	lookout
+number	1
+version	0.1
+name	Lookout
+about	A round card of bird slides past a lens
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	LOOKOUT
+menu	1
