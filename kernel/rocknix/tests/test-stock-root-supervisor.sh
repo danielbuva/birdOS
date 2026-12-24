@@ -409,7 +409,7 @@ adoption' ] && [ -z "$PLAYER$PLAYER_LOST$ADOPTION_PID" ] && ! kill -0 "$WAS" 2>/
 rm -f "$PLAY_LOG"
 # The menu's row reaches it by both ways.
 [ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
-grep -Eq '^		10\|.*\|27\) return 0 ;;' "$SUPERVISOR"
+grep -Eq '^		10\|.*\|27\|28\) return 0 ;;' "$SUPERVISOR"
 
 
 # A limit runs the gate, a watcher that is stopped again, and the fold. A
