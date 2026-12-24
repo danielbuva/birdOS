@@ -24,6 +24,13 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 2. **A card that stops while nobody waits is not noticed.** A waiter checks the time, but perhaps there
    is none. The background steps need to check it too. Until then the 16 s watchdog is what ends it.
 
+## How progress is judged
+
+Blood lets a run stand still only where no action is possible, so an optional action, such as one more CPU
+running into a late page, would count as one that must come and could hide a hang. The progress pass
+therefore adds "nothing happens" to every state (`Rules.idle`). The safety pass runs without it, so that a
+state with no action still shows. All results above are with it; adding it changed none of them.
+
 ## Run it
 
 Blood 0.0.21 (tag `v0.0.21`, early pre-alpha). In a container or throwaway directory, not on a handheld:
