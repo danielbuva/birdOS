@@ -266,6 +266,13 @@ rescue tool do this now, host tested only. The launch routes are step 3.
 Without this change, each combination would need its own signature, and the
 browser can't hold the key.
 
+## ScummVM
+
+Off unless someone adds it (dani, 2026-12-24): no preset but Full has it, and it is offered as untested, with its
+two data parts listed under it, off, each with a line on who needs it. No ScummVM game has been started on a
+handheld yet. A card that has ScummVM keeps it through an update, and its data files with it. This is for builds after
+20: the page's download is off, and the data parts exist in no build of 20.
+
 ## Before an option appears on the page
 
 How Wi-Fi, Bluetooth and HDMI become parts of the build is planned in

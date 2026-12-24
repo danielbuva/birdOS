@@ -507,9 +507,12 @@ class Chooser(unittest.TestCase):
         # Choices are the parts a card can leave out. The rest is listed, not offered.
         self.open()
         self.assertEqual(self.page.locator("#groups input").evaluate_all("e => e.map(i => i.value)"),
-                         ["books", "arcade", "psp", "nds"])
+                         ["books", "arcade", "psp", "nds", "scummvm", "scummvm-cjk", "scummvm-ultima"])
+        # ScummVM is added here by whoever wants it (dani): no preset most people take has it.
+        self.assertEqual(self.page.locator("#groups input:checked").evaluate_all(
+            "e => e.map(i => i.value).filter(v => v.startsWith('scummvm'))"), [])
         presets = self.page.locator("[data-preset]").evaluate_all("e => e.map(i => i.dataset.preset)")
-        self.assertEqual(presets, ["ultra-minimal", "standard"])
+        self.assertEqual(presets, ["ultra-minimal", "standard", "full"])  # Full differs by ScummVM
         expect(self.page.locator("#sum-size")).to_have_text("About 289 MB to download")
         expect(self.page.locator("#included-tried")).to_contain_text("Game Boy")
         expect(self.page.locator("#included-tried")).to_contain_text("Music player")
@@ -520,7 +523,7 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#sum-size")).to_have_text("About 171 MB to download")
         # Old links name the systems inside a part.
         for fragment, chosen in [("#p=minimal&add=sys-mame,music", ["arcade"]),
-                                 ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds"]),
+                                 ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "scummvm", "scummvm-cjk", "scummvm-ultima"]),
                                  ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo",
                                   ["books", "psp", "nds"])]:
             self.page.goto("about:blank")
