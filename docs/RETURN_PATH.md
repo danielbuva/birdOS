@@ -327,6 +327,7 @@ measure what is left first.
    game, 60 Hz and one at 50. `provider` should come 30 to 50 ms sooner. The menu's picture must be whole after every one, with no
    flash of black. Then a DraStic and a PSP game after such an exit, and a game ended with
    `kill -9` of RetroArch: the menu must come back each time. Then it can be on for everyone.
+   Leave `/run/bird/game-switch` away meanwhile: the [switch](GAME_SWITCH.md) does nothing beside it.
 10. **An arcade game's 160 ms**, with build 17 and one named Neo Geo or CPS game. Ten exits each with
     `bird-return-latency.py -n 10 --auto-exit 8`, in the order A B C D D C B A, five at a time. Compare the median of `provider` and `menu`.
 
