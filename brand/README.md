@@ -30,5 +30,5 @@ heavier line and larger eyes. The start picture leaves the area of the menu free
 is `svg/start-picture.svg` at its own size as plain RGB. A new start picture needs its checksum in the files that
 `git grep` finds for the old one.
 
-Owed before the first release ([M18](../docs/ALPHA.md)): a look at registered trademarks and a reverse-image search by eye (a text search found
+Owed before the first release ([M18](../docs/ALPHA.md)): a look at the EU and WIPO trademark registers (the US one is done) and a reverse-image search by eye (a text search found
 no orange quail with a body that becomes its curl), and the start picture seen on a handheld.

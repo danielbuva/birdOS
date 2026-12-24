@@ -65,9 +65,6 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- **The kernel that spares three card reads** (`folder_pages`, `loop_read_only`, `closed_list`, [why](SD_CARD.md#folders-on-the-data-partition)) against the same kernel without them.
-  Files and steps: project files `boot-audit/trial-kernel-reads`. One start of each to watch, then eight of each alone. Expected (estimate): applications ready at 300 to 325 ms, today 375.
-  No risk for data found in the emulator, with cuts, missing writes, full cards and repairs ([1, 2](SD_CARD.md#folders-on-the-data-partition), [3](STORAGE.md#storage-without-orphan_file)).
 - The kernel split's test module ([publish](../tools/kernel-split/publish/README.md)), before anything is mounted.
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
