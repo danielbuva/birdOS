@@ -131,6 +131,7 @@
    "portmaster",
    "rom-folders",
    "save-import",
+   "scummvm",
    "sys-scummvm",
    "usb-host",
    "wifi"
@@ -932,6 +933,10 @@
    "core": "easyrpg",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".easyrpg"
+   ],
    "requires": []
   },
   {
@@ -1471,6 +1476,9 @@
    "core": "scummvm",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".scummvm"
+   ],
    "requires": []
   },
   {

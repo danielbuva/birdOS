@@ -238,9 +238,11 @@ def offer(model: dict) -> dict:
     later = src["later"]
     if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
         raise SystemExit("offer: unknown row in later")
+    rows = choices(src["choices"], by_id)
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
-            "base_bytes": src["base_bytes"], "choices": choices(src["choices"], by_id),
-            "hidden": sorted(hidden), "tried": tried}
+            "base_bytes": src["base_bytes"], "choices": rows,
+            # A part whose every system is hidden is hidden with them.
+            "hidden": sorted({*hidden, *(r["id"] for r in rows if set(r["covers"]) <= set(hidden))}), "tried": tried}
 
 
 def choices(rows: list, by_id: dict) -> list:

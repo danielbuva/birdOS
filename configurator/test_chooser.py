@@ -683,7 +683,7 @@ class Chooser(unittest.TestCase):
         wanted = ["quit", *usual[1:4], "favorites", *usual[5:8], "play"]
         self.assertEqual(order(), wanted)
         # Manage and Quit can move, but not lose their tile.
-        self.assertEqual(tiles.nth(0).locator("option:disabled").evaluate_all("els => els.map(e => e.value)"), ["create"])
+        self.assertEqual(tiles.nth(0).locator("option:disabled").evaluate_all("els => els.map(e => e.value)"), ["create", "collections"])
         self.assertEqual(tiles.nth(8).locator("option:disabled").count(), 0)
 
         def row(name):
