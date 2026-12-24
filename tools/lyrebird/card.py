@@ -3,6 +3,7 @@
 a tape side by side), art for some games and none for others, and a kept photo.
 Every title and picture is invented here. usage: card.py STORAGE  (run by
 tools/look/demo.py). Needs Pillow."""
+import os
 import pathlib
 import struct
 import sys
@@ -55,6 +56,12 @@ def write_art(folder, system, games):
 
 
 def main(card):
+    # What a theme's start archive may hold, for the test of a cold start.
+    built = os.environ.get("LYREBIRD_BUILT_CHOICE")
+    if built:
+        theme = card.parent / "opt/bird/theme"
+        theme.mkdir(parents=True)
+        (theme / "choice").write_text(built + "\n")
     data = card / "bird-data"
     (data / "Bird/apps").mkdir(parents=True, exist_ok=True)
     (data / "Bird/apps/installed.tsv").write_text(
