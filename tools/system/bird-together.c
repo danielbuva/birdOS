@@ -26,7 +26,7 @@
  * while. The guest waits for this many answers in a row before its game. */
 #define STEADY 40
 /* The one line where the link is chosen. To be fitted to what two units measure. */
-#define LINK_NOTE "Bluetooth: more lag, worse with pad or headset"
+#define LINK_NOTE "Bluetooth: slower to join, a bit more lag"
 enum way { DIRECT, BLUE, SHARED };
 
 /* What runs where. A folder that is not here can't be played together. */
