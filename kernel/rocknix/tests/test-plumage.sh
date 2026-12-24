@@ -17,6 +17,10 @@ sh "$ROOT/apps/plumage/build.sh" "$TMP/theme" "$TMP/packs/good" "$TMP/credits"
 grep -q plumage "$TMP/theme/early/menu"
 python3 -c 'import PIL' 2>/dev/null || { echo "skip - no Pillow, nothing was drawn"; exit 0; }
 python3 -B "$ROOT/tools/plumage/hostile.py" "$TMP/packs"
+# Many more damaged start files, given to the reader itself.
+clang -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function,shift,alignment,pointer-overflow \
+	-fno-sanitize-recover=all '-DBIRD_LOOK="plumage/look.h"' -o "$TMP/reader" "$ROOT/tools/plumage/reader.c"
+"$TMP/reader" "$TMP/packs/good/start.bird" 5000 "$(date +%s)"
 # All of it in one go, where a browser is there to paint.
 if NODE_PATH=${NODE_PATH:-$(npm root -g 2>/dev/null)} node -e 'require("playwright")' 2>/dev/null; then
 	mkdir "$TMP/whole"
