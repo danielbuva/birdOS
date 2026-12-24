@@ -18,6 +18,7 @@
 set -u
 
 RUN=${BIRD_NETPLAY_DIR:-/run/bird/netplay}
+SAVES_RUN=${BIRD_SAVES_RUN:-/run/bird}
 FLAG=${BIRD_NETWORK_FLAG:-/run/bird/network-request}
 NETWORK=${BIRD_NETWORK_PROGRAM:-/flash/bird/bird-network.sh}
 SYSTEMCTL=${BIRD_SYSTEMCTL_PROGRAM:-/usr/bin/systemctl}
@@ -40,6 +41,8 @@ SYS_BT=${BIRD_SYS_CLASS_BLUETOOTH:-/sys/class/bluetooth}
 # On the card: the switch is saved, so a cut-off session must not leave it on.
 BT_OFF=${BIRD_LINK_BT_MARK:-/storage/bird-data/Bird/state/link-bt-was-off}
 PSP_INI=${BIRD_PSP_CONFIG:-/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini}
+# Whose resume point is aside (retroarch_netplay in run-content.sh).
+RESUME=${BIRD_LINK_RESUME:-/storage/bird-data/Bird/state/link-resume}
 # Tries at the password before the link closes.
 GUESSES=5
 GRACE=${BIRD_LINK_GRACE:-3}
@@ -235,6 +238,24 @@ psp_session() {
 		"MacAddress = $mac" >"$RUN/psp.ini" && psp_write "$RUN/psp.ini"
 }
 
+# The game's last progress may still be on its way to the card (bird-save-queue.h).
+# The link starts from the card's save, so it waits for the writer. What the
+# card refused is refused here too: written later, it would undo what the link
+# saved. Opened from Play, the game goes on from it and saves it again.
+saves_written() {
+	local claim path
+	for ((i = 0; i < TRIES * 2; i++)); do
+		compgen -G "$SAVES_RUN/unsaved-*/job" >/dev/null || break
+		sleep 0.2
+	done
+	for claim in "$SAVES_RUN"/unsaved-*/; do
+		path=
+		[ ! -e "${claim}superseded" ] || continue
+		{ IFS= read -r -d '' path <"${claim}0.path"; } 2>/dev/null
+		[[ $path != *"/${1##*/}"* ]] || { say save=not-on-the-card; return 1; }
+	done
+}
+
 # What run-content.sh adds to the one game named here. Saves: docs/NETPLAY.md.
 session() {
 	local role=$1 kind=$2 rom=$3 server=$4 part digits=
@@ -247,6 +268,8 @@ session() {
 		return
 	fi
 	rm -f "$RUN/args"
+	# The guest of a two-player game never opens its own save.
+	[ "$role:$kind" = join:netplay ] || saves_written "$rom" || return 1
 	printf '%s\n' "$rom" >"$RUN/game" && printf '%s\n' "$role" >"$RUN/role" &&
 		printf '%s\n' "$kind" >"$RUN/kind" || return 1
 	{
@@ -294,6 +317,25 @@ session() {
 	esac >"$RUN/args"
 }
 
+# The resume point comes back if the link left the save alone, also when the
+# power went or the game was killed. One that is newer than the link stays.
+resume_back() {
+	local copy save state file
+	[ -e "$RESUME" ] || return 0
+	{ IFS= read -r copy && IFS= read -r save && IFS= read -r state; } <"$RESUME" || { rm -f "$RESUME"; return; }
+	for file in "$state"/*.state.auto; do
+		[ ! -e "$file" ] || copy=
+	done
+	for file in "$save"/*.srm; do
+		[ -z "$copy" ] || [ ! -e "$file" ] || cmp -s "$file" "$copy/${file##*/}" || copy=
+	done
+	for file in ${copy:+"$copy.resume"/*}; do
+		[ ! -e "$file" ] || mv "$file" "$state/" || return 1
+	done
+	sync
+	rm -f "$RESUME"
+}
+
 forget() { "$IWCTL" known-networks "$SSID" forget >/dev/null 2>&1 || :; }
 
 stop() {
@@ -301,6 +343,7 @@ stop() {
 	if [ -r "$RUN/guard.pid" ] && read -r pid <"$RUN/guard.pid"; then
 		kill "$pid" 2>/dev/null || :
 	fi
+	resume_back || say resume=not-restored
 	psp_restore || say psp=not-restored
 	if [ -r "$RUN/btlink.pid" ] && read -r pid <"$RUN/btlink.pid"; then
 		kill "$pid" 2>/dev/null || :
@@ -340,6 +383,6 @@ case "$1" in
 	wait) wait_host "${2:-$HOST_ADDRESS}" ;;
 	session) session "$2" "$3" "$4" "${5:-$HOST_ADDRESS}" ;;
 	# Before any session of this start, so no relay of ours holds the radio.
-	tidy) psp_restore; bt_down ;;
+	tidy) resume_back; psp_restore; bt_down ;;
 	stop) stop ;;
 esac

@@ -66,7 +66,7 @@ the problem. Other link games would not work. In the way:
   answers. A hotspot that keeps its clients apart will not do.
 - **PSP** changes four lines in `ppsspp.ini` (WLAN on, who serves, the server's
   address, a fixed address for each side) and puts the old ones back after the
-  game. After a power cut they come back at the next Play > Together.
+  game. After a power cut they come back at the next start.
 - Both sides need the same build: netplay needs the same core and options.
   Resume, rewind, run-ahead and preemptive frames are off while linked.
 
@@ -84,7 +84,12 @@ is one file test at each launch. No port is open unless a session is running.
 - **Resume point:** it holds the cartridge's memory, so loading it later would
   undo what the link saved, such as a trade. It is moved aside for the session
   and returned only if the save did not change. If it did, the next start boots
-  the game from its save. After a power cut it stays in `GAME.resume`.
+  the game from its save. After a power cut or a kill, `bird-link tidy` does the same behind the
+  next start's menu (`Bird/state/link-resume` names the game). It also puts Bluetooth and PPSSPP's lines back.
+- **The last game's progress** may still be on its way from memory to the card. A linked game waits for
+  it. If the card refused it, the link refuses that game: open it from Play first.
+- **A link nobody owns**, after a supervisor that died, is ended before any other game starts. A guest's game
+  would otherwise run alone with its saves off.
 - A launch that cannot say where the saves are is refused.
 
 ## Who can reach it
@@ -133,6 +138,10 @@ no game has run over it on a radio.
   one L2CAP channel: the guest's game connects to its own handheld, the relay
   takes it across, the host's relay connects to the host's game. The games and
   RetroArch are unchanged. No kernel option or network stack.
+- Gambatte hangs up after two silent seconds and connects again. Bytes still in the air from before would
+  put every later one a place too late, in a trade too. So the guest's relay numbers its connections and drops
+  everything until the host has answered the last one.
+- Checked over every order of messages by the [model](../tools/game-model/README.md).
 - The host becomes findable only while it waits, named `birdOS-link`, and takes
   its own name back. The guest offers the code only to handhelds of that name,
   never to other people's devices. Five wrong codes close it, one guest ends the

@@ -385,6 +385,21 @@ noted. The table above predates that fix.
 **48 ms needs no code of its own any more** (2026-12-24). `audio_latency` is already a setting for each
 system, so `gb.audiolatency=48`, or a core's override, is the whole change. It stays 64 everywhere until the trial on light
 systems (`late.py sound`, [how](FRAME_LATENCY.md#trial-on-a-unit-check-b6)) has passed.
+
+**First run at 48 ms on C** (build 17, 2026-12-24, Kirby on Game Boy and Yoshi's Island on SNES, two starts each way, speaker muted, 1416 MHz):
+
+| | 64 ms, as installed | 48 ms |
+| --- | --- | --- |
+| Taken at a time | 512 samples, 10.7 ms | 256 samples, 5.3 ms |
+| Waiting at the card, one look a start | 12.7 to 19.0 ms | 5.7 to 9.3 ms |
+| Least left at the card | 9.6 to 9.9 ms | 4.2 to 4.8 ms |
+| Card dry, sum of four starts | 42.8 ms | 10.6 ms |
+| Late pictures in play | 0 | 0 |
+
+No worse than 64, with about half the reserve. The card alone is about 8 ms sooner by these averages. The whole way from a press to the sound
+wasn't measured in this run, nor listened to. Still owed before it is switched on for light systems: `press-sound` at both values, also with a busy
+handheld, and headphones.
+
 The SDL value for ports waits in [sound-ports.patch](../tools/system/sound-ports.patch), which no build
 reads: `git apply tools/system/sound-ports.patch` once it has passed on a unit.
 

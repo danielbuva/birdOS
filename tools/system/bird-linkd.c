@@ -231,11 +231,16 @@ static int game_connect(int port)
 }
 
 /* Carries until the radio link ends. The guest has listeners, the host none.
+ * A game may leave and connect again: Gambatte does after two silent seconds.
+ * What the other side sent before it heard of that belongs to the old
+ * connection. One such byte would put every later one a place too late, in a
+ * trade too, so the guest numbers its 'O's and drops all until the host has
+ * answered the last one.
  * One message waits in each direction at most, so neither can hold up the other. */
 static void carry(int radio, const int *listeners)
 {
-    int game = -1;
-    uint8_t out[CHUNK + 1], in[CHUNK + 1];
+    int game = -1, answered = 1;
+    uint8_t number = 0, out[CHUNK + 1], in[CHUNK + 1];
     ssize_t out_size = 0, in_size = 0, in_done = 0;
     int64_t asked = 0;
     while (!ended) {
@@ -260,14 +265,14 @@ static void carry(int radio, const int *listeners)
                 int one = 1;
                 game = accept(listeners[i], NULL, NULL);
                 setsockopt(game, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-                out[0] = 'O', out[1] = i, out_size = 2;
+                out[0] = 'O', out[1] = i, out[2] = ++number, out_size = 3, answered = 0;
             }
         if (files[0].revents & (POLLIN | POLLHUP | POLLERR) && !in_size) {
             ssize_t n = recv(radio, in, sizeof(in), MSG_DONTWAIT);
             if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR))
                 break;
             if (n >= 2 && in[0] == 'D') {
-                if (game >= 0)
+                if (game >= 0 && answered)
                     in_size = n, in_done = 1;
             } else if (n == 2 && in[0] == 'W' && !listeners && in[1] < GAMES) {
                 if (listening(ports[in[1]])) {
@@ -278,14 +283,18 @@ static void carry(int radio, const int *listeners)
                 char name[16];
                 snprintf(name, sizeof(name), "ready-%s", game_name[in[1]]);
                 note(name);
-            } else if (n == 2 && in[0] == 'O' && !listeners && in[1] < GAMES) {
+            } else if (n == 3 && in[0] == 'O' && !listeners && in[1] < GAMES) {
                 if (game >= 0)
                     close(game);
-                if ((game = game_connect(ports[in[1]])) < 0)
-                    out[0] = 'X', out_size = 1;
-                else
-                    out_size = 0;
-            } else if (n == 1 && in[0] == 'X' && game >= 0) {
+                game = game_connect(ports[in[1]]);
+                out[0] = 'O', out[1] = game < 0 ? GAMES : in[1], out[2] = in[2], out_size = 3;
+            } else if (n == 3 && in[0] == 'O' && listeners && game >= 0 && in[2] == number) {
+                answered = 1;
+                if (in[1] >= GAMES) {
+                    close(game);
+                    game = -1, out_size = 0;
+                }
+            } else if (n == 1 && in[0] == 'X' && game >= 0 && answered) {
                 close(game);
                 game = -1, out_size = 0;
             }
