@@ -230,7 +230,7 @@ bool bird_save_handed(void)
    return bird_handed;
 }
 
-int bird_state_keep_copy(const char *path, int slot);
+int bird_state_keep_copy(const char *path, int slot, const char *note);
 
 /* The writer. No settings, core or driver exists in this process. */
 static int bird_job_run(const char *claim)
@@ -278,8 +278,11 @@ static int bird_job_run(const char *claim)
    snprintf(file, sizeof(file), "%s/kept", claim);
    if (job.keep && access(file, F_OK))
    {
-      /* Without room for the copy the old state stays, and this one in RAM. */
-      if (!lstat(path, &st) && bird_state_keep_copy(path, job.slot) < 0)
+      /* Without room for the copy the old state stays, and this one in RAM.
+       * The copy names its unfinished file where the state's will be. */
+      char note[96];
+      snprintf(note, sizeof(note), "%s/stage", claim);
+      if (!lstat(path, &st) && bird_state_keep_copy(path, job.slot, note) < 0)
          goto done;
       if (!bird_save_buffer(file, "1", 1, false))
          goto done;

@@ -254,7 +254,8 @@ static bool bird_save_chunk(struct bird_save *out, const void *data, size_t leng
 /* A whole copy under another name, on the card with its folder when it says
  * so. exFAT can lose a file that is renamed to a new name (tools/save-model),
  * while a copy has blocks of its own: a cut leaves the old file as it was. */
-static inline bool bird_save_copy(const char *from, const char *to)
+static inline bool bird_save_copy(const char *from, const char *to,
+      const char *note)
 {
    char data[16384];
    struct stat st;
@@ -263,6 +264,8 @@ static inline bool bird_save_copy(const char *from, const char *to)
    bool ok;
    int fd = open(from, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
    ok = fd >= 0 && !fstat(fd, &st) && (out = bird_save_begin(to, false));
+   if (ok && note)    /* before any byte, for a kill during the copy */
+      bird_save_note(out, note);
    while (ok && (n = read(fd, data, sizeof(data))) > 0)
       ok = bird_save_chunk(out, data, n);
    if (ok && !n)    /* a list shows the date */
