@@ -1,53 +1,46 @@
 2000 .
-600 p 01-home
-800 d
-600 p 02-listen
-800 d
-800 d
-800 d
-80 p 03-flying
-700 d
-800 d
-900 p 04-quit
-700 d
-700 a
-100 p 05-blooming
-900 p 06-play
-700 d
-700 a
-1400 p 07-systems
-600 a
-2000 p 08-games
-350 d
-300 d
-300 d
-300 d
-1000 p 09-games-scrolled
-700 y
-1400 p 10-add-to
-700 b
-700 b
-700 b
-700 b
+900 p 01-home
 900 d
-200 d
-200 d
-200 d
-200 d
-1200 p 11-manage
-700 a
-1200 p 12-manage-inside
+900 d
+900 d
 700 d
+80 p 02-flying
+900 d
+900 d
+700 u
+500 u
+500 u
+500 u
+500 u
+500 u
+900 a
+100 p 03-blooming
+900 p 04-play
+600 d
+700 a
+1200 p 05-systems
 600 a
-1500 p 13-deeper
+1500 p 06-box-art
+600 d
+900 d
+900 p 07-scrolled
+700 y
+1200 p 08-add-to
 700 b
+900 b
+600 d
+700 a
+900 d
+900 p 09-no-art
 700 b
-700 b
+600 b
+600 b
 900 .
 700 a
 700 d
 700 a
+600 d
 700 a
-900 d
-900 p 14-games-again
+600 d
+900 p 10-picking
 700 a

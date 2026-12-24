@@ -430,6 +430,12 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 
 		ticks[T_UNPACKED] = ticks[T_PLACED] = counter();
 		err = !bytes || !placed(bytes) ? ODD : told.err ? told.err : tell_rest();
+		/*
+		 * The archive is still arriving, so U-Boot can't be read now. Start again:
+		 * the count then leads to U-Boot with a card that is free.
+		 */
+		if (err && leave_archive)
+			err = BROKEN;
 	}
 	if (!err && leave_archive)
 		err = card_going();

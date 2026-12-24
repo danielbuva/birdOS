@@ -4,8 +4,9 @@ A theme for the menu as big cards standing one behind the other. The chosen card
 names of the next four stand above and behind it. A red cardinal sits on the front card and hops
 when it changes.
 
-State: in the source, **on no unit**, in no build. Host runs only, not yet the emulated handheld
-(`tools/frontend/check.py`). Not meant for build 20.
+State: in the source, **on no unit**, in no build. Host runs and the emulated handheld
+(`tools/frontend/check.py` with `adaaa=10 uaa=22 uaua=11`, Ubuntu 6.8 arm64 kernel: passes,
+no wake-ups in the quiet seconds). Not meant for build 20.
 
 The idea of walking through cards in depth comes from the
 NPE theme by riquenunes for Pegasus, itself after
