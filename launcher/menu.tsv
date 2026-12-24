@@ -65,6 +65,7 @@ manage.hardware.battery	BATTERY	page
 manage.hardware.battery.limit	CHARGE LIMIT	setting	charge-limit
 manage.hardware.battery.passthrough	PASSTHROUGH	setting	passthrough
 manage.hardware.battery.power	POWER	setting	power-mode
+manage.hardware.battery.light	RED LIGHT AT	setting	low-light
 manage.hardware.sleep	SLEEP	page
 manage.hardware.sleep.auto	AUTO SLEEP	setting	auto-sleep
 manage.hardware.sleep.off	OFF AFTER	setting	off-after
@@ -116,6 +117,16 @@ resume-game	word	OFF	off	STARTS IN THE MENU
 language	word	ENGLISH		THE MENU'S OWN WORDS
 language	word	ESPAÑOL	es	EL MENÚ EN ESPAÑOL
 language	word	BRASIL	pt	MENU EM PORTUGUÊS DO BRASIL
+low-light	word	35%		GREEN ABOVE IT, RED FROM IT
+low-light	word	40%	40	GREEN ABOVE IT, RED FROM IT
+low-light	word	45%	45	GREEN ABOVE IT, RED FROM IT
+low-light	word	50%	50	GREEN ABOVE IT, RED FROM IT
+low-light	word	5%	5	GREEN ABOVE IT, RED FROM IT
+low-light	word	10%	10	GREEN ABOVE IT, RED FROM IT
+low-light	word	15%	15	GREEN ABOVE IT, RED FROM IT
+low-light	word	20%	20	GREEN ABOVE IT, RED FROM IT
+low-light	word	25%	25	GREEN ABOVE IT, RED FROM IT
+low-light	word	30%	30	GREEN ABOVE IT, RED FROM IT
 charge-limit	battery	-	-	CHARGING STOPS HERE
 passthrough	battery	-	-	ON RUNS FROM USB, NO CHARGING
 pictures	word	BESIDE		A GAME'S PICTURE, LIST AT LEFT

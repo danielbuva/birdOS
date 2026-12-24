@@ -200,7 +200,7 @@ Nothing reads systemd unit files, nor user units in
    snapshot, zero visible-region mismatches, stable unused X bytes and exact
    matching bound hashes.
 9. **Fixed controls and power:** the separate controls and power workers own
-   system volume, brightness, lid/power suspend and the low-battery LED policy.
+   system volume, brightness, lid/power suspend and the green or red power light.
    The kernel/PMIC owns charging state; the launcher only observes and displays
    it. The launcher alone [dims an idle menu](docs/IDLE_POWER.md#menu-dimming);
    every other brightness writer first takes its RAM record. The controls worker installs a persistent `/dev/input` watch before one
