@@ -70,7 +70,7 @@ assert additional["providers/box86.tgz"]["restriction"] == "unknown"
 assert additional["providers/PortMaster.zip"]["restriction"] == "unknown"
 assert additional["providers/crengine.tgz"]["restriction"] == "unknown"
 assert len(additional["boot/musl-1.2.6.tar.gz"]["patches"]) == 7
-assert len(ppsspp["patches"]) == 3
+assert len(ppsspp["patches"]) == 4
 rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
 final_assets = json.loads((RECIPE/"final-asset-source-review.json").read_text())
 assert set(final_assets) == {"providers/reader-mupdf.tar", "providers/koreader.zip"}
@@ -145,7 +145,7 @@ assert rows["core/fbneo.tgz"]["patches"] == [
     "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile",
     "tools/system/fbneo-names.py: add a number for each name to src/dep/generated/driverlist.h",
     "tools/system/fbneo-start.patch"]
-assert rows["core/mame2003_plus.tgz"]["patches"] == []
+assert rows["core/mame2003_plus.tgz"]["patches"] == ["tools/system/mame-start.patch"]
 assert rows["core/handy.tgz"]["restriction"] == "unknown"
 assert rows["core/beetle_ngp.tgz"]["patches"] == ["tools/system/ngp-flash.patch", "tools/system/ngp-lineage.patch"]
 try:

@@ -317,6 +317,7 @@
     "patches": [
       "tools/system/mgba-arrive.patch",
       "tools/system/mgba-bank.patch",
+      "tools/system/mgba-fast.patch",
       "tools/system/mgba-settle.patch"
     ],
     "restriction": "none-recorded",

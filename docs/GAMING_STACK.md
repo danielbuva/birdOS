@@ -111,7 +111,7 @@ values predate the new [audio session](AUDIO_SESSION.md).
 | `audio_out_rate` | 44100 on B; managed sessions write 48000 in the development build | Requested backend/resampler output rate | Confirm the stream and sink negotiate 48 kHz on C |
 | `audio_latency` | 64 ms default | Requested latency; a core can raise it | 48 ms ([guest](AUDIO_SESSION.md#press-to-sound)), after C |
 | `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
-| PPSSPP frame skip | 3, automatic | Hides slow frames by not showing them | Off where the game holds speed |
+| PPSSPP frame skip | Automatic, at most 3 | A late picture is left out, so sound and speed hold | Fixed at 1 if more games run better that way |
 | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
 | DraStic `hires_3d` | 1 | Four times the 3D pixels | Per mode |
 | CPU governor in play | performance | 1416 MHz for a Game Boy game and a Dreamcast game alike | Per profile |
@@ -652,7 +652,7 @@ ROCKNIX hides the copy-image extensions from every program on the H700
 as `mupen-blit.patch`. In place of that patch it gives the same speed: 55.9% against 56.2%
 in F-Zero X, 66.7% both in Super Mario 64 (without the repeat patches). Alone, without
 our driver patch, F-Zero X stays at 33.9%. The core patch touches one program, so it stays.
-The setting gained nothing in [WipEout Pulse](#wipeout-pulse-on-psp) either.
+The setting gained nothing in [WipEout Pulse](#wipeout-on-psp) either.
 
 ### Soulcalibur
 
@@ -706,60 +706,36 @@ A, build 15, 1416 MHz, two runs or more each, same day. The build measured is th
   (57.6 against 57.5 pictures) and cost sound. No build uses it.
 - 48 ms of sound would break up more here ([left out](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
 
-### WipEout Pulse on PSP
+### WipEout on PSP
 
-A, build 13, same race with the accelerator held, 40 presses a launch, 2026-12-23. Speed is
-the race clock against real time.
+**PPSSPP 2.0.2 replaces 1.20.2** (its recipe is in source, in no build yet). A at 1416 MHz, the same race with
+the accelerator held, 2026-12-23 and 24. Speed is the race clock against real time.
 
-| Launch | Speed | Pictures in 30 s | Press, median | Slowest tenth from | Worst |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| FrameSkip 3, as shipped | **97%, 96%** | 448, 434 | 136, 137 ms | 168, 172 ms | 207, 178 ms |
-| FrameSkip 0 | **25%, 25%** | 484, 490 | 125, 131 ms | 153, 158 ms | 170, 194 ms |
-| FrameSkip 0, ROCKNIX's copy setting | 25% | 491 | 136 ms | 161 ms | 166 ms |
-| FrameSkip 3, `mesa-readpixels.patch` | not measured | 445 | 144 ms | 178 ms | 392 ms |
+| Race | Version and skip | Speed | Pictures a second | Sound breaks a minute | Press, median and slowest tenth |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Pure | 1.20.2, 1 | 69% | not measured | 2,148 | not measured |
+| Pure | **2.0.2, 1** | **99 to 100%** | 30.0 | 11, each 2 to 8 ms | 80, 121 ms |
+| Pure | 2.0.2, automatic up to 3 | 100% | 25 to 29.6 | 20 to 39 | not measured |
+| Pulse | 1.20.2, 3 | 84 to 97% | 13 to 15 | 4 to 5 | 134 to 142, 168 ms |
+| Pulse | 1.20.2, 0 | 25% | 16 | not measured | 125, 153 ms |
+| Pulse | **2.0.2, automatic up to 3** | **100%** | 29.5 | 0 | 82, 101 ms |
 
-- **Keep FrameSkip 3 with this version.** Skipping is what keeps the race at full speed.
-- With FrameSkip 0 the clock was still in the countdown at the first picture, so 25% may be a
-  few points low.
-
-**What holds it back**, build 15 on A at 1416 MHz, same race: PPSSPP's emulation thread, not
-the GPU. It is 83% busy with skip 2 and 93% with skip 0. The GPU is busy with pixels 25 to 34% of the
-time, and the drawing thread mostly waits for work. With skip 0, 31% of the emulation thread
-went into searching the whole list of textures each time the game wrote to memory.
-
-| Trial programs, one or two launches each | Skip | Speed | Pictures a second | Press, median | Sound breaks a minute |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| As shipped | 3 | 86, 84% | 13 | 142, 134 ms | 4 to 5 |
-| Index ranges and fewer waits (nuubOS's two patches) | 3 | 100, 100% | 15 | 119, 134 ms | 4 to 5 |
-| The same | 2 | 97% | 20 | 93 ms | 31 |
-| With a quick texture search as well | 2 | 100% | 20 | not measured | 11 |
-| The same | 1 | 79% | 25 | not measured | not measured |
-| The same | auto 1 | 85% | 27 | not measured | not measured |
-| The same | 0 | 55% | 35 | not measured | not measured |
-
-- **PPSSPP 2.0.2 (December 2026) already holds these fixes**, with a faster code
-  translator, quicker OpenGL on Mali, and translated code that survives loading a position.
-  PaperPlane runs a build from shortly before 2.0, the likely reason for its 31 to 58 pictures.
-- **Skipping can flash.** dani filmed WipEout Pure's Load window flashing on A (2026-12-23). The game
-  swaps its buffers between its own picture and the PSP's dialog, and PPSSPP decides about skipping at
-  the swap. With skip 3 one buffer only ever gets the menu, the other only more dialogs on top. Build 15
-  showed the dialog in 181 and the menu in 59 of 240 pictures, with skip 0 only the dialog. 2.0.2
-  does the same. `ppsspp.patch` now draws every picture while a dialog is up, for the 2.0.2 recipe only.
-  [The check](../tools/cloud/check-psp-dialog.py) fails without it. Owed on A: the speed with a dialog up.
-- **Starting a game does less**, in the 2.0.2 recipe only. Instructions counted on x86, no unit has run it:
-  tables for Basis texture packs (268 million, now only for such a pack), a 2048x2048 font only the
-  debug displays use (about 90 million), the font of the PSP's dialogs (45 million, now at the first dialog) and
-  clearing RAM that was just mapped (29 million). The emulator holds 38 MB less in a tiny test game.
-  1.20.2 builds the Basis tables at every start too.
-- **A game goes on as soon as it is loaded** ([psp-boot.patch](../tools/system/psp-boot.patch), 2.0.2 only).
-  2.0.2 drew its 184 menu icons from SVG files before the first picture, showed an empty picture at every
-  refresh while the game loaded, and one more after it. The icons now wait for a menu, a message or three
-  seconds of play, and nothing is shown for the first 0.7 s. On x86, from the start of loading to the game's
-  first instruction: 25 to 28 ms before, 3 ms now, with a tiny game. Pause screen, message and game look
-  the same. Owed on A: ten starts each way, a slow first start from the card and the first message in a race.
-- **Next:** birdOS's saving, closing, resuming and achievements are carried over to 2.0.2 and pass
-  `tools/cloud/check-psp-resume.py` on x86. No unit has run it. It has to beat the table above in
-  this race before it replaces 1.20.2.
+- **What held 1.20.2 back** was its emulation thread, 83 to 93% busy, and not the GPU: fragments kept it
+  busy 25 to 34% of the time. With skip 0, 31% of that thread searched the list of textures at each write to memory,
+  and Mesa read every index of a draw that came without a range. 2.0.2 has both fixes (nuubOS's
+  patches gave the older version 100% at skip 3), a faster translator, and keeps its translated code when a position loads.
+- **Skipping can flash.** dani filmed WipEout Pure's Load window flashing (2026-12-23). The game swaps its buffers
+  between its own picture and the PSP's dialog, and PPSSPP decides about skipping at the swap. `ppsspp.patch` now
+  draws every picture while a dialog is up. On A the old version flashed in about 30 of 120 looks, 2.0.2 in none.
+  [The check](../tools/cloud/check-psp-dialog.py) fails without the change.
+- **Start and exit on A:** first picture 1.56 to 0.93 s in Pure and 1.35 to 0.98 s in Pulse, leaving 0.64 to 0.38 s
+  and 0.85 to 0.38 s, memory 127 to 140 MB against 134 to 136.
+  A start no longer makes tables, fonts and menu icons that nothing shows yet, and
+  [psp-boot.patch](../tools/system/psp-boot.patch) lets the game run as soon as it is loaded.
+- **Positions:** 2.0.2 goes on from one that 1.20.2 saved, in both races. A damaged one says so and the game starts normally.
+- **Settings:** automatic skip, at most three, and sound without PPSSPP's own stretching (`AudioSyncMode = 0`).
+  `DepthRasterMode` 1 gained nothing. birdOS writes both at every start; what a person sets for one game stays.
+- Saving, closing, resuming and achievements: `tools/cloud/check-psp-resume.py`.
 
 ### Resume here
 
@@ -791,7 +767,7 @@ taking back, is new and has not run on a unit.
 | [Kiosk timing](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) | Measured on A: no clear gain in Mario Kart DS and WipEout Pulse. In source, switched off | A port that draws a steady 60 a second |
 | **ParaLLEl N64 instead of our core** (first N64 step after the install) | PaperPlane on B, plugged in, 2026-12-23: F-Zero X at the 30-car start 99.9% speed, Super Mario 64 castle grounds 99.9% and press to picture 65 ms median, 81 ms worst (n=20). Also 99.7% in F-Zero X at 1416 MHz CPU and 600 MHz GPU. No skipped pictures, 640x480 where we draw 320x240, one thread at 45 to 75% of a core. It runs ParaLLEl N64 (libretro 7c5fcd0, unpatched) with the gln64 plugin and the Ari64 recompiler, on Mesa 26.2.4 changed to keep buffers mapped between pictures | On A in our own system, with and without our own version of that Mesa change: speed, press to picture under load, right pictures over a wide set of games against the present core (gln64 is older and less accurate in general, not checked), battery saves both ways, sound. Save states can't carry over between cores, so an old one must stay with its core |
 | Mario Kart DS | 40 to 55 pictures a second in a race on A with the CPU mostly idle | Find what it waits for, beside PaperPlane's numbers |
-| WipEout Pulse | [The emulation thread is the limit](#wipeout-pulse-on-psp). Two patches bring full speed at skip 3 on A | PPSSPP 2.0.2 against them on A |
+| PSP | [PPSSPP 2.0.2 passed in both WipEout races](#wipeout-on-psp) | 15 games against 1.20.2 |
 | Rest of the baseline | See [what is missing](#frames-and-button-delay-on-build-12) | `clocks.sh`, `heat2.py` |
 | [DSperate](DSPERATE.md), [full memory](IDLE_MEMORY.md#the-trial), [48 ms sound](AUDIO_SESSION.md#measuring-it-on-a-unit) | Not started on B | In this order. |
 
