@@ -168,7 +168,9 @@ The menu restarts with `systemctl --force reboot`. bird-init now treats
 `--force` as systemd does: it answers, skips the ordered stop and goes
 straight to the final stage. That stage sends TERM and CONT to everything,
 waits up to 10 s for every process to exit (it was a fixed 200 ms, short
-for a game still writing a save), then KILL, and 5 s more. It unmounts, detaches the
+for a game still writing a save), then KILL, and 5 s more. Since
+2026-12-24 on `main` the last process's end ends the wait
+([POWER_OFF](POWER_OFF.md)). It unmounts, detaches the
 loop devices it freed, and remounts what is left read-only; a refused
 remount is written to `Bird/log/bird-init-shutdown.log` on that
 filesystem. Request to last USB reply: 265 ms median (n=5) against 478 ms

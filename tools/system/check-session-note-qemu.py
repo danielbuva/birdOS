@@ -9,11 +9,13 @@ restart, power-off, reset, power cut, a restart before the note is written
 and a kernel fault. As on a card, an ext4 image inside exFAT is mounted at
 /storage and the root itself is an image on that exFAT, so shutdown can only
 remount the volume read-only. After every orderly ending the volume's dirty
-flag must be off. IMAGE needs PL011, virtio-blk and loop. Pass modules it lacks, such
+flag must be off, a save written after TERM must be there, and the marks of
+the way out must come in order. IMAGE needs PL011, virtio-blk and loop. Pass modules it lacks, such
 as exfat.ko and lkdtm.ko, uncompressed. Without lkdtm the fault is only a
 taint flag. Exits 77 when a tool is missing.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -29,8 +31,9 @@ TABLE = r'''
 #define ARGV(...) ((const char *const[]){ __VA_ARGS__, NULL })
 static const char *const common_env[] = { "PATH=/", NULL };
 static const struct { const char *what, *where, *type, *opts; unsigned long flags; } mounts[] = { { 0 } };
-static const struct { const char *path; mode_t mode; const char *owner; } directories[] = {
+static const struct { const char *path; mode_t mode; unsigned uid, gid; } directories[] = {
     { "/run", 0755 }, { "/run/bird", 0755 }, { "/run/bird/log", 0750 } };
+static const struct { const char *path; unsigned major, minor; mode_t mode; } nodes[] = { { "/dev/uhid", 10, 239, 0600 } };
 static const struct { const char *path, *target; } links[] = { { "/run/var-run", "run" } };
 static const struct { const char *file, *value; } sysctls[] = { { 0 } };
 static const struct { const char *where, *options; } overlays[] = { { 0 } };
@@ -46,6 +49,7 @@ GUEST = r'''
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/loop.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -163,6 +167,29 @@ static void ctl(const char *a, const char *b)
     if (!fork()) { execl("/systemctl", "systemctl", a, b, (char *)NULL); _exit(127); }
     wait(NULL);
 }
+/* Programs a power-off finds running, half of them orphans: ones that end at
+ * once, one that writes its save 400 ms after TERM and one that ignores TERM. */
+#define SAVE "/storage/bird-data/Bird/late-save"
+static void late(int sig)
+{
+    (void)sig;
+    usleep(400000);
+    int fd = open(SAVE, O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    if (fd < 0 || write(fd, "whole\n", 6) != 6) perror(SAVE);
+    _exit(0);
+}
+static void busy(int stubborn)
+{
+    unlink(SAVE);
+    for (int i = 0; i < 24; i++) {
+        if (fork()) continue;
+        if (i % 2 && fork()) _exit(0);
+        if (i == 3) signal(SIGTERM, late);
+        if (i == 5 && stubborn) signal(SIGTERM, SIG_IGN);
+        for (;;) pause();
+    }
+    usleep(200000);
+}
 int main(int argc, char **argv)
 {
     if (getpid() == 1) init();
@@ -184,7 +211,10 @@ int main(int argc, char **argv)
         put("/dev/kmsg", "<3>guest fault marker\n");
     }
     fprintf(con, "GUEST-READY\n");
+    show(SAVE, "SAVE");
+    if (!strcmp(end, "busy") || !strcmp(end, "stubborn")) busy(end[0] == 's');
     if (!strcmp(end, "force")) ctl("--force", "reboot");
+    else if (!strcmp(end, "busy") || !strcmp(end, "stubborn")) ctl("--force", "poweroff");
     else if (!strcmp(end, "poweroff")) ctl("--no-block", "poweroff");
     else if (!strcmp(end, "sysrq")) { put("/proc/sys/kernel/sysrq", "1"); put("/proc/sysrq-trigger", "b"); }
     else if (strcmp(end, "cut")) ctl("--no-block", "reboot");
@@ -295,6 +325,15 @@ def note_bytes(text, tag):
     return data
 
 
+STEPS = ["all ended", "saves on the card", "card put away, on to the kernel"]
+
+
+def steps(text):
+    """The marks of the way out (docs/POWER_OFF.md), in seconds from the first."""
+    found = re.findall(r"^\[ *(\d+\.\d+)\] bird-init: off: (.*)$", text, re.M)
+    return {name: float(t) - float(found[0][0]) for t, name in found}
+
+
 def record(boot, clean=False):
     # Fixed known guest release, independent of the implementation's padding.
     state = "clean  " if clean else "running"
@@ -314,11 +353,11 @@ def main():
         tmp = Path(name)
         build(tmp, modules)
         disk = build_disk(tmp)
-        previous = None
+        previous = before = None
         expected_on_card = None
         # How each start ends, and the kind it must report for the one before.
         for end, kind in (("reboot", "no-record"), ("force", "clean-restart"), ("poweroff", "clean-restart"),
-                          ("cut", "clean-restart"), ("sysrq", "ended-without-shutdown"),
+                          ("busy", "clean-restart"), ("stubborn", "clean-restart"), ("cut", "clean-restart"), ("sysrq", "ended-without-shutdown"),
                           ("early", None), ("oops", "ended-without-shutdown"), ("poweroff", "kernel-oops")):
             text = start(tmp, image, disk, end)
             last, note = fields(text)
@@ -344,6 +383,15 @@ def main():
             else:
                 print(f"note - {end} left the volume marked {'dirty' if dirty(disk) else 'clean'}")
                 mark_checked(disk)
+            if before in ("busy", "stubborn"):
+                assert "SAVE whole" in text, (before, "the save written after TERM is not on the card")
+            before = end
+            if orderly:
+                off = steps(text)
+                assert list(off) == ["end everything"] + ["not all ended, kill"] * (end == "stubborn") + STEPS, (end, off)
+                assert end != "busy" or 0.4 <= off["all ended"] < 1, off
+                assert end != "stubborn" or 10 <= off["all ended"] < 11, off
+                print("     ms after the end began:", ", ".join(f"{k} {v * 1000:.0f}" for k, v in off.items() if v))
             print(f"ok - start reported {kind or 'nothing, too early'}, then ended by {end}", flush=True)
         data = disk.read_bytes()
         assert b"read-only remount of /" not in data, "shutdown could not remount the volume"
