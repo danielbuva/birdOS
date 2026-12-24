@@ -1,12 +1,13 @@
 # On the unit, under quiet.sh, with probe2.so as the mode (lab.sh on, shadow.sh on). argv: BLOCK... of late, hidden, queue, shrink, sound, or GAME=ARM,ARM,...
 # Checks B6 and B19 and what the longer queue costs (docs/FRAME_LATENCY.md). Prints one JSON line a launch: late.py late >> late.jsonl, then latesum.py late.jsonl on the host.
-# One launch: 6 s to settle (late reading climbs 5 ms a second), 40 presses of START, 40 s of play with the card's sound counter, 0.7 s of eight busy processes.
+# One launch: 26 s to settle (late reading remembers the slow pictures of the start for 17 s, then climbs 5 ms a second), 40 presses of START, 40 s of play with the card's sound counter, 0.7 s of eight busy processes.
 import json, os, subprocess as sp, sys, threading, time
 args = sys.argv[1:]; L = '/run/bird-lab/'; sys.path.insert(0, L)
 SHORT = 'video_threaded = "false"\nvideo_max_swapchain_images = "2"\n'; LATE = 'video_frame_delay_auto = "true"\nvideo_frame_delay = "0"\n'
 SHRINK = SHORT.replace('"2"', '"4"')   # needs a RetroArch of build 19 or newer
 AHEAD = 'run_ahead_enabled = "false"\nrun_ahead_frames = "1"\npreemptive_frames_enable = "true"\n'
-ARMS = dict(off='', late=LATE, hidden=AHEAD, both=LATE+AHEAD, short=SHORT, shortlate=SHORT+LATE,
+ARMS = dict(off='', late=LATE, late6=LATE.replace('"0"', '"6"'),   # never reads more than 6 ms after the flip
+            hidden=AHEAD, both=LATE+AHEAD, short=SHORT, shortlate=SHORT+LATE,
             shrink=SHRINK, shrinklate=SHRINK+LATE, sound='audio_latency = "48"\n')
 ABBA = 'off,late,late,off'; HID = 'off,hidden,both,both,hidden,off'; QUE = 'off,short,shortlate,shortlate,short,off'; SHR = 'off,shrink,shrinklate,shrinklate,shrink,off'
 BLOCKS = dict(late=[(g, ABBA) for g in ('GB', 'SNES', 'FC', 'MD', 'PCE', 'GG')], hidden=[(g, HID) for g in ('FC', 'SNES')], queue=[(g, QUE) for g in ('GBA', 'PS')],
@@ -27,7 +28,7 @@ class Watch(p.Watch):
         p.range = lambda *a: range(a[0], a[1], a[2]*6) if len(a) == 3 else range(*a)
         super().run()
 def body(out):
-    out['kind'] = 'late'; w = Watch(); w.crtc = p.CRTC; time.sleep(6)
+    out['kind'] = 'late'; w = Watch(); w.crtc = p.CRTC; time.sleep(26)
     if look: w.start()
     pr = []; p.key(547, 1)
     for i in range(20):

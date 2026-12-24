@@ -40,6 +40,9 @@ around sleep. No wakeup, timer or process is added. Games come from the [playtim
 Without the app: one failed open at sleep, wake and each percent, as before. With it: the installed list is read and one
 short line appended at those moments.
 
+The line in the menu and in a game ([MENU](../../docs/MENU.md#time-left)) is birdOS's own and needs no app. It follows
+a longer memory than this app's estimate, so the two can differ a little.
+
 ## On a handheld
 
 - **H1** Play ten minutes unplugged, sleep five, plug in: the journal has `a` lines as the percent falls, an `s` and a `w`,

@@ -81,7 +81,9 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-song.patch"
     # The in-game menu, on the highest plane while it is open (docs/GAME_MENU.md).
     recipe_git_apply "$recipe/bird-menu.patch"
-    cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" .
+    # Zoom in a game, after the frame's plane and the menu (docs/ZOOM.md).
+    recipe_git_apply "$recipe/bird-zoom.patch"
+    cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h

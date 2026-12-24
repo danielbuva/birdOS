@@ -738,6 +738,7 @@ static u8 setting_value[SETTING_COUNT];
 static int setting_failed;
 /* What a row about the handheld says, once its page has been open. */
 static char info_text[MENU_INFO_COUNT][MENU_TEXT_MAX + 6U];
+static int left_known; /* the time-left row has a number */
 static u32 card_state; /* of the second card, in card_states */
 static int card_watched;
 #ifdef BIRD_TILE_WORD
@@ -6570,8 +6571,11 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
     if (view != VIEW_MENU) return 0;
     if (code_wrong) return menu_word[WORD_WRONG_CODE];
     if (node->kind == MENU_KIND_INFO)
-        return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE
-                                                           : card_states[card_state].note];
+        return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE :
+                         node->target == MENU_INFO_TIME_LEFT ?
+                             (charging_state == 1 ? WORD_LEFT_CHARGING :
+                              left_known ? WORD_LEFT_NOTE : WORD_LEFT_LEARNING) :
+                             card_states[card_state].note];
     if (node->kind != MENU_KIND_SETTING || !storage_ready) return 0;
     if (setting_failed) return menu_word[WORD_NOT_SAVED];
     if (!setting_text[node->target][0]) return menu_word[WORD_NO_BATTERY];
@@ -6622,6 +6626,25 @@ static __attribute__((noinline, minsize)) u32 read_reserve_mib(void) {
     return (pages + 128U) / 256U; /* 4 KiB pages */
 }
 
+/* "TIME LEFT: 3 H", as the menu in a game says it: whole hours from one hour
+ * on, minutes below. bird-powerstate writes the file, only while it has a
+ * number it can stand by. Read when the page opens. */
+static __attribute__((noinline, minsize)) void read_time_left(char *out, u32 length) {
+    char line[8];
+    u32 minutes = 0U;
+    long count = read_small_file("/run/bird/battery-left", line, sizeof(line));
+    long i = 0;
+    for (; i < count && line[i] >= '0' && line[i] <= '9'; i++)
+        minutes = minutes * 10U + (u32)(line[i] - '0');
+    left_known = i > 0 && minutes > 0U && minutes < 6000U;
+    if (!left_known)
+        (void)append_text(out, length, "--");
+    else if (minutes >= 60U)
+        (void)append_text(out, append_number(out, length, (minutes + 30U) / 60U), " H");
+    else
+        (void)append_text(out, append_number(out, length, minutes), " MIN");
+}
+
 /* "CARD 2: 128 FILES". Read each time, because a card comes and goes. */
 static __attribute__((noinline, minsize)) void read_second_card(char *out, u32 length) {
     char line[24];
@@ -6654,6 +6677,8 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
             u32 mib = info_text[MENU_INFO_RESERVE][0] ? 0U : read_reserve_mib();
             if (!mib || mib > 999U) continue;
             (void)append_text(text, append_number(text, length, mib), " MB");
+        } else if (node->target == MENU_INFO_TIME_LEFT) {
+            read_time_left(text, length);
         } else {
             read_second_card(text, length);
             /* Watched from the first look on: the early menu's own path to

@@ -407,6 +407,8 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Menu sounds, music, screensaver and clips (MS1 to MS10, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
 | Screen colours app (S1 to S6, needs the app). No unit has read the panel's colour registers yet | [screen](../apps/screen/README.md#on-a-handheld) | Host-tested, on no unit |
 | Battery history app (H1 to H3, needs the app) | [battery](../apps/battery/README.md#on-a-handheld) | Host-tested, on no unit |
+| Time left: unplugged play until a number shows, compare it with what the battery then lasts, gone on the cable, not moved by a sleep, the same in a game (for build 20) | [MENU](MENU.md#time-left) | Host-tested, on no unit |
+| Zoom in a game (Z1 to Z4, needs the next RetroArch) | [ZOOM](ZOOM.md#on-a-handheld) | Patch compiles on a computer, on no unit |
 | Start picture (SP1 to SP4, for build 20) | [START_PICTURE](START_PICTURE.md#on-a-handheld) | Host-tested, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |

@@ -20,7 +20,7 @@ STATE = "/storage/bird-data/Bird/state"
 KINDS = ("page", "list", "open", "setting", "info", "power", "apps", "later")
 LISTS = ("systems", "ports", "favorites", "recent", "search", "listen", "read", "watch",
          "collections")
-INFOS = ("reserve", "second-card")
+INFOS = ("reserve", "second-card", "time-left")
 # How a frontend tells the supervisor what to do next: its exit status.
 ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "input-tester": 15, "update": 17, "bluetooth": 18, "import-saves": 19,
