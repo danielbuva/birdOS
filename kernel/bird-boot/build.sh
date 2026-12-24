@@ -7,10 +7,11 @@
 # there. UBOOT_BIN is the U-Boot that takes over whatever bird-boot does not
 # know, and UBOOT_SECTOR the card's sector where it will be. Writes bird-boot.bin,
 # bird-boot.elf, bird-boot.dtb (tree.py) and a copy of UBOOT_BIN to DIRECTORY. CROSS_COMPILE names the compiler.
+# With "lab" as the sector it is for trials from memory only (check/lab.h).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd -P)
 panel=$here/../uboot-fast/panel
-[ $# = 4 ] || { sed -n '3,9p' "$0" >&2; exit 2; }
+[ $# = 4 ] || { sed -n '3,10p' "$0" >&2; exit 2; }
 archive=$1 uboot=$2 sector=$3 out=$4
 cc=${CROSS_COMPILE:-aarch64-linux-gnu-}gcc
 objcopy=${CROSS_COMPILE:-aarch64-linux-gnu-}objcopy
@@ -33,7 +34,8 @@ echo '#include <libfdt.h>' >"$out/headers/linux/libfdt.h"
 python3 -I - "$uboot" "$sector" >"$out/headers/uboot.h" <<'PY'
 import sys, zlib
 data = open(sys.argv[1], 'rb').read()
-print(f'#define UBOOT_SECTOR {int(sys.argv[2])}u\n#define UBOOT_BYTES {len(data)}u\n#define UBOOT_CRC {zlib.crc32(data):#x}u')
+sector = '' if sys.argv[2] == 'lab' else f'#define UBOOT_SECTOR {int(sys.argv[2])}u\n'
+print(f'{sector}#define UBOOT_BYTES {len(data)}u\n#define UBOOT_CRC {zlib.crc32(data):#x}u')
 PY
 s=$out/source
 # No floating point and no NEON: Linux gets those registers as BL31 left them.
@@ -43,6 +45,10 @@ flags="-std=gnu11 -O2 -ffreestanding -fno-builtin -fno-common -fno-pic -fno-stac
     -I$here -I$out/headers -I$s/include -I$s/scripts/dtc/libfdt -I$panel -include $here/compat.h"
 own="$here/start.S $here/boot.c $here/card.c $here/files.c $here/choice.c $here/unpack.c $here/cpu.c $here/lib.c
     $panel/bird-panel.c $panel/bird-panel-hook.c"
+if [ "$sector" = lab ]; then
+    flags="$flags -include $here/check/lab.h"
+    own="$own $here/check/lab.c"
+fi
 zstd="huf_decompress zstd_ddict zstd_decompress zstd_decompress_block"
 objects=
 number=0

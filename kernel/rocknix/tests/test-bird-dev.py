@@ -8,6 +8,7 @@ image when present, otherwise skips (the table check still runs)."""
 import os
 import platform
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,46 @@ def build_root(tmp):
     (root / "dev/null").symlink_to("/dev/null")
     (root / "run").mkdir()
     return root
+
+
+def check_second_card(binary, env, root, log):
+    disk = "/devices/platform/soc/4022000.mmc/mmc_host/mmc1/mmc1:aaaa/block/mmcblk1"
+    log.write_text("")
+    calls = lambda: [c for c in log.read_text().splitlines() if "is-active" not in c and "modprobe" not in c]  # noqa: E731
+    watcher = subprocess.Popen([binary, "watch"], env=env)
+    try:
+        with socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15) as kernel:
+            def event(verb, path, subsystem, kind="", *more):
+                kernel.sendto("\0".join([f"{verb}@{path}", f"ACTION={verb}", f"DEVPATH={path}", f"SUBSYSTEM={subsystem}",
+                                         f"DEVTYPE={kind}", *more, ""]).encode(), (0, 1))
+
+            def wait(count):
+                end = time.monotonic() + 20
+                while len(calls()) < count:
+                    assert time.monotonic() < end and watcher.poll() is None, calls()
+                    time.sleep(0.02)
+            end = time.monotonic() + 20
+            while not calls():      # until it listens
+                assert time.monotonic() < end
+                event("add", disk, "block", "disk")
+                time.sleep(0.1)
+            assert set(calls()) == {"systemctl --no-block restart bird-second-card"}, calls()
+            time.sleep(0.3)
+            log.write_text("")
+            event("add", disk, "block", "disk", "SYNTH_UUID=0")     # the coldplug's replay
+            event("remove", disk + "/mmcblk1p1", "block", "partition")
+            event("remove", "/devices/virtual/bdi/179:32", "bdi")
+            event("remove", disk, "block", "disk")
+            event("change", disk, "block", "disk")
+            event("add", disk.split("/block")[0], "mmc")
+            event("add", disk, "block", "disk")
+            wait(2)
+            time.sleep(0.3)
+            # Only the card itself is news, and udevd stays off for it.
+            assert calls() == ["systemctl --no-block restart bird-second-card"] * 2, calls()
+    finally:
+        watcher.kill()
+        watcher.wait()
 
 
 def main():
@@ -164,7 +205,7 @@ def main():
             sys.exit(status)
         log.unlink()
 
-        # The watcher loads the host drivers and starts udevd for a USB
+        # "hosts" loads the host drivers. The watcher starts udevd for a USB
         # device present at boot. It stops udevd once devices are quiet
         # and only built-in ones remain: not while a USB device or an
         # input device outside the table is present.
@@ -181,6 +222,9 @@ def main():
         log.unlink()
         # A stale control socket from the stopped udevd must not count as up.
         assert (root / "run/udev/control").exists()
+        assert run("hosts").returncode == 0
+        assert log.read_text() == "modprobe -b -a of:NusbT(null)Cgeneric-ehci\n", log.read_text()
+        log.unlink()
         watcher = subprocess.Popen([tmp / "bird-dev-quick", "watch"], env=env,
                                    stderr=subprocess.PIPE, text=True)
         try:
@@ -198,7 +242,7 @@ def main():
 
             trigger = "udevadm trigger --action=add --parent-match=/sys/devices/platform/soc/5101000.usb"
             wait("the USB trigger", lambda: trigger in calls())
-            assert calls()[0] == "modprobe -b -a of:NusbT(null)Cgeneric-ehci", calls()
+            assert not any(call.startswith("modprobe") for call in calls()), calls()
             assert "systemctl start systemd-udevd" in calls()
             shutil.rmtree(root / "sys/bus/usb/devices/1-1")
             time.sleep(1.5)
@@ -206,10 +250,17 @@ def main():
             shutil.rmtree(root / "sys/class/input/input9")
             wait("udevd to stop", lambda: "systemctl stop systemd-udevd" in calls())
             assert "udevadm settle -t 0" in calls()
-            assert not (root / "udevd-active").exists()
+            # The fake writes down the call before it acts.
+            wait("its end", lambda: not (root / "udevd-active").exists())
         finally:
             watcher.kill()
             watcher.wait()
+
+        # A card in the second slot, as the kernel reports it.
+        if os.geteuid():
+            print("skip - uevents of a second card need root")
+        else:
+            check_second_card(binary, env, root, log)
     print("ok")
 
 

@@ -1,0 +1,111 @@
+Replacing a file, as every save does, first gives the new file the old one's name
+and then deletes the old entries, without an order on the card. A cut in between
+could leave no file of that name, also on a card that stores writes in order. It
+could leave two of them, so a later save went to one and an older save came back
+from the other. Or it left the old name on blocks already marked free, which the
+next file gets too.
+Here the new file's own entries go first, then its place on the card is written
+into the old file's entries, each on the card before the next. At every cut the
+name is there once and leads to the old or the new file. At worst the blocks of
+the new one stay marked used until a disk check.
+A flush between the two steps alone still left two files, and the older one then
+came back. A folder, a file with vendor entries, or a new file that was not synced
+before its rename is replaced as before.
+tools/cloud/check-exfat-replace.py shows all of it. torvalds/linux of
+December 2026 (7.4) has the old order too.
+
+--- a/fs/exfat/namei.c
++++ b/fs/exfat/namei.c
+@@ -6,6 +6,7 @@
+ #include <linux/iversion.h>
+ #include <linux/namei.h>
+ #include <linux/slab.h>
++#include <linux/blkdev.h>
+ #include <linux/buffer_head.h>
+ #include <linux/nls.h>
+ 
+@@ -1132,6 +1133,71 @@
+ 	return ret;
+ }
+ 
++/*
++ * Put a file in the place of another by writing its location into the entries of
++ * that one. The name is never missing and never there twice, and whoever frees the
++ * old clusters afterwards finds no name on the card that still leads to them. The
++ * source entries go first: a crash in between leaves the old file and at worst
++ * loses the clusters of the new one until fsck. Returns 1 if this cannot be done.
++ * A source that was not synced stays with the cached rename: its entries are not
++ * up to date, and putting them on the card now would give up the old file early.
++ */
++static int exfat_replace_file(struct inode *parent_inode, struct exfat_uni_name *p_uniname,
++		struct exfat_inode_info *ei, struct exfat_inode_info *new_ei)
++{
++	struct super_block *sb = parent_inode->i_sb;
++	struct exfat_entry_set_cache old_es, new_es;
++	struct exfat_dentry file, stream, *ep;
++	struct inode *inode = &ei->vfs_inode;
++	int ret, num_entries = exfat_calc_num_entries(p_uniname);
++
++	if (num_entries < 0)
++		return num_entries;
++	if (inode_state_read_once(inode) & I_DIRTY ||
++	    mapping_tagged(inode->i_mapping, PAGECACHE_TAG_DIRTY) ||
++	    mapping_tagged(inode->i_mapping, PAGECACHE_TAG_WRITEBACK))
++		return 1;
++	if (exfat_get_dentry_set_by_ei(&old_es, sb, ei))
++		return -EIO;
++	if (exfat_get_dentry_set_by_ei(&new_es, sb, new_ei)) {
++		exfat_put_dentry_set(&old_es, false);
++		return -EIO;
++	}
++	/* Other secondary entries can own clusters. */
++	if (new_es.num_entries != num_entries) {
++		exfat_put_dentry_set(&new_es, false);
++		exfat_put_dentry_set(&old_es, false);
++		return 1;
++	}
++
++	file = *exfat_get_dentry_cached(&old_es, ES_IDX_FILE);
++	stream = *exfat_get_dentry_cached(&old_es, ES_IDX_STREAM);
++	file.dentry.file.attr |= cpu_to_le16(EXFAT_ATTR_ARCHIVE);
++	exfat_remove_entries(parent_inode, &old_es, ES_IDX_FILE);
++	ret = exfat_put_dentry_set(&old_es, true);
++	if (!ret)
++		ret = blkdev_issue_flush(sb->s_bdev);
++	if (ret) {
++		ei->dir.dir = DIR_DELETED;
++		exfat_put_dentry_set(&new_es, false);
++		return ret;
++	}
++
++	*exfat_get_dentry_cached(&new_es, ES_IDX_FILE) = file;
++	ep = exfat_get_dentry_cached(&new_es, ES_IDX_STREAM);
++	*ep = stream;
++	exfat_init_ext_entry(&new_es, num_entries, p_uniname);
++	ret = exfat_put_dentry_set(&new_es, true);
++	if (!ret)
++		ret = blkdev_issue_flush(sb->s_bdev);
++
++	ei->attr |= EXFAT_ATTR_ARCHIVE;
++	ei->dir = new_ei->dir;
++	ei->entry = new_ei->entry;
++	new_ei->dir.dir = DIR_DELETED;
++	return ret;
++}
++
+ /* rename or move a old file into a new file */
+ static int __exfat_rename(struct inode *old_parent_inode,
+ 		struct exfat_inode_info *ei, struct inode *new_parent_inode,
+@@ -1187,6 +1253,12 @@
+ 
+ 	exfat_set_volume_dirty(sb);
+ 
++	if (new_inode && S_ISREG(new_inode->i_mode)) {
++		ret = exfat_replace_file(old_parent_inode, &uni_name, ei, new_ei);
++		if (ret <= 0)
++			goto out;
++	}
++
+ 	if (new_parent_inode == old_parent_inode)
+ 		ret = exfat_rename_file(new_parent_inode, &uni_name, ei);
+ 	else

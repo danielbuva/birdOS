@@ -1,7 +1,7 @@
 # birdOS supervisor
 
 State: **the only PID 1**. Every SYSTEM build contains bird-init and there is
-no systemd variant. B and C run it since 2026-12-21. udevd and hwdb are still
+no systemd variant. A and C run it (C was first, on 2026-12-21). udevd and hwdb are still
 in SYSTEM, and the button, hotplug, lid and jack checks are
 [open](#milestones). Sections below keep the systemd figures as the baseline.
 
@@ -168,7 +168,7 @@ The menu restarts with `systemctl --force reboot`. bird-init now treats
 `--force` as systemd does: it answers, skips the ordered stop and goes
 straight to the final stage. That stage sends TERM and CONT to everything,
 waits up to 10 s for every process to exit (it was a fixed 200 ms, short
-for a game still writing a save), then KILL. It unmounts, detaches the
+for a game still writing a save), then KILL, and 5 s more. It unmounts, detaches the
 loop devices it freed, and remounts what is left read-only; a refused
 remount is written to `Bird/log/bird-init-shutdown.log` on that
 filesystem. Request to last USB reply: 265 ms median (n=5) against 478 ms
@@ -183,6 +183,39 @@ the exFAT volume, as on a card, the flag was off after a restart, a forced
 restart and a power-off, and on after a power cut and a sysrq reset
 ([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py),
 2026-12-22, three runs).
+
+Four changes on `main` since 2026-12-24, in no build yet:
+
+- **A used app, port runtime or pack left the exFAT flag on.** Its package stayed
+  mounted, so the partition could not go read-only. The packages are now unmounted
+  first. In the emulator, with build 18's SYSTEM and one app (one run each), the flag
+  was on before and is off now. The files were whole either way: 16 compared
+  after the power-off code had finished, among them an unsynced save, a file replaced by a
+  rename and a removal. With a card that records its writes, the old code left one write
+  without a flush after it, a single sector. The files were the same without it. The new code leaves none, so
+  no order of writing or cut after the power off can change anything.
+- **A card that stops answering no longer holds up power off for ever.** What waits for the card
+  runs in a process of its own, and PID 1 watches the card's own counters
+  (`/sys/block/mmcblk*/stat`) once a second. It gives up when
+  requests wait and none has finished for 30 s, counted from when they began to wait. While that card is being put away it also
+  gives up when nothing is asked of it for 60 s and there is still no end. Then it asks the kernel to switch off, and if that doesn't return
+  within 5 s it restarts through sysrq. A slow card keeps finishing requests and is
+  waited for. `/run/bird/log/init` and the kernel's log say which rule ended the wait, but a power
+  off loses both; the crash log can keep the kernel's over a restart. An ordinary power off waits
+  for none of this. Each slot has its own clocks, and until the cards are put away
+  only the first one's count: a game may still be saving to it. The first card is put away first and alone,
+  without a `sync()`, which would wait for every card, so a stuck [second card](SECOND_CARD.md) costs no
+  save. Only then the second one, if it is mounted. **The 30 s are a cautious guess.**
+  [card-pause.py](../tools/system/card-pause.py) measures the longest pause of a card on a
+  handheld, only by reading; its head says how.
+- **The menu's supervisor starts again** 1 s after it ended for any reason but a stop or a power off, once `bird-scope recover` is
+  done, and also starts when `rocknix-automount` failed. If it keeps crashing the pause doubles, up to 30 s; a
+  minute without a crash resets it. If it hangs, nothing notices.
+- **A one-off step that hangs** (`wait_ms`): what comes after it goes on once the limit is over. The step
+  is left running, since a process stuck in a card read can't be killed. Set for the read-ahead (4 s),
+  the last game's files and a user's own hardware rules (10 s each).
+- **`systemctl restart` ends the old one first.** It used to start a second menu supervisor beside
+  the first.
 
 Random seed and audio start (C, 2026-12-21). The kernel's random pool
 was ready only at 2.1 s (`crng init done`), under systemd too, since the
@@ -240,6 +273,7 @@ the job were missing.
 | `systemd-journald` (+ two sockets, `/dev/log`) | Service stdout and stderr, `syslog()` callers | Each service's output goes to a bounded ring in `/run/bird/log`. `/dev/log` datagram socket kept for `syslog()` callers. Kernel messages already survive a restart through the [crash log](CRASH_LOG.md); service rings stay in RAM | Before any service |
 | `systemd-udevd`, `systemd-udev-trigger`, `bird-coldplug{,-idle}` | wlroots/libinput, SDL, PipeWire, the mount helper, USB host drivers | See [device events](#device-events) | Boot set before services, rest when idle |
 | `bird-crashlog` | Whoever investigates an unexpected restart | Same program after `bird-coldplug`, nice 19. Under the device table, load `ramoops` when idle before it ([crash log](CRASH_LOG.md)) | When idle |
+| `bird-second-card` | The menu's list, when a card with games is in the second slot | New. A shell that looks once after `bird-coldplug` and `bird-last-game`, then again when `bird-dev watch` hears of a card. PID 1 detaches the card before the last unmounts ([second card](SECOND_CARD.md)) | When idle |
 | `systemd-machine-id-commit`, `machine-id.service` | D-Bus, PipeWire | PID 1 commits the per-card ID once, same rule as today | First boot only |
 | `userconfig.service` | Profiles | Same script, first boot only | First boot only |
 | `dbus.socket`, `dbus.service` | WirePlumber's device reservation and Bluetooth monitor, bluetoothd, NetworkManager, iwd | Started on demand when Bluetooth or Wi-Fi is switched on. Verify WirePlumber with no bus first | Off the boot path |
@@ -247,7 +281,7 @@ the job were missing.
 | `essway.service` (`supervisor.sh`) | The menu, games | Same program, started as soon as storage is mounted. `bird-scope recover` on its exit | After storage |
 | `input.service`, `powerstate.service`, `bird-screen-off-charge` | Controls, battery, charging | Same programs and restart rules | After storage |
 | `pipewire` (once also `bird-codec`, `pipewire-pulse` and `wireplumber`; [now one process](AUDIO_SESSION.md)) | Audio | Same programs. Sockets created by PID 1 and passed in (`LISTEN_FDS`), so audio clients can connect before the daemons are ready | After the codec job |
-| `rocknix-autostart` (once also `bird-prepare-profiles`) | Application contract | `bird-ready start`, in a private mount namespace. It runs the original scripts when anything differs ([costs](BASELINE.md)) | After mounts, storage and powerstate |
+| `rocknix-autostart` (once also `bird-prepare-profiles`) | Application contract | `bird-ready start`, in a private mount namespace. It runs the original scripts when anything differs ([costs](BASELINE.md)). On `main` it no longer waits for RetroArch's six views. A RetroArch launch does, up to 30 s (`wait_views()` in `bird-run.h`) | After storage and powerstate |
 | `bird-usb-sshd`, `bird-usb-dhcp` | Developer access, recovery | Same daemons and arguments, started by the USB link helper. Must come up even when storage or the menu fail | Independent of everything else |
 | Systemd scopes for games (`bird-scope.c` over sd-bus) | Crash cleanup, return to the menu | `bird-scope` creates and kills a cgroup2 directory itself (`cgroup.kill`). No IPC with PID 1. Removes the manager round trips at each launch and exit ([current costs](BOOT_TO_GAME_HANDOFF.md#gated-launch)) | Per launch |
 | `systemctl poweroff/reboot`, shutdown ordering | Saves, checkpoints | Fixed order: stop the game scope and wait for its save hold, stop the menu, stop services in reverse order, sync, unmount writable mounts, `reboot(2)` | Shutdown |
@@ -302,8 +336,9 @@ Replacement, first step (built and timed in the C trial, not installed):
   it (`bird-dev udevd` waits for its control socket) after the menu or a
   queued game, then triggers the kinds of device that load a module or
   whose record is read later ([costs](BASELINE.md)).
-- **udevd only around events.** `bird-dev watch` loads the USB host
-  drivers, as the boot trigger did, and stays on kernel uevents. With udevd
+- **udevd only around events.** `bird-dev watch` stays on kernel uevents. On `main` the
+  USB host drivers load once applications are ready (`bird-dev hosts`), before that with the
+  watcher. The USB cable's port needs none, its driver is in the kernel. With udevd
   stopped, an `add` starts it and triggers that device and its children; a
   `change` does so for a device with a record; a `remove` deletes the
   record, its tags and links as udevd would. A USB device present at boot

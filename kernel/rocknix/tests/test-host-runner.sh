@@ -114,3 +114,14 @@ if BIRD_TEST_JOBS=0 bash run-host-tests.sh >/dev/null 2>&1; then
     echo 'runner accepted an invalid worker count' >&2
     exit 1
 fi
+
+# The two halves together are every test, each once.
+rm kernel/rocknix/tests/test-*
+for name in one two three four five; do echo 'exit 0' >"kernel/rocknix/tests/test-$name.sh"; done
+for part in 1/2 2/2; do
+    BIRD_TEST_PART=$part bash run-host-tests.sh | grep '^ok' | grep -o 'test-.*' >"half-${part%/*}"
+    test -s "half-${part%/*}"
+done
+cat half-1 half-2 | sort >halves
+(cd kernel/rocknix/tests && ls test-*) | sort | cmp - halves
+if BIRD_TEST_PART=3/2 bash run-host-tests.sh >/dev/null 2>&1; then exit 1; fi

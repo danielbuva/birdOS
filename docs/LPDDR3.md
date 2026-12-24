@@ -68,6 +68,46 @@ that boots both types. They match the LPDDR3 set in Anbernic's current
 RG34XX-SP boot0 except for two trained delays, see
 [below](#compared-with-knullis-march-fix).
 
+## Trained once
+
+**Written on 2026-12-24, in no loader, on no unit** (`spl:dram-known`,
+[dram-known.patch](../kernel/uboot-fast/jump/patches/dram-known.patch)). dani approved writing it. A trial on A
+needs its own OK, after our own loader stage is settled there.
+
+U-Boot sets the RAM up four times at every start: for ranks and width, for the columns, for the rows, then for good.
+That is 16 to 17 of the 22 ms on A (estimate). The patch does it once, with the layout A, B and C all have (10
+columns, 15 rows, two ranks, full width, 2 GiB), and then checks it. The training is live at every start, as before, and
+none of it is stored.
+
+**The size stands in the loader, not in a record on the card.** The search result would be the same on every unit we know:
+
+| Where | Read before RAM works | What can go wrong |
+| --- | --- | --- |
+| **In the loader (chosen)** | Costs nothing | A unit with another size searches at every start and is about 5 ms (estimate) slower than today |
+| A sector on the card | Needs a second card reader that lives in on-chip memory. 256 bytes are left there. The card's set-up would move ahead of the RAM's | A writer in Linux, power cuts while it writes, a card moved to another unit |
+| Inside the first stage on the card | Costs nothing | A torn write leaves no loader |
+| A word of the clock chip | Costs nothing, belongs to the unit, one write can't be torn | Nobody knows whether the ROM uses it ([M2](HANDHELD_CHECKS.md)). The best place if a unit with another size turns up |
+
+**The check** puts marks at the start of RAM and at the end of each rank. No address bit may lead back to the
+start, and all marks must still be there. Then it puts the old contents back, so the crash log survives. A
+failed training, a failed check or an unfinished last start (0x07000118 not 0) means today's full search.
+Not noticed: a chip with *more* columns or rows. A 4 GiB unit would run with 2 GiB. No RG34XX-SP with that is known.
+
+**Does the last training need the three before it?** In the registers, no: from 80 random starting states the end
+is the same. While it runs it sees switches the earlier ones left on, if the RAM block's reset does not clear them.
+Two matter: calibrated reads (PHY 0x04, bit 5) and the lane delays (PHY 0x08, bit 3). Today's *first* set-up runs
+without them and must pass for ranks and width to be found, and the new one writes exactly what that one writes, but
+for the address wiring. So it should train. It could still settle on another read timing than today's
+last pass, and the supply has had about 16 ms less to settle. Only a unit can show both.
+
+**Host result:** [dram-known.py](../kernel/uboot-fast/check/dram-known.py) runs the linked first stages with and
+without it, LPDDR4 and LPDDR3, eight other chips, a refused training, missing memory, a stuck bit and an unfinished
+start. It also passes on top of the current first-stage items. 40,704 of 40,960 bytes are then used.
+
+**Trial on A, when dani allows it:** `dram-training.py` after 20 restarts and 5 switch-ons against the same with today's
+loader, first on the read timing (`gate`), then the RAM row of the stage marks, then the memory copy check for an hour. If the read
+timing differs, setting the RAM up twice still saves half.
+
 ## Compared with Knulli's March fix
 
 Analysis, 2026-12-22. No loader change follows from it.

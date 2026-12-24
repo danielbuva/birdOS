@@ -46,8 +46,10 @@ static ssize_t bird_claim_read(const char *claim, const char *name, void *data, 
    return n;
 }
 
-/* The newest state for this path that is still on its way to the card. */
-static bool bird_claim_find(const char *path, char claim[64])
+/* The newest state for this path that only RAM has whole: one still on its way
+ * to the card, or with `waiting` false also one the card would not take, which
+ * is newer than the file until a later state gets there. */
+static bool bird_claim_find(const char *path, char claim[64], bool waiting)
 {
    struct timespec newest = {0};
    size_t length = strlen(path);
@@ -62,7 +64,23 @@ static bool bird_claim_find(const char *path, char claim[64])
          continue;
       snprintf(name, sizeof(name), BIRD_SAVE_RUN "/unsaved-%.32s", e->d_name + 8);
       snprintf(file, sizeof(file), "%s/job", name);
-      if (lstat(file, &st) || (found && (st.st_mtim.tv_sec < newest.tv_sec ||
+      if (lstat(file, &st))
+      {
+         if (waiting)
+            continue;
+         snprintf(file, sizeof(file), "%s/superseded", name);
+         if (!access(file, F_OK))
+            continue;
+         /* The writer's `failed`, or the copy kept when saving on exit failed. */
+         snprintf(file, sizeof(file), "%s/failed", name);
+         if (lstat(file, &st))
+         {
+            snprintf(file, sizeof(file), "%s/0.data", name);
+            if (lstat(file, &st))
+               continue;
+         }
+      }
+      if ((found && (st.st_mtim.tv_sec < newest.tv_sec ||
                   (st.st_mtim.tv_sec == newest.tv_sec && st.st_mtim.tv_nsec < newest.tv_nsec))))
          continue;
       if (bird_claim_read(name, "0.path", target, sizeof(target)) != (ssize_t)length ||
@@ -85,7 +103,13 @@ void bird_keep_later(void)
 bool bird_state_pending(const char *path)
 {
    char claim[64];
-   return bird_claim_find(path, claim);
+   return bird_claim_find(path, claim, true);
+}
+
+bool bird_state_held(const char *path)
+{
+   char claim[64];
+   return bird_claim_find(path, claim, false);
 }
 
 /* Only one process may replace a state at a time. Older bytes must not land
@@ -102,13 +126,29 @@ bool bird_state_settle(const char *path)
    return true;
 }
 
+bool bird_record_commit(const char *path, const void *state, size_t size,
+      struct bird_record *record, bool compress, bool worker);
+
+/* The state of a closing game. It waits for an earlier one still on its way,
+ * and when that takes too long it stays in RAM, where the next start reads it. */
+bool bird_state_commit(const char *path, const void *state, size_t size,
+      struct bird_record *record, bool compress, bool worker)
+{
+   if (bird_state_settle(path))
+      return bird_record_commit(path, state, size, record, compress, worker);
+   if (*bird_pending && bird_record_seal(state, &size, record) &&
+         !bird_rescue(0, path, state, size, record->block, record->length, compress))
+      RARCH_ERR("[State] Failed to retain a RAM recovery copy.\n");
+   return false;
+}
+
 /* A resume never waits for the writer. An open file outlives the claim. If
  * the claim goes between the two steps, its state is already on the card. */
 struct intfstream_internal *bird_state_open(const char *path)
 {
    char claim[64], file[96];
    int i;
-   for (i = 0; i < 2 && bird_claim_find(path, claim); i++)
+   for (i = 0; i < 2 && bird_claim_find(path, claim, false); i++)
    {
       intfstream_t *stream;
       snprintf(file, sizeof(file), "%s/0.data", claim);
@@ -190,6 +230,8 @@ bool bird_save_handed(void)
    return bird_handed;
 }
 
+int bird_state_keep_copy(const char *path, int slot);
+
 /* The writer. No settings, core or driver exists in this process. */
 static int bird_job_run(const char *claim)
 {
@@ -236,8 +278,8 @@ static int bird_job_run(const char *claim)
    snprintf(file, sizeof(file), "%s/kept", claim);
    if (job.keep && access(file, F_OK))
    {
-      /* Nothing at the path means an earlier run already moved it. */
-      if (!lstat(path, &st) && bird_state_keep(path, job.slot) < 0)
+      /* Without room for the copy the old state stays, and this one in RAM. */
+      if (!lstat(path, &st) && bird_state_keep_copy(path, job.slot) < 0)
          goto done;
       if (!bird_save_buffer(file, "1", 1, false))
          goto done;
@@ -259,6 +301,12 @@ static int bird_job_run(const char *claim)
          close(fd);
       if (pixels == MAP_FAILED || !bird_thumbnail_write(path, &job.image, pixels, note))
          fprintf(stderr, "Bird save: no thumbnail for %s\n", path);
+   }
+   if (ok)
+   {
+      snprintf(file, sizeof(file), "%s/job", claim);
+      if (!lstat(file, &st))
+         bird_claim_supersede(path, &st.st_mtim, NULL);
    }
 done:
    if (data != MAP_FAILED)

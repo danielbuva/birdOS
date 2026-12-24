@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -24,7 +25,10 @@ LOADERS = {LOADER: LOADER_BYTES,
            # Loader 2, on A since 2026-12-23, and Loader 1, A's way back
            # (docs/FIRST_STAGE_RESULTS.md).
            "3b970cbb6ebb0bb0aaa7d7e510abffc2ac42d065f474602574c4916d460da448": 475_136,
-           "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136}
+           "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136,
+           # next-b, on no card yet: bird-boot in U-Boot's place and U-Boot at
+           # sector 384 of the card (kernel/bird-boot/README.md).
+           "1c9d2aa601d868af8b53c67a88ac4a32206d88e1608071bdb2739e9d75f40761": 579_072}
 # The largest stored kernel measured on a handheld, an LZ4 one. The zstd
 # kernel is smaller. This loader's own limit is higher.
 KERNEL_LIMIT = 17_563_981
@@ -36,8 +40,14 @@ SELECTOR = "extlinux/extlinux.conf"
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
 GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
-FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: only FAT answers.
-PLACED = {"KERNEL", "dtb.img", "bird-initramfs.cpio.gz"}  # What the loader reads.
+FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer.
+PLACED = {"KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
+# bird/ as one file with the menu's background beside it (packed.py). A release has these two or the folder.
+PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
+# Start archives with an added theme's menu in place of ours (themes.py). They
+# are made on the card and stay outside the signed release folders.
+THEMES = "bird-menu"
+THEME_FILE = r"([a-z0-9][a-z0-9-]{0,22}[a-z0-9]-[1-9][0-9]{0,8})\.cpio\.gz"
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
 FULL_SHA = "5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a"
@@ -109,7 +119,20 @@ def owned_directories(files):
     return directories
 
 
-def inventory_paths(root, *, managed=None, interrupted=False):
+SHORT = re.compile(r"[A-Z0-9_~-]{1,8}(\.[A-Z0-9_~-]{1,3})?")
+
+
+def half_deleted(name, listed):
+    """FAT keeps a long name in entries before the short one, and they can lie in
+    two sectors. After a cut between the two a file or folder that was being
+    deleted has only the short name: DTB.IMG, BIRD-I~1.GZ."""
+    parts = name.split("/")
+    return any(len(parts) == len(known) and all(
+        a == b or SHORT.fullmatch(a) and a[0] == b.lstrip(".")[0].upper() for a, b in zip(parts, known))
+        for known in (k.split("/") for k in listed if k != "."))
+
+
+def inventory_paths(root, *, managed=None, interrupted=False, deleting=False):
     require(root.is_dir() and not root.is_symlink(), "missing component tree")
     folded = set()
     allowed = owned_directories(managed) if managed is not None else None
@@ -121,11 +144,12 @@ def inventory_paths(root, *, managed=None, interrupted=False):
             for entry in entries:
                 p = Path(entry.path)
                 name = p.relative_to(root).as_posix()
-                require(not entry.is_symlink() and re.fullmatch(r"[a-zA-Z0-9_./-]+", name)
+                cut = deleting and half_deleted(name, managed if entry.is_file() else allowed)
+                require(not entry.is_symlink() and (cut or re.fullmatch(r"[a-zA-Z0-9_./-]+", name))
                         and not p.name.endswith(".") and name.lower() not in folded, "unsafe path")
                 folded.add(name.lower())
                 if entry.is_dir():
-                    require(allowed is None or name in allowed, "unexpected installed directory")
+                    require(allowed is None or name in allowed or cut, "unexpected installed directory")
                     pending.append(p)
                 elif interrupted and name in (SCRATCH, GAP):
                     regular(p)  # Always discarded, never reusable payload.
@@ -145,8 +169,20 @@ def release_id(value):
     return value
 
 
+def plain_selector(selector):
+    """(the selector as the build signed it, the theme it starts or None). A
+    chosen theme changes one thing: which file the INITRD line names."""
+    text = regular(selector).read_bytes()
+    found = re.findall(rf"(?m)^[ ]*INITRD /{THEMES}/([^/\s]+)/{THEME_FILE}$".encode(), text)
+    if len(found) != 1 or text.count(f"/{THEMES}/".encode()) != 1:
+        return text, None
+    name, theme = found[0]
+    return text.replace(b"/%s/%s/%s.cpio.gz" % (THEMES.encode(), name, theme),
+                        b"/bird-releases/%s/bird-initramfs.cpio.gz" % name), theme.decode()
+
+
 def selected(selector):
-    text = regular(selector).read_text()
+    text = plain_selector(selector)[0].decode()
     ids = re.findall(r"\bbird_release=(\S+)", text)
     require(len(ids) == 1, "invalid selector")
     name = release_id(ids[0])
@@ -234,14 +270,12 @@ def note_choices(data, desc, wanted):
     target, temp = data/CHOICES, data/(CHOICES + ".new")
     if os.path.lexists(target) and regular(target).read_bytes() == body:
         return
-    if os.path.lexists(temp):
-        regular(temp).unlink()
+    drop(temp)
     with temp.open("xb") as f:
         f.write(body)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(temp, target)
-    sync_volume(data)
+    put_over(temp, target)
 
 
 def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None):
@@ -256,14 +290,20 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
             expected, {name for name in needs if pack_file(name) in managed})
         require(files == expected["boot"] and managed == listed, "altered bundle")
     release = selected(boot/SELECTOR)
+    require(plain_selector(boot/SELECTOR)[1] is None, "a build starts its own menu")
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
     rows = [line.split("\t") for line in (boot/manifest).read_text().splitlines()]
     require([r for r in rows if r[0] == "release"] == [["release", release]]
             and rows[0] == ["schema", "bird-deploy-v1"], "manifest release")
     expected = {}
+    inside = {}
     inputs = set()
     for r in rows:
+        if r[0] == "packed":
+            require(len(r) == 5 and re.fullmatch("bird/[A-Za-z0-9._/-]+", r[1]) and r[1] not in inside,
+                    "invalid packed file")
+            inside[r[1]] = [int(r[3]), r[4]]
         if r[0] == "input":
             require(len(r) == 6 and r[1] not in inputs and re.fullmatch("[0-7]{3}", r[2])
                     and re.fullmatch("[0-9]+", r[3]) and re.fullmatch("[0-9a-f]{64}", r[4])
@@ -275,28 +315,37 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     # The trial kernels use just one of post-flash.sh's optional authorities.
     require(inputs in INPUT_SETS or not pinned and inputs == SOURCE_INPUTS,
             "manifest inputs incompatible with boot hook")
+    require(bool(inside) == (PACK in expected) == (PICTURE in expected)
+            and not (inside and any(name.startswith("bird/") for name in expected)), "bird/ and its pack are mixed")
     require({"KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh", "mount-storage.sh",
-             "bird/bird-launcher", "bird/bird-device-contract.tsv", SELECTOR} <= expected.keys()
+             "bird/bird-launcher", "bird/bird-device-contract.tsv", SELECTOR} <= expected.keys() | inside.keys()
             and expected == {k:v for k,v in files.items() if k not in (manifest, ".complete")},
             "payload inventory mismatch")
     for name in files:
         require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
-                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR}
+                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE}
                 or name.startswith(("bird/", "update/")), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
     compatible(files, managed, release=release, pinned=pinned)
+    # What is in the pack is compared with its rows before the build is signed.
+    # After that the signed digest of the pack says the same, and nothing opens it.
+    body = lambda name: regular(boot/name).read_bytes()
+    if inside and signed is None:
+        import packed
+        body = packed.check(boot/PACK, rows, lambda data: hashlib.sha256(data).hexdigest()).__getitem__
+    readable = signed is None or not inside
     with gzip.open(boot/"bird-initramfs.cpio.gz") as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
             overlay.count(f"BIRD_LOADER_RELEASE={release}\n".encode()) == 1 and
-            f"RELEASE_ID={release}" in regular(boot/"bird/supervisor.sh").read_text().splitlines(),
+            (not readable or f"RELEASE_ID={release}" in body("bird/supervisor.sh").decode().splitlines()),
             "wrong initramfs or supervisor release binding")
     for name, artifact in (("KERNEL", files["KERNEL"]), ("dtb.img", files["dtb.img"]),
                            (SYSTEM, managed[SYSTEM])):
         declared = [[int(r[3]), r[4]] for r in rows if r[:2] == ["input", name]]
         require(declared == [artifact], f"{name} mismatch")
-    contract = (boot/"bird/bird-device-contract.tsv").read_text().splitlines()
+    contract = body("bird/bird-device-contract.tsv").decode().splitlines() if readable else None
     if slot is not None:
         require(slot in (2, 3), "unsupported SYSTEM slot")
         hook = (boot/"post-flash.sh").read_text().splitlines()
@@ -306,7 +355,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     for key, value in (("dtb.compatible", CONTRACT["model"]), ("kernel.release", CONTRACT["kernel"]),
                        ("storage.content_device", "/dev/mmcblk0p6" if slot else "/dev/mmcblk0p2"),
                        ("storage.root_device", "/dev/mmcblk0p5" if slot else "/birddata/"+STORAGE)):
-        require([line for line in contract if line.startswith(key+"\t")] ==
+        require(not readable or [line for line in contract if line.startswith(key+"\t")] ==
                 [key+"\tstring\t"+value], "wrong device or ABI")
     if signed is None:
         # The early start mounts what this line names. A signed build that is
@@ -329,19 +378,19 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
                 "missing or unexpected pack")
     else:
         require(set(managed) == {SYSTEM}, "unmanaged runtime")
-    if managed[SYSTEM][1] == SPLIT_SHA:
+    if managed[SYSTEM][1] == SPLIT_SHA and readable:
         require("components.json" in managed, "split SYSTEM needs explicit selection")
-        runner = regular(boot/"bird/run-content.sh").read_text()
+        runner = body("bird/run-content.sh").decode()
         expected_routes = routes(options, {p:managed[f"packs/{p}.birdpack"][1] for p in packs})
         actual = "\n".join(line for line in runner.splitlines() if ") bird_mount_provider " in line)
         require(actual == expected_routes and f"/Bird/runtime/{release}/packs/" in runner and
                 "&& bird_prepare_provider && start_display_and_services" in runner,
                 "provider bindings differ from signed selection")
     native = "bird/core-routes.tsv"
-    if native in files:
+    if readable and native in files | inside:
         require(managed[SYSTEM][1] == SPLIT_SHA and
-                0 < files[native][0] < 16384, "native routes require a split SYSTEM")
-        raw = (boot/native).read_bytes()
+                0 < (files | inside)[native][0] < 16384, "native routes require a split SYSTEM")
+        raw = body(native)
         facts = {}
         try:
             for row in raw.decode("ascii").splitlines()[1:]:
@@ -467,18 +516,72 @@ def verify(bundle, public, *, plan=None):
 
 def sync_volume(path):
     """All of it at once. Flushing a directory first put a renamed file's entry
-    on the card before its first cluster was in it (docs/ONE_BUILD_UPDATE.md)."""
+    on the card before its first cluster was in it (docs/ONE_BUILD_UPDATE.md).
+    On FAT and exFAT syncfs leaves the card's own write cache alone. The fsync
+    after it empties that, and does nothing on a card without one."""
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        if sys.platform != "linux":  # Physical writers run on Linux only.
-            os.fsync(fd)
-            return
-        import ctypes
-        if ctypes.CDLL(None, use_errno=True).syncfs(fd) != 0:
-            code = ctypes.get_errno()
-            raise OSError(code, os.strerror(code), str(path))
+        if sys.platform == "linux":  # Physical writers run on Linux only.
+            import ctypes
+            if ctypes.CDLL(None, use_errno=True).syncfs(fd) != 0:
+                code = ctypes.get_errno()
+                raise OSError(code, os.strerror(code), str(path))
+        os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def erase(paths, done=lambda: None, strict=True):
+    """Delete files and empty folders, so that no name on the card ever leads to
+    blocks that are already free. Linux frees them at the last close, and flushes
+    the free-space map before the folder. After a cut between the two a new save
+    got a deleted file's blocks, and a computer's disk check gave them back to
+    the deleted one. Here the names are off the card first. A cut then costs
+    free space at most."""
+    held, last = [], None
+
+    def release():
+        try:
+            if held:
+                sync_volume(last)
+        finally:
+            while held:
+                os.close(held.pop())
+
+    try:
+        for path in paths:
+            try:
+                held.append(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK))
+                (path.rmdir if stat.S_ISDIR(os.fstat(held[-1]).st_mode) else path.unlink)()
+                last = path.parent
+            except OSError:
+                if strict:
+                    raise
+            done()
+            if len(held) >= 256:
+                release()
+    finally:
+        if last is None:  # Nothing is deleted, so there is nothing to order.
+            while held:
+                os.close(held.pop())
+        release()
+
+
+def drop(path):
+    """One reserved name, if a power cut left it."""
+    if os.path.lexists(path):
+        erase([regular(path)])
+
+
+def put_over(path, target):
+    """Rename, with the old file's blocks held until its name is off the card."""
+    old = os.open(target, os.O_RDONLY) if os.path.lexists(target) else None
+    try:
+        os.replace(path, target)
+        sync_volume(target.parent)
+    finally:
+        if old is not None:
+            os.close(old)
 
 
 def fat_runs(fd):
@@ -565,23 +668,17 @@ def kernel_pieces(root):
 
 def drop_gap(root):
     # Left by a power cut, it would count as used space.
-    if os.path.lexists(root/GAP):
-        regular(root/GAP).unlink()
-        sync_volume(root)
+    drop(root/GAP)
 
 
 def on_fat(path):
+    """By the number statfs starts with. exFAT answers FAT's questions too since
+    Linux 6, but refuses to exchange two files."""
     if sys.platform != "linux":
         return False
-    import fcntl
-    fd = os.open(path, os.O_RDONLY)
-    try:
-        fcntl.ioctl(fd, FAT_ATTRIBUTES, bytes(4))
-        return True
-    except OSError:
-        return False
-    finally:
-        os.close(fd)
+    import ctypes
+    found = (ctypes.c_long*32)()
+    return ctypes.CDLL(None).statfs(os.fsencode(path), found) == 0 and found[0] == 0x4d44
 
 
 def exchange(one, other):
@@ -601,10 +698,28 @@ def tidy(flash):
     left = [flash/"extlinux"/SCRATCH, flash/"bird-releases"/SCRATCH, flash/"bird-releases"/GAP]
     left = [p for p in left if os.path.lexists(p)]
     left += [p for p in flash.iterdir() if re.fullmatch(r"FSCK\d{4}\.REC", p.name, re.I)]
-    for path in left:
-        regular(path).unlink()
-    if left:
-        sync_volume(flash)
+    erase(regular(path) for path in left)
+    tidy_themes(flash)
+
+
+def tidy_themes(flash):
+    """Drop every start archive with a theme but the one the selector names."""
+    root, keep = flash/THEMES, None
+    if not os.path.lexists(root):
+        return False
+    require(root.is_dir() and not root.is_symlink(), "unexpected theme folder")
+    try:
+        name = selected(flash/SELECTOR)
+        theme = plain_selector(flash/SELECTOR)[1]
+        keep = theme and root/name/f"{theme}.cpio.gz"
+    except (OSError, ValueError):
+        return False  # Unreadable: it may still name one of them.
+    gone = [p for p in sorted(root.rglob("*"), reverse=True)  # Files before their folder.
+            if keep is None or p not in (keep, keep.parent)]
+    if keep is None:
+        gone.append(root)
+    erase(gone)
+    return bool(gone)
 
 
 def ready(flash):
@@ -626,7 +741,10 @@ def ready(flash):
 def clear(folder):
     """Delete a folder. A cut can leave a file on exFAT without its name. Linux
     does not list it and does not delete what holds it: that goes out of the way."""
-    shutil.rmtree(folder, ignore_errors=True)
+    if not os.path.lexists(folder):
+        return
+    erase([*(Path(top)/name for top, folders, files in os.walk(folder, topdown=False) for name in files + folders),
+           folder], strict=False)
     if not os.path.lexists(folder):
         return
     home = next((p for p in folder.parents if p.name == "Bird"), None)
@@ -641,15 +759,17 @@ def publish(source, target, expected, path):
     if not target.parent.exists():
         target.parent.mkdir(parents=True)
         sync_volume(target.parent)
-    if os.path.lexists(path):
-        regular(path).unlink()
+    drop(path)
     temp = path.open("xb")
     try:
         with temp:
             with regular(source).open("rb") as f:
                 require(os.fstat(f.fileno()).st_size == expected[0], "source length changed")
-                if target.name in PLACED:
+                if target.name in PLACED or target.name.endswith(".cpio.gz"):
                     place(temp.fileno(), expected[0], path.with_name(GAP))
+                elif not on_fat(path):  # Marked used on the card before anything fills them.
+                    temp.truncate(expected[0])
+                    sync_volume(path.parent)
                 shutil.copyfileobj(f, temp)
             temp.flush()
             os.fsync(temp.fileno())
@@ -661,14 +781,13 @@ def publish(source, target, expected, path):
         # before the name points to the new ones. A cut between the two, then
         # the check at start-up, left the selector empty.
         exchanged = os.path.lexists(target) and on_fat(path)
-        (exchange if exchanged else os.replace)(path, target)
+        (exchange if exchanged else put_over)(path, target)
     except BaseException:
-        path.unlink(missing_ok=True)
+        drop(path)
         raise
-    sync_volume(target.parent)
     if exchanged:
-        path.unlink()  # The old file.
-        sync_volume(path.parent)
+        sync_volume(target.parent)
+        erase([path])  # The old file.
 
 
 def staging(dest):
@@ -776,8 +895,7 @@ def stage(source, dest, files, checkpoint):
     partial = staging(dest)
     partial.mkdir(exist_ok=True)
     sync_volume(partial.parent)
-    if os.path.lexists(partial/SCRATCH):
-        regular(partial/SCRATCH).unlink()
+    drop(partial/SCRATCH)
     drop_gap(partial)
     for name in sorted(files, key=lambda k: (k == ".complete", k)):
         path = partial/name
@@ -801,12 +919,13 @@ def retirement_files(root, files, *, content=True):
         return None
     present = {}
     directories = {root.parent, root}
-    for name, path in inventory_paths(root, managed=files):
+    for name, path in inventory_paths(root, managed=files, deleting=not content):
         directories.add(path.parent)
         present[name] = identity(path)
-        # A cut while deleting, then the check at start-up, leaves files short.
-        require(name in files and (record(path) == files[name] if content
-                                   else path.stat().st_size <= files[name][0]), "changed retirement candidate")
+        # A cut while deleting, then the check at start-up, leaves files short,
+        # and some without their long name.
+        require(name in files and (record(path) == files[name] if content else path.stat().st_size <= files[name][0])
+                or not content and name not in files and half_deleted(name, files), "changed retirement candidate")
     require(all(os.access(p, os.W_OK | os.X_OK) for p in directories),
             "retirement directory is read-only")
     return present
@@ -816,17 +935,19 @@ def retire(root, present, checkpoint, files):
     if present is None:
         return
     require(root.is_dir() and not root.is_symlink(), "changed retirement tree")
-    for name, original in present.items():
-        # Catch a replaced/edited entry between verification of both volumes
-        # and its unlink. Not a substitute for exclusive card access (FAT times
-        # can be coarse). No second read of the entire retiring SYSTEM.
-        path = root/name
-        require(identity(path) == original, "retirement candidate changed after verification")
-        path.unlink()
-        checkpoint("cleanup")
+
+    def verified():
+        for name, original in present.items():
+            # Catch a replaced/edited entry between verification of both volumes
+            # and its unlink. Not a substitute for exclusive card access (FAT times
+            # can be coarse). No second read of the entire retiring SYSTEM.
+            require(identity(root/name) == original, "retirement candidate changed after verification")
+            yield root/name
+    erase(verified(), lambda: checkpoint("cleanup"))
     allowed = owned_directories(files)
     for directory in sorted(root.rglob("*"), reverse=True):
-        require(directory.relative_to(root).as_posix() in allowed, "changed retirement directory")
+        name = directory.relative_to(root).as_posix()
+        require(name in allowed or half_deleted(name, allowed), "changed retirement directory")
     clear(root)  # Only empty folders are left.
     sync_volume(root.parent)
 
@@ -949,8 +1070,7 @@ def restore(flash, data, bundle, public, release, *, capacity=lambda path: shuti
     ready(flash)
     for root, key, changes, interrupted in plans:
         if interrupted:
-            regular(root/SCRATCH).unlink()
-            sync_volume(root)
+            drop(root/SCRATCH)
         for name in sorted(changes, key=lambda k: (k == ".complete", k)):
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)
@@ -1128,7 +1248,9 @@ def installed_build(flash, data, public, release=None):
         intact = False
     require(intact, "installed files differ from their signed description: repair the build first")
     if release is None:
-        require((boot/SELECTOR).read_bytes() == (flash/SELECTOR).read_bytes(), "damaged selector")
+        plain, theme = plain_selector(flash/SELECTOR)
+        require((boot/SELECTOR).read_bytes() == plain
+                and (theme is None or (flash/THEMES/name/f"{theme}.cpio.gz").is_file()), "damaged selector")
     return desc
 
 
@@ -1194,7 +1316,7 @@ def install_build(flash, data, bundle, public, *, loader=None, checkpoint=lambda
     else:  # A cut may have staged a part that is no longer wanted.
         for name in target.get("packs", {}):
             if name not in wanted:
-                (staging(runtime)/pack_file(name)).unlink(missing_ok=True)
+                drop(staging(runtime)/pack_file(name))
     drop_gap(staging(boot))
     charged = {}
     for dest, key, listed in ((runtime, "runtime", files), (boot, "boot", target["boot"])):
@@ -1235,7 +1357,7 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
     tidy(flash)
     for left in (data/"Bird/runtime").glob(".*.deleting"):
         clear(left)
-    (data/"Bird/runtime"/SCRATCH).unlink(missing_ok=True)
+    drop(data/"Bird/runtime"/SCRATCH)
     for name in stored_builds(data):
         if name == active["release"]:
             continue
@@ -1256,13 +1378,19 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
                     root = doomed
                     sync_volume(data)
                 retire(root, present, checkpoint, tree)
-        else:
-            require(not any(os.path.lexists(r) for r in roots), "undescribed build trees")
+        else:  # A cut between its two halves, so nothing can start it or go back to it.
+            if os.path.lexists(roots[1]):
+                doomed = roots[1].with_name(f".{name}.deleting")
+                os.rename(roots[1], doomed)
+                sync_volume(data)
+                clear(doomed)
+            clear(roots[0])
+            sync_volume(flash)
         for path in files:
             scratch = path.with_name(SCRATCH)
             os.replace(path, scratch)
             sync_volume(data)
-            scratch.unlink()
+            erase([scratch])
             checkpoint("cleanup")
         sync_volume(data)
     return dict(action="accepted", release=active["release"])
@@ -1276,8 +1404,14 @@ def revert_build(flash, data, public):
     previous = installed_build(flash, data, public, others[0])
     if previous["build"] > active["build"]:
         sync_volume(flash)  # A retry after the selector already moved back.
-        return dict(action="reverted", release=active["release"])
-    select_build(flash, data, previous, public)
+        previous = active
+    else:
+        select_build(flash, data, previous, public)
+    try:  # The older build may not know themes, so nobody would tidy theirs.
+        if tidy_themes(flash):
+            sync_volume(flash)
+    except (OSError, ValueError):
+        pass  # It went back. The next install tidies too.
     return dict(action="reverted", release=previous["release"])
 
 
@@ -1308,8 +1442,7 @@ def repair_build(flash, data, bundle, public, *, loader=None,
     for root, key, changes, interrupted in plans:
         root.mkdir(parents=True, exist_ok=True)
         if interrupted:
-            regular(root/SCRATCH).unlink()
-            sync_volume(root)
+            drop(root/SCRATCH)
         for name in sorted(changes, key=lambda k: (k == ".complete", k)):
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)

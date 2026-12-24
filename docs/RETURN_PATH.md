@@ -153,14 +153,27 @@ writer (45 seconds) is run once more. After that `job` becomes `failed`, the
 copies stay and power-off is refused. `bird-scope save` waits for the queue. It runs at lower CPU priority than a game, not idle priority, since a
 heavy game must not leave a save in RAM.
 
+**What a game wrote by itself.** Arcade games, DOSBox, ScummVM, ports and apps write their files without `fsync`,
+and Linux kept them in RAM for up to 30 s more. The same process now syncs both volumes one second after a game or
+an app has ended, once its saves are written: `/storage` first, since it is a file on the data partition, then that
+partition and the card's own cache. The second gives the menu the card first, and when the next game is starting by
+then the sync waits five more. A shutdown ends this process at once and syncs by itself. The menu does not wait, but
+every exit now starts this process, which so far only a saved state did.
+
+A, build 17 with this `bird-scope`, against its own, 2026-12-24, medians: exit to menu 121 ms against 122 for a Game Boy game and
+282 against 278 for an arcade game, a game started right after leaving another no slower, and a restart from the menu
+after 0.3 s no slower. Both volumes were synced 1.5 to 2.8 s after the exit, before that 5.7 to 6.9 s. With little to
+write the sync takes up to 15 ms. In no build yet.
+
 **What may run into a pending save**
 
 | Action | Behavior |
 | --- | --- |
 | Browse, or start another game | Never waits |
 | Start the same game | Resumes from the copy in RAM, no wait. Periodic states for it pause until the writer is done |
+| Start it after its state failed to reach the card | Still resumes from the copy in RAM, until a later state reaches the card. The failed copy then stays for rescue, marked `superseded` |
 | Leave that game again | A second claim, written after the first |
-| Keep an earlier state in a slot | Moves into the writer, so only writers rename a state |
+| Keep an earlier state in a slot | Moves into the writer, which copies it there: exFAT can [lose a renamed file](../tools/save-model/README.md#power-cuts). No room for the copy keeps the old state and leaves the new one in RAM |
 | Shut down | Screen off at once, then wait for writers, then power off. A failed save still refuses |
 | Standby | Writers are outside the game's scope and keep running. Timed power-off waits |
 | Too little free RAM for the copy | Save before leaving, as today, with the longer kill limit |

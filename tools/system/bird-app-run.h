@@ -92,6 +92,22 @@ out:
     return result;
 }
 
+/* bird-scope menu ID: a theme's menu for after the start (docs/FRONTENDS.md).
+ * Mounts the package and prints the program. Any other app is refused. */
+static bool package_menu(const struct package *p)
+{
+    char contract[8];
+    return app_value(p->file.text, "menu", contract, sizeof(contract));
+}
+
+static int menu_program(const char *id)
+{
+    static struct package p;
+    if (package_open(&p, id, NULL) != PACKAGE_READY || !package_menu(&p))
+        return 1;
+    return printf("%s/%s\n", p.dir, p.program) < 0 || fflush(stdout);
+}
+
 /* A file in Listen, Watch or Read that an installed app opens. Without such an
  * app this is one missing file or a short read. */
 static char package_opener[APP_ID + 1];

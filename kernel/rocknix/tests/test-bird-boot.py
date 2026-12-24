@@ -75,6 +75,13 @@ class BirdBoot(unittest.TestCase):
                 data[source.randrange(len(data))] = source.randrange(256)
             self.selector(bytes(data[:source.randrange(len(data) + 1)]))
 
+    def test_late_archive(self):
+        """Linux has to be able to wait, and to say that it runs, before a selector may let the loader leave early."""
+        words = (ROOT / 'kernel/rocknix/stock-root/extlinux.conf').read_text().split()
+        if 'bird.archive=late' in words:
+            self.assertIn('bird.unfinished=1', words)
+            self.assertIn('\nlate_archive=1\n', (ROOT / 'tools/system/kernel.sh').read_text())
+
     def card(self, cluster, files, prepare=None):
         fat, image, one = self.work / 'fat', self.work / 'card', self.work / 'one'
         fat.unlink(missing_ok=True)

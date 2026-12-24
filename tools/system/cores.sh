@@ -54,10 +54,15 @@ cores_prepare_source() {
     case "$core" in
         gambatte|beetle_pce_fast|nestopia|genesis_plus_gx) bash "$recipe/core-options.sh" "$core" ;;
     esac
+    # The -pixels patches keep the output and let the color lookups overlap: see
+    # docs/CORTEX_A53.md. The others mend what a core loses.
     # Preserve cartridge flash through reopening, snapshots and remaps.
     case "$core" in
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
-        mgba) recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0; recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0 ;;
+        mgba)
+            recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0 ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
@@ -68,18 +73,23 @@ cores_prepare_source() {
             recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0 ;;
         puae2021) recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0 ;;
         nestopia)
-            sed -i 's/\r$//' source/core/NstApu.cpp
-            recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0 ;;
+            sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp
+            recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0 ;;
         # FM busy time, bus refresh, pads and the sound still on its way.
         genesis_plus_gx)
-            sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] libretro/libretro.c
-            recipe_patch "$recipe/genesis-state.patch" -p1 --fuzz=0 ;;
+            sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] core/vdp_render.c libretro/libretro.c
+            recipe_patch "$recipe/genesis-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/genesis-pixels.patch" -p1 --fuzz=0 ;;
         # Each channel's last level and the sound still on its way. Look before a load.
         beetle_pce_fast)
             sed -i 's/\r$//' mednafen/pce_fast/pcecd.h
-            recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0 ;;
         # A game file may be refused, but never end the frontend.
-        snes9x) recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0 ;;
+        snes9x)
+            recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/snes9x-pixels.patch" -p1 --fuzz=0 ;;
         # Load a state right after saving one, as undo does. Tell the driver each
         # draw's vertex range. Unpack large disc reads beside the game, at a steady
         # pace, which pays for the pictures the range adds: they belong together. The
@@ -140,6 +150,8 @@ tar --strip-components=1 -xf /inputs/info.tgz -C info
 # Reuse the optimizer's metadata probe with only the new target libraries.
 tar -xf /inputs/source.tgz --strip-components=3 --wildcards '*/libretro-common/include/libretro.h'
 "$CC" -I. -O2 /tools/a53/core-probe.c -ldl -o probe
+"$CC" -I. -O2 /tools/a53/core-observe.c -ldl -o observe
+python3 -B /tools/a53/frame_roms.py games
 lib=/work/root/target/usr/lib
 loader=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib")
 check_load() {
@@ -214,6 +226,23 @@ for entry in json.load(open("build/compile_commands.json")):
     # Refused input leaves the cartridge alone.
     head -c 64 /dev/zero >"$saves/zero"; head -c 4000 "$saves/auto" >"$saves/short"
     run "$saves" xzero xshort e201000=51; run "$saves" e201000=51
+}
+# Both builds must play the cartridges alike: same pictures, samples and memory.
+train() {
+    local counts="$work/counts-$core" game
+    play() {
+        for game in "$@"; do
+            timeout 300 "${loader[@]}" "$work/observe" "$so" "$work/games/$game" play 60 600 0
+        done
+    }
+    build "-fprofile-generate -fprofile-dir=$counts"
+    play "$@" >"$counts.first"
+    [[ -s $counts.first && -n $(find "$counts" -name '*.gcda' -size +0 -print -quit) ]]
+    find . -name '*.o' -delete
+    rm "$so"
+    # Functions the cartridges never reach are compiled as usual, not for size.
+    build "-fprofile-use=$counts -fprofile-partial-training -Wno-missing-profile"
+    play "$@" | cmp "$counts.first" -
 }
 one() (
     core=$1
@@ -291,7 +320,21 @@ one() (
     case "$core" in
         fbneo|mame2003_plus|genesis_plus_gx|stella) export LDFLAGS=-Wl,-z,pack-relative-relocs ;;
     esac
-    make -j4 CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" "${args[@]}"
+    build() {
+        make -j4 CC="$CC${1:+ $1}" CXX="$CXX${1:+ $1}" AR="$AR" RANLIB="$RANLIB" "${args[@]}"
+        so=$(find . -name "$output.so" -type f)
+        test -f "$so"
+    }
+    # These five are built twice. The first build counts what runs while it plays the
+    # frame tools' cartridges, the second is laid out for that (docs/CORTEX_A53.md).
+    case "$core" in
+        beetle_pce_fast) train Frame.pce ;;
+        gambatte) train Frame.gb ;;
+        genesis_plus_gx) train Frame.md Frame.sms ;;
+        nestopia) train Frame.nes ;;
+        snes9x) train Frame.sfc ;;
+        *) build ;;
+    esac
     case "$core" in
         beetle_ngp|mgba) check_flash "$core" ;;
         puae2021)
@@ -315,8 +358,6 @@ one() (
                 -lGLESv2 -lm -lpthread -o "$work/check-saturn"
             python3 -B /recipe/check-saturn.py run "$work/check-saturn" "${loader[@]}" ;;
     esac
-    so=$(find . -name "$output.so" -type f)
-    test -f "$so"
     info="$work/info/$metadata.info"
     if [[ $core = fake08 ]]; then info=platform/libretro/fake08_libretro.info; fi
     dest="$work/pack/usr/lib/libretro"
@@ -338,11 +379,9 @@ one() (
         timeout 120 "${loader[@]}" "$work/check-potator" "$dest/potator_libretro.so"
     fi
     if [[ $core = nestopia || $core = fmsx || $core = snes9x ]]; then
-        "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
     if [[ $core = stella || $core = fuse || $core = gearsystem || $core = genesis_plus_gx || $core = beetle_pce_fast || $core = gambatte ]]; then
-        "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B /recipe/check-continuity.py "$core" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
     # A core that may run ahead must play on from a state as if nothing had happened.

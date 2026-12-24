@@ -114,13 +114,10 @@ def changed(what, change, clean=True):
     ok(f"{what}: sealed before", check(image)[1] == 0)
     change()
     status, ran, _ = check(image)
-    ok(f"{what}: full check runs", ran == 1)
     if clean:
-        ok(f"{what}: clean", status == 0)
+        ok(f"{what}: full check runs, clean", (status, ran) == (0, 1))
     else:
-        # A repair that restores the sealed bytes exactly needs no second check.
-        ok(f"{what}: status passed on", status == 1)
-        check(image)
+        ok(f"{what}: repaired, checked again, status passed on", (status, ran) == (1, 2))
         tool("fsck.fat", "-n", image)
     ok(f"{what}: skipped again once clean", check(image)[:2] == (0, 0))
 
@@ -152,6 +149,30 @@ def cut_update():
 
 
 changed("power cut between table and folder", cut_update, clean=False)
+
+
+
+def cut_rmdir():
+    """Linux freed a removed folder's cluster and did not get to its name."""
+    tool("mmd", "-i", image, "::long folder name")
+    body = image.read_bytes()
+    entry = body.index(b"LONGFO~1", (reserved + 2 * fat_sectors) * 512)
+    first = struct.unpack_from("<H", body, entry + 26)[0] | struct.unpack_from("<H", body, entry + 20)[0] << 16
+    with image.open("r+b") as f:
+        for table in (reserved, reserved + fat_sectors):
+            f.seek(table * 512 + 4 * first)
+            f.write(bytes(4))
+
+
+ok("folder without a cluster: sealed before", check(image)[1] == 0)
+cut_rmdir()
+once = tmp / "once.img"
+shutil.copy(image, once)
+subprocess.run(["fsck.fat", "-p", "-a", once], stdout=subprocess.DEVNULL)
+ok("folder without a cluster: one pass leaves it", b"LONGFO~1" in once.read_bytes())
+ok("folder without a cluster: gone at the first start", check(image)[:2] == (1, 4) and b"LONGFO~1" not in image.read_bytes())
+tool("fsck.fat", "-n", image)
+ok("folder without a cluster: skipped at the next", check(image)[:2] == (0, 0))
 
 # Known limit, stated in the source: the chain alone, where the table was empty.
 whole = image.read_bytes()
@@ -186,7 +207,7 @@ def reach_out(target):
 for target in (60000, 100000):
     ok("free part of the table", target * 4 // 4096 not in table_pages())
     reach_out(target)()
-    ok("a chain that leaves the used part runs the full check", check(image, "-n")[1] == 1 and check(image)[1] == 1)
+    ok("a chain that leaves the used part runs the full check", check(image, "-n")[1] == 1 and check(image)[1] >= 1)
     image.write_bytes(whole)
 ok("restored", check(image)[:2] == (0, 0))
 
@@ -209,7 +230,7 @@ for n in range(120):
     start, length = covered[n % 3]()
     offset, bit = start + random.randrange(length), 1 << random.randrange(8)
     flip(image, offset, bit)
-    missed += check(image, "-n")[1] != 1 or check(image)[1] != 1
+    missed += check(image, "-n")[1] != 1 or not check(image)[1]
     image.write_bytes(pristine)
 ok("120 single-bit changes each ran the full check", missed == 0)
 ok("restored volume is skipped", check(image)[:2] == (0, 0))
@@ -241,7 +262,8 @@ for code in (1, 4, 8):
     checker_fail.write_text(f'#!/bin/sh\necho "$*" >>{calls}\nexit {code}\n')
     checker_fail.chmod(0o755)
     ENV["EARLY_FATSEAL_FSCK"] = str(checker_fail)
-    ok(f"status {code} passed on", check(image)[:2] == (code, 1))
+    # A repair that never ends stops after four passes.
+    ok(f"status {code} passed on", check(image)[:2] == (code, 4 if code == 1 else 1))
     ok(f"status {code} is not sealed", not any(sealed(image)))
 ENV["EARLY_FATSEAL_FSCK"] = str(tmp / "missing")
 ok("missing checker fails closed", check(image)[0] == 8)
@@ -282,7 +304,7 @@ if cross and user:
     ok("device build: a change runs the full check", check(image)[:2] == (0, 1))
     ok("device build: skipped again", check(image)[:2] == (0, 0))
     flip(image, 65)
-    ok("device build: status passed on", check(image)[:2] == (1, 1))
+    ok("device build: repaired and checked again, status passed on", check(image)[:2] == (1, 2))
     ok("device build: other arguments go to fsck.fat", check(image, "-n")[:2] == (0, 1))
 else:
     print("skip - device build (needs aarch64-linux-gnu-gcc and qemu-aarch64)")

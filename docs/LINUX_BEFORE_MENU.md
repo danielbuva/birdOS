@@ -1,0 +1,336 @@
+# What Linux has to do before the menu
+
+Study, 2026-12-23. The [list](#ranked-list) says what is on, written or only an idea since. It takes the time from
+the jump into Linux to the usable menu and asks of each piece of work: does the
+first usable picture need it, can its result be made at build time or taken
+over from the loader, can it move, can it go? It leaves out what
+[BOOT_STAGES](BOOT_STAGES.md), [APPS_READY_PATH](APPS_READY_PATH.md), the
+[audit](BOOT_AUDIT.md) or the kernel recipes already do or have rejected. RAM
+training and the panel's waits stay as they are.
+
+**M** is measured on a handheld, **G** is counted in the emulator, **E** is an
+estimate. Emulated milliseconds count instructions of all cores, not time on
+A: use them to compare two variants, not as a forecast.
+
+## Ranked list
+
+| # | Change | Gain on A | Risk | Owner | What proves it |
+|---|---|---:|---|---|---|
+| 1 | Don't search for the display clock | **10 ms** in every ordinary start (M: the difference exists; G: its cause) | Low | Dot, tried by the boot thread | Same PLL-DE and `de` rate and same picture after an ordinary restart. A start from memory cannot show the gain |
+| 2 | Write the page records once, in order, on one core. Still wait for all of them. **On for the build after 18** (`page_records=1`) | **12 ms**, measured on A | Low | A53 optimizer thread | [Below](#row-2-write-them-once). From memory on A, 2026-12-24, 6 starts each, alternating, build 17's userland: menu 118.5 against 130.5 ms, picture 104 against 115, storage 410.5 against 424.5, applications 605 against 620, `/init` 112.7 against 124.6. Same memory total. One of the six was slow to storage (444) and applications (650), as the control sometimes is. Every record compared byte for byte in the emulator |
+| 3 | `fw_devlink=off`. **On for the build after 18** (`links_off=1`) | **4 ms**, measured on A | Medium | Boot thread | From memory on A, 2026-12-24, 5 starts each, alternating, build 15's userland: menu 124 (123 to 125) against 128 (127 to 131), picture 109 against 113, storage 425 against 429. Same device numbers, names and regulator users. New: `Couldn't request ID GPIO` from the USB driver at 59 ms. Harmless: the pin controller isn't there yet, the driver gives up, prints even that as an error (`phy-sun4i-usb.c`), and is tried again once it is. Owed: sleep order, HDMI, cable pulled and put back, build 17's userland |
+| 4 | Device tree without the parts this board switches off. Written, off, on no handheld | about 2 ms (E), 1.8 million instructions beside rows 6 to 8 (G) | Low to medium | Boot thread, as a step of the build | Same device numbers, overlays and the rescue still work. Checked again on 2026-12-24 with rows 6 to 9 on: both panels keep their numbers and messages |
+| 5 | No files in `/sys/kernel/irq`, which nobody reads. **On for the build after 18** (`interrupt_files_off=1`) | about 5 ms (E, 5.1 of 124 million instructions) | Low | A53 optimizer thread | Dot's branch `dot/pinctrl-irq-review` (interrupts for pins only when a pin asks) is correct and saves the same 5.0 million, both together 6.1. It touches pin code, so it isn't merged |
+| 6 | The power chip starts first. **Written, off** (`power_chip_first=1`) | up to 5 ms (E) | Medium: driver order | Boot thread, on A | [Below](#four-cuts-that-wait-for-a). Filling the wait with other work stays **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms |
+| 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off** (`tree_files_late=1`) | 4 to 5 ms (E), less with row 4 | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
+| 8 | Less memory set-up before the clock. **Written, off** (`early_records=1`) | 2 to 3 ms (E) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
+| 9 | Go on while the page records are written. **Written, off** (`records_beside=1`) | 3 to 5 ms (E) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
+
+Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
+rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
+(E). Row 1 first: it is certain to exist, the smallest change and the lowest
+risk.
+
+**The starting point is 10 ms later than we thought.** The 129 ms from
+Linux's clock to the menu comes from starts from memory. Those never pay
+row 1, because the Linux before them left the clock set. An ordinary start
+reaches the menu at about 139 ms. With the kernel split the sum from reset is
+therefore about 335 ms (170 to the jump, 27, 139), and all rows together would
+give 285 to 300 ms (E). The panel sets its own floor at about 223 ms
+(original) or 274 ms (revised), see
+[MENU_BEFORE_LINUX](MENU_BEFORE_LINUX.md).
+
+## Where the time goes
+
+Before Linux's clock starts: **18.2 ms on A** with main's kernel before `start_code`, **16.4 with it** (M, 2026-12-24, from memory, two
+starts each, within 0.2 ms). C's 27 ms came from an older kernel. In ms, and what the emulator counts for the same piece (G, millions of instructions):
+
+| Piece | Before | With `start_code` | Instructions |
+|---|---:|---:|---:|
+| First instruction to C code: page tables with the memory unit off, map the kernel | 2.4 | 2.3 | 0.5 |
+| Find and check the device tree, jump labels | 1.2 | 1.0 | 1.7 |
+| Memory blocks, paging | 0.7 | 0.7 | 0.9 |
+| Unpack the device tree | 3.1 | 2.6 | 3.8 |
+| Zones, records of the first 128 MB, memory for each core | 2.0 | 2.0 | 2.5 |
+| Bounce buffer, records of reserved memory, free blocks, slab | **6.2** | **6.2** | 2.5 |
+| Scheduler, RCU, interrupts | 1.7 | 1.1 | 0.5 |
+| Clock | 0.9 | 0.4 | 0.3 |
+
+Two pieces take far more time than their instructions explain, so there the memory is the wait: the sixth and the first. `tree_sum` and the last
+form of `tree_names` were not in that kernel. `early_marks=1` in `kernel.sh` now has 24 points instead of 13 (`dmesg | grep bird_marks`), with
+the sixth piece cut into five. That form has run in the emulator only.
+
+After it, on A with build 15's kernel (M, medians of 20 starts, ranges about
+±1 ms; the driver names between two messages come from the emulator):
+
+| At, ms | Work | ms | Verdict |
+|---|---|---:|---|
+| 0 to 4.6 | Console, RCU, the other three cores | 4.6 | Needed |
+| 4.6 to 23.6 | Wait for the page records of all 2 GB | 19.0 | Row 2 |
+| 24.9 to 31.7 | Every device-tree node and property as a file | 6.8 | Rows 4 and 7 |
+| 31.7 to 35.0 | Core subsystems | 3.3 | Needed |
+| 35.0 to 51.4 | Devices from the tree, half of it the search for links between them | 16.5 | Rows 3 and 4 |
+| 51.4 to 57.6 | IOMMU, USB core, clock, sound core, power chip found | 6 | Needed or known |
+| 57.6 to 60.2 | Network core | 2.6 | Known (audit 14), stays |
+| 60.2 to 65.5 | Boot core stands still for the regulators | 5 | Row 6 |
+| 66.4 to 69.0 | squashfs, fuse, crypto | 2.7 | Fills row 6's wait |
+| 69.0 to 75.7 | Pin controller | 6.6 | Row 5 |
+| 75.7 to 83 | LED, serial ports | 7 | Known: moving serial lost `ttyS0` |
+| 83 to 88.4 | GPU | 5.4 | Known (audit 15) |
+| 88.4 to 97.7 | loop, SPI, watchdog, card controller | 9 | Known |
+| 97.7 to 102.4 | Sound codec | 4 | Known |
+| 102.4 to 105.5 | conntrack, IPv6, packet, certificates | 3 | Fills row 6's wait |
+| 105.5 to 115.8 | Panel, display, `fb0` | 10, **20 in an ordinary start** | Row 1 |
+| 115.8 to 120.5 | USB, second card slot | 4.7 | Known (audit 15) |
+| 120.5 to 123.6 | Volume, lid, gamepad, `/init` | 3 | Needed |
+| to 128 to 130 | bird-init and the launcher's first picture | 5 | Needed |
+
+## Slow code
+
+The rows above and below remove work. This is about work that stays and was done in a slow way.
+**Written on 2026-12-24, on for the build after 18 (`start_code` in [kernel.sh](../tools/system/kernel.sh), or one switch each), in no build yet.
+Measured on A from memory, 6 starts against 9 (M, medians): picture 95 instead of 115 ms, menu 110 instead of 130, storage 412 instead of 425,
+applications 610 instead of 620.** That kernel didn't have `tree_sum` and the last form of `tree_names`, which get their first starts with the build.
+Counted with main's kernel on the emulated board (G), all four cores, millions of instructions from the first one to the start of `/init`.
+Unpacking the archive and waiting are in the total, so it is not a share of the time.
+
+| Switch | What was slow | Before the clock starts | After it |
+|---|---|---:|---:|
+| none | | 16.1 | 135.3 |
+| `page_records` | Every page record is written, then walked over twice more to mark it as free. Now written once, as free | | -14.1 |
+| `driver_match` | For each entry of each driver's table, Linux looks for the node's `compatible` again and compares letter by letter without regard to case | -1.8 | -10.5 |
+| `quiet_events` | The text of about 1,100 events is put together while no program can listen | | -9.9 |
+| `sysfs_activate` | For each of 14,000 new files the lock is let go, taken again and an empty tree walked | | -3.3 |
+| `tree_names` | For each piece of the packed device tree, and each letter of a name, four numbers of its header are read again | -2.6 | |
+| `tree_sum` | A CRC over the tree, twice, before the CPU's instructions for it are switched on. xxh64 does the same job | -0.7 | -0.7 |
+| all | | **11.0** | **99.3** |
+
+**Page records: about 12 of the 19 ms** (E, from [the measured loop](#row-2-write-them-once)). The form matters: four pairs of stores in rising
+order and no read in between. On A clearing the line first takes 70 ms and `stnp` 8 with one core and 13 with four (M). GCC reordered the
+stores of the same loop in C, so the patch writes them in assembly, and Linux no longer wakes helpers for it.
+
+**The other pieces: about 8 ms on A** (M, the 20 of all less the 12 of the page records, two different series). 1.8 of the 20 come before Linux's clock starts (M). Before the starts I expected 10 for four of them (E): together 27 million instructions fewer, and `fw_devlink=off` gave 4 ms for its 10 million (M).
+
+**Then nothing sticks out any more.** After these six no single function on the way to the menu costs more than about 5% (G). What is
+left in quantity is files in `/sys`: 12,911 names, about 1,100 instructions each. 2,729 are `/sys/kernel/irq`, 2,148 the
+device tree (row 7), 1,789 the `power` folders of devices. Two more switches, off:
+
+| Switch | What it does | Millions of instructions |
+|---|---|---:|
+| `interrupt_files_off` | No `/sys/kernel/irq`: eight files for each of 340 interrupts, most of them unused pins. Nothing here reads them, `/proc/interrupts` stays. This is most of row 5 without touching how pins work | about -5.5 on the start's own core |
+| `packet_numbers` | The network start fills a 128 KB table with random numbers. Another core does it, done before `/init`, same size and same randomness | -2.7 on the start's own core, moved, not saved. Counts only once row 6 has removed the wait behind it |
+
+Compared with Dot's two branches (G, one core, no panel, millions of instructions in the pin controller's step and from `kernel_init` to `/init`):
+
+| | Pin controller | Whole stretch |
+|---|---:|---:|
+| main | 7.0 | 124.1 |
+| `interrupt_files_off` | 3.3 | 119.0 |
+| Pin interrupts made when asked for (`dot/pinctrl-irq-review`) | 1.7 | 119.1 |
+| both | 1.6 | 118.0 |
+
+SquashFS and FUSE before the wait for the power chip (`dot/pmic-overlap-review`) moves 0.08 million, less than 0.1 ms. To count a step again:
+`maxcpus=1 initcall_debug console=ttyS0` with QEMU's `-icount shift=0,sleep=off`. Then "after N usecs" means thousands of instructions, apart from
+jumps of 3333 when another task gets a turn.
+
+**Same results.** [check-start-code.py](../tools/cloud/check-start-code.py) compares an old and a new kernel on the emulated board: what Linux manages in
+memory with five ways to reserve parts of it, all 12,911 names in `/sys` with modes and targets, and the text of 605 events for a program that
+listens only after the start and asks for them, as `bird-dev` and udev do. With `page-records-check.patch` the kernel also makes every record the old way beside
+the new one: 2,256 blocks of 1,024, no difference, and one wrong record put in on purpose is found. `check-boot-order.py --all-devices` passes.
+
+- **The packed tree:** [check-tree-tags.sh](../tools/cloud/check-tree-tags.sh) asks the old and the new code 90 million times, on our tree and on damaged ones. Same answers.
+- **Another loader:** only free blocks of 4 MB that nothing touches take the short way. What a loader reserves, down to one page, goes the old way.
+  Linux still waits for all records, so row 2's risk is not in here.
+- **An event before anyone listens** is lost with the old kernel too. The count in `/sys/kernel/uevent_seqnum` still rises.
+- **Parsing the links between devices** clears a buffer about 35,000 times for nothing. Not written up, because row 3 would remove all of it.
+
+**Only work to remove, no slow code:** the files of the device tree, the devices' files in `/sys` (12,900 names, roughly 15 of the 100 million), pin
+interrupts (rows 5 and 7). **Not touched:** until the random numbers are ready each request for one makes a new key, about 4 million instructions. A seed from
+the loader would end that, but it is a question of trust, not of speed.
+
+## Four cuts that wait for A
+
+Written on 2026-12-24, **off**, in no build and on no handheld. One switch each in [kernel.sh](../tools/system/kernel.sh). All of it is work after
+the jump, so it still counts after the [kernel split](KERNEL_SPLIT.md). Instructions are counted on one emulated core (G), gains on A are estimates (E).
+
+| Switch | Before | Now | Counted |
+|---|---|---|---:|
+| `tree_files_late` | About 1,900 files of the device tree are made one by one before any driver, in case something looks for one or adds a property | The folders come first, because devices link to them. Another core makes the files beside the later initcalls. `/init` waits for the last one, so no program sees a difference | 4.3 of that step's 5.6 million leave the boot core |
+| `power_chip_first` | The power chip is found in tree order, on a slow bus, and the boot core waits for its regulators before the pin controller | Its bus and what the bus needs come before the other devices. The chip answers on another core while those are made. The wait stays as a guard | The wait falls from 2.7 to 0 ms, with the emulated bus |
+| `early_records` | 128 MB of page records are made one by one, those of reserved memory too, and the bounce buffer is cleared twice | 64 MB, the rest by the quicker walk. Records of reserved memory above that are copies of the first in each block. Cleared once | 9.7 to 7.7 million before the clock |
+| `records_beside` | The boot core waits for the records of all memory before the first device | It goes on and waits at the first subsys initcall | Nothing saved, 6 million run beside |
+
+The gains don't add up: together 10 to 15 ms (E). The walk fills the memory's bandwidth alone, so what runs beside it gets slower.
+With the wait for the chip gone, `packet_numbers` pays as well, about 2 ms (E).
+
+**Checked in the emulator:** same numbers for all devices at three bus speeds, same `/sys` and events, same memory in five layouts, every page record
+compared with the old way (up to 51,000 copies for reserved memory), same zone limits. 42 starts in a row without a warning. Three starts
+without clearing RAM in between, using and checking 1.7 GB each time. The complete early start with a whole release, and stopping for the right reason with
+each of ten damaged ones. `late_archive` and `packet_numbers` on beside them. `fs.file-max` and `vm.user_reserve_kbytes` differ by about 1%, because
+they come from the free memory of that moment.
+
+**Why `records_beside` is the risky one.** Three things could go wrong, and each has an answer in the patch:
+
+- **Memory runs out during the walk,** when no zone can grow. At least 32 MB have to be free before it starts. The initcalls up to the wait take under 2 MB.
+  Passed with the walk slowed to 0.9 s, 28 MB taken in the middle of it and most of the first 64 MB reserved.
+- **A freed block looks at a neighbour whose record isn't written yet,** and finds what the last start left in RAM. Only the DMA pool is freed that early,
+  so it now begins and ends at whole 4 MB blocks.
+- **Something reads a zone's size too early.** Only the watermarks do, and they are set again after the wait.
+
+A second reader found no fault. In the emulator every record not written yet was filled with a false free block, the walk was slowed to between 0.7 and 1.5 s,
+and four cores took, filled, checked and gave back memory beside it (up to 126,000 requests, none failed). Afterwards every free page was in exactly one list, the sum
+was right and all 8,668 records of reserved memory were as Linux makes them. The same test stops at once when the walk is made to free a block before
+the next one is written. The boot core has about 20 million instructions to do before the wait, the walk under 4 million, so the walk should be done by then on A (E).
+
+**What only A can show:** the gains, and for `power_chip_first` the real bus, sleep and wake. The bus now sleeps after the devices that use it, which is the safer order,
+but no one has tried it. Try each alone from memory with `early_marks=1` in two starts, `records_beside` last.
+
+## The rows
+
+**1. The display clock.** From the panel's message to the first display part
+Linux takes 14.2 to 15.9 ms in ordinary starts of A and 4.0 to 5.3 ms in starts
+from memory. No value lies in between, with the same kernel on the same day
+(M, 286 logs, some copied twice). The mixer asks for 600 MHz. The clock core tries 16 dividers,
+and for each of them `ccu_nkmp_determine_rate` walks every factor of PLL-DE:
+785 searches, 11.6 million instructions, for an answer that is always N=25.
+Writing that one factor into the PLL's register before the start takes the
+same stretch in the emulator from 18.6 to 4.2 ms and `/init` from 176.0 to
+162.6 (G). The sound start has the same kind of search on another clock
+(audit 3); its patch doesn't touch this one.
+
+**Written, in another way:** [h700-pll-search.patch](../tools/system/h700-pll-search.patch) keeps the question and works
+the answer out instead of trying 980 combinations each time. A host test runs the old and the new function on 162,324 rates
+and gets the same factors each time. So nothing changes in what is written to the clock or in who waits for its lock, and no register is set early.
+In the emulator the stretch falls from 19.9 to 7.1 ms and `/init` comes at 132.5 instead of 145.6 (G, n=2 each, original panel, power chip at normal speed).
+The other possible form, for the record: a fixed setting in our kernel's H616 clock start-up, so that
+no loader has to know it. Mind the lock: today the rate change waits until the
+PLL is stable. With the rate already right, nobody waits, so the start-up must
+switch the PLL on and wait for its lock bit itself. Stopping the general
+divider search at the first exact match looks simpler but is not the same: a
+later divider may fit the parent's current rate and leave it alone.
+
+**2. Page records.** Already step 6 in BOOT_STAGES. New is the evidence that
+the menu doesn't need the memory: with `mem=128M` the emulator reaches
+`/init` and the menu with 74 MB free, 31 ms sooner in emulated time (G). On A
+the other cores would still be writing records beside the boot core, so 10 to
+15 of the 19 ms is the honest range. Memory cannot grow on demand once the
+workers have started, so a fixed first part must be complete before the boot
+core goes on, and the totals and zone sums come after the last part.
+
+**3. Links between devices.** Linux reads every reference in the device tree,
+links supplier and consumer, and searches the links for cycles. The order of
+our drivers is already fixed by `boot-order.patch` and deferred retries. With
+`fw_devlink=off`, populating the tree falls from 19.3 to 9.5 million
+instructions and `/init` comes 14 ms sooner (G). Input 0 to 4, both serial
+ports, the display minors, `fb0` and the sound card keep their numbers. One new
+line appears, `sun4i-usb-phy: Couldn't request ID GPIO`; USB then registers as
+before. What the links also give is the order of suspend and resume and the
+moment when a supplier may switch off unused parts. Both need a look before
+this leaves a trial.
+
+**4. The device tree.** 48 of 266 nodes are `disabled` and 186 of 1,607
+properties are `__symbols__`, which only overlays use. Without them the file
+is 30,448 instead of 49,524 bytes, `/init` comes 5.6 ms sooner and the part
+before the clock runs 2.3 million fewer instructions (G). All device numbers
+stay. The audit's rule still holds: remove no node without its reason, so this
+list has to be made from the final tree of each panel, after the overlays, and
+the rescue's and bird-boot's edits must not look for a removed node.
+**Written on 2026-12-24, off** (`SMALL_TREE` in `card.py`): [small_tree.py](../tools/system/small_tree.py) runs on the finished tree and removes 24
+disabled parts that nothing refers to, 33 instead of 49 KB. Both panels and the HDMI-off tree give the same devices, numbers and messages, and all 26
+cases of `check-bird-boot.py` pass, the way back to U-Boot among them. On main's newer kernel it brings `/init` about 3 ms sooner, counted from the
+kernel's first instruction (medians 147.4 and 149.4, means 146.5 and 149.1, n=5 each), not the 8 of the study.
+
+**5. Pin interrupts.** The pin driver creates an interrupt for each of about
+288 possible pins, with descriptor, counters and a folder in `/sys`. About 20
+are used. This loop is 5 of the driver's 6.8 million instructions (G). An
+interrupt made when a pin first asks for it does the same work 20 times and
+saves some hundred KB (E). Linux's interrupt numbers change; our tools read
+`/proc/interrupts` by name.
+
+**6. The wait for the power chip.** The boot core waits about 5 ms on a
+400 kHz bus so that no driver starts without its regulator. Other work in the
+wait was tried and gives nothing. [The chip now starts first](#four-cuts-that-wait-for-a) instead.
+
+**7. Files for the tree.** Nothing before the menu reads
+`/sys/firmware/devicetree`. The folders have to exist early because devices
+link to them. The property files don't. All our readers are programs, so they
+come after `/init`.
+
+**Trials together:** rows 1, 3 and 4 add up in the emulator: `/init` at 176.0
+as it is, 151.0 with rows 1 and 3, 146.6 with all three (G).
+
+### Row 2: write them once
+
+Linux writes the 30 MB of page records three times: as in use, cleared, cleared again. The boot core waits 19.0 ms for that.
+On A, 2026-12-24, [page-records](../tools/a53/page-records.c) wrote the same bytes, middle of 5, at 1416 MHz:
+
+| | 1 core | 2 | 4 |
+| --- | ---: | ---: | ---: |
+| As Linux does it | 47.6 ms | 27.8 | 19.8 |
+| Once, 16 bytes at a time, in order | **7.2** | 7.3 | 7.3 |
+
+The single pass writes 4.3 GB/s, so memory is the limit and more cores don't help. At 1008 MHz it takes the same 7.2 ms.
+
+## Which cuts can pay
+
+A step can be made faster without the menu coming sooner, if something else is waited for. The delay test asks before anyone writes the
+cut: make one step 20 ms slower and see what moves. A step that moves nothing gains no time, though a cut there may still save space.
+
+[bird-delay.patch](../tools/system/bird-delay.patch) (`delay_test=1` in `kernel.sh`, in no build) adds `bird_delay=KIND:NAME:MS` to the
+command line, given with `trial.py --append`. An `s` after the number sleeps instead of keeping the core busy.
+
+| Step | Example |
+| --- | --- |
+| One function of the start, by its offset from `_text` in `System.map` | `bird_delay=init:be4784:20` |
+| A driver, or one device | `bird_delay=probe:panel-mipi:20s`, `bird_delay=probe:4020000.mmc:20` |
+| A program, by the end of its path | `bird_delay=exec:/bird-ready:20` |
+
+The log says `bird_delay:` each time it held something up. A trial without that line counts for nothing, and neither does one with more
+lines than expected. The steps inside a program need another way. First on A: `/init`, which has to move the menu by 20 ms, and one
+thing after the menu, which must not. Then the rows above and those of [APPS_READY_PATH](APPS_READY_PATH.md), 3 starts each.
+**The switch works in the emulator, 2026-12-24. No unit has run it.**
+
+## From the menu to the first game picture
+
+**Under one second from reset is not in reach with today's way of starting
+RetroArch.** About 1.2 to 1.4 s is, once the known steps are done (E).
+
+| Step | When or how long | |
+|---|---:|---|
+| Menu | 0.29 to 0.34 s | E, with the split |
+| Quickest press on a game in 256 logged starts | 0.40 s after the menu | M |
+| Applications ready | 0.56 to 0.74 s | E |
+| First launch of a Game Boy game, request to running sound | 1.0 s with the files already read ahead, 1.28 without | M, on C |
+| The same game again | 0.10 s from the hand-over to sound | M, on C |
+
+A press at 0.73 s would have to become a picture in about 0.27 s. The 500 ms
+launch used in some of our tables is an assumption, not a measurement. The
+first picture itself has never been timed on our system, only the sound.
+
+What stands in the way, largest first:
+
+1. **RetroArch's own first start, about 0.9 s more than the second, even with
+   its files in memory (M).** Nobody knows yet where it goes. Marks inside one
+   first launch on A come before any other idea. Owner: gaming thread.
+2. **The card.** RetroArch, Mesa, Gambatte and their libraries are 41 MB,
+   15 MB packed: at most 0.63 s of reading (E, whole files; what is really
+   touched is less and not measured). Reading them before the device replay is
+   already proposed in APPS_READY_PATH.
+3. **The speaker's power-up, 270 ms.** Known. It may finish after the first
+   picture as long as sound starts cleanly.
+4. **The hand-over through `supervisor.sh`.** Known.
+
+One second needs a first launch of about 0.3 s. That means a small player for
+light systems that draws without Mesa and is ready beside the menu, as
+[PLAYING_GAMES](PLAYING_GAMES.md) describes. Decide it only after the marks of
+point 1.
+
+## Repeating it
+
+The emulator runs used build 15's SYSTEM and kernel on copies of one card
+image and changed one thing at a time: the command line, the device tree or
+one register (`0x03001060 = 0x1800`) before the loader started. How to set
+that up is in the [audit](BOOT_AUDIT.md). The times of A come from the
+`dmesg` files of the trials from memory of 2026-12-23. In those folders
+`before` files are ordinary starts and `trial` files starts from memory, which
+is what shows row 1.

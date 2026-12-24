@@ -593,7 +593,7 @@ static void on_request(struct http *http, struct http_conn *conn)
         else if (rename ? files_move(files.root, text, to) : files_remove(files.root, text))
             fprintf(out, "%s\n", failure());
         else
-            fputs(syncfs(files.root) ? "failed\n" : "ok\n", out);
+            fputs(files_settle(files.root) ? "failed\n" : "ok\n", out);
     } else
         known = false;
     if (out)
@@ -659,7 +659,7 @@ static int serve(const char *root, const char *address, int port)
     http_stop(&http);
     for (int i = 0; i < PARTS; i++)
         part_drop(&parts[i]);
-    syncfs(files.root);
+    files_settle(files.root);
     return seal.wrong >= TRIES ? 5 : 0;
 }
 

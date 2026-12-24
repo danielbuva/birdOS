@@ -28,6 +28,12 @@
  * such chains, but also Linux's mark in the boot sector, so that start still
  * runs the full check and frees them.
  *
+ * A check that repaired something runs again, until one finds nothing. A power
+ * cut while Linux removes a folder can free its cluster before its name. One
+ * pass leaves that as a folder without a cluster. Linux 7 calls it damaged and
+ * makes BIRD read-only as soon as an update looks at it. The second pass
+ * deletes it, the third what is left of its long name.
+ *
  * The device stays open while fsck.fat runs. Linux drops a block device's
  * cached pages at its last close, so this way fsck.fat finds both tables
  * already read, and the digest for the new seal costs no second pass.
@@ -52,7 +58,7 @@ typedef unsigned long u64;
 #define K1 0x9e3779b97f4a7c15ul
 #define K2 0xc2b2ae3d27d4eb4ful
 
-static const u8 MAGIC[12] = "BIRDFATSEAL\1";
+static const u8 MAGIC[12] = { 'B', 'I', 'R', 'D', 'F', 'A', 'T', 'S', 'E', 'A', 'L', 1 };
 static u8 fat[MAX_FAT_BYTES];
 static u8 block[MAX_CLUSTER];
 static u32 dirs[MAX_DIRS];
@@ -306,7 +312,7 @@ static int fatseal(int argc, char **argv, char **envp) {
     u8 seal[SECTOR], map[MAP_BYTES];
     u32 sector;
     long fd;
-    int status;
+    int status, first;
 
     if (!checker()) return 8;
     if (argc != 4 || !text_is(argv[1], "-p") || !text_is(argv[2], "-a")) return run(argv, envp);
@@ -320,12 +326,13 @@ static int fatseal(int argc, char **argv, char **envp) {
         }
     }
     if (fd >= 0) tables_ahead(fd);
-    status = run(argv, envp);
+    status = first = run(argv, envp);
+    for (int more = 3; status == 1 && more; more--) status = run(argv, envp);
     if (status || fd < 0) {
         if (fd >= 0) sys_close(fd);
         return status;
     }
-    /* Clean. Seal what is on the card now, which a repair-free check left as it was. */
+    /* Clean. Seal what is on the card now, which the last, repair-free check left as it was. */
     sector = measure(fd, &d, map, 1);
     if (sector && sealed(fd, sector, &d, map) == 0) {
         long out = sys_open(argv[3], 2);
@@ -336,7 +343,7 @@ static int fatseal(int argc, char **argv, char **envp) {
         }
     }
     sys_close(fd);
-    return 0;
+    return first;
 }
 
 #ifdef EARLY_FATSEAL_HOST

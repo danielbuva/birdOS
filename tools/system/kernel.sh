@@ -26,10 +26,10 @@ work=/work
 checks=/tmp
 panel_rates=0
 panel_light=0
-# The panel's wake at driver start, on its own thread, with both waits
-# settable on the command line for trials (docs/KERNEL_SPECIALIZATION.md#first-light).
-# Off until a unit has run it. The emulated board has (check-panel-wake.py).
-panel_early=0
+# The panel's wake at driver start, on its own thread, or taken over from the loader,
+# and the light 20 ms after the picture on the original panel, not 120. Filmed on A
+# from memory, 2026-12-24 (docs/KERNEL_SPECIALIZATION.md#first-light). For the build after 18.
+panel_early=1
 prepare_only=0
 case $# in
     0) ;;
@@ -98,6 +98,7 @@ cp "$recipe/axp717-charge.h" drivers/power/supply/
 recipe_patch "$recipe/h700-usb.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-clock-range.patch" -p1 --fuzz=0
+recipe_patch "$recipe/h700-pll-search.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
 recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0
@@ -142,6 +143,8 @@ for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
 done
 # A rename to a shorter name left a wrong checksum on the card.
 recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
+# A power cut while a save was replaced could leave no save of its name.
+recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
@@ -152,10 +155,20 @@ sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOM
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 # Linux may start while the card still copies the early archive, if the loader
 # and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card
-# does it yet. With another loader nothing waits.
+# does it yet. With another loader nothing waits. The selector's words may only
+# come with a kernel that has this.
 late_archive=0
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
+fi
+# SYSTEM unpacks 28% faster on A with zstd's sequence decoder kept in registers
+# (docs/CORTEX_A53.md#system-unpacks-faster). Off until complete starts from memory
+# on A show applications ready sooner. An AArch64 builder also runs the comparison.
+zstd_registers=0
+if [ "$zstd_registers" = 1 ]; then
+    cp -r lib/zstd "$checks/zstd-before"
+    recipe_patch "$recipe/zstd-registers.patch" -p1 --fuzz=0
+    [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-zstd.sh" . "$checks/zstd-before" lib/zstd
 fi
 # RetroArch's six overlays on /storage without a write to it at each start
 # (docs/KERNEL_SPECIALIZATION.md#overlays-without-a-write).
@@ -163,8 +176,65 @@ known_upper=1
 if [ "$known_upper" = 1 ]; then
     recipe_patch "$recipe/overlay-known-upper.patch" -p1 --fuzz=0
 fi
+# Test kernels only, in no build: bird_delay= on the command line makes one step of
+# the start slower (docs/LINUX_BEFORE_MENU.md#which-cuts-can-pay).
+delay_test=0
+if [ "$delay_test" = 1 ]; then
+    recipe_patch "$recipe/bird-delay.patch" -p1 --fuzz=0
+fi
+# Test kernels only, in no build: one line in the log says how long each part takes
+# before Linux's own clock runs (docs/LINUX_BEFORE_MENU.md#where-the-time-goes).
+early_marks=0
+if [ "$early_marks" = 1 ]; then
+    recipe_patch "$recipe/early-marks.patch" -p1 --fuzz=0
+fi
+# Slow code in Linux's own start, written again with the same results: matching
+# drivers to devices, texts of events nobody listens to, page records, names in
+# the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).
+# start_code=1 turns all six on. On: the menu comes 20 ms sooner on A (110 ms, n=6
+# against 9, from memory, 2026-12-24), 12 of them from the page records. tree_sum
+# and the last form of tree_names came later and still need their first starts there.
+start_code=1
+driver_match=$start_code
+quiet_events=$start_code
+page_records=$start_code
+tree_names=$start_code
+tree_sum=$start_code
+sysfs_activate=$start_code
+[ "$driver_match" = 0 ] || recipe_patch "$recipe/driver-match.patch" -p1 --fuzz=0
+[ "$quiet_events" = 0 ] || recipe_patch "$recipe/quiet-events.patch" -p1 --fuzz=0
+[ "$page_records" = 0 ] || recipe_patch "$recipe/page-records.patch" -p1 --fuzz=0
+[ "$tree_names" = 0 ] || recipe_patch "$recipe/tree-names.patch" -p1 --fuzz=0
+[ "$tree_sum" = 0 ] || recipe_patch "$recipe/tree-sum.patch" -p1 --fuzz=0
+[ "$sysfs_activate" = 0 ] || recipe_patch "$recipe/sysfs-activate.patch" -p1 --fuzz=0
+# Two more, on their own because they change more than speed: /sys/kernel/irq is
+# gone (nothing of ours reads it, about 5 million instructions), and a table of random
+# numbers is filled beside the start, which pays only once the wait for the power chip is gone.
+interrupt_files_off=1
+packet_numbers=0
+[ "$interrupt_files_off" = 0 ] || recipe_patch "$recipe/no-interrupt-files.patch" -p1 --fuzz=0
+[ "$packet_numbers" = 0 ] || recipe_patch "$recipe/packet-numbers.patch" -p1 --fuzz=0
+# No search for links between devices, 4 ms sooner to the menu on A (n=5 each,
+# docs/LINUX_BEFORE_MENU.md, row 3). fw_devlink=rpm on the command line brings it back.
+links_off=1
+if [ "$links_off" = 1 ]; then
+    links=drivers/base/core.c
+    sed -i 's/^static u32 fw_devlink_flags = FW_DEVLINK_FLAGS_RPM;$/static u32 fw_devlink_flags;/' "$links"
+    grep -qx 'static u32 fw_devlink_flags;' "$links"
+fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
+# Four cuts between the jump and the menu that wait for their first starts on A
+# (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). Each can be tried alone.
+# The last two need page_records.
+tree_files_late=0
+power_chip_first=0
+early_records=0
+records_beside=0
+[ "$tree_files_late" = 0 ] || recipe_patch "$recipe/tree-files-late.patch" -p1 --fuzz=0
+[ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
+[ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
+[ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.
@@ -301,6 +371,18 @@ if [ "$va39" = 1 ]; then
     scripts/diffconfig .config.va48 .config | sed 's/^ //; s/ -> / /; s/ /\t/g' |
         diff <(grep -v '^#' /integration/trim/expected/va39.tsv) -
 fi
+# Without support for processor features the Cortex-A53 does not have. Pointer
+# authentication alone puts two instructions that do nothing into almost every
+# function. Off until the complete guest and A have run it
+# (docs/CORTEX_A53.md#a-kernel-for-this-processor-only).
+only_a53=0
+if [ "$only_a53" = 1 ]; then
+    cp .config .config.any
+    scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-only-a53.config
+    make olddefconfig
+    scripts/diffconfig .config.any .config | sed -E 's/^-([^ ]+) (.*)/\1 \2 -> gone/; s/^ //; s/ -> / /; s/ /\t/g' | LC_ALL=C sort |
+        diff <(grep -v '^#' /integration/trim/expected/only-a53.tsv) -
+fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
@@ -316,6 +398,14 @@ for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
 done
 [ "$trng" = 0 ] || grep -qx CONFIG_CRYPTO_DEV_SUN8I_CE_TRNG=y .config
 [ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
+# Bug checkers are for the guest (tools/cloud/debug-kernel). Each of them slows
+# every start and every frame, so none may reach a kernel that ships.
+checkers='KASAN|KCSAN|KMSAN|UBSAN|KFENCE|LOCKDEP|PROVE_LOCKING|LOCK_STAT|DEBUG_ATOMIC_SLEEP|DEBUG_SPINLOCK'
+checkers+='|DEBUG_MUTEXES|DEBUG_LIST|DEBUG_SG|DEBUG_OBJECTS|DEBUG_PAGEALLOC|DEBUG_KMEMLEAK|DMA_API_DEBUG|SLUB_DEBUG_ON'
+if grep -E "^CONFIG_($checkers)=" .config >&2; then
+    echo "a bug checker is on in the release kernel" >&2
+    exit 1
+fi
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. Nothing ships it yet: setup has to choose it.
@@ -347,6 +437,12 @@ order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
     sed -n 's/.*<ccu_\(pll\|mux\)_notifier_register>$/\1/p' | paste -sd ' ' -)
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
+if [ "$only_a53" = 1 ]; then
+    for file in vmlinux $(find . -name '*.ko'); do
+        signed=$("${CROSS_COMPILE}objdump" -d "$file" | grep -cE '\b(paciasp|autiasp)\b' || true)
+        test "$signed" = 0 || { echo "$file still signs return addresses" >&2; exit 1; }
+    done
+fi
 make INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 modules_install
 cp "$driver" "$out/"
 cp "$out/lib/modules/7.0.11/modules.builtin" "$out/"

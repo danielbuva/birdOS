@@ -142,6 +142,23 @@ class Handheld(built.BuildFixture):
         self.assertEqual(u.stored_builds(self.data), ["v1", "v3"])
         self.assertFalse((self.flash/"bird-releases/v2").exists())
 
+    def half_a_description(self, missing):
+        self.copy("v2", 2, 1)
+        self.press(True)
+        self.press(False, True)
+        (self.data/f"Bird/runtime/v2.{missing}").unlink()
+        self.copy("v3", 3, 1)
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v3"), shown)
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v3"])
+        self.assertFalse((self.flash/"bird-releases/v2").exists())
+
+    def test_a_newer_file_after_a_description_without_signature(self):
+        self.half_a_description("build.sig")
+
+    def test_a_newer_file_after_only_a_signature(self):
+        self.half_a_description("build.json")
+
     def test_cancel_changes_nothing(self):
         self.copy("v2", 2, 1)
         before = u.inventory(self.flash), u.inventory(self.data)
@@ -226,7 +243,7 @@ class Handheld(built.BuildFixture):
         before = sorted(p for p in self.data.rglob("*"))
         self.faults = [("shared", "/Saves/a.srm", "/ROMS/b.gb")]
         status, shown = self.press()
-        self.assertEqual((status, shown), (1, ["THE UPDATE DID NOT HAPPEN / check the card on a computer first"]))
+        self.assertEqual((status, shown), (1, ["THE UPDATE DID NOT HAPPEN / copy saves off, then check on a computer"]))
         self.assertEqual(before, sorted(p for p in self.data.rglob("*")))
         self.assertTrue(update.is_file())
 
@@ -241,7 +258,7 @@ class Handheld(built.BuildFixture):
             return ([mine] if left.exists() else []) + self.faults
         with patch.object(h.card_map, "look", look):
             self.faults = [other]
-            self.assertIn("check the card on a computer first", self.press()[1][-1])
+            self.assertIn("copy saves off, then check on a computer", self.press()[1][-1])
             self.assertFalse(left.exists())
             self.assertEqual((self.data/"Bird/.lost-1/update/boot/KERNEL").read_bytes(), b"half")
             put(left.parent, left.name, b"half")

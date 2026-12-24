@@ -38,7 +38,7 @@ typedef unsigned long long u64;
 #define SCRATCH ".bird-write"
 #define GAP SCRATCH "-gap"
 #define SELECTOR "extlinux/extlinux.conf"
-#define FAT_ATTRIBUTES 0x80047210  /* FAT_IOCTL_GET_ATTRIBUTES: only FAT answers. */
+#define FAT_ATTRIBUTES 0x80047210  /* FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer. */
 
 enum { ENTRY_FILE = 1, ENTRY_DIR = 2, ENTRY_OTHER = 3 };
 enum { NOTHING = 0, DONE = 0, REFUSED = 1, BROKEN = 2 };
@@ -95,11 +95,11 @@ static long sys_exchange(const char *one, const char *other) {
 static long sync_volume(const char *path) {
     int fd = open(path, O_RDONLY);
     if (fd < 0) return -1;
+    long result = 0;
 #ifdef __linux__
-    long result = syncfs(fd);
-#else
-    long result = fsync(fd);
+    result = syncfs(fd);
 #endif
+    if (result >= 0) result = fsync(fd);
     close(fd);
     return result;
 }
@@ -130,6 +130,7 @@ static long read_at(long fd, void *to, u64 n, u64 at) { return pread((int)fd, to
 /* Not FAT, so nothing is placed. The guest check covers it. */
 static long sys_ioctl(long fd, u64 request, void *to) { (void)fd; (void)request; (void)to; return -1; }
 static void sys_allocate(long fd, u64 n) { (void)fd; (void)n; }
+static long sys_length(long fd, u64 n) { change(); return ftruncate((int)fd, (off_t)n); }
 static void sys_empty(long fd) { (void)fd; }
 static u64 cluster_bytes(const char *path) { (void)path; return 0; }
 #else
@@ -179,18 +180,18 @@ static long sys_rename(const char *from, const char *to) {
 static long sys_exchange(const char *one, const char *other) {
     return call(276, HERE, (long)one, HERE, (long)other, 2);
 }
+/* By its number. exFAT answers FAT's questions too since Linux 6, but refuses to exchange. */
 static int on_fat(const char *path) {
-    u32 attributes;
-    long result, fd = sys_open(path);
-    if (fd < 0) return 0;
-    result = call(29, fd, FAT_ATTRIBUTES, (long)&attributes, 0, 0);
-    sys_close(fd);
-    return result >= 0;
+    u64 s[15];
+    return call(43, (long)path, (long)s, 0, 0, 0) >= 0 && s[0] == 0x4d44;
 }
+/* syncfs leaves the card's own write cache alone on FAT and exFAT. fsync empties
+ * it, and does nothing on a card without one. */
 static long sync_volume(const char *path) {
     long result, fd = call(56, HERE, (long)path, 0, 0, 0);
     if (fd < 0) return fd;
     result = call(267, fd, 0, 0, 0, 0);
+    if (result >= 0) result = sys_fsync(fd);
     sys_close(fd);
     return result;
 }
@@ -218,7 +219,8 @@ static u64 cluster_bytes(const char *path) {
 static long sys_ioctl(long fd, u64 request, void *to) { return call(29, fd, (long)request, (long)to, 0, 0); }
 /* FALLOC_FL_KEEP_SIZE. A full volume gives what it has. */
 static void sys_allocate(long fd, u64 n) { (void)call(47, fd, 1, 0, (long)n, 0); }
-static void sys_empty(long fd) { (void)call(46, fd, 0, 0, 0, 0); }
+static long sys_length(long fd, u64 n) { return call(46, fd, (long)n, 0, 0, 0); }
+static void sys_empty(long fd) { (void)sys_length(fd, 0); }
 static int each_entry(const char *path, entry_fn visit, void *context) {
     static u64 block[512];
     long fd = call(56, HERE, (long)path, 0, 0, 0);
@@ -581,10 +583,10 @@ static void note_pieces(const char *path) {
     for (; n; n /= 10) text[--at] = (char)('0' + n % 10);
     note("kernel pieces: ", text + at);
 }
-/* What the loader reads. */
+/* What every start reads whole. */
 static int placed(const char *path) {
-    static const char *const names[3] = { "/KERNEL", "/dtb.img", "/bird-initramfs.cpio.gz" };
-    for (int i = 0; i < 3; i++) {
+    static const char *const names[4] = { "/KERNEL", "/dtb.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
+    for (int i = 0; i < 4; i++) {
         u64 n = length(path), m = length(names[i]);
         if (n > m && same(path + n - m, names[i])) return 1;
     }
@@ -622,6 +624,26 @@ static void place(long fd, const char *scratch, u64 size) {
     sys_close(hold);
     sys_unlink(gap);
 }
+
+/* Delete as offline.erase: Linux frees the blocks at the last
+ * close, so the names are off the card first. A cut then costs free space, and
+ * no new save gets blocks that a name still leads to. */
+static long held[256];
+static int holding;
+static __attribute__((noinline)) int let_go(void) {
+    int ok = !holding || (sync_volume(data) >= 0 && sync_volume(flash) >= 0);
+    while (holding) sys_close(held[--holding]);
+    return ok;
+}
+static __attribute__((noinline)) int erase(const char *path, int folder) {
+    long fd;
+    if (holding == sizeof(held) / sizeof(*held) && !let_go()) return 0;
+    if ((fd = sys_open(path)) < 0) return 0;
+    held[holding++] = fd;
+    return (folder ? sys_rmdir(path) : sys_unlink(path)) >= 0;
+}
+/* One reserved name, if a power cut left it. */
+static __attribute__((noinline)) int drop(const char *path) { return !kind(path, 0) || (erase(path, 0) && let_go()); }
 
 static int lost_file(void *context, const char *name) {
     static const char pattern[] = "fsck0000.rec";
@@ -666,10 +688,11 @@ static int ready(void) {
 static int publish(const char *source, const char *to, const char *scratch, u64 size, const u8 *digest) {
     long in, out, n;
     int ok = 1;
-    if (kind(scratch, 0) && sys_unlink(scratch) < 0) return 0;
+    if (!drop(scratch)) return 0;
     if ((in = sys_open(source)) < 0) return 0;
     if ((out = sys_create(scratch)) < 0) { sys_close(in); return 0; }
     if (placed(to)) place(out, scratch, size);
+    else if (!on_fat(scratch) && (sys_length(out, size) < 0 || sync_volume(scratch) < 0)) ok = 0;
     while (ok && (n = sys_read(in, buffer, sizeof(buffer))) != 0) {
         long done = 0;
         if (n < 0) ok = 0;
@@ -683,10 +706,15 @@ static int publish(const char *source, const char *to, const char *scratch, u64 
     sys_forget(out);
     sys_close(out);
     if (ok && (sync_volume(scratch) < 0 || !matches(scratch, size, digest))) ok = 0;
-    if (!ok) { sys_unlink(scratch); return 0; }
+    if (!ok) { drop(scratch); return 0; }
     /* A rename over a file on FAT frees the old one on the card before the name
      * points to the new one (docs/ONE_BUILD_UPDATE.md). */
-    if (!kind(to, 0) || !on_fat(scratch)) return sys_rename(scratch, to) >= 0 && sync_volume(to) >= 0;
+    if (!kind(to, 0) || !on_fat(scratch)) {
+        long old = sys_open(to);  /* Its blocks stay taken until its name is off the card. */
+        ok = sys_rename(scratch, to) >= 0 && sync_volume(to) >= 0;
+        if (old >= 0) sys_close(old);
+        return ok;
+    }
     if (sys_exchange(scratch, to) < 0) { sys_unlink(scratch); return 0; }
     return sync_volume(to) >= 0 && sys_unlink(scratch) >= 0 && sync_volume(flash) >= 0;
 }
@@ -736,12 +764,25 @@ static int check_layout(void) {
     return 0;
 }
 
+/* The start archive with an added theme (offline.plain_selector): the text after
+ * /bird-menu/RELEASE/ is one plain name and .cpio.gz. */
+static int theme_archive(const char *s) {
+    int n = 0, end = 0;
+    while (s[n] > ' ') n++;
+    end = n - 8;
+    if (end < 4 || end > 34 || !same_bytes(s + end, ".cpio.gz", 8)) return 0;
+    for (int i = 0; i < end; i++)
+        if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '-')) return 0;
+    return 1;
+}
 /* The release a readable selector starts. 0 when it is missing or torn. */
+static int themed; /* that selector starts it with an added theme */
 static const char *selected(void) {
     static char text[8192], name[65], path[PATH_BYTES];
     long n;
     int count = 0;
     join(path, flash, "/" SELECTOR, 0, 0);
+    themed = 0;
     if ((n = read_file(path, text, sizeof(text) - 1)) <= 0) return 0;
     text[n] = 0;
     for (long i = 0; i < n; i++) {
@@ -757,6 +798,11 @@ static const char *selected(void) {
         int found = 0;
         join(path, "/bird-releases/", name, files[f], 0);
         for (long i = 0; i < n; i++) found += starts(text + i, path) && text[i + (long)length(path)] <= ' ';
+        if (f == 2 && !found) {
+            join(path, "/bird-menu/", name, "/", 0);
+            for (long i = 0; i < n; i++) found += starts(text + i, path) && theme_archive(text + i + length(path));
+            themed = found == 1;
+        }
         if (found != 1) return 0;
     }
     return name;
@@ -905,7 +951,7 @@ static int repair(const char *release) {
     file_root(root, &target, &(struct file){ .boot = 1 });
     for (int i = 0; i < 2; i++) {
         join(path, root, i ? "/" GAP : "/" SCRATCH, 0, 0);
-        if (kind(path, 0) && (sys_unlink(path) < 0 || sync_volume(root) < 0)) return broken("could not write ", root);
+        if (!drop(path)) return broken("could not write ", root);
     }
     if (need[0] && free_bytes(data) < need[0] + MARGIN) return refuse("not enough free space on BIRD-DATA", 0);
     if (need[1] && free_bytes(flash) < need[1] + MARGIN) return refuse("not enough free space on BIRD", 0);
@@ -948,22 +994,22 @@ static int repair(const char *release) {
     for (int i = 0; i < target.count; i++) {
         struct file *f = &target.files[i];
         join(path, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
-        if (kind(path, 0) != ENTRY_FILE) continue;
-        sys_unlink(path);
+        erase(path, 0);  /* A part that the bundle does not carry is not there. */
     }
     for (int i = target.count - 1; i >= 0; i--) {
         struct file *f = &target.files[i];
         join(path, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
         for (u64 n = length(path); n > length(bundle); n--)
-            if (path[n] == '/') { path[n] = 0; if (kind(path, 0) == ENTRY_DIR) sys_rmdir(path); }
+            if (path[n] == '/') { path[n] = 0; if (kind(path, 0) == ENTRY_DIR) erase(path, 1); }
     }
-    sync_volume(data);
+    let_go();
     join(path, bundle, "build.json", 0, 0);
-    sys_unlink(path);
+    erase(path, 0);
     join(path, bundle, "build.sig", 0, 0);
-    sys_unlink(path);
+    erase(path, 0);
     bundle[length(bundle) - 1] = 0;
-    sys_rmdir(bundle);
+    erase(bundle, 1);
+    let_go();
     sync_volume(data);
     file_root(root, &target, &(struct file){ .boot = 1 });
     join(path, root, "/KERNEL", 0, 0);
@@ -1002,6 +1048,28 @@ static int previous(void) {
     number = target.number;
     join(path, data, "/Bird/runtime/", o.name, ".");
     return !load(&target, path) && same(target.release, o.name) && target.number < number;
+}
+/* The running build started with a theme: its own description, now in `target`.
+ * Selecting it writes the start file as it was signed, with our menu. */
+static int with_theme(void) {
+    char path[PATH_BYTES];
+    const char *active = selected();
+    if (!active || !themed) return 0;
+    join(path, data, "/Bird/runtime/", active, ".");
+    return !load(&target, path) && same(target.release, active);
+}
+/* Before that: our menu starts from the build's own archive, which a start with
+ * a theme never reads. Damaged, it would take away the last start that works. */
+static int check_own(void) {
+    char path[PATH_BYTES];
+    int status = check_layout();
+    join(path, flash, "/bird-releases/", target.release, "/bird-initramfs.cpio.gz");
+    for (int i = 0; !status && i < target.count; i++) {
+        const struct file *f = &target.files[i];
+        if (f->boot && same(f->name, "bird-initramfs.cpio.gz") && !matches(path, f->size, f->digest))
+            status = refuse("damaged: ", f->name);
+    }
+    return status;
 }
 /* Check the previous build completely. Changes nothing. */
 static int check_previous(void) {
@@ -1093,6 +1161,9 @@ int main(int argc, char **argv) {
         if (!status) puts(target.release);
     } else if (argc == 4 && same(argv[1], "revert")) {
         status = previous() ? check_previous() : 1;
+        if (!status) status = select_build(&target) ? 0 : 2;
+    } else if (argc == 4 && same(argv[1], "plain")) {
+        status = with_theme() ? check_own() : 1;
         if (!status) status = select_build(&target) ? 0 : 2;
     } else if (argc == 2 && same(argv[1], "choice")) {
         struct event events[8];
@@ -1208,13 +1279,12 @@ static long gamepad(void) {
     return -1;
 }
 /* Without an answer continue to the computer, as card mode always did. */
-static int ask(void) {
+static int ask(const char *question, const char *name, const char *keys) {
     long fd = gamepad();
     u64 start = now();
     int answer = 0;
     if (fd < 0) return 0;
-    screen("GO BACK TO THE PREVIOUS BUILD?", target.release,
-           "A  GO BACK   B  CONNECT TO A COMPUTER", "SAVES AND SETTINGS ARE KEPT");
+    screen(question, name, keys, "SAVES AND SETTINGS ARE KEPT");
     while (!answer && now() - start < 60) {
         struct { int fd; u16 events, revents; } wait = { (int)fd, 1, 0 };
         long second[2] = { 1, 0 };
@@ -1227,22 +1297,30 @@ static int ask(void) {
     sys_close(fd);
     return answer == 'A';
 }
+/* Writes the start file of `target` once `status` says it may start. */
+static int switch_to_target(int status, const char *failed) {
+    if (!status && (!detach(flash) || !attach(BIRD_DEVICE, flash, "vfat", 1) || !select_build(&target)))
+        status = broken("could not write the selector", 0);
+    note(status ? "result: not switched" : "result: ok", 0);
+    publish_report(0);
+    if (status) {
+        long seconds[2] = { 5, 0 };
+        screen(failed, "THE CURRENT BUILD STAYS SELECTED", "CONNECT TO A COMPUTER", 0);
+        call(101, (long)seconds, 0, 0, 0, 0);
+    }
+    return status;
+}
 static int offer(void) {
     int status = REFUSED;
     if (!card_is_free() || !attach_both(0)) return REFUSED;
-    if (previous() && ask()) {
+    if (with_theme() && ask("START WITH THE BIRDOS MENU?", "THE THEME STAYS INSTALLED", "A  YES   B  NO")) {
+        note("menu of ", target.release);
+        status = switch_to_target(check_own(), "COULD NOT CHANGE THE MENU");
+    } else if (previous() && ask("GO BACK TO THE PREVIOUS BUILD?", target.release,
+                                 "A  GO BACK   B  CONNECT TO A COMPUTER")) {
         note("switch back to ", target.release);
         screen("CHECKING THE PREVIOUS BUILD", target.release, "KEEP THE DEVICE ON", 0);
-        status = check_previous();
-        if (!status && (!detach(flash) || !attach(BIRD_DEVICE, flash, "vfat", 1) || !select_build(&target)))
-            status = broken("could not write the selector", 0);
-        note(status ? "result: not switched" : "result: ok", 0);
-        publish_report(0);
-        if (status) {
-            long seconds[2] = { 5, 0 };
-            screen("COULD NOT GO BACK", "THE CURRENT BUILD STAYS SELECTED", "CONNECT TO A COMPUTER", 0);
-            call(101, (long)seconds, 0, 0, 0, 0);
-        }
+        status = switch_to_target(check_previous(), "COULD NOT GO BACK");
     }
     if (sync_volume(flash) < 0 || !detach(flash)) status = status ? status : BROKEN;
     detach(data);

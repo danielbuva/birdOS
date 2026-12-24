@@ -5,11 +5,11 @@ recorded in the document that owns it.
 
 This is the only list of physical checks. Pages that own a subject hold the steps,
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
-minimum, 70% cap and C's CPU mask.
+minimum and the 70% cap.
 
-Reviewed 2026-12-22 when development [paused](../DEV_PLAN.md#paused-resume-here). A and C run
-[build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) since 2026-12-23, so these checks can run
-on it as it is. B runs PaperPlane: checks written for B move to A. Trials
+Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
+[build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
+PaperPlane: checks written for B move to A. Trials
 are off by default and stay out of an ordinary build.
 
 ## Order of work
@@ -54,7 +54,7 @@ Times are guesses.
    and are A and B the printed buttons? Install with a real A.
 2. Hold power until it is off while it says "INSTALLING", turn it on, install again.
 3. Turn it off, hold L2 and R2 while turning it on, and go back to the previous build.
-   Not on A: its previous build [does not start](SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22).
+   A has no previous build now, so not there.
 4. Turn it on and choose a game before the first second is over. It starts, and
    its first sound is at the saved volume.
 5. Close and open the lid in a game: silent when closed, same loudness when open.
@@ -171,6 +171,7 @@ Watch for these:
   4. Play from the open panel and come back: the list is at the left in the first picture, the game's picture follows.
   5. Behind: how long from rest to a changed screen, and is B out of the list as fast as with Pictures off? In rows: a step and a page turn against off.
   6. Start with and without `launcher/bird-pictures.h` in the early menu: about 0.35 ms is expected.
+- **M6 Chevrons around values:** Manage > Content, Battery and Home tiles show `<` and `>` around each value, clear at arm's length, also on the longest row in each language.
 - **M5 Languages:** [the rules](MENU.md#languages).
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
@@ -197,7 +198,7 @@ Watch for these:
 - **P2b Panel woken at driver start (separate trial build, `panel_early=1`):** the steps are in [BOOT_STAGES](BOOT_STAGES.md#next-boot-work). The status line can be read without a person. The shorter waits need dani watching for a flash, lines or a fade.
 - **P5 Start checks and zstd kernel (default build):** after an update `kernel_pieces` is 1. On the second start `/dev/fsck.latest` says "fsck.fat skipped". Compare `bird-bench.py boot` with build 13: menu about 90 ms sooner, storage ready about 135 ms sooner (estimate). After BIRD was written in a card reader, the next start runs the full check once.
 - **Every trial above and below:** record it with `play-trace --label GAME --arm NAME`, the control without `--arm`, in ABBA order, and keep the `compare` output. [Which reader covers what](../tools/a53/README.md#which-reader-covers-what).
-- **B6 RetroArch late reading:** off against on for Gambatte, Nestopia and Gearsystem, two launches and 40 presses each, then Snes9x, Genesis Plus GX and Beetle PCE Fast. An override file switches it, no rebuild ([steps](FRAME_LATENCY.md#trial-on-b-check-b6)). Needs the first build with bird-pace.patch.
+- **B6 RetroArch late reading, with B19 and the short queue for GBA and PlayStation:** `late.py` runs all of it from memory and `latesum.py` judges it ([steps and pass marks](FRAME_LATENCY.md#trial-on-a-unit-check-b6)). Build 17 or newer, no rebuild.
 - **B6c RetroArch at 120 Hz (after B5b, B6):** add `video_swap_interval = "0"` to Nestopia's override. The log line says "Content mode: 720x480 at 120.00" with verbose logging, flips come every 16.67 ms and vblanks every 8.33, no black frames, normal game speed and sound. Battery over ten minutes against 60 Hz, ABBA. The menu is back at 60 Hz after every kind of exit.
 - **A1 Step 0 of the game player, on A, after the start-up work (nothing installed):** build [light-race and codec-rate](../tools/a53/README.md#drawing-ahead-of-the-light-isolated-lab-only), copy them to `/tmp`, `bird-dim off`, menu on screen. Not on C: the busy loops keep every core at full load. (1) `light-race --sweep` three times, with someone pressing when the bar breaks. (2) `light-race`, then with `--busy 4`, ten minutes each. (3) `codec-rate`, then with `--busy 4`, recorded from the headphone socket and read with `codec_rate.py`, and once through the speaker by ear. Watch heat and battery. **Pass:** at rest and with busy loops `ahead_ms.least` stays above the sweep's `spare_ms`, `late`, `early` and `lost_pictures` are 0, every tone is `clean` in `steady` and `nudge`, `gaps` is 0 and `measured_hz` within 0.01%. A click in `jump` alone is fine: a game sets its rate before it starts. Then `bird-dim` back as it was, and a game with sound to see that all is as before.
 - **B6b Games without the GPU (separate trial build):** the nine steps in [PLANE_DISPLAY](PLANE_DISPLAY.md#trial-on-b). After B6, because it raises the same delay.
@@ -260,7 +261,7 @@ Watch for these:
   6. `idle_power.py OUT.json light=25 rest=1`, [unplugged and then charging](IDLE_POWER.md#measuring-it). The cores are without power most of the time, and `rest=1` draws less by more than its margin. If not, drop the whole thing.
   7. `bird-nav-latency.py` with the launcher on core 0 and the state on, against `base`: no slower. G1 in Gambatte, Snes9x and N64 with the request held (`exec 9>/dev/cpu_dma_latency; echo 0 >&9` in a shell that stays open): no change, and `play-trace` shows `powered_down_pct` 0 and no more late pictures, ABBA.
   8. An hour at the menu with the state on at a fixed clock, then an hour on `ondemand`. No restart, no hang, clean kernel log. Any restart: stop, keep the crash log, write it in C_RESTART.
-- **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh, never on C):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
+- **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
   1. `play-trace` says `address_bits` 39. The menu comes up, `bird-bench.py boot` and `mem` are no worse than the baseline, and `PageTables` in `/proc/meminfo` at the menu is lower.
   2. Everything that maps memory its own way starts and plays ten minutes: PPSSPP, Crazy Taxi, Mario 64, a Saturn game, a DS game, a PlayStation game, GBA, a film, KOReader, OpenBOR, a 64-bit port, a 32-bit port, a Box86 and a Box64 port, one Mono port. Load a save state and leave each one normally. Any crash or refused start ends the trial: keep the log.
   3. PSP, Dreamcast, N64 and DS, same scene, two starts of each build in ABBA order, 60 s each: `play-trace --label GAME --arm va39`, then the same with `--tlb`. Reject if late pictures or CPU time rise. `TLB misses` should not change. Lower CPU time at the same misses is the gain.
@@ -290,6 +291,9 @@ Watch for these:
 - **B34 Music and paused films dim (the build after 16):** an album dims after a minute without a gap in the sound, and one press lights it and does its job. A film never dims while it plays, dims a minute after a pause, and is bright when it goes on. Standby and back in both.
 - **B35 Speaker amplifier in standby (the build after 16, needs ears):** in a game with music, `touch /storage/bird-data/Bird/state/standby-amp`, then close and open the lid ten times at normal volume and ten with it loud. No pop either way, and no sound missing that bothers anyone. Then once each with headphones in, put in while asleep, and taken out while asleep: sound comes from the right place. `restored` in `suspend-latest.log` as before. `idle_power.py asleep` in standby shows what is left. If it pops, delete [bird-amp.h](../tools/system/bird-amp.h). If not, it becomes the default.
 - **B36 PortMaster after its own update (a build with the new `control.txt`, needs Wi-Fi):** open PortMaster and say yes to the update it offers. It restarts itself and may look at the system once for some seconds. Its list must still offer ports (not all "incompatible"). Leave, start one port twice and compare the second start with one before the update: no slower. `ls ROMS/Ports/PortMaster/device_info_*.env` may show one file from that first look, no newer one after the ports.
+- **B37 Auto sleep under a sleeping handheld (a build after 17):** set Hardware > Sleep > Auto sleep to 5 min, unplugged. At the menu press power and leave it for 7 minutes: the screen stays dark. Wake it and touch nothing: it sleeps again after 5 to 10 minutes. The same with the lid.
+- **B38 The charge limit while off (build 19 or later, A, about 4 hours, mostly waiting):** limit 70, battery 40 to 55%. (1) Quit > Shutdown with a wall charger in. It must stay off. (2) After 3 hours unplug, then start it and at once read `capacity`, `voltage_now` and `voltage_max` in `/sys/class/power_supply/battery/`. Expect about 4.0 V or less. The percentage is the finding: our gauge's 70% has read 4.10 V, so it may show well under 70. This run also answers B31: before step (1), let it charge to the cap once, unplug, leave the menu open 30 minutes and read the same two values. 4.2 V or near 100% means the voltage did not hold. `voltage_max` must read 4200000. Note a percentage that jumps to 100 while the voltage is near 4.0 V: the gauge counted the low voltage as full. (3) With it off and unplugged, put the cable in: does it start, and does the screen light? Again with the lid shut: about ten seconds after the start it must be asleep. [What it does and why](../tools/system/README.md#the-limit-while-switched-off).
+- **B39 How a game's sound begins (the first build with it, needs ears):** play Crazy Taxi into a race, leave, and start it again five times: no click and no burst before the music, which fades in within about half a second and doesn't break. The same with Soulcalibur. A Game Boy and a SNES game, going on and from the beginning: nothing is missing at the start. [What it does and why](AUDIO_SESSION.md#how-a-games-sound-begins).
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Checks kept with their subject
@@ -306,33 +310,37 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
-| Playtime (not in build 16) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, on no unit |
+| Playtime (in build 17) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, in build 17, not run |
 | File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
-| RomM, own cloud, Tailscale, Syncthing (need the app hooks, not in build 16) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, on no unit |
+| RomM, own cloud, Tailscale, Syncthing (need the app hooks) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, in build 17, not run |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |
+| Games on a second card (C1 to C5, in no build) | [SECOND_CARD](SECOND_CARD.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Backup to a second card (BK1 to BK5, needs the app format) | [backup](../apps/backup/README.md#on-a-handheld) | Host-tested, on no unit |
-| Holding Power, going on at the next start, auto sleep (H1 to H5, not in build 16) | [RECENT_GAMES](RECENT_GAMES.md#going-on-after-power-off) | Host-tested, on no unit |
-| PSP games go on where they were left, and close sooner (PR1 to PR4, not in build 16) | [RECENT_GAMES](RECENT_GAMES.md#psp-games-go-on-too) | Tested with the whole PPSSPP on a computer, on no unit |
-| Super Game Boy and Watara Supervision (not in build 16): a game in `ROMS/SGB` shows its border with straight edges, `ROMS/SUPERVISION` starts, sounds and saves, and a game in `ROMS/GB` still loads its old state | [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#two-more-systems) | Tried on a computer, on no unit |
+| Holding Power, going on at the next start, auto sleep (H1 to H5) | [RECENT_GAMES](RECENT_GAMES.md#going-on-after-power-off) | Host-tested, in build 17, not run |
+| PSP games go on where they were left, and close sooner (PR1 to PR4) | [RECENT_GAMES](RECENT_GAMES.md#psp-games-go-on-too) | Tested with the whole PPSSPP on a computer, in build 17, not run |
+| Super Game Boy and Watara Supervision (in build 17): a game in `ROMS/SGB` shows its border with straight edges, `ROMS/SUPERVISION` starts, sounds and saves, and a game in `ROMS/GB` still loads its old state | [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#two-more-systems) | Tried on a computer, in build 17, not run |
 | Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
 | Shortcuts app (P1, P2, needs the same build) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |
-| Apps and the app store (A1 to A7, not in build 16) | [APPS](APPS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
+| Power off after an app was used: no new `Bird/log/bird-init-shutdown.log` entry, and as quick as before. The menu comes back after its supervisor is killed (for build 19) | [SUPERVISOR](SUPERVISOR.md) | Emulator and host test, on no unit |
+| The card's longest pause under load, on A and C, to choose how long power off waits for a stuck card | [card-pause.py](../tools/system/card-pause.py) | Script host-tested, on no unit |
+| Apps and the app store (A1 to A7) | [APPS](APPS.md#on-a-handheld) | Host-tested and in an ARM guest, in build 17, not run |
 | Achievements without Wi-Fi: start, frames, power cut (R1 to R7) | [ACHIEVEMENTS](ACHIEVEMENTS.md#on-a-handheld) | Host-tested, on no unit |
 | Photos: speed, a real iPhone picture, memory (P1 to P5) | [photos](../apps/photos/README.md#on-a-handheld) | Host-tested, on no unit |
 | LittleGPTracker app | [apps/lgpt](../apps/lgpt/README.md#owed-on-a-handheld) | Built, on no unit |
 | SunVox app | [apps/sunvox](../apps/sunvox/README.md#owed-on-a-handheld) | Built, on no unit |
 | Moonlight: delay part by part, Wi-Fi, buttons, sound (M1 to M9; the decoder needs a kernel with it) | [MOONLIGHT](MOONLIGHT.md#on-a-handheld) | Tested in an emulated machine against a real PC program, on no unit |
+| Themes: start time with none, one, several and one chosen, and the way back (TH1 to TH7, not in build 17) | [FRONTENDS](FRONTENDS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.
 - A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
-- C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only), loops 6 and 7 on B only.
+- C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only). The [stress run](C_RESTART.md#the-stress-run-on-c) did what loops 6 and 7 were for.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.
 - HDMI: [HDMI](HDMI.md) device checks with a TV: sound at boot with and without it, plugged in and pulled out with music playing, headphones and Bluetooth.

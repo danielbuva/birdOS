@@ -74,7 +74,7 @@ static bool store_sync(const char *path)
 {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     store_change();
-    bool ok = fd >= 0 && !syncfs(fd);
+    bool ok = fd >= 0 && !syncfs(fd) && !fsync(fd);  /* syncfs leaves the card's own cache. */
     if (fd >= 0)
         close(fd);
     return ok;

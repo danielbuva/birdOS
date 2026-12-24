@@ -1,0 +1,224 @@
+# How the H700's Cortex-A53 behaves
+
+What our processor does with real instructions, so that a change to code starts
+from a rule and not from a guess. Every number says how it is known:
+**measured** on a handheld, **emulated** (counts, not speed) or **estimated**.
+The tools never change a build. A change goes into the source or the recipe,
+where it can be read and rebuilt without them.
+
+Measured on A, core 3, 1416 MHz, 2026-12-23, best of five, with
+[core_model.py](../tools/a53/README.md#what-the-core-does-with-short-sequences).
+A Cortex-A53 r0p4 (`410fd034`), four cores, 32 KB instruction and data caches.
+
+## Rules for code
+
+Two instructions start in a cycle if they need different units.
+
+| Rule | Measured |
+| --- | --- |
+| **Start a loop or a jump target on an 8-byte address.** After a taken branch the core fetches one aligned pair. A target in the second half of a pair wastes one start. 16, 32 or 64 bytes bring nothing more | One cycle each time round for a loop with an even number of instructions, at every length from 4 to 16. This explains the old finding that a shift of four bytes changed a copy loop by 20%: it was one cycle in five |
+| **A taken branch forward costs 2 cycles**, 3 to a target off the grid. The branch back to a loop's start is free, also when the body takes branches forward. A call and its return cost 2 each | A loop with one to three taken branches inside: always 2 for each, none for the loop |
+| A jump through a register costs 3, guessed right | `br` and `blr` in a loop |
+| A wrong guess costs about 9 cycles more | estimated from a random branch |
+| One load or store a cycle. **`ldr x` starts beside any other instruction.** GCC 14's own table says it can't | 1.0 cycle for `ldr` and `add` |
+| **`ldp x, x` takes the port for two cycles and leaves one start unused.** Two `ldr` cost the same and leave both free. `stp x, x` takes one cycle and pairs | `ldp` and `add` 2.0, `ldp` twice 4.0, `stp` and `add` 1.0 |
+| `ldr q` costs what `ldp x, x` costs. `str q` takes one cycle | 2.0 and 1.0 |
+| One multiply or shift by a register a cycle. A 64-bit multiply takes two. `stp` and a store with an index register can't start beside them: all of these read three registers | 2.0 for each such pair |
+| 128-bit vector arithmetic: one a cycle, beside an integer instruction or a load to an integer register. **It has to come first of the two.** 64-bit vector and scalar float: two a cycle, in any order | 2.0 and 1.0 for two. A vector pair and two `add` in the wrong order 3.0 instead of 2.0 |
+| **128-bit vector arithmetic can't start beside a load or store of a vector register**, nor while a two-cycle load still holds the port | `ldr d` and `add v.4s` 2.0, `ldr q` and `add v.4s` 3.0 |
+| An access that crosses 8 bytes costs one cycle more for a load. For a store it is 16 bytes | 2.0 against 1.0 |
+| A load of what was just stored waits one cycle, from two narrower stores two | |
+
+How many cycles after its maker a reader can start:
+
+| Result of | plain ALU, compare, `csel` | shift, bit field, extended or shifted operand, multiply | address |
+| --- | --- | --- | --- |
+| `add`, `and`, `mov`, shift by register | 1 | 1 | 2 |
+| bit field | 1 | 2 | 3 |
+| `csel`, shifted operand | 1 | 2 | 4 |
+| 64-bit load | 2 | 3 | 3 |
+| **byte, half or 32-bit load** | 2 | 3 | **4** |
+| multiply, vector to integer | 2 | 3 | 5 |
+| second register of `ldp` | 3 | 4 | 4 |
+| base register after `[x], #8` | | | 2 |
+
+So **a lookup with an index that was just loaded waits 3 cycles**. One lookup at
+a time, as pixel loops are usually written, spends most of its time there. Load
+eight indices with one instruction and let eight lookups overlap.
+
+Data to be stored is needed last: a store can follow any of these makers in the
+next cycle. Integer vector add to add 2, shift or permute 1 to 2, integer
+multiply 3 to 4, float add or multiply 4, multiply-add 8 and to its next sum 4.
+
+## Memory
+
+| Where the data is | Cycles for a load that waits for the last one |
+| --- | --- |
+| First-level cache, to 32 KB | 3 |
+| Second-level cache, **to 1 MB** | 13 to 16 |
+| RAM | 284 (200 ns) |
+
+Measured with a random ring of 64-byte lines. **The second-level cache holds
+1 MB.** The device tree and so Linux say 256 KB. Code larger than 32 KB run in
+order costs 60% more. An indirect branch whose targets repeat in order is
+guessed right even with one shared branch: splitting an interpreter's dispatch
+saves 3 cycles for each step, not a wrong guess.
+
+## What it changed
+
+| Code | Before | After | State |
+| --- | --- | --- | --- |
+| [zstd's sequence decoder](#system-unpacks-faster), start-up blocks | 13.5 cycles a byte, 102 MB/s | 10.6, 130 MB/s | measured alone on A. In kernel.sh, off |
+| Gambatte, 720 frames of `Frame.gb`: sound resampler vectorized | 1,505 million cycles | 1,133 (25% fewer) | measured alone on A, same output. In [cores.sh](../tools/system/cores.sh) |
+| [Short paths in mGBA](#short-paths-in-mgba) | 4,385 | 3,793 (13.5% fewer) | measured alone on A, same output (emulated). In cores.sh, in no installed build |
+| [Five cores laid out for what runs](#cores-laid-out-for-what-runs) | | 5 to 12% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
+| The seven core runs and zstd with GCC's A53 rules corrected | | -1.2% to +0.8%, zstd 1% faster | measured alone on A. **Not worth it**: [below](#correcting-gccs-rules-does-not-pay) |
+| [Pixel loops](#pixel-loops-that-wait-for-their-own-index) of the Genesis, PC Engine, SNES and NES cores | | 2 to 19% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
+| Genesis Plus GX linked with LLD | 3,338 | 3,264 (2.2% fewer) | measured alone on A, same output. Not in a recipe |
+
+### Why the cores wait
+
+Measured with [`why`](../tools/a53/README.md#why-a-program-takes-its-cycles),
+share of all user cycles. "Interlock" is an instruction that waits for another
+one's result.
+
+| Core | interlock | address | load | queue empty | instruction cache | starts something |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gambatte | 15.7% | 1.6% | 0.8% | 8.7% | 0.4% | 72.5% |
+| Genesis Plus GX, Mega Drive | 13.0% | 12.1% | 4.0% | 1.7% | 0.6% | 68.3% |
+| Genesis Plus GX, Master System | 15.4% | 10.8% | 2.7% | 1.2% | 0.2% | 68.6% |
+| Nestopia | 13.0% | 7.6% | 2.5% | 2.4% | 0.7% | 73.5% |
+| Beetle PCE Fast | 14.6% | 8.6% | 1.3% | 2.8% | 0.2% | 72.5% |
+
+So caches cost these cores little. Waiting for results costs 17 to 26%.
+
+### Correcting GCC's rules does not pay
+
+GCC 14 has the A53 wrong in places: `ldr x` as an instruction that starts alone,
+`ldp x, x` ready after 6 cycles, most vector results after 4, no early or late
+readers for addresses. We corrected the table with the numbers above, rebuilt GCC and
+then four cores and the zstd decoder, and ran them on A. Against the normal
+compiler: Game Boy -0.1 and +0.1%, PC Engine -1.2%, NES -0.5%, Master System +0.1%,
+Mega Drive +0.8%, zstd -0.9%. Aligning every jump target to 8 bytes moved them
+by -0.3 to +2.5%, and leaving out `ldp` by -1.3 to +0.5%. Our compiler stays as it is.
+
+The waits are chains in the source, and no order shortens a chain. A different
+loop does.
+
+### Pixel loops that wait for their own index
+
+[cycles.py](../tools/a53/README.md#where-a-program-would-lose-cycles) named the
+lines. In the Mega Drive run two one-line loops took an estimated 35% of all
+cycles: layers merged through a table, 11 cycles a pixel, and colors looked up,
+7 cycles a pixel. In the PC Engine run a quarter went to a branch per pixel,
+background or sprite, that is often guessed wrong.
+
+Measured alone on A, whole runs of small test programs, million cycles, two
+rounds that agree within 0.15 points:
+
+| Patch | Now | Old | New |
+| --- | --- | ---: | ---: |
+| [genesis-pixels](../tools/system/genesis-pixels.patch) | Eight lookups overlap, one store writes eight pixels | Mega Drive 3,323, Master System 1,489 | 2,689 (19.1% fewer), 1,335 (10.3%) |
+| [pce-pixels](../tools/system/pce-pixels.patch) | 16 pixels chosen with vector instructions, colors four at a time | 2,367 | 1,937 (18.2% fewer) |
+| [snes9x-pixels](../tools/system/snes9x-pixels.patch) | Rows of eight pixels without color math drawn at once | 5,107 | 4,284 (16.1% fewer) |
+| [nestopia-pixels](../tools/system/nestopia-pixels.patch) | Eight lookups overlap | 4,678 | 4,579 (2.1% fewer) |
+
+The output is the same for 300 frames of each test program
+(emulated), and `test-core-pixels.py` compares the loops with the old ones. The
+test programs keep the emulated processors less busy than a game does, so
+expect a smaller percentage in a game. No game has been measured.
+
+The new SNES core waits more for instructions: 93.5 instead of 59.2 million
+cycles, 2.2% of its run. It may be where the code landed; not looked into.
+
+### Cores laid out for what runs
+
+`train` in [cores.sh](../tools/system/cores.sh) builds five cores twice. The first
+build counts what runs while it plays the
+[frame tools' cartridges](../tools/a53/frame_roms.py), the second is laid out from
+the counts: likely paths fall through, hot code sits together, hot loops are
+vectorized. No play data and no profile is kept in the repository. The build stops
+unless both play the cartridges alike, and two builds are byte for byte the same.
+
+Measured alone on A against the cores without it, one round, median of three runs,
+million cycles. The output is the same (emulated):
+
+| Program | In the training | Before | After |
+| --- | --- | ---: | ---: |
+| Super Nintendo `Frame.sfc` | yes | 2,766 | 2,435 (12.0% fewer) |
+| Master System `Frame.sms` | yes | 860 | 780 (9.3%) |
+| Mega Drive `Frame.md` | yes | 1,703 | 1,550 (9.0%) |
+| Game Boy `Frame.gb` | yes | 737 | 678 (8.0%) |
+| PC Engine `Frame.pce` | yes | 1,257 | 1,194 (5.0%) |
+| NES `Frame.nes` | yes | 3,010 | 2,868 (4.7%) |
+| Master System, held notes | no | 1,280 | 1,135 (11.3%) |
+| Game Boy Color | no | 738 | 680 (7.8%) |
+| Game Boy, register instructions | no | 782 | 729 (6.8%) |
+| NES, turbo check | no | 3,180 | 3,012 (5.3%) |
+
+The Super Nintendo core now waits 11 instead of 52 million cycles for the
+instruction cache. cycles.py had put these gains between 4.5 and 13.9%, each within
+2 points of A except the Game Boy register test (2.2). No real game is measured yet.
+
+Thirteen Game Boy test programs outside the training all gained, 3.7 to 12.1%
+(estimated).
+Counterexample: the Genesis core trained on the Mega Drive alone ran the Master
+System 1.8% slower, so it trains on both.
+
+### Short paths in mGBA
+
+Its cost a picture is the highest of the cores looked at: 9.6 million cycles for
+the test cartridge, whose loop never rests. [mgba-fast](../tools/system/mgba-fast.patch)
+changes three things:
+
+- Tiles that need no blending or object window are drawn whole. The colors overlap
+  and the choice of pixel has no branch.
+- A jump inside its memory region, nearly every one, no longer goes through the
+  function that can also search for idle loops and change region.
+- Reads and writes of work memory, and reads of the cartridge, answer without a
+  stack frame. Everything else takes the old switch, unchanged.
+
+Measured alone on A: 4,385 to 3,793 million cycles for 460 frames, 13.5% fewer, and
+3,313 to 3,195 (3.6%) in a test of the sound channels. Same
+pictures and sound in eight test cartridges and 120 random ones that read and
+write everywhere with the clock running (emulated). `test-mgba-fast.py` compares
+the new paths with the switch.
+
+Two things that did not pay there (estimated): training it like the five cores
+gives 4% fewer cycles, or 6% more without guessed indirect calls. And Buildroot's
+default `-fstack-protector-strong` costs mGBA about 6%, because its instructions
+pass the address of a counter. In the other five cores it is 1% or less. It stays on.
+
+## System unpacks faster
+
+`zstd_registers=1` in [kernel.sh](../tools/system/kernel.sh), **off, in no
+build**. Every page of SYSTEM goes through `ZSTD_decompressSequences`, the
+largest function of a start ([BOOT_AUDIT](BOOT_AUDIT.md)). GCC kept its state
+in memory because one helper takes its address.
+[zstd-registers.patch](../tools/system/zstd-registers.patch) adds a loop with
+the state in registers for all but the last few sequences.
+
+[check-zstd.sh](../tools/system/check-zstd.sh) compares both decoders on 1,500
+frames, whole and in pieces, intact, damaged and cut off, with unmapped pages
+against both buffers. 480,000 decodes agreed (emulated). It also rejects three
+decoders broken on purpose.
+
+Owed before it is switched on: the guest's count to applications ready, memory,
+then ten against ten starts on A from memory with the same kernel otherwise.
+Part of the unpacking runs beside other work, so only applications ready
+decides. Also the time to a first game, which unpacks the most.
+
+## A kernel for this processor only
+
+`only_a53=1` in [kernel.sh](../tools/system/kernel.sh), **off, in no build**.
+Our kernel supports features of later processors: signed return addresses,
+branch targets, protection keys, shadow stacks, activity monitors, hardware
+access flags and others. This A53 has none of them, and 78,500 instructions do
+nothing. [bird-only-a53.config](../kernel/rocknix/trim/bird-only-a53.config)
+names the thirteen options and [expected/only-a53.tsv](../kernel/rocknix/trim/expected/only-a53.tsv)
+every symbol that may change. Stack, read-only data and software PAN
+protection stay. On plain 7.0.11 with our configuration the Image is
+262,144 bytes smaller and the packed one 25,135 (0.4%).
+
+Owed: the packed size beside the loader's branch filter, the complete guest
+with a game and a clean power-off (two options touch page tables), then A.

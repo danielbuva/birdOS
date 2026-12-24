@@ -12,6 +12,7 @@ itself holds. Everything else can be fixed by the next update.
 
 It never writes saves, settings or STORAGE. Exit 10 asks for a restart.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -25,6 +26,7 @@ import zipfile
 
 import card_map
 import offline as u
+import themes
 
 SUFFIX = ".birdupdate"
 TRUST = "update/trust.pubs"
@@ -36,7 +38,8 @@ SPARE = 64 << 20
 def parts():
     """What a release carries in update/, beside its trusted keys (host)."""
     here = Path(__file__).resolve().parent
-    names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py")
+    names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
+             "themes.py")
     return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json"}
 
 
@@ -53,7 +56,8 @@ def check_loader(disk):
 
 def check_files(device, data):
     """Two files on one block, or a used block marked free: deleting or writing
-    anything could now damage a game or a save. Only a repair on a computer helps.
+    anything could now damage a game or a save. Only a repair on a computer helps,
+    and that may empty one of the two files. So the saves are copied off first.
     A power cut while an update was unpacked leaves this in its own temporary
     files. Those go out of the way instead, and are never deleted."""
     faults = card_map.look(device)
@@ -63,7 +67,7 @@ def check_files(device, data):
     for fault in faults:
         print("bird update:", card_map.say(fault), flush=True)
     if faults:
-        raise ValueError("check the card on a computer first")
+        raise ValueError("copy saves off, then check on a computer")  # One screen line.
 
 
 class Writable:
@@ -395,7 +399,7 @@ def apply(card, path, trust):
              for tree, listed in (("boot", desc["boot"]), ("runtime", to_copy(card, desc)))
              for name, record in listed.items()}
     total = sum(size for size, _ in files.values())
-    shutil.rmtree(card.incoming, ignore_errors=True)
+    u.clear(card.incoming)
     # One copy unpacked and one installed, beside the file itself.
     need = 2*total + SPARE
     u.require(shutil.disk_usage(card.data).free >= need, f"free up {need >> 20} mb on the card")
@@ -408,11 +412,20 @@ def apply(card, path, trust):
     for name in u.BUILD_MEMBERS:
         (card.incoming/name).write_bytes(archive.read(name))
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
+    theme = themes.chosen(card.flash)
     done = card.change(lambda *a: u.install_build(*a, loader=loader), card.incoming, trust)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
+    if theme:  # Installed for the new build too, or its own menu starts.
+        try:
+            why = card.change(themes.renew, desc["release"], card.work, theme[0])
+        except (OSError, ValueError) as error:  # The update itself is done.
+            why = str(error)
+        print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
+        if why:
+            console.tell("THE THEME IS OFF FOR NOW", why)
     u.clear(card.incoming)
-    path.unlink()
+    u.erase([path])
     os.sync()
     if adding:
         console.tell("THE PARTS ARE ADDED")
@@ -448,7 +461,8 @@ def run(card, argv):
     except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
         print(f"bird update: {error}", flush=True)
         if checked:  # Otherwise a save may have its blocks by now.
-            shutil.rmtree(card.incoming, ignore_errors=True)
+            with contextlib.suppress(OSError):
+                u.clear(card.incoming)
         card.console.tell("THE UPDATE DID NOT HAPPEN", str(error))
         return 1
 

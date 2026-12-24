@@ -1,7 +1,9 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A and C run [build 15](#installed-build-v010-alpha1-i607a8df). B runs PaperPlane as the baseline. The
+A runs build 18 since 24 December, with build 17 beside it until dani says keep. C runs build 17 since 24 December, with
+[build 15](#installed-build-v010-alpha1-i607a8df) beside it until dani says keep. B runs
+PaperPlane as the baseline. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -11,7 +13,7 @@ the [recipes and contracts](../tools/system/README.md) and the
 
 ## Installed build v0.1.0-alpha.1-i607a8df
 
-On A and C since 23 December 2026, identical bytes, source `607a8df1`, build 15,
+On A (until 24 December) and C since 23 December 2026, identical bytes, source `607a8df1`, build 15,
 development key, through Tools > Update from build 13. B keeps PaperPlane as the baseline.
 
 | Component | SHA-256 |
@@ -27,10 +29,9 @@ and settings were the same after each install. Seen running: on A a Game Boy gam
 Mario 64 and Wipeout Pulse (no picture check, sound only for the last two); on C two ports and a
 Game Boy game, and Wi-Fi on a saved network. Going back to build 13 took 38 s on C.
 
-A can still go back to build 13. C cannot: a [fault in its card's free-space
+A's build 13 was deleted on 24 December to make room for 17. C can't go back to 13: a [fault in its card's free-space
 record](ONE_BUILD_UPDATE.md#two-files-on-one-block) had damaged build 13's SYSTEM, and the
-repair removed it. Parts of build 13 without its SYSTEM are left on C. "Keep" in the next
-update removes them.
+repair removed it. The parts that were left went on 24 December, before 17 was installed.
 
 **On `main` since build 15:** the [card check](ONE_BUILD_UPDATE.md#two-files-on-one-block) in the
 updater and after each start, and the RAM RESERVE row's number on the first menu after
@@ -133,11 +134,74 @@ build from memory instead is [trial.py](../kernel/uboot-fast/jump/README.md#tryi
 It has not run on a unit. The first run is a deliberate hang on A. Never use it on C,
 because birdjump parks CPUs.
 
-**Build 16 is signed and on no unit** (2026-12-23, `v0.1.0-alpha.1-id003cf2`, development key, floor 3).
+**Build 16 is signed and will not be installed. Build 17 takes its place** (2026-12-23, `v0.1.0-alpha.1-id003cf2`, development key, floor 3).
 Its source is `d003cf2e`: `9e69f8f` plus the [power-cut fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes),
 which changes no compiled program, so the stages up to the reader come from `9e69f8f`. Its exact files start in
 the guest, with and without the owner's firmware on the card, and `offline.py build-verify` accepts them for
-all three loaders. Still owed: the power-cut check with the full-size files of 15 and 16, and dani's go-ahead.
+all three loaders. The power-cut check with the full-size files of 15 and 16 found every install, go back and
+repair whole at each of about 3.6 million cut points. **Keep is why 16 stays off the handhelds:** after a cut there, the
+updater stops at some points and asks for a check on a computer, and in the emulator that repair emptied 1 of 120
+saves at two of four such points. Build 15 has the same fault. The steps below are for 17 too, which is signed and
+checked. They need dani's go-ahead.
+
+**Build 17 is signed, passed its own power-cut check and runs on A since 24 December** (built 2026-12-23,
+`v0.1.0-alpha.1-i9d5b19a`, development key, floor 3). Its source is `9d5b19a8`: `84c07774` plus one fix without which
+the app store didn't compile. In the guest it started with default settings, with the owner's changed files and with a
+new card's. The signed files' recipe also started there with Game Boy, Mega Drive, Super Nintendo and Supervision test
+games in the build's own RetroArch, with sound into a silent output and no picture, and with both rows of a small installed
+app. The app was put on the card directly, not through the store. `offline.py build-verify` accepts the bundle for all
+three loaders. The Supervision core's file is 62,376 bytes, 28,672 as a pack.
+
+The power-cut check ran with the full-size files of 15 and 17, in the emulator only: about 3.44 million cut points in
+install, go back, keep and repair, no failure, and a complete build started twice from every card it tried. After a few
+cuts in an install, a keep or a repair, files are left whose blocks are marked free, all in `Bird/incoming` or
+`Bird/runtime`. That is the fault the safer deletion ends.
+
+On A it went on over USB with the steps below, all three, and dani saw it running. Its card says `write through`, so Linux knows of no write
+cache. The card check found no fault before, between or after the steps, and SYSTEM and KERNEL on A have these
+SHA-256s. After the restart no service failed, and applications were ready at 0.69 s of Linux uptime (n=1). Screen clock registers under 17, for build 18's comparison: PLL-DE
+(`0x03001060`) `0xB8001800`, PLL-VIDEO0 (`0x03001040`) `0xB8000C00`, display engine (`0x03001600`) `0x80000000`.
+
+| Build 17 | SHA-256 |
+| --- | --- |
+| SYSTEM | `20acf47bea402e46fa14b69b104a29b97c25e0632fe7ae69450b75602827ea9d` |
+| KERNEL | `6c5e45af02f5f02b1b89799fb356b813218290b5fbbb28fa2d1410b12cd5ed16` |
+| The `.birdupdate` file | `80f230094e8a57ba9963c4181d1a036cf448331eb51cf2cfeaa17c5244495c10` |
+
+**Don't use Keep in build 17's own Tools > Update.** The safer deletion is on `main`, so run `bird-update.py accept`
+from there: no cut in it leaves shared blocks ([numbers](ONE_BUILD_UPDATE.md#two-files-on-one-block), emulator only). After a cut during Keep, 17
+finishes on the handheld with every save right ([half of the fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). But a later disk check on a computer can still
+cost saves: in the worst case tried, `fsck.exfat -y` emptied `ROMS/GBA`, 60 of 120 saves. **If power is ever cut during a Keep, copy the saves off over USB or
+Wi-Fi before that card goes into any computer.** macOS may check it by itself.
+
+**The L2+R2 repair in 16 and 17 can't replace a damaged system file on the games partition.** A missing one works, and
+saves aren't touched. The ways out are going back to the old build with L2+R2, or `offline.py build-repair` from `main`
+under Linux with a card reader. The fix is on `main` and in build 18's commits. `bird-update.py` has no repair.
+
+**Build 18 is signed and runs on A since 24 December, with 17 beside it** (2026-12-24, `v0.1.0-alpha.1-i52d1f6b`,
+development key, floor 3). Its source is `52d1f6ba`: `295bf331` plus a line without which the static musl didn't build.
+The kernel, early archive, Dreamcast core and SYSTEM are compiled anew, the rest comes from 17's stages, whose sources did
+not change. In the guest it started in all three variants, with 512, 1024 and 2048 MiB, with four test games and both rows
+of an installed app. `offline.py build-verify` accepts it for four loaders, bird-boot's `1c9d2aa6` included.
+Its power-cut check, updating from 17, passed at every write for installing, going back, installing again and repair. **Keep failed
+after 8 of 337 cuts**: 18's own updater refuses the short names that a cut deletion of the old build leaves. The console still starts and
+no save is touched. `main` fixes it (255e1f6b), so don't use Keep in build 18's own Tools > Update either: remove 17 over USB with `main`'s
+`bird-update.py accept`. On A the install took 101 s, the file map was clean before and after, the saves are the same, and the screen's clock
+registers read the same as under 17, so the shorter clock search picks the same settings there.
+
+| Build 18 | SHA-256 |
+| --- | --- |
+| SYSTEM, 285,048,832 bytes | `b3ce2a1745307a1590ea143198b80aaa3b7253a93020d9366049a8a88028e23c` |
+| KERNEL, 5,936,851 bytes | `0d26b559bad1fd82a81de7ac4d326db1f05e06e880ed8313d4b3f0c720cb3f49` |
+| Early archive | `f1bb35edc2316d064ad64fe0b271a29066735175511d0aab1b98614eaffd9302` |
+| The `.birdupdate` file | `8914423a5d045106b5abfdb007d7f6b38ebb3e6993fb1b1d5a9b688299fe1d6b` |
+
+**After an installed app was used, an ordinary power off leaves the games partition marked as not cleanly closed**
+(guest, build 18, both variants; the code is the same in 15 and 17). The app's package stays mounted, so the partition can't
+go read-only. Without an app the mark is gone after the power off. C's log of a refused remount names a port's runtime file, the
+same cause. In the emulator the files were whole, only the mark stays, and it never goes away by itself. Fixed on `main` for
+build 19 ([how, and what else changed at power off](SUPERVISOR.md)).
+
 Order: A, then C. B keeps PaperPlane. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
 and its `-armhf` pair hold its stages and the checked downloads.
 
@@ -149,14 +213,14 @@ and its `-armhf` pair hold its stages and the checked downloads.
 | The `.birdupdate` file | `f9b01c4182ca865ca0898755ab6275f15da268d7467a043fc3450166be41a958` |
 
 **A takes it over USB, not from Tools > Update.** A has Loader 2, and build 15's updater
-refuses it. With dani's go-ahead for A, from a checkout of `main` at b2ebed39 or later:
+refuses it. With dani's go-ahead for A, from a checkout of `main` that has `offline.erase`:
 
 1. `BIRD_USB_SLOT=1 ./bird-update.py accept KEY.pub`. This deletes build 13, which A still holds.
-   An install refuses while a second old build is there.
+   An install refuses while a second old build is there. A power cut here costs at most build 13's space until a
+   disk check. Copy the saves off before that check all the same.
 2. `BIRD_USB_SLOT=1 ./bird-update.py install BUNDLE KEY.pub`, then restart A.
-3. Check it, then keep it from **Manage > Software > Updates** (Tools > Update up to build 15). Later
-   updates on A work there as usual. Losing power while the old build is deleted can, at 4 of 151 cut points in the
-   emulator, leave a fault that makes the updater refuse until a computer's disk check. Nothing is lost.
+3. Check it. Keep it with `bird-update.py accept` again, not in Tools > Update. Later updates on A work in
+   Tools > Update from the build on that has the safer deletion itself.
 
 Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
 the way forward from there is step 2.
@@ -186,6 +250,10 @@ Tools > Update too, and so does going back from build 16.
 These steps passed in the emulated console, power cuts included, with
 [stand-ins for both loaders](ONE_BUILD_UPDATE.md#supported-loaders) and small test builds, not with build 16. After a power
 loss, start with step 1 again if A still runs build 15. If it runs the new build, go to step 3.
+
+**For the build after 17:** its kernel works out the screen's clock setting directly instead of searching for it. A start
+from memory finds the clock already set and can't prove that. So read the screen's clock settings over USB before the install and
+after an ordinary restart with the new build, and compare them.
 
 Before it, replay the update on a read-only copy of B's boot area. A's and C's copies
 passed with the installed loader in the emulator.
@@ -634,7 +702,7 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 | B with card B | v0.1.0-alpha.1-if50566a (build 12), slot 2 | 2048 MiB, layout A, DATA p2 |
 | C with card C | v0.1.0-alpha.1-ie59d38d (build 13), slot 0 | 2048 MiB, layout A, DATA p2 |
 
-That table is of 22 December. A now has Loader 2 (`3b970cbb`), B and C `fe50103b`. All are ours for development. dani needs no backup
+That table is of 22 December. A has `1c9d2aa6` with bird-boot since 24 December, B and C `fe50103b`. All are ours for development. dani needs no backup
 or recovery copy of A or B.
 
 Read `kernel/work/device-lab/README.md` before SSH. Verify SID, CID, layout,
@@ -665,11 +733,10 @@ a supply event. The builds of that time had no RAM or block pstore
 backend. Every build since has a [crash log](CRASH_LOG.md)
 (a note on the card plus the PMIC power-off cause; RAM does not survive a
 restart on C). Preserve the
-existing recovery media. Keep C's CPU mask fixed. No hotplug or
-system sleep cycles on that unit.
+existing recovery media.
 
-Ranked candidate causes and the checks that would confirm them are in
-[C's restart](C_RESTART.md) (analysis only).
+A [stress run](C_RESTART.md#the-stress-run-on-c) on 2026-12-24 did not bring it back, so C's old limits on core
+switching and standby are gone. Ranked candidate causes are in [C's restart](C_RESTART.md). None is proven.
 
 Separate the following checks. None identifies a cause for C's reset.
 
@@ -799,7 +866,7 @@ and any speaker pop without the 700 ms delay. Earlier pins are in Git.
 
 
 SYSTEM sizes exclude the packs and the separate 256 MiB STORAGE seed
-(`9df578fae375`, 21,999,616 bytes used). Existing STORAGE and DATA are kept
+(`9f4270517377`, 21,868,544 bytes used). Existing STORAGE and DATA are kept
 on updates.
 
 The frontend is RetroArch 1.22.2 with 35 AArch64 and three armhf cores.

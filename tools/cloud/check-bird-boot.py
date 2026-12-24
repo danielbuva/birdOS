@@ -3,7 +3,8 @@
 
     check-bird-boot.py QEMU UBOOT_DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_DTB
 
-QEMU has h700-qemu.patch, UBOOT_DIRECTORY comes from build-proper.sh with the
+QEMU has h700-qemu.patch, whose card goes on from where it was when the board
+restarts, as a real one does. UBOOT_DIRECTORY comes from build-proper.sh with the
 item panel-wake, UBOOT_TGZ is the archive both are made from, IMAGE a kernel
 built with panel_early=1 and late_archive=1. The card is laid out like a unit's: the release's
 long paths, 1 KiB clusters, U-Boot in the loader area. A small program stands
@@ -54,17 +55,17 @@ def card(work, files, scattered):
     run('mkfs.vfat', '-F32', '-s2', '-n', 'BIRD', fat, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     run('mmd', '-i', fat, '::extlinux', '::bird-releases', f'::{RELEASE}')
     if scattered:
-        # Fill the card, then open holes of 300 KiB. What comes after is in pieces.
+        # Fill the card, then open holes of 300 KiB, 15 MB in all. What comes after is in pieces.
         run('mmd', '-i', fat, '::hole')
         small.write_bytes(bytes(300 << 10))
-        for i in range(60):
+        for i in range(100):
             run('mcopy', '-i', fat, small, f'::hole/{i}')
         free = re.search(r'([\d ]+) bytes free', subprocess.run(
             ['mdir', '-i', fat, '::'], stdout=subprocess.PIPE, text=True, check=True).stdout)[1]
         with open(small, 'wb') as file:
             file.truncate(int(free.replace(' ', '')) - 4096)
         run('mcopy', '-i', fat, small, '::hole/rest')
-        run('mdel', '-i', fat, *(f'::hole/{i}' for i in range(0, 60, 2)))
+        run('mdel', '-i', fat, *(f'::hole/{i}' for i in range(0, 100, 2)))
     for name, data in files.items():
         small.write_bytes(data)
         run('mcopy', '-i', fat, small, '::extlinux/extlinux.conf' if name == 'selector' else f'::{RELEASE}/{name}')
@@ -83,7 +84,66 @@ def card(work, files, scattered):
     return image, {**starts, 'FAT': FIRST + reserved}, len(ranges['KERNEL'])
 
 
-def boot(qemu, work, image, unfinished, fault, lost, deaf, patience):
+def hanging(work, image):
+    """A kernel that never begins when bird-boot starts it. The watchdog bites half a second later, U-Boot's start goes on."""
+    cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-')
+    data, at = bytearray(Path(image).read_bytes()), 0x8000    # nothing lies between the header and the code
+    assert not any(data[at:at + 256])
+    first, = struct.unpack_from('<I', data, 4)
+    assert first >> 26 == 5
+    (work / 'hang.S').write_text('''
+        .globl _start
+_start: ldr     x9, =0x07000118
+        ldr     w10, [x9]
+        ldr     w11, =0x42534601
+        cmp     w10, w11
+        b.eq    1f
+        b       kernel
+1:      ldr     x9, =0x030090a0
+        mov     w10, #1
+        str     w10, [x9, #0x14]
+        str     w10, [x9, #0x18]
+        mov     w10, #0x14af
+        str     w10, [x9, #0x10]
+        b       .
+''')
+    run(cc + 'gcc', '-nostdlib', '-static', f'-Wl,-Ttext={at:#x}',
+        f'-Wl,--defsym=kernel={4 + (first & 0x3ffffff) * 4:#x}', '-Wl,--build-id=none', work / 'hang.S', '-o', work / 'hang.elf')
+    run(cc + 'objcopy', '-O', 'binary', '-j', '.text', work / 'hang.elf', work / 'hang.bin')
+    code = (work / 'hang.bin').read_bytes()
+    data[at:at + len(code)] = code
+    struct.pack_into('<I', data, 4, 5 << 26 | (at - 4) // 4)
+    (work / 'hang').write_bytes(data)
+    run('zstd', '-q', '-3', '--check', work / 'hang', '-o', work / 'hang.zst')
+    return (work / 'hang.zst').read_bytes()
+
+
+def trial(work, image, files, lab):
+    """What trial.py puts on a unit: its files and U-Boot in one piece on the card. None of ours stay."""
+    trials = runpy.run_path(str(BOOT.parent / 'uboot-fast/jump/trial.py'))
+    folder, place = work / 'release', 5 << 20    # behind BIRD
+    (folder / 'extlinux').mkdir(parents=True, exist_ok=True)
+    for name, data in files.items():
+        (folder / ('extlinux/extlinux.conf' if name == 'selector' else name)).write_bytes(
+            data.replace(b'APPEND ', b'APPEND bird_release=v0 ') if name == 'selector' else data)
+    trials['image'].__globals__['device_tree'] = lambda tree: tree    # its watchdog stays: nobody feeds it here
+    _, disk, uboot_at = trials['image'](folder, uboot=(work / 'uboot').read_bytes())
+    with open(image, 'r+b') as file:
+        file.seek(UBOOT_SECTOR * 512)
+        file.write(bytes(4096))
+        file.seek(place * 512)
+        file.write(disk)
+        if lab != 'way back':       # there U-Boot has to find the card's own build
+            file.seek(FIRST * 512)
+            file.write(bytes(4096))
+    payload = (work / 'lab/jump.bin').read_bytes()
+    for mark, value in ((trials['LBA'], b'bird_fat_lba=%08x' % place), (trials['UBOOT'], b'bird_uboot_at=%08x' % (place + uboot_at))):
+        assert payload.count(mark) == 1
+        payload = payload.replace(mark, value)
+    (work / 'payload').write_bytes(payload)
+
+
+def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -91,10 +151,10 @@ def boot(qemu, work, image, unfinished, fault, lost, deaf, patience):
         [qemu, '-M', 'h700', '-m', '2G', '-display', 'none', '-monitor', 'none',
          '-serial', f'file:{out}', '-drive', f'if=sd,index=0,format=raw,file={image}',
          '-device', f'loader,file={work / "sram"},addr={shared["SRAM"]:#x},force-raw=on',
-         '-device', f'loader,file={work / "bird-boot.bin"},addr={shared["PROPER"]:#x},force-raw=on',
-         '-device', f'loader,file={work / "stage"},cpu-num=0'],
-        stdin=subprocess.DEVNULL, env={
-            **os.environ, 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
+         '-device', f'loader,file={work / ("payload" if lab else "bird-boot.bin")},addr={shared["PROPER"]:#x},force-raw=on',
+         '-device', f'loader,addr={shared["PROPER"]:#x},cpu-num=0' if lab else f'loader,file={work / "stage"},cpu-num=0'],
+        stdin=subprocess.DEVNULL, stderr=open(work / 'card-state', 'w'), env={
+            **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
             'H700_CARD_LOST': str(lost), **({'H700_PANEL_DEAF': '1'} if deaf else {})})
     try:
@@ -102,7 +162,8 @@ def boot(qemu, work, image, unfinished, fault, lost, deaf, patience):
         while time.monotonic() < end and guest.poll() is None and '\nEND' not in text:
             time.sleep(0.1)
             text = out.read_text(errors='replace').replace('\r', '') if out.exists() else ''
-        return text, [line.split(' ', 1)[1] for line in trace.read_text().splitlines()]
+        return text, ([line.split(' ', 1)[1] for line in trace.read_text().splitlines()] +
+                      (work / 'card-state').read_text().splitlines())
     finally:
         guest.kill()
         guest.wait()
@@ -140,6 +201,7 @@ def main():
                                                      for name in ('bird-boot.bin', 'bird-boot.dtb')))
         run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector',
             '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / 'stage')
+        run(BOOT / 'check/jump-payload.sh', archive, work / 'lab', work / 'proper', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         kernel = (work / 'zstd').read_bytes()
         good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
                 'bird-initramfs.cpio.gz': gzip.compress(listing)}
@@ -150,6 +212,7 @@ def main():
         late = {'selector': SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.archive=late ').encode(),
                 'bird-initramfs.cpio.gz': gzip.compress(large, 1)}
         ran = 0x42534601
+        sending, quiet = ('card at restart: ' + state for state in ('sendingdata', 'transfer'))
         cases = (    # name, changed files, options, who starts Linux, restarts by the watchdog
             ('original panel', {}, {}, ours, 0),
             ('revised panel', {'dtb.img': Path(revised).read_bytes()}, {}, ours, 0),
@@ -160,7 +223,11 @@ def main():
             ('Linux waits for the archive', late, {'count': ran, 'late': True}, ours, 0),
             ('an archive in pieces, so nobody leaves it', late, {'count': ran, 'late': False, 'scattered': True}, ours, 0),
             ('a late archive never arrives', late, {'lost': 'bird-initramfs.cpio.gz', 'again': True}, theirs, 0),
-            ('the card stops after the jump', late, {'fault': 'bird-initramfs.cpio.gz', 'again': True}, theirs, 0),
+            ('the card stops after the jump', late, {'fault': 'bird-initramfs.cpio.gz', 'again': True, 'card': quiet}, theirs, 0),
+            ('the unit restarts while the card still sends', {**late, 'KERNEL': hanging(work, image)},
+             {'again': True, 'card': sending}, theirs, 1),
+            ('a trial from memory', {}, {'lab': 'files'}, ours, 0),
+            ("a trial's way back to U-Boot", {}, {'lab': 'way back', 'unfinished': 1}, theirs, 0),
             ('the FAT never arrives', {}, {'lost': 'FAT'}, theirs, 1),
             ('the selector never arrives', {}, {'lost': 'selector'}, theirs, 1),
             ('the tree never arrives', {}, {'lost': 'dtb.img'}, theirs, 1),
@@ -198,8 +265,10 @@ def main():
                 image_file, start, pieces = card(work, files, options.get('scattered'))
             fault = start[options['fault']] + len(files[options['fault']]) // 1024 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
+            if options.get('lab'):
+                trial(work, image_file, files, options['lab'])
             text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost,
-                              options.get('deaf'), 90 if who else 100)
+                              options.get('deaf'), 90 if who else 100, options.get('lab'))
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'supply')}
             bad = []
@@ -228,11 +297,16 @@ def main():
             waited = re.search(r'bird-archive: complete, waited (\d+) us', text)
             if 'late' in options and bool(waited) != options['late']:
                 bad.append('who waited for the archive')
-            # Linux gave up, not bird-boot: no watchdog, and U-Boot knows of one start.
+            if options.get('card') and options['card'] not in said:
+                bad.append('where the card was at the restart')
+            # Linux gave up, not bird-boot: U-Boot knows of one start.
             if options.get('again') and found['safe'][:4] != bytes((0, 0, 0, 1)):
                 bad.append('safe mode')
             if 'unpacking failed' in text:
                 bad.append('early archive')
+            # Nobody claims the card's clock before its driver, and that waits too.
+            if waited and not 0 < waited.start() < text.find('clk: Disabling unused clocks'):
+                bad.append('the clock went off first')
             if waited:
                 print(f'   Linux waited {waited[1]} us')
             if bad:

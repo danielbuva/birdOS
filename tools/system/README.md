@@ -84,6 +84,11 @@ every OpenGL ES process, the kiosk and its client both. See
 [launch measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#applications-beside-the-compositor).
 [mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
 [on the GPU](../../docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
+[mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
+driver, by the list in [mesa-start.txt](mesa-start.txt) and [start-order.awk](start-order.awk).
+A start then reads 1.3 instead of 3.3 MB of it from SYSTEM (x86-64, shaders cached).
+[mesa-mapped-bo.patch](mesa-mapped-bo.patch) keeps a buffer mapped while it waits to be used again
+([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
@@ -332,6 +337,44 @@ actual binaries took 18.64 → 18.58 ms at 24 KiB PSS (16 per arm).
 [B resumed naturally at 68%](../../docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b)
 on the independent kernel. Verify IRQ delivery and physical current separately.
 
+#### The limit while switched off
+
+dani, 2026-12-24: the charge limit holds while the handheld is off too.
+On main, host-tested only, on no handheld.
+
+Stopping the charger does not last: the [AXP717 datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf)
+gives its enable bit (REG 19H) a system reset, so it is on again at power
+off. The charge voltage (REG 64H) is kept as long as the chip has a cable or
+a cell. So on SIGTERM, which every shutdown sends, `bird-powerstate` lowers
+`battery/voltage_max`. No setting stops at a percentage.
+
+| Limit | Charge voltage left | Roughly, from [BU-808](https://batteryuniversity.com/article/bu-808-how-to-prolong-lithium-based-batteries) |
+| --- | --- | --- |
+| 50 to 85, or passthrough | 4.0 V, the lowest offered | 73% |
+| 90, 95 | 4.1 V | 85% |
+| 100 | 4.2 V, unchanged | 100% |
+
+The percentages are a general Li-ion figure, not measured on this cell. Our
+gauge's 70% has [read 4.10 V](../../docs/UPSTREAM_FIXES.md) with charging
+paused. If that holds, 4.0 V stops well below what the gauge calls 70, which
+is safe but not the number set. [B31 and B38](../../docs/HANDHELD_CHECKS.md)
+settle it. A flat battery still charges, up to that voltage. A cell already above it
+is left alone, never discharged. Above 104% of the setting the chip reports
+over-voltage, so a full cell gets the next setting up.
+
+The kernel's driver sets the board tree's 4.2 V as it probes, at every start
+of our kernel, as it always has. The worker also puts it back when it starts,
+and tries again at every charger tick until it reads back, for a restart of
+the service alone or a probe whose write failed. The voltage is never raised
+above 4.2 V, the value every start had before. Power off gains two reads and
+one write on the chip's bus, not timed.
+
+Where the full 4.2 V stays, and a cable can charge to full while off:
+
+- The power button held 6 s, a crash followed by a forced off, or an empty
+  battery that cuts before a shutdown: no software runs.
+- A chip that lost both cable and cell forgets the setting and starts at 4.2 V.
+
 #### Fault ownership
 
 Linux [reads HEALTH while preparing a uevent](https://github.com/gregkh/linux/blob/bb532bfaf7919c7c98caab81864e9ce2646e11e3/drivers/power/supply/power_supply_sysfs.c#L528-L594).
@@ -416,7 +459,7 @@ independent of CPU and GPU notifier order and USB role policy.
 The kernel build [tests the patched clock paths](check-phy.c) including
 each acquisition failure. These are host models and linked AArch64
 checks. C's installed kernel lacks debugfs clock counters. No reset,
-latency or energy inference. See [current limits on testing](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+latency or energy inference.
 
 ### Codec power-up
 
@@ -588,6 +631,17 @@ first Game Boy launch adds after that follow with priority 50 (one name per
 hard-linked Mesa driver): a cold launch reaches sound in 1.32 to 1.36 s
 against 1.36 to 1.40 s (n=3).
 
+The ten lines on top have a higher priority because applications wait for
+them or for a file they would share a block with. Files under 128 KiB share
+compressed blocks in this order, and Linux reads and unpacks a whole block
+for each. In build 18 the seven small files that hold up the start sat in
+six blocks (222 KB packed, 580 KB unpacked). Now they fill three, next to each
+other: PID 1 with two tiny files, `bird-ready` with `seatd`, and `bird-dev`
+with the library list. Checked with mksquashfs 4.6.1 and files of build 18's
+sizes, in no image yet. Keep these lines when you refresh the rest, and
+check the sums when one of the programs grows: each group must stay under
+131,072 bytes.
+
 ### Image size
 
 [prune.sh](prune.sh), the hwdb line in console.sh and assets.sh leave out
@@ -633,6 +687,8 @@ global RELR flag: from a RAM root FBNeo's load went from 137 to 127 ms and
 the others stayed within their spread. It did not include card reads, where
 these files are now 19, 10 and 4 MB shorter to unpack. Needs a unit: cold
 first launch of an arcade and a Mega Drive game, before and after.
+[One line in the C library](buildroot.patch) skips such a table when a library lies where it was
+linked for. No core is linked that way yet: the eight heaviest follow after their trial on a unit.
 
 Looked at and kept: the SSH client and util-linux tools (the Terminal app is a
 command line), PipeWire's spare modules (audio checks need a guest first),
@@ -703,6 +759,10 @@ Neither has been observed on a handheld.
 | CPU ceiling and GPU hold of a [power mode](../../docs/GAMING_STACK.md#modes-in-the-launch-owner) | `bird-scope run` during a game, restored from `/run/bird/perf.state` on exit or by `bird-scope recover` | Left in place; standby changes only governors |
 | Timed shutdown, or [deep sleep](../../docs/DEEP_SLEEP.md) in its place | None | `bird-standby` |
 
+The lid switch reports only changes. So that a start with the lid already shut
+goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
+and sends a shut lid on as a close. Host-tested only.
+
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists.
 It restores an interrupted warning on its next battery check, up to 40 s
 after wake. Before this a warning could relight a sleeping device and
@@ -730,7 +790,7 @@ This is scheduling work, not a measured battery saving.
   battery difference on B. A kernel pause that needs no restore was
   [guest-tested and not merged](../../docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged).
 - Linux has no registered CPU idle driver and no qualified deep sleep.
-  Both wait on the [reset evidence](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+  Both need a [trial loader](../../docs/DEEP_SLEEP.md).
 
 The native handoff runs `check-charge.py` on the exact card binary
 with regular files in a second isolated root. No device mounts enter

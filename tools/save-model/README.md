@@ -1,0 +1,109 @@
+# Can a save be lost, or an older one come back?
+
+A model of one game's progress from a session to the card and back, checked over every order of
+events with [Blood](https://github.com/anomalyco/blood)'s `pkg/verify`, and a power-cut test of the
+file replacement under it. **A side check: no birdOS build or test depends on it, and nothing in
+Blood ships.** It checks the design and the Linux driver, not a handheld.
+
+## Result, 2026-12-24 (host)
+
+**The order of saving holds; three things did not.**
+
+1. **A full card rolled a game back (fixed).** A state whose background write failed stayed in RAM,
+   but the next start read the older file, silently. PPSSPP did read the RAM copy, and then kept
+   reading it after a later session had saved. A start now reads it until a later state of the same
+   game reaches the card. Reproduced on the real code by [check-claims.c](../system/check-claims.c)
+   and [check-claims-psp.cpp](../system/check-claims-psp.cpp).
+2. **Power lost while a file is replaced on exFAT can remove its name (fixed on main, in no build yet).**
+   See below. A rename to a new name can still lose it: fixed where the background writer keeps a
+   state in a slot, open elsewhere.
+3. **A second card can take over a deleted game's saves (saves now kept).** Play a game from the first card,
+   delete its file, then start another game of the same file name from the second card: it gets the
+   first one's saves and writes over them. Run against the real `bird-scope`. It is the same steps
+   as moving a game to the other card, which has to keep the saves, and nothing was written down
+   about the first game. It still goes on with them, and `bird-scope` now copies them to
+   `<name>@was` first, without the start waiting
+   ([test-second-card-saves.py](../../kernel/rocknix/tests/test-second-card-saves.py)).
+
+With the fix, every reachable state of one game with up to 4 steps of progress and 2 states waiting
+in RAM holds, also with a card too full for states or for everything, a crash and a battery that
+dies: nobody goes on from less than the newest state that fits the battery save, no older battery
+save is put over a newer one, power off drops nothing, and a battery that dies takes no in-game
+save that had been written when its game was left.
+
+Controls: each of these, taken out, is found: the RAM copy at a start, the battery save before the
+state, the check of the pair, oldest-first writing, and the refusal to switch off.
+
+## Compared with the real code
+
+[replay.py](replay.py) runs the real save code (`bird-pair.h`, `bird-close.h`, `bird-handover.h`, `bird-resume.h`,
+`bird-save-queue.h`) through random orders of starts, saves, closings, writers, kills and a full card
+([record.c](record.c)). The model has to allow every step and end with the same files. It does for 1,100 runs with
+119,000 steps, on the code with fe670bca. With any one of eight rules left out it refuses some: a state's copy in RAM while
+an older one waits is the rarest, in about 1 of 100 runs, so use 400 runs or more.
+
+The first tries showed what the model lacked, now in it: periodic saves, a game with no battery file yet, a game killed
+halfway through a save, and that a state which does not fit leaves its name free. Three gaps it left, all unlikely, are fixed, each shown failing without its fix by
+[check-commit.c](../system/check-commit.c): a kill right after "save before leaving" reached the card let an
+older state in RAM win; a wait of over 15 s for an earlier state dropped the closing one; and "keep" with no
+state on the card yet left the new one only in RAM. The model holds with the first two fixes, killed at any step, and finds
+both faults without them. The third is checked by check-commit.c alone.
+
+## Power cuts
+
+[exfat-cut](exfat-cut) renames with the real exFAT driver in User-mode Linux, records every write to
+the card, and tries each set of the writes since the last flush. Run with Ubuntu's 6.8 driver and
+again with the 7.0.11 one birdOS builds, with the same result.
+
+- **Replacing a save** could leave no file of the name when other files sat before it in its folder:
+  4 of 16 cuts, 1 of 5 with the card writing in order. Fixed by
+  [exfat-replace.patch](../system/exfat-replace.patch), checked by the
+  [exFAT replace check](../cloud/README.md#exfat-replace-check). A flush alone, first proposed here,
+  left two files of one name.
+- **Renaming to a new name** still can, and the patch does not change it: a state kept in a slot and
+  a file set aside. A long name with 2 files before it was lost in 8 of 16 cuts made shorter
+  (`.state.auto` to `.state3`) and 4 of 16 made longer (`.srm` to `.srm.bird-1`), each also in 1 of
+  5 with writes in order. Short names, and the other folder layouts tried, held.
+
+  The background writer now copies a state to its slot instead. Still renaming, because something
+  waits for them: a state that did not fit at a start, the save before leaving when there is no
+  writer, and the two ways a conflicting battery file is set aside.
+
+## Run it
+
+Blood 0.0.21 (tag `v0.0.21`), in a container or throwaway directory:
+
+```sh
+blood pkg lock
+blood test --show-output --timeout=500
+python3 replay.py --runs 500      # also needs cc and zlib
+python3 ../model-marks.py         # has the code it describes changed?
+```
+
+A test that expects a violation prints the order of events that leads to it.
+
+The cut test needs a User-mode Linux with `EXFAT_FS`, `BLK_DEV_UBD` and `HOSTFS`, `exfatprogs` and
+`strace`. In `exfat-cut`: `cc -static -O1 init.c -o root/init`, with `root/dev`, `root/proc` and
+`root/mnt` empty, then `LINUX=/path/to/linux python3 cut.py` for replacements, or with
+`RENAME='name:new name:files before'` for one rename to a new name. It keeps every card in memory,
+so a step with many writes needs more than 16 GB.
+
+## Assumed or left out
+
+- One game, one automatic state, one battery file. Slots are only remembered, not loaded.
+- A file write is one step that happens or fails. Partial files are the cut test's subject.
+- Claims are ordered by the times of their files, so a clock set back in between could misorder them.
+- Putting back exactly the previous battery save reads as a publication that stopped halfway.
+- Two DS games of one file name on the first card share a save.
+
+## Games that write their own saves
+
+Read from the pinned sources, not tested.
+
+- **PPSSPP's in-game saves were written in place**: each file was opened with truncate and written without `fsync`,
+  `PARAM.SFO` before the data. Fixed in source with 2.0.2: all files of a save are written and synced beside the old
+  ones, then take their places, `PARAM.SFO` last. Power lost between two of those renames can still leave files of
+  two saves together. Each file is whole.
+- **Arcade cores, DOSBox, ScummVM, ports** write files without `fsync`, and nothing synced when a game was left.
+  Linux wrote them back after about 30 s. Fixed in source: [behind the menu](../../docs/RETURN_PATH.md#saving-behind-the-menu),
+  a second after the game. While a game runs its last 30 s are still exposed.

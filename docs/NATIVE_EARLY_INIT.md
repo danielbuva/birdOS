@@ -70,6 +70,10 @@ only after measuring actual normal/rescue paths is a later step. Retain
 the repair tool and shell until dependency/recovery coverage proves a
 smaller self-contained trusted archive.
 
+Checked again on 2026-12-24 with main and Linux 7.0.11 (emulator): all 15 cases of the guest check pass, and from `/init` to the
+first line of the menu program it takes 1.1 million instructions instead of 3.6 (n=3 each, one core). That is worth its eight
+starts on A: 2 to 3 ms sooner to the menu is still an estimate.
+
 ## Reproduce and accept
 
 Host from the review checkout:
@@ -141,42 +145,31 @@ release acceptance on both profiles remain required; confirm the native
 worker actually selects the fast path and the normal verified recovery
 fallback still works before timing A.
 
-## Boot audit follow-up: direct base overlay (experimental)
+## The hand-over in one program
 
-The [Build 15 audit](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7986011042)
-identified the usual overlay setup as expensive system shell startup for one
-link. Only source overlays now try the immutable early helper, before the
-unchanged original chroot fallback. Normal fast-path target is the same
-`/usr/lib/kernel-overlays/base/lib` at `/run/kernel-overlays`. The early
-helper reads kernel release through the moved proc mount, verifies the exact
-reviewed SYSTEM overlay script's digest, requires real directory ancestors
-and existing base modules/firmware, refuses a pre-existing runtime target,
-checks both ordinary user override locations, and creates only the expected
-link (no force). Symlinked, unreadable, changed/unknown or otherwise
-ambiguous paths and any failed operation go through the original chroot
-builder. Do not assume an overlay or firmware override is unnecessary.
-Nothing about card verification, rescue or storage has changed.
+`bird-hand-over.c` ends `/init` in our own system. First call: checks the menu's owner, moves `/dev`, `/proc`, `/sys` and
+`/run`, and links `/run/kernel-overlays` to SYSTEM's own modules. Second call: switches the root and starts PID 1, while
+a child deletes the early files beside it. It replaces six programs, a second read of `bird-early.sh`, a digest over SYSTEM's
+script at every start, and BusyBox's `switch_root`.
 
-Verified source: ROCKNIX 3e4ee585 pinned
-[script](https://github.com/ROCKNIX/distribution/blob/3e4ee5852e6ca5ea73a38369d2639fad2262648b/projects/ROCKNIX/packages/sysutils/busybox/scripts/kernel-overlays-setup)
-Git blob `3d03414a730b3f81de857bfb9c6654ec32f5d4ed`; exact console recipe
-insertion of `overlay-base.sh` produces SHA-256
-`b115765a044add3a0fd707a6e6179bcdac8c963420218accb60367e2712f2d7f`.
-If a newer SYSTEM has different script bytes, leave it to that script.
-No new card-supplied contract.
+- What the link stands in for is settled when SYSTEM is built: `console.sh` compares `kernel-overlays-setup` with the
+  bytes we read, and another version stops the build.
+- Any file of a user's own in `/storage/.cache/kernel-overlays` (`*.conf`) or `/storage/.config/firmware`, any symbolic link
+  or folder that isn't one, another kernel version, or something already at the link's place: SYSTEM's script does it, as before.
+- No answer from the menu's record, or a move that fails: all the old lines run. Without the program, or in doubt before the
+  switch: BusyBox's `switch_root`.
+- **On A, 2026-12-24**, from memory with build 17's kernel and SYSTEM, alternating, n = 8 each, nothing left out. Median (range), ms:
 
-Host: 18 ordinary path cases with synthetic fixture and with exact reviewed
-script digest, including actual Debian BusyBox 1.37.0 ash and applets
-(not the canonical early binary); generated source branch optional shortcut retains all
-handoff markers and original fallback; default legacy rewrite unchanged.
-`overlays-direct` is emitted only when the shortcut succeeds, between
-existing `overlays-enter` and `overlays-exit`. The expected actual
-kernel version 7.0.11 and real directory policy are deliberate conservative
-admission requirements. No cloud device timing. Needs complete
-source-built SYSTEM boot guest for both profiles, one normal source case
-and real configured module/firmware overrides (fallback); then A matched
-warm/cold handoff intervals, preserve USB/accessory and recovery
-functionality. The audit's time saving remains an estimate.
+  | | Build 17's way | One program |
+  | --- | ---: | ---: |
+  | Last storage step to PID 1's first line | 87.6 (87.3-88.1) | **68.1** (67.5-68.5) |
+  | Applications ready | 620 (610-620) | **600** (590-610) |
+  | Usable menu | 130 (127-131) | 129.5 (128-131) |
+
+  Checks and link take 2 ms instead of 20. Mounts, modules and kernel warnings are the same, no process stays. The new side also
+  left out the three steps without work, about 1.5 ms. In no installed build yet.
+- Checked: [test-hand-over.py](../kernel/rocknix/tests/test-hand-over.py) (18 cards, menu records, deletion, moves) and
+  [check-two-lines.py](../tools/cloud/check-two-lines.py) (complete starts, own firmware, without the program).
 
 ## Boot audit: native storage anchor wait (experimental, host)
 
@@ -302,7 +295,7 @@ FAT, release/source and documentation tests passed.
 Independent read-only review confirms the exact final sequence in
 the regenerated pinned init: move /dev, /proc, /sys, /run to the
 matching /sysroot paths, remove /tmp, then overlay setup, remaining
-handoff flags/logging and the original switch_root. Today the four
+handoff flags/logging and the original switch_root. At that time the four
 moves are separate unchecked BusyBox commands. A native batch must
 not silently replay a partial move, skip later moves on interruption,
 or change this existing failure policy without owner review. A
@@ -361,3 +354,53 @@ source profiles including a mismatching kernel module tree, and run
 complete native/legacy handoff and update/recovery guests before a
 normal recipe integration. Measure actual first-app stage on the same
 hardware if choosing the change; no timing projection from cloud.
+
+
+## Current storage handoff parity (guest; board evening queue item 1)
+
+Against `343933b8` and the current generated early shell after
+`0b766b4b` / `8e04ef6c`, the native dispatcher already enters the exact
+same boot-step body as the shell. The menu takes `/storage` concurrently
+with the next init steps; the generated loop joins the acknowledgement
+before `prepare_sysroot` and owns the disarm. The native helper alone
+cannot disarm. No runtime logic, verification, mount sequence, release
+policy or production selection changed in this review.
+
+The previous isolated guest called `root-ready` synchronously and wrote
+its own disarm marker. That did not test the current contract. The revised
+`tools/cloud/check-native-early-init.py --storage-anchor` runs the exact
+rewritten loop body with fixture-only mount/storage/update functions.
+A real tmpfs mount is moved into the disposable guest's `/sysroot/storage`;
+a stand-in launcher opens the original file before acknowledgement,
+waits for the intermediate update step, and reads the same open fd after
+the move. The actual PID1 loop, not the fixture, writes the disarm. Four
+fresh cases per mode cover successful overlap/move, no acknowledgement
+(timeout and launcher retirement), an actual failed mount move, and a
+`prepare_sysroot` success result without the expected moved directory.
+The last three must leave the watchdog armed. Run all three modes: native
+entry, intentional native-to-shell fallback, and plain shell without the
+native helper. No image or physical card is involved.
+
+**Host:** five focused wrappers passed (native early init, early markers,
+stock-root storage, source system, documentation links), GCC 14.2 with
+actual BusyBox 1.37.0. **Guest:** 12/12 fresh QEMU 10.0.13 TCG ARM64 `virt`
+Cortex-A53 starts passed (4 per mode). Debian signed archive packages,
+Linux 6.12.117 (`0c57da85…`), BusyBox 1.37.0 (`7d93682b…`), exact pinned
+ROCKNIX template `3473415a…` and source-overlay rewrite `0c58377d…`.
+The existing Clang/LLD 19.1.7 worker remains byte-identical at 5,472 B
+(`d03800fb…`), FIFO helper 1,480 B (`6ffa74a9…`). This is neither a
+complete source SYSTEM boot nor a latency measurement.
+
+**Recommendation (needs-owner-review):** keep one shell-based production
+path and retire the opt-in native experiment rather than ship a second
+switch. It shares the expensive continuation, currently adds a native
+worker and a second dispatch/fallback path, and still has no matched
+physical end-to-end latency win. This guest establishes the storage
+contract, not a reason to replace the shell. If the owner wants one
+last comparison before deleting the experiment, perform the existing
+full-source guest on both profiles (including recovery/update failure)
+and matched from-memory A application-ready/first-game intervals; require
+an actual improvement with no failure or latency regression. Keep the
+existing shared improvements that eliminate applet processes separately.
+Neither the switch nor the normal recipe is changed here, pending owner
+selection.

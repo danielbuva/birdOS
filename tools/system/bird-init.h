@@ -24,8 +24,9 @@ static const struct { const char *what, *where, *type, *opts; unsigned long flag
 };
 
 /* From the tmpfiles.d inputs that have a consumer on this device. */
-/* An owner is a name in the image's /etc/passwd, for daemons that drop to it. */
-static const struct { const char *path; mode_t mode; const char *owner; } directories[] = {
+/* An owner, for daemons that drop to it, is the user the comment starts with:
+ * its two numbers in the image's /etc/passwd. console.sh fails when they differ. */
+static const struct { const char *path; mode_t mode; unsigned uid, gid; } directories[] = {
     { "/run/bird", 0755 },
     { "/run/bird/log", 0750 },
     { "/run/user", 0755 },
@@ -35,15 +36,15 @@ static const struct { const char *path; mode_t mode; const char *owner; } direct
     { "/run/pipewire", 0755 },     /* systemd's RuntimeDirectory=pipewire */
     { "/run/udev", 0755 },
     { "/run/systemd", 0755 },
-    { "/run/systemd/resolve", 0755, "systemd-resolve" }, /* RuntimeDirectory= of the network stack */
-    { "/run/systemd/timesync", 0755, "systemd-timesync" },
+    { "/run/systemd/resolve", 0755, 103, 107 }, /* systemd-resolve, RuntimeDirectory= of the network stack */
+    { "/run/systemd/timesync", 0755, 104, 108 }, /* systemd-timesync */
     { "/var/run/0-runtime-dir", 0700 },
     { "/var/run/0-runtime-dir/pulse", 0755 },
     { "/var/log", 0755 },
     { "/var/cache", 0755 },
     { "/var/lib", 0755 },
     { "/var/lib/systemd", 0755 },
-    { "/var/lib/systemd/timesync", 0755, "systemd-timesync" },
+    { "/var/lib/systemd/timesync", 0755, 104, 108 }, /* systemd-timesync */
     { "/var/spool", 0755 },
     { "/var/empty", 0600 },
     { "/var/tmp", 01777 },
@@ -73,6 +74,13 @@ static const struct { const char *path; mode_t mode; const char *owner; } direct
     { "/run/bird-powerstate", 0700 },     /* powerstate's RuntimeDirectory= */
     { "/run/bird-screen-off-charge", 0700 }, /* its unit's RuntimeDirectory= */
     { "/storage/.ssh", 0700 },
+};
+
+/* The modules that name a device node. console.sh fails when this is not
+ * the kernel's modules.devname. */
+static const struct { const char *path; unsigned major, minor; mode_t mode; } nodes[] = {
+    { "/dev/net/tun", 10, 200, 0666 },
+    { "/dev/uhid", 10, 239, 0600 },
 };
 
 static const struct { const char *path, *target; } links[] = {
@@ -119,7 +127,7 @@ static const struct service services[] = {
       .unless_exists = "/storage/.configured" },
     { .name = "bird-mounts", .kind = ONESHOT,
       .argv = ARGV("/usr/lib/systemd/systemd", "--overlays") },
-    /* Beside bird-mounts, so rocknix-autostart finds its files in memory. */
+    /* So rocknix-autostart finds its files in memory. */
     { .name = "bird-warm", .kind = ONESHOT, .after = "userconfig", .ignore_failure = true,
       .argv = ARGV("/usr/bin/bird-ready", "warm") },
     /* The built-in devices' udev records, checked against sysfs
@@ -169,25 +177,46 @@ static const struct service services[] = {
     { .name = "powerstate", .kind = SIMPLE, .after = "rocknix-automount",
       .argv = ARGV("/flash/bird/bird-powerstate", "--charge-policy"),
       .restart = ON_FAILURE, .restart_ms = 1000 },
-    { .name = "essway", .kind = SIMPLE, .after = "rocknix-automount seatd", .requires = "rocknix-automount",
-      .argv = ARGV("/flash/bird/supervisor.sh"),
-      .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
+    /* Without it no game starts and nothing in the menu switches the handheld
+     * off. So it starts again whatever ended it (it ends with 0 on a stray
+     * TERM), and also when rocknix-automount failed. */
+    { .name = "essway", .kind = SIMPLE, .after = "rocknix-automount seatd",
+      .argv = ARGV("/flash/bird/supervisor.sh"), .restart = ALWAYS, .restart_ms = 1000,
+      .restart_backs_off = true, .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
       .env = ENV("BIRD_INLINE_PANEL=1") },
     /* bird-ready compares what the start-up scripts would write and hands
      * over to them (/flash/bird/bird-autostart) at the first difference.
-     * RetroArch may start half way, on the profile contract, and needs the
-     * views bird-mounts makes. Applications are ready without sound: a launch
-     * starts and waits for audio itself (bird-run.h), and so does the volume
-     * worker. */
+     * RetroArch may start half way, on the profile contract. Applications
+     * are ready without sound and without the views bird-mounts makes: a
+     * launch waits for both itself (bird-run.h), and so does the volume
+     * worker for sound. */
     { .name = "rocknix-autostart", .kind = ONESHOT,
-      .after = "userconfig bird-mounts bird-dev rocknix-automount seatd powerstate essway",
+      .after = "userconfig bird-dev rocknix-automount seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/usr/bin/bird-ready", "start") },
+    /* A game may start now, and would wait at about 200 places for the card
+     * and the unpacking. Bring RetroArch, its libraries and the driver into
+     * memory first (docs/SD_CARD.md). The other devices can wait a second.
+     * It reads block by block, so other card reads hardly wait for it. It takes
+     * a second. If a read hangs, the drivers below are loaded without it. */
+    { .name = "bird-readahead", .kind = ONESHOT, .after = "rocknix-autostart", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
+    /* Then what most people start again: the game played last, and its core.
+     * The second card waits for it, but not for a read that hangs. */
+    { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-readahead", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .wait_ms = 10000, .argv = ARGV("/usr/bin/bird-ready", "last") },
+    /* The drivers of the USB ports for accessories are modules. Loading them
+     * reads kmod from the card, so applications come first. bird-dev-watch
+     * hears of what is plugged in. The USB cable's port is in the kernel. */
+    { .name = "bird-usb-hosts", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
+      .argv = ARGV(BIRD_DEV, "hosts") },
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
      * systemd-hwdb-update: compiled only when a rule file is nonempty, with
      * /run seen as /etc/udev so it writes /run/hwdb.bin. Otherwise libudev
-     * reads the image's prebuilt database. Before the remaining devices. */
+     * reads the image's prebuilt database. Before the remaining devices,
+     * which do without a rule file that takes too long. */
     { .name = "bird-hwdb", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
+      .wait_ms = 10000,
       .binds = ARGV("/run /etc/udev"),
       .argv = ARGV("/bin/sh", "-c",
                    "for f in /storage/.config/hwdb.d/*.hwdb; do [ -s \"$f\" ] || continue; "
@@ -196,7 +225,8 @@ static const struct service services[] = {
      * (Wi-Fi, Bluetooth, the crash log's memory) or whose record a later
      * reader opens. The built-in ones a game needs are in bird-dev's table,
      * and no rule does anything for the other three quarters. */
-    { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart bird-hwdb", .ignore_failure = true,
+    { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart bird-hwdb bird-readahead",
+      .ignore_failure = true,
       .argv = ARGV("/bin/sh", "-c",
                    "set -- /run/bird/content-runner-*.state; [ ! -e \"$1\" ] || sleep 4; "
                    BIRD_DEV " udevd || exit 1; "
@@ -205,15 +235,16 @@ static const struct service services[] = {
                    "--subsystem-match=platform --subsystem-match=i2c --subsystem-match=serial "
                    "--subsystem-match=bluetooth --subsystem-match=rfkill --subsystem-match=rtc "
                    "--subsystem-match=misc --subsystem-match=usb") },
-    /* The image's first files are the boot's and the first game's
-     * (system-boot-order.txt). Have them in memory before a game is chosen.
-     * Without idle_io every other card read waits behind it. */
-    { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
-      .if_exists = "/flash/SYSTEM", .ignore_failure = true,
-      .argv = ARGV("/usr/bin/dd", "if=/flash/SYSTEM", "of=/dev/null", "bs=256k", "count=80", "status=none") },
     /* What the release check left for later: the menu's background. */
     { .name = "bird-picture", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
       .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "picture") },
+    /* A card in the second slot (docs/SECOND_CARD.md). bird-dev asks again
+     * whenever one goes in or out. Without one this is a shell that ends. */
+    { .name = "bird-second-card", .kind = ONESHOT, .after = "bird-coldplug bird-last-game", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .stop_ms = 1000,
+      .argv = ARGV("/usr/bin/busybox", "sh", "-c",
+                   "[ -e /sys/class/block/mmcblk1 ] || [ -e /run/bird/second-card.json ] || exit 0; "
+                   "exec python3 -B /flash/bird/bird-second-card.py settle") },
     /* The replay loads ramoops. Save how the previous boot ended
      * (docs/CRASH_LOG.md). */
     { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,

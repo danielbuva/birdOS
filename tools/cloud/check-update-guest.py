@@ -22,11 +22,13 @@ QEMU_GUEST_TIMEOUT use the shared rescue guest boot diagnostics. --chain-step
 prepares a separate fresh synthetic card from the signed host oracle, not
 a continuation of a prior guest or an independently replayed full chain.
 
---link is a card that got the second supported loader after its build, whose
-updater is COMMIT's and which was signed for the first loader only. Its own
-Tools > Update has to refuse, so bird-update.py brings the next build. Later
-ones come through Tools > Update again. Random bytes of the real lengths stand
-in for both loaders.
+--link is a card that got a newer loader after its build, whose updater is
+COMMIT's and which was signed for the loaders COMMIT knows. The card holds the
+first loader COMMIT does not know. With an older build beside it, its own Tools >
+Update has to refuse, so bird-update.py brings the next build. Later ones come
+through Tools > Update again. A build that knows only the first loader refuses
+alone too, a newer one lets the next build decide. Random bytes of the real
+lengths stand in for the loaders.
 """
 from concurrent.futures import ThreadPoolExecutor
 import argparse
@@ -72,7 +74,8 @@ mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys
 mkdir -p /run /flash /storage/bird-data /mnt/f /mnt/d
 mount -t tmpfs run /run
 for m in /modules/*; do [ ! -e "$m" ] || insmod "$m" || echo "GUEST insmod $m"; done
-i=0; until [ -b /dev/mmcblk0p2 ]; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST no card"; poweroff -f; }; usleep 100000; done
+named() { [ -b /dev/mmcblk0p2 ] || { [ -b /dev/vda2 ] && for n in "" 1 2; do mv /dev/vda$n /dev/mmcblk0${n:+p$n}; done; }; }
+i=0; until named; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST no card"; poweroff -f; }; usleep 100000; done
 stage= at= keys= link=
 for a in $(cat /proc/cmdline); do case $a in stage=*) stage=${a#*=};; at=*) at=${a#*=};; keys=*) keys=${a#*=};; link=*) link=${a#*=};; esac; done
 : >/dev/fb0
@@ -110,6 +113,14 @@ mount -t exfat -o noatime /dev/mmcblk0p2 /storage/bird-data || echo "GUEST data"
 release=$(sed -n 's/.*bird_release=//p' /flash/extlinux/extlinux.conf)
 echo "quiet bird_release=$release" >/run/cmdline; mount --bind /run/cmdline /proc/cmdline
 echo "RUNNING $release"
+# Its small files as one, read-only and in use while the updater works (docs/BIRD_PACK.md).
+pack=/flash/bird-releases/$release/bird.sqfs
+packed() { find /flash/bird -type f -exec sha256sum {} + | sort | sha256sum; }
+if [ -f $pack ]; then
+	losetup -r /dev/loop0 $pack && mount -t squashfs -o ro,nodev,nosuid /dev/loop0 /flash/bird && losetup -d /dev/loop0 &&
+		mount --bind ${pack%/*}/launcher-base.xrgb /flash/bird/launcher-base.xrgb || echo "GUEST pack"
+	before=$(packed)
+fi
 tool="python3 -B /flash/bird-releases/$release/update/handheld.py"
 [ -z "$link" ] || tool="/bin/sh /link/run $link"
 /press "$keys" &
@@ -132,6 +143,11 @@ if [ "$stage" = cut ]; then
 	echo "GUEST missed $at"; poweroff -f
 fi
 $tool; echo "RESULT $?"
+if [ -f $pack ]; then
+	echo 3 >/proc/sys/vm/drop_caches  # From the card once more, as the updater left it.
+	[ "$(packed)" = "$before" ] && umount /flash/bird/launcher-base.xrgb && umount /flash/bird &&
+		[ -z "$(losetup -a)" ] && echo "PACK $release" || echo "GUEST pack changed or busy"
+fi
 echo "FRAME $(wc -c </dev/fb0)"
 echo "FLASH $(grep " /flash " /proc/1/mounts | cut -d" " -f4 | cut -d, -f1) $(grep -c mmcblk0p1 /proc/1/mounts)"
 umount /flash; umount /storage/bird-data
@@ -146,6 +162,8 @@ rm -rf $work/tool; mkdir -p $work/tool; cp /link/tool/* $work/tool/
 if [ $1 = install ]; then
 	python3 -B $work/tool/bird-update.py --device receive $work/tool/key.pub $incoming </link/bundle.tar || exit 1
 fi
+case $1 in old-*) exec python3 -B /link/old/bird-update.py --device ${1#old-} /link/old/key.pub $incoming ;; esac
+case $1 in theme-*) exec python3 -B /link/theme.py ${1#theme-} ;; esac  # check-update-writes.py
 exec python3 -B $work/tool/bird-update.py --device $1 $work/tool/key.pub $incoming
 """
 
@@ -223,6 +241,10 @@ class Guest(rescue_guest.Guest):
         tool = self.root/"link/tool"
         tool.mkdir(parents=True)
         for name in bird_update.PARTS:
+            if name == "themes.py" and not (bundle/"boot/update"/name).exists():
+                # Builds up to 18 know no themes. bird-update.py asks which one is chosen.
+                (tool/name).write_text("def chosen(flash):\n    return None\n")
+                continue
             shutil.copy(bundle/"boot/update"/name, tool/name)  # They name the stand-ins.
         shutil.copy(ROOT/"bird-update.py", tool/"bird-update.py")
         shutil.copy(ROOT/"site/catalog.json", tool/"catalog.json")
@@ -310,12 +332,21 @@ def committed(commit, path):
     return found.stdout if found.returncode == 0 else None
 
 
-def prepare(work, count=2, *, parts=False, since=None, dress=None):
-    """since: the commit whose updater v1 and v2 carry, signed for the first loader only.
+def known(commit):
+    """How many of our loaders COMMIT's updater supports: the oldest ones."""
+    text = committed(commit, ROOT/"kernel/rocknix/provision/offline.py").decode()
+    has = [real in text for real in REAL]
+    assert has == sorted(has, reverse=True) and has[0], "COMMIT knows a newer loader only"
+    return sum(has)
+
+
+def prepare(work, count=2, *, parts=False, since=None, dress=None, packs=()):
+    """since: the commit whose updater the first half of the builds carry, signed for the loaders it knows.
+    packs: the builds with bird/ as one file.
     dress(name, boot, public) may change a release before it is signed."""
     u.LOADER, u.LOADER_BYTES = DIGESTS[0], len(LOADERS[0])
     supported = u.LOADERS = {digest: len(loader) for digest, loader in zip(DIGESTS, LOADERS)}
-    first = {u.LOADER: u.LOADER_BYTES}
+    first = dict(list(supported.items())[:known(since)]) if since else {}
     key = work/"release"
     run("openssl", "genrsa", "-out", key, "3072", stderr=subprocess.DEVNULL)
     run("openssl", "pkey", "-in", key, "-pubout", "-out", f"{key}.pub")
@@ -327,7 +358,7 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None):
         name = f"v{number}"
         options = ["music"] if count == 2 or number == 1 else ["sys-gb"] if number == 2 else ["books"]
         fixture(work/name/"boot", work/name/"runtime", name, options,
-                kernel=noise.randbytes(2*MIB), system=noise.randbytes(8*MIB))
+                kernel=noise.randbytes(2*MIB), system=noise.randbytes(8*MIB), pack=name in packs or None)
         if count > 2 and number > 1:
             # Different signed paths as well as different kernel/SYSTEM
             # bytes and packs: v3 removes v2's extra file.
@@ -338,7 +369,7 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None):
             size, sha = u.record(boot/extra)
             rows.write_text(rows.read_text() + f"file\t{extra}\t644\t{size}\t{sha}\n")
         add_update(work/name/"boot", public)
-        old = since is not None and number <= 2
+        old = since is not None and number <= count//2
         if old:
             for file, source in handheld.parts().items():
                 rewrite(work/name/"boot", "update/"+file, committed(since, source.resolve()))
@@ -363,6 +394,7 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None):
         else:
             u.sign_build(work/name, key, number, number-1)
     u.LOADERS = supported
+    (flash/"bird").mkdir(parents=True)  # Where a card's running build puts its small files.
     put(data, "Bird/layout", b"bird-layout-v1-A\n")
     put(data, "ROMS/GB/Test.sav", b"saved")
     if count > 2:
@@ -511,6 +543,9 @@ def main(kernel, python, busybox, *modules):
 def link(commit, kernel, python, busybox, *modules):
     """v1 and v2 stand for the two old builds on the card, v2 running. v3 comes
     over the developer link, v4 through v3's Tools > Update."""
+    count = known(commit)
+    assert count < len(REAL), "COMMIT knows every loader"
+    ours = DIGESTS[count]  # The one on the card.
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         tree, public = prepare(work, 4, since=commit)
@@ -525,14 +560,14 @@ def link(commit, kernel, python, busybox, *modules):
         shutil.copytree(tree, after)
         os.truncate(data/u.STORAGE, len(STORAGE_SEED))
         states = []
-        for step in (u.accept_build, lambda *a: u.install_build(*a[:2], work/"v3", a[2], loader=DIGESTS[1]),
-                     u.accept_build, lambda *a: u.install_build(*a[:2], work/"v4", a[2], loader=DIGESTS[1])):
+        for step in (u.accept_build, lambda *a: u.install_build(*a[:2], work/"v3", a[2], loader=ours),
+                     u.accept_build, lambda *a: u.install_build(*a[:2], work/"v4", a[2], loader=ours)):
             step(after/"boot", after/"data", public)
             states.append(expected(after))
         accepted, installed, kept, later = states
         went_back = {**installed, "f/"+u.SELECTOR: accepted["f/"+u.SELECTOR]}
 
-        guest = Guest(work, kernel, python, busybox, modules, loader=LOADERS[1], link=(work/"v3", public))
+        guest = Guest(work, kernel, python, busybox, modules, loader=LOADERS[count], link=(work/"v3", public))
         fresh = guest.card("fresh", tree)
 
         def copy(name, source):
@@ -552,18 +587,24 @@ def link(commit, kernel, python, busybox, *modules):
 
         sent = {"d/Bird/incoming/update/"+name: sha for name, (_, sha) in u.inventory(work/"v3").items()}
         card = copy("card", fresh)
-        refuses(card, before, "this card does not hold the supported loader")
+        refuses(card, before, "supported loader")
         print("ok the old build's Tools > Update refuses, and changes nothing", flush=True)
         over_link(card, "install", 1, "v2", {**before, **sent}, "accept or switch back the previous update first")
         print("ok link install refuses while an older build is there", flush=True)
         over_link(card, "accept", 0, "v2", {**accepted, **sent}, '"action":"accepted"')
         print("ok link accept", flush=True)
         ready = copy("ready", card)
+        if count > 1:  # Builds since 16 leave the loader to the build that comes.
+            alone = copy("alone", card)
+            guest.offer(alone, work/"v3")
+            check(guest, alone, guest.press(alone, "A"), 10, "v2", installed, storage)
+            alone.unlink()
+            print("ok the old build alone takes the next one in Tools > Update", flush=True)
         over_link(card, "install", 0, "v2", installed, '"kernel_extents":1')
         print("ok link install", flush=True)
         back = copy("back", card)
         check(guest, back, guest.press(back, "BA"), 10, "v3", went_back, storage)
-        refuses(back, went_back, "this card does not hold the supported loader")
+        refuses(back, went_back, "supported loader")
         print("ok go back from Tools > Update, where the old build refuses again", flush=True)
         over_link(back, "install", 0, "v2", installed, '"action":"installed"')
         over_link(back, "revert", 0, "v3", went_back, '"action":"reverted"')

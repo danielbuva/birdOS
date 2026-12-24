@@ -13,14 +13,15 @@ RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -yq --no
     mtools ninja-build openssl patch pkg-config python3 python3-dev python3-setuptools python3-venv \
     qemu-system-arm swig xz-utils zlib1g-dev zstd
 
-# Linux 7.0.11 with birdOS's two exFAT patches, for the guest that runs the updater.
+# Linux 7.0.11 with birdOS's three exFAT patches, for the guest that runs the updater.
 FROM sources AS linux
-COPY kernel/rocknix/trim/exfat-dir-plug.patch tools/system/exfat-rename.patch \
+COPY kernel/rocknix/trim/exfat-dir-plug.patch tools/system/exfat-rename.patch tools/system/exfat-replace.patch \
     tools/cloud/grow-guest.config tools/cloud/update-guest.config /in/
 RUN git init -q /linux && cd /linux && \
     git fetch -q --depth 1 https://gitlab.com/linux-kernel/stable.git bb532bfaf7919c7c98caab81864e9ce2646e11e3 && \
     git checkout -q FETCH_HEAD && \
     patch -p1 --fuzz=0 </in/exfat-dir-plug.patch && patch -p1 --fuzz=0 </in/exfat-rename.patch && \
+    patch -p1 --fuzz=0 </in/exfat-replace.patch && \
     cat /in/*.config >/in/all && KCONFIG_ALLCONFIG=/in/all make -s ARCH=arm64 LLVM=1 allnoconfig && \
     make -s -j"$(nproc)" ARCH=arm64 LLVM=1 Image && install -D arch/arm64/boot/Image /out/Image && rm -rf /linux
 

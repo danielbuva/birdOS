@@ -13,6 +13,8 @@
  *   bird-ready finish    the rest, up to application-contract-ready
  *   bird-ready start     prepare and finish in one go, as every start does
  *   bird-ready picture   the rest of the release check: the menu's background
+ *   bird-ready unpack    the files of any first game, in memory before one is chosen
+ *   bird-ready last      the program and the file of the game played last, then the kiosk
  *
  * test-bird-ready.py runs the scripts and this on the same card and compares. */
 #define _GNU_SOURCE
@@ -45,6 +47,9 @@
 #define APPS_READY "/run/bird/application-contract-ready"
 #define VOLUME_PENDING "/run/bird/boot-volume-pending"
 #define BOOTLOG "/var/log/boot.log"
+#define FIRST_GAME "/usr/lib/bird/first-game"   /* first-game.txt and a line for each folder */
+#define RECENT DATA "Bird/state/recent.txt"
+#define GAMES "/storage/roms/"
 #define REVISION "bird-fixed-autostart-v2\n"
 #define CPU "/sys/devices/system/cpu/"
 #define GPU "/sys/devices/platform/soc/1800000.gpu/"
@@ -667,7 +672,10 @@ static const char *picture_fault(void)
     snprintf(name, sizeof name, "/flash/bird-releases/%s/deploy-manifest.tsv", release);
     size = load(name, manifest, sizeof manifest - 1);
     manifest[size > 0 ? size : 0] = 0;
-    char *row = strstr(manifest, "\nfile\tbird/launcher-base.xrgb\t"), *end = row ? strchr(row + 1, '\n') : NULL;
+    char *row = strstr(manifest, "\nfile\tbird/launcher-base.xrgb\t");
+    if (!row)    /* Beside bird.sqfs, bound to the same place (docs/BIRD_PACK.md). */
+        row = strstr(manifest, "\nfile\tlauncher-base.xrgb\t");
+    char *end = row ? strchr(row + 1, '\n') : NULL;
     if (!end || end - row < 65 || end[-65] != '\t')
         return "not in the manifest";
     if (!digest(PICTURE, have))
@@ -688,12 +696,98 @@ static int picture(void)
     return 1;
 }
 
+/* SYSTEM is packed in blocks of 128 KiB. A program that starts from it stops at every
+ * block it touches first, about 200 times for RetroArch, and waits for the card and the
+ * unpacking (docs/SD_CARD.md). One byte of a block brings all of it into memory. That is
+ * page cache, so whatever needs the memory takes it back. "last" stops at a game. */
+static void in_memory(const char *name, size_t each, bool last, const char *parts)
+{
+    static char block[128 << 10];
+    struct stat st;
+    int file = open(path(name), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    if (file < 0)
+        return;
+    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || st.st_size <= 32 << 20)) {
+        long from = 0, to = st.st_size >> 17;
+        do {
+            if (parts) {
+                char *end;
+                from = to = strtol(parts, &end, 10);
+                if (*end == '-')
+                    to = strtol(end + 1, &end, 10);
+                parts = *end == ' ' && end > parts ? end + 1 : NULL;
+            }
+            for (off_t at = (off_t)from << 17; at < st.st_size && at >> 17 <= to; at += sizeof block)
+                if ((last && at % (1 << 20) == 0 && any("/run/bird", "content-runner-", ".state")) ||
+                    pread(file, block, each, at) <= 0)
+                    break;
+        } while (parts);
+    }
+    close(file);
+}
+
+/* The files of any first game: the lines of the list that begin with a path. The blocks a
+ * start needs may follow, "/usr/bin/retroarch 0-11 60" (start-blocks.py). */
+static void unpack(char *list)
+{
+    for (char *line; (line = strsep(&list, "\n"));)
+        if (*line == '/')
+            in_memory(strsep(&line, " "), 1, false, line);
+}
+
+/* The files on the lines that begin with this name, "GB /usr/lib/...". They only help some
+ * games, so they give way when one starts. */
+static void group(const char *list, const char *name, size_t length)
+{
+    for (size_t n; *list; list += n + !!list[n]) {
+        char line[512], *parts = line;
+        n = strcspn(list, "\n");
+        if (n > length + 1 && n - length <= sizeof line && !strncmp(list, name, length) && list[length] == ' ') {
+            snprintf(line, sizeof line, "%.*s", (int)(n - length - 1), list + length + 1);
+            in_memory(strsep(&parts, " "), 1, true, parts);
+        }
+    }
+}
+
+/* What the game played last needs on top: the program of its folder and the game itself.
+ * One above 32 MB is a disc, which a core reads as it goes. Then what all the others show
+ * their picture with: the kiosk. */
+static void last_game(char *list)
+{
+    char recent[8193], *rest = recent, *game = NULL;    /* newest last, the menu's own limit */
+    int file = open(path(RECENT), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    ssize_t size = 0;
+    if (file >= 0) {
+        if (lseek(file, 1 - (off_t)sizeof recent, SEEK_END) < 0)
+            lseek(file, 0, SEEK_SET);
+        size = read(file, recent, sizeof recent - 1);
+        close(file);
+    }
+    recent[size > 0 ? size : 0] = 0;
+    for (char *line; (line = strsep(&rest, "\n"));)
+        if (!strncmp(line, GAMES, strlen(GAMES)))
+            game = line;
+    size_t folder = game ? strcspn(game + strlen(GAMES), "/") : 0;
+    if (folder) {
+        group(list, game + strlen(GAMES), folder);
+        in_memory(game, 128 << 10, true, NULL);
+    }
+    group(list, "kiosk", 5);
+}
+
 int main(int argc, char **argv)
 {
     static const char *const ways[] = { "storage", "prepare", "finish", "start" };
     unsigned way = 0;
     if (argc == 2 && !strcmp(argv[1], "warm")) {
         warm();
+        return 0;
+    }
+    if (argc == 2 && (!strcmp(argv[1], "unpack") || !strcmp(argv[1], "last"))) {
+        static char list[16384];
+        ssize_t size = load(FIRST_GAME, list, sizeof list - 1);
+        list[size > 0 ? size : 0] = 0;
+        (*argv[1] == 'u' ? unpack : last_game)(list);
         return 0;
     }
     while (argc == 2 && way < COUNT(ways) && strcmp(argv[1], ways[way]))

@@ -71,7 +71,9 @@ static bool scope_name(const char *s)
 #ifndef BIRD_INIT_SOCKET
 #define BIRD_INIT_SOCKET "/run/bird/init.sock"
 #endif
+#ifndef CGROUP_SLICE
 #define CGROUP_SLICE "/sys/fs/cgroup/system.slice/"
+#endif
 static bool native;
 
 static bool native_detect(void)
@@ -744,6 +746,8 @@ int main(int argc, char **argv)
         return run_game(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "app"))
         return run_app(argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "menu"))
+        return menu_program(argv[2]);
     if ((argc == 3 || argc == 4) && !strcmp(argv[1], "hook"))
         return hook(argv[2], argc == 4 ? argv[3] : NULL);
     /* For the supervisor, before a script that uses a part's files. Ports say
@@ -762,6 +766,9 @@ int main(int argc, char **argv)
                 return !adopted(&tuples[i], argv[3]);
         return 1;
     }
+    /* For the script: the title a game's saves go by, and what to open. */
+    if (argc == 3 && !strcmp(argv[1], "owner"))
+        return print_owner(argv[2]);
     if (argc == 2 && !strcmp(argv[1], "environment")) {
         for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++)
             puts(profile[i]);

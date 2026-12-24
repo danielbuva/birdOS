@@ -68,9 +68,10 @@ static unsigned length(const char *text) {
     return n;
 }
 /*
- * The shell still opens and holds the ready FIFO, writes the watchdog
- * disarm marker, and owns the timeout diagnostics/retirement. This helper
- * only replaces the 500 one-millisecond polls' BusyBox subprocesses.
+ * root-ready still opens and holds the FIFO and owns timeout diagnostics
+ * and retirement. Only PID1's generated loop disarms the watchdog after
+ * a successful acknowledgement and mount move. This helper replaces
+ * only the 500 one-millisecond polls' BusyBox subprocesses.
  * Linux statx's fixed UAPI layout supplies the same size test as test -s.
  * Return 1 before waiting if this ABI is unavailable, 2 on timeout.
  */

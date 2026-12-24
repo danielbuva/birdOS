@@ -1,0 +1,483 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// One game's progress from a session to the card and back, over every order of events.
+/// A side check: no birdOS build or test depends on it. See README.md.
+namespace saves
+
+/// What /run/bird holds of one closed session. `st`: 0 nothing, 1 `job`, 2 `failed`,
+/// 3 a recovery copy (0.data without either), 4 superseded by a newer publication.
+/// `keep`: the state it replaces goes to a slot first.
+/// `ver` progress in the state, `bat` its battery.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Claim { pub st: u8, pub ver: u8, pub bat: u8, pub at: u8, pub keep: bool }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    /// The automatic state on the card: progress, the battery it names, the one it replaced, its age.
+    pub file: bool,
+    pub fver: u8,
+    pub fbat: u8,
+    pub fold: u8,
+    pub fat: u8,
+    /// The battery file on the card, and whether there is one at all.
+    pub bat: u8,
+    pub srm: bool,
+    /// Newest progress of a state moved aside to a slot.
+    pub slot: u8,
+    pub a: Claim,
+    pub b: Claim,
+    pub running: bool,
+    pub live: u8,
+    pub livebat: u8,
+    /// The state on the card didn't fit, but an earlier one was still on its way there:
+    /// the next save moves it to a slot.
+    pub later: bool,
+    /// Progress made so far, and the next time stamp.
+    pub made: u8,
+    pub tick: u8,
+    pub full: u8,
+    /// Newest in-game save a closed session left behind.
+    pub saved: u8,
+    /// Set by the step that broke a promise, for `check`.
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    Start, Play, InGameSave, Leave, LeaveSync, Crash,
+    WriteOk, WriteFail,
+    Fill { how: u8 }, BatteryDies, PowerOff,
+    /// The state RetroArch can save every few minutes while the game runs.
+    Interval,
+    /// The closing game is killed with its battery save on the card. `copy`: its
+    /// state is whole in RAM, but nobody was told to write it.
+    LeaveCut { copy: bool },
+    /// Saved before leaving, but the wait for an earlier state gave up.
+    LeaveLate,
+    /// Killed while it saves before leaving: 0 before its state is anywhere, 1 it is in RAM beside
+    /// an older failed copy, 2 on the card too, 3 and the older copy is marked, 4 and nobody
+    /// reads the one in RAM any more.
+    SyncCut { how: u8 },
+    /// The writer is killed with its claim still there: 0 the replaced state is in its slot,
+    /// 1 the new one is on the card too, 2 and older failed copies are marked.
+    WriteCut { how: u8 },
+}
+
+/// Which safeguards the model keeps. The defaults are the code before this model; the code
+/// now also has `see_failed` and `supersede`.
+@derive(Copy)
+pub struct Rules {
+    /// A start reads the copy in RAM before the card.
+    pub read_ram: bool = true,
+    /// Battery files are published before the state leaves the game.
+    pub battery_first: bool = true,
+    /// A start compares the state's battery with the card's.
+    pub pair_check: bool = true,
+    /// The writer takes the claim closed first.
+    pub oldest_first: bool = true,
+    /// Power off is refused while anything is in RAM.
+    pub refuse_off: bool = true,
+    /// A start also reads a copy whose write failed.
+    pub see_failed: bool = false,
+    /// The first idea: pass over a failed copy older than the file on the card.
+    pub by_file_time: bool = false,
+    /// Publishing a state marks older failed copies of the same path.
+    pub supersede: bool = false,
+    /// Games without a battery save never use InGameSave.
+    pub has_battery: bool = true,
+    /// Card may run full: 0 never, 1 for states, 2 for battery files too.
+    pub full: u8 = 0u8,
+    pub battery_dies: bool = false,
+    pub crash: bool = false,
+    /// Closing games and writers are killed halfway, and states saved while playing.
+    pub cuts: bool = false,
+    /// Also a game that saves before leaving, right after its state got on the card.
+    pub sync_cut: bool = false,
+    /// While an older failed copy waits, that state is in RAM until the older one is marked (fe670bca).
+    pub copy_first: bool = false,
+    /// The wait for an earlier state may give up. The closing state then stays in RAM (fe670bca).
+    pub late: bool = false,
+    pub late_kept: bool = false,
+}
+
+@derive(Copy)
+pub struct M { pub moves: u8, pub r: Rules }
+
+pub fn empty() -> Claim { Claim { st: 0u8, ver: 0u8, bat: 0u8, at: 0u8, keep: false } }
+
+pub fn start_state() -> S {
+    S { file: false, fver: 0u8, fbat: 0u8, fold: 0u8, fat: 0u8, bat: 0u8, srm: false, slot: 0u8, a: empty(), b: empty(),
+        running: false, live: 0u8, livebat: 0u8, later: false, made: 0u8, tick: 1u8, full: 0u8, saved: 0u8, bad: 0u8 }
+}
+
+pub fn visible(m: M, s: S, c: Claim) -> bool {
+    if c.st == 1u8 { return true }
+    if c.st == 0u8 || c.st == 4u8 || !m.r.see_failed { return false }
+    !(m.r.by_file_time && s.file && s.fat > c.at)
+}
+
+/// The copy in RAM a start reads: the newest it can see.
+pub fn pick(m: M, s: S) -> Claim {
+    let best = empty()
+    if !m.r.read_ram { return best }
+    if visible(m, s, s.a) { best = s.a }
+    if visible(m, s, s.b) && (best.st == 0u8 || s.b.at > best.at) { best = s.b }
+    best
+}
+
+/// The newest progress held as a state that fits the battery on the card.
+pub fn held(s: S) -> u8 {
+    let v = if s.file && s.fbat == s.bat { s.fver } else { 0u8 }
+    if fits(s, s.a) && s.a.ver > v { v = s.a.ver }
+    if fits(s, s.b) && s.b.ver > v { v = s.b.ver }
+    v
+}
+
+/// A recovery copy also fits the older battery that it could not replace.
+pub fn fits(s: S, c: Claim) -> bool {
+    c.st != 0u8 && (c.bat == s.bat || (c.st == 3u8 && c.bat > s.bat))
+}
+
+pub fn begin(m: M, s: S) -> S {
+    let t = s
+    let c = pick(m, s)
+    let have = c.st != 0u8 || s.file
+    let ver = if c.st != 0u8 { c.ver } else { s.fver }
+    let bat = if c.st != 0u8 { c.bat } else { s.fbat }
+    let old = if c.st != 0u8 { s.bat } else { s.fold }
+    t.running = true
+    t.later = false
+    // Matching battery, or a publication that stopped halfway: the state is newer.
+    if have && (!m.r.pair_check || bat == s.bat || (old == s.bat && c.st == 0u8) || (c.st == 3u8 && s.bat < bat)) {
+        t.live = ver
+        t.livebat = bat
+        // Loading a state older than the battery on the card would save over newer play.
+        if bat < s.bat { t.bad = 2u8 }
+    } else {
+        t.live = s.bat
+        t.livebat = s.bat
+        if next_job(m, s) != 0u8 { t.later = true } else { t = aside(t) }
+    }
+    // The promise: nobody goes on from less than the newest state that fits the battery.
+    if t.live < held(s) { t.bad = 1u8 }
+    if t.live < s.bat { t.bad = 2u8 }
+    t
+}
+
+pub fn put_claim(s: S, c: Claim) -> S {
+    let t = s
+    if t.a.st == 0u8 { t.a = c } else { t.b = c }
+    t
+}
+
+/// The state on the card moves to a slot.
+pub fn aside(s: S) -> S {
+    let t = kept(s)
+    t.file = false
+    t
+}
+
+/// It gets a copy there.
+pub fn kept(s: S) -> S {
+    let t = s
+    if s.file && s.fver > s.slot { t.slot = s.fver }
+    t
+}
+
+/// Can the battery file be what the game holds? A game's first one is written even when blank.
+pub fn battery_ok(m: M, s: S) -> bool {
+    !m.r.has_battery || s.full < 2u8 || (s.srm && s.livebat == s.bat)
+}
+
+pub fn leave(m: M, s: S) -> S {
+    let t = s
+    let battery_ok = battery_ok(m, s)
+    let at = s.tick
+    t.tick = s.tick + 1u8
+    t.running = false
+    if battery_ok && s.livebat > t.saved { t.saved = s.livebat }
+    if battery_ok {
+        if m.r.battery_first {
+            t.bat = s.livebat
+            t.srm = true
+        }
+        return put_claim(t, Claim { st: 1u8, ver: s.live, bat: s.livebat, at, keep: s.later })
+    }
+    // A battery file that could not be written: saved before leaving, and a copy kept in RAM.
+    put_claim(t, Claim { st: 3u8, ver: s.live, bat: s.livebat, at, keep: s.later })
+}
+
+/// Saved before leaving, as without a writer or without room in RAM.
+pub fn leave_sync(m: M, s: S) -> S {
+    let t = s
+    let battery_ok = battery_ok(m, s)
+    let at = s.tick
+    t.tick = s.tick + 1u8
+    t.running = false
+    if battery_ok && s.livebat > t.saved { t.saved = s.livebat }
+    if battery_ok {
+        t.bat = s.livebat
+        t.srm = true
+    }
+    if s.later { t = aside(t) }
+    if s.full == 0u8 { return publish(m, t, Claim { st: 1u8, ver: s.live, bat: s.livebat, at, keep: s.later }) }
+    put_claim(t, Claim { st: 3u8, ver: s.live, bat: s.livebat, at, keep: s.later })
+}
+
+/// The earlier state still waits. The battery is on the card, the state only in RAM.
+pub fn leave_late(m: M, s: S) -> S {
+    let t = leave(m, s)
+    if s.a.st == 0u8 { t.a.st = if m.r.late_kept { 3u8 } else { 0u8 } } else { t.b.st = if m.r.late_kept { 3u8 } else { 0u8 } }
+    t
+}
+
+/// A failed copy that a start would read.
+pub fn failed_copy(s: S) -> bool { s.a.st == 2u8 || s.a.st == 3u8 || s.b.st == 2u8 || s.b.st == 3u8 }
+
+/// The state a game was left with is on the card or in RAM.
+pub fn somewhere(s: S, ver: u8) -> bool {
+    (s.file && s.fver == ver) || (s.a.st != 0u8 && s.a.ver == ver) || (s.b.st != 0u8 && s.b.ver == ver)
+}
+
+/// bird_auto_save() while the game runs: not while an earlier state waits.
+pub fn interval(m: M, s: S) -> S {
+    if next_job(m, s) != 0u8 { return s }
+    let t = s
+    if s.full < 2u8 {
+        t.bat = s.livebat
+        t.srm = true
+    }
+    if s.later {
+        t = aside(t)
+        t.later = false
+    }
+    if s.full != 0u8 { return t }
+    let at = s.tick
+    t.tick = s.tick + 1u8
+    publish(m, t, Claim { st: 1u8, ver: s.live, bat: s.livebat, at, keep: s.later })
+}
+
+/// A complete state takes the file's place.
+pub fn publish(m: M, s: S, c: Claim) -> S {
+    let t = s
+    t.fold = s.fbat
+    t.file = true
+    t.fver = c.ver
+    t.fbat = c.bat
+    t.fat = s.tick
+    t.tick = s.tick + 1u8
+    if m.r.supersede {
+        if (t.a.st == 2u8 || t.a.st == 3u8) && t.a.at < c.at { t.a.st = 4u8 }
+        if (t.b.st == 2u8 || t.b.st == 3u8) && t.b.at < c.at { t.b.st = 4u8 }
+    }
+    t
+}
+
+/// Only the order of the time stamps matters: number them from 1.
+pub fn renumber(s: S) -> S {
+    let t = s
+    let x = if s.a.st != 0u8 { s.a.at } else { 0u8 }
+    let y = if s.b.st != 0u8 { s.b.at } else { 0u8 }
+    let z = if s.file { s.fat } else { 0u8 }
+    t.a.at = rank(x, x, y, z)
+    t.b.at = rank(y, x, y, z)
+    t.fat = rank(z, x, y, z)
+    t.tick = 4u8
+    t
+}
+
+pub fn rank(v: u8, x: u8, y: u8, z: u8) -> u8 {
+    if v == 0u8 { return 0u8 }
+    let n = 1u8
+    if x != 0u8 && x < v { n = n + 1u8 }
+    if y != 0u8 && y < v { n = n + 1u8 }
+    if z != 0u8 && z < v { n = n + 1u8 }
+    n
+}
+
+/// Which claim the writer takes next: 1 `a`, 2 `b`, 0 none.
+pub fn next_job(m: M, s: S) -> u8 {
+    if s.a.st == 1u8 && s.b.st == 1u8 {
+        let a_first = s.a.at < s.b.at
+        return if a_first == m.r.oldest_first { 1u8 } else { 2u8 }
+    }
+    if s.a.st == 1u8 { 1u8 } else if s.b.st == 1u8 { 2u8 } else { 0u8 }
+}
+
+pub fn write(m: M, s: S, ok: bool) -> S {
+    let t = s
+    let which = next_job(m, s)
+    let c = if which == 1u8 { s.a } else { s.b }
+    let done = empty()
+    if ok {
+        t = publish(m, if c.keep { kept(s) } else { s }, c)
+        if !m.r.battery_first {
+            t.bat = c.bat
+            t.srm = true
+        }
+    } else {
+        done = c
+        done.st = 2u8
+    }
+    if which == 1u8 { t.a = done } else { t.b = done }
+    t
+}
+
+impl verify.Named<A> for M {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.Start => "start the game",
+            A.Play => "play on",
+            A.InGameSave => "save in the game",
+            A.Leave => "leave the game",
+            A.LeaveSync => "leave the game, saved before leaving",
+            A.Crash => "the game crashes",
+            A.WriteOk => "the writer finishes",
+            A.WriteFail => "the writer fails",
+            A.Fill { how } => if how == 0u8 { "space is freed" } else if how == 1u8 { "card too full for a state" } else { "card completely full" },
+            A.BatteryDies => "battery dies",
+            A.PowerOff => "switched off and on",
+            A.Interval => "the game's state is saved while playing",
+            A.LeaveCut { copy } => if copy { "the closing game is killed after its state is in RAM" } else { "the closing game is killed after its battery save" },
+            A.LeaveLate => "leave the game, and the wait for the earlier state gives up",
+            A.SyncCut { how } => if how == 0u8 { "the game is killed while it saves before leaving" } else if how == 1u8 { "the game is killed after its closing state is in RAM" } else if how == 2u8 { "the game is killed as it has saved before leaving" } else { "the game is killed after it saved before leaving, its copy still in RAM" },
+            A.WriteCut { how } => if how == 0u8 { "the writer is killed after the replaced state is in its slot" } else if how == 1u8 { "the writer is killed as the state gets on the card" } else { "the writer is killed after the state is on the card" },
+        }
+    }
+}
+
+impl verify.Model<S, A> for M {
+    fn init(_m: Self, mut out: Vec<S>) { out.push(start_state()) }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.bad != 0u8 { return }
+        let more = s.made < m.moves
+        if !s.running {
+            // Two claims at most: a third start would need a third slot in the model.
+            if more && (s.a.st == 0u8 || s.b.st == 0u8) { out.push(A.Start) }
+        } else {
+            if more { out.push(A.Play) }
+            if m.r.has_battery && s.live != s.livebat { out.push(A.InGameSave) }
+            out.push(A.Leave)
+            if next_job(m, s) == 0u8 { out.push(A.LeaveSync) } else if m.r.late { out.push(A.LeaveLate) }
+            if m.r.crash { out.push(A.Crash) }
+            if m.r.cuts {
+                out.push(A.Interval)
+                if next_job(m, s) == 0u8 && battery_ok(m, s) {
+                    out.push(A.SyncCut { how: 0u8 })
+                    let copy = m.r.copy_first && failed_copy(s)
+                    if m.r.sync_cut && copy { out.push(A.SyncCut { how: 1u8 }) }
+                    if m.r.sync_cut && s.full == 0u8 {
+                        out.push(A.SyncCut { how: 2u8 })
+                        if copy {
+                            out.push(A.SyncCut { how: 3u8 })
+                            out.push(A.SyncCut { how: 4u8 })
+                        }
+                    }
+                }
+                if battery_ok(m, s) {
+                    out.push(A.LeaveCut { copy: false })
+                    out.push(A.LeaveCut { copy: true })
+                }
+            }
+        }
+        if m.r.cuts && s.full == 0u8 && next_job(m, s) != 0u8 { for how: u8 in 0..3u8 { out.push(A.WriteCut { how }) } }
+        if next_job(m, s) != 0u8 {
+            if s.full == 0u8 { out.push(A.WriteOk) } else { out.push(A.WriteFail) }
+        }
+        if m.r.full != 0u8 {
+            for how: u8 in 0..(m.r.full + 1u8) { if how != s.full { out.push(A.Fill { how }) } }
+        }
+        if m.r.battery_dies { out.push(A.BatteryDies) }
+        let claims = s.a.st != 0u8 || s.b.st != 0u8
+        if !s.running && (!claims || !m.r.refuse_off) { out.push(A.PowerOff) }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.Start => { t = begin(m, s) },
+            A.Play => { t.made = s.made + 1u8
+                t.live = s.made + 1u8 },
+            A.InGameSave => { t.livebat = s.live
+                if s.full < 2u8 {
+                    t.bat = s.live
+                    t.srm = true
+                } },
+            A.Leave => { t = leave(m, s)
+                if !somewhere(t, s.live) { t.bad = 5u8 } },
+            A.LeaveSync => { t = leave_sync(m, s)
+                if !somewhere(t, s.live) { t.bad = 5u8 } },
+            A.LeaveLate => { t = leave_late(m, s)
+                if !somewhere(t, s.live) { t.bad = 5u8 } },
+            A.Crash => { t.running = false },
+            A.Interval => { t = interval(m, s) },
+            A.LeaveCut { copy } => {
+                t.running = false
+                t.bat = s.livebat
+                t.srm = true
+                t.tick = s.tick + 1u8
+                if copy { t = put_claim(t, Claim { st: 3u8, ver: s.live, bat: s.livebat, at: s.tick, keep: s.later }) }
+            },
+            A.SyncCut { how } => {
+                let r = m.r
+                if how < 3u8 { r.supersede = false }
+                t.running = false
+                t.bat = s.livebat
+                t.srm = true
+                if s.later { t = aside(t) }
+                if how != 0u8 {
+                    t.tick = s.tick + 1u8
+                    let c = Claim { st: if how == 4u8 { 4u8 } else { 3u8 }, ver: s.live, bat: s.livebat, at: s.tick, keep: false }
+                    if how != 1u8 { t = publish(M { moves: m.moves, r }, t, c) }
+                    if m.r.copy_first && failed_copy(s) { t = put_claim(t, c) }
+                }
+            },
+            A.WriteCut { how } => {
+                let first = next_job(m, s) == 1u8
+                let c = if first { s.a } else { s.b }
+                if c.keep { t = kept(t) }
+                if how != 0u8 {
+                    let r = m.r
+                    if how == 1u8 { r.supersede = false }
+                    t = publish(M { moves: m.moves, r }, t, c)
+                }
+                // It notes the copy in the slot, so the next writer makes no second one.
+                if first { t.a.keep = false } else { t.b.keep = false }
+            },
+            A.WriteOk => { t = write(m, s, true) },
+            A.WriteFail => { t = write(m, s, false) },
+            A.Fill { how } => { t.full = how },
+            A.BatteryDies => {
+                // What only RAM held is gone, and that is the hardware's doing.
+                t.a = empty()
+                t.b = empty()
+                t.running = false
+                // A save made in the game and left behind must be on the card by now.
+                if m.r.has_battery && s.bat < s.saved { t.bad = 4u8 } },
+            A.PowerOff => {
+                if s.a.st != 0u8 || s.b.st != 0u8 { t.bad = 3u8 }
+                t.a = empty()
+                t.b = empty() },
+        }
+        if !t.running { t.later = false }
+        Option.Some { value: renumber(t) }
+    }
+
+    fn check(_m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 {
+            broken.push(verify.FailureId.invariant("older-resume", verify.FailureKind.Custom("a start went on from an older save")))
+        }
+        if s.bad == 2u8 {
+            broken.push(verify.FailureId.invariant("older-battery", verify.FailureKind.Custom("a start put an older battery save over a newer one")))
+        }
+        if s.bad == 4u8 {
+            broken.push(verify.FailureId.invariant("lost-save", verify.FailureKind.Custom("the battery died and took a save made in the game")))
+        }
+        if s.bad == 5u8 {
+            broken.push(verify.FailureId.invariant("dropped-state", verify.FailureKind.Custom("a game was left and its state is nowhere")))
+        }
+        if s.bad == 3u8 {
+            broken.push(verify.FailureId.invariant("dropped", verify.FailureKind.Custom("switched off with a save only in RAM")))
+        }
+    }
+}

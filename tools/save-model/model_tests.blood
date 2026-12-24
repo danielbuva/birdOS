@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace saves
+
+// The code before this model: what held, and what did not.
+test "before the fix, sound card" { run("before the fix, sound card", 4u8, .{ battery_dies: true, crash: true }, true) }
+test "before the fix, no battery save" { run("before the fix, no battery save", 4u8, .{ has_battery: false, battery_dies: true, crash: true }, true) }
+test "before the fix, card too full for a state" { run("before the fix, full for states", 4u8, .{ full: 1u8 }, false) }
+test "before the fix, full card, no battery save" { run("before the fix, full, no battery save", 4u8, .{ full: 1u8, has_battery: false }, false) }
+test "before the fix, card completely full" { run("before the fix, completely full", 4u8, .{ full: 2u8 }, false) }
+
+// Reading failed copies, as PPSSPP did, and nothing more.
+test "failed copy read" { run("failed copy read", 4u8, .{ full: 1u8, see_failed: true }, false) }
+test "failed copy unless the file is newer" { run("by file time", 4u8, .{ full: 1u8, see_failed: true, by_file_time: true }, false) }
+// The rule the code follows now.
+test "fix, full for states" { run("fix, full for states", 4u8, .{ full: 1u8, see_failed: true, supersede: true, battery_dies: true, crash: true }, true) }
+test "fix, completely full" { run("fix, completely full", 4u8, .{ full: 2u8, see_failed: true, supersede: true, battery_dies: true, crash: true }, true) }
+test "fix, no battery save" { run("fix, no battery save", 4u8, .{ full: 1u8, see_failed: true, supersede: true, has_battery: false }, true) }
+
+// One true safeguard taken out at a time: each has to be found.
+test "without the RAM copy" { run("no RAM copy", 3u8, .{ read_ram: false }, false) }
+test "without battery first" { run("no battery first", 3u8, .{ battery_first: false, battery_dies: true }, false) }
+test "without the pair check" { run("no pair check", 3u8, .{ pair_check: false, crash: true }, false) }
+test "newest written first" { run("newest first", 4u8, .{ oldest_first: false }, false) }
+test "power off not refused" { run("off not refused", 2u8, .{ refuse_off: false }, false) }
+
+// ---- What the recorded saves added (replay.py) ----
+// Killed games and writers, and the state saved every few minutes while playing.
+test "kills halfway, sound card" { run("kills, sound card", 3u8, .{ see_failed: true, supersede: true, battery_dies: true, crash: true, cuts: true }, true) }
+test "kills halfway, completely full" { run("kills, completely full", 3u8, .{ full: 2u8, see_failed: true, supersede: true, battery_dies: true, crash: true, cuts: true }, true) }
+test "kills halfway, no battery save" { run("kills, no battery save", 3u8, .{ full: 1u8, see_failed: true, supersede: true, has_battery: false, crash: true, cuts: true }, true) }
+// Saving before leaving, killed at any step, and a wait for an earlier state that gives up: since fe670bca.
+test "saving before leaving, full for states" { run("before leaving, full for states", 3u8, before_leaving(1u8), true) }
+test "saving before leaving, completely full" { run("before leaving, completely full", 3u8, before_leaving(2u8), true) }
+test "before fe670bca: killed right after saving before leaving" { let r = before_leaving(1u8)
+    r.copy_first = false
+    run("sync cut", 3u8, r, false) }
+test "before fe670bca: the wait gives up" { let r = before_leaving(1u8)
+    r.late_kept = false
+    run("late", 3u8, r, false) }
+pub fn before_leaving(full: u8) -> Rules {
+    .{ full, see_failed: true, supersede: true, crash: true, cuts: true, sync_cut: true, copy_first: true, late: true, late_kept: true }
+}

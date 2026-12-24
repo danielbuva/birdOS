@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace saves
+
+/// Every reachable state checked. `holds` says what the run is expected to show.
+pub fn run(name: str, moves: u8, r: Rules, holds: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<M, S, A>(M { moves, r })
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name} [${moves} moves]: PROVED states=${states} edges=${edges}")
+            }
+            assert holds
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name} [${moves} moves]: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, steps[i])}") }
+            }
+            assert !holds
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

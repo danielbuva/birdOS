@@ -74,24 +74,103 @@ The rest of this page is for the people building birdOS.
   signed. Changing it can only add or drop parts we signed ([design](CHOICES.md)).
 - **There is no release date.** We get it ready and release when dani says so.
 
-## The alpha must have
+## What blocks each release
 
-| Item | State | Owner |
-| --- | --- | --- |
-| One image for every card size | `bird-grow` filled card A. Other card sizes pass host tests | Alpha thread |
-| Image assembled from one clean `main` commit | A test image with the development key was written to card A and started. A signed test image of build 10 is assembled, verified and passes the privacy check, and waits for a try with Raspberry Pi Imager. The alpha image waits for the split into packs and the release keys | Mac thread |
-| Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
-| License list and source offer | Board task 42 | Dot |
-| Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
-| Updater on the console, checked on C | [Works on C](ONE_BUILD_UPDATE.md#on-c), and on A for build 13 (2026-12-22): install, keep, go back, a wrong key and six interrupted installs. Left: a short check by hand, and a first image with the trust file | Mac thread |
-| Configurator that makes a card from your choices | [Design and order](CHOICES.md). The public page offers the real choices with its download off, and joining an image works with a made-up build. Open: launching from packs, their timings on C, and the updater | Alpha thread, with Dot and the Mac thread |
-| A few themes | Not started, on purpose. dani: later | dani says when |
-| Release keys created | Ready to do: [commands](ONE_BUILD_UPDATE.md#signing-keys). dani creates both on their Mac before the image is signed | dani |
-| First start on a real card, bigger than the image | Done on card A (2026-12-22): BIRD-DATA grew from 2 GB to 29 GB, and two games, a test save and settings survived. It cost about 160 ms, once, after the menu. It needed a fix to the tool's permissions, so repeat it from a fresh image | Mac thread |
-| L2 + R2 card mode and rescue checked on a console | Card mode works on A (2026-12-22): blue screen, card on the Mac, eject, back to the menu. The question to go back appeared on the screen, and A started the previous build with its saves and settings. Repairing a damaged build is not checked on a console | Mac thread |
-| Copied games appear in the menu on this build | Not checked on a device | Mac thread |
-| **Must fix:** the crash log tells a crash from a normal restart | It depends on the console: RAM keeps the log on A and B and loses it on C. A [note on the card](CRASH_LOG.md#the-note-on-the-card) covers those that lose it. Installed on all three, and right for a restart, a power-off and forced crashes. Left: holding the power key ([trial](CRASH_LOG.md#device-trial)) | Mac thread |
-| What Windows and macOS do with the visible BIRD drive | macOS opens the card by itself after writing it and adds its Spotlight index to both drives. Checked on a real card (2026-12-21): both file systems stay clean, no birdOS file or short name changes, and the grow step still works on a copy. A writing tool that reads the card back may report a mismatch. Raspberry Pi Imager should not: it checks the card before it writes the partition table, so macOS cannot open it yet ([source](https://github.com/raspberrypi/rpi-imager/blob/main/src/downloadthread.cpp), not tried with our image). Copying files to BIRD by hand and Windows are not checked | Mac thread |
+Checked against `main` at `0968506` on 2026-12-23, and the handoff of `17b68bc`, from documents and code. No build
+or handheld was run for this list. It is the one list: change it here when a line
+is proven or a new blocker turns up.
+
+### Alpha
+
+**Proven**
+
+| What | By what |
+| --- | --- |
+| Updates on the console: install, keep, go back | [On C](ONE_BUILD_UPDATE.md#on-c), on A for build 13, and builds 13 to 15 on A and C through Tools > Update |
+| A power cut during install, go back or repair | Build 16's check of every card write, on the Mac. Keep is not safe yet, see below |
+| One image grows to fill a card | Card A, 2026-12-22, with a permission fix made afterwards. Other sizes pass host tests |
+| L2 + R2 card mode and going back | Card A. Repair of a damaged build ran only in a guest |
+| Rescue tool and updater take a release key and a spare | Host and guest ([limits](ONE_BUILD_UPDATE.md#signing-keys)) |
+| The crash log tells a crash from a restart | A, B and C. Holding the power key is not tried ([trial](CRASH_LOG.md#device-trial)) |
+| An image privacy sweep exists and has passed once | [check-card-image-privacy.py](../tools/cloud/check-card-image-privacy.py), on a signed test image of build 10 |
+
+**Known open work.** Small is under a day of one thread's work, medium one to three
+days, large more. Sizes are estimates and leave out waiting for a person.
+
+| Work | Size |
+| --- | --- |
+| **Keep can cost saves after a power cut.** The [safer deletion](SOURCE_SYSTEM_HANDOFF.md) is on `main` and in build 18's commits. Left: build 18's own power-cut check | Small |
+| **A power cut while a save is replaced can leave no save of that name**, and in build 17 and 18 still can. [Fixed on `main`](../tools/cloud/README.md#exfat-replace-check) in the exFAT driver, for the build after 18. Left: that build's kernel, and the time of a save on A | Small |
+| **An update on a card with a write cache** could store its steps out of order. [Fixed on `main`](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes), for the build after 18. A's and C's cards have no such cache | Small |
+| Build 17 (`9d5b19a8`): signed, and its power-cut check passed. On A since 24 December, kept. On C since 24 December, not kept yet. It finishes a cut Keep on the console, but **don't run Keep with it**. Build 16 does not go on A | Small |
+| Build 18 (`52d1f6ba`): signed, on A since 24 December with 17 beside it. Its power-cut check passed except Keep, so **don't run Keep with it** | Keep and repair again with `main`'s updater, then dani's keep |
+| The configurator: packs from one build, start them on C, time them, the updater with a chosen set, parts on the release page, then turn the download on ([steps 3 to 7](CHOICES.md#order-to-build-it)) | Large |
+| A few themes. Adding and choosing one is on `main`, not on a handheld. The themes themselves wait for dani's pick of styles | Large |
+| Release build and public image: two release keys, the empty `release` file beside them, `image.py --signed` with the trust file. No image has been made with a release key | Medium |
+| Source offer, license texts and a credit for Exophase in the image and the download. One archive (`assets.tgz`) is unreviewed and no command makes the complete bundle yet ([plan](ALPHA_SOURCE_OFFER.md)) | Medium to large |
+| Host tests on GitHub are green again on `8637971a` (24 December). Some are still skipped there for missing packages | Small |
+| Every app and menu row testers can see has been used once on a handheld, or is hidden. Most new apps have never run on one | Medium to large |
+
+**Unknown until the test is run**
+
+| Question | Test |
+| --- | --- |
+| Is every save safe after a cut during Keep with the safer deletion, also after a repair on a computer? In the worst case tried with build 17, `fsck.exfat -y` emptied 60 of 120 saves | The same cut and repair runs on the new build. macOS and Windows disk checkers are not tried. Until then, copy the saves off before a computer sees the card |
+| Does a stranger's path work? | Write the public image with Raspberry Pi Imager to a new card, follow [INSTALL](INSTALL.md) on a console: first start fills the card, copied games appear, saves work, an update installs |
+| Does the exact build work in daily use? | [HANDHELD_CHECKS](HANDHELD_CHECKS.md#what-needs-a-person) 1 to 5 and 14 to 17 on it |
+| What do Windows and macOS do with the visible BIRD drive? | macOS was checked on a card. Copying files to BIRD by hand, and Windows, were not |
+
+**Only dani**
+
+- Create the release key and the spare on the Mac ([commands](ONE_BUILD_UPDATE.md#signing-keys)) and keep them backed up apart.
+- Pick the theme styles.
+- Say when to publish, and open the Discord invite.
+- Before the apps that need them ship: Habbening's OK for the Brattoi logo, RetroAchievements listing
+  "birdOS-Offline", and a key for signing apps (without one the store adds none).
+- The DraStic permission request is worth sending, but the alpha does not wait for the answer.
+
+**The alpha can wait for** two identical clean builds, power cuts during updates on
+real cards, HDMI, an LPDDR3 test and the BIRD size for the public release. An
+interrupted update on an alpha card can be fixed by installing again, after copying
+BIRD-DATA.
+
+### Beta
+
+Nobody has said what a beta is. **Proposed:** the same system, shown to work on
+consoles and cards we don't own.
+
+| Open | Kind |
+| --- | --- |
+| Alpha reports from other 2 GB consoles and card brands | Unknown until testers have it |
+| An LPDDR3 console (512 MB, and probably the newer 1 GB) starts and plays | Unknown: no unit has ever run it. [Why](BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources) |
+| A console with the revised panel shows a picture. Setup that picks the panel is [designed](UNIT_SETUP.md), not built | Likely dark today (inferred), then medium to large |
+| Two clean builds of one commit are identical. The first pair on GitHub failed | Medium, maybe large |
+| A real power cut during an update on a card, and a full card | Needs a spare card and a person |
+| The cause of C's one restart | Unknown, but it did not come back in a [stress run](C_RESTART.md#the-stress-run-on-c) |
+| TV output, if beta promises it | Medium |
+
+### Full release
+
+From here nobody should have to reflash, so these must be final first.
+
+| Open | Kind |
+| --- | --- |
+| The loader. It is never part of an update. It should carry the [restart fix](FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss) that `fe50103b` lacks, and be tried cold, on other cards and on both memory types. Recommended design: our first stage and `bird-boot`, with U-Boot for failed starts | Open: dani's decision, then large |
+| The BIRD size. An update cannot change it. Recommended: 128 MiB or less; smaller sizes are being worked out | Open: dani's decision |
+| What happens when a new build hangs before its rescue check. Today that needs a card reader. Recommended: the loader tries a new build once and falls back | Open: dani's decision, with the loader |
+| The release keys and how a lost or leaked one is replaced | Set at alpha, to be confirmed |
+| The save recovery messages never show in normal play ([decision 3](../DEV_PLAN.md#decisions-for-dani)) | Medium |
+| A lawyer's answers on DraStic's save hook, non-commercial cores and AI-written code ([list](DISTRIBUTION_READINESS.md#licence-duties-once-images-are-published)) | Only dani |
+| Another download host: GitHub Pages allows about 100 GB a month ([CHOICES](CHOICES.md#where-the-parts-live)) | Small |
+| The [pre-release architecture pass](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred) and the [first-image gates](BOOT_CONTRACT.md#first-image-proposed-owner-review) | Large |
+
+### When these lists are complete
+
+- **Alpha:** after one run of the exact public image through the stranger's path above,
+  the everyday checks on the same build, and the source offer run over that
+  build's own file list. Anything new that blocks should show up there.
+- **Beta and full release:** not before alpha reports. Other hardware is where the
+  unknown blockers are.
 
 ## Updating an alpha
 
@@ -130,12 +209,6 @@ the build replaces.
 
 The release page never looks at GitHub releases. It shows a download only when
 `offer.download` is set in [options.json](../configurator/options.json).
-
-## The alpha can wait for
-
-Two identical clean builds, power cuts during updates on real cards, HDMI, an
-LPDDR3 test and the BIRD size for the public release. An interrupted update on an alpha card can be fixed by installing
-again, after copying BIRD-DATA.
 
 ## The first start
 

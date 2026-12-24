@@ -15,6 +15,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
+import packed
+import themes
 import components
 import trial_update
 import kernel_trial
@@ -26,7 +28,20 @@ def put(root, name, data):
     path.write_bytes(data)
 
 
-def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS):
+def archive(version):
+    """Two parts in a row, as a build's: the common tools, then our scripts and menu."""
+    base = themes.packed([themes.entry("usr/bin/busybox", 0o100755, b"busybox"+version.encode())])
+    ours = [themes.entry("init", 0o100755, b"#!/bin/sh\n"), themes.entry("opt/bird", 0o40755),
+            themes.entry("bird-release-loader.sh", 0o100644, f"BIRD_LOADER_RELEASE={version}\n".encode()),
+            themes.entry("opt/bird/bird-launcher", 0o100755, b"our menu"*99),
+            themes.entry("opt/bird/launcher-base.xrgb", 0o100644, b"our picture"*99),
+            themes.entry("opt/bird/bird-card-keys", 0o100755, b"keys")]
+    return base + bytes(-len(base) % 512) + themes.packed(ours)
+
+
+def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS, pack=None):
+    """pack: bird/ as one file. test-packed.py runs the update tests with it for every build but the first."""
+    pack = version != "v1" and bool(os.environ.get("BIRD_TEST_PACK")) if pack is None else pack
     root = f"/bird-releases/{version}"
     selector = (f"LABEL BIRD\n  LINUX {root}/KERNEL\n  INITRD {root}/bird-initramfs.cpio.gz\n"
                 f"  FDT {root}/dtb.img\n  APPEND bird_release={version}\n")
@@ -36,7 +51,7 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         put(boot, path, (path+version).encode())
     if kernel is not None:
         put(boot, "KERNEL", kernel)
-    put(boot, "bird-initramfs.cpio.gz", u.gzip.compress(f"BIRD_LOADER_RELEASE={version}\n".encode(), mtime=0))
+    put(boot, "bird-initramfs.cpio.gz", archive(version))
     put(boot, "mount-storage.sh", f"# {version}\nSTORAGE_IMAGE=/birddata/{u.STORAGE}\n".encode())
     put(boot, "bird/supervisor.sh", f"RELEASE_ID={version}\n".encode())
     put(boot, "bird/bird-device-contract.tsv",
@@ -48,6 +63,8 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
     put(runtime, "components.json", u.encode(dict(schema=1, release=version, options=selected, packs=packs)))
     for name in packs:
         put(runtime, "packs/"+name+".birdpack", (name+version).encode())
+    if pack:
+        put(boot, "bird/"+packed.PICTURE, b"background"+version.encode())
     size, sha = u.record(runtime/u.SYSTEM)
     manifest = f"schema\tbird-deploy-v1\nrelease\t{version}\ninput\t{u.SYSTEM}\t644\t{size}\t{sha}\tfixture\n"
     for name in sorted(set(inputs) - {u.SYSTEM, "KERNEL", "dtb.img"}):
@@ -56,6 +73,10 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         if path in ("KERNEL", "dtb.img"):
             manifest += f"input\t{path}\t644\t{size}\t{sha}\tfixture\n"
         manifest += f"file\t{path}\t644\t{size}\t{sha}\n"
+    if pack:
+        rows = [line.split("\t") for line in manifest.splitlines()]
+        packed.make(boot, rows, u.record)
+        manifest = "".join("\t".join(row)+"\n" for row in rows)
     put(boot, "deploy-manifest.tsv", manifest.encode())
     put(boot, ".complete", u.record(boot/"deploy-manifest.tsv")[1].encode())
 

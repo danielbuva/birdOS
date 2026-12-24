@@ -39,6 +39,7 @@ phase lead keeps this table true.
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
 | [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
 | Idle cores that power down ([IDLE_POWER](../../docs/IDLE_POWER.md#idle-cores-that-power-down)) | `--arm rest`, `rest=1` | [core-wake](#core-wake-isolated-lab-only): what a wake costs with the state off, on and held. play-trace: `powered_down_pct`, which must be 0 in a game. `idle_power.py rest=1` for [the draw at the menu](../../docs/IDLE_POWER.md#measuring-it) | Milliwatts in a game |
+| Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule, [cycles.py](#where-a-program-would-lose-cycles) to find the line without a handheld. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -181,15 +182,90 @@ describes instruction fetch, branch prediction, the two-way instruction
 cache and implementation options. [LLVM's A53 scheduling model](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64SchedA53.td)
 models in-order issue of up to two micro-ops and an optimistic three-cycle
 load latency. These inform placement and dependency experiments. They do
-not identify the cause of a timing delta. B exposes 32 KiB each L1I and
-L1D, 256 KiB unified L2 and 64-byte lines through Linux. Check the tested
-unit. [OpenTuner](https://dspace.mit.edu/entities/publication/22997d7b-f8bd-41a4-8c43-ec833e57bf96)
+not identify the cause of a timing delta. [What A really does](../../docs/CORTEX_A53.md)
+is measured: both models are wrong in places, and the second-level cache holds
+1 MB where Linux says 256 KiB. [OpenTuner](https://dspace.mit.edu/entities/publication/22997d7b-f8bd-41a4-8c43-ec833e57bf96)
 motivates domain-specific choices and directing more trials to promising
 options.
 
 For the firmware's overlapped card reads, use the [frame report](../../kernel/uboot-fast/jump/README.md#lz4-frame-choices).
 It compares the actual block boundaries and decoded Image with the last
 input the loader can see before transfer completion.
+
+## What the core does with short sequences
+
+`core_model.py` writes 11,776 short instruction sequences. Each asks one
+question that a compiler or our own scheduling answers with a guess: which two
+instructions start together, how long a result takes to reach each kind of
+reader, what a loop's address costs, and how memory answers. `core-model.c`
+runs them on one core with the processor's own counters and prints one JSON
+line each. It is plain user code: nothing is installed or changed.
+
+```sh
+python3 -B tools/a53/core_model.py emit "$out/core-model.S"
+"$cc" -O2 -Wall -Wextra -Werror -static -mcpu=cortex-a53 \
+  tools/a53/core-model.c "$out/core-model.S" -o "$out/core-model"
+"$out/core-model" --dry 1                         # any AArch64 host: do all of them run?
+core-model --core 3 --only loop/ >rows.jsonl      # on a unit from /tmp, clock held
+python3 -B tools/a53/core_model.py read rows.jsonl
+```
+
+A sequence is compared with a control that differs in one thing, so the cost of
+the loop around it cancels. A lab session holds the clock and puts it back.
+[CORTEX_A53](../../docs/CORTEX_A53.md) keeps the answers.
+
+## Why a program takes its cycles
+
+`why` runs a command three times, once for each set of counters, and prints the
+share of cycles in which the core started nothing, by its own cause: empty
+queue, instruction cache, a result not ready, an address not ready, a load
+miss, a full store buffer. What is left is `working`. The command must do the
+same work each time.
+
+```sh
+"$cc" -O2 -Wall -Wextra -Werror -static -mcpu=cortex-a53 tools/a53/why.c -o "$out/why"
+why --core 3 gambatte ./core-observe ./gambatte_libretro.so Frame.gb play 120 600 0
+```
+
+It covers user time only, and a cause is not yet a cure: `interlock` can mean a
+better order of instructions, or a chain that no order can shorten.
+
+## How fast memory takes Linux's page records
+
+`page-records` fills 30 MB the way Linux fills its page records at every start, and in
+other ways, with 1, 2 and 4 cores. Two more ways write only zeros, which is the floor the
+memory sets. `page-records.sh` runs it at 1416 and 1008 MHz and puts the clock back.
+
+```sh
+zig cc -target aarch64-linux-musl -mcpu=cortex_a53 -O2 -static tools/a53/page-records.c -o "$out/page-records"
+```
+
+## Where a program would lose cycles
+
+`cycles.c` runs a program in QEMU's user emulator and sends every executed
+instruction through a model of the core: which two start together, when each
+result is ready for which reader, taken branches, guesses and caches. The rules
+are the ones measured on A. `cycles.py` names the functions and lines that cost
+most, with the cause. No handheld is needed.
+
+```sh
+python3 -B tools/a53/cycles.py build "$out/cycles.so" --headers "$qemu/include/qemu"
+"$qemu/build/qemu-aarch64" -plugin "$out/cycles.so,out=$out/run" ./core-observe ./x_libretro.so Frame.md play 120 600 0
+python3 -B tools/a53/cycles.py report "$out/run"
+python3 -B tools/a53/cycles.py show "$out/run" render_bg_m5
+```
+
+**It ranks causes and candidates. It never decides.** Against A's counters
+seven runs of four cores came out 4 to 7% too fast, all on the same side, and a
+change came out within 3 points: the vectorized Game Boy resampler -26% against
+-25% on A, the profile-guided core -33% against -31%. On single sequences the mean error is 0.3%
+for loops, 2% for waits, 4% for pairs. Copies with `ldp` or `ldr q` and a moving base
+come out 9 to 24% too fast. It doesn't know the prefetcher, address translation,
+the store buffer, the other three cores or the kernel. One second of A's time takes
+about half a minute, so take a few hundred frames.
+
+`test-a53-cycles.py` compares 34 sequences with A's numbers when
+`QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
 
 ## Split U-Boot text
 

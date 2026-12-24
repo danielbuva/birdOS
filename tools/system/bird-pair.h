@@ -660,7 +660,7 @@ bool bird_record_publish(struct bird_record *record, bool closing)
 /* The menu and --entryslot can recover 1..999. A positive bound
  * searches up from that slot. A negative bound searches down from 999
  * without entering the player's rotation. Zero means no safe range. */
-int bird_state_keep(const char *path, int bound)
+static int bird_state_slot(const char *path, int bound, bool copy)
 {
    char name[PATH_MAX_LENGTH + 4], image[sizeof(name) + 4];
    size_t n = strlen(path);
@@ -680,7 +680,7 @@ int bird_state_keep(const char *path, int bound)
       snprintf(image, sizeof(image), "%s.png", name);
       if (!lstat(image, &st))
          continue;
-      if (errno != ENOENT || rename(path, name))
+      if (errno != ENOENT || (copy ? !bird_save_copy(path, name) : rename(path, name)))
          return -1;
       snprintf(name, sizeof(name), "%s.png", path);
       if (!lstat(name, &st) && S_ISREG(st.st_mode))
@@ -691,6 +691,19 @@ int bird_state_keep(const char *path, int bound)
       return slot;
    }
    return -1;
+}
+
+/* Moves the automatic state to a slot without writing it again. */
+int bird_state_keep(const char *path, int bound)
+{
+   return bird_state_slot(path, bound, false);
+}
+
+/* For the writer behind the menu, which can wait: the state stays where it is
+ * until the next one replaces it, and the slot gets a copy. */
+int bird_state_keep_copy(const char *path, int bound)
+{
+   return bird_state_slot(path, bound, true);
 }
 
 int bird_keep_slot(void)
@@ -760,31 +773,63 @@ static bool bird_record_seal(const void *state, size_t *length, struct bird_reco
    return record->sealed = true;
 }
 
+bool bird_state_held(const char *path);
+
 bool bird_record_commit(const char *path, const void *state, size_t size,
       struct bird_record *record, bool compress, bool worker)
 {
    struct bird_save *save;
+   struct stat st;
+   char copy[96] = "";
    bool ok;
    if (!bird_record_seal(state, &size, record))
       return false;
    if (record->keep)
    {
-      int slot = bird_state_keep(path, record->slot);
-      if (slot < 0)
-         goto failed;
+      /* Without a state on the card there is nothing to keep. */
+      if (!lstat(path, &st) || errno != ENOENT)
+      {
+         int slot = bird_state_keep(path, record->slot);
+         if (slot < 0)
+            goto failed;
+         RARCH_LOG("[State] Kept the earlier automatic state in slot %d.\n", slot);
+      }
       /* A failed move must keep blocking replacement on the next
        * interval. The exit worker never changes a live session. */
       if (!worker)
          bird_keep_auto = false;
-      RARCH_LOG("[State] Kept the earlier automatic state in slot %d.\n", slot);
+   }
+   /* An older state that the card would not take still waits in RAM. A kill
+    * between publishing this one and marking that one would let it win, so
+    * this one waits there too, newer, until both are done. */
+   if (record->closing && *bird_pending && bird_state_held(path))
+   {
+      snprintf(copy, sizeof(copy), "%s/0.path", bird_pending);
+      if (!access(copy, F_OK))
+         *copy = 0;
+      else if (!bird_rescue_write(0, path, state, size,
+               record->block, record->length, compress))
+      {
+         unlink(copy);
+         *copy = 0;
+      }
    }
    save = bird_save_begin(path, compress);
    ok = bird_save_chunk(save, state, size) &&
          bird_save_chunk(save, record->block, record->length);
    if (bird_save_end(save, ok, NULL))
+   {
+      bird_claim_supersede(path, NULL, *copy ? bird_pending : NULL);
+      if (*copy)
+      {
+         unlink(copy);
+         snprintf(copy, sizeof(copy), "%s/0.data", bird_pending);
+         unlink(copy);
+      }
       return true;
+   }
 failed:
-   if (record->closing && *bird_pending &&
+   if (!*copy && record->closing && *bird_pending &&
          !bird_rescue(0, path, state, size, record->block, record->length, compress))
       RARCH_ERR("[State] Failed to retain a RAM recovery copy.\n");
    return false;

@@ -68,7 +68,7 @@ NOTES = {
 STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portmaster"}
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
-PARTS = {"zip", "add", "source", "background", "styles", "menu", "apps"}
+PARTS = {"zip", "add", "source", "background", "menu", "apps"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the
 # page is the only place that brings a hidden row back.

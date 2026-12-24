@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Follows a log of the real bird-init (replay.py) through pid1.blood. A log
+/// does not say when a service answered or when someone asked for one, so this
+/// keeps every state the model can be in. None left: the model is wrong.
+namespace sm
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Node {
+    pub s: S,
+    /// Started, skipped or told to stop in the model, not yet in the log.
+    pub starts: u64,
+    pub skips: u64,
+    pub stops: u64,
+    /// An exit was taken in and bird-init has not looked at the rest yet: it
+    /// takes all exits that wait before it starts anything.
+    pub due: bool,
+}
+
+fn keep(mut to: Vec<Node>, n: Node) {
+    for i: u64 in 0..to.len() { if to[i] == n { return } }
+    to.push(n)
+}
+
+/// `n` after bird-init's schedule().
+fn looked(r: R, n: Node) -> Node {
+    let t = n
+    t.s = schedule(r, n.s)
+    t.starts = n.starts | (t.s.running & ~n.s.running)
+    t.skips = n.skips | (t.s.skipped & ~n.s.skipped)
+    t.due = false
+    t
+}
+
+fn idle(n: Node) -> bool { n.starts == 0u64 && n.skips == 0u64 && n.stops == 0u64 }
+
+fn allowed(m: M, s: S, a: A) -> bool {
+    let all: Vec<A> = []
+    verify.Model.actions(m, s, mut all)
+    for i: u64 in 0..all.len() { if all[i] == a { return true } }
+    false
+}
+
+/// `a`, if the model allows it, without the schedule() after it.
+fn take(m: M, n: Node, a: A, mut to: Vec<Node>) {
+    if !idle(n) || !allowed(m, n.s, a) { return }
+    let t = n
+    t.s = raw(m, n.s, a)
+    // A restart starts its service itself.
+    t.starts = t.s.running & ~n.s.running
+    t.skips = t.s.skipped & ~n.s.skipped
+    t.stops = t.s.stopping & ~n.s.stopping
+    t.due = true
+    keep(mut to, t)
+}
+
+/// Everything that can have happened without a line in the log.
+fn unseen(m: M, from: Vec<Node>, code: u16, i: u8, soon: u64) -> Vec<Node> {
+    let all: Vec<Node> = []
+    for k: u64 in 0..from.len() { keep(mut all, from[k]) }
+    let at = 0u64
+    while at < all.len() {
+        let n = all[at]
+        at += 1u64
+        if n.due { keep(mut all, looked(m.r, n)) }
+        if !idle(n) { continue }
+        for j: u8 in 0..N {
+            if has(probed_set() | bit(ESSWAY), j) && has(n.s.running, j) { take(m, n, A.Serve { i: j }, mut all) }
+            if (code <= 2u16 && has(on_demand_set(), j) && (j == i || has(requires_of(j), i))) || has(soon, j) {
+                take(m, n, A.Ask { i: j }, mut all)
+            }
+        }
+        if code <= 2u16 { take(m, n, A.Restart { i }, mut all) }
+    }
+    all
+}
+
+/// The first event no state can explain, or the length of the log.
+pub fn follow(r: R, log: Vec<u16>) -> u64 {
+    let m = M { r }
+    let first: Vec<S> = []
+    verify.Model.init(m, mut first)
+    let s = first[0]
+    let now: Vec<Node> = [Node { s, starts: s.running, skips: s.skipped, stops: 0u64, due: false }]
+    for at: u64 in 0..log.len() {
+        let code = log[at] / 256u16
+        let i = (log[at] % 256u16).to_u8()
+        let b = bit(i)
+        // Asked for while it still had to wait, a service starts with the others once this one ended.
+        let soon = 0u64
+        if code >= 3u16 && code <= 5u16 {
+            let x = at + 1u64
+            while x < log.len() && log[x] / 256u16 <= 2u16 {
+                soon = soon | (bit((log[x] % 256u16).to_u8()) & on_demand_set())
+                x += 1u64
+            }
+        }
+        let all = unseen(m, now, code, i, soon)
+        let next: Vec<Node> = []
+        for k: u64 in 0..all.len() {
+            let n = all[k]
+            if code == 0u16 && (n.starts & b) != 0u64 {
+                n.starts = n.starts & ~b
+                keep(mut next, n)
+            } else if (code == 1u16 || code == 2u16) && (n.skips & b) != 0u64 {
+                n.skips = n.skips & ~b
+                keep(mut next, n)
+            } else if code >= 3u16 && code <= 5u16 {
+                take(m, n, A.Stopped { i }, mut next)
+                take(m, n, A.Exit { i, ok: code == 3u16 }, mut next)
+                take(m, n, if code == 3u16 { A.Quit { i } } else { A.Die { i } }, mut next)
+            } else if code == 6u16 && (n.stops & b) != 0u64 {
+                n.stops = n.stops & ~b
+                keep(mut next, n)
+            } else if code == 6u16 {
+                let asked: Vec<Node> = []
+                take(m, n, A.StopAsk { i }, mut asked)
+                for x: u64 in 0..asked.len() {
+                    let t = asked[x]
+                    t.stops = t.stops & ~b
+                    keep(mut next, t)
+                }
+            } else if code == 7u16 {
+                let hung: Vec<Node> = []
+                take(m, n, A.Hang { i }, mut hung)
+                for x: u64 in 0..hung.len() {
+                    let t = hung[x]
+                    t.due = false
+                    take(m, t, A.GiveUp { i }, mut next)
+                }
+            } else if code == 10u16 {
+                take(m, n, A.Late { i }, mut next)
+            } else if code == 8u16 {
+                take(m, n, A.PowerDispatch, mut next)
+            } else if code == 9u16 {
+                take(m, n, A.Off, mut next)
+            }
+        }
+        if next.len() == 0u64 { return at }
+        now = next
+    }
+    log.len()
+}
+
+/// The conditions a log's lines name were not met in that start.
+fn of_log(log: Vec<u16>) -> R {
+    let all = ~0u64
+    let r: R = .{ play: all, faults: 255u8, may_fail: all, may_hang: all, may_die: all, may_quit: all, anyone: true, may_be_late: all, first_boot: true, asks: all }
+    for k: u64 in 0..log.len() {
+        if log[k] / 256u16 == 2u16 { r.unmet = r.unmet | bit((log[k] % 256u16).to_u8()) }
+    }
+    r
+}
+
+/// Logs before `good` have to be possible, those after it not.
+pub fn follow_all(good: u32, count: u32) -> bool {
+    let ok = true
+    let refused = 0u32
+    for n: u32 in 0..count {
+        let log = recorded(n)
+        let at = follow(of_log(log), log)
+        if n < good && at < log.len() {
+            let _x = dbg("log ${n} refused at event ${at}: kind ${log[at] / 256u16}, ${name((log[at] % 256u16).to_u8())}")
+            ok = false
+        }
+        if n >= good && at == log.len() {
+            let _x = dbg("spoiled log ${n} accepted")
+            ok = false
+        }
+        if n >= good && at < log.len() { refused += 1u32 }
+    }
+    let _x = dbg("${good} logs, ${refused} of ${count - good} spoiled ones refused")
+    ok
+}

@@ -441,7 +441,7 @@ class Package(unittest.TestCase):
             rescue.install(root/"ok.pub", root/"work", card, overlay, rows)
             size, sha = u.record(card/"bird-rescue")
             self.assertEqual(rows, [["file", "bird-rescue", "755", str(size), sha]])
-            self.assertLess(size, 32768)
+            self.assertLess(size, 36864)  # Read from BIRD after L2+R2 only.
             script = (overlay/"bird-card-mode.sh").read_text()
             self.assertIn(f"\nRESCUE_SHA={sha}\n", script)
             subprocess.run(["sh", "-n", overlay/"bird-card-mode.sh"], check=True)

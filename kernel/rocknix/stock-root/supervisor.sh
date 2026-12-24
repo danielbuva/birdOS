@@ -24,6 +24,7 @@ RELEASE_ID=v0.0.0-unbuilt
 LOG_DIR=/storage/bird-data/Bird/log
 LOG=$LOG_DIR/stock-root-supervisor.log
 LOG_BOOT_ID=$LOG_DIR/stock-root-supervisor.boot-id
+FIRST_LOG=/run/bird/stock-root-supervisor.log
 EARLY_LATEST=$LOG_DIR/early-initramfs-latest.log
 SHUTDOWN_LOG=$LOG_DIR/shutdown-latest.log
 CONTENT_STATE_DIR=/run/bird
@@ -99,28 +100,60 @@ fi
 IFS= read -r BOOT_ID_FULL </proc/sys/kernel/random/boot_id || BOOT_ID_FULL=
 BOOT_ID=${BOOT_ID_FULL:0:8}
 [ -n "$BOOT_ID" ] || BOOT_ID=unknown
+# The last boot's logs stand under the names of this one's. Copying them runs
+# three programs, and a game chosen early would wait for that. So this boot's
+# first lines go to memory, and the copies are made once a menu is up. A power
+# cut before that loses only those lines, never the last boot's.
+LOGS_DUE=
+EARLY_DUE=
+settle_logs() {
+	if [ -n "$LOGS_DUE" ]; then
+		LOGS_DUE=
+		case "$OLD_BOOT_ID" in
+			????????)
+				[ -s "$LOG" ] && cp -f "$LOG" \
+					"$LOG_DIR/stock-root-supervisor-$OLD_BOOT_ID.log"
+				[ -s "$EARLY_LATEST" ] && cp -f "$EARLY_LATEST" \
+					"$LOG_DIR/early-initramfs-$OLD_BOOT_ID.log"
+				if [ -s "$SHUTDOWN_LOG" ] && cp -f "$SHUTDOWN_LOG" \
+					"$LOG_DIR/shutdown-$OLD_BOOT_ID.log"; then
+					# A later forced reset must not attribute this older trace to
+					# the boot that is starting now.
+					: >"$SHUTDOWN_LOG"
+				fi
+				;;
+		esac
+		# A card that takes no log leaves it in memory.
+		if { : >"$LOG"; } 2>/dev/null; then
+			printf '%s\n' "$BOOT_ID" >"$LOG_BOOT_ID"
+			exec >>"$LOG" 2>&1
+			printf '%s\n' "$(<"$FIRST_LOG")"
+		fi
+	fi
+	if [ -n "$EARLY_DUE" ]; then
+		[ -f "$EARLY_LOG" ] && cp -f "$EARLY_LOG" "$EARLY_LATEST"
+		[ "$EARLY_DUE" != ended ] || rm -f "$EARLY_PID"
+		EARLY_DUE=
+	fi
+}
+
+# Ended before a menu was up, mostly by a power off in the first game. That may
+# not wait for the copies: one write, to the name the next start would give
+# this log. The last boot's logs stay where they are, and the next start keeps them.
+leave_logs() {
+	[ -z "$LOGS_DUE" ] ||
+		{ printf '%s\n' "$(<"$FIRST_LOG")" >"$LOG_DIR/stock-root-supervisor-$BOOT_ID.log"; } 2>/dev/null || :
+}
+
 if [ -z "$REQUEST_MODE" ]; then
 OLD_BOOT_ID=
 [ ! -r "$LOG_BOOT_ID" ] || IFS= read -r OLD_BOOT_ID <"$LOG_BOOT_ID" || :
-if [ "$OLD_BOOT_ID" != "$BOOT_ID" ]; then
-	case "$OLD_BOOT_ID" in
-		????????)
-			[ -s "$LOG" ] && cp -f "$LOG" \
-				"$LOG_DIR/stock-root-supervisor-$OLD_BOOT_ID.log"
-			[ -s "$EARLY_LATEST" ] && cp -f "$EARLY_LATEST" \
-				"$LOG_DIR/early-initramfs-$OLD_BOOT_ID.log"
-			if [ -s "$SHUTDOWN_LOG" ] && cp -f "$SHUTDOWN_LOG" \
-				"$LOG_DIR/shutdown-$OLD_BOOT_ID.log"; then
-				# A later forced reset must not attribute this older trace to
-				# the boot that is starting now.
-				: >"$SHUTDOWN_LOG"
-			fi
-			;;
-	esac
-	: >"$LOG"
-	printf '%s\n' "$BOOT_ID" >"$LOG_BOOT_ID"
+if [ "$OLD_BOOT_ID" = "$BOOT_ID" ]; then
+	exec >>"$LOG" 2>&1
+else
+	LOGS_DUE=1
+	exec >>"$FIRST_LOG" 2>&1
 fi
-exec >>"$LOG" 2>&1
 printf 'bird supervisor boot_id=%s release_id=%s start uptime=' \
 	"$BOOT_ID" "$RELEASE_ID"
 uptime_now
@@ -129,6 +162,7 @@ fi
 supervisor_signal() {
 	printf 'bird supervisor signal=%s uptime=' "$1"
 	uptime_now
+	leave_logs
 	exit 0
 }
 trap 'supervisor_signal TERM' TERM
@@ -323,6 +357,7 @@ request_reboot() {
 		backlight_power 4
 		transition_boost
 	fi
+	settle_logs
 	read_apps
 	play_note q
 	finish_saves || return $?
@@ -346,6 +381,7 @@ request_poweroff() {
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
 	[ "$SHUTDOWN_MODE" = ordered ] || backlight_power 4
+	settle_logs
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
 	[ "$SHUTDOWN_MODE" = ordered ] || transition_boost
@@ -685,6 +721,7 @@ run_import_saves() {
 # is, or that the card could not take it, until A or B.
 run_problem_report() {
 	local name
+	settle_logs
 	if name=$("$CRASHLOG" report); then
 		printf 'bird problem report saved=%s\n' "$name"
 		"$INPUT_TESTER" --problem-report "$name" || :
@@ -717,6 +754,18 @@ run_sleep() {
 	return 0
 }
 
+# A theme's row (docs/FRONTENDS.md): start with its menu from now on, or with
+# ours again. It asks, writes the start file and wants a restart.
+THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
+run_theme() {
+	local result=0
+	python3 -B "$THEMES" "$1" || result=$?
+	printf 'bird theme=%s result=%s uptime=' "$1" "$result"
+	uptime_now
+	[ "$result" -ne 10 ] || request_reboot || :
+	return 0
+}
+
 # A row of an installed app, or the store itself (docs/APPS.md). The request is
 # the address the menu wrote.
 APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
@@ -728,15 +777,21 @@ run_app() {
 		"$APP_STORE" || result=$?
 		# What it added may have something to wait for.
 		"$CONTENT_CLIENT" hook waiting </dev/null &
+		settle_launcher
 		# 23: open the app whose address it left.
 		if [ "$result" -ne 23 ]; then
 			printf 'bird app store result=%s\n' "$result"
 			return 0
 		fi
 		result=0
+		IFS= read -r address 2>/dev/null <"$REQUEST" || :
 	fi
 	transition_boost
 	"$CONTENT_CLIENT" app "$REQUEST" || result=$?
+	if [ "$result" -eq 24 ]; then
+		run_theme "$address"
+		return 0
+	fi
 	transition_boost
 	wait_content_cleanup
 	printf 'bird app result=%s uptime=' "$result"
@@ -821,21 +876,39 @@ service_handoff_action() {
 # Another menu than ours (docs/FRONTENDS.md) writes its name into the marker of
 # its first frame. If it left with an action, its own program for later follows.
 # After a crash, or without that program, it is ours. Ours writes no name.
-FRONTENDS=${BIRD_FRONTENDS:-/usr/lib/bird-frontends}
 OUR_LAUNCHER=$LAUNCHER
+MENU_NAME=
+MENU_PROGRAM=
 choose_launcher() {
 	[ -s "$FIRST_FRAME" ] && read_completed_handoff_action &&
 		read_single_line_file "$FIRST_FRAME" || return 0
 	case "$SINGLE_LINE_VALUE" in *[!a-z0-9-]*) return 0 ;; esac
-	[ -f "$FRONTENDS/$SINGLE_LINE_VALUE" ] &&
-		[ -x "$FRONTENDS/$SINGLE_LINE_VALUE" ] || return 0
-	LAUNCHER=$FRONTENDS/$SINGLE_LINE_VALUE
-	printf 'bird menu=%s\n' "$SINGLE_LINE_VALUE"
+	MENU_NAME=$SINGLE_LINE_VALUE
+	printf 'bird menu=%s\n' "$MENU_NAME"
+	# An added theme. Its package is mounted beside what was just opened.
+	exec {MENU_PROGRAM}< <("$CONTENT_CLIENT" menu "$MENU_NAME" 2>/dev/null </dev/null)
 }
 
+# Before a menu starts again: the theme's own program, or ours when the theme
+# was updated or removed since the start. Then the next start is put right too.
+settle_launcher() {
+	local program=
+	if [ -n "$MENU_PROGRAM" ]; then
+		IFS= read -r program <&"$MENU_PROGRAM" || :
+		exec {MENU_PROGRAM}<&-
+		MENU_PROGRAM=
+		LAUNCHER=$program
+	fi
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] && [ ! -x "$LAUNCHER" ] || return 0
+	python3 -B "$THEMES" renew || :
+	LAUNCHER=$("$CONTENT_CLIENT" menu "$MENU_NAME" 2>/dev/null </dev/null) || LAUNCHER=
+	[ -x "$LAUNCHER" ] || LAUNCHER=$OUR_LAUNCHER
+	printf 'bird menu=%s next=%s\n' "$MENU_NAME" "$LAUNCHER"
+}
+
+# It has ended. What it chose comes first, its log when a menu is up again.
 archive_early_launcher() {
-	[ -f "$EARLY_LOG" ] && cp -f "$EARLY_LOG" "$LOG_DIR/early-initramfs-latest.log"
-	rm -f "$EARLY_PID"
+	EARLY_DUE=ended
 }
 
 early_launcher_adoptable() {
@@ -888,8 +961,6 @@ accept_early_frame() {
 				EARLY_ACCEPT_REASON=owner-invalid
 				return 2
 			fi
-			[ -f "$EARLY_LOG" ] && \
-				cp -f "$EARLY_LOG" "$LOG_DIR/early-initramfs-latest.log"
 			EARLY_ACCEPT_REASON=first-frame
 			printf 'bird accepted initramfs first frame pid=%s uptime=' "$pid"
 			uptime_now
@@ -926,6 +997,8 @@ adopt_early_launcher() {
 
 	printf 'bird adopted persistent initramfs launcher pid=%s uptime=' "$pid"
 	uptime_now
+	EARLY_DUE=open
+	settle_logs
 	# pidfd_open + ppoll sleeps inside the kernel. The supervisor does no
 	# periodic kill(2), /proc scan or timer wakeup while Bird owns the menu.
 	if ! "$PIDWAIT" "$pid"; then
@@ -1137,6 +1210,7 @@ else
 fi
 choose_launcher
 service_handoff_action
+settle_launcher
 
 # A menu that crashed or never drew starts again. The third time in a row ends
 # in a message and a power off, never in a loop. A minute of use or a normal
@@ -1153,7 +1227,7 @@ menu_crashed() {
 	esac
 	# Another menu gets one crash. Ours stays until the next start.
 	if [ "$LAUNCHER" != "$OUR_LAUNCHER" ]; then
-		printf 'bird menu=%s stopped, back to ours\n' "${LAUNCHER##*/}"
+		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
 		LAUNCHER=$OUR_LAUNCHER
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
 			'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
@@ -1199,6 +1273,7 @@ while :; do
 		menu_crashed
 		continue
 	fi
+	settle_logs
 	after_game_start
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"

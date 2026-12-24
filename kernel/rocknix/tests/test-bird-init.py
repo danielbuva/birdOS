@@ -11,6 +11,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -58,19 +59,21 @@ def lines(path):
 
 # Who uses what another service leaves behind (docs/APPS_READY_PATH.md,
 # "Deadlines"). "rocknix-autostart" stands for a game: once it is done, one may start.
+# RetroArch's views are not in its row: a launch waits for bird-mounts (wait_views()
+# in bird-run.h), and the script's launch for PipeWire, which comes after it.
 USES = {
     "bird-dev-watch": "bird-dev",
-    "pipewire": "bird-dev",
+    "pipewire": "bird-dev bird-mounts",
     "rocknix-automount": "userconfig",
     "powerstate": "rocknix-automount",
     "essway": "rocknix-automount",
-    "rocknix-autostart": "userconfig bird-mounts rocknix-automount bird-dev seatd",
+    "rocknix-autostart": "userconfig rocknix-automount bird-dev seatd",
     "bluetooth": "dbus",
     "iwd": "dbus",
     "NetworkManager": "dbus iwd",
 }
 # Nobody waits for these, and they read the card. A game comes first.
-AFTER_A_GAME_CAN_START = "bird-hwdb bird-coldplug bird-readahead bird-picture bird-crashlog bird-bluetooth".split()
+AFTER_A_GAME_CAN_START = "bird-usb-hosts bird-hwdb bird-coldplug bird-readahead bird-last-game bird-picture bird-crashlog bird-second-card bird-bluetooth".split()
 # Not ordered today, only early enough in practice. An entry goes when its order is in the table.
 KNOWN_GAPS = {"rocknix-autostart before seatd"}
 
@@ -106,7 +109,7 @@ def stand_ins(text):
         body += f'{fields[:-1].rstrip().rstrip(",")}, .argv = ARGV("/bin/sh", TROOT "/stand-in", "{name}") }},\n'
     # Mounts, owners and kernel settings are PID 1's.
     head = re.sub(r"(\} (?:mounts|sysctls)\[\] = )\{.*?\n\};", r"\1{ { 0 } };", head, flags=re.S)
-    head = re.sub(r'(\{ "[^"]*", 0\d+), "[^"]*" \}', r"\1 }", head)
+    head = re.sub(r'(\{ "[^"]*", 0\d+), \d+, \d+ \}', r"\1 }", head)
     return head + "static const struct service services[] = {\n" + body + "};\n", names, ready
 
 
@@ -121,7 +124,7 @@ def check_order(cc, tmp):
     table = tmp / "table.h"
     table.write_text(text)
     starts = []
-    for late in sorted({n for what in uses.values() for n in what}):
+    for late in sorted({n for what in uses.values() for n in what}) + ["nothing"]:
         root = tmp / f"late-{late}"
         for folder in ("made", "run", "tmp", "var", "storage", "sys/fs/cgroup"):
             (root / folder).mkdir(parents=True)
@@ -133,6 +136,8 @@ def check_order(cc, tmp):
         script += [f"{n}) mkdir -p $T{Path(path).parent}; : >$T{path} ;;" for n, path in ready.items()] + ["esac"]
         staying = re.findall(r'\.name = "([^"]+)", \.kind = SIMPLE', text)
         script += [f"case $name in {'|'.join(staying)}) exec sleep 100 ;; esac"]
+        if late == "nothing":  # The storage check fails instead.
+            script += ["[ $name != rocknix-automount ]"]
         (root / "stand-in").write_text("\n".join(script) + "\n")
         bus = root / "dbus-send"
         bus.write_text("#!/bin/sh\n"
@@ -148,7 +153,7 @@ def check_order(cc, tmp):
     try:
         for late, root, binary, env, _ in starts:
             made = root / "made"
-            for name in ("bird-readahead", "bird-picture", "bird-crashlog", "bird-bluetooth", "powerstate", "pipewire"):
+            for name in ("bird-readahead", "bird-picture", "bird-crashlog", "bird-second-card", "bird-bluetooth", "powerstate", "pipewire"):
                 wait_for(lambda: (made / name).exists(), f"{name} with {late} late")
             client = root / "systemctl"
             client.symlink_to(binary)
@@ -156,6 +161,13 @@ def check_order(cc, tmp):
                 asked = subprocess.run([client, "start", name], env=env, capture_output=True, text=True)
                 assert asked.returncode == 0, (late, name, asked.stderr)
             early |= set((root / "early").read_text().splitlines()) if (root / "early").exists() else set()
+            if late == "nothing":
+                log = root / "run/bird/log/init"
+                pids = lambda: re.findall(r"essway start pid (\d+)", log.read_text())
+                assert "rocknix-automount exit code 1" in log.read_text()
+                wait_for(pids, "the menu's supervisor without the storage check")
+                os.kill(int(pids()[0]), 9)
+                wait_for(lambda: len(pids()) == 2, "the menu's supervisor again after a crash")
     finally:
         for *_, init in starts:
             init.terminate()
@@ -190,8 +202,9 @@ def main():
         root.mkdir()
         binary = tmp / "bird-init"
         subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers",
-                        f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-o", binary, SOURCE],
-                       check=True)
+                        f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-DSHUTDOWN_LIMIT_MS=4000", "-DCARD_STUCK_MS=1500",
+                        "-DRESTART_SETTLED_MS=1000", "-DRESTART_PAUSE_MAX_MS=500",
+                        "-o", binary, SOURCE], check=True)
         env = {"BIRD_INIT_ROOT": str(root), "PATH": "/usr/bin:/bin"}
         boot = "0123abcd-0000-4000-8000-000000000001"
         (root / "proc/sys/kernel/random").mkdir(parents=True)
@@ -210,6 +223,8 @@ def main():
             log = (root / "run/bird/log/init").read_text()
             assert log.index("b start") < log.index("c start"), log
             wait_for(lambda: len(lines(root / "flaky")) == 3, "two restarts of flaky")
+            wait_for(lambda: len(lines(root / "crashy")) == 2, "a restart after the clean-up")
+            assert not (root / "too-early").exists(), "restarted before its clean-up was done"
             time.sleep(0.2)
             assert len(lines(root / "flaky")) == 3, "flaky restarted after it stayed up"
             assert not (root / "ran-needs").exists(), "ran despite a failed requirement"
@@ -231,6 +246,7 @@ def main():
                 return ctl.recv(160).decode()
 
             assert ask("start after-slow") == "ok"
+            assert ask("restart after-slow") == "ok"    # still waits for its order
             assert ask("state broken").startswith("failed"), ask("state broken")
             wait_for(lambda: (root / "after-slow").exists() or ask("state after-slow").startswith("done"),
                      "requested service after its order")
@@ -263,13 +279,23 @@ def main():
             wait_for(lambda: ask("state needs-bus").startswith("running"), "a stopped requirement pulled in")
             wait_for(lambda: lines(root / "bus") == ["bus", "bus"], "the bus started again")
 
+            # A oneshot that never ends holds what comes after it only so long.
+            wait_for(lambda: (root / "after-hangs").exists(), "what comes after a hung oneshot")
+            assert ask("state hangs").startswith("running"), ask("state hangs")
+            log = (root / "run/bird/log/init").read_text()
+            assert log.index("hangs still runs after 400 ms") < log.index("after-hangs start"), log
+            assert "in-time still runs" not in log and len(lines(root / "after-in-time")) == 1, log
+
+            wait_for(lambda: ask("state late").startswith("done"), "the end of a oneshot after its limit")
+            assert len(lines(root / "after-late")) == 1
+
             # A bus name for readiness, asked of a fake dbus-send.
             fake = root / "dbus-send"
             fake.write_text('#!/bin/sh\nfor a; do n=${a#string:}; done\n[ -e "$T/name-$n" ]\n')
             fake.chmod(0o755)
             assert ask("start needs-named") == "ok"
             wait_for(lambda: (root / "needs-named").exists(), "a requirement up once on the bus")
-            assert ask("state needs-named").startswith("done")
+            wait_for(lambda: ask("state needs-named").startswith("done"), "its end")
 
             # The systemctl-shaped client in the same binary.
             ctl_bin = tmp / "systemctl"
@@ -282,8 +308,42 @@ def main():
             assert systemctl("is-active", "--quiet", "broken").returncode == 3
             assert systemctl("start", "c.service").returncode == 0
             assert systemctl("start", "broken").returncode == 1
+            # A running service ends first and then starts again, once.
+            old = ask("state b").split()[2]
+            assert systemctl("restart", "b").returncode == 0
+            assert ask("state b").startswith("running") and ask("state b").split()[2] != old, ask("state b")
             assert systemctl("start", "nothing").returncode == 1
             assert systemctl("list-jobs").returncode == 1
+
+            # The pause doubles from 0.1 s to its limit of 0.5 s, and starts over after a while up.
+            wait_for(lambda: len(lines(root / "backs-off")) == 7, "every restart that backs off")
+            at = [int(x) / 1e9 for x in lines(root / "backs-off")]
+            pauses = [b - a for a, b in zip(at, at[1:6])]
+            assert all(want <= got for want, got in zip((0.1, 0.2, 0.4, 0.5, 0.5), pauses)), pauses
+            again_after = at[6] - int((root / "settled").read_text()) / 1e9
+            assert 0.1 <= again_after < 0.4, again_after
+
+            # A stray TERM brings it back, a stop does not.
+            wait_for(lambda: len(lines(root / "stays")) == 1, "stays")
+            time.sleep(0.1)
+            os.kill(int(lines(root / "stays")[0]), signal.SIGTERM)
+            wait_for(lambda: len(lines(root / "stays")) == 2, "the start after a stray TERM")
+            assert systemctl("stop", "stays").returncode == 0
+            wait_for(lambda: ask("state stays").startswith("stopped"), "a stop that lasts")
+            time.sleep(0.3)
+            assert len(lines(root / "stays")) == 2 and ask("state stays").startswith("stopped")
+
+            # A restart ends the old one, and its clean-up, before the new one starts.
+            wait_for(lambda: len(lines(root / "single")) == 1, "single")
+            assert systemctl("restart", "single").returncode == 0
+            assert ask("state single").startswith("running"), ask("state single")
+            wait_for(lambda: len(lines(root / "single")) == 2, "the restarted one's first line")
+            assert systemctl("--no-block", "restart", "single").returncode == 0
+            wait_for(lambda: len(lines(root / "single")) == 3, "a restart nobody waits for")
+            assert not (root / "two").exists(), "two of one service at once"
+            assert systemctl("stop", "single").returncode == 0
+            assert systemctl("restart", "single").returncode == 0
+            wait_for(lambda: len(lines(root / "single")) == 4, "a restart of a stopped service")
 
             # show, kill and list-units, as the game and compositor cleanup use them.
             def show(*args):
@@ -373,6 +433,51 @@ def main():
             log = (root / "run/bird/log/init").read_text()
             assert "stubborn did not stop, killing" in log, log
             assert "all services stopped" in log, log
+            # What cleans up after a service hangs. The end comes all the same,
+            # and such a service does not start again beside it.
+            (root / "hang-post").touch()
+            (root / "crashy").unlink()
+            last = subprocess.Popen([binary], env=env)
+            wait_for(lambda: len(lines(root / "crashy")) == 1, "the service that dies once")
+            time.sleep(0.5)
+            assert len(lines(root / "crashy")) == 1, "restarted beside its own clean-up"
+            started = time.monotonic()
+            last.terminate()
+            assert last.wait(30) == 0
+            assert 3 <= time.monotonic() - started < 12, "the limit for a stuck service"
+            assert "services left behind" in (root / "run/bird/log/init").read_text()
+            # The same with a card that has a request waiting: given up on when it finishes
+            # nothing, waited for (here to the limit for services) while it finishes some.
+            stat = root / "sys/block/mmcblk0/stat"
+            stat.parent.mkdir(parents=True)
+            second = root / "sys/block/mmcblk1/stat"
+            second.parent.mkdir(parents=True)
+            # The last time the first card works on and the second one is stuck: a game may
+            # still be saving to the first, so that ends no wait before the cards are put away.
+            for finishing, stuck in (False, 0), (True, 0), (True, 1):
+                (root / "crashy").unlink()
+                second.write_text(f"9 0 0 0 0 0 0 0 {stuck} 0 0\n")
+                done = 5
+                stat.write_text(f"{done} 0 0 0 7 0 0 0 1 0 0\n")
+                last = subprocess.Popen([binary], env=env)
+                wait_for(lambda: len(lines(root / "crashy")) == 1, "the service that dies once")
+                time.sleep(0.3)
+                started = time.monotonic()
+                last.terminate()
+                while last.poll() is None and time.monotonic() - started < 30:
+                    time.sleep(0.2)
+                    done += finishing
+                    new = stat.with_name("new")
+                    new.write_text(f"{done} 0 0 0 7 0 0 0 1 0 0\n")
+                    new.rename(stat)
+                assert last.returncode == 0, last.returncode
+                took, log = time.monotonic() - started, (root / "run/bird/log/init").read_text()
+                # The log keeps the runs before this one.
+                end = log.rpartition(" shutdown ")[2]
+                gave_up = "gave up on the card: requests wait and the card finishes none" in end
+                assert "second card" not in end, end
+                assert gave_up == (not finishing), (finishing, log)
+                assert took >= 3.5 if not gave_up else 1.4 <= took < 3.5, (finishing, took)
         finally:
             if init.poll() is None:
                 init.terminate()  # an ordered stop of every service
@@ -383,7 +488,7 @@ def main():
                     init.wait()
         print("ok - bird-init ordering, restarts, control socket and ordered stop")
         check_order(cc, tmp)
-    print("ok - nothing in the real table starts before what it uses")
+    print("ok - nothing in the real table starts before what it uses, and the menu's supervisor comes back")
 
 
 if __name__ == "__main__":

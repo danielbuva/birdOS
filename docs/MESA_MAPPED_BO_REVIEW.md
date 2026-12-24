@@ -1,4 +1,7 @@
-# Panfrost cached CPU mapping (verified host lifecycle; proposed patch)
+# Panfrost cached CPU mapping (verified host lifecycle; in the recipe for build 19)
+
+Measured on A and taken on 2026-12-24: [result](UPSTREAM_FIXES.md#measure-before-deciding). The review below is
+from before that.
 
 Current Mesa 24.0.9, official archive SHA-256
 51aa686ca4060e38711a9e8f60c8f1efaa516baf411946ed7f2c265cd582ca4c;
@@ -11,7 +14,7 @@ nuubOS at 7be237d327576ab97c873c89740e2e602ea515cb,
 patch SHA-256 74ea946112e5afaf624403893f134dfec2900b651eb093c74fa272538a421952.
 Their source is newer (25.0.6); our file is `src/panfrost/lib/pan_bo.c`.
 MIT source copyright and author attribution retained. Adapt only the
-three mapping-lifetime changes. No build selects this patch.
+three mapping-lifetime changes.
 
 Ordinary release previously unmapped before putting a BO in the cache.
 Move unmap to the common final free, before zeroing the object, unbinding
@@ -50,6 +53,28 @@ changes; real frame correctness, save/resume both ways, context loss,
 import/export, delayed maps, real pressure/purge/eviction, and
 canonical ARM32/ARM64 linking on target are separate gates.
 Do not select or benchmark as production until those are checked.
+
+## On a handheld, when memory is short (C, 2026-12-24: passed)
+
+Real memory pressure without filling memory: writing 2 to `/proc/sys/vm/drop_caches` calls every
+shrinker, and Panfrost's takes back just the buffers that wait. `dmesg` says "Purging N bytes".
+Build 17, the driver laid over it in memory, 1416 MHz, checksums of the loaded driver compared.
+
+[mesa-mapped-bo-unit.c](../tools/cloud/mesa-mapped-bo-unit.c), `120 purge`, compares every pixel it draws. `5 wrong`
+failed all four times, as it must.
+
+| Program, driver | Pixels compared | Wrong | "Purging" lines, shown and held back | Bytes in those shown |
+| --- | ---: | ---: | ---: | ---: |
+| 64 bit, build 17's | 433 million | 0 | 240 + 2,144 | 103 MB |
+| 64 bit, with the patch | 443 million | 0 | 240 + 2,230 | 110 MB |
+| 32 bit, build 17's | 439 million | 0 | 240 + 2,251 | 109 MB |
+| 32 bit, with the patch | 440 million | 0 | 240 + 2,225 | 109 MB |
+
+With the patch and a purge every 0.5 s: Soulcalibur five minutes (349 MB in the lines shown) and Super
+Mario 64 five and a half (409 MB), no crash and no other graphics message from the kernel. Pictures against runs
+without purges or with build 17's driver: 11 of 31 and 17 of 30 pairs the same to the pixel, the others the
+same scene a few frames apart. Positions of Soulcalibur, Super Mario 64 and WipEout Pure open
+in the other driver, both ways. Not tried: a 32-bit port (C has none), a lost graphics context.
 
 ## Native source link (verified host, no GPU)
 

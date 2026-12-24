@@ -25,7 +25,7 @@ usage:
 COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
   bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester
-  bird-early-fifo bird-early-init bird-wait-tf1 bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
+  bird-early-fifo bird-early-init bird-wait-tf1 bird-hand-over bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
   bird-grow
   bird-panel
   bird-rescue (needs BIRD_RESCUE_TRUST_DIR, see provision/rescue.py)
@@ -218,7 +218,8 @@ compile_launcher() {
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
-			MAX_BYTES=632000
+			# +2 KB: the second card's row.
+			MAX_BYTES=634000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
@@ -246,7 +247,7 @@ compile_worker() {
 	OUTPUT_PATH=$3
 	INCLUDE_LAUNCHER=0
 	case "$COMPONENT" in
-		bird-early-fifo|bird-early-init|bird-wait-tf1)
+		bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over)
 			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/$COMPONENT.c
 			STATIC_ERROR='early boot helper is not static AArch64'
 			INTERP_ERROR='early boot helper unexpectedly has an interpreter'
@@ -371,7 +372,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

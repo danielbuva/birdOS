@@ -31,6 +31,8 @@ dev["EXPECTED_INPUTS"].clear()
 dev["EXPECTED_INPUTS"].update(INPUT_PATHS)
 dev["OPTIONAL_SOURCE_KERNEL_INPUTS"].clear()
 digest = dev["sha256_file"]
+# 1 leaves out of dtb.img what Linux only reads to skip it (small_tree.py). Has run on no handheld.
+SMALL_TREE = 0
 
 
 def source_input_header():
@@ -75,6 +77,9 @@ def display(card, dtb, hdmi):
     # The audio session routes HDMI sound itself (docs/HDMI.md).
     if hdmi == "on":
         install(dtb, target)
+    if SMALL_TREE:
+        import small_tree
+        target.write_bytes(small_tree.shrink(target.read_bytes())[0])
 
 
 def native_player(path):
@@ -120,8 +125,8 @@ def compose(work, release, hdmi, profile="console-full"):
     for name in ("mount-storage.sh", "post-flash.sh"):
         install(STOCK / name, card / name, True)
     bind_inputs(card / "post-flash.sh")
-    for name in ("bird-log-prune.py", "bird-port-notice.py", "bird-library-index.py", "generate-launcher-catalog.py",
-                 "bird-device-contract.tsv"):
+    for name in ("bird-log-prune.py", "bird-port-notice.py", "bird-library-index.py", "bird-second-card.py",
+                 "generate-launcher-catalog.py", "bird-device-contract.tsv"):
         install(ROOT / name, bird / name, name.startswith("bird-") and name.endswith(".py"))
     # Tools > Update. Outside bird/, so no boot reads or hashes it.
     (card / "update").mkdir()

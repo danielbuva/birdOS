@@ -87,6 +87,38 @@ left is reading fewer bytes, in longer runs, while something else happens.
    and 23.0 at normal priority (n=360 each). The read takes 0.67 s after a
    restart, 0.39 s at normal priority. Not measured in the boot itself, or
    before a large game.
+   **On main, in no build: by exact list, and unpacked.** That read left the unpacking to
+   the game's start, and stopped before the driver's end. `bird-ready unpack` now reads one
+   byte of every 128 KiB of the [files a first game opens](../tools/system/first-game.txt),
+   which leaves them unpacked in memory (53 MB of page cache, dropped when memory is short).
+   It runs as soon as a game can start, before `bird-coldplug`, so Wi-Fi, Bluetooth and a
+   Bluetooth controller come a second later. A read that hangs holds them back 4 seconds and no
+   longer. If a game is chosen meanwhile, `bird-coldplug` waits its usual 4 seconds after the read.
+   `bird-ready last` then reads the core and the file
+   of the game played last, up to 32 MB, and the kiosk that shows every program but RetroArch.
+   It stops when a game starts. A, 1416 MHz, press to the game's own first frame, medians of 4 in ms. SNES
+   and N64 on build 17 with `bird-ready` itself, 2026-12-24, Game Boy on build 15 with a stand-in. Game Boy
+   begins with a picture, the other two with black:
+
+   | | SNES, 6 MB | N64, 8 MB | Game Boy |
+   | --- | ---: | ---: | ---: |
+   | Nothing in memory | 1602 | 1638 | 1087 |
+   | After `unpack` | 848 | 914 | 288 |
+   | After `unpack` and `last` | 559 | 476 | |
+   | Second start | 499 | 448 | 242 |
+   | Pressed as `unpack` and `last` begin, another game played last | 1296 | 1434 | 779 |
+
+   Which blocks of a program [laid out by use](../tools/system/start-order.awk) count is worked out from its sections at each
+   build, by [start-blocks.py](../tools/system/start-blocks.py). It stops the build if a new version has left its list behind.
+   `unpack` takes 0.9 to 1.0 s and `last` 0.3 to 0.5 s. `last` ends within 1 ms of a game's start. `unpack`
+   goes on for what the game itself needs next and ends before its first frame. Nothing is left running.
+
+   **Its idle priority has no effect on SYSTEM.** That is a loop device over the page cache, and the kernel's loop
+   worker reads the card at normal priority, whatever the reader's is ([loop.c](https://github.com/torvalds/linux/blob/v7.0/drivers/block/loop.c#L391)
+   passes it on for direct I/O only). But one block at a time is on its way, so the harm is small: 4 KiB random
+   reads beside it take 0.64 ms in the median instead of 0.60, and one in six waits for a whole block, 6.5 ms at
+   p95 and 11.6 at worst (0.67 and 4.0 alone). With normal priority it is the same. Owed: the read after a
+   real restart, and the time to Wi-Fi.
 3. **Card read-ahead: keep 128.** 256 in `/sys/block/mmcblk0/queue/read_ahead_kb`
    gave 1.33 s against 1.34 (n=4, caches dropped). Large ROMs not tried.
 4. **Write-back limit: rejected, keep the kernel's defaults.** A copy over USB

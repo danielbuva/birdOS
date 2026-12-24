@@ -216,6 +216,46 @@ the pinned SDK, not run on a unit.
 The ALSA plugin, Pulse and SDL clients have no such place: each application
 would have to reopen its device, so they stay silent until left.
 
+## How a game's sound begins
+
+**On `main` since December 24, 2026, in no build, not yet heard on a unit.** dani heard Crazy Taxi on C (build 17)
+begin suddenly and with a click at every start. Recordings of the speaker's monitor show a fault in
+what the program delivers, before the amplifier:
+
+| Going on from a saved position | After the first sound |
+| --- | --- |
+| Crazy Taxi on C, build 17, six of six, with its Flycast and build 18's | From nothing to 0.2 of full scale within five samples, 9 to 12 ms of it, a hole of 106 to 118 ms, then clean but for one break of 9 ms |
+| Crazy Taxi on A, two older runs | 12 ms at up to 0.33 of full scale, a hole of 106 and 117 ms, then eight or nine short ones up to 0.65 s |
+| Soulcalibur on A, eleven runs, five Flycast builds | The same burst, a hole of 116 to 127 ms, then two to six short ones up to 0.71 s |
+
+The core with the disc fix c5be20f (build 18) does it too. Flycast probably has to translate the game's code again
+after a position is loaded; that cause is likely, not measured. From power-on Crazy Taxi fades in by itself (C, four runs),
+and a Game Boy game on C starts small (largest step 0.044). The recordings can't hear the amplifier, which also switches on
+at every start: a click of its own is neither shown nor ruled out.
+
+A game started from power-on is left exactly as it was. When a saved position has been loaded,
+[bird-resume.h](../tools/system/bird-resume.h) tells the [driver](../tools/system/bird-pipewire.patch), and that sound begins like this:
+
+- The first sound waits for the next batch, until one and a half pictures are there. A game that brings them
+  within 50 ms starts there, from its first sample, with a fade of 20 ms. **It loses nothing.**
+- One that doesn't, like Flycast, is behind. The graph gets silence while the ring fills to the level rate control holds
+  anyway and is then read at the normal pace, still silent. After 150 ms without a miss the sound fades in. A miss starts this
+  again, and after one second it is heard anyway. The game's own sound of that time is dropped, so play has no extra delay.
+- Once the sound has begun, the cost is two tests a cycle. The picture never waits for any of this.
+
+**Measured in the emulated guest** (64 ms, twelve starts each, December 24, 2026): from the core handing over its first sound to
+the speaker's monitor, median and range in ms. The core is a stand-in with each system's picture and sound rate, not the real
+one, and plays from its third picture on, where a position is loaded.
+
+| | Before the change | From power-on | Going on |
+| --- | --- | --- | --- |
+| Game Boy (59.73 Hz, 32768 a second) | 33.6 (30.3 to 34.9) | 33.9 (27.8 to 36.0) | 47.9 (42.1 to 51.7), nothing missing, no break |
+| SNES (60.10 Hz, 32040 a second) | 33.7 (30.6 to 34.8) | 33.4 (30.6 to 34.6) | 49.0 (47.3 to 52.7), nothing missing, no break |
+| Stalls 110 ms after its first batch, as Flycast does | 33.8 (30.5 to 35.0), then a hole of 101 to 104 | The same | 314.7 (310.6 to 317.1), no burst, no break |
+
+Only RetroArch does this. PSP, DS and ports have their own sound. Loading a position during play, and pause, are as before.
+Not covered: a game that keeps up for two pictures and stalls after that.
+
 ## Press to sound
 
 From a button to the first changed sample leaving the card's buffer. Before
@@ -262,7 +302,7 @@ At 64 ms and above its sizes are the same as before.
    game wait. The ring now has room for one more picture, unknown to rate control.
 3. **It started empty.** Rate control adds at most 0.5%, so it took seconds to
    reach the half, with a small gap at each late picture. It now starts there with silence.
-   At 64 ms it still starts empty, as shipped: one to three gaps in the first
+   At 64 ms it started empty until [the start was changed](#how-a-games-sound-begins): one to three gaps in the first
    five seconds in some guest runs. The new default should fix that too.
 
 ### What the guest shows

@@ -1,0 +1,569 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// PID 1's start of the services, with a press on a game, a power off and faults
+/// at any moment. The table comes from table.blood (gen.py); settled, pull,
+/// schedule, start, stop and exited follow bird-init.c by hand.
+/// A side check: no birdOS build or test depends on it.
+namespace sm
+
+/// One bit per service in each mask. `made`: what it leaves behind is there (a
+/// oneshot ended well, a service really answers). bird-init knows none of that
+/// for a SIMPLE service without a ready path: it counts it as up at the fork.
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    pub running: u64,
+    pub done: u64,
+    pub failed: u64,
+    pub skipped: u64,
+    pub stopped: u64,
+    pub restarting: u64,
+    pub stopping: u64,
+    pub ready: u64,
+    pub requested: u64,
+    pub made: u64,
+    pub hung: u64,
+    pub stuck: u64,
+    pub faults: u8,
+    /// 0 none, 1 A pressed and in the menu's hands, 2 bird-run waits, 3 plays, 4 back in the menu.
+    pub game: u8,
+    /// What was chosen: 0 a RetroArch game, 1 a silent app (the reader), 2 an app with sound,
+    /// 3 a RetroArch game that bird-run declines and run-content.sh starts.
+    pub kind: u8,
+    /// 1 the profile contract is published, 2 the application contract too.
+    pub contract: u8,
+    pub power: bool,
+    pub shut: bool,
+    pub off: bool,
+    /// The first thing used before it was ready: user + 1 (99 the game) and what + 1.
+    pub who: u8,
+    pub what: u8,
+    /// Something started although what it needs has failed for good.
+    pub broken: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    Exit { i: u8, ok: bool }, Serve { i: u8 }, Restart { i: u8 }, GiveUp { i: u8 },
+    Hang { i: u8 }, Die { i: u8 }, Quit { i: u8 }, Late { i: u8 }, Stuck { i: u8 }, Stopped { i: u8 },
+    Profile, Silent,
+    Press { kind: u8 }, Dispatch, Launch, Timeout,
+    PowerPress, PowerDispatch, Off,
+    /// Someone asks for a service, or to stop one (systemctl).
+    Ask { i: u8 }, StopAsk { i: u8 },
+    /// Nothing happens. Blood lets a run stand still only where no action at all
+    /// is possible, so without this every run would have to press something.
+    Idle,
+}
+
+@derive(Copy)
+pub struct R {
+    /// Services that exist in this run. The rest count as long finished.
+    pub play: u64 = 0u64,
+    pub first_boot: bool = false,
+    /// How many things may go wrong, and which services may do what.
+    pub faults: u8 = 0u8,
+    pub may_fail: u64 = 0u64,
+    pub may_hang: u64 = 0u64,
+    pub may_die: u64 = 0u64,
+    pub may_stick: u64 = 0u64,
+    /// A service that should stay ends by itself, with status 0.
+    pub may_quit: u64 = 0u64,
+    /// The menu's supervisor came back only after a failure (before 7e5041df).
+    pub essway_failure_only: bool = false,
+    pub press: bool = false,
+    pub power: bool = false,
+    /// Oneshots that may take longer than their wait_ms, and still end.
+    pub may_be_late: u64 = 0u64,
+    /// Planted mistake, and the code before 5c397c9e: a hung oneshot has no limit.
+    pub no_limit: bool = false,
+    /// The power off can also come from outside the supervisor, at any moment:
+    /// the power button (bird-standby), card mode, the cable.
+    pub anyone: bool = false,
+    /// Services someone may ask for, and to stop.
+    pub asks: u64 = 0u64,
+    /// Services whose condition (if_exists, unless_exists, a mask) keeps them out.
+    pub unmet: u64 = 0u64,
+    /// Take one `after` out of the table: `user` no longer waits for `used`. 255: none.
+    pub cut_user: u8 = 255u8,
+    pub cut_used: u8 = 255u8,
+    /// The proposal: PipeWire starts when applications are ready.
+    pub pipewire_late: bool = false,
+    /// Planted mistake: bird-run starts without waiting for a contract.
+    pub no_contract_wait: bool = false,
+    /// Planted mistake: bird-run does not wait for RetroArch's views.
+    pub no_views_wait: bool = false,
+    /// Leave out the games run-content.sh starts.
+    pub no_script: bool = false,
+    /// PipeWire no longer waits for bird-mounts.
+    pub pipewire_alone: bool = false,
+    /// Planted mistake: the power off waits for a process that won't die, as
+    /// it did before PID 1 had a limit.
+    pub no_shutdown_limit: bool = false,
+    /// Leave out the gap test-bird-init.py already lists: seatd's socket.
+    pub assume_seatd: bool = false,
+    /// Broken starts are violations too.
+    pub strict: bool = false,
+}
+
+@derive(Copy)
+pub struct M { pub r: R }
+
+pub fn has(mask: u64, i: u8) -> bool { (mask & bit(i)) != 0u64 }
+
+pub fn waiting(s: S, i: u8) -> bool {
+    !has(s.running | s.done | s.failed | s.skipped | s.stopped | s.restarting | s.stopping, i)
+}
+
+pub fn after_now(r: R, i: u8) -> u64 {
+    let a = after_of(i)
+    if r.pipewire_late && i == PIPEWIRE { a = a | bit(ROCKNIX_AUTOSTART) }
+    if r.pipewire_alone && i == PIPEWIRE { a = a & ~bit(BIRD_MOUNTS) }
+    if i == r.cut_user { a = a & ~bit(r.cut_used) }
+    a
+}
+
+pub fn requires_now(r: R, i: u8) -> u64 {
+    let q = requires_of(i)
+    if i == r.cut_user { q = q & ~bit(r.cut_used) }
+    q
+}
+
+/// What a service itself reads. test-bird-init.py's row for rocknix-autostart
+/// stands for a game; here the game is its own actor, and bird-ready's own
+/// needs are the settings and the folders.
+pub fn uses_now(i: u8) -> u64 {
+    // Its row for PipeWire stands for the script's launch, an actor of its own.
+    if i == PIPEWIRE { return bit(BIRD_DEV) }
+    if i == ROCKNIX_AUTOSTART { bit(USERCONFIG) | bit(ROCKNIX_AUTOMOUNT) } else { uses_of(i) }
+}
+
+/// bird-init.c, settled().
+pub fn settled(s: S, i: u8) -> bool {
+    has(s.done | s.failed | s.skipped | s.stopped, i)
+        || (has(s.running, i) && has(s.ready, i))
+        || (waiting(s, i) && has(on_demand_set(), i) && !has(s.requested, i))
+}
+
+pub fn all_settled(s: S, mask: u64) -> bool {
+    let ok = true
+    for i: u8 in 0..N { if has(mask, i) && !settled(s, i) { ok = false } }
+    ok
+}
+
+/// Missing for good: a use of it now is broken rather than early.
+pub fn gone(s: S, i: u8) -> bool {
+    has(s.failed | s.skipped | s.stopped | s.hung, i) || (has(s.done, i) && !has(s.made, i))
+}
+
+/// `who` uses `needs` now.
+pub fn uses(s: S, who: u8, needs: u64) -> S {
+    let t = s
+    for i: u8 in 0..N {
+        if !has(needs, i) || has(s.made, i) { continue }
+        if gone(s, i) {
+            t.broken = true
+        } else if who == 14u8 && i == SEATD {
+            // test-bird-init.py's known gap: nothing orders it, only the game below counts.
+        } else if t.who == 0u8 {
+            t.who = who
+            t.what = i + 1u8
+        }
+    }
+    t
+}
+
+/// bird-init.c, start().
+pub fn start(r: R, s: S, i: u8) -> S {
+    let t = s
+    let b = bit(i)
+    if i == USERCONFIG && !r.first_boot {
+        // Its files are on the card since the first boot.
+        t.skipped = t.skipped | b
+        t.made = t.made | b
+        return t
+    }
+    if has(r.unmet, i) {
+        t.skipped = t.skipped | b
+        return t
+    }
+    t.running = t.running | b
+    t.ready = t.ready & ~b
+    if has(simple_set() & ~probed_set(), i) { t.ready = t.ready | b }
+    let needed = uses_now(i)
+    uses(t, i + 1u8, needed)
+}
+
+/// bird-init.c, schedule() with pull(): every waiting service whose order is met.
+pub fn schedule(r: R, s: S) -> S {
+    let t = s
+    if t.shut { return t }
+    let again = true
+    while again {
+        again = false
+        for i: u8 in 0..N {
+            if !has(r.play, i) || !waiting(t, i) || (has(on_demand_set(), i) && !has(t.requested, i)) { continue }
+            let q = requires_now(r, i)
+            for k: u8 in 0..N {
+                if has(q, k) && has(on_demand_set(), k) && ((waiting(t, k) && !has(t.requested, k)) || has(t.stopped, k)) {
+                    t.stopped = t.stopped & ~bit(k)
+                    t.requested = t.requested | bit(k)
+                    again = true
+                }
+            }
+            if !all_settled(t, after_now(r, i)) || !all_settled(t, q) { continue }
+            if (q & t.failed) != 0u64 {
+                t.skipped = t.skipped | bit(i)
+            } else {
+                t = start(r, t, i)
+            }
+            again = true
+        }
+    }
+    t
+}
+
+pub fn contract_ok(r: R, s: S) -> bool {
+    r.no_contract_wait || s.contract >= contract_need(s.kind)
+}
+
+/// bird-run.h, contracts(): a game and the reader start on the profile
+/// contract, another app waits for the application contract.
+pub fn contract_need(kind: u8) -> u8 { if kind == 2u8 { 2u8 } else { 1u8 } }
+
+pub fn audio_up(s: S) -> bool { has(s.running, PIPEWIRE) && has(s.ready, PIPEWIRE) }
+
+/// The supervisor answers: supervisor.sh runs as essway.
+pub fn supervisor(s: S) -> bool { has(s.running, ESSWAY) && has(s.made, ESSWAY) }
+
+pub fn progress_possible(s: S, i: u8) -> bool { has(s.running, i) && !has(s.hung, i) }
+
+impl verify.Named<A> for M {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.Exit { i, ok } => if ok { "${name(i)} ends well" } else { "${name(i)} fails" },
+            A.Serve { i } => "${name(i)} answers",
+            A.Restart { i } => "${name(i)} starts again",
+            A.GiveUp { i } => "${name(i)} is counted as up after 10 s",
+            A.Hang { i } => "${name(i)} stops getting anywhere",
+            A.Die { i } => "${name(i)} dies",
+            A.Quit { i } => "${name(i)} ends by itself, status 0",
+            A.Late { i } => "${name(i)} still runs at its limit, the rest goes on",
+            A.Stuck { i } => "${name(i)} can't be killed (waits in the card driver)",
+            A.Stopped { i } => "${name(i)} has stopped",
+            A.Profile => "bird-ready publishes the profile contract",
+            A.Silent => "rocknix-autostart ends without a contract",
+            A.Press { kind } => if kind == 0u8 { "press A on a game" } else if kind == 3u8 { "press A on a game the script starts" } else if kind == 1u8 { "press A on a book (no sound)" } else { "press A on an app" },
+            A.Dispatch => "the supervisor takes the press",
+            A.Launch => "the game starts",
+            A.Timeout => "bird-run gives up, back to the menu",
+            A.PowerPress => "choose Power off",
+            A.PowerDispatch => "the supervisor asks for power off",
+            A.Off => "power goes off",
+            A.Ask { i } => "someone asks for ${name(i)}",
+            A.StopAsk { i } => "someone asks to stop ${name(i)}",
+            A.Idle => "nothing else happens",
+        }
+    }
+}
+
+impl verify.Model<S, A> for M {
+    fn init(m: Self, mut out: Vec<S>) {
+        let s = S {
+            running: 0u64, done: 0u64, failed: 0u64, skipped: 0u64, stopped: 0u64, restarting: 0u64,
+            stopping: 0u64, ready: 0u64, requested: 0u64, made: 0u64, hung: 0u64, stuck: 0u64,
+            faults: 0u8, game: 0u8, kind: 0u8, contract: 0u8, power: false, shut: false, off: false,
+            who: 0u8, what: 0u8, broken: false,
+        }
+        for i: u8 in 0..N {
+            if !has(m.r.play, i) {
+                s.done = s.done | bit(i)
+                s.made = s.made | bit(i)
+            }
+        }
+        out.push(schedule(m.r, s))
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.off { return }
+        out.push(A.Idle)
+        let may = s.faults < m.r.faults
+        for i: u8 in 0..N {
+            if !has(m.r.play, i) { continue }
+            let simple = has(simple_set(), i)
+            if has(s.running, i) && !s.shut {
+                if !has(s.hung, i) {
+                    if simple {
+                        if !has(s.made, i) { out.push(A.Serve { i }) }
+                    } else {
+                        out.push(A.Exit { i, ok: true })
+                        if may && has(m.r.may_fail, i) { out.push(A.Exit { i, ok: false }) }
+                    }
+                    if may && has(m.r.may_hang, i) && !(simple && has(s.made, i)) { out.push(A.Hang { i }) }
+                } else if simple && has(probed_set(), i) && !has(s.ready, i) {
+                    out.push(A.GiveUp { i })
+                }
+                if has(limit_set(), i) && !has(s.ready, i) && !m.r.no_limit && (has(s.hung, i) || has(m.r.may_be_late, i)) {
+                    out.push(A.Late { i })
+                }
+                if simple && may && has(m.r.may_die, i) { out.push(A.Die { i }) }
+                if simple && may && has(m.r.may_quit, i) { out.push(A.Quit { i }) }
+            }
+            if has(m.r.asks, i) && !s.shut {
+                if !has(s.running | s.stopping | s.restarting, i) && !(waiting(s, i) && has(s.requested, i)) && !has(s.done, i) { out.push(A.Ask { i }) }
+                if has(s.running | s.restarting, i) { out.push(A.StopAsk { i }) }
+            }
+            if has(s.restarting, i) { out.push(A.Restart { i }) }
+            if has(s.stopping, i) && !has(s.stuck, i) { out.push(A.Stopped { i }) }
+            if may && has(m.r.may_stick, i) && has(s.running | s.stopping, i) && !has(s.stuck, i) {
+                out.push(A.Stuck { i })
+            }
+        }
+        if has(s.running, ROCKNIX_AUTOSTART) && progress_possible(s, ROCKNIX_AUTOSTART) && !s.shut {
+            if s.contract == 0u8 { out.push(A.Profile) }
+            if may && has(m.r.may_fail, ROCKNIX_AUTOSTART) { out.push(A.Silent) }
+        }
+        if s.shut {
+            let left = if m.r.no_shutdown_limit { s.stopping | s.stuck } else { s.stopping & ~s.stuck }
+            if left == 0u64 { out.push(A.Off) }
+            return
+        }
+        if m.r.press && s.game == 0u8 {
+            for kind: u8 in 0..4u8 { if kind != 3u8 || !m.r.no_script { out.push(A.Press { kind }) } }
+        }
+        if s.game == 1u8 && supervisor(s) { out.push(A.Dispatch) }
+        if s.game == 2u8 {
+            // bird-run.h, wait_views(): RetroArch waits until bird-mounts has
+            // ended. The script has no such wait, only PipeWire's order.
+            let held = s.kind == 0u8 && !m.r.no_views_wait && !all_settled(s, bit(BIRD_MOUNTS))
+            // bird-run.h: needs_audio() and audio_ready().
+            let sound = s.kind == 1u8 || audio_up(s)
+            if contract_ok(m.r, s) && sound && !held { out.push(A.Launch) }
+            // Its waits end by time: only worth a step when something went wrong.
+            if s.faults > 0u8 { out.push(A.Timeout) }
+        }
+        if m.r.power && !s.power { out.push(A.PowerPress) }
+        if (s.power && supervisor(s)) || m.r.anyone { out.push(A.PowerDispatch) }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        if a == A.Idle { return Option.Some { value: s } }
+        Option.Some { value: schedule(m.r, raw(m, s, a)) }
+    }
+
+    fn check(m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.who != 0u8 {
+            broken.push(verify.FailureId.invariant("early", verify.FailureKind.Custom("used before it is ready")))
+        }
+        if m.r.strict && s.broken {
+            broken.push(verify.FailureId.invariant("broken", verify.FailureKind.Custom("started on something that failed")))
+        }
+    }
+}
+
+/// A service that should stay is gone. `again`: those bird-init starts again.
+pub fn svc_ended(s: S, i: u8, again: u64) -> S {
+    let t = s
+    let b = bit(i)
+    t.faults = t.faults + 1u8
+    t.running = t.running & ~b
+    t.ready = t.ready & ~b
+    t.made = t.made & ~b
+    if has(again, i) { t.restarting = t.restarting | b } else { t.failed = t.failed | b }
+    // What the supervisor started dies with it, a game included,
+    // and bird-scope recover puts the menu back (restart.blood).
+    if i == ESSWAY && (t.game == 2u8 || t.game == 3u8) { t.game = 4u8 }
+    t
+}
+
+/// What an action itself does, before bird-init looks at the waiting services.
+pub fn raw(m: M, s: S, a: A) -> S {
+    let t = s
+    match (a) {
+        A.Exit { i, ok } => {
+            let b = bit(i)
+            t.running = t.running & ~b
+            t.ready = t.ready & ~b
+            if ok {
+                t.done = t.done | b
+                t.made = t.made | b
+                if i == ROCKNIX_AUTOSTART { t.contract = 2u8 }
+            } else {
+                t.faults = t.faults + 1u8
+                if has(ignore_set(), i) { t.done = t.done | b } else { t.failed = t.failed | b }
+            }
+        },
+        A.Silent => {
+            // bird-autostart ends with status 0 whether or not 999-export published.
+            t.faults = t.faults + 1u8
+            t.running = t.running & ~bit(ROCKNIX_AUTOSTART)
+            t.done = t.done | bit(ROCKNIX_AUTOSTART)
+        },
+        A.Profile => { t.contract = 1u8 },
+        A.Serve { i } => {
+            t.made = t.made | bit(i)
+            t.ready = t.ready | bit(i)
+        },
+        A.Late { i } => { t.ready = t.ready | bit(i) },
+        A.GiveUp { i } => { t.ready = t.ready | bit(i) },
+        A.Hang { i } => {
+            t.hung = t.hung | bit(i)
+            t.faults = t.faults + 1u8
+        },
+        A.Die { i } => { t = svc_ended(t, i, on_failure_set() | always_set()) },
+        A.Quit { i } => {
+            // Only ALWAYS starts one again that ended with 0.
+            t = svc_ended(t, i, if m.r.essway_failure_only { always_set() & ~bit(ESSWAY) } else { always_set() })
+            if has(t.failed & ~s.failed, i) {
+                t.failed = t.failed & ~bit(i)
+                t.stopped = t.stopped | bit(i)
+            }
+        },
+        A.Restart { i } => {
+            t.restarting = t.restarting & ~bit(i)
+            t = start(m.r, t, i)
+        },
+        A.Stuck { i } => {
+            t.stuck = t.stuck | bit(i)
+            t.hung = t.hung | bit(i)
+            t.faults = t.faults + 1u8
+        },
+        A.Stopped { i } => {
+            t.stopping = t.stopping & ~bit(i)
+            t.stopped = t.stopped | bit(i)
+        },
+        A.Press { kind } => {
+            t.game = 1u8
+            t.kind = kind
+        },
+        A.Dispatch => {
+            t.game = 2u8
+            // wait_contract() asks for the job; bird-init restarts one that failed.
+            if t.contract == 0u8 && has(t.failed | t.stopped, ROCKNIX_AUTOSTART) {
+                t.failed = t.failed & ~bit(ROCKNIX_AUTOSTART)
+                t.stopped = t.stopped & ~bit(ROCKNIX_AUTOSTART)
+                t.requested = t.requested | bit(ROCKNIX_AUTOSTART)
+            }
+        },
+        A.Launch => {
+            t.game = 3u8
+            let retro = t.kind == 0u8 || t.kind == 3u8
+            let needs = if retro { needs_retro() } else { needs_kiosk() }
+            if t.kind == 1u8 { needs = needs & ~bit(PIPEWIRE) }
+            // The views are RetroArch's alone (bird-init.h).
+            if !retro { needs = needs & ~bit(BIRD_MOUNTS) }
+            // 31 stands for the contract itself.
+            if t.contract < contract_need(t.kind) && t.who == 0u8 {
+                t.who = 99u8
+                t.what = 32u8
+            }
+            if m.r.assume_seatd { needs = needs & ~bit(SEATD) }
+            t = uses(t, 99u8, needs)
+        },
+        A.Timeout => { t.game = 4u8 },
+        A.PowerPress => { t.power = true },
+        A.PowerDispatch => {
+            // bird-init.c, begin_shutdown() and stop().
+            t.shut = true
+            t.stopping = t.stopping | t.running
+            t.running = 0u64
+            t.ready = 0u64
+            t.stopped = t.stopped | t.restarting
+            t.restarting = 0u64
+            t.requested = 0u64
+        },
+        A.Off => { t.off = true },
+        A.Ask { i } => {
+            // bird-init.c, control().
+            let b = bit(i)
+            t.done = t.done & ~b
+            t.failed = t.failed & ~b
+            t.skipped = t.skipped & ~b
+            t.stopped = t.stopped & ~b
+            t.requested = t.requested | b
+        },
+        A.StopAsk { i } => {
+            let b = bit(i)
+            if has(s.restarting, i) { t.stopped = t.stopped | b } else { t.stopping = t.stopping | b }
+            t.running = t.running & ~b
+            t.restarting = t.restarting & ~b
+            t.ready = t.ready & ~b
+            t.made = t.made & ~b
+        },
+        A.Idle => {},
+    }
+    t
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum P { Pressed, Answered, PowerWanted, IsOff, MenuServed, DevicesLoaded, SecondCard }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum L { Svc { i: u8 }, Dispatch, Launch, Timeout, Profile, PowerDispatch, Off }
+
+impl verify.Temporal<S, A, P, L> for M {
+    fn law(_m: Self, a: A) -> Option<L> {
+        match (a) {
+            A.Exit { i, .. } => Option.Some(L.Svc { i }),
+            A.Serve { i } => Option.Some(L.Svc { i }),
+            A.Restart { i } => Option.Some(L.Svc { i }),
+            A.Late { i } => Option.Some(L.Svc { i }),
+            A.GiveUp { i } => Option.Some(L.Svc { i }),
+            A.Stopped { i } => Option.Some(L.Svc { i }),
+            A.Dispatch => Option.Some(L.Dispatch),
+            A.Launch => Option.Some(L.Launch),
+            A.Timeout => Option.Some(L.Timeout),
+            A.Profile => Option.Some(L.Profile),
+            A.PowerDispatch => Option.Some(L.PowerDispatch),
+            A.Off => Option.Some(L.Off),
+            _ => Option<L>.None,
+        }
+    }
+    fn law_bit(_m: Self, l: L) -> u8 {
+        match (l) {
+            L.Svc { i } => i,
+            L.Dispatch => 40u8,
+            L.Launch => 41u8,
+            L.Timeout => 42u8,
+            L.Profile => 43u8,
+            L.PowerDispatch => 44u8,
+            L.Off => 45u8,
+        }
+    }
+    fn holds(_m: Self, p: P, s: S) -> bool {
+        match (p) {
+            P.Pressed => s.game == 1u8 || s.game == 2u8,
+            P.Answered => s.game == 3u8 || s.game == 4u8 || s.shut,
+            P.PowerWanted => s.power,
+            P.IsOff => s.off,
+            P.MenuServed => supervisor(s) || s.shut,
+            // Wi-Fi's, Bluetooth's and the crash log's drivers.
+            P.DevicesLoaded => has(s.made, BIRD_COLDPLUG) || s.shut,
+            P.SecondCard => has(s.made, BIRD_SECOND_CARD) || s.shut,
+        }
+    }
+    fn properties(m: Self, mut props: Vec<verify.Property<P>>, mut fair: Vec<verify.Fairness<L>>) {
+        props.push(verify.Property.LeadsTo { trigger: P.Pressed, response: P.Answered })
+        for i: u8 in 0..N {
+            if has(m.r.play, i) { fair.push(verify.Fairness.Weak { law: L.Svc { i } }) }
+        }
+        fair.push(verify.Fairness.Weak { law: L.Dispatch })
+        fair.push(verify.Fairness.Weak { law: L.Launch })
+        fair.push(verify.Fairness.Weak { law: L.Timeout })
+        fair.push(verify.Fairness.Weak { law: L.Profile })
+        fair.push(verify.Fairness.Weak { law: L.PowerDispatch })
+        fair.push(verify.Fairness.Weak { law: L.Off })
+    }
+}
+
+/// Everything a press, the supervisor and a ready start wait for, and the replay.
+pub fn core_set() -> u64 {
+    bit(USERCONFIG) | bit(BIRD_MOUNTS) | bit(BIRD_DEV) | bit(PIPEWIRE) | bit(SEATD) | bit(ROCKNIX_AUTOMOUNT)
+        | bit(POWERSTATE) | bit(ESSWAY) | bit(ROCKNIX_AUTOSTART) | bit(BIRD_HWDB) | bit(BIRD_COLDPLUG)
+        | bit(BIRD_READAHEAD)
+}
+
+/// The whole table but the on-demand services.
+pub fn boot_set() -> u64 {
+    let all = 0u64
+    for i: u8 in 0..N { all = all | bit(i) }
+    all & ~on_demand_set()
+}

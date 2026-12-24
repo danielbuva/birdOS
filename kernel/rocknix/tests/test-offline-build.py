@@ -261,6 +261,22 @@ class Retiring(BuildFixture):
         u.accept_build(self.flash, self.data, self.pub)
         self.assertEqual(u.stored_builds(self.data), ["v2"])
 
+    def test_a_cut_deletion_that_left_only_short_names(self):
+        """FAT keeps the long name in other entries, sometimes in another sector."""
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        boot = u.paths(self.flash, self.data, "v1")[0]
+        for name, short in (("dtb.img", "DTB.IMG"), ("bird-initramfs.cpio.gz", "BIRD-I~1.GZ"), (".complete", "COMPLE~1"),
+                            ("bird/run-content.sh", "bird/RUN-CO~1.SH"), ("bird", "BIRD")):
+            (boot/name).rename(boot/short)
+        for name in ("notes.txt", "Notes", "XDTB.IMG", "BIRD/EXTRA/DTB.IMG"):
+            put(boot, name, b"")
+            with self.assertRaisesRegex(ValueError, "changed retirement|unexpected installed"):
+                u.accept_build(self.flash, self.data, self.pub)
+            (boot/name).unlink()
+        (boot/"BIRD/EXTRA").rmdir()
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual((u.stored_builds(self.data), boot.exists()), (["v2"], False))
+
 
 class Packs(BuildFixture):
     """A build whose optional parts a card may leave out (docs/CHOICES.md)."""
@@ -507,6 +523,37 @@ class OneBuild(BuildFixture):
             put(u.staging(tree), name, b"")
         u.install_build(self.flash, self.data, v2, self.pub)
         self.assertEqual(self.active(), "v2")
+
+    def test_half_a_description_does_not_stop_the_next_update(self):
+        """A cut between build.json and build.sig, or while an older one is deleted."""
+        v2, v3 = self.bundle("v2", 2, 1), self.bundle("v3", 3, 1)
+
+        def stop(at):
+            count = [0]
+
+            def step(path, synced=u.sync_volume):
+                synced(path)
+                count[0] += 1
+                if count[0] == at:
+                    raise InterruptedError
+            return patch.object(u, "sync_volume", step)
+        for member in u.BUILD_MEMBERS:
+            for at in range(1, 40):
+                u.install_build(self.flash, self.data, v2, self.pub)
+                u.revert_build(self.flash, self.data, self.pub)
+                (self.data/f"Bird/runtime/v2.{member}").unlink()
+                with self.assertRaisesRegex(ValueError, "previous update first"):
+                    u.install_build(self.flash, self.data, v3, self.pub)
+                with stop(at), contextlib.suppress(InterruptedError):
+                    u.accept_build(self.flash, self.data, self.pub)
+                    break  # Not cut any more.
+                u.accept_build(self.flash, self.data, self.pub)
+            self.assertGreater(at, 5)
+            self.assertEqual(u.stored_builds(self.data), ["v1"])
+            self.assertEqual([p.name for root in u.paths(self.flash, self.data, "v1")
+                              for p in root.parent.iterdir() if p.is_dir()], ["v1", "v1"])
+        u.install_build(self.flash, self.data, v3, self.pub)
+        self.assertEqual(self.active(), "v3")
 
     def test_either_trusted_key(self):
         for number, key in ((2, self.spare), (3, self.key)):

@@ -66,10 +66,10 @@ Gains are to the usable menu unless they say otherwise. Bytes are taken at 23.8 
 | 1 | **Jump while the archive is still being copied** ([below](#1-the-card-runs-on-across-the-jump)) | **about 35 ms** | Medium | Emulated: a late, a failed and a missing piece. Then A from memory, 20 starts | **Yes** |
 | 2 | **A start kernel, the rest as modules in the same stream** ([below](#2-a-kernel-in-two-parts)) | 28 for the first set, **up to about 120** | Medium. Every module must be there before its first user | Guest with all device numbers, then A from memory | The first set is Dot's. The scale and the stream are new |
 | 3 | **Files for storage and applications in the same stream**: BIRD's 70 as one pack, PID 1, `bird-ready` | 0 to the menu, **50 to 90 to a game** | Medium. The release check must cover the pack before anything in it is used | Guest, then A | The one pack is the boot thread's idea (about 50). Reading it across the jump is new |
-| 4 | **Train the RAM once with the known size**, then check it. Now four times | 16 | High. It is still live training at every start, but it touches the RAM code | Register trace, then many starts and a copy test | [Audit finding 10](BOOT_AUDIT.md#to-the-menu). **dani decides** |
+| 4 | **Train the RAM once with the known size**, then check it. Now four times | 16 | High. It is still live training at every start, but it touches the RAM code | Register trace, then many starts and a copy test | [Written, in no loader](LPDDR3.md#trained-once). A trial needs dani's OK |
 | 5 | **Card set-up beside RAM training** | about 7 after idea 6, 11 without | High. Needs a card routine in on-chip memory and register writes during training, which [today's rule excludes](FIRST_STAGE_RESULTS.md#overlap-with-live-ram-setup) | As 4 | Rejected before for that rule. **dani decides** |
-| 6 | **Leave 400 kHz as soon as the card has its address.** 1,614 of 2,230 clocks come after that point, and the card rules allow up to 25 MHz there | **about 4** | Low to medium. Old cards. The existing second attempt can keep the slow clock | Linked replay, then A with several cards | **Yes** |
-| 7 | **A smaller first stage**, so the ROM reads less. A stage written for this board needs no general image format or tree library | unknown, perhaps 5 to 10 | High, it is a rewrite | First a test: does the ROM's time follow the length in the file's header? | **Yes** |
+| 6 | **Leave 400 kHz as soon as the card has its address.** 1,614 of 2,230 clocks come after that point, and the card rules allow up to 25 MHz there | **about 4** | Low to medium. Old cards. The existing second attempt can keep the slow clock | Linked replay, then A with several cards | **Written, in no loader** ([`spl:card-25mhz`](../kernel/uboot-fast/README.md#build)) |
+| 7 | **A smaller first stage**, so the ROM reads less. A stage written for this board needs no general image format or tree library | unknown, perhaps 5 to 10 | High, it is a rewrite | First a test: does the ROM's time follow the length in the file's header? [One file answers it](../kernel/uboot-fast/README.md#does-the-roms-time-follow-the-first-stages-length) | **Yes** |
 | 8 | **A boot record with the sectors of the files**, instead of selector and directories | 2 to 3 | Medium. The updater must keep it right | Host and emulated | [Known](BOOT_STAGES.md#to-the-menu), worth less since `bird-boot` |
 | 9 | **Start the kernel's read before BL31 runs** | 2 to 3, needs 8 | Medium | Emulated, then A | Yes. Not worth it now |
 
@@ -103,7 +103,7 @@ Counted from the [audit's trace](BOOT_AUDIT.md) of build 15: functions that run 
 This is a lower bound and not a target: error paths and rare hardware never ran in the emulator, and tables come on top.
 
 A start kernel of about 3 MB packed is a guess at what is practical. It would take 126 ms to read instead of 250, or 209 with the
-two size cuts that are already written. What moves out (sound, GPU, USB, network, media, HID) can follow in the stream of idea 1 and
+two size cuts that are already written. **Now counted function by function: 2.1 MB, 88 ms, without moving any part out** ([KERNEL_SPLIT](KERNEL_SPLIT.md#the-finer-split)). What moves out (sound, GPU, USB, network, media, HID) can follow in the stream of idea 1 and
 be in RAM before Linux has found the card, so a game need not wait longer. Fixed device numbers need a rule of their own then.
 
 ### The stage split itself

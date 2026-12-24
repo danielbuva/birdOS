@@ -41,7 +41,7 @@ screen. A dot in the id puts a row on the page before it.
 as activity.
 
 After a change run `./generate-launcher-menu.py`. It writes `launcher/menu.generated.h` and
-refuses a label that would not fit, a tenth row on a page, an unknown action or a row
+refuses a label that would not fit, a tenth row on a page, more than 64 fixed rows behind the roots, an unknown action or a row
 without its page. The menu parses nothing at run time.
 
 - **An app a person installs** needs no line here: [it brings its own](#rows-of-installed-apps).
@@ -56,7 +56,7 @@ without its page. The menu parses nothing at run time.
 
 ## Rows of installed apps
 
-State: on main after build 16, host-tested, in no installed build. The store's own row stays `later` until dani opens it.
+State: in build 17 (on A), host-tested, not yet run there. The store's own row stays `later` until dani opens it.
 
 The rows come from `Bird/apps/installed.tsv`, so an app needs no rebuild and no action number.
 `launcher/menu.tsv` stays the only place for fixed rows. A `later` row such as `tools.clock`
@@ -111,7 +111,8 @@ For all of them:
 
 A setting that is a choice belongs in the tree. The menu draws it like every other row, so
 it lines up, costs no start of a program, and A or left and right change it while the page
-stays open. The line under the list says what the value does. The value shows first and
+stays open. The value stands between chevrons, `< 9 >`, on every setting whose value is known. Both are
+always there, because every setting goes round from its last value to its first. The line under the list says what the value does. The value shows first and
 the card is written after it. If that fails the old value comes back.
 
 L2 and R2 go to the first game of the last or next letter in a list of games, songs, books or films.
@@ -144,6 +145,12 @@ first. It is never there twice. Moving through menus and changing settings don't
 system, app or page. Not on the roots, and under Manage and Quit only on the
 input tester. Places come first in the order they were added, then games in library
 order. Up to 128 places, any number of games. B from something opened there leads back to it.
+
+## Themes
+
+**Manage > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
+A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
+show this page like any other.
 
 ## Tiles
 

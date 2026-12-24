@@ -3,8 +3,8 @@
 birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
 There is one build, the independent system on `main`, with
 [bird-init](docs/SUPERVISOR.md) as PID 1. There is no systemd variant.
-Units A, B and C are all ours for development. B and C run the build and A
-gets the same one. When the latest build proves stable it
+Units A, B and C are all ours for development. A and C run the build. B runs
+PaperPlane as the baseline to beat, so don't install birdOS on it unless dani says so. When the latest build proves stable it
 replaces the previous one everywhere and is its own recovery build: no
 parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
 build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
@@ -32,6 +32,9 @@ only what the task needs:
 | Playtime and screen time: the journal, what is counted, limits | [PLAYTIME](docs/PLAYTIME.md) |
 | RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
+| A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
+| Models of the start, saves, power, updates and the split kernel, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [split kernel](tools/kernel-split/model) |
+| Can a save be lost: model and exFAT power-cut test | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
@@ -41,14 +44,20 @@ only what the task needs:
 | Every instruction from reset to a ready app, counted, with ranked findings (audit) | [BOOT_AUDIT](docs/BOOT_AUDIT.md) |
 | Who calls what in Loader 2, BL31 and bird-boot, with counts: ask the map instead of reading the code | [LOADER_WEB](docs/LOADER_WEB.md) |
 | What in the loader can overlap, move or be rethought, with a timeline and the lowest time in reach (study) | [LOADER_STUDY](docs/LOADER_STUDY.md) |
+| How much of Linux has to arrive before the menu, and the rest after the jump (study) | [KERNEL_SPLIT](docs/KERNEL_SPLIT.md) |
+| Each piece of Linux's work between the jump and the menu, ranked cuts, and whether a game within one second is possible (study) | [LINUX_BEFORE_MENU](docs/LINUX_BEFORE_MENU.md) |
+| Could the loader show a working menu, or only its background, before Linux? No, and why (study) | [MENU_BEFORE_LINUX](docs/MENU_BEFORE_LINUX.md) |
 | Who waits for whom between the usable menu and applications, when a person could first need each step, and ranked changes (study) | [APPS_READY_PATH](docs/APPS_READY_PATH.md) |
+| From A on a game to its first picture, piece by piece, with ranked ideas (study, checked against the recordings) | [GAME_LAUNCH](docs/GAME_LAUNCH.md) |
 | What another firmware for this handheld does at start, ranked for us | [PAPERPLANE_BOOT](docs/PAPERPLANE_BOOT.md) |
 | Its emulators measured against ours, and where we are behind | [PAPERPLANE_GAMES](docs/PAPERPLANE_GAMES.md) |
 | What a person can do there and not here, ranked, with Wi-Fi transfer designed (plan) | [PAPERPLANE_FEATURES](docs/PAPERPLANE_FEATURES.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
 | Owning the whole stack: every inherited part, its verdict and the ranked order (plan) | [OWN_STACK](docs/OWN_STACK.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
-| The start's 70 small files as one packed file (proposal) | [BIRD_PACK](docs/BIRD_PACK.md) |
+| The start's 70 small files as one packed file (on for build 19) | [BIRD_PACK](docs/BIRD_PACK.md) |
+| Converter: a card of another system to birdOS and back, on a computer | [CONVERTER](docs/CONVERTER.md) |
+| Benchmark against the other RG34XX-SP systems: method, filming, film reader, start graphic (plan) | [CFW_BENCHMARK](docs/CFW_BENCHMARK.md) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md), [one-build design](docs/ONE_BUILD_UPDATE.md) |
 | How long the power button is held to start | [POWER_KEY](docs/POWER_KEY.md) |
 | Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |
@@ -77,6 +86,7 @@ only what the task needs:
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |
+| How the Cortex-A53 runs code: pairing, delays, branches, caches, and what it changed | [CORTEX_A53](docs/CORTEX_A53.md) |
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
 | Cloud VM builds and tests | [tools/cloud](tools/cloud/README.md) |
 | Behavior that must not regress | [DEVICE_PROFILE.md](DEVICE_PROFILE.md), [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
@@ -171,9 +181,9 @@ security fixes for every component.
   the 70% development cap and the battery trend. Stop on lost margin.
   Keep operation-specific safety margins for writes and recovery.
   See [screen-off charging](DEV_WORKFLOW.md#screen-off-charging).
-- Keep C's CPU mask fixed after the [unexplained restart](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
-  Avoid wake scripts that cycle CPUs, real hotplug and system sleep on C.
-  Use disposable workloads at the existing mask and simulate transitions.
+- C is an ordinary test unit again (dani, 2026-12-24): its one [unexplained restart](docs/C_RESTART.md) did not come
+  back in a [stress run](docs/C_RESTART.md#the-stress-run-on-c), though the cause is not proven gone. Electrical
+  experiments stay out on every unit, and [deep sleep](docs/DEEP_SLEEP.md) still needs dani's own OK.
 - A new loader, partition layout, boot record, trust model, release or
   production promotion needs dani's decision. The raw loader area is not
   part of ordinary updates.
@@ -194,8 +204,7 @@ run print `skip - reason`. Linux needs `clang`, `lld` and `libclang-rt-dev`.
 CI runs hourly when `main` has an untested commit, and on manual dispatch.
 
 For B and C use the identity-checking wrappers in the private device lab
-guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open and its CPU
-mask fixed.
+guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open.
 
 ```sh
 tools/system/build.sh check      # independent system stages, see its README
@@ -213,7 +222,7 @@ configurator live in `site/` and `configurator/`.
 - No fallback kernel, selector or retry journal exists on the card. A failed
   verification stops for host repair. Keep the active release and its SYSTEM
   intact.
-- Each card keeps its own provisioning, identity and data. B and C share the
+- Each card keeps its own provisioning, identity and data. A and C share the
   SYSTEM of one validated build. Verify recovery before retiring the previous
   build.
 - Add workflow hardening only for an observed failure or a direct risk of

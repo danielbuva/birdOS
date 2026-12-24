@@ -46,6 +46,9 @@ is removed.
 Case differences need no rename on exFAT (case-insensitive), so `roms/snes`
 already works as `ROMS/SNES`.
 
+A card in the second slot is listed as it is. Nothing on it is renamed or
+moved ([SECOND_CARD](SECOND_CARD.md)).
+
 ## Incremental updates
 
 Adding or removing a file changes its folder's mtime. The indexer checks each

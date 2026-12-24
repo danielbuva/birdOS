@@ -18,7 +18,7 @@
 #define UNPACKING	460UL
 #define BLOCK_KB	128UL
 
-static u64 work[0x30000 / 8] __attribute__((aligned(64), section(".noinit")));
+static u64 work[0x30000 / 8] NOINIT;
 static ZSTD_DCtx *zstd;
 static const u8 *source;
 static u8 *target;

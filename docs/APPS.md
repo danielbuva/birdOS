@@ -5,9 +5,9 @@ the handheld (**Manage > Software > Applications**) or by copying one file to th
 (dani, 2026-12-23).
 
 State: **format 1 is a draft to build against. No app and no key is in any build, and nothing is published.**
-The tool that makes packages works on a computer. The handheld's side is on main after build 16: adding,
+The tool that makes packages works on a computer. The handheld's side is in build 17 (on A since 2026-12-24): adding,
 updating, removing, starting, the hooks and the store's screen. It is tested on a computer with real packages and
-in an ARM guest with the real start-up, on no unit. What is firm and what may still move: [the list](#what-may-still-change).
+in an ARM guest with the real start-up, not yet run on a unit. What is firm and what may still move: [the list](#what-may-still-change).
 
 **The store is switched off until dani says so.** Its row in `launcher/menu.tsv` is `later`, so the menu has no
 Applications page. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
@@ -94,6 +94,7 @@ installs into `$1`. Wrappers and our own files stay in `apps/<id>/`.
 | `get GROUP LABEL FILE SIZE SHA256 URL` | A big download that isn't in the package. [Extra files](#extra-files) |
 | `job WORD`, `pick TEXT` | For [several apps that do the same](#ours-or-from-upstream): what they have in common, and in up to 60 characters when to take this one |
 | `on ...`, `use NAME` | [Hooks](#hooks) |
+| `menu 1` | This is a [theme](FRONTENDS.md#choosing-one-and-keeping-it): a whole menu for the start. It has one row, on `manage.appearance.themes`, and needs a second signature |
 
 An unknown line refuses the app, so an old birdOS never runs half of a newer format.
 Labels and names use the menu's letters: `A-Z 0-9 space ! % & ' ( ) * , . / : > ? -`.
@@ -169,7 +170,7 @@ download goes on where it stopped. For adding without Wi-Fi, the same file can l
 ### Wi-Fi
 
 An app never talks to NetworkManager itself. It runs [`bird-phone`](TRANSFER.md#wi-fi-for-a-job), an idle
-file of birdOS (host-tested, in the build recipe after build 16):
+file of birdOS (host-tested, in build 17):
 
 - `bird-phone online` joins the saved network, prints `ready ADDRESS open|locked` and keeps Wi-Fi on until its input closes or
   its parent dies. Exit 69: no Wi-Fi on this card. 75: couldn't connect. 78: no saved network yet.

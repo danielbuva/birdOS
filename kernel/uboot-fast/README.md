@@ -130,6 +130,39 @@ This leaves proper's separate `card-quick` item in place. The linked
 waits on retry, including re-identification during DMA recovery. See
 [short card waits](../../docs/FIRST_STAGE_RESULTS.md#short-card-waits).
 
+`spl:card-25mhz` goes after `spl:card-waits` and is in no loader. The first setup leaves
+400 kHz for 25 MHz once the card has its address (CMD3), where the SD rules allow it.
+Every answer after that carries a CRC. The first wrong or missing one ends the attempt,
+and the second one runs at 400 kHz with the full waits, as before. The linked check then
+reads the clock of every command and breaks each one after CMD3 in turn: wrong CRC, no
+answer, bad end, and for the three with data also a bad start, bad data and none, always
+with noise as the content. **Not covered:** an answer that is wrong and still has a right
+CRC. The capacity is the only such answer that matters, and its CRC finds every error of
+up to three bits.
+
+### Does the ROM's time follow the first stage's length?
+
+A smaller first stage is a rewrite, so ask first. [rom-length.py](check/rom-length.py) makes
+the one file that answers it: the same loader with 8 KB of zeros after the first
+stage, which the ROM has to read too. Two header words change, length and checksum. The package
+moves 8 KB, U-Boot behind `bird-boot` stays at its sector.
+
+```sh
+python3 -B kernel/uboot-fast/check/rom-length.py LOADER 49152 OUTPUT
+```
+
+Take the loader that is on the card at the time as LOADER. The linked check runs OUTPUT when an empty file
+`rom-length` lies beside it as `loader.bin`, with the original's `spl.elf` and `items`.
+
+- **Before a write:** 49,152 is U-Boot's limit for this chip. That this ROM takes it is unproven. Read the same header word (byte 16) of Anbernic's
+  own boot0 for this board ([where](../../docs/LPDDR3.md#compared-with-knullis-march-fix)). If that is shorter, use its length, or don't try.
+- **It is a loader write:** dani's typed words for that file's SHA-256, on A only, with dani beside it.
+- **Read:** the first number of `bird,spl-ticks`, 24 ticks a microsecond, 20 restarts before and 20 with the file. Nothing after it may change by more than the starts differ.
+- **Answer:** the difference divided by 8 is the time for 1 KB. Leaving out the 3 KB of padding saves three times that, a stage of 20 KB twenty times.
+  **Below 0.1 ms per KB the rewrite is worth under 2 ms and is dropped.**
+- **Way back, always at the end:** write the original file again. Over USB if A starts. If A stays dark, its card goes into the Mac's reader
+  (`restore-mac.sh`). The updater knows the file's digest as no loader of ours and refuses updates until then.
+
 The [stage marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified)
 need both `spl:stage-marks` and `stage-marks`. For these packages the
 check also runs the AArch32 entry in QEMU, follows the record through

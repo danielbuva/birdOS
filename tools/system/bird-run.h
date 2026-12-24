@@ -35,7 +35,9 @@
 #define SAVE_PROFILE STATE_DIR "/save-profile"
 #define PROFILES "/storage/.config/profile.d"
 #define RA_CONFIG "/storage/.config/retroarch/retroarch.cfg"
+#ifndef ROMS
 #define ROMS "/storage/roms/"
+#endif
 #define MEDIA "/storage/media/"
 #define PLAYER "/flash/bird/bird-mpv-player.sh"
 #define READER_DIR "/usr/lib/koreader"
@@ -299,9 +301,12 @@ static bool request_parts(const struct game *g)
     return result == PART_READY;
 }
 
+static bool plain_title(char *title);
 static bool save_paths(struct game *g)
 {
-    const char *title = g->path + sizeof(ROMS) - 1;
+    char title[sizeof(g->path)];
+    strcpy(title, g->path + sizeof(ROMS) - 1);
+    plain_title(title);
     return (size_t)snprintf(g->saves, sizeof(g->saves), DATA "/Saves/%s/%s", g->tuple->saves, title) < 1024 &&
            (size_t)snprintf(g->states, sizeof(g->states), DATA "/States/%s/%s", g->tuple->states, title) < 1024;
 }
@@ -409,6 +414,21 @@ static int interrupted(const struct game *g, int timeout)
     return 0;
 }
 
+/* Applications are announced beside bird-mounts, which makes RetroArch's
+ * views. Only RetroArch opens them: it waits until bird-mounts has ended. If
+ * that failed, the game may still work. */
+static int wait_views(struct game *g)
+{
+    int64_t end = now_us() + 30 * SECOND, now;
+    int result = 0;
+    char state[64];
+    while (native && g->app == RETROARCH && !result &&
+           (!native_ask("state", "bird-mounts", state, sizeof(state)) ||
+            !strncmp(state, "waiting", 7) || !strncmp(state, "running", 7)))
+        result = (now = now_us()) < 0 || now >= end ? 1 : interrupted(g, 5);
+    return result;
+}
+
 /* A game chosen in the early menu arrives before the profile writers finish.
  * Ask for that job and sleep until a contract file is renamed into place. */
 static int wait_contract(struct game *g, struct scope *s)
@@ -416,7 +436,7 @@ static int wait_contract(struct game *g, struct scope *s)
     char event[4096];
     int result = 0;
     if (contracts(g))
-        return 0;
+        return wait_views(g);
     int fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
     char reply[64];
     if (fd < 0 || inotify_add_watch(fd, BIRD_RUN, IN_MOVED_TO | IN_CLOSE_WRITE) < 0 ||
@@ -439,7 +459,7 @@ static int wait_contract(struct game *g, struct scope *s)
     }
     if (fd >= 0)
         close(fd);
-    return result;
+    return result ? result : wait_views(g);
 }
 
 /* The script repairs these four keys and copies the settings for a player's
@@ -739,6 +759,7 @@ static pid_t spawn(char *const args[])
 #include "bird-save-queue.h"
 #include "bird-perf.h"
 #include "bird-app-run.h"
+#include "bird-owner.h"
 
 /* Use the same client as the exit control, with its save grace, its
  * standby lock and its proof of absence. Uncertainty is never an exit. */
@@ -1098,6 +1119,8 @@ static int session(struct game *g, struct scope *s, const char *request)
     if (!native && (sd_bus_open_system(&s->bus) < 0 || sd_bus_set_method_call_timeout(s->bus, SECOND) < 0))
         return DECLINED;
     if ((result = wait_contract(g, s))) {
+        if (result == 1)  /* 30 s without an answer: bird-port-notice.py says so. */
+            store(BIRD_RUN "/port-notice", "unready\n");
         if (result != DECLINED)
             unlink(request);
         return result;
@@ -1142,8 +1165,9 @@ static int session(struct game *g, struct scope *s, const char *request)
         close(fd);
     bird_perf_begin(g->tuple->core, g->app == READER);
     stage("provider-start");
-    result = g->app || (adopted(g->tuple, g->path + sizeof(ROMS) - 1) &&
-                        folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
+    /* What follows the core's own folder is the title. */
+    result = (g->app || adopted(g->tuple, g->saves + sizeof(DATA "/Saves/") + strlen(g->tuple->saves))) &&
+             owned_saves(g) && (g->app || (folders(g->saves) && folders(g->states))) ? play(g, s) : 1;
     stage("provider-returned");
     append_log();
     /* The game is over. Its own status must not start it again. */
@@ -1185,6 +1209,10 @@ static int run_game(const char *request)
     char text[256];
     struct timespec t;
     bool wanted = requested(&g, request);
+    if (wanted && !second_ready(g.path)) {
+        unlink(request);
+        return 1;
+    }
     if (g.app == PACKAGE) {
         unlink(request);
         return run_package(package_opener, NULL, g.path);
@@ -1230,7 +1258,7 @@ static int run_game(const char *request)
         return DECLINED;
     }
     stage("cleanup-start");
-    start_saves();
+    start_saves(true);
     unlink(OSD);
     kiosk_stop(&g);
     stage("cleanup-complete");
@@ -1278,6 +1306,8 @@ static int package_session(struct game *g, struct scope *s)
     return result == DECLINED ? 1 : result;
 }
 
+enum { PACKAGE_IS_MENU = 24 }; /* no exit status of an app's or a signal's */
+
 /* word: the menu row's, "" for the plain one. Without a word it opens path. */
 static int run_package(const char *id, const char *word, const char *path)
 {
@@ -1293,6 +1323,9 @@ static int run_package(const char *id, const char *word, const char *path)
                     "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN IN THE APP STORE.");
         return 1;
     }
+    /* Opening a theme's row means choosing it: the supervisor asks. */
+    if (package_menu(&p))
+        return PACKAGE_IS_MENU;
     if (!package_whole(&p)) {
         package_say(&p, "%s IS NOT COMPLETE", "ITS DOWNLOADS ARE MISSING.\nFINISH THEM IN THE APP STORE.");
         return 1;
@@ -1321,6 +1354,7 @@ static int run_package(const char *id, const char *word, const char *path)
     int result = package_session(&g, &s);
     sd_bus_flush_close_unref(s.bus);
     int stopped = interrupted(&g, 0);
+    start_saves(true);
     unlink(APP_OPEN);
     if (p.window)
         unlink(OSD);
@@ -1346,7 +1380,7 @@ static int run_package(const char *id, const char *word, const char *path)
         package_say(&p, "%s STOPPED", "IT ENDED BY ITSELF. WHAT YOU\nSAVED IN IT IS STILL THERE.");
     while (unlink(g.lease) && errno != ENOENT)
         usleep(250000);
-    return result;
+    return result == PACKAGE_IS_MENU ? 1 : result;
 }
 
 /* bird-scope app REQUEST: one line, the address of a menu row. */
@@ -1377,6 +1411,7 @@ static int recover(void)
 {
     DIR *dir = opendir(BIRD_RUN);
     struct dirent *e;
+    bool died = false;
     while (dir && (e = readdir(dir))) {
         char path[320], text[256], boot[9], state, prefix[64], id[33];
         unsigned long long start, current;
@@ -1446,10 +1481,11 @@ static int recover(void)
         bird_perf_end();
         unlink(APP_OPEN);
         unlink(path);
+        died = true;
         printf("Bird content owner recovered pid=%d scope=%s\n", pid, running ? l.unit : "none");
     }
     if (dir)
         closedir(dir);
-    start_saves();
+    start_saves(died);
     return ACTIVE;
 }

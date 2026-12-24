@@ -38,6 +38,8 @@ fi
 BIRD_RELEASES_ROOT=$BIRD_FLASH_ROOT/bird-releases
 BIRD_DATA_MOUNTED=0
 BIRD_RUNTIME_BIND_MOUNTED=0
+# bird.sqfs of a release that has its bird/ files in one (docs/BIRD_PACK.md).
+RUNTIME_PACK=-
 BIRD_STORAGE_BIND_MOUNTED=0
 BIRD_SYSTEM_BIND_MOUNTED=0
 
@@ -73,6 +75,8 @@ stop_boot() {
 		fi
 	fi
 	if [ "$BIRD_RUNTIME_BIND_MOUNTED" -eq 1 ]; then
+		# The menu's background lies over its place in the pack.
+		[ "$RUNTIME_PACK" = - ] || umount "$BIRD_FLASH_ROOT/bird/launcher-base.xrgb" 2>/dev/null || :
 		if umount "$BIRD_FLASH_ROOT/bird" 2>/dev/null; then
 			BIRD_RUNTIME_BIND_MOUNTED=0
 		else
@@ -121,13 +125,18 @@ verify_release_runtime() {
 	BIRD_VERIFY_FAILURE='manifest or required release structure invalid'
 	RELEASE_ROOT=$BIRD_RELEASES_ROOT/$BIRD_RELEASE
 	RELEASE_MANIFEST=$RELEASE_ROOT/deploy-manifest.tsv
+	RUNTIME_PACK=-
 	# The loader checked .complete, the manifest digest and the hook before
 	# sourcing us. /flash stays read-only through the binds. Require the same
 	# release and hook record, then hash only the remaining runtime files.
 	[ "${BIRD_LOADER_MANIFEST:-}" = "$RELEASE_MANIFEST" ] &&
 	[ "${BIRD_LOADER_HOOK:-}" = "$RELEASE_ROOT/post-flash.sh" ] &&
-	[ -d "$RELEASE_ROOT/bird" ] &&
 	[ -f "$RELEASE_ROOT/mount-storage.sh" ] || return 1
+	if [ -f "$RELEASE_ROOT/bird.sqfs" ]; then
+		RUNTIME_PACK=$RELEASE_ROOT/bird.sqfs
+	else
+		[ -d "$RELEASE_ROOT/bird" ] || return 1
+	fi
 
 	# Build all three ordered lists during the schema pass. No temporary
 	# inventory or additional awk processes on the successful path.
@@ -138,12 +147,15 @@ verify_release_runtime() {
 	# (bird-ready picture).
 	if [ -x "${BIRD_LOADER_VERIFY:-}" ] &&
 		"$BIRD_LOADER_VERIFY" runtime "$RELEASE_ROOT" "$BIRD_RELEASE" \
-			"$BIRD_LOADER_HOOK_ACTUAL_BYTES" "$BIRD_LOADER_HOOK_ACTUAL_SHA" 2>/dev/null; then
+			"$BIRD_LOADER_HOOK_ACTUAL_BYTES" "$BIRD_LOADER_HOOK_ACTUAL_SHA" \
+			"$BIRD_FLASH_ROOT/bird" 2>/dev/null; then
+		# It has mounted the pack as well.
+		[ "$RUNTIME_PACK" = - ] || BIRD_RUNTIME_BIND_MOUNTED=1
 		return 0
 	fi
 
 	RUNTIME_BATCH=$(awk -F '\t' -v expected="$BIRD_RELEASE" -v root="$RELEASE_ROOT" \
-		-v hook_bytes="$BIRD_LOADER_HOOK_ACTUAL_BYTES" -v hook_sha="$BIRD_LOADER_HOOK_ACTUAL_SHA" '
+		-v pack="$RUNTIME_PACK" -v hook_bytes="$BIRD_LOADER_HOOK_ACTUAL_BYTES" -v hook_sha="$BIRD_LOADER_HOOK_ACTUAL_SHA" '
 		BEGIN {
 			required_input["KERNEL"] = 1
 			required_input["dtb.img"] = 1
@@ -219,7 +231,7 @@ verify_release_runtime() {
 			dirs++
 			next
 		}
-		$1 == "file" {
+		$1 == "file" || $1 == "packed" {
 			if (NF != 5 || $2 !~ /^[A-Za-z0-9._\/-]+$/ ||
 			    $2 ~ /(^|\/)\.\.?($|\/)/ || $3 !~ /^[0-7][0-7][0-7]$/ ||
 			    $4 !~ /^[0-9]+$/ || length($5) != 64 || $5 ~ /[^0-9a-f]/)
@@ -230,18 +242,26 @@ verify_release_runtime() {
 				device_contract_file_digest = $5
 			}
 			if (seen_file[$2]++) exit 1
-			if ($2 == "post-flash.sh") {
+			if ($1 == "packed") {
+				# A file inside bird.sqfs. The digest of the pack stands for it.
+				if (index($2, "bird/") != 1 || length($2) < 6 ||
+				    $2 == "bird/launcher-base.xrgb") exit 1
+				packed++
+			} else if ($2 == "launcher-base.xrgb") {
+				beside = $4
+			} else if ($2 == "post-flash.sh") {
 				if (("b" $4) != ("b" hook_bytes) || ("h" $5) != ("h" hook_sha)) exit 1
 				hook++
 			} else if ($2 == "bird/launcher-base.xrgb") {
 				picture = $4
-			} else if ($2 == "mount-storage.sh" || index($2, "bird/") == 1) {
+			} else if ($2 == "mount-storage.sh" || $2 == "bird.sqfs" || index($2, "bird/") == 1) {
 				print root "/" $2
 				sizes = sizes sep $4
 				hashes = hashes sep $5
 				sep = "\n"
 				runtime++
 				if ($2 == "mount-storage.sh") storage_hook++
+				if ($2 == "bird.sqfs") pack_file++
 				if (index($2, "bird/") == 1) bird++
 			}
 			next
@@ -258,7 +278,13 @@ verify_release_runtime() {
 			    device_contract_digest != device_contract_file_digest ||
 			    inputs != 14 + optional_inputs || optional_inputs > 1 ||
 			    files < 1 || runtime < 1 || hook != 1 ||
-			    storage_hook != 1 || bird < 1) exit 1
+			    storage_hook != 1) exit 1
+			# One form or the other: a folder, or the pack with the background beside it.
+			if ((pack != "-") != (pack_file == 1)) exit 1
+			if (pack_file) {
+				if (packed < 1 || beside == "" || bird || picture != "") exit 1
+				picture = beside
+			} else if (packed || beside != "" || bird < 1) exit 1
 			printf "|%s|%s|%s\n", sizes, hashes, picture == "" ? "-" : picture
 		}
 	' "$RELEASE_MANIFEST") || return 1
@@ -268,9 +294,11 @@ verify_release_runtime() {
 	split_runtime_batch || return 1
 	bird_release_step sizes
 	if [ "$RUNTIME_PICTURE" != - ]; then
-		BIRD_VERIFY_FAILURE='runtime size mismatch: bird/launcher-base.xrgb'
-		[ -f "$RELEASE_ROOT/bird/launcher-base.xrgb" ] &&
-		[ "$(bytes_file "$RELEASE_ROOT/bird/launcher-base.xrgb" 2>/dev/null)" = "$RUNTIME_PICTURE" ] || return 1
+		PICTURE=bird/launcher-base.xrgb
+		[ "$RUNTIME_PACK" = - ] || PICTURE=launcher-base.xrgb
+		BIRD_VERIFY_FAILURE="runtime size mismatch: $PICTURE"
+		[ -f "$RELEASE_ROOT/$PICTURE" ] &&
+		[ "$(bytes_file "$RELEASE_ROOT/$PICTURE" 2>/dev/null)" = "$RUNTIME_PICTURE" ] || return 1
 	fi
 	if ACTUAL_BYTES=$(bytes_file $RUNTIME_FILES 2>/dev/null) &&
 		[ "$ACTUAL_BYTES" = "$RUNTIME_SIZES" ]; then
@@ -287,7 +315,7 @@ verify_release_runtime() {
 	while IFS="$TAB" read -r KIND RELATIVE MODE BYTES HASH; do
 		case "$KIND:$RELATIVE" in
 			file:bird/launcher-base.xrgb) continue ;;
-			file:mount-storage.sh|file:bird/*) ;;
+			file:mount-storage.sh|file:bird.sqfs|file:bird/*) ;;
 			*) continue ;;
 		esac
 		TARGET=$RELEASE_ROOT/$RELATIVE
@@ -329,6 +357,9 @@ mount_data_images() {
 	mount -t exfat -o rw,exec,noatime,fmask=0022,dmask=0022 \
 		"$BIRD_DATA_DEVICE" "$BIRD_DATA_MOUNT" || return 1
 	[ -f "$SYSTEM_SOURCE" ] || return 2
+	# Ask for SYSTEM's folder lists in one read. A hint: it waits for nothing,
+	# keeps nothing open, and no build needs it (early_tables in early.sh).
+	[ ! -x /usr/sbin/bird-tables ] || /usr/sbin/bird-tables "$SYSTEM_SOURCE" || :
 	[ -f "$STORAGE_SOURCE" ] || return 3
 }
 
@@ -360,16 +391,27 @@ esac
 	return 1
 }
 bird_release_step bind
-[ -d "$BIRD_FLASH_ROOT/bird" ] &&
+[ "$BIRD_RUNTIME_BIND_MOUNTED" = 1 ] || [ -d "$BIRD_FLASH_ROOT/bird" ] &&
 [ -f "$BIRD_FLASH_ROOT/mount-storage.sh" ] || {
 	stop_boot bird-release 'Release bind targets are missing'
 	return 1
 }
-mount --bind "$RELEASE_ROOT/bird" "$BIRD_FLASH_ROOT/bird" || {
-	stop_boot bird-release "Could not bind release runtime: $BIRD_RELEASE"
-	return 1
-}
-BIRD_RUNTIME_BIND_MOUNTED=1
+if [ "$BIRD_RUNTIME_BIND_MOUNTED" = 0 ]; then
+	if [ "$RUNTIME_PACK" = - ]; then
+		mount --bind "$RELEASE_ROOT/bird" "$BIRD_FLASH_ROOT/bird"
+	else
+		# BIRD is read-only here, so the loop device is too.
+		mount -t squashfs -o ro,loop,nosuid,nodev,noatime "$RUNTIME_PACK" "$BIRD_FLASH_ROOT/bird" &&
+		{
+			mount --bind "$RELEASE_ROOT/launcher-base.xrgb" "$BIRD_FLASH_ROOT/bird/launcher-base.xrgb" ||
+			{ umount "$BIRD_FLASH_ROOT/bird"; false; }
+		}
+	fi || {
+		stop_boot bird-release "Could not mount release runtime: $BIRD_RELEASE"
+		return 1
+	}
+	BIRD_RUNTIME_BIND_MOUNTED=1
+fi
 mount --bind "$RELEASE_ROOT/mount-storage.sh" \
 	"$BIRD_FLASH_ROOT/mount-storage.sh" || {
 	stop_boot bird-release \

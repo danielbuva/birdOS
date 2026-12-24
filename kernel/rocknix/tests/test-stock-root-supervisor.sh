@@ -454,33 +454,52 @@ uptime_now() { echo 1.00; }
 
 # Its own later program follows a menu that wrote its name and left properly.
 # choose NAME ACTION: what starts next.
-eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
 choose() {
 	(
-		FRONTENDS=$TMP/frontends FIRST_FRAME=$TMP/frame HANDOFF_ACTION=$TMP/frame-action LAUNCHER=/ours
+		FIRST_FRAME=$TMP/frame HANDOFF_ACTION=$TMP/frame-action LAUNCHER=/ours
+		OUR_LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= CONTENT_CLIENT=$TMP/menus THEMES=$TMP/themes.py
 		rm -f "$FIRST_FRAME" "$HANDOFF_ACTION"
 		[ "$1" = none ] || printf "$1" >"$FIRST_FRAME"
 		[ "$2" = none ] || printf "$2" >"$HANDOFF_ACTION"
 		choose_launcher >/dev/null
+		settle_launcher >/dev/null
 		printf '%s\n' "$LAUNCHER"
 	)
 }
-mkdir -p "$TMP/frontends/folder"
-printf '#!/bin/sh\n' >"$TMP/frontends/shelf"
+# An added theme's program comes from its mounted package. Without it the next
+# start is put right, and then there may be one.
+printf '%s\n' '#!/bin/sh' '[ "$1" = menu ] && [ -s "$TMP/theme-$2" ] && cat "$TMP/theme-$2"' >"$TMP/menus"
+printf '%s\n' 'import sys; open(__file__ + ".ran", "a").write(sys.argv[1] + "\n")' >"$TMP/themes.py"
+chmod 0755 "$TMP/menus"
+export TMP
 printf '#!/bin/sh\n' >"$TMP/outside"
-printf 'not a program\n' >"$TMP/frontends/notes"
-chmod 0755 "$TMP/frontends/shelf" "$TMP/outside"
-[ "$(choose 'shelf\n' '10\n')" = "$TMP/frontends/shelf" ]
-for NAME in none '' 'shelf' 'gone\n' 'notes\n' 'folder\n' '../outside\n' '/outside\n' '.\n' 'shelf\nshelf\n' 'SHELF\n'; do
+printf 'not a program\n' >"$TMP/notes"
+chmod 0755 "$TMP/outside"
+for NAME in outside shelf; do echo "$TMP/outside" >"$TMP/theme-$NAME"; done
+echo "$TMP/notes" >"$TMP/theme-notes"
+[ "$(choose 'shelf\n' '10\n')" = "$TMP/outside" ]
+for NAME in none '' 'shelf' 'gone\n' 'notes\n' '../outside\n' '/outside\n' '.\n' 'shelf\nshelf\n' 'SHELF\n'; do
 	[ "$(choose "$NAME" '10\n')" = /ours ]
 done
 # It crashed, or its action is not whole.
 for ACTION in none '' '10' '99\n'; do
 	[ "$(choose 'shelf\n' "$ACTION")" = /ours ]
 done
-grep -A1 -Fx 'choose_launcher' "$SUPERVISOR" | grep -Fqx 'service_handoff_action'
+[ "$(sort -u "$TMP/themes.py.ran")" = renew ]
+rm "$TMP/themes.py.ran"
+echo "$TMP/outside" >"$TMP/theme-added"
+[ "$(choose 'added\n' '10\n')" = "$TMP/outside" ]
+[ ! -e "$TMP/themes.py.ran" ]
+# Removed while the handheld runs, with the page it opened.
+echo "$TMP/no-more" >"$TMP/theme-added"
+[ "$(choose 'added\n' '10\n')" = /ours ]
+[ "$(cat "$TMP/themes.py.ran")" = renew ]
+rm "$TMP/themes.py.ran"
+grep -A2 -Fx 'choose_launcher' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'choose_launcher service_handoff_action settle_launcher '
 # The menu's list is renewed after PortMaster only when Ports changed.
-eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p' "$SUPERVISOR")"
+LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py
 LIBRARY_CHANGED=$TMP/changed
 PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
 mkdir "$PORTS_FOLDER"
@@ -524,6 +543,17 @@ echo store >"$REQUEST"
 run_app >/dev/null
 wait
 [ "$(sort "$CALLS" | tr '\n' ';')" = "client app $REQUEST;client hook waiting;" ]
+# A theme's row asks about that theme, and only a yes restarts.
+printf '%s\n' '#!/bin/sh' '[ "$1" != app ] || exit 24' >"$CONTENT_CLIENT"
+printf '%s\n' 'import os, sys' 'open(os.environ["CALLS"], "a").write("themes " + sys.argv[1] + "\n")' \
+	'sys.exit(int(open(__file__ + ".answer").read()))' >"$THEMES"
+request_reboot() { echo reboot >>"$CALLS"; }
+export CALLS
+echo 0 >"$THEMES.answer"
+app plain 'themes plain;'
+echo 10 >"$THEMES.answer"
+app plain 'themes plain;reboot;'
+unset -f request_reboot
 REQUEST=$APP_REQUEST
 unset -f timeout app
 
@@ -586,6 +616,7 @@ IMPORT_SAVES=$TMP/import.py
 # shows the not-saved screen, and either way the menu comes back.
 awk '/^run_problem_report\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/report.sh"
 # shellcheck source=/dev/null
+settle_logs() { :; }
 . "$TMP/report.sh"
 printf '#!/bin/sh\necho "$#:$*" >"%s"\nexit 1\n' "$TMP/report-tester.args" >"$TMP/fake-report-tester"
 chmod 0755 "$TMP/fake-report-tester"
@@ -681,6 +712,7 @@ run_shutdown_case() (
 	SHUTDOWN_LOG=$TMP/shutdown.log
 	# shellcheck source=/dev/null
 	. "$SHUTDOWN_FUNCTIONS"
+	settle_logs() { :; }
 	"$@"
 )
 printf '12.50 1.00\n' >"$TMP/uptime"
@@ -819,6 +851,63 @@ reset_shutdown_case
 )
 grep -A1 -Fx '	transition_settle' "$SUPERVISOR" | grep -Fqx '	reap_launcher "$LAUNCHER_PID"'
 [ "$(grep -c '^	transition_boost$' "$SUPERVISOR")" -eq 4 ]
+
+# The last boot's logs are copied when a menu is up, not before a chosen game.
+# logs OLD_ID: this boot's lines before and after, across a restarted shell.
+sed -n '/^LOGS_DUE=$/,/^printf .bird supervisor boot_id/p' "$SUPERVISOR" | sed '$d' >"$TMP/logs.sh"
+printf 'fi\n' >>"$TMP/logs.sh"
+logs() (
+	LOG_DIR=$TMP/logs FIRST_LOG=$TMP/first.log REQUEST_MODE= BOOT_ID=$1
+	LOG=$LOG_DIR/stock-root-supervisor.log LOG_BOOT_ID=$LOG_DIR/id SHUTDOWN_LOG=$LOG_DIR/shutdown-latest.log
+	EARLY_LATEST=$LOG_DIR/early-initramfs-latest.log EARLY_LOG=$TMP/early.log EARLY_PID=$TMP/early.pid
+	. "$TMP/logs.sh"
+	echo "one $2"
+	[ "$2" != dies ] || exit 0
+	# Nothing of the last boot has moved yet.
+	[ "$2" != whole ] || [ "$(cat "$LOG")" = "last boot" ]
+	[ "$2" != stopped ] || { leave_logs; exit 0; }
+	EARLY_DUE=$3
+	settle_logs
+	echo "two $2"
+	settle_logs
+)
+mkdir "$TMP/logs"
+echo 'last boot' >"$TMP/logs/stock-root-supervisor.log"
+echo 'last menu' >"$TMP/logs/early-initramfs-latest.log"
+echo 'last end' >"$TMP/logs/shutdown-latest.log"
+echo aaaaaaaa >"$TMP/logs/id"
+echo 'this menu' >"$TMP/early.log"
+echo 7 >"$TMP/early.pid"
+logs bbbbbbbb dies ''
+[ "$(cat "$TMP/logs/stock-root-supervisor.log" "$TMP/logs/id")" = 'last boot
+aaaaaaaa' ]
+# A power off in the first game: this boot's lines under its own name, no copies.
+logs cccccccc stopped ''
+[ "$(cat "$TMP/logs/stock-root-supervisor-cccccccc.log")" = 'one dies
+one stopped' ]
+[ "$(cat "$TMP/logs/stock-root-supervisor.log" "$TMP/logs/id")" = 'last boot
+aaaaaaaa' ]
+[ ! -e "$TMP/logs/stock-root-supervisor-aaaaaaaa.log" ]
+echo 'one dies' >"$TMP/first.log"
+logs bbbbbbbb whole open
+[ "$(cat "$TMP/logs/stock-root-supervisor.log")" = 'one dies
+one whole
+two whole' ]
+[ -e "$TMP/early.pid" ] && [ "$(cat "$TMP/logs/early-initramfs-latest.log")" = 'this menu' ]
+[ "$(cat "$TMP/logs/stock-root-supervisor-aaaaaaaa.log" "$TMP/logs/early-initramfs-aaaaaaaa.log" \
+	"$TMP/logs/shutdown-aaaaaaaa.log")" = 'last boot
+last menu
+last end' ]
+[ -f "$TMP/logs/shutdown-latest.log" ] && [ ! -s "$TMP/logs/shutdown-latest.log" ]
+logs bbbbbbbb again ended
+[ "$(tail -n 2 "$TMP/logs/stock-root-supervisor.log")" = 'one again
+two again' ]
+[ ! -e "$TMP/early.pid" ] && [ ! -e "$TMP/logs/stock-root-supervisor-bbbbbbbb.log" ]
+# Both ways a menu gets there, and before anything writes to those logs.
+grep -A2 -Fx '	EARLY_DUE=open' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+grep -B1 -Fx '	after_game_start' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+sed -n '/^supervisor_signal() {/,/^}/p' "$SUPERVISOR" | grep -Fqx '	leave_logs'
+grep -A1 -F '= ordered ] || backlight_power 4' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 
 # The development entry runs only the request and never rotates logs.
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"

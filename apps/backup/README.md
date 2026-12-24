@@ -25,7 +25,7 @@ birdOS/states/mgba_p2_s2/GBA/...  as on the birdOS card
 - A card wears out and gets pulled, so three rules are new. Each file is read back from the card before it takes its name. A file missing on the card is copied again.
   A save that is not what birdOS wrote there never comes back without asking.
 - What the card had before is kept on the handheld, so one bad save can't become the only one.
-- The card is looked at read-only first. It is mounted only for the job and only for this app, so however the app ends, it is free to pull out.
+- The card is looked at read-only first. It is mounted only for the job and only for this app, so however the app ends, it is free to pull out. [Games on the same card](../../docs/SECOND_CARD.md) stay in the menu meanwhile.
 - Several cards can take turns, and two handhelds can share one.
 
 Not in it: settings, favorites, games, saves of ports. A save deleted on the handheld comes back at the next full backup, as with every sync.

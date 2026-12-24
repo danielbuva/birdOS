@@ -528,6 +528,10 @@ bool kit_open(int flags)
     light = access(dim_record(), F_OK) ? LIT : DIMMED;
     quiet_since = kit_now();
     quit = posted = 0;
+    /* Opened again after another program had the buttons: nobody told us what was let go. */
+    memset(held, 0, sizeof(held));
+    repeat_code = 0;
+    dropped = false;
     sigaction(SIGTERM, &action, NULL);
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);

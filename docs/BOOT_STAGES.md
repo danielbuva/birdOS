@@ -217,30 +217,72 @@ unless it says measured.
 | # | Step | Gain | Needs | Who, state |
 | ---: | --- | ---: | --- | --- |
 | 1 | **First stage, loader 1**: parts read to their place, instruction cache, 2 ms bus wait | about 215 ms, everything | dani at A | **A keeps it** since 2026-12-23 (`3fa22401`, dani's decision for A only): 690 ms to the usable menu after a restart (n=20, 689 to 695), 900 before (n=15). After a switch-on 710 ms (n=5, 707 to 714; no such figure for the loader before). Its parts, ms: entry 27.8, rails 35.6, RAM trained 58.0, card ready 80.0, files read 130.9, jump 132.6, U-Boot proper 160.6, so **BL31 takes 28 ms**. By count (estimate) 18 to 20 of them are its four serial lines at 115200 baud, and 4 to 8 its search of U-Boot's 36 KB control tree, which bird-boot doesn't need. SPL's own banner is another 4.4. A's one failed restart that day was not the loader's: [BL31 can miss its own reset](FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss). One of 20 restarts reached storage and applications later, unexplained. The RAM record differed by one step in one lane in 2 of 7 readings, as it did in 1 of 16 with `fe50103b`. Codex ([results](FIRST_STAGE_RESULTS.md)) |
-| 2 | **The panel wakes early**: in Linux, then in the loader during the kernel read | light 23 ms sooner, then about 245 | Eyes for shorter waits. Loader part: dani at A | Here. Both parts [ready for A](#panel-1-and-2-the-panel-wakes-early) |
+| 2 | **The panel wakes early**: in Linux, then in the loader during the kernel read | light 23 ms sooner, then about 245 | **Filmed on A from memory, 2026-12-24: dark for 710 ms with the loader's wake, 870 without. No flash, noise or stripes.** In both, the old picture shows shifted for 20 to 35 ms, and only in starts from memory: probably the display engine still holds the old kernel's layer, because Linux doesn't clear it on this chip. Eyes for shorter waits. Loader part: dani at A | Here. Both parts [ready for A](#panel-1-and-2-the-panel-wakes-early) |
 | 3 | **`bird-boot` instead of U-Boot** on every normal start, U-Boot kept behind it for trouble | about 65 to 95 ms, everything | dani at A | Here. [Design](#starting-linux-without-u-boot), [source](../kernel/bird-boot/README.md). It started A once from memory on 2026-12-23: menu 129 ms, storage 427, applications 780 in kernel time, as usual. **Ten starts each on A from memory, the same day: 306.5 ms from its first mark to Linux (306.3 to 306.8) against 363.2 for Loader 2's U-Boot (363.2 to 363.4), so 57 ms sooner.** Kernel step 264.9 against 252.3, early archive 34.6 against 35.6. In Linux nothing moved: menu 128 against 129.5, storage 427 against 429.5, applications 790 against 795. A start from memory has no BL31 pass, so what that saves comes on top. A [loader file](../kernel/bird-boot/README.md#into-a-loader-file) with it passes the first stage's replays (emulated). BL31 then also saves 4.2 million of its 5.5 million instructions, because the tree it searches is 336 bytes instead of 35 KB. Next: why its kernel step is 12.6 ms longer, then the file, reviewed |
 | 4 | **Hand-over to SYSTEM and the first game's files** | up to 0.29 s to a game, then 0.2 to 0.3 on the first one | A, no hands | Dot, `dot/first-game`. Timing marks are on main |
-| 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | **62 ms, everything (measured)** | done on A | **On A for trial** since 2026-12-23 (`3b970cbb`, dani's typed OK, A only). [Result](FIRST_STAGE_RESULTS.md#loader-2-on-a) |
-| 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) |
-| 7 | **Small early archive with a native `/init`** | 15 to 28 ms | A, from memory | Dot, `dot/early-init`. Keep [these six things](FRONTENDS.md#what-must-stay-open-in-the-boot-work) open for other frontends |
+| 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | **62 ms, everything (measured)** | done on A | **On A** from 2026-12-23 to 24, when `1c9d2aa6` took its place (`3b970cbb`, dani's typed OK, A only). [Result](FIRST_STAGE_RESULTS.md#loader-2-on-a) |
+| 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) paused for the split by function, about 120 ms (idea 3 below) |
+| 7 | **Small early archive with a native `/init`** | 2 to 3 ms (estimate). The 15 to 28 were for a smaller archive, which this isn't, and go to the late archive | A, from memory | Dot. **The shell `/init` stays.** The [native one](NATIVE_EARLY_INIT.md) is on main, off, and adds 2 KB. Once the late archive runs on A, eight starts with each: under 2 ms sooner to the usable menu, it is removed. Keep [these six things](FRONTENDS.md#what-must-stay-open-in-the-boot-work) open for other frontends |
 | 7a | **No start waits for one write to the card**: [random numbers from the H700's generator](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), [mounts that write nothing](KERNEL_SPECIALIZATION.md#overlays-without-a-write), the seed written later, storage and profiles in one `bird-ready` | **85 ms to applications (measured on A)**: 715 ms against 800, n=8 each, and no late start among the 8 | the next build | **On main, installed nowhere** since 2026-12-23. The kernel part alone gives about 20 ms, `bird-ready` alone 30 |
-| 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
+| 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture up to 0.3 s sooner than the current plan, about 0.05 to 0.1 s sooner than with the kernel split. The usable menu about 15 ms later either way ([study](MENU_BEFORE_LINUX.md), estimates) | the split's result | **Not now** (2026-12-23): it makes the menu later. Looked at again only if the split stops |
 | 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
 
 **The [loader study's](LOADER_STUDY.md) ideas, judged, in the order they get done** (all gains are estimates):
 
-1. **`bird-boot` as it is** in `next-b`, from `5939d035`: ten starts on A from memory first. Everything below builds on it.
-2. **Linux waits for the archive** instead of the loader, 35 ms. Holds up: written and passing on the emulated board. It needs the word
-   `bird.unfinished=1` in the selector, so it can't come before that.
-3. **Less kernel before the menu.** The largest gain, 28 ms for the first set of modules. The 120 ms are a ceiling from one
-   trace, not a plan. Every module must be there before its first user, and device numbers must stay. The set is Dot's
-   (`dot/board-kernel`), the list for more comes from the audit's trace.
+1. **`bird-boot` as it is** in `next-b` (`1c9d2aa6`, from `5939d035`). Everything below builds on it. **Run on A from memory, 2026-12-23: 11 of 11 starts
+   clean, 292.2 ms (292.2 to 292.4, n=10) from its first mark to Linux** against 363.2 for Loader 2's U-Boot, so 71 ms. Nothing changed in Linux: menu 129, storage 427.5,
+   applications 790. Told that the last start did not finish, it handed over to U-Boot, which started the card's build (n=1). That start took 963 ms
+   to Linux, probably U-Boot's safe mode. **The loader file is on A since 2026-12-24** (dani's typed OK, A only):
+   [one restart and three starts from power-off](../kernel/bird-boot/README.md#on-a), turning off with the small tree included.
+   **In the same slot on A: the panel woken by `bird-boot`.** It does that already, but Linux only takes the panel over with
+   `panel_early=1`. Today the menu is usable at about 130 ms of kernel time and the picture comes at 263 (260 to 263, n=5), so
+   **a person waits 133 ms for a menu that is ready.** With the loader's wake the picture should come at the first mode switch,
+   near 130, with every wait kept. The panel's own status proves it is awake. It stays off until dani has watched it once.
+   **Run on A from memory: the picture comes at 114 ms of kernel time (113 to 118) instead of 260 (256 to 266), n=5 each**, the backlight at about 234 instead of 380
+   (sums), menu and applications as before. The panel answered awake and on in all ten. Nobody was watching the screen.
+   The film must also show whether the light flashes: `bird-early.sh` turns the backlight on by itself, before the panel
+   driver's second 120 ms wait is over.
+2. **Linux waits for the archive** instead of the loader, up to 35 ms. Holds up: written, off, and since 2026-12-24 passing on the emulated
+   board with all of build 19's kernel cuts and with the real early start. It needs two words in the selector and one trial on A with
+   somebody beside it: [can the boot ROM read a card that was still sending?](../kernel/bird-boot/README.md#a-card-that-was-still-sending)
+3. **Only the kernel code a start uses comes before the jump**, the rest arrives while Linux starts, about 120 ms. The largest
+   gain left. [Judged in KERNEL_SPLIT](KERNEL_SPLIT.md#the-finer-split), and accepted here as the way to do "less kernel before the menu". Dot builds its steps 1 and 2 on
+   `dot/kernel-split`, emulator only. On A only after 1 and 2 have run there, because it stands on both.
+   Codex's no-go of 2026-12-24 is checked: [it goes on with one change](KERNEL_SPLIT.md#after-codexs-contract-alive-with-one-change), 70 ms first, up to about 100 later.
+   - **Step 1 is done** (Dot, 040b936, host link): 74.6 ms less to read with the branch filter, 81.7 without. The 120 were a model;
+     Dot keeps more in front on purpose. Step 2 goes on.
+   - **Dot's set of modules is paused**, not dropped. It gives 21 to 28 ms alone and about 1 after the split, so it is
+     the way on if the split stops at one of its steps.
+   - **Late code is handled like a module that arrives:** Linux already has the routines that settle processor-specific places and switches for a
+     module when it is loaded. The late half needs the same at its arrival, not a patching method of its own.
+   - **It must cost games nothing:** after the arrival the kernel's code is mapped in blocks as large as today's, and hot functions stay in front.
+   - **The panel's wake must fit before the jump.** On the revised panel it goes out only 15 to 25 ms before the planned jump at about 170 ms (estimate),
+     and a shorter read would make `bird-boot` wait for it. Then Linux has to send the rest. Picture-on is Linux's work in any case.
+   - Late code needs a checksum of its own before anything in it runs, and reads of constants inside it wait like jumps into it.
 4. **BIRD and the data partition as two lines** instead of one, 30 to 50 ms to applications
    ([study](APPS_READY_PATH.md#what-could-change-ranked)). After build 18's marks from A, which show what is left there.
-   [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer.
+   [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer. The two lines are written, off, and pass in the emulator, which can't show their gain.
 5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
    the full second attempt must stay at 400 kHz.
 6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so dani.
+
+**Linux's own work before the menu** ([study](LINUX_BEFORE_MENU.md), gains on A are estimates unless it says measured), in the order it gets done:
+
+- **The display clock's search, 10 ms in every ordinary start** (the difference is measured on A). [Written](../tools/system/h700-pll-search.patch), on main
+  for build 18. A start from memory can't show it, so it shows only once 18 is installed.
+- **`fw_devlink=off`, about 8 ms.** One word on the command line, tried on A from memory in build 18's slot, after 18's own eight
+  starts. It goes in only if the device numbers and HDMI stay the same, and suspend order and unused supplies have been looked at.
+- **A device tree without disabled nodes and `__symbols__`, about 3 ms in the emulator** instead of the 6 to 8 estimated. Written, off. On A after `next-b`, because `bird-boot`'s edits and the overlays use the tree.
+- **Four cuts, 10 to 15 ms together**: tree files on another core, the power chip first, less memory set-up, and not waiting for the page records.
+  [Written, off](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), checked in the emulator. Each needs its own starts from memory on A, `records_beside` last.
+- [Page records written once](LINUX_BEFORE_MENU.md#row-2-write-them-once), about 12 ms with no risk of a missing record. The A53 optimizer thread writes it.
+
+**Looked at and left: Linux keeps the card session `bird-boot` already has.** [Codex's study](https://github.com/danielbuva/birdOS/blob/codex/card-handover/docs/CARD_HANDOVER.md)
+(2026-12-24, 18 starts on A): Linux takes 50 ms to find the card again, but only the last 5.0 ms (n=8) or 7.3 ms (n=10) are waited for. The rest runs
+beside the menu's start. So 5 to 8 ms for storage at best, none for the menu, for a record of the card's identity that must never outlive a swap or a restart.
+`TWO_LINES` doesn't change that, because both lines start only when the card is there. **The [kernel split](KERNEL_SPLIT.md#after-codexs-contract-alive-with-one-change)
+could**: Linux then starts sooner and its card driver later, so most of the 50 ms would be waited for. Look again once the split runs on A. First try the cheap part,
+Linux's own pause of 10 to 20 ms when the card's first answer is "busy" (`SD_APP_OP_COND_PERIOD_US` in `mmc_send_app_op_cond`), at 1 ms. How often A's card says so is not measured.
 
 Not now: a sector record and reading before BL31 (2 to 3 ms each, more to keep right). RAM training and anything beside it stay as they are.
 
@@ -250,7 +292,7 @@ instructions says little here, because most of the time is the card's):
 | Piece | Time | Decision |
 | --- | --- | --- |
 | Reading U-Boot's 390 KB | about 13 ms (estimate) | Gone with `bird-boot`, step 3 |
-| RAM training | 22 ms on A | Stays, live on every start. A change is dani's |
+| RAM training | 22 ms on A | Stays, live on every start. [Once instead of four times](LPDDR3.md#trained-once) is written, about 16 ms (estimate), in no loader. Its trial needs dani's OK |
 | Card start | 22 ms on A with loader 1, about 11 with loader 2 (a sum, not read off its marks) | About 4 of them are commands still sent at 400 kHz after the card has its address (1,614 of 2,230 clocks, counted), where the SD rules allow a faster clock. Worth a look, tried nowhere |
 | `bird-boot`: the device tree edited after the last read | 4 to 5 ms (estimate) | **Done in source**: edited while the card reads the kernel |
 | `bird-boot`: finding the panel before the kernel's read | 1.5 to 2 ms (estimate) | **Done in source**, the same way |
@@ -263,7 +305,7 @@ instructions says little here, because most of the time is the card's):
 
 **What could overlap or move** beyond these steps, first of all the card running on across the jump, is studied in [LOADER_STUDY](LOADER_STUDY.md). Nothing of it is built.
 
-**What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#findings-ranked-by-what-they-give).
+**What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#what-is-left-ranked).
 
 **For the loader after 2**, from Codex's map of the first stage ([LOADER_WEB](LOADER_WEB.md)). Source and counts only, tried nowhere:
 
@@ -278,6 +320,9 @@ instructions says little here, because most of the time is the card's):
   If one is still there after a transfer that was reported as good, the card is read again through the CPU. Without it
   BL31 would start from memory that never got it, and A would stay dark (found by the review of loader 2). 116 bytes. The
   linked replay drops each of the 15 pieces in turn and gets one retry with the right images. On no unit.
+- **`spl:card-25mhz`**: the card's set-up leaves 400 kHz once the card has its address, about 4 ms (estimate, by its clocks). Any
+  wrong answer there ends in the full second attempt at 400 kHz. 85 linked set-up replays, and 42 RAM set-up traces
+  are unchanged ([what is covered](../kernel/uboot-fast/README.md#build)). On no unit.
 - **The small cuts go in with those two** (dani, 2026-12-23), each worth well under a millisecond by its count:
   - three lookups of absolute image positions that always miss (6,792 instructions). Our packager must then guarantee
     offsets, and the bounds checks of all three targets stay
@@ -382,8 +427,9 @@ that is no longer read, or is read beside something else. **On main, installed n
   `bird-ready picture` when the start is over. A damaged one no longer stops the start: it is hidden and the menu draws
   its plain background. Every other file is checked as before, by both checks (902 damaged releases). Guest: accepted and hidden.
 - **Hand-over:** [PID 1, `bird-ready` and `bird-dev`](../tools/system/alone.sh) are one file each, linked with musl. The first
-  two no longer wait for the loader and the C library. The early archive also makes the module folder's link itself
-  (Dot's `bird-overlay-base.sh`), so nothing of SYSTEM runs before PID 1.
+  two no longer wait for the loader and the C library. The early archive also makes the module folder's link itself,
+  so nothing of SYSTEM runs before PID 1. For the build after 18 [one program](NATIVE_EARLY_INIT.md#the-hand-over-in-one-program)
+  does the whole hand-over.
 - **The menu's answer:** the early menu now opens `/storage` itself while init does its next steps, and init waits for it only
   before the mount moves. Before, init moved the mount first and then stood still. The menu needs 1 ms (guest), the rest of
   the 24 was starting the script and asking. Also gone: the search for a ROCKNIX update file when the folder is empty, and a
@@ -542,13 +588,15 @@ in this cloud pass and no canonical fixture is available here.
 | Part | Proven, and how | Still owed |
 | --- | --- | --- |
 | **zstd kernel** | **On A, from memory**: menu 90 ms sooner, 5 starts each | Counter time on A |
-| **FAT gate** | **Host**: 65 checks with the real fsck.fat. **Guest**: complete start. An unchanged card costs 2,680 sectors, a changed one 4,760, the full check alone 4,216. **A and C**: skipped on later starts | Nothing |
+| **FAT gate** | **Host**: 84 checks with the real fsck.fat. **Guest**: complete start. An unchanged card costs 2,680 sectors, a changed one 4,760, the full check alone 4,216. **A and C**: skipped on later starts | Nothing |
 | **Release check** | **Host**: 867 damaged releases, same result as the shell. **Guest**: hashing in the kernel on arm64. **A and C**: part of the times above | Its own share |
 
 To take one out of a build: install `Image.lz4` instead of `Image.zst` in card.py, link `fsck.vfat` to `fsck.fat`
 in early.sh, or leave `bird-release-verify` out of the early archive's worker list.
 
 ### Modules in the smaller kernel
+
+**Paused 2026-12-23** for the [split by function](KERNEL_SPLIT.md#the-finer-split), after which this set is worth about 1 ms.
 
 Changed from the recipe's configuration, giving 5,248,893 bytes. "Who" comes
 from reading our source and is not a trace.

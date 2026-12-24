@@ -17,7 +17,7 @@ STATE = "/storage/bird-data/Bird/state"
 
 KINDS = ("page", "list", "open", "setting", "info", "power", "apps", "later")
 LISTS = ("systems", "ports", "favorites", "recent", "listen", "read", "watch")
-INFOS = ("reserve",)
+INFOS = ("reserve", "second-card")
 # How a frontend tells the supervisor what to do next: its exit status.
 ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "input-tester": 15, "update": 17, "bluetooth": 18, "import-saves": 19,
@@ -27,7 +27,7 @@ STORES = ("word", "battery", "tiles")
 TILES = 9          # the first nine roots; at most one more waits for a tile
 MAX_ROWS = 9
 MAX_APPS = 32       # rows that installed apps bring, on top of the fixed ones
-MAX_NODES = 64     # one bit each in the launcher's mask of hidden rows
+MAX_NODES = 64     # behind the roots: one bit each in the launcher's mask of hidden rows
 MAX_TEXT = 18      # what a row shows without scrolling
 MAX_PAGE_TEXT = 14  # what the name down the side has room for
 MAX_NOTE = 30      # the line under the list
@@ -180,7 +180,7 @@ def live(home: Node, settings: dict[str, Setting]) -> list[Node]:
     if [k for k, s in settings.items() if s.store == "tiles"] != \
             [f"tile-{i}" for i in range(1, TILES + 1)]:
         raise SystemExit(f"{SOURCE.name}: each home tile needs its setting, in order")
-    if len(order) > MAX_NODES:
+    if len(order) - len(home.children) > MAX_NODES:
         raise SystemExit(f"{SOURCE.name}: more than {MAX_NODES} rows")
     lists = [n.target for n in order if n.kind == "list"]
     if sorted(lists) != sorted(LISTS):
@@ -265,7 +265,7 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
         for k, s in settings.items()}
     said = {k: say(w, word_limit(w), f"word.{k}:") for k, w in words.items()}
     for k, w in said.items():
-        if " " not in w and k not in ("on", "off") and w.translate(MARKS) != w:
+        if " " not in w and k not in ("on", "off") and not k.startswith("card-") and w.translate(MARKS) != w:
             stop(f"the help line and the picture panel have no room for a mark: {w!r}")
     if unused:
         stop(f"the menu has no {sorted(unused)[0]!r}")
@@ -274,8 +274,14 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
 
 
 def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], stop) -> None:
-    """A setting's row shows its name and any of its values without scrolling."""
+    """A setting's row shows its name and any of its values without scrolling,
+    and so does the second card's, up to 9999 files."""
     for node in order:
+        if node.target == "second-card":
+            for k, word in words.items():
+                label = f"{node.label}: {'9999 ' if k == 'card-files' else ''}{word}"
+                if k.startswith("card-") and not k.endswith("-note") and len(label) > MAX_TEXT:
+                    stop(f"row does not fit: {label}")
         if node.kind != "setting":
             continue
         name = node.target
@@ -301,7 +307,8 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out += [f"#define {macro('MENU_KIND_', k)} {i}U" for i, k in enumerate(kinds)] + [""]
     out += [f"#define {macro('MENU_LIST_', k)} {i}U" for i, k in enumerate(LISTS)] + [""]
     out += [f"#define {macro('ACTION_', k)} {v}" for k, v in ACTIONS.items()] + [""]
-    out += [f"#define {macro('MENU_INFO_', k)} {i}U" for i, k in enumerate(INFOS)] + [""]
+    out += [f"#define {macro('MENU_INFO_', k)} {i}U" for i, k in enumerate(INFOS)]
+    out += [f"#define MENU_INFO_COUNT {len(INFOS)}U", ""]
     out += [f"#define {macro('SETTING_', k)} {i}U" for i, k in enumerate(settings)]
     out += [f"#define SETTING_COUNT {len(settings)}U", ""]
     out += [f"#define {macro('MENU_NODE_', n.id or 'home')} {n.index}U" for n in order]

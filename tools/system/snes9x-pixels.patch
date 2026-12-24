@@ -1,0 +1,185 @@
+Draw rows of eight pixels at once when a layer has no color math.
+--- a/tileimpl.h
++++ b/tileimpl.h
+@@ -231,6 +231,62 @@
+ 	#define Z1	GFX.Z1
+ 	#define Z2	GFX.Z2
+ 
++	// One row of eight pixels.
++	template<class PIXEL>
++	struct TileRow
++	{
++		static alwaysinline void Draw(const uint8 *bp, bool flip, uint32 Offset, uint32 OffsetInLine)
++		{
++			for (int x = 0; x < 8; x++) {
++				uint8 Pix = bp[flip ? 7 - x : x]; DRAW_PIXEL(x, Pix);
++			}
++		}
++	};
++
++	// Without color math all eight are chosen at once: no branch to guess for each pixel,
++	// and the color lookups overlap. Pixels that stay are written back as they were.
++	template<>
++	struct TileRow< Normal1x1<Blend_None> >
++	{
++		typedef uint8	bytes __attribute__((vector_size(8)));
++		typedef uint16	words __attribute__((vector_size(16)));
++		typedef int8	sbytes __attribute__((vector_size(8)));
++		typedef int16	swords __attribute__((vector_size(16)));
++
++		static alwaysinline void Draw(const uint8 *bp, bool flip, uint32 Offset, uint32)
++		{
++			const uint16	*colors = GFX.ScreenColors;
++			uint8	*depth = GFX.DB + Offset;
++			uint16	*screen = GFX.S + Offset;
++			bytes	pix, old_depth;
++			words	old_screen, color;
++			uint64	p, any;
++
++			__builtin_memcpy(&p, bp, 8);
++			if (flip)
++				p = __builtin_bswap64(p);
++			__builtin_memcpy(&pix, &p, 8);
++			__builtin_memcpy(&old_depth, depth, 8);
++			const sbytes	draw = (Z1 > old_depth) & (pix != 0);
++			__builtin_memcpy(&any, &draw, 8);
++			if (!any)
++				return;
++
++			uint64	low = colors[p & 0xff] | (uint64) colors[p >> 8 & 0xff] << 16 |
++				(uint64) colors[p >> 16 & 0xff] << 32 | (uint64) colors[p >> 24 & 0xff] << 48;
++			uint64	high = colors[p >> 32 & 0xff] | (uint64) colors[p >> 40 & 0xff] << 16 |
++				(uint64) colors[p >> 48 & 0xff] << 32 | (uint64) colors[p >> 56] << 48;
++			__builtin_memcpy(&color, &low, 8);
++			__builtin_memcpy((uint8 *) &color + 8, &high, 8);
++			__builtin_memcpy(&old_screen, screen, 16);
++			const swords	wide = __builtin_convertvector(draw, swords);
++			color = (color & (words) wide) | (old_screen & ~(words) wide);
++			old_depth = ((bytes) draw & Z2) | (old_depth & ~(bytes) draw);
++			__builtin_memcpy(screen, &color, 16);
++			__builtin_memcpy(depth, &old_depth, 8);
++		}
++	};
++
+ 	template<class PIXEL>
+ 	struct DrawTile16
+ 	{
+@@ -243,7 +299,7 @@
+ 		{
+ 			CachedTile cache(Tile);
+ 			int32	l;
+-			uint8	*bp, Pix;
++			uint8	*bp;
+ 
+ 			cache.GetCachedTile();
+ 			if (cache.IsBlankTile())
+@@ -256,9 +312,7 @@
+ 				OFFSET_IN_LINE;
+ 				for (l = LineCount; l > 0; l--, bp += 8 * Pitch, Offset += GFX.PPL)
+ 				{
+-					for (int x = 0; x < 8; x++) {
+-						Pix = bp[x]; DRAW_PIXEL(x, Pix);
+-					}
++					TileRow<PIXEL>::Draw(bp, false, Offset, OffsetInLine);
+ 				}
+ 			}
+ 			else
+@@ -268,9 +322,7 @@
+ 				OFFSET_IN_LINE;
+ 				for (l = LineCount; l > 0; l--, bp += 8 * Pitch, Offset += GFX.PPL)
+ 				{
+-					for (int x = 0; x < 8; x++) {
+-						Pix = bp[7 - x]; DRAW_PIXEL(x, Pix);
+-					}
++					TileRow<PIXEL>::Draw(bp, true, Offset, OffsetInLine);
+ 				}
+ 			}
+ 			else
+@@ -280,9 +332,7 @@
+ 				OFFSET_IN_LINE;
+ 				for (l = LineCount; l > 0; l--, bp -= 8 * Pitch, Offset += GFX.PPL)
+ 				{
+-					for (int x = 0; x < 8; x++) {
+-						Pix = bp[x]; DRAW_PIXEL(x, Pix);
+-					}
++					TileRow<PIXEL>::Draw(bp, false, Offset, OffsetInLine);
+ 				}
+ 			}
+ 			else
+@@ -291,9 +341,7 @@
+ 				OFFSET_IN_LINE;
+ 				for (l = LineCount; l > 0; l--, bp -= 8 * Pitch, Offset += GFX.PPL)
+ 				{
+-					for (int x = 0; x < 8; x++) {
+-						Pix = bp[7 - x]; DRAW_PIXEL(x, Pix);
+-					}
++					TileRow<PIXEL>::Draw(bp, true, Offset, OffsetInLine);
+ 				}
+ 			}
+ 		}
+@@ -471,13 +519,54 @@
+ 	#define Pix				0
+ 
+ 	template<class PIXEL>
++	struct BackdropRow
++	{
++		static alwaysinline void Draw(uint32 Left, uint32 Right, uint32 Offset, uint32 OffsetInLine)
++		{
++			for (uint32 x = Left; x < Right; x++)
++				DRAW_PIXEL(x, 1);
++		}
++	};
++
++	// Without color math the pixels nothing was drawn to are filled eight at once.
++	template<>
++	struct BackdropRow< Normal1x1<Blend_None> >
++	{
++		static alwaysinline void Draw(uint32 Left, uint32 Right, uint32 Offset, uint32 OffsetInLine)
++		{
++			typedef TileRow< Normal1x1<Blend_None> >	Row;
++			const uint16	color = GFX.ScreenColors[Pix];
++			uint8	*depth = GFX.DB + Offset;
++			uint16	*screen = GFX.S + Offset;
++			uint32	x = Left;
++
++			for (; x + 8 <= Right; x += 8)
++			{
++				Row::bytes	old_depth;
++				Row::words	old_screen;
++
++				__builtin_memcpy(&old_depth, depth + x, 8);
++				__builtin_memcpy(&old_screen, screen + x, 16);
++				const Row::sbytes	draw = Z1 > old_depth;
++				const Row::words	wide = (Row::words) __builtin_convertvector(draw, Row::swords);
++				old_screen = (wide & color) | (old_screen & ~wide);
++				old_depth = ((Row::bytes) draw & Z2) | (old_depth & ~(Row::bytes) draw);
++				__builtin_memcpy(screen + x, &old_screen, 16);
++				__builtin_memcpy(depth + x, &old_depth, 8);
++			}
++			for (; x < Right; x++)
++				Normal1x1<Blend_None>::Draw(x, 1, Offset, OffsetInLine, Pix, Z1, Z2);
++		}
++	};
++
++	template<class PIXEL>
+ 	struct DrawBackdrop16
+ 	{
+ 		typedef void (*call_t)(uint32 Offset, uint32 Left, uint32 Right);
+ 
+ 		static void Draw(uint32 Offset, uint32 Left, uint32 Right)
+ 		{
+-			uint32	l, x;
++			uint32	l;
+ 
+ 			GFX.RealScreenColors = IPPU.ScreenColors;
+ 			GFX.ScreenColors = GFX.ClipColors ? BlackColourMap : GFX.RealScreenColors;
+@@ -487,8 +576,7 @@
+ 			OFFSET_IN_LINE;
+ 			for (l = GFX.StartY; l <= GFX.EndY; l++, Offset += GFX.PPL)
+ 			{
+-				for (x = Left; x < Right; x++)
+-					DRAW_PIXEL(x, 1);
++				BackdropRow<PIXEL>::Draw(Left, Right, Offset, OffsetInLine);
+ 			}
+ 		}
+ 	};

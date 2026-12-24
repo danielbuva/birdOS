@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace sm
+
+/// The table as it is, apart from the listed gap: seatd's socket.
+pub fn plain(play: u64) -> R { .{ play, press: true, power: true, assume_seatd: true } }
+
+// ---- The start as it is ----
+test "core, no faults" {
+    assert safe("core", plain(core_set()))
+    assert live("core", plain(core_set()), 0u8)
+    assert live("core", plain(core_set()), 1u8)
+    assert live("core", plain(core_set()), 2u8)
+}
+test "core, first boot" { assert safe("first boot", .{ play: core_set(), press: true, power: true, assume_seatd: true, first_boot: true }) }
+// All of it at once no longer fits in memory, so twice: every service with a
+// power off, and with a press everything a game can wait for. The script's
+// game is left to the core.
+test "whole table, no press" {
+    let r = plain(boot_set())
+    r.press = false
+    assert safe("whole table", r)
+}
+test "whole table but what runs after applications, a press" {
+    let r = plain(boot_set() & ~late_set())
+    r.no_script = true
+    assert safe("before applications", r)
+}
+// Any two things may fail, hang, die or become unkillable, at any moment:
+// still nothing starts before what it uses is merely not ready yet.
+test "core, any two faults: nothing early" {
+    let all = core_set()
+    assert safe("two faults", .{ play: all, press: true, power: true, assume_seatd: true,
+        faults: 2u8, may_fail: all, may_hang: all, may_die: all, may_stick: all })
+}
+// The known gap has to be found, or the game's needs are not checked at all.
+test "seatd's socket is not ordered" { assert !safe("seatd gap", .{ play: core_set(), press: true }) }
+
+// ---- Planted mistakes: each has to be found ----
+pub fn cut(user: u8, used: u8) -> R { .{ play: core_set(), press: true, assume_seatd: true, first_boot: true, cut_user: user, cut_used: used } }
+test "planted: autostart does not wait for the device records" { assert !safe("cut autostart/dev", cut(ROCKNIX_AUTOSTART, BIRD_DEV)) }
+test "planted: audio does not wait for the device records" { assert !safe("cut pipewire/dev", cut(PIPEWIRE, BIRD_DEV)) }
+test "planted: the folder check does not wait for first boot" { assert !safe("cut automount/userconfig", cut(ROCKNIX_AUTOMOUNT, USERCONFIG)) }
+test "planted: a game does not wait for a contract" {
+    assert !safe("no contract wait", .{ play: core_set(), press: true, assume_seatd: true, no_contract_wait: true })
+}
+
+// ---- Proposals ----
+// Build 19: applications are announced without RetroArch's views. bird-run
+// waits for them. run-content.sh does not: PipeWire's order covers it.
+pub fn alone() -> R {
+    let r = plain(core_set())
+    r.pipewire_alone = true
+    r
+}
+test "views: bird-run's own wait is enough for its games" {
+    let r = alone()
+    r.no_script = true
+    assert safe("native without PipeWire's order", r)
+    assert live("native without PipeWire's order", r, 0u8)
+}
+test "views: the script's launch leans on PipeWire's order" { assert !safe("script without PipeWire's order", alone()) }
+test "planted: neither wait" {
+    let r = alone()
+    r.no_script = true
+    r.no_views_wait = true
+    assert !safe("no views wait", r)
+}
+test "views that hang or fail do not hold a press for ever" {
+    for kind: u8 in 0..2u8 {
+        let r = one(BIRD_MOUNTS, kind)
+        assert live("views fault ${kind}", r, 0u8)
+        assert live("views fault ${kind}", r, 1u8)
+    }
+}
+test "proposal: PipeWire when applications are ready, still after the views" {
+    let r = plain(core_set())
+    r.pipewire_late = true
+    assert safe("pipewire late", r)
+    assert live("pipewire late", r, 0u8)
+}
+
+test "what starts on something that failed" {
+    for pair: u8 in 0..4u8 {
+        let r = one(if pair == 0u8 { BIRD_MOUNTS } else if pair == 1u8 { BIRD_DEV } else if pair == 2u8 { PIPEWIRE } else { ROCKNIX_AUTOMOUNT }, if pair == 2u8 { 1u8 } else { 0u8 })
+        r.strict = true
+        r.power = false
+        assert !safe("broken ${pair}", r)
+    }
+}
+// Since bd248bd3 the coldplug waits for the first game's files, and since 5c397c9e
+// PID 1 waits for those, the last game's and the hardware rules only so long.
+pub fn limited() -> u64 { bit(BIRD_READAHEAD) | bit(BIRD_HWDB) | bit(BIRD_LAST_GAME) }
+pub fn hung(i: u8, kind: u8) -> R {
+    let r = one(i, kind)
+    r.play = core_set() | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD)
+    r.no_script = true
+    r
+}
+test "a hung file read holds nothing back, and the power off ends" {
+    for i: u8 in 0..N {
+        if !has(limited(), i) { continue }
+        // Hung, and hung so that not even KILL ends it.
+        for kind: u8 in 0..2u8 {
+            let r = hung(i, if kind == 0u8 { 1u8 } else { 3u8 })
+            assert live("${name(i)} hangs ${kind}", r, 1u8)
+            assert live("${name(i)} hangs ${kind}", r, 3u8)
+            assert live("${name(i)} hangs ${kind}", r, 4u8)
+        }
+    }
+}
+test "planted: the limit is gone" {
+    let r = hung(BIRD_READAHEAD, 1u8)
+    r.no_limit = true
+    assert !live("no limit", r, 3u8)
+}
+test "a file read that ends after its limit" {
+    let r = plain(core_set() | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD))
+    r.no_script = true
+    r.may_be_late = limited()
+    assert safe("late", r)
+}
+
+// ---- Every `after` in the table, taken out one at a time ----
+test "which orders does anything need" {
+    for u: u8 in 0..N {
+        if has(on_demand_set(), u) { continue }
+        for v: u8 in 0..N {
+            if !has(after_of(u), v) { continue }
+            let r = cut(u, v)
+            r.play = core_set() | bit(u) | bit(v)
+            let needed = !holds_safe(r)
+            let covered = has(before(r, u), v)
+            let _x = dbg("edge ${name(u)} after ${name(v)}: ${if needed { "NEEDED" } else if covered { "another order covers it" } else { "nothing in the model needs it" }}")
+        }
+    }
+}
+
+/// Everything `u` still waits for, directly or through others.
+pub fn before(r: R, u: u8) -> u64 {
+    let seen = after_now(r, u)
+    for _round: u8 in 0..N {
+        for i: u8 in 0..N { if has(seen, i) { seen = seen | after_now(r, i) } }
+    }
+    seen
+}
+
+// ---- One thing goes wrong ----
+pub fn one(i: u8, kind: u8) -> R {
+    let r = plain(core_set())
+    r.faults = 1u8
+    // userconfig only runs on the first boot.
+    r.first_boot = i == USERCONFIG
+    let b = bit(i)
+    if kind == 0u8 { r.may_fail = b }
+    if kind == 1u8 { r.may_hang = b }
+    if kind == 2u8 { r.may_die = b }
+    if kind == 3u8 { r.may_stick = b }
+    r
+}
+test "one fault at a time" {
+    for i: u8 in 0..N {
+        if !has(core_set(), i) { continue }
+        for kind: u8 in 0..4u8 {
+            if kind == 2u8 && !has(simple_set(), i) { continue }
+            let r = one(i, kind)
+            let ways = stuck_ways(r)
+            r.strict = true
+            let broken = !holds_safe(r)
+            let what = if kind == 0u8 { "fails" } else if kind == 1u8 { "hangs" } else if kind == 2u8 { "dies" } else { "cannot be killed" }
+            if ways != 0u8 || broken {
+                let _x = dbg("fault ${name(i)} ${what}:${if (ways & 1u8) != 0u8 { " press-never-answered" } else { "" }}${if (ways & 2u8) != 0u8 { " power-off-never" } else { "" }}${if (ways & 4u8) != 0u8 { " no-supervisor" } else { "" }}${if broken { " something-starts-on-it" } else { "" }}")
+            } else {
+                let _x = dbg("fault ${name(i)} ${what}: all holds")
+            }
+        }
+    }
+}
+test "planted: a power off that waits without a limit" {
+    let r = one(PIPEWIRE, 3u8)
+    r.no_shutdown_limit = true
+    assert !live("no shutdown limit", r, 1u8)
+}
+// essway restarts, and no longer requires the storage check.
+test "a supervisor that dies comes back" {
+    let r = one(ESSWAY, 2u8)
+    assert safe("essway dies", r)
+    assert live("essway dies", r, 0u8)
+    assert live("essway dies", r, 1u8)
+    assert live("essway dies", r, 2u8)
+}
+test "a failed storage check leaves the menu served" {
+    let r = one(ROCKNIX_AUTOMOUNT, 0u8)
+    assert live("automount fails", r, 0u8)
+    assert live("automount fails", r, 1u8)
+    assert live("automount fails", r, 2u8)
+}
+
+// ---- What the recorded starts added (replay.py) ----
+test "a power off from outside the supervisor, at any moment" {
+    let r = plain(core_set())
+    r.anyone = true
+    assert safe("power off from anywhere", r)
+    assert live("power off from anywhere", r, 1u8)
+}
+// supervisor.sh ends with 0 on a signal. Until 7e5041df only a failure brought it back.
+test "a supervisor that ends with status 0 comes back" {
+    let r = one(ESSWAY, 0u8)
+    r.may_quit = bit(ESSWAY)
+    assert safe("essway quits", r)
+    assert live("essway quits", r, 0u8)
+    r.essway_failure_only = true
+    assert !live("essway quits, failure only", r, 0u8)
+}
+// Asked for while everything starts. NetworkManager uses iwd without waiting for it:
+// bird-network.sh asks for iwd first and waits, so it is left out here.
+test "network services asked for and stopped at any moment" {
+    let r = plain(core_set() | bit(DBUS) | bit(IWD) | bit(BLUETOOTH))
+    r.press = false
+    r.asks = bit(IWD) | bit(BLUETOOTH)
+    assert safe("network", r)
+}

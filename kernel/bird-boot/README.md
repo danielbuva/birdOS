@@ -4,10 +4,24 @@ birdOS's own step between BL31 and Linux, for the RG34XX-SP only. It is
 meant to take U-Boot proper's place at `0x4a000000`. U-Boot stays behind it
 on the card and starts whenever bird-boot meets something it does not know.
 
-**State: experiment.** It starts Linux on the
-[emulated board](../../tools/cloud/README.md#boot-order-guest). It started
-A from memory once, on 2026-12-23. A loader file with it can be built and passes
-the emulated checks. It is on no card, and that needs dani's yes for the exact file.
+**State: on A for trial**, since 2026-12-24, in the loader file `1c9d2aa6` built from `5939d035` ([below](#on-a)).
+B, C and new cards keep `fe50103b`. Every other card and every other file needs dani's typed yes.
+What came after `5939d035` has only run on the [emulated board](../../tools/cloud/README.md#boot-order-guest).
+
+### On A
+
+2026-12-24, build 18, written over USB and read back before and after the starts. No failed service, no crash
+record, every shutdown finished cleanly, and dani saw nothing new on the screen. Linux's start is on the loader's counter, the rest is kernel time.
+
+| | Linux starts | Menu | Applications |
+| --- | ---: | ---: | ---: |
+| Restart with Loader 2, just before (n=1; menu and applications from another restart that hour) | 460 ms | 131 | 470 |
+| Restart (n=1) | 369 ms | not noted | not noted |
+| Switched on after a real power-off (n=3) | 387 to 392 ms | 130 to 131 | 480 to 490 |
+
+bird-boot started Linux all four times. The first stage's shorter wait for the power chip (5 µs, not 2 ms) and its
+check that a read reached RAM also ran on a unit for the first time. The way back is Loader 2: over USB while A
+starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot from the card, and more restarts.
 
 ## What it does
 
@@ -31,7 +45,7 @@ the emulated checks. It is on no card, and that needs dani's yes for the exact f
 
 ## Leaving while the archive still arrives
 
-**Experiment, off, on no unit. The next loader file (`next-b`) is built from `5939d035` and doesn't have it.** The card's
+**Experiment, off, on no unit. The loader file on A is built from `5939d035` and does not have it.** The card's
 controller needs no processor once it has its list. So bird-boot can start the early archive's read, finish the kernel
 beside it and jump. The archive's 35 ms then pass while Linux starts, which looks at it only 60 ms in. The idea
 comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-across-the-jump).
@@ -39,19 +53,44 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
 - **It happens only if the selector says `bird.unfinished=1` and `bird.archive=late`**, and the archive is one piece on
   the card. Otherwise bird-boot waits as before. A build may say the second word only if its kernel has
   [`late-archive.patch`](../../tools/system/late-archive.patch) (`late_archive=1` in `kernel.sh`), because an older kernel
-  would unpack what isn't there yet. The updater doesn't write these words yet.
+  would unpack what isn't there yet. No build has these words yet.
 - **bird-boot** puts the controller's list behind the archive, in memory the tree reserves, and says in
   `bird,late-archive` how many bytes come. It waits until the card has accepted the command and looks for errors once more before the jump.
 - **Linux** waits before it unpacks, checks what bird-boot checks (controller, card, every piece's last word) and drops
   stale cache lines. The card's driver waits for the same point, because it resets the controller.
-- **A failed read** restarts the unit from Linux after 3 s at most, with nothing mounted. The count is still there, so U-Boot starts
-  next. The restart needs a BL31 with `restart-bl31`, as Loader 2 has it.
-- **Emulated board:** Linux waited and got a whole archive, an archive in pieces is not left behind, and both a lost archive
-  and a card that stops after the jump lead to U-Boot. **It can't show** what a real cache holds, or whether Linux's clock
-  driver disturbs a running read. By source that driver writes MMC0's PLL the values it already has, and by C's times the read
-  is over before.
-- **Owed on A before it is switched on:** one start whose read is cut off on purpose, before anything is mounted. The boot ROM then has to
-  read a card that was stopped in the middle of a transfer.
+- **Nobody in Linux uses the card's clock yet**, and Linux switches unused clocks off late in its driver starts. One step before
+  that waits for the archive too, so this doesn't depend on `boot-order.patch`.
+- **A failed read** restarts the unit from Linux after 3 s at most, with nothing mounted. Linux first tells the card to stop
+  sending. The count is still there, so U-Boot starts next. The restart needs a BL31 with `restart-bl31`, as Loader 2 has it.
+- **Emulated board, with all of build 19's kernel cuts on:** Linux waited and got a whole archive. An archive in pieces is not
+  left behind. A lost archive, a card that stops after the jump, and a restart while the card still sends all lead to U-Boot.
+  The real `/init`, menu and release check start this way too, with BIRD as folder and as pack, and with both lines
+  ([check-two-lines.py](../../tools/cloud/check-two-lines.py) `--late`). Without the clock's step or without the stop the check fails.
+- **It can't show** what a real cache holds, how the boot ROM takes a card that is still sending, or whether Linux's clock
+  driver disturbs a running read. By source that driver writes MMC0's PLL the values it already has.
+- **The gain is an estimate:** the archive's 35 ms, less what is left to unpack of the kernel, which no longer hides behind it.
+
+### A card that was still sending
+
+**Owed on A before it is switched on**, and possible today, with any loader and no other kernel. A restart normally takes half a
+second, and by then the card has finished. Only a watchdog that ends a hanging start can cut a read in the middle, and then
+the boot ROM has to read that card. [card-cut.c](check/card-cut.c) makes this happen: it is the whole early archive of one trial,
+reads without a pause, writes nothing and mounts nothing. In the emulator the card was sending at 4 of 4 restarts.
+
+```sh
+trial.py BOOT PAYLOAD OUT --hang --initrd card-cut.cpio.gz --append "rdinit=/none panic=0"
+```
+
+It passes when the card's own build is back about 25 s later and `bird,spl-ticks` begins as after an ordinary restart. Three times is enough.
+**Somebody has to be beside A:** the watchdog brings the unit out of Linux, but nothing watches the boot ROM. If it can't read the
+card, A stays dark until the reset button is pressed. That is then the answer: the late archive stays off.
+
+### Switching it on
+
+1. `bird-boot` is on the card, and the trial above has passed.
+2. `late_archive=1` in `kernel.sh` and `bird.unfinished=1 bird.archive=late` in the release's `extlinux.conf`, both in one commit. A host test
+   refuses the second without the first. A build without the words, also after going back, starts as before.
+3. The complete guest, then eight starts on A from memory with and without the words.
 
 ## Differences from U-Boot at the jump
 
@@ -107,8 +146,8 @@ tools/cloud/check-bird-boot.py QEMU UBOOT_DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_
 ```
 
 The host test reads real FAT32 cards, whole, scattered and with 4,000 random
-damages. The emulated check has twenty-four starts: nine that bird-boot
-finishes, twelve that U-Boot finishes and three where nothing can start.
+damages. The emulated check has twenty-seven starts: ten that bird-boot
+finishes, fourteen that U-Boot finishes and three where nothing can start.
 `ONLY=REGEX` picks some of them. Emulated times say nothing about speed.
 
 ## A smaller kernel file
@@ -154,8 +193,14 @@ card. Add `,bird-boot` to the `items` file next to the new loader, then run
   was replayed only up to BL31's first instruction.
 - The caches. The emulator has none, so every cache operation is only
   reviewed. [birdjump](../uboot-fast/jump/README.md) starts it from RAM on A,
-  which needs no loader write: `check/jump-payload.sh UBOOT_TGZ DIRECTORY` makes
-  `jump.bin`. Linux switches the card off before it, so that payload sets the
-  card up first, as the first stage would. Without a U-Boot behind it, every
-  stop there ends in a watchdog restart into the card's own loader. The payload
-  starts Linux on the emulated board.
+  which needs no loader write. Linux switches the card off before it, so the
+  payload sets the card up first, as the first stage would. Two forms, both
+  started by [trial.py](../uboot-fast/jump/trial.py), both [run on A](../../docs/BOOT_STAGES.md) without a fault on 2026-12-23:
+  - **The exact one:** `check/jump-payload.sh - DIRECTORY` takes the bird-boot that
+    was built for a loader file. `trial.py --installed --times 10` starts the
+    card's own build with it. Sector 384 holds no U-Boot there, so every stop
+    ends in a watchdog restart into the card's own loader.
+  - **The lab form:** `check/jump-payload.sh UBOOT_TGZ DIRECTORY UBOOT_BIN` reads its files
+    and U-Boot from one file on the data partition ([lab.h](check/lab.h)), so a
+    trial can bring its own kernel and BIRD stays as it is. `trial.py --way-back UBOOT_BIN`
+    marks the last start as unfinished and expects U-Boot. Both ways pass on the emulated board.

@@ -18,7 +18,7 @@ Every item costs nothing at boot, in the menu or in a game while nobody uses it.
 | # | Feature | Why here |
 | ---: | --- | --- |
 | 1 | [**Wi-Fi transfer**](#1-wi-fi-transfer) | Decided. Games, saves, ports and BIOS without taking the card out. 3, 5 and 7 build on it |
-| 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. **Written**, on main after build 16, on no unit |
+| 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. **Written**, in build 17 on A, not tried |
 | 3 | [**Box art**](SCRAPER.md) | Their most visible lead. Built as an app, in no build. The menu can't show it yet. Ours needs no account and no picture decoder on the handheld |
 | 4 | **Update over Wi-Fi** | Manage > Software > Updates gets "Look for a new version". Our updater already checks the signed file, so only the download is new. Needs public releases first |
 | 5 | **Files on the handheld** | Copy, move, rename, delete and see free space with the buttons. Same file rules as 1 |
@@ -198,6 +198,7 @@ Read on 2026-12-23 from their own pages ([Knulli](https://knulli.org/play/game-s
 | 1 | **Picture for each system:** shape, whole steps, smoothing | Knulli, ROCKNIX | **Written:** the [Game picture app](../apps/picture/README.md), in no build |
 | 2 | **Save and switch off at an empty battery** | Onion | Next, after [B32](HANDHELD_CHECKS.md). See [below](#still-open) |
 | 3 | **Backup to a second card** | muOS | **Written:** the [Backup app](../apps/backup/README.md), saves and states, also after each game, in no build |
+| | **Games on a second card** | All three | **Written:** [SECOND_CARD](SECOND_CARD.md), in no build. PaperPlane has nothing for it |
 | 4 | **Warmer colours in the evening** | muOS colour filters | A row, if the display engine can do it by itself. Its colour registers need a read on a handheld first. Never a filter drawn over each frame |
 | 5 | **A game by chance, own collections** | muOS, Knulli | One row in Favorites, and folders of favorites. Wait until someone asks |
 | 6 | **A and B swapped for each system** | muOS control schemes | RetroArch's own menu can do it and keep it. A row in Shortcuts if people look for it there |

@@ -47,6 +47,10 @@ jobs:
     if: needs.check.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -55,8 +59,9 @@ jobs:
       - name: Install toolchain and test dependencies
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q clang lld llvm libclang-rt-18-dev squashfs-tools e2fsprogs exfatprogs libarchive-tools
-          python3 -m pip install 'tuf==7.0.1' 'securesystemslib[crypto]==1.3.1' 'playwright==1.62.0'
+          sudo apt-get install -y -q clang lld llvm libclang-rt-18-dev squashfs-tools e2fsprogs exfatprogs libarchive-tools \
+            libsystemd-dev libcurl4-openssl-dev libpng-dev libjpeg-dev libwebp-dev zlib1g-dev mtools dosfstools device-tree-compiler
+          python3 -m pip install 'tuf==7.0.1' 'securesystemslib[crypto]==1.3.1' 'playwright==1.62.0' numpy
           python3 -m playwright install --with-deps chromium
       # The hermetic-system test builds a linux/arm64 container.
       - uses: docker/setup-qemu-action@v3
@@ -64,11 +69,13 @@ jobs:
           platforms: arm64
       - name: Run host tests
         run: |
-          BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
+          BIRD_TEST_PART=${{ matrix.part }}/2 BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
           # These suites have no device or externally supplied fixtures.
           # Missing dependencies must not turn distribution CI green.
           for suite in test-add-to-card.py test_chooser.py test-data-preservation.py test-delivery.py test-retention.py; do
             log="$RUNNER_TEMP/test-logs/$suite.log"
+            ls kernel/rocknix/tests/"$suite" configurator/"$suite" 2>/dev/null | grep -q .
+            [ -e "$log" ] || continue  # In the other half.
             test -s "$log"
             if grep -Eq '^SKIP:|^skip -|^OK .*skipped=' "$log"; then
               echo "::error::Required suite skipped coverage: $suite"
@@ -80,6 +87,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: host-test-logs
+          name: host-test-logs-${{ matrix.part }}
           path: ${{ runner.temp }}/test-logs
           if-no-files-found: ignore

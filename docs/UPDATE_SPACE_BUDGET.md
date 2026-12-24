@@ -77,6 +77,45 @@ same threshold. Differences in allocation and directory inventory are
 why the installer checks current free space, rather than relying on a
 nominal partition size.
 
+## Would a smaller BIRD start faster?
+
+**No, not from the build with the short FAT gate (d9cebf55) on.** Host
+measurement, 2026-12-23: build 15's real BIRD tree (87 files, 8.5 MB) copied to
+images of each layout, and the bytes the gate asks for once sealed. No card was
+changed. Themes are twelve invented ones of 340 KB.
+
+| Layout | One table | Gate, one build | Two builds | Two builds and themes |
+|---|---:|---:|---:|---:|
+| FAT32, 192 MiB, 1 KiB clusters | 762 KB | 67 KB in 49 reads | 109 KB | 138 KB |
+| **FAT32, 128 MiB, 1 KiB (today)** | 508 KB | **67 KB in 49 reads** | 109 KB | 138 KB |
+| FAT32, 72 MiB, 1 KiB | 286 KB | 67 KB in 49 reads | 109 KB | 138 KB |
+| FAT32, 64 or 40 MiB, 512 bytes | 504 or 315 KB | 96 KB in 56 reads | 168 KB | 206 KB |
+| FAT32, 128 or 64 MiB, 4 KiB (too few clusters) | 128 or 64 KB | 65 KB in 44 reads | 93 KB | 149 KB |
+| FAT16, 64 MiB, 2 KiB | 64 KB | no gate: 167 KB in 1,161 reads | 181 KB | 207 KB |
+
+- **Linux:** the gate reads only the used pages of the table, so free space costs
+  nothing. What counts is how many files and folders there are and how large a
+  cluster is.
+- **Loader:** it reads only the table entries of the files it loads. For 6.8 MB
+  that is about 27 KB of table at 1 KiB clusters whatever the partition's size,
+  twice that at 512 bytes, a quarter at 4 KiB. The last is worth about 2 ms at
+  most (estimate).
+- **Where size does count:** the full check after an update, after card mode or
+  after a power cut reads both tables. 72 MiB instead of 128 saves 444 KB there,
+  about 19 ms (estimate, 23.8 MB/s). Builds up to 17 read one whole table at
+  every start, so there it would be about 9 ms.
+- **Not possible or not sensible:** FAT32 needs at least 65,525 clusters. With
+  fewer, Linux still mounts it, but Windows takes the volume for FAT16 and can
+  damage it. So 4 KiB clusters need more than 256 MiB. FAT16 would need changes
+  in `bird-boot` and the gate, which both accept only FAT32, and gains nothing.
+- **Room:** two ordinary builds need about 40 MB with the updater's margin, two
+  at the reader's limit about 55 MB. 72 MiB would hold them, with little left for
+  themes (up to 2 MB each beyond our archive), rescue files and the
+  [kernel split's](KERNEL_SPLIT.md) second file.
+
+So keep 128 MiB. It costs no time at an ordinary start, and changing it means a
+fresh card. Fewer files on BIRD do help: see [BIRD_PACK](BIRD_PACK.md).
+
 ## DATA and private transport budget
 
 The largest [documented retained multilib SYSTEM](SOURCE_SYSTEM_HANDOFF.md)

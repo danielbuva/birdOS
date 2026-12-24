@@ -133,24 +133,45 @@ static int drain_saves(void)
     return result;
 }
 
+/* Arcade games, DOSBox, ScummVM, ports and apps write their saves without
+ * fsync, and Linux would keep them in RAM for another half minute. ext4 is a
+ * file on the exFAT data partition, so it goes first. syncfs leaves the
+ * card's own cache on exFAT, fsync empties it. */
+#ifndef SAVE_VOLUMES
+#define SAVE_VOLUMES "/storage", "/storage/bird-data"
+#endif
+static bool sync_volumes(void)
+{
+    static const char *const volumes[] = { SAVE_VOLUMES };
+    bool ok = true;
+    for (size_t i = 0; i < sizeof(volumes) / sizeof(*volumes); i++) {
+        int fd = open(volumes[i], O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        ok = fd >= 0 && !syncfs(fd) && !fsync(fd) && ok;
+        if (fd >= 0)
+            close(fd);
+    }
+    return ok;
+}
+
 /* Never wait here: the menu is next. The group keeps the writer out of the
- * menu's service and out of the game that may start meanwhile. */
-static void start_saves(void)
+ * menu's service and out of the game that may start meanwhile. `played` says
+ * that a game or an app has just ended. */
+static void start_saves(bool played)
 {
     char id[33], path[160];
-    if (!native || !next_save(id))
+    if (!native || (!played && !next_save(id)))
         return;
     fflush(stdout);
     pid_t pid = fork();
     if (pid < 0)
-        printf("Bird background save did not start id=%s\n", id);
+        puts("Bird background save did not start");
     if (pid)
         return;
     setsid();
     signal(SIGTERM, SIG_IGN);
     signal(SIGHUP, SIG_IGN);
     signal(SIGINT, SIG_IGN);
-    mkdir("/sys/fs/cgroup/system.slice", 0755);
+    mkdir(CGROUP_SLICE, 0755);
     if (native_path(SAVE_GROUP, NULL, path, sizeof(path)))
         mkdir(path, 0755);
     int fd = native_path(SAVE_GROUP, "cgroup.procs", path, sizeof(path)) ?
@@ -164,5 +185,19 @@ static void start_saves(void)
      * save in RAM. */
     setpriority(PRIO_PROCESS, 0, 10);
     oom_score(OOM_SAVE);
-    _exit(drain_saves());
+    int result = drain_saves();
+    if (played) {
+        /* A shutdown syncs by itself and must not wait for this. The owner of a
+         * game reads its signals from a file, so TERM is still blocked here. */
+        sigset_t none;
+        sigemptyset(&none);
+        signal(SIGTERM, SIG_DFL);
+        sigprocmask(SIG_SETMASK, &none, NULL);
+        sleep(1);                   /* the menu reads the card as it comes back */
+        if (!access(OSD, F_OK))
+            sleep(5);               /* and so does a game that is starting already */
+        if (!sync_volumes())
+            perror("Bird sync after a game");
+    }
+    _exit(result);
 }

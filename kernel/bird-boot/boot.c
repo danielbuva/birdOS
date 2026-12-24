@@ -8,6 +8,10 @@
 #include <libfdt.h>
 #include "bird-panel.h"
 
+#ifndef SELECTOR
+#define SELECTOR	"/extlinux/extlinux.conf"
+#endif
+
 /*
  * Unfinished starts, counted where U-Boot counts them (its safe patch), with
  * the same meaning. A start that this code did not finish is U-Boot's.
@@ -38,7 +42,7 @@ static struct file kernel, archive;
 static u32 choice_bytes, tree_bytes;
 static bool panel_started;
 static bool leave_archive;		/* Linux waits for it, not this program */
-static u8 text[4096] __attribute__((aligned(64), section(".noinit")));
+static u8 text[4096] NOINIT;
 
 static void watchdog(u32 mode)
 {
@@ -129,9 +133,15 @@ static u64 archive_list(void)
 	return leave_archive ? (archive_whole() + LIST_PIECE - 1) / LIST_PIECE * LIST_ENTRY : 0;
 }
 
+/* Up to a whole page: nothing of Linux's may share a cache line with the list. */
+static u64 archive_room(void)
+{
+	return leave_archive ? (archive_whole() + archive_list() + 4095) & ~4095UL : archive.bytes;
+}
+
 static u64 archive_at(void)
 {
-	return (ARCHIVE_END - (leave_archive ? archive_whole() + archive_list() : archive.bytes)) & ~0xfffffUL;
+	return (ARCHIVE_END - archive_room()) & ~0xfffffUL;
 }
 
 /* The whole word, anywhere in the arguments. */
@@ -157,7 +167,7 @@ static int load(void)
 	int err, kind;
 
 	card_open();
-	if ((err = files_open()) || (err = file_find("/extlinux/extlinux.conf", &file)))
+	if ((err = files_open()) || (err = file_find(SELECTOR, &file)))
 		return err;
 	if (file.bytes > sizeof(text))
 		return ODD;
@@ -295,7 +305,7 @@ static int tell_linux(void)
 	cells[1] = cpu_to_fdt64(0x80000000);
 	err = fdt_setprop_string(tree, node, "device_type", "memory") ||
 	      fdt_setprop(tree, node, "reg", cells, 16) ||
-	      fdt_add_mem_rsv(tree, at, leave_archive ? archive_whole() + archive_list() : archive.bytes);
+	      fdt_add_mem_rsv(tree, at, archive_room());
 	node = fdt_path_offset(tree, "/chosen");
 	if (err || node < 0)
 		return ODD;

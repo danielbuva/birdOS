@@ -187,7 +187,9 @@ install -m644 "$vendor"/regdb/regulatory.db{,.p7s} "$base/firmware/"
 install -m644 "$vendor/regdb/LICENSE" "$base/firmware/LICENSE.wireless-regdb"
 for item in modules firmware; do ln -s "/run/kernel-overlays/$item" "usr/lib/$item"; done
 sed '/^USER_FIRMWARE_DIR=/r /recipe/overlay-base.sh' "$busy/scripts/kernel-overlays-setup" >usr/sbin/kernel-overlays-setup
-grep -q '^base=' usr/sbin/kernel-overlays-setup
+# On an ordinary card /init makes this script's one link itself (bird-hand-over.c),
+# without looking at the script. Other bytes here: read them, then both sides change.
+echo 'b115765a044add3a0fd707a6e6179bcdac8c963420218accb60367e2712f2d7f  usr/sbin/kernel-overlays-setup' | sha256sum -c --quiet
 chmod 755 usr/sbin/kernel-overlays-setup
 
 # Socket activation and the same root session as the fixed volume worker.
@@ -499,11 +501,28 @@ if [[ $2 != console-packs ]]; then
         printf '%s_%s\n' "${first%% *}" "${second%% *}" >"usr/lib/bird/core-id/${name%_libretro.so}"
     done
 fi
+# What bird-ready has in memory before a first game: these files, the program of the game
+# played last, by its folder ("GB /usr/lib/libretro/gambatte_libretro.so"), and the kiosk's.
+mkdir -p usr/lib/bird
+{
+    python3 -B /recipe/start-blocks.py . </recipe/first-game.txt
+    sed -nE 's|^ *\{ "([^"]+)", "[^"]*", "([^"]+)", "retroarch",.*|\1 /usr/lib/libretro/\2_libretro.so|p' /tmp/scope/content-tuples.h
+} >usr/lib/bird/first-game
+sed -nE 's|^([A-Za-z0-9_-]+ )?(/[^ ]*).*|\2|p' usr/lib/bird/first-game |
+    while read -r file; do [[ -e .$file || -L .$file ]]; done
 sh /recipe/units.sh "$units"
 # bird-init mounts these itself; its table must say what ROCKNIX's units say.
 while read -r _ where _ options _; do
     grep -qF "{ \"$where\", \"${options#X-mount.mkdir,}\" }" /recipe/bird-init.h
 done <"$units/bird-mounts.fstab"
+# Nor does it look up its folders' owners or the modules' device nodes.
+sed -nE 's/^    \{ "[^"]*", 0[0-7]+, ([0-9]+), ([0-9]+) \}, \/\* ([a-z-]+).*/\3:x:\1:\2:/p' \
+    /recipe/bird-init.h | sort -u >/tmp/bird-owners
+[ "$(wc -l </tmp/bird-owners)" = 2 ]
+[ "$(grep -cE '", 0[0-7]+, [0-9]+, [0-9]+ \}' /recipe/bird-init.h)" = 3 ]
+while read -r owner; do grep -q "^$owner" etc/passwd; done </tmp/bird-owners
+diff <(sed -nE 's/^    \{ "\/dev\/([^"]*)", ([0-9]+), ([0-9]+), 0[0-7]+ \},$/\1 c\2:\3/p' /recipe/bird-init.h | sort) \
+    <(awk '!/^#/ { print $2, $3 }' usr/lib/kernel-overlays/base/lib/modules/7.0.11/modules.devname | sort)
 [ "$(wc -l <"$units/bird-mounts.fstab")" = "$(grep -c '^    { "/tmp/[a-z]*", "lowerdir=' /recipe/bird-init.h)" ]
 if [[ ${BIRD_ALPHA_PARTS:-} == 1 ]]; then
     [[ $2 = console-multilib && $vendor = /work/console-multilib-alpha-parts ]]

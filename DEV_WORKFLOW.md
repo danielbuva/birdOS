@@ -1,8 +1,8 @@
 # Development workflow
 
 Every card gets the [independent build](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7).
-B and C run it today with [bird-init](docs/SUPERVISOR.md) as PID 1, and A is
-being moved to it. Read the local device lab guide and select the
+A and C run it today with [bird-init](docs/SUPERVISOR.md) as PID 1. B runs
+PaperPlane as the baseline to beat. Read the local device lab guide and select the
 matching wrapper before SSH. USB supports diagnostics and personal file
 checks. The boot and data filesystems need offline recovery. Keep C open
 and avoid CPU and sleep transitions. The stock ROCKNIX release tooling was
@@ -173,7 +173,8 @@ and let the limiter run. Tap Power again with the lid open, or open a closed
 lid, to restore the menu. The normal fake-suspend timeout waits while USB
 power and the limiter are both active, then returns to the usual timeout
 handling after USB power is removed. Quit → Shutdown still requests hardware
-power-off, where the PMIC manages charging independently.
+power-off, where the PMIC manages charging independently
+([the limit while off](tools/system/README.md#the-limit-while-switched-off)).
 
 Setup generates the policy from the pinned ROCKNIX suspend helper. A
 low-priority service activates it under `/run` after normal boot and control
@@ -192,9 +193,8 @@ three `evtest` processes and shell delay flag are specific to the
 reference provider. Do not weaken the reference lab checks when
 testing a native worker in isolation. Observe an actual wake and
 restore the original timer before leaving a reference device closed.
-After an [unexplained C restart](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence),
-keep C's CPU mask fixed and avoid system sleep. Ordinary supervised
-powered work remains available. Use virtual inputs and mocked hotplug
+C's one [unexplained restart](docs/C_RESTART.md) sets no limits any more.
+Use virtual inputs and mocked hotplug
 for recovery. Check PLL ordering separately from clock gating, the
 USB PHY, PSCI, TF2 power and wake sources before any physical trial.
 
