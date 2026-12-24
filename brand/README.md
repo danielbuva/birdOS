@@ -1,20 +1,34 @@
-# birdOS brand
+# birdOS brand: the quail
 
-Pip, a wren, is the "b" of birdOS. [BRAND.md](BRAND.md) is the system: shapes, colours, type, poses,
-where each piece goes. These are proposals: nothing here is on the release page, the README, Discord
-or a handheld's start picture yet.
+An orange quail whose whole body sweeps up into its curled feather. dani approved the character and
+the set on 2026-12-24. In use: the banner on the project's README, the logo, icon and link preview of the
+release page, and the start picture behind the menu (`firmware/assets/`, for the build after 20).
 
-`svg/` holds the originals. They are drawn by `build.py`; change the drawing there, not in the SVG.
+- **One bird, any angle.** It is not tied to one view: front, turned, side and behind share one outline, one
+  curl, one face and one plain body color, and every mood exists in each. The turned view is the fixed one for
+  the logo and icons.
+- **The feather shows the mood**: springs up when excited, hangs when sleepy, lies flat when unimpressed, stands
+  straight up when startled. The eyes are small plain dots; only when startled are they bigger, with a highlight.
+- **Ten named color sets**, all official. Persimmon (orange) is the main one.
+- **Not Duolingo's owl**: no mouth below the beak, no pair of paddle wings, no scaled belly, no half-closed
+  lids, no face patch. From the front the beak is a plain oval that opens as an O.
+- The outline is even and dark. On dark grounds the quail gets a pale edge around it.
 
 ```sh
-pip install fonttools brotli pillow
-python3 build.py                 # writes svg/
-node shot.js svg/*.svg           # PNGs beside them, needs Playwright; they are not committed
+python3 quail.py                  # every mood from every side, and every color set
+python3 quail.py plum             # every mood from every side in one set
+python3 brand_set.py              # name logo, marks, icons, banners, start picture (needs fonttools and Inter)
+python3 animate.py OUT.mp4 [set]  # the moods as a loop (needs ffmpeg and Playwright)
+node shot.js svg/*.svg            # PNGs beside them, not committed
 ```
 
-Letters are converted to outlines. Departure Mono is kept in `fonts/` with its licence
-(SIL OFL 1.1). Inter (SIL OFL 1.1) is read from the system; set `BIRD_INTER` to `Inter-Medium.otf`
-if it is somewhere else.
+Change the drawing in the scripts, not in `svg/`. 16 px is placed by hand in `brand_set.py`; 24 to 48 px use a
+heavier line and larger eyes. The start picture leaves the area of the menu free, see `themes/`.
 
-Owed before public use: a trademark and reverse-image search, and a look at the start picture and the
-small screen text on a handheld.
+`brand_set.py` also writes the release page's `site/logo.svg`, which follows a light or a dark page by itself, and
+`site/icon.svg`. Where the PNGs in use come from: `site/social.png` is `svg/social.svg`, `firmware/assets/bird-launcher-backdrop.png`
+is `svg/start-picture.svg` at its own size as plain RGB. A new start picture needs its checksum in the files that
+`git grep` finds for the old one.
+
+Owed before the first release ([M18](../docs/ALPHA.md)): a look at registered trademarks and a reverse-image search by eye (a text search found
+no orange quail with a body that becomes its curl), and the start picture seen on a handheld.

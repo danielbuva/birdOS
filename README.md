@@ -1,5 +1,7 @@
 # birdOS
 
+![birdOS: an orange quail beside the name](brand/svg/banner.svg)
+
 birdOS is an operating system for one handheld, the Anbernic RG34XX-SP. It
 treats firmware, Linux, the menu, games, music, video and reading as one
 product and optimizes latency first, then memory, battery and storage.

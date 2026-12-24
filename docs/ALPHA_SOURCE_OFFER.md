@@ -167,11 +167,11 @@ source (2.2 GB) except MuPDF's, tar's and WebKit's, whose sites were not
 reachable, and a notice was found in every fetched archive. The legal-info,
 the kernel configuration and the browser's library list come only from a build.
 
-## Open question for dani
+## Open points
 
-Where did the default menu background
-(`firmware/assets/bird-launcher-backdrop.png`) come from? Its origin is not
-recorded. The menu sounds (CC BY-NC) stay while birdOS is free.
+The default menu background is our own drawing since 2026-12-24 (`brand/`). A
+build from before that, 20 included, carries a picture of unrecorded origin
+and is not for release. The menu sounds (CC BY-NC) stay while birdOS is free.
 
 Permission for DraStic is still unasked; that message is dani's to send. The
 lawyer questions stay in [DISTRIBUTION_READINESS](DISTRIBUTION_READINESS.md).

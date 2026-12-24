@@ -427,37 +427,31 @@ class Themes(console.Handheld):
             files = unpacked(t.gzip.compress(body), Path(folder)/"x")
         return {k.rsplit("/", 1)[1]: v[0] for k, v in files.items()}
 
-    def roomy(self):
-        """A build whose own start is as large as a real one's: the stand-in's is a few bytes."""
-        return patch.object(t, "with_theme", lambda archive, files, growth, real=t.with_theme:
-                            real(archive, files, growth or 100000))
-
     def test_a_theme_the_person_converted(self):
         folder, body = self.own(), os.urandom(3000)
         put(self.data, t.OWN_FILE, body)
-        with self.roomy():
-            status, shown = self.choose(True, argv=(t.OWN_APP,))
-            self.assertEqual(status, h.RESTART, shown)
-            theme, number = self.started()
-            self.assertEqual((theme, number), (t.OWN, t.installed(self.data, t.OWN)))
-            self.assertEqual(self.in_the_start()["start.bird"], body)
-            self.assertEqual((self.root/"seen").read_bytes(), body)
-            self.assertTrue((self.root/"tried").read_text().startswith("--try "))
-            self.assertFalse((self.root/"run/own-theme").exists())
-            # Another file on the card: offered first, without a restart. Then the way back.
-            put(self.data, t.OWN_FILE, body[::-1])
-            self.assertEqual(self.choose(False, False, argv=(t.OWN_APP,))[0], 0)
-            self.assertEqual(self.started(), (theme, number))
-            status, shown = self.choose(True, argv=(t.OWN_APP,))
-            self.assertEqual((status, shown[-1]), (0, "THE NEXT START SHOWS IT"))
-            self.assertEqual(self.in_the_start()["start.bird"], body[::-1])
-            self.assertEqual([p.name for p in (self.flash/"bird-menu/v1").iterdir()], ["-".join(self.started())+".cpio.gz"])
-            # Another program: drawn once more by that one.
-            before, tries = self.started(), (self.root/"tried").read_text().count("\n")
-            self.own(body[::-1], number=2)
-            self.assertIsNone(t.renew(self.flash, self.data, "v1", self.root/"run"))
-            self.assertNotEqual(self.started(), before)
-            self.assertEqual((self.root/"tried").read_text().count("\n"), tries+1)
+        status, shown = self.choose(True, argv=(t.OWN_APP,))
+        self.assertEqual(status, h.RESTART, shown)
+        theme, number = self.started()
+        self.assertEqual((theme, number), (t.OWN, t.installed(self.data, t.OWN)))
+        self.assertEqual(self.in_the_start()["start.bird"], body)
+        self.assertEqual((self.root/"seen").read_bytes(), body)
+        self.assertTrue((self.root/"tried").read_text().startswith("--try "))
+        self.assertFalse((self.root/"run/own-theme").exists())
+        # Another file on the card: offered first, without a restart. Then the way back.
+        put(self.data, t.OWN_FILE, body[::-1])
+        self.assertEqual(self.choose(False, False, argv=(t.OWN_APP,))[0], 0)
+        self.assertEqual(self.started(), (theme, number))
+        status, shown = self.choose(True, argv=(t.OWN_APP,))
+        self.assertEqual((status, shown[-1]), (0, "THE NEXT START SHOWS IT"))
+        self.assertEqual(self.in_the_start()["start.bird"], body[::-1])
+        self.assertEqual([p.name for p in (self.flash/"bird-menu/v1").iterdir()], ["-".join(self.started())+".cpio.gz"])
+        # Another program: drawn once more by that one.
+        before, tries = self.started(), (self.root/"tried").read_text().count("\n")
+        self.own(body[::-1], number=2)
+        self.assertIsNone(t.renew(self.flash, self.data, "v1", self.root/"run"))
+        self.assertNotEqual(self.started(), before)
+        self.assertEqual((self.root/"tried").read_text().count("\n"), tries+1)
         status, shown = self.choose(True, argv=(t.OWN_APP,))
         self.assertEqual((status, shown[0].split(" / ")[0]), (h.RESTART, "GO BACK TO THE BIRDOS MENU?"))
         self.assertIsNone(self.started())
@@ -468,8 +462,9 @@ class Themes(console.Handheld):
 
     def test_a_converted_theme_that_is_refused(self):
         self.own()
-        self.refused("too big", t.OWN)  # Never larger than our own start.
-        with self.roomy(), patch.object(t, "TRY_SECONDS", 1):
+        with patch.object(t, "PICTURE_ROOM", 0):
+            self.refused("too big", t.OWN)  # It may take what a start picture may, no more.
+        with patch.object(t, "TRY_SECONDS", 1):
             for code, why in (("exit 1", "not a converted"), ("exit 2", "draws too much"), ("exit 3", "can not be tried"),
                               ("kill -SEGV $$", "would stop the menu"), ("exec sleep 30", "would stop the menu")):
                 self.own(code=code)
@@ -490,17 +485,16 @@ class Themes(console.Handheld):
 
     def test_a_new_build_tries_a_converted_theme_again(self):
         self.own()
-        with self.roomy():
-            self.use(t.OWN)
-            now = self.started()
-            self.copy("v2", 2, 1)
-            status, shown = self.press(True)
-            self.assertEqual(status, h.RESTART, shown)
-            self.assertEqual(self.started("v2"), now)
-            self.press(True)
-            self.own(code="exit 2")
-            self.copy("v3", 3, 1)
-            status, shown = self.press(True)
+        self.use(t.OWN)
+        now = self.started()
+        self.copy("v2", 2, 1)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(self.started("v2"), now)
+        self.press(True)
+        self.own(code="exit 2")
+        self.copy("v3", 3, 1)
+        status, shown = self.press(True)
         self.assertEqual(status, h.RESTART, shown)
         self.assertTrue(any(x.startswith("THE THEME IS OFF FOR NOW") and "too much" in x for x in shown), shown)
         self.assertIsNone(self.started("v3"))
@@ -513,8 +507,7 @@ class Themes(console.Handheld):
             self.assertEqual(self.choose(argv=("failed",)), (1, []))
         self.assertEqual(self.started(), ("plain", "1"))  # Signed: one crash is only for this start.
         self.own()
-        with self.roomy():
-            self.use(t.OWN)
+        self.use(t.OWN)
         self.assertEqual(self.choose(argv=("failed",)), (0, []))
         self.assertIsNone(self.started())
         self.assertFalse((self.flash/u.THEMES).exists())
@@ -563,11 +556,10 @@ class Themes(console.Handheld):
 
     def test_power_cuts_with_what_the_person_adds(self):
         self.own()
-        with self.roomy():
-            own = t.OWN, t.installed(self.data, t.OWN)
-            self.cuts(lambda: self.use(t.OWN), [None, own])
-            shutil.rmtree(self.root/"saved")
-            self.cuts(lambda: t.leave(self.flash, self.data, "v1", self.root/"run"), [own, None])
+        own = t.OWN, t.installed(self.data, t.OWN)
+        self.cuts(lambda: self.use(t.OWN), [None, own])
+        shutil.rmtree(self.root/"saved")
+        self.cuts(lambda: t.leave(self.flash, self.data, "v1", self.root/"run"), [own, None])
         shutil.rmtree(self.root/"saved")
         self.theme()
         self.use()

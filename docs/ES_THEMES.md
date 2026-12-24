@@ -147,7 +147,7 @@ Early files need a build key's signature, and a converted theme has none. dani a
 Tested on a computer and in an ARM guest, in no build. Both files of the pack go to `Bird/app-files/plumage/`, and the
 installed package's row on Manage > Appearance > Themes takes them. With no `start.bird` there it starts what the package brings.
 
-1. **Size.** `start.bird` is at most 512 KB, and the finished start is never larger than the build's own. The card checks both.
+1. **Size.** `start.bird` is at most 512 KB, and the finished start grows by no more than a [start picture](START_PICTURE.md#what-it-costs-a-start) may. The card checks both.
 2. **Work.** A frame has an end to what it may draw.
 3. **Tried first.** Before it is chosen, and when an update or a new version of the package makes the start anew, the signed
    program draws every page of the file once: `menu --try FILE` (`look_try` in

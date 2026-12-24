@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from build import svg
+from drawing import svg
 from quail import FRONT_VIEW, POSES, REST, SETS, SIDE, pose, quail, shadow
 
 FPS, SIZE = 25, 720
