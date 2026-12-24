@@ -807,6 +807,20 @@ unset -f request_reboot
 REQUEST=$APP_REQUEST
 unset -f timeout app
 
+# The look chosen with the card is put in place at a power off or restart, and
+# only while its file says one. A failure never holds the power off back.
+eval "$(sed -n '/^use_start_look() {$/,/^}$/p' "$SUPERVISOR")"
+START_LOOK=$TMP/start-look
+for look in missing '' plain; do
+	rm -f "$START_LOOK"; : >"$CALLS"
+	[ "$look" = missing ] || printf '%-31s\n' "$look" >"$START_LOOK"
+	echo 1 >"$THEMES.answer"
+	use_start_look
+	[ "$(cat "$CALLS")" = "$([ "$look" != plain ] || echo 'themes start')" ]
+done
+[ "$(grep -c '^	use_start_look$' "$SUPERVISOR")" = 2 ]
+echo 0 >"$THEMES.answer"
+
 grep -Fq '10) consume_handoff_action && first_game ;;' "$SUPERVISOR"
 grep -Fq '10) run_games ;;' "$SUPERVISOR"
 grep -Fq '11) consume_handoff_action && request_poweroff ;;' "$SUPERVISOR"
