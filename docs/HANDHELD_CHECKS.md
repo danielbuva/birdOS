@@ -173,6 +173,7 @@ Watch for these:
   5. Behind: how long from rest to a changed screen, and is B out of the list as fast as with Pictures off? In rows: a step and a page turn against off.
   6. Start with and without `launcher/bird-pictures.h` in the early menu: about 0.35 ms is expected.
 - **M6 Chevrons around values:** Manage > Content, Battery and Home tiles show `<` and `>` around each value, clear at arm's length, also on the longest row in each language.
+- **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game.
 - **M5 Languages:** [the rules](MENU.md#languages).
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
