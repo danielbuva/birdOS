@@ -96,8 +96,8 @@ and the archive's place allows 32 MB. What the prototype has to keep to:
 4. A, from memory, after the late archive alone has passed there. Loader writes stay dani's decision.
 
 **State, 2026-12-24.** Step 1 done (74.6 ms). Step 2's [preflight](https://github.com/danielbuva/birdOS/blob/dot/kernel-split-delay-review/docs/KERNEL_SPLIT_DELAY_REVIEW.md) is reviewed and accepted, nothing runs with missing code yet.
-It found 58 functions that our list missed, and that Linux writes to 4 late pages and reads one before `/init` although no late code runs. So the runtime part waits for
-a written contract. Decided for it:
+It found 58 functions that our list missed, and that Linux writes to 4 late pages and reads one before `/init` although no late code runs. So the runtime part needed
+a written contract. It is there, and the part that comes back from a late page is Dot's next work ([below](#after-codexs-contract-alive-with-one-change)). Decided for it before:
 
 - **Pay for safety first.** Everything that entry, interrupt, panic, restart and unpacking could reach by any reference stays in front: 704,548 bytes of code, roughly
   10 ms of the 74.6 (estimate, not packed yet). It is cut down later by measuring, never by argument.

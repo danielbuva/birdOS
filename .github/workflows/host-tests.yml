@@ -92,3 +92,30 @@ jobs:
           name: host-test-logs-${{ matrix.part }}
           path: ${{ runner.temp }}/test-logs
           if-no-files-found: ignore
+
+  # The C we ship, with compilers the tests don't use: GCC 14 for AArch64 as the
+  # SDK has, and a recent clang as the Mac has. Compiled only, warnings as errors.
+  compilers:
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - which: gcc
+            runner: ubuntu-24.04
+            packages: gcc-14-aarch64-linux-gnu
+          - which: clang
+            runner: ubuntu-26.04
+            packages: clang lld llvm gcc-aarch64-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the compiler and headers
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ${{ matrix.packages }} libsystemd-dev libpipewire-0.3-dev libpulse-dev \
+            libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev
+      - name: Compile
+        run: python3 -B tools/compilers/check.py ${{ matrix.which }}

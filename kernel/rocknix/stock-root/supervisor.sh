@@ -885,6 +885,17 @@ port_notice() {
 	rm -f "$PORT_NOTICE"
 }
 
+# A game that fails as it starts leaves only the menu, with no word why. Say so.
+# RetroArch exits 1 when it can't load a file, and 132 to 139 are crashes. A
+# game that played longer than this, or that was stopped, returns as before.
+GAME_NOTICE_PROGRAM=${BIRD_GAME_NOTICE_PROGRAM:-/usr/bin/bird-ask}
+game_notice() { # result kind seconds
+	case "$2:$1" in [1245]:1|[1245]:13[24569]) ;; *) return 0 ;; esac
+	[ "$3" -le 10 ] && [ ! -s "$PORT_NOTICE" ] && [ -x "$GAME_NOTICE_PROGRAM" ] || return 0
+	/usr/bin/timeout 60s "$GAME_NOTICE_PROGRAM" message 'GAME DID NOT START' \
+		'Its file may be damaged, or be of a kind this system cannot read.' >/dev/null || :
+}
+
 # A game chosen before this shell was there may run already, owned by
 # `bird-scope first` (tools/system/bird-first.h). One file name decides: we
 # open it with O_EXCL, the other links its record there. So a record means
@@ -917,7 +928,7 @@ join_first_game() {
 }
 
 run_content() {
-	local result kind= port= started= ignored address= first=${2-}
+	local result kind= port= started= ignored address= first=${2-} chosen=$SECONDS
 	if [ "$1" = "$REQUEST" ]; then
 		{
 			IFS= read -r kind
@@ -1000,7 +1011,11 @@ run_content() {
 	# 129, 130 and 143: something ended the session, such as a shutdown.
 	case "$result" in
 		129|130|143) ;;
-		*) port_notice "$port" "$started" ;;
+		*)
+			# A first game's request is gone by now: it is always a game.
+			game_notice "$result" "${kind:-${first:+1}}" "$((SECONDS - chosen))"
+			port_notice "$port" "$started"
+			;;
 	esac
 	return "$result"
 }
