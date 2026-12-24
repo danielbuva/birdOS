@@ -36,8 +36,10 @@ settings based solely on this source matrix.
 
 ## Taken for the build after 20
 
-**Prepared 2026-12-24, not yet built or on a unit.** The tables here still
-describe the pins of builds up to 20.
+**On main since 2026-12-24, for the build after 20. The Docker build is still
+owed**, and nothing here is in a build or on a unit. Build 20 is frozen at
+`b151eed7`, which has none of it. The tables here still describe the pins of
+builds up to 20.
 
 | Change | What it is | How it was checked (**host**) |
 | --- | --- | --- |

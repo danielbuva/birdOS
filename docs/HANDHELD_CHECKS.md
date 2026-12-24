@@ -135,6 +135,10 @@ Watch for these:
 - Start one game the script way (the run-content.sh fallback), after 2876618 removed six files.
 - The `cores` stage now runs [check-runahead.py](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames) on Nestopia, Snes9x, Gambatte, Beetle PCE Fast and Gearsystem, and stops if one of them isn't exact. Run it once by hand on the canonical mGBA and Genesis Plus GX: it exits 0.
 
+**The build after 20** also needs fresh volumes, `bird-source-2025.02.21` and its
+`-armhf` pair: the [upstream security fixes](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20)
+change Buildroot and FFmpeg, and no Docker build of them has run yet.
+
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
 2. Not covered on build 11: sound in DraStic and in a real PSP game (PPSSPP only opened a dummy file), a game queued before boot, headphones in and out during play, lid closed (muted) and open (same level), USB and Bluetooth headsets.
@@ -361,7 +365,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
 | Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#the-one-session-with-dani), dimming [by hand](IDLE_POWER.md#dimming-by-hand) | Installed |
 | Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
-| Upstream security fixes (the build after 20, C, B for the PSP movie) | [UPSTREAM_SECURITY_REVIEW](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20) | On a branch, in no build |
+| Upstream security fixes (the build after 20, C, B for the PSP movie) | [UPSTREAM_SECURITY_REVIEW](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20) | On main for the build after 20. The Docker build is owed, in no build |
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |

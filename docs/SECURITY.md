@@ -34,7 +34,7 @@ Ranked by what it could have cost.
 
 | | What | Why it is open | Next |
 | --- | --- | --- | --- |
-| 1 | Known fixes in others' code that we don't have yet: wlroots, FFmpeg, mpv, Buildroot's OpenSSL, OpenSSH, GnuTLS, Expat, glibc and zstd, and a Linux series that gets no more fixes | Each needs a build and its checks. The list is in [the upstream review](UPSTREAM_SECURITY_REVIEW.md) | The Buildroot step first, as it covers what faces the network |
+| 1 | Known fixes in others' code that we don't have yet: wlroots, FFmpeg, mpv, Buildroot's OpenSSL, OpenSSH, GnuTLS, Expat, glibc and zstd, and a Linux series that gets no more fixes | Each needs a build and its checks. The list is in [the upstream review](UPSTREAM_SECURITY_REVIEW.md) | The Buildroot, FFmpeg and wlroots steps are on main for the build after 20, its Docker build still owed ([what was taken](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20)). mpv and Linux stay open |
 | 2 | Emulators, players, the book reader and the guide reader open strangers' files as root | A real limit has to leave start time and game speed alone. The browser shows the way ([its box](../apps/browser/README.md)) | Start with the guide reader's page program: it needs one file in and one picture out |
 | 3 | Save states and kept songs are loaded by emulators that don't expect a hostile one | Follows from 2 | Take them only from people you trust |
 
