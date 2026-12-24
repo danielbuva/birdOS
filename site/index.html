@@ -410,6 +410,7 @@
       <button class="btn secondary" type="button" id="bg-pick">Choose picture</button>
       <span>Zoom</span><input type="range" id="bg-zoom" min="100" max="400" value="100" aria-label="Zoom">
       <span>Drag the preview to move it.</span>
+      <label><input type="checkbox" id="bg-tint"> Color the menu from this picture</label>
     </div>
     <p class="meta" id="bg-note">The menu covers the middle of the screen, so only the edges of the background show. Only those edges are stored and drawn.</p>
     <p class="meta">Want a whole built-in theme? <a class="fb" data-template="theme-request.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=theme-request.yml">Request one</a>.</p>
@@ -1632,7 +1633,7 @@
   // Copied from firmware/assets/bird-launcher-backdrop.png by the Pages workflow.
   var DEFAULT_BG = "default-background.png";
   // mode: default | custom (picture) | color | none (black, nothing to see).
-  var bg = { mode: "default", img: null, defaultImg: null, zoom: 1, cx: 0.5, cy: 0.5, color: "#1f3a5f" };
+  var bg = { mode: "default", img: null, defaultImg: null, zoom: 1, cx: 0.5, cy: 0.5, color: "#1f3a5f", tint: false };
   var NOTE = "The menu covers the middle of the screen, so only the edges of the background show. Only those edges are stored and drawn.";
 
   function loadImage(src) {
@@ -1652,17 +1653,31 @@
     ctx.imageSmoothingQuality = "high";
     if (w === 720 && h === 480) ctx.drawImage(img, 0, 0); else ctx.drawImage(img, x, y, w, h);
   }
-  function drawChrome(ctx) {
+  // The menu's colours from the picture as it is on the screen, or null. The
+  // handheld's own sums (menu-colors.js), and its darker strip under the help line.
+  function menuColors(ctx) {
+    if (!(bg.tint && bg.mode === "custom" && bg.img && window.birdColors)) return null;
+    var colors = birdColors.menuColors(ctx.getImageData(0, 0, 720, 480).data);
+    var strip = ctx.getImageData(160, 404, 400, 60), d = strip.data;
+    for (var i = 0; i < d.length; i += 4) { d[i] >>= 2; d[i + 1] >>= 2; d[i + 2] >>= 2; }
+    ctx.putImageData(strip, 160, 404);
+    return colors;
+  }
+  function drawChrome(ctx, colors) {
+    function css(name, plain) {
+      return colors ? "#" + (0x1000000 + colors[birdColors.roles.indexOf(name)]).toString(16).slice(1) : "rgb(" + plain + ")";
+    }
+    var fills = { "top-bar": "panel", "menu-container": "menu_panel", "menu-shadow": "menu_shadow" };
     (THEME ? THEME.chrome : []).forEach(function (c) {
-      ctx.fillStyle = "rgb(" + c.fill.join(",") + ")"; ctx.fillRect(c.rect[0], c.rect[1], c.rect[2], c.rect[3]);
+      ctx.fillStyle = css(fills[c.role], c.fill.join(",")); ctx.fillRect(c.rect[0], c.rect[1], c.rect[2], c.rect[3]);
     });
-    ctx.fillStyle = "rgb(36,10,18)"; ctx.font = "bold 16px ui-monospace, monospace"; ctx.fillText("HOME", 176, 62);
-    ctx.fillStyle = "rgb(239,226,217)"; ctx.fillRect(160, 104, 32, 288);
+    ctx.fillStyle = css("ink", "36,10,18"); ctx.font = "bold 16px ui-monospace, monospace"; ctx.fillText("HOME", 176, 62);
+    ctx.fillStyle = css("sidebar", "239,226,217"); ctx.fillRect(160, 104, 32, 288);
     var rows = ["PLAY", "LISTEN", "READ", "WATCH"];
     ctx.font = "bold 20px ui-monospace, monospace";
     rows.forEach(function (r, n) {
-      if (n === 0) { ctx.fillStyle = "rgb(239,226,217)"; ctx.fillRect(196, 112, 356, 32); }
-      ctx.fillStyle = n === 0 ? "rgb(36,10,18)" : "rgb(205,170,169)"; ctx.fillText(r, 208, 136 + n * 32);
+      if (n === 0) { ctx.fillStyle = css("selected", "239,226,217"); ctx.fillRect(196, 112, 356, 32); }
+      ctx.fillStyle = n === 0 ? css("ink", "36,10,18") : css("muted", "205,170,169"); ctx.fillText(r, 208, 136 + n * 32);
     });
   }
   // Boot cost check: the wallpaper rides in the gzip early overlay that U-Boot
@@ -1705,10 +1720,11 @@
     updateCost();
     var ctx = $("bg-canvas").getContext("2d");
     renderBackground(ctx, currentImage());
+    var colors = menuColors(ctx);
     if (bg.mode === "custom" && !bg.img) {
       ctx.fillStyle = "#555"; ctx.font = "24px system-ui"; ctx.fillText("Choose a picture", 60, 60);
     }
-    drawChrome(ctx);
+    drawChrome(ctx, colors);
   }
   function setMode(mode) {
     needsPicture = false;
@@ -1744,6 +1760,16 @@
       }, function () { $("bg-note").textContent = "That file isn't a picture this browser can open."; })
         .finally(function () { URL.revokeObjectURL(url); });
     });
+    // Its script is fetched only once someone asks for the colours.
+    $("bg-tint").addEventListener("change", function () {
+      bg.tint = $("bg-tint").checked;
+      if (!bg.tint || window.birdColors) return drawPreview();
+      var script = document.createElement("script");
+      script.src = "menu-colors.js";
+      script.onload = drawPreview;
+      script.onerror = function () { bg.tint = $("bg-tint").checked = false; };
+      document.body.appendChild(script);
+    });
     $("bg-zoom").addEventListener("input", function () { bg.zoom = $("bg-zoom").value / 100; drawPreview(); });
     var drag = null, box = $("bg-preview");
     box.addEventListener("pointerdown", function (e) {
@@ -1767,7 +1793,8 @@
     var c = document.createElement("canvas"); c.width = 720; c.height = 480;
     var ctx = c.getContext("2d", { colorSpace: "srgb" });
     renderBackground(ctx, currentImage());
-    return ctx.getImageData(0, 0, 720, 480).data;
+    var colors = menuColors(ctx);
+    return { rgba: ctx.getImageData(0, 0, 720, 480).data, colors: colors };
   }
   function packStaticBase(rgba) {
     var out = new Uint8Array(STATIC_BASE_BYTES), o = 0;
@@ -1811,13 +1838,14 @@
   function themeEntries() {
     if (!customBackground()) return Promise.resolve([]);
     var kind = ({ custom: "picture", color: "color " + bg.color, none: "none" })[bg.mode];
-    var rgba = themeRGB(), base = packStaticBase(rgba);
+    var drawn = themeRGB(), rgba = drawn.rgba, base = packStaticBase(rgba);
     return encodePNG(rgba).then(function (png) {
       return Promise.all([crypto.subtle.digest("SHA-256", png), crypto.subtle.digest("SHA-256", base)]).then(function (h) {
         var tsv = "schema\tbird-theme-v1\ntheme\t" + THEME.id + "\nbackground-kind\t" + kind +
           "\nbackground\tbackground.png\nbackground-sha256\t" + hex(h[0]) +
           "\nstatic-base\tlauncher-base.xrgb\nstatic-base-layout\tfixed-visible-regions-v1\nstatic-base-bytes\t" +
-          STATIC_BASE_BYTES + "\nstatic-base-sha256\t" + hex(h[1]) + "\n";
+          STATIC_BASE_BYTES + "\nstatic-base-sha256\t" + hex(h[1]) + "\n" +
+          (drawn.colors ? "menu-colors\t" + birdColors.trailerHex(drawn.colors) + "\n" : "");
         return [{ name: "BIRD/bird-theme/theme.tsv", data: tsv },
                 { name: "BIRD/bird-theme/background.png", data: png },
                 { name: "BIRD/bird-theme/launcher-base.xrgb", data: base }];
