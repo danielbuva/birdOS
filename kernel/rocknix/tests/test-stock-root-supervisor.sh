@@ -638,7 +638,7 @@ LAUNCHER=/other/shelf LAUNCHER_RESULT=143
 ! (menu_crashed) || exit 1
 # With a theme file the person converted, the start gets ours for good.
 eval "$(sed -n '/^early_menu_stopped() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
-THEMES=$TMP/left.py FIRST_OF_BOOT= HANDOFF_ACTION=$TMP/early-action
+THEMES=$TMP/left.py EARLY_JUDGED=$TMP/judged HANDOFF_ACTION=$TMP/early-action
 printf '%s\n' 'import sys; open(__file__ + ".ran", "a").write(sys.argv[1] + "\n")' \
 	'sys.exit(open(__file__ + ".code").read() == "1")' >"$THEMES"
 starts_with() { printf 'LABEL BIRD\n  LINUX /a\n  INITRD /%s\n  FDT /b\n' "$1" >"$START_SELECTOR"; }
@@ -659,19 +659,20 @@ printf 1 >"$THEMES.code"
 LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;failed;'
 printf 0 >"$THEMES.code"
 # The menu of the start: stopped is one that left no action.
-early_menu_stopped; left ''
-FIRST_OF_BOOT=1
-early_menu_stopped; left 'screen 60s --notice;failed;'
-printf 10 >"$HANDOFF_ACTION"; early_menu_stopped; left 'screen 60s --notice;failed;'
-printf '10\n' >"$HANDOFF_ACTION"; early_menu_stopped; left ''
+stopped() { rm -f "$EARLY_JUDGED"; early_menu_stopped; }
+stopped; left 'screen 60s --notice;failed;'
+printf 10 >"$HANDOFF_ACTION"; stopped; left 'screen 60s --notice;failed;'
+printf '10\n' >"$HANDOFF_ACTION"; stopped; left ''
+# Its game was chosen and runs. A supervisor that comes back now finds no action.
 rm "$HANDOFF_ACTION"
+early_menu_stopped; left ''
 for NAME in bird-menu/v1/plain-1.cpio.gz bird-menu/v1/start-picture-7.cpio.gz bird-releases/v1/bird-initramfs.cpio.gz; do
 	starts_with "$NAME"
-	early_menu_stopped; left ''
+	stopped; left ''
 	LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;'
 done
 rm "$START_SELECTOR"
-early_menu_stopped; left ''
+stopped; left ''
 LAUNCHER=/other/shelf
 unset -f timeout
 uptime_now() { echo 1.00; }

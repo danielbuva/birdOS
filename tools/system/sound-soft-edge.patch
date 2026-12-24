@@ -7,7 +7,8 @@ A game's sound broke off in the middle of a wave at every pause, at a game's
 end and wherever a picture came too late, and began again the same way. Each of
 these edges is a click. The last value now falls to silence in 5 ms, and what
 comes next is blended in over 2 ms. The graph's own thread does both, so nothing
-is held back. A pause no longer waits for the sound server's answer either.
+is held back. A pause no longer waits for the sound server's answer either, and
+the signal that ends a game starts its fade, so leaving takes no longer.
 docs/AUDIO_SESSION.md, "Clicks at a game's edges".
 --- a/audio/drivers/pipewire.c
 +++ b/audio/drivers/pipewire.c
@@ -19,7 +20,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
  
  /* birdOS: how the sound begins when a game goes on from a saved position. A
   * core that translates code has none translated yet, so it can fall behind for
-@@ -127,6 +128,68 @@
+@@ -127,6 +128,69 @@
     b->on = b->steady < need + fade;
  }
  
@@ -35,7 +36,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
 +   uint32_t fallen;  /* frames since the gap began */
 +   uint32_t rise;    /* frames of the blend that are left */
 +   bool gap;         /* in a gap, or in the blend after one */
-+   bool silent;      /* nothing was heard the whole last time */
++   bool silent;      /* the last time ended in silence */
 +   float from[DEFAULT_CHANNELS]; /* what the gap began with */
 +   float last[DEFAULT_CHANNELS]; /* the last frame that was played */
 +};
@@ -52,7 +53,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
 +   uint32_t i, c;
 +   uint32_t fall = rate * PWIRE_FALL_MS / 1000;
 +   uint32_t rise = rate * PWIRE_RISE_MS / 1000;
-+   __atomic_store_n(&e->silent, !got && e->gap && e->fallen >= fall, __ATOMIC_RELEASE);
++   __atomic_store_n(&e->silent, false, __ATOMIC_RELEASE);
 +   if (got && e->gap)
 +   {
 +      if (!e->rise)
@@ -83,12 +84,13 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
 +      for (c = 0; c < DEFAULT_CHANNELS; c++)
 +         out[i * DEFAULT_CHANNELS + c] = e->from[c] * left;
 +   }
++   __atomic_store_n(&e->silent, e->fallen >= fall, __ATOMIC_RELEASE);
 +}
 +
  /* Set by bird-resume.h on the thread that also writes the sound. */
  bool pwire_resumed;
  
-@@ -141,6 +204,8 @@
+@@ -141,6 +205,8 @@
     uint32_t frame_size;
     struct spa_ringbuffer ring;
     struct pwire_begin begin; /* birdOS: how the sound begins */
@@ -97,7 +99,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
     /* birdOS: what a new connection needs, and the thread that makes one */
     char *device;
     unsigned rate, latency;
-@@ -579,7 +644,6 @@
+@@ -579,7 +645,6 @@
  };
  #endif
  
@@ -105,10 +107,14 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
  
  static void pwire_stream_destroy_cb(void *data)
  {
-@@ -588,13 +652,25 @@
+@@ -588,13 +653,29 @@
     audio->stream = NULL;
  }
  
++/* birdOS: set by the signal that ends the game (platform_unix.c). The sound fades
++ * while the last picture is still being made, so the exit doesn't wait for it. */
++bool pwire_leaving;
++
 +/* birdOS: in the driver's own thread, which holds its lock: the sound has faded
 + * out after pwire_stop, so the graph can rest, unless it was started again. */
 +static int pwire_rest(struct spa_loop *loop, bool async, uint32_t seq,
@@ -128,11 +134,11 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
     struct spa_buffer *buf;
 -   uint32_t req, idx, n_bytes;
 +   uint32_t req, idx, n_bytes, room;
-+   bool hush;
++   bool hush, leaving = __atomic_load_n(&pwire_leaving, __ATOMIC_ACQUIRE);
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
  
     if ((b = pw_stream_dequeue_buffer(audio->stream)) == NULL)
-@@ -616,7 +692,16 @@
+@@ -616,7 +697,16 @@
     if (b->requested)
        n_bytes = MIN(b->requested * audio->frame_size, n_bytes);
  
@@ -140,7 +146,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
 +
     avail = spa_ringbuffer_get_read_index(&audio->ring, &idx);
 +   hush  = __atomic_load_n(&audio->hush, __ATOMIC_ACQUIRE);
-+   if (hush && avail > 0)
++   if ((hush || leaving) && avail > 0)
 +   {
 +      idx += avail;
 +      spa_ringbuffer_read_update(&audio->ring, idx);
@@ -149,7 +155,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
  
     if (__atomic_load_n(&audio->begin.armed, __ATOMIC_ACQUIRE))
     {
-@@ -651,8 +736,7 @@
+@@ -651,8 +741,7 @@
     }
  
     if (avail <= 0)
@@ -159,7 +165,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
     else
     {
        if (avail < (int32_t)n_bytes)
-@@ -668,10 +752,15 @@
+@@ -668,10 +757,15 @@
           pwire_begin_shape(&audio->begin, audio->rate, (float*)p,
                 n_bytes / audio->frame_size, audio->info.channels);
     }
@@ -176,7 +182,24 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
  
     pw_stream_queue_buffer(audio->stream, b);
     pw_thread_loop_signal(audio->pw->thread_loop, false);
-@@ -839,6 +928,8 @@
+@@ -762,6 +856,16 @@
+    spa_ringbuffer_write_update(&audio->ring, half);
+ }
+ 
++/* birdOS: the same while the graph's thread reads: only the write side moves. */
++static void pwire_fill_up(pipewire_audio_t *audio)
++{
++   uint32_t idx, half = audio->rate_control_size / audio->frame_size / 2 * audio->frame_size;
++   int32_t avail = spa_ringbuffer_get_write_index(&audio->ring, &idx);
++   for (; avail < (int32_t)half; avail += audio->frame_size, idx += audio->frame_size)
++      memset(audio->buffer + (idx & RINGBUFFER_MASK), 0, audio->frame_size);
++   spa_ringbuffer_write_update(&audio->ring, idx);
++}
++
+ /* birdOS: buffers below 64 ms are measured on the handheld's own outputs only.
+  * With a USB or Bluetooth headset there, keep 64. The first connection
+  * decides, because rate control asks for the size once. */
+@@ -839,6 +943,8 @@
     if (audio->rate_control_size < audio->highwater_mark)
        pwire_fill_half(audio);
     memset(&audio->begin, 0, sizeof(audio->begin));
@@ -185,12 +208,12 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
  
     /* Now connect this stream. We ask that our process function is
      * called in a realtime thread. */
-@@ -929,6 +1020,22 @@
+@@ -929,6 +1035,22 @@
        return;
     if (audio->reopen)
        sthread_join(audio->reopen);
-+   /* birdOS: a game's end stops the sound long before this. Without that, let
-+    * it fade out, which is at most two turns of the graph. */
++   /* birdOS: a game's end has let it fade long before this. If not, the next
++    * turn of the graph does it. */
 +   if (audio->stream)
 +   {
 +      int tries = 5;
@@ -208,7 +231,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
     pwire_close(audio);
     free(audio->device);
     free(audio);
-@@ -962,7 +1069,7 @@
+@@ -962,7 +1084,7 @@
     uint32_t            idx;
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
  
@@ -217,7 +240,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
        return 0;  /* wait for stream to become ready */
  
     if (len > audio->highwater_mark)
-@@ -1035,27 +1142,24 @@
+@@ -1035,27 +1157,24 @@
     return len;
  }
  
@@ -251,16 +274,18 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
  }
  
  static bool pwire_start(void *data, bool is_shutdown)
-@@ -1067,11 +1171,19 @@
+@@ -1067,11 +1186,21 @@
        switch (pwire_state(audio))
        {
           case PW_STREAM_STATE_UNCONNECTED: /* a new stream starts active */
 +            __atomic_store_n(&audio->hush, false, __ATOMIC_RELEASE);
 +            return true;
           case PW_STREAM_STATE_STREAMING:
-+            /* Perhaps on its way to rest already. */
++            /* Perhaps on its way to rest already, with its ring emptied. */
 +            pw_thread_loop_lock(audio->pw->thread_loop);
 +            __atomic_store_n(&audio->hush, false, __ATOMIC_RELEASE);
++            if (audio->rate_control_size < audio->highwater_mark)
++               pwire_fill_up(audio);
 +            pw_stream_set_active(audio->stream, true);
 +            pw_thread_loop_unlock(audio->pw->thread_loop);
              return true;
@@ -271,7 +296,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
              return pipewire_stream_set_active(audio->pw->thread_loop, audio->stream, true);
           default:
              break;
-@@ -1088,7 +1200,7 @@
+@@ -1088,7 +1217,7 @@
     if (!audio)
        return false;
  
@@ -280,7 +305,7 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
  }
  
  static void pwire_set_nonblock_state(void *data, bool state)
-@@ -1126,7 +1238,7 @@
+@@ -1126,7 +1255,7 @@
     uint32_t idx, written, length;
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
  
@@ -289,6 +314,28 @@ docs/AUDIO_SESSION.md, "Clicks at a game's edges".
        return 0;  /* wait for stream to become ready */
  
     pw_thread_loop_lock(audio->pw->thread_loop);
+--- a/frontend/drivers/platform_unix.c
++++ b/frontend/drivers/platform_unix.c
+@@ -2924,6 +2924,9 @@
+ }
+ 
+ /*#include <valgrind/valgrind.h>*/
++#ifdef HAVE_PIPEWIRE
++extern bool pwire_leaving; /* birdOS: pipewire.c */
++#endif
+ static void frontend_unix_sighandler(int sig)
+ {
+ #ifdef VALGRIND_PRINTF_BACKTRACE
+@@ -2933,6 +2936,9 @@
+    /* birdOS: a shutdown can ask twice, once itself and once through the game's
+     * owner. The first request already saves and leaves. Who asks kills one
+     * that does not. */
++#ifdef HAVE_PIPEWIRE
++   __atomic_store_n(&pwire_leaving, true, __ATOMIC_RELEASE);
++#endif
+    if (++unix_sighandler_quit == 1)
+    {
+ #if defined(HAVE_SDL_DINGUX)
 --- a/retroarch.c
 +++ b/retroarch.c
 @@ -9019,6 +9019,8 @@

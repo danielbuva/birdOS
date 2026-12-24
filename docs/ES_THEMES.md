@@ -15,6 +15,10 @@ python3 -B tools/plumage/cost.py /tmp/pack ...            # the table below
 sh apps/plumage/build.sh OUT /tmp/pack CREDITS.txt        # a theme folder, as for any app
 ```
 
+To use it: copy both files of the pack, `start.bird` and `theme.bird`, to `Bird/app-files/plumage/` on the BIRD-DATA
+partition, then open Manage > Appearance > Themes > PLUMAGE. The `plumage` package has to be installed. Which checks the file goes
+through, and what happens when it fails, is [below](#a-persons-own-theme-in-the-start).
+
 `report.json` beside the pack lists the theme's choices and what it lost. Converting takes 1 to 20
 seconds. It needs Node and Playwright's Chromium, which paints; `convert.js` itself is made to run in a page
 too, but there is no such page yet, and nothing converts on the handheld.

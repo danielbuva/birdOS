@@ -37,4 +37,12 @@ for choice in none:'' built:2201 odd:9x; do
 done
 cmp -s "$TMP/none.png" "$TMP/built.png" && { echo "the archive's choices were not in the first picture"; exit 1; }
 cmp "$TMP/none.png" "$TMP/odd.png" || { echo "an odd value changed the look"; exit 1; }
+# After a change the panel has one more row, and A on it leaves for the theme
+# updater's question. Unchanged, the same presses wrap round to the first row.
+printf '2200 .\n700 s\n900 r\n900 d\n700 d\n700 d\n700 d\n900 a\n1500 .\n' >"$TMP/from-start.txt"
+python3 -B "$ROOT/tools/look/demo.py" lyrebird "$TMP/from" "$TMP/from-start.txt" >"$TMP/log-from"
+grep -q "exit reason=app" "$TMP/log-from" || { echo "the row did not leave for the updater"; exit 1; }
+printf '2200 .\n700 s\n900 d\n700 d\n700 d\n700 d\n900 a\n1500 .\n' >"$TMP/no-row.txt"
+python3 -B "$ROOT/tools/look/demo.py" lyrebird "$TMP/same" "$TMP/no-row.txt" >"$TMP/log-same"
+grep -q "exit reason=app" "$TMP/log-same" && { echo "a row for nothing was there"; exit 1; }
 echo "lyrebird: ok"

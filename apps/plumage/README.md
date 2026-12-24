@@ -5,6 +5,7 @@ lose, their speed and their licenses: [ES_THEMES](../../docs/ES_THEMES.md).
 
 State: in the source, **on no unit**, in no build. It is a [look](../../docs/FRONTENDS.md#adding-a-look).
 `sh build.sh OUT PACK CREDITS` makes the theme's folder; `OUT/card` goes over BIRD-DATA.
+A theme converted by the person needs no package of its own: [both files go on the card](../../docs/ES_THEMES.md).
 
 | | |
 | --- | --- |

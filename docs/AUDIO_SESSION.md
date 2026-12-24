@@ -310,12 +310,23 @@ click. Recordings of the speaker's monitor on C show it at the end of two PlaySt
 
 [sound-soft-edge.patch](../tools/system/sound-soft-edge.patch) lets the last value fall to silence within 5 ms and
 blends what comes next in over 2 ms. The graph's own thread does both, so nothing is held back, and rate control
-sees the same ring. A pause no longer waits for the sound server's answer (0.9 ms on a computer, now 0). A game's
-end fades while its position is saved. In play it costs one copy of two numbers a turn.
+sees the same ring. A pause no longer waits for the sound server's answer (0.9 ms on a computer, now 0). In play it costs one
+copy of two numbers a turn.
+
+**Leaving takes no longer.** The signal that ends a game starts the fade, while the last picture is still being made. The first version waited for the
+fade at the very end, which "Fix sound cutting in" pointed out. From the signal to the end of a very light core, 38 exits each on a computer:
+
+| | Installed | First version | Now |
+| --- | ---: | ---: | ---: |
+| With a saved position, middle / slowest tenth | 15.6 / 31.6 ms | 31.8 / 63.9 ms (15 exits) | 15.4 / 15.6 ms |
+| Without | 15.6 / 31.7 ms | 31.9 / 64.0 ms (15 exits) | 7.5 / 15.6 ms |
+
+A pause shorter than one turn of the graph fills the ring to its half again, which matters with [48 ms](#review-of-the-smaller-buffers).
 
 [check-sound-edges.py](../tools/cloud/check-sound-edges.py) plays an even tone through a real RetroArch and sound
 server on a computer, with a late picture every 0.8 s, two pauses and an end in each of six games: **66 clicks
-before, none after**, the same 16 s of tone. Next: a build with it, heavy N64 and Dreamcast games on C, dani's ears.
+before, none after**, the same 16 s of tone. Next: a build with it, heavy N64 and Dreamcast games on C, Crazy Taxi going on from a
+position (B39, where two ways to begin meet), dani's ears.
 
 **PSP, DS and ports** play through the PulseAudio server, so their edges are smoothed there, in
 [pipewire-soft-edge.patch](../tools/system/pipewire-soft-edge.patch), off as well: where a program is late, pauses, closes its sound or ends. The
