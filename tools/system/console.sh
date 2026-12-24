@@ -332,10 +332,15 @@ install -m755 /recipe/bird-link.sh usr/bin/bird-link
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # PDF, EPUB and picture guides: bird-page, a program of its own, from the MuPDF
 # source the reader stage already pins (apps/guide). The download stays out.
-mkdir /tmp/mupdf
-(cd /tmp/mupdf && "$host/cmake" -E tar xf /inputs/providers/reader-mupdf.tar)
-CC="$host/aarch64-birdos-linux-gnu-gcc" bash /kit/apps/guide/page.sh usr/share/bird/guide /tmp/mupdf/mupdf-*-source
-rm -rf /tmp/mupdf
+# BIRD_GUIDE_PAGES=0 leaves it out, should this step fail: text guides still work.
+if [[ ${BIRD_GUIDE_PAGES:-1} = 1 && -f /inputs/providers/reader-mupdf.tar ]]; then
+    mkdir /tmp/mupdf
+    (cd /tmp/mupdf && "$host/cmake" -E tar xf /inputs/providers/reader-mupdf.tar)
+    CC="$host/aarch64-birdos-linux-gnu-gcc" bash /kit/apps/guide/page.sh usr/share/bird/guide /tmp/mupdf/mupdf-*-source
+    rm -rf /tmp/mupdf
+else
+    echo "Game guides: no bird-page in this image, text guides only" >&2
+fi
 # The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped, with
 # the game's guide reader compiled in (apps/guide).
 menu_flags=(/kit/apps/guide/guide.c -lm)

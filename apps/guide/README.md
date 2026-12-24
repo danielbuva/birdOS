@@ -73,6 +73,7 @@ with the game's full path. Compile `guide.c` with `apps/kit`; its letters,
 and `page.sh` builds `bird-page` from the MuPDF 1.25.6 that `reader.sources`
 pins for KOReader (about 5.5 MB, and about two minutes of image build). `get.py`
 is not in the image. Where `bird-page` is missing, no PDF, EPUB or picture is offered.
+`BIRD_GUIDE_PAGES=0 tools/system/build.sh ...` leaves it out, if that step ever stops a build.
 `bird-page` (PDF, EPUB, pictures; 5.5 to 7.4 MB, needs only the C library), `get.py`
 and `titles.txt` belong in
 `/usr/share/bird/guide`. Nothing runs or is loaded while the menu is closed.
