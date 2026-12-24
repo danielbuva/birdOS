@@ -53,6 +53,15 @@ Found beside the two lines, in today's start too: if the card is slow and the me
 the menu is ended and a game chosen before storage is forgotten. Found by reading, not in the model: choosing Power off
 or another row under Power before storage ends the menu first, so `root-ready` always waits its full 500 ms.
 
+Judged against the code on 2026-12-24. The first two and a failing `rocknix-automount` are fixed on `main`, in no build
+yet ([what changed](../../docs/SUPERVISOR.md)). **The model has not been run on the new code, so `gen.py --check`
+fails until it is.** Left as they are:
+
+- `essway` or `rocknix-automount` hanging. Both hang when the card does, and then a second try would hang too.
+- `bird-mounts` failing: RetroArch finds no core, ends, and the menu comes back. `bird-dev` failing: a game may
+  start without its buttons. A block would only take away the games that still work.
+- PipeWire hanging: a game without sound is better than no game.
+
 ### Which `after` entries are needed for correctness
 
 Needed: `bird-dev-watch` after `bird-dev`, PipeWire after `bird-dev`, `rocknix-automount` after `userconfig`, `powerstate` and
