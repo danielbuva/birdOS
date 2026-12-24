@@ -38,7 +38,7 @@ sha256() {
 	fail "kiosk sysroot digest changed: $SYSROOT_TARBALL"
 
 LIB=$SYSTEM_TREE/usr/lib
-for LIBRARY in libwlroots-0.19.so libwayland-server.so.0 libxkbcommon.so.0 \
+for LIBRARY in libwlroots-0.19.so libwayland-server.so.0 libxkbcommon.so.0 libinput.so.10 \
 	libc.so.6 ld-linux-aarch64.so.1; do
 	[ -e "$LIB/$LIBRARY" ] || fail "ROCKNIX library missing: $LIB/$LIBRARY"
 done
@@ -63,13 +63,13 @@ GCC_CRT=$(ls -d "$SR"/usr/lib/gcc/aarch64-linux-gnu/*)
 	-dynamic-linker /lib/ld-linux-aarch64.so.1 \
 	"$CRT/crt1.o" "$CRT/crti.o" "$GCC_CRT/crtbegin.o" "$WORK/bird-kiosk.o" \
 	"$LIB/libwlroots-0.19.so" "$LIB/libwayland-server.so.0" \
-	"$LIB/libxkbcommon.so.0" "$LIB/libc.so.6" "$CRT/libc_nonshared.a" \
+	"$LIB/libxkbcommon.so.0" "$LIB/libinput.so.10" "$LIB/libc.so.6" "$CRT/libc_nonshared.a" \
 	"$LIB/ld-linux-aarch64.so.1" \
 	"$GCC_CRT/crtend.o" "$CRT/crtn.o" --allow-shlib-undefined
 
 NEEDED=$("$READELF" -d "$WORK/bird-kiosk" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | \
 	LC_ALL=C sort | tr '\n' ' ')
-[ "$NEEDED" = 'libc.so.6 libwayland-server.so.0 libwlroots-0.19.so libxkbcommon.so.0 ' ] || \
+[ "$NEEDED" = 'libc.so.6 libinput.so.10 libwayland-server.so.0 libwlroots-0.19.so libxkbcommon.so.0 ' ] || \
 	fail "unexpected kiosk dependencies: $NEEDED"
 "$READELF" -l "$WORK/bird-kiosk" | grep -Fq '/lib/ld-linux-aarch64.so.1' || \
 	fail 'kiosk interpreter is not the ROCKNIX loader'

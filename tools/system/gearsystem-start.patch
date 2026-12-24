@@ -1,0 +1,34 @@
+Sum the game up with the processor's own CRC instruction.
+
+The core names a game by its CRC, twice a start, a byte at a time through a table:
+17 instructions for every byte. The Cortex-A53 takes 8 bytes with one.
+
+--- a/src/game_db.h
++++ b/src/game_db.h
+@@ -21,6 +21,10 @@
+ #define	GAME_DB_H
+ 
+ #include "definitions.h"
++#ifdef __ARM_FEATURE_CRC32
++#include <arm_acle.h>
++#include <cstring>
++#endif
+ 
+ #define GS_DB_DEFAULT_MAPPER 0
+ #define GS_DB_CODEMASTERS_MAPPER 1
+@@ -514,6 +518,15 @@
+     p = buf;
+     crc = crc ^ ~0U;
+ 
++#ifdef __ARM_FEATURE_CRC32
++    for (; size >= 8; size -= 8, p += 8)
++    {
++        uint64_t v;
++        memcpy(&v, p, 8);
++        crc = __crc32d(crc, v);
++    }
++#endif
++
+     while (size--)
+         crc = kCRC32_tab[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+ 

@@ -5,6 +5,7 @@
  * same script and compares what each wrote. A device is a named pipe in BIRD_INPUT_DIR.
  * The script moves on once per frame that RetroArch polls, also in its menu or paused. */
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -57,6 +58,24 @@ static unsigned roll(unsigned n)
     return (seed >> 16) % n;
 }
 
+static bool is(const struct unit *u, const char *property)
+{
+    return !strcmp(property, u->kind == PAD ? "ID_INPUT_JOYSTICK" : u->kind == KEYS ? "ID_INPUT_KEY" : "ID_INPUT_MOUSE");
+}
+
+/* What /run/udev/data says about a unit. bird-udev.h reads that instead of asking libudev. */
+static void record(const struct unit *u)
+{
+    static const char *const kinds[] = {"ID_INPUT_JOYSTICK", "ID_INPUT_KEY", "ID_INPUT_MOUSE"};
+    char path[300];
+    snprintf(path, sizeof(path), "%s/c13:%u", getenv("BIRD_INPUT_DIR"), 64 + (unsigned)(u - units));
+    if (!u->there) { unlink(path); return; }
+    FILE *f = fopen(path, "w");
+    if (!f) abort();
+    fprintf(f, "S:input/by-path/check\nE:ID_INPUT=1\nE:%s=1\nV:1\n", kinds[u->kind]);
+    fclose(f);
+}
+
 void bird_open(void)
 {
     if (bird_out) return;
@@ -71,6 +90,7 @@ void bird_open(void)
         if (mkfifo(units[i].path, 0600) || lstat(units[i].path, &st)) abort();
         units[i].inode = st.st_ino;
         units[i].feed = open(units[i].path, O_RDWR | O_NONBLOCK);
+        record(&units[i]);
     }
     setvbuf(bird_out, NULL, _IOLBF, 0);
 }
@@ -96,6 +116,7 @@ static void plug(struct unit *u, bool add)
         while (read(u->feed, left, sizeof(left)) > 0) {}
     }
     u->there = add;
+    record(u);
     fprintf(bird_out, "%u %s %s\n", bird_tick, add ? "add" : "remove", u->name);
     for (int i = 0; i < 2; i++) {
         if (!monitors[i].made || monitors[i].waiting == 8) continue;
@@ -171,11 +192,6 @@ struct udev_device *udev_monitor_receive_device(struct udev_monitor *m)
     return d;
 }
 
-static bool is(const struct unit *u, const char *property)
-{
-    return !strcmp(property, u->kind == PAD ? "ID_INPUT_JOYSTICK" : u->kind == KEYS ? "ID_INPUT_KEY" : "ID_INPUT_MOUSE");
-}
-
 struct udev_enumerate *udev_enumerate_new(struct udev *u) { (void)u; return calloc(1, sizeof(struct udev_enumerate)); }
 struct udev_enumerate *udev_enumerate_unref(struct udev_enumerate *e) { free(e); return NULL; }
 int udev_enumerate_add_match_subsystem(struct udev_enumerate *e, const char *s) { (void)e; (void)s; return 0; }
@@ -205,7 +221,11 @@ struct udev_device *udev_device_new_from_syspath(struct udev *u, const char *pat
     return NULL;
 }
 
-struct udev_device *udev_device_new_from_devnum(struct udev *u, char t, dev_t n) { (void)u; (void)t; (void)n; return NULL; }
+struct udev_device *udev_device_new_from_devnum(struct udev *u, char t, dev_t n)
+{
+    unsigned i = minor(n) - 64;
+    return t == 'c' && major(n) == 13 && i < UNITS && units[i].there ? udev_device_new_from_syspath(u, units[i].path) : NULL;
+}
 struct udev_device *udev_device_unref(struct udev_device *d) { free(d); return NULL; }
 const char *udev_device_get_devnode(struct udev_device *d) { return d->unit->path; }
 const char *udev_device_get_syspath(struct udev_device *d) { return d->unit->path; }
@@ -221,6 +241,34 @@ static struct unit *unit_of(const struct stat *st)
     return NULL;
 }
 
+/* The units and their records stand at the system's paths. */
+static const char *moved(const char *path, char *to, size_t size)
+{
+    const char *name = !strncmp(path, "/dev/input/event", 16) ? path + 11 : !strncmp(path, "/run/udev/data/", 15) ? path + 15 : NULL;
+    if (!name) return path;
+    snprintf(to, size, "%s/%s", getenv("BIRD_INPUT_DIR"), name);
+    return to;
+}
+
+DIR *opendir(const char *path)
+{
+    static DIR *(*next)(const char *);
+    if (!next) next = dlsym(RTLD_NEXT, "opendir");
+    return next(strcmp(path, "/dev/input") ? path : getenv("BIRD_INPUT_DIR"));
+}
+
+int open64(const char *path, int flags, ...)
+{
+    static int (*next)(const char *, int, ...);
+    char to[300];
+    va_list args;
+    va_start(args, flags);
+    mode_t mode = flags & (O_CREAT | __O_TMPFILE) ? va_arg(args, mode_t) : 0;
+    va_end(args);
+    if (!next) next = dlsym(RTLD_NEXT, "open64");
+    return next(moved(path, to, sizeof(to)), flags, mode);
+}
+
 int fstat64(int fd, struct stat64 *st)
 {
     static int (*next)(int, struct stat64 *);
@@ -234,8 +282,9 @@ int fstat64(int fd, struct stat64 *st)
 int stat64(const char *path, struct stat64 *st)
 {
     static int (*next)(const char *, struct stat64 *);
+    char to[300];
     if (!next) next = dlsym(RTLD_NEXT, "stat64");
-    int result = next(path, st);
+    int result = next(moved(path, to, sizeof(to)), st);
     struct unit *u = result ? NULL : unit_of((struct stat *)st);
     if (u) st->st_rdev = makedev(13, 64 + (u - units));
     return result;

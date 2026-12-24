@@ -2786,14 +2786,14 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x7c23005b6b8d7e84UL,
+    ok &= check_full_render_golden(0x119e0f02eea1dae4UL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0x54901394b43028e4UL,
+    ok &= check_full_render_golden(0x954a4318d182a544UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
@@ -3100,6 +3100,119 @@ static int run_search_tests(void) {
     search_shot("search-none");
     search_length = 0U;
     search_count = 0U;
+    open_test_page(MENU_NODE_HOME, 0U);
+    return ok;
+}
+
+/* A press on the choices page, with the file as it is on the card. */
+static void choices_step(u16 code, const char *file) {
+    fake_payload = file;
+    fake_payload_bytes = (u64)strlen(file);
+    fake_payload_offset = 0U;
+    fake_write_capture_bytes = 0U;
+    memset(fake_write_capture, 0, FAKE_WRITE_CAPTURE_BYTES);
+    fake_capture_file_writes = 1;
+    search_press(code);
+    fake_capture_file_writes = 0;
+}
+
+static int run_choices_tests(void) {
+    int ok = 1;
+    u32 row = 0U, rows;
+    char line[256], file[512];
+    const char *usual, *other;
+    setup_main_view();
+    setup_test_framebuffer(1U, fake_framebuffer);
+    reset_fake_file(FAKE_FD, "", 0);
+    storage_ready = 1;
+    menu_lock = 0U;
+    view = VIEW_SYSTEMS;
+    rows = current_count();
+    for (selection = 0U; selection < rows; selection++) {
+        const struct play_system *system = choices_name(item_on_row(selection));
+        if (system && !system->arcade) break;
+    }
+    ok &= check(selection < rows, "no system here has a second emulator");
+    if (selection >= rows) return 0;
+    row = selection;
+    ok &= check(selected_note() == menu_word[WORD_OPTIONS_HINT],
+                "a system does not say what Start does");
+
+    draw_screen();
+    choices_step(BTN_START, "");
+    ok &= check(view == VIEW_CHOICES && selection == 0U && choices.emulators &&
+                    !choices.core && !choices.power,
+                "Start did not open the system's choices");
+    draw_screen();
+    search_shot("choices-system");
+    usual = choices.emulators->cores[0];
+    other = choices.emulators->cores[1];
+
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    choices_step(BTN_DPAD_RIGHT, "");
+    snprintf(line, sizeof(line), "%s\t%s\t-\n", choices.address, other);
+    ok &= check(choices.core == 1U && !strcmp(fake_write_capture, line),
+                "the other emulator was not saved");
+    ok &= check(strstr(fake_rename_new_path, "play-choices") != 0,
+                "the choice was not put in place");
+    ok &= dirty_framebuffer_matches_full(1U, "changing the emulator differs");
+
+    /* Back to the usual one with no power mode: the line goes. */
+    snprintf(file, sizeof(file), "x\t-\tsaver\n%s", line);
+    choices_step(BTN_DPAD_LEFT, file);
+    ok &= check(!choices.core && !strcmp(fake_write_capture, "x\t-\tsaver\n"),
+                "choosing the usual emulator left a line");
+    ok &= check(strcmp(usual, other), "both emulators are the same");
+
+    /* What is on the card is what the page shows. */
+    choices_step(BTN_SOUTH, "");
+    ok &= check(view == VIEW_SYSTEMS && selection == row,
+                "B did not return to the system");
+    snprintf(file, sizeof(file), "%s\t%s\tsaver\n", choices.address, other);
+    choices_step(BTN_START, file);
+    ok &= check(choices.core == 1U && choices.power == 3U,
+                "the saved choices were not read");
+    choices_step(BTN_DPAD_DOWN, file);
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    search_shot("choices-power");
+    choices_step(BTN_DPAD_LEFT, file);
+    snprintf(line, sizeof(line), "%s\t%s\tperformance\n", choices.address, other);
+    ok &= check(choices.power == 2U && !strcmp(fake_write_capture, line),
+                "the power mode was not saved");
+
+    /* A card that can't be written keeps what it had, and says so. */
+    fake_write_result = -EIO_LINUX;
+    choices_step(BTN_DPAD_RIGHT, file);
+    fake_write_result = 0;
+    ok &= check(choices.failed && choices.power == 2U &&
+                    selected_note() == menu_word[WORD_NOT_SAVED],
+                "a failed save was not said");
+    choices_step(BTN_SOUTH, "");
+
+    /* A game starts from "as its system". */
+    active_system = system_on_row(&catalog, row);
+    view = VIEW_GAMES;
+    selection = 0U;
+    choices_step(BTN_START, "");
+    ok &= check(view == VIEW_CHOICES && !choices.core &&
+                    choices_core_text() == menu_word[WORD_AS_SYSTEM],
+                "a game's choices did not open");
+    draw_screen();
+    search_shot("choices-game");
+    choices_step(BTN_DPAD_LEFT, "");
+    ok &= check(choices.core == choices.emulators->count,
+                "a game's emulators do not go round");
+    choices_step(BTN_SOUTH, "");
+    ok &= check(view == VIEW_GAMES && selection == 0U,
+                "B did not return to the game");
+
+    menu_lock = MENU_LOCK_KIOSK;
+    choices_step(BTN_START, "");
+    ok &= check(view == VIEW_GAMES, "a locked menu opened choices");
+    menu_lock = 0U;
+    storage_ready = 0;
     open_test_page(MENU_NODE_HOME, 0U);
     return ok;
 }
@@ -6789,6 +6902,7 @@ int main(void) {
     ok &= run_dirty_region_render_tests();
     ok &= run_recent_render_tests();
     ok &= run_search_tests();
+    ok &= run_choices_tests();
     ok &= run_pending_launch_ui_tests();
     ok &= run_navigation_batch_tests();
     ok &= run_resume_diagnostic_tests();

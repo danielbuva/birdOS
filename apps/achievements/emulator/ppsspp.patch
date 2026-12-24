@@ -2,17 +2,17 @@ diff --git a/Core/RetroAchievements.cpp b/Core/RetroAchievements.cpp
 index 1f30c0c..3c5ad2a 100644
 --- a/Core/RetroAchievements.cpp
 +++ b/Core/RetroAchievements.cpp
-@@ -25,6 +25,9 @@
+@@ -30,6 +30,9 @@
  #include "ext/rcheevos/include/rc_api_request.h"
  #include "ext/rcheevos/include/rc_api_runtime.h"
  
 +#define BIRD_CHEEVOS_BODY
 +#include "bird-cheevos.h"
 +
- #include "ext/rapidjson/include/rapidjson/document.h"
- 
- #include "Common/Crypto/md5.h"
-@@ -167,6 +170,10 @@ constexpr double LOGIN_ATTEMPT_INTERVAL_S = 10.0;
+ #ifdef SYSTEM_RAPIDJSON
+ #include <rapidjson/document.h>
+ #else
+@@ -230,6 +233,10 @@ constexpr double LOGIN_ATTEMPT_INTERVAL_S = 10.0;
  
  static void TryLoginByToken(bool isInitialAttempt);
  
@@ -23,7 +23,7 @@ index 1f30c0c..3c5ad2a 100644
  rc_client_t *GetClient() {
  	return g_rcClient;
  }
-@@ -284,6 +291,12 @@ static uint32_t read_memory_callback(uint32_t address, uint8_t *buffer, uint32_t
+@@ -411,6 +418,12 @@ static void complete_server_call(uint32_t clientId, http::Request &download, rc_
  static void server_call_callback(const rc_api_request_t *request,
  	rc_client_server_callback_t callback, void *callback_data, rc_client_t *client)
  {
@@ -35,19 +35,19 @@ index 1f30c0c..3c5ad2a 100644
 +
  	// If post data is provided, we need to make a POST request, otherwise, a GET request will suffice.
  	auto ac = GetI18NCategory(I18NCat::ACHIEVEMENTS);
- 	if (request->post_data) {
-@@ -623,7 +636,7 @@ static void load_integration_callback(int result, const char *error_message, rc_
+ 	std::string url = http::RemoveHttpsIfNeeded(request->url);
+@@ -777,7 +790,7 @@ static void load_integration_callback(int result, const char *error_message, rc_
  #endif
  
  void Initialize() {
 -	if (!g_Config.bAchievementsEnable) {
 +	if (!Wanted()) {
  		INFO_LOG(Log::Achievements, "Achievements are disabled, not initializing.");
- 		if (g_rcClient) {
- #ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
-@@ -662,6 +675,13 @@ void Initialize() {
+ 		Shutdown();
+ 		return;
+@@ -811,6 +824,13 @@ void Initialize() {
  	rc_client_set_encore_mode_enabled(g_rcClient, g_Config.bAchievementsEncoreMode ? 1 : 0);
- 	rc_client_set_unofficial_enabled(g_rcClient, g_Config.bAchievementsUnofficial ? 1 : 0);
+ 	rc_client_set_unpromoted_enabled(g_rcClient, g_Config.bAchievementsUnofficial ? 1 : 0);
  
 +	if (bird_cheevos_on()) {
 +		rc_client_set_hardcore_enabled(g_rcClient, 0);
@@ -57,9 +57,9 @@ index 1f30c0c..3c5ad2a 100644
 +	}
 +
  #ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
- 	if (g_Config.bAchievementsEnableRAIntegration) {
- 		wchar_t szFilePath[MAX_PATH];
-@@ -764,13 +784,13 @@ void Logout() {
+ 	if (!g_Config.bAchievementsEnableRAIntegration) {
+ 		TryLoginByToken(true);
+@@ -961,19 +981,20 @@ void Logout() {
  }
  
  void UpdateSettings() {
@@ -75,25 +75,24 @@ index 1f30c0c..3c5ad2a 100644
  		// we just got enabled.
  		Initialize();
  	}
-@@ -778,6 +798,7 @@ void UpdateSettings() {
- 
- bool Shutdown() {
- 	g_activeChallenges.clear();
-+	bird_cheevos_finish();
- 	if (g_rcClient) {
- #ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
- 		rc_client_unload_raintegration(g_rcClient);
-@@ -908,6 +929,9 @@ bool HasAchievementsOrLeaderboards() {
  }
  
- void DownloadImageIfMissing(std::string_view url) {
+ bool Shutdown(bool waitForRequests) {
++	bird_cheevos_finish();
+ 	g_activeChallenges.clear();
+ 	s_lastRichPresence.clear();
+ 	s_lastRichPresenceCheck = 0.0;
+@@ -1153,6 +1174,9 @@ bool HasAchievementsOrLeaderboards() {
+ }
+ 
+ void DownloadImageIfMissing(std::string_view url, double maxAge) {
 +	// No network while a game runs.
 +	if (bird_cheevos_on())
 +		return;
+ 	// On Linux for example, we currently have no way of doing a HTTPS request.
  	if (g_iconCache.MarkPending(url)) {
  		INFO_LOG(Log::Achievements, "Downloading image: %.*s", STR_VIEW(url));
- 		g_DownloadManager.StartDownload(url, Path(), http::RequestFlags::Default, nullptr, "", [](http::Request &download) {
-@@ -986,6 +1010,8 @@ void identify_and_load_callback(int result, const char *error_message, rc_client
+@@ -1260,6 +1284,8 @@ void identify_and_load_callback(int result, const char *error_message, rc_client
  	}
  	case RC_NO_GAME_LOADED:
  	{
@@ -102,16 +101,16 @@ index 1f30c0c..3c5ad2a 100644
  		GameRegion region = DetectGameRegionFromID(g_paramSFO.GetDiscID());
  		auto ga = GetI18NCategory(I18NCat::GAME);
  		std::string_view regionStr = ga->T(GameRegionToString(region));
-@@ -1006,7 +1032,7 @@ void identify_and_load_callback(int result, const char *error_message, rc_client
+@@ -1280,7 +1306,7 @@ void identify_and_load_callback(int result, const char *error_message, rc_client
  	default:
  		// Other various errors.
- 		ERROR_LOG(Log::Achievements, "Failed to identify/load game: %d (%s)", result, error_message);
+ 		ERROR_LOG(Log::Achievements, "Failed to identify/load game: %d (%s)", result, DeNull(error_message));
 -		g_OSD.Show(OSDType::MESSAGE_ERROR, ac->T("Failed to identify game. Achievements will not unlock."), "", g_RAImageID,  6.0f);
-+		g_OSD.Show(OSDType::MESSAGE_ERROR, ac->T("Failed to identify game. Achievements will not unlock."), bird_cheevos_on() ? error_message : "", g_RAImageID,  6.0f);
++		g_OSD.Show(OSDType::MESSAGE_ERROR, ac->T("Failed to identify game. Achievements will not unlock."), bird_cheevos_on() ? DeNull(error_message) : "", g_RAImageID,  6.0f);
  		break;
  	}
  
-@@ -1014,6 +1040,20 @@ void identify_and_load_callback(int result, const char *error_message, rc_client
+@@ -1288,6 +1314,20 @@ void identify_and_load_callback(int result, const char *error_message, rc_client
  }
  
  void SetGame(const Path &path, IdentifiedFileType fileType, FileLoader *fileLoader) {
@@ -132,7 +131,7 @@ index 1f30c0c..3c5ad2a 100644
  	bool homebrew = false;
  	switch (fileType) {
  	case IdentifiedFileType::PSP_ISO:
-@@ -1087,6 +1127,8 @@ void SetGame(const Path &path, IdentifiedFileType fileType, FileLoader *fileLoad
+@@ -1374,6 +1414,8 @@ void SetGame(const Path &path, IdentifiedFileType fileType, FileLoader *fileLoad
  }
  
  void UnloadGame() {
@@ -140,8 +139,8 @@ index 1f30c0c..3c5ad2a 100644
 +	bird_cheevos_finish();
  	if (g_rcClient) {
  		rc_client_unload_game(g_rcClient);
- 		g_gamePath.clear();
-@@ -1122,7 +1164,7 @@ void change_media_callback(int result, const char *error_message, rc_client_t *c
+ 		GameDataChanged();
+@@ -1420,7 +1462,7 @@ void change_media_callback(int result, const char *error_message, rc_client_t *c
  }
  
  void ChangeUMD(const Path &path, FileLoader *fileLoader) {
@@ -150,25 +149,21 @@ index 1f30c0c..3c5ad2a 100644
  		// Nothing to do.
  		return;
  	}
-diff --git a/Core/RetroAchievements.h b/Core/RetroAchievements.h
-index 23ba5f1..6bffb68 100644
 --- a/Core/RetroAchievements.h
 +++ b/Core/RetroAchievements.h
-@@ -70,6 +70,9 @@ bool RAIntegrationDirty();
+@@ -72,6 +72,9 @@ bool RAIntegrationDirty();
  // Will of course return nullptr if not active.
  rc_client_t *GetClient();
  
 +// Achievements in the settings, or the birdOS app's, which answers from the card.
 +bool Wanted();
 +
- void Initialize();
- void UpdateSettings();
- 
-diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
-index 8b987cd..8638051 100644
+ // Identifies the current client, for AbortAsync(). 0 if there is none.
+ uint32_t GetClientID();
+ // Aborts an async call made on the client GetClientID() returned when it was started. Shutdown() can
 --- a/UI/EmuScreen.cpp
 +++ b/UI/EmuScreen.cpp
-@@ -364,7 +364,7 @@ void EmuScreen::bootComplete() {
+@@ -457,7 +457,7 @@ void EmuScreen::bootComplete() {
  	}, (void *)this);
  
  	// Initialize retroachievements, now that we're on the right thread.
@@ -177,7 +172,7 @@ index 8b987cd..8638051 100644
  		std::string errorString;
  		Achievements::SetGame(PSP_CoreParameter().fileToStart, PSP_CoreParameter().fileType, PSP_LoadedFile());
  	}
-@@ -475,7 +475,7 @@ EmuScreen::~EmuScreen() {
+@@ -577,7 +577,7 @@ EmuScreen::~EmuScreen() {
  	PSP_Shutdown(true);
  
  	// If achievements are disabled in the global config, let's shut it down here.
@@ -186,16 +181,14 @@ index 8b987cd..8638051 100644
  		Achievements::Shutdown();
  	}
  
-diff --git a/UI/PauseScreen.cpp b/UI/PauseScreen.cpp
-index 1d737e0..015d1c7 100644
 --- a/UI/PauseScreen.cpp
 +++ b/UI/PauseScreen.cpp
-@@ -640,7 +640,7 @@ void GamePauseScreen::CreateViews() {
+@@ -794,7 +794,7 @@ void GamePauseScreen::CreateViews() {
  		createGameConfig->SetEnabled(!bootPending_);
  	}
  
 -	if (g_Config.bAchievementsEnable && Achievements::HasAchievementsOrLeaderboards()) {
 +	if (Achievements::Wanted() && Achievements::HasAchievementsOrLeaderboards()) {
- 		rightColumnItems->Add(new Choice(ac->T("Achievements"), ImageID("I_ACHIEVEMENT")))->OnClick.Add([this](UI::EventParams &e) {
+ 		mainGroup->Add(new Choice(ac->T("Achievements"), ImageID("I_ACHIEVEMENT")))->OnClick.Add([this](UI::EventParams &e) {
  			screenManager()->push(new RetroAchievementsListScreen(gamePath_));
  		});
