@@ -62,9 +62,11 @@ shows it, and a new press starts from where the highlight is. Nothing moves by i
 Nothing glides before the card is open; built with `-DLOOK_ANIMATE_AFTER_APPS`, not before applications are ready. With
 nobody pressing, the two draw the same frames (estimate: no difference in start times; neither has been measured).
 
-**Game art, the photo and the card's copy of the choices are read only once applications are ready**, so that games and
-apps are not held up. A menu after a game has the choices from its first frame, from a copy in `/run/bird`. **On a cold
-start the default look shows first and turns into the player's when applications are ready.**
+A menu after a game has the choices from its first frame, from a copy in `/run/bird`. **On a cold start the default look
+shows until the card is there**, then turns into the player's: the choices are one file of a few bytes, read at once.
+Game art and the photo are read only once applications are ready, so that games and apps are not held up. Having the
+choices in the very first picture would mean writing them into the start archive on the boot drive at each change, as a
+[start picture](../../docs/START_PICTURE.md) is; that is not built.
 
 Its menu sounds are a synth pluck, two bird notes and a camera shutter, computed by
 [`tools/look/sounds.py`](../../tools/look/sounds.py) and heard only with menu sounds on.
