@@ -21,11 +21,8 @@
 #define u8 uint8_t
 #define u32 uint32_t
 #define rectangle bird_stats_rectangle
-#define string_length bird_stats_length
 static void bird_stats_rectangle(int x, int y, int w, int h, uint32_t colour);
-static int bird_stats_length(const char *text) { return (int)strlen(text); }
 #include "bird-label.h"
-#undef string_length
 #undef rectangle
 #undef u32
 #undef u8
@@ -223,8 +220,8 @@ static void bird_stats_draw(const struct bird_stats_reading *r, int level)
       bird_stats_canvas[i] = back;
    bird_stats_text(r, level, lines);
    for (i = 0; i < bird_stats_rows[level]; i++)
-      label_text(2 * BIRD_STATS_EDGE, BIRD_STATS_EDGE + 2 + i * BIRD_STATS_LINE, lines[i], 2,
-            !i && r->late_now ? 0xffd24a : 0xffffff);
+      label_bytes(2 * BIRD_STATS_EDGE, BIRD_STATS_EDGE + 2 + i * BIRD_STATS_LINE,
+            (const uint8_t*)lines[i], (int)strlen(lines[i]), 2, !i && r->late_now ? 0xffd24a : 0xffffff);
 }
 
 static void bird_stats_put(int height)
