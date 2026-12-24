@@ -155,7 +155,8 @@ sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOM
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 # Linux may start while the card still copies the early archive, if the loader
 # and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card
-# does it yet. With another loader nothing waits.
+# does it yet. With another loader nothing waits. The selector's words may only
+# come with a kernel that has this.
 late_archive=0
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0

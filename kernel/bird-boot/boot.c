@@ -133,9 +133,15 @@ static u64 archive_list(void)
 	return leave_archive ? (archive_whole() + LIST_PIECE - 1) / LIST_PIECE * LIST_ENTRY : 0;
 }
 
+/* Up to a whole page: nothing of Linux's may share a cache line with the list. */
+static u64 archive_room(void)
+{
+	return leave_archive ? (archive_whole() + archive_list() + 4095) & ~4095UL : archive.bytes;
+}
+
 static u64 archive_at(void)
 {
-	return (ARCHIVE_END - (leave_archive ? archive_whole() + archive_list() : archive.bytes)) & ~0xfffffUL;
+	return (ARCHIVE_END - archive_room()) & ~0xfffffUL;
 }
 
 /* The whole word, anywhere in the arguments. */
@@ -299,7 +305,7 @@ static int tell_linux(void)
 	cells[1] = cpu_to_fdt64(0x80000000);
 	err = fdt_setprop_string(tree, node, "device_type", "memory") ||
 	      fdt_setprop(tree, node, "reg", cells, 16) ||
-	      fdt_add_mem_rsv(tree, at, leave_archive ? archive_whole() + archive_list() : archive.bytes);
+	      fdt_add_mem_rsv(tree, at, archive_room());
 	node = fdt_path_offset(tree, "/chosen");
 	if (err || node < 0)
 		return ODD;

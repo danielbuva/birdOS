@@ -403,9 +403,10 @@ python3 tools/cloud/check-loader-start.py QEMU DIRECTORY IMAGE DTB REVISED_PANEL
 
 Not in it: the boot ROM, the first stage, BL31, the pinned compiler's bytes.
 
-[bird-boot](../../kernel/bird-boot/README.md) has the same check with nine more
+[bird-boot](../../kernel/bird-boot/README.md) has the same check with more
 ways to go wrong. The board's watchdog restarts it, and `H700_CARD_FAULT=SECTOR`
-makes a read stop. It takes about ten minutes:
+makes a read stop. The card keeps its state over a restart, as a real one does.
+It takes about ten minutes, or three with `ONLY=REGEX` in four processes:
 
 ```sh
 python3 tools/cloud/check-bird-boot.py QEMU DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_PANEL_DTB
