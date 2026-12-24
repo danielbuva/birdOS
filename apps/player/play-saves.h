@@ -214,7 +214,7 @@ static void content_load_state_cb(retro_task_t *task, void *record, void *user, 
 enum { BATTERY_SECONDS = 10 };
 static struct {
     pthread_t thread;
-    bool running, first;
+    bool running;
     atomic_bool done;
     int64_t next;       /* CLOCK_MONOTONIC, seconds */
     struct { void *data; size_t size; const char *path; bool changed, bad; } part[2];
@@ -246,15 +246,10 @@ static void battery_join(void)
     battery.running = false;
 }
 
-/* Between two pictures. The copy is whole, so the writer needs no lock on the core. */
-static void battery_step(void)
+/* What the game holds now, whole, so the writer needs no lock on the core. True when
+ * something has to be written. */
+static bool battery_copy(void)
 {
-    if (!autosave_state.list || seconds() < battery.next)
-        return;
-    if (battery.running && !atomic_load(&battery.done))
-        return;
-    battery_join();
-    battery.next = seconds() + BATTERY_SECONDS;
     bool any = false;
     for (unsigned i = 0; i < task_save_files->size; i++) {
         struct ram_type ram;
@@ -269,14 +264,26 @@ static void battery_step(void)
             battery.part[i].size = mem.size;
             battery.part[i].changed = true;
         }
-        battery.part[i].changed |= battery.first || battery.part[i].bad || memcmp(battery.part[i].data, mem.data, mem.size);
+        battery.part[i].changed |= battery.part[i].bad || memcmp(battery.part[i].data, mem.data, mem.size);
         if (battery.part[i].changed) {
             memcpy(battery.part[i].data, mem.data, mem.size);
             battery.part[i].path = ram.path;
             any = true;
         }
     }
-    battery.first = false;
+    return any;
+}
+
+/* Between two pictures. */
+static void battery_step(void)
+{
+    if (!autosave_state.list || seconds() < battery.next)
+        return;
+    if (battery.running && !atomic_load(&battery.done))
+        return;
+    battery_join();
+    battery.next = seconds() + BATTERY_SECONDS;
+    const bool any = battery_copy();
     atomic_store(&battery.done, false);
     if (any && !(battery.running = !pthread_create(&battery.thread, NULL, battery_write, NULL)))
         battery_write(NULL);
@@ -292,7 +299,11 @@ static void autosave_stop(bool last)
 static void command_event(int what, void *data)
 {
     (void)what; (void)data;
-    autosave_state.list = battery.first = true;
+    /* From here on only what the game changes is written. After an older state was loaded
+     * the card has the newer battery file, and keeps it until the game saves. */
+    battery_copy();
+    battery.part[0].changed = battery.part[1].changed = battery.part[0].bad = battery.part[1].bad = false;
+    autosave_state.list = true;
     battery.next = seconds() + BATTERY_SECONDS;
 }
 
@@ -658,13 +669,15 @@ static bool state_load(const void *data, size_t size, bool undo)
     return ok;
 }
 
-static void slot_load(int slot)
+/* The chosen place, which a save that still runs may be about to change. */
+static void slot_load(void)
 {
     char path[PATH_MAX_LENGTH], text[64];
     void *data = NULL;
     int64_t size = 0;
     slot_finish(true);
     slots_find();
+    const int slot = play_settings.ints.state_slot;
     state_path(path, sizeof(path), slot);
     bool ok = rzipstream_read_file(path, &data, &size) && state_load(data, size, false);
     free(data);
@@ -704,7 +717,7 @@ static bool saves_supported(void)
 }
 
 /* Everything of the game is safe when this returns true: on the card, or in this game's
- * claim for the writer. The core is closed before anything is named, because some write
+ * claim for the writer. After bird_save_closing(). The core is closed before anything is named, because some write
  * files of their own while they close (bird-pair.h). */
 static bool saves_close(bool automatic)
 {
@@ -712,7 +725,6 @@ static bool saves_close(bool automatic)
     struct bird_record *record;
     void *data = NULL;
     size_t size = 0;
-    bird_save_closing();
     slot_finish(true);
     resume_join();
     const bool waiting = bird_resume_waiting();

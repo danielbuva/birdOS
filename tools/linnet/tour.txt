@@ -1,0 +1,52 @@
+1500 .
+200 p 01-play
+900 r
+900 p 02-listen
+900 r
+900 p 03-read
+900 r
+900 p 04-watch
+700 l
+700 l
+700 l
+900 d
+300 a
+900 p 05-systems
+500 a
+900 p 06-games
+500 d
+900 p 07-scrolled
+600 r
+900 p 08-letter
+600 y
+900 p 09-add
+600 b
+500 b
+500 b
+700 r
+700 r
+700 r
+900 p 10-watch
+700 r
+900 p 11-recent
+600 d
+900 p 12-recent-game
+700 r
+900 p 13-manage
+500 d
+400 d
+400 d
+400 a
+900 p 14-appearance
+600 b
+600 b
+700 r
+900 p 15-quit
+800 l
+800 l
+800 l
+800 l
+900 p 16-watch-back
+600 s
+900 p 17-start
+1500 .

@@ -20,23 +20,23 @@ Ranked by what it could have cost.
 
 | | Fault | Who could use it | Now |
 | --- | --- | --- | --- |
-| 1 | RetroArch took commands from the network, without a password, while a game ran with Wi-Fi on | Anyone on the same Wi-Fi | It listens to the handheld itself only. The source patch is tested; no full build has been made with it |
+| 1 | RetroArch took commands from the network, without a password, while a game ran with Wi-Fi on | Anyone on the same Wi-Fi | It listens to the handheld itself only. The changed call is tested by itself. The first patch did not fit our RetroArch source and was repaired the same day; the build has to show the port closed |
 | 2 | In file sharing, recorded requests worked again once enough new pages had pushed the old page out | Someone recording the same Wi-Fi | A page is never forgotten. The 257th needs a new code |
 | 3 | In file sharing, a dropped upload could still write into the file that followed it | A person with the code, or bad luck | An upload loses its file the moment it is dropped |
 | 4 | Sync sent a password unencrypted to an internet address without asking | Anyone on the way | It always asks, unless the name is one of a home network |
 | 5 | A damaged ZIP beside a good update hid the good one | A bad file on the card | The bad one is named, the good one is offered |
 | 6 | A damaged memory card or PSX save could stop a sync or use too much memory | A bad file from a sync partner | Sizes are checked before use |
 | 7 | The handheld told everyone on the Wi-Fi its name | Anyone on the same Wi-Fi | It asks for names and never answers |
-| 8 | Two small ones: unset text for a damaged disc in Achievements, and a damaged ZIP in Files | A bad file | Both refuse the file |
+| 8 | The book reader trusted its own notes, also when they came along with somebody else's book | A shared book folder | Notes, settings and reading history are read as data. A dictionary's helper can only change text. The changed files are tested, the full reader is not built yet |
+| 9 | Two small ones: unset text for a damaged disc in Achievements, and a damaged ZIP in Files | A bad file | Both refuse the file |
 
 ## Open
 
 | | What | Why it is open | Next |
 | --- | --- | --- | --- |
-| 1 | The book reader trusts its own notes when they come along with somebody else's book | Known from the project, not checked against the source we build. Its owner has the detail | Check, then patch the reader |
-| 2 | Known fixes in others' code that we don't have yet: wlroots, FFmpeg, mpv, Buildroot's OpenSSL, OpenSSH, GnuTLS, Expat, glibc and zstd, and a Linux series that gets no more fixes | Each needs a build and its checks. The list is in [the upstream review](UPSTREAM_SECURITY_REVIEW.md) | The Buildroot step first, as it covers what faces the network |
-| 3 | Emulators, players, the book reader and the guide reader open strangers' files as root | A real limit has to leave start time and game speed alone. The browser shows the way ([its box](../apps/browser/README.md)) | Start with the guide reader's page program: it needs one file in and one picture out |
-| 4 | Save states and kept songs are loaded by emulators that don't expect a hostile one | Follows from 3 | Take them only from people you trust |
+| 1 | Known fixes in others' code that we don't have yet: wlroots, FFmpeg, mpv, Buildroot's OpenSSL, OpenSSH, GnuTLS, Expat, glibc and zstd, and a Linux series that gets no more fixes | Each needs a build and its checks. The list is in [the upstream review](UPSTREAM_SECURITY_REVIEW.md) | The Buildroot step first, as it covers what faces the network |
+| 2 | Emulators, players, the book reader and the guide reader open strangers' files as root | A real limit has to leave start time and game speed alone. The browser shows the way ([its box](../apps/browser/README.md)) | Start with the guide reader's page program: it needs one file in and one picture out |
+| 3 | Save states and kept songs are loaded by emulators that don't expect a hostile one | Follows from 2 | Take them only from people you trust |
 
 ## Accepted
 
@@ -44,6 +44,7 @@ Ranked by what it could have cost.
 | --- | --- |
 | Whoever can write the card's own system folders controls the handheld | The card is the computer. Saves and games are not protected from someone holding it |
 | Ports are programs and may do anything | That is what a port is. Only add ones you trust |
+| Plugins, patches and hand-written settings in the book reader's own folder may be programs | That is how the reader is extended. They never come with a book. Only add ones you trust |
 | An installed app is checked when it is installed, not at each start | Checking again would slow every start, and whoever can change it can change the check |
 | The app list is unsigned and comes over HTTPS. Every app in it is signed | A false list can hide an app, not run one |
 | Playing together rests on a four-digit code | It stops guessing, not someone who records the join, and on shared Wi-Fi the game itself has no password. Another person could take the second seat, for as long as the session is open. Use a network you trust ([who can reach it](NETPLAY.md#who-can-reach-it)) |

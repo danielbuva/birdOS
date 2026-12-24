@@ -6,7 +6,7 @@ picture also changes 16 of 4,096 bytes in a way that only the count explains. So
 the file alone says how far the game got, whether it went on from its position
 (the power-ons stay) or began again, and whether any part of it is old or torn.
 
-    rom.py write FOLDER             ZZTEST-count.gb .gba .nes .sfc .md
+    rom.py write FOLDER             ZZTEST-count.gb .gba .nes .sfc .md .sms
     rom.py read FILE.srm...         pictures, power-ons and what is wrong
 
 Battery memory: 0 "BIRD", 4 power-ons, 8 pictures, 12 pictures again, written last,
@@ -22,7 +22,7 @@ import zlib
 from pathlib import Path
 
 NAME = 'ZZTEST-count'
-SYSTEMS = {'gb': 'GB', 'gba': 'GBA', 'nes': 'FC', 'sfc': 'SNES', 'md': 'MD'}  # ending: the card's folder
+SYSTEMS = {'gb': 'GB', 'gba': 'GBA', 'nes': 'FC', 'sfc': 'SNES', 'md': 'MD', 'sms': 'MS'}  # ending: the card's folder
 CODE = {
     'nes': bytes.fromhex(
         '78d8a2ff9aa9008d00208d01202c022010fb2c022010fba203bd0060ddbfe0d005ca10f53022a9008500a8a9608501a220a9'
@@ -85,6 +85,38 @@ over:   F0 44 FE 90 28 >over
 inc:    34 C0 23 34 C0 23 34 C0 23 34 C9 | inc (hl) / ret nz / inc hl ...
 copy:   21 00 C0 0E 04
 c1:     2A 12 13 0D 20 >c1 C9
+'''
+
+# The Master System's, by hand too.
+SMS = '''
+        F3 ED 56 31 F0 DF   | di / im 1 / ld sp,$DFF0
+        3E 08 32 FC FF      | ld a,8 / ld ($FFFC),a : battery memory at $8000
+        21 00 80            | ld hl,$8000
+        7E 23 FE 42 20 >first | ld a,(hl) / inc hl / cp 'B' / jr nz,first
+        7E 23 FE 49 20 >first
+        7E 23 FE 52 20 >first
+        7E FE 44 28 >known
+first:  21 00 80
+clear:  AF 77 23            | xor a / ld (hl),a / inc hl
+        7C FE A0 20 >clear  | ld a,h / cp $A0 / jr nz,clear
+        21 00 80
+        36 42 23 36 49 23 36 52 23 36 44
+known:  21 04 80 CD @inc    | power-ons
+        21 08 80 11 00 C0 01 04 00 ED B0 | ld hl,$8008 / ld de,$C000 / ld bc,4 / ldir
+        3E C0 D3 BF 3E 81 D3 BF DB BF    | display on
+picture: DB BF CB 7F 28 >picture         | in a,($BF) / bit 7,a / jr z
+        21 00 C0 CD @inc
+        11 08 80 CD @copy
+        3A 00 C0 47         | ld a,($C000) / ld b,a
+        CB 3F CB 3F CB 3F CB 3F F6 90 67 | srl a, four times / or $90 / ld h,a
+        78 87 87 87 87 6F   | ld a,b / add a,a, four times / ld l,a
+        3A 01 C0 A8 0E 10   | ld a,($C001) / xor b / ld c,16
+fill:   77 23 0D 20 >fill
+        11 0C 80 CD @copy
+        AF D3 BF 3E C0 D3 BF 3A 00 C0 D3 BE | the color of the empty picture is the count
+        18 >picture
+inc:    34 C0 23 34 C0 23 34 C0 23 34 C9
+copy:   21 00 C0 01 04 00 ED B0 C9
 '''
 
 
@@ -164,6 +196,16 @@ def md():
     put(rom, 0x100, head.ljust(0xf0) + b'JUE'.ljust(16))
     put(rom, 0x200, CODE['md'])
     put(rom, 0x18e, struct.pack('>H', sum(struct.unpack('>16128H', bytes(rom[0x200:]))) & 0xffff))
+    return rom
+
+
+def sms():
+    rom = bytearray(b'\xff' * 0x20000)  # below 48 KB Gearsystem expects no battery
+    put(rom, 0, bytes.fromhex('c30001'))  # jp $0100
+    put(rom, 0x38, bytes.fromhex('c9'))
+    put(rom, 0x66, bytes.fromhex('ed45'))  # the pause button does nothing
+    put(rom, 0x100, assemble(SMS, 0x100))
+    put(rom, 0x7ff0, b'TMR SEGA' + bytes(2) + struct.pack('<H', (sum(rom[:0x7ff0]) + 0xff * 0x18000) & 0xffff) + bytes.fromhex('0000004f'))
     return rom
 
 

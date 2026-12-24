@@ -30,5 +30,7 @@ test "lowered voltage that nothing puts back" { run("no restore", .{ lower_at_of
 // Not covered: no software runs, so the full voltage stays.
 test "forced off on a cable" { run("forced off", .{ lower_at_off: true, forced_off: true }, true) }
 
+test "power off fails behind a shut lid, before" { run("failed off before", .{ lower_at_off: true, failed_off_sleeps: false }, true) }
+
 // Everything on, all fixes in: only the TV case and the forced cut stay.
 test "all on, fixed" { run("all, fixed", .{ deep: true, auto_sleep: true, menu_checks_standby: true, deep_rechecks: true, reorder: true, switch_checks_lid: true, judge_asked_off: true, lower_at_off: true }, false) }

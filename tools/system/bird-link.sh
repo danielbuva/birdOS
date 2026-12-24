@@ -41,8 +41,16 @@ SYS_BT=${BIRD_SYS_CLASS_BLUETOOTH:-/sys/class/bluetooth}
 # On the card: the switch is saved, so a cut-off session must not leave it on.
 BT_OFF=${BIRD_LINK_BT_MARK:-/storage/bird-data/Bird/state/link-bt-was-off}
 PSP_INI=${BIRD_PSP_CONFIG:-/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini}
-# Whose resume point is aside (retroarch_netplay in run-content.sh).
-RESUME=${BIRD_LINK_RESUME:-/storage/bird-data/Bird/state/link-resume}
+# Which resume point is aside (retroarch_netplay in run-content.sh), one record
+# for each player. "-", and so no record: nobody's saves are in place.
+CARD=${BIRD_LINK_CARD:-/storage/bird-data/Bird}
+PLAYER_NOW=${BIRD_PLAYER_NOW:-/run/bird/player}
+RESUME=$CARD/state/link-resume
+if [ -e "$PLAYER_NOW" ]; then
+	player=
+	IFS= read -r player <"$PLAYER_NOW"
+	RESUME=$CARD/players/$player/link-resume
+fi
 # Tries at the password before the link closes.
 GUESSES=5
 GRACE=${BIRD_LINK_GRACE:-3}
@@ -269,7 +277,8 @@ session() {
 	fi
 	rm -f "$RUN/args"
 	# The guest of a two-player game never opens its own save.
-	[ "$role:$kind" = join:netplay ] || saves_written "$rom" || return 1
+	# Its start replaces the copies of the last link, so those go back first.
+	[ "$role:$kind" = join:netplay ] || { resume_back && saves_written "$rom"; } || return 1
 	printf '%s\n' "$rom" >"$RUN/game" && printf '%s\n' "$role" >"$RUN/role" &&
 		printf '%s\n' "$kind" >"$RUN/kind" || return 1
 	{

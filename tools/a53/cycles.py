@@ -137,7 +137,7 @@ def show(out, function, least):
                 except ValueError:
                     continue
                 runs, cycles, lost, cause = inside.get(address, (0, 0, 0, '-'))
-                if 100 * runs < least * most:
+                if not runs or 100 * runs < least * most:
                     if not hidden:
                         print('    ...')
                     hidden = True

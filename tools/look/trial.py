@@ -5,16 +5,26 @@ needed.
 
 usage: tools/look/trial.py BOOT PAYLOAD OUT [LOOK ...] [--rounds 8] [--minutes 1.5]
        tools/look/trial.py BOOT PAYLOAD OUT [LOOK ...] --archives   only make them
+       --pack LOOK=ARG[,ARG] adds a look whose art is not in the repository.
 
 BOOT, PAYLOAD, BIRD_USB_SLOT and BIRDJUMP_KO are kernel/uboot-fast/jump/trial.py's.
 Run it from the commit BOOT's build was made from, so that every menu is from one
-source. Without a LOOK, every look there is. The arms: ours (BOOT's own early
+source; a look added after that commit waits for the next build. Without a LOOK,
+every look in apps/ (app.tsv with a menu line). The arms: ours (BOOT's own early
 archive), each look as built, each built with -DLOOK_ANIMATE_AFTER_APPS, and one
-for every line "LABEL FLAG..." of tools/LOOK/trial-variants. They are taken in
-alternating order. CC is the clang that build.sh uses. A stopped run goes on where
-it was when it is given the same OUT. OUT/result.json has every start and the
-medians, OUT/result.md the table. Battery is not measured: that needs a run
-unplugged by hand."""
+for every line "LABEL FLAG..." of tools/LOOK/trial-variants. A variant whose
+archive is the look's own byte for byte is left out.
+
+The order makes a run that is cut short still say something: first ours and every
+look as built, three times; then the variants, three times; then everything up to
+--rounds. Ours comes back after every eight arms, so that drift shows. Directions
+alternate. --archives also prints how long that is. An arm whose start fails is
+left out from then on; three failures in a row stop the run.
+
+CC is the clang that build.sh uses. A stopped run goes on where it was when it is
+given the same OUT. OUT/result.json has every start and the medians, OUT/result.md
+the table, with how many starts each row stands on. Battery is not measured: that
+needs a run unplugged by hand."""
 import argparse
 import json
 import os
@@ -23,12 +33,18 @@ import re
 import statistics
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "kernel/rocknix/provision"))
 import themes
 
 JUMP = ROOT / "kernel/uboot-fast/jump/trial.py"
+FIRST = 3     # Rounds of the looks as built, then of the variants, before more of anything.
+BETWEEN = 8   # Arms between two starts of ours.
+# What build.sh of these looks needs besides the folder: art that is not in the repository.
+PACKS = {"artbook": "PACK", "plumage": "PACK,CREDITS"}
+AROUND = 1.0  # Minutes to send, start and leave a trial, besides --minutes. A guess.
 # Column: (title, unit). The first three are bird-bench's boot metrics.
 COLUMNS = {"usable": ("Usable menu", "ms"), "storage_ready": ("Card ready", "ms"),
            "application_ready": ("Applications ready", "ms"), "menu_kib": ("Menu memory", "KiB"),
@@ -39,7 +55,8 @@ MEMORY = ("echo BIRDMEM $(awk '/^Pss:/{print $2}' /proc/$(pgrep -o bird-launcher
 
 
 def looks():
-    return sorted(p.parent.name for p in (ROOT / "launcher").glob("*/look.h"))
+    return sorted(p.parent.name for p in (ROOT / "apps").glob("*/app.tsv")
+                  if re.search(r"^menu\t", p.read_text(), re.M))
 
 
 def variants(look):
@@ -53,26 +70,55 @@ def variants(look):
     return found
 
 
-def archives(names, boot, out):
+def archives(names, boot, out, packs=None):
     """arm: the early archive to start with. A look goes in as a chosen theme does."""
     own = boot / themes.ARCHIVE
     made = {"ours": own}
     for look in names:
+        more = (packs or {}).get(look, [])
+        if look in PACKS and not more:
+            print(f"{look}: left out, it needs --pack {look}={PACKS[look]} (apps/{look}/README.md)")
+            continue
         for arm, flags in variants(look):
             folder = out / "theme" / arm
             if not (folder / "early/menu").is_file():
-                subprocess.run(["sh", ROOT / "apps" / look / "build.sh", folder], check=True,
+                subprocess.run(["sh", ROOT / "apps" / look / "build.sh", folder, *more], check=True,
                                env={**os.environ, "BIRD_LOOK_FLAGS": flags})
             files = {p.name: p.read_bytes() for p in sorted((folder / "early").iterdir())}
+            body = themes.with_theme(own.read_bytes(), files)
+            if arm != look and look in made and body == made[look].read_bytes():
+                print(f"{arm}: the same bytes as {look}, left out")
+                continue
             made[arm] = out / f"{arm}.cpio.gz"
-            made[arm].write_bytes(themes.with_theme(own.read_bytes(), files))
+            made[arm].write_bytes(body)
     return made
 
 
-def order(names, rounds):
-    """Forwards and backwards in turn, so that drift counts for every arm alike."""
-    for n in range(rounds):
-        yield from names if n % 2 == 0 else names[::-1]
+def order(arms, built, rounds):
+    """(arm, how often it has started before) for every start, the most telling first."""
+    first = min(FIRST, rounds)
+    variant = [a for a in arms if a != "ours" and a not in built]
+    stages = [(built, range(first)), (variant, range(first)), (built + variant, range(first, rounds))]
+    seen = {}
+    for stage, numbers in stages:
+        for n in numbers:
+            row = stage if n % 2 == 0 else stage[::-1]
+            for at in range(0, len(row), BETWEEN):
+                for arm in ["ours", *row[at:at + BETWEEN]]:
+                    seen[arm] = seen.get(arm, -1) + 1
+                    yield arm, seen[arm]
+
+
+def plan(arms, built, rounds, minutes):
+    """What a full run costs, and when each look has had its first and third start."""
+    starts = [arm for arm, _ in order(arms, built, rounds)]
+    hours = lambda count: count * (minutes + AROUND) / 60
+    once = max(starts.index(a) for a in built) + 1
+    first = min(FIRST, rounds)
+    third = max([i for i, a in enumerate(starts) if a in built and starts[:i + 1].count(a) == first]) + 1
+    return (f"{len(starts)} starts of {len(arms)} arms, about {hours(len(starts)):.1f} h; every look as built once "
+            f"after {hours(once):.1f} h, {first} times after {hours(third):.1f} h "
+            f"(estimate: {AROUND:g} min around each start, never measured)")
 
 
 def median(starts, arm, column):
@@ -82,8 +128,8 @@ def median(starts, arm, column):
 
 def table(starts, made):
     """Medians, each with its difference from our menu."""
-    lines = ["| Menu | " + " | ".join(f"{t} ({u})" for t, u in COLUMNS.values()) + " |",
-             "| --- |" + " ---: |" * len(COLUMNS)]
+    lines = ["| Menu | Starts | " + " | ".join(f"{t} ({u})" for t, u in COLUMNS.values()) + " |",
+             "| --- |" + " ---: |" * (len(COLUMNS) + 1)]
     for arm, archive in made.items():
         cells = []
         for column in COLUMNS:
@@ -95,7 +141,8 @@ def table(starts, made):
                 cells.append(f"{value:.0f}")
             else:
                 cells.append(f"{value:.0f} ({value - ours:+.0f})")
-        lines.append(f"| {arm} | " + " | ".join(cells) + " |")
+        count = sum(s["arm"] == arm for s in starts)
+        lines.append(f"| {arm} | {count} | " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -121,6 +168,8 @@ def main():
     parser.add_argument("--rounds", type=int, default=8)
     parser.add_argument("--minutes", type=float, default=1.5,
                         help="how long each start stays up before it is read")
+    parser.add_argument("--pack", action="append", default=[], metavar="LOOK=ARG[,ARG]",
+                        help="what build.sh of a look with art of its own needs: " + " ".join(f"{k}={v}" for k, v in PACKS.items()))
     parser.add_argument("--archives", action="store_true")
     args = parser.parse_args()
     names = args.look or looks()
@@ -128,20 +177,42 @@ def main():
         parser.error("no such look; there are: " + " ".join(looks()))
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    made = archives(names, args.boot, out)
+    packs = {}
+    for given in args.pack:
+        look, _, more = given.partition("=")
+        packs[look] = [str(Path(a).resolve()) for a in more.split(",") if a]
+    made = archives(names, args.boot, out, packs)
     for arm, path in made.items():
         print(f"{arm}: early archive {path.stat().st_size} bytes")
+    built = [name for name in names if name in made]
+    print(plan(list(made), built, args.rounds, args.minutes))
     if args.archives:
         return
-    starts = []
-    for number, arm in enumerate(order(list(made), args.rounds), 1):
-        run = out / f"{number:03}-{arm}"
+    order_ = list(order(list(made), built, args.rounds))
+    starts, broken, in_a_row, spent = [], set(), 0, []
+    for number, (arm, again) in enumerate(order_):
+        if arm in broken:
+            continue
+        run = out / f"{arm}.{again}"
         if not (run / "start.json").is_file():
             if run.exists():  # A stopped or failed start: keep it, take it again.
                 run.rename(out / f"{run.name}.failed-{len(list(out.glob(run.name + '.failed-*')))}")
-            one(args, run, made[arm])
+            began = time.time()
+            try:
+                one(args, run, made[arm])
+            except subprocess.CalledProcessError:
+                in_a_row += 1
+                if arm == "ours" or in_a_row == 3:
+                    raise SystemExit(f"{arm} failed to start, {in_a_row} in a row: look at {run}")
+                broken.add(arm)
+                print(f"{arm}: the start failed, left out from here (see {run})")
+                continue
+            in_a_row = 0
+            spent.append(time.time() - began)
+            left = len(order_) - number - 1
+            print(f"start {number + 1} of {len(order_)}; about {left * statistics.mean(spent) / 3600:.1f} h left")
         starts.append({"arm": arm, **json.loads((run / "start.json").read_text())})
-        (out / "result.json").write_text(json.dumps({"starts": starts}, indent=1) + "\n")
+        (out / "result.json").write_text(json.dumps({"starts": starts, "failed": sorted(broken)}, indent=1) + "\n")
         (out / "result.md").write_text(table(starts, made))
     print(table(starts, made), end="")
 

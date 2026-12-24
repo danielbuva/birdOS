@@ -13,5 +13,5 @@ sh "$ROOT/apps/warbler/build.sh" "$TMP/theme"
 grep -q warbler "$TMP/theme/early/menu"
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" warbler "$TMP/out" >"$TMP/log"
-[ -s "$TMP/out/06-add-to.png" ]
+[ -s "$TMP/out/04-add-to.png" ]
 echo "warbler: ok"

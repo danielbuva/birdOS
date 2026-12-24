@@ -64,7 +64,7 @@ NOTES = {
     "CAVESTORY": "NXEngine. Copy the free game's folder here, with Doukutsu.exe in it.",
     "DOOM": "PrBoom. Copy a WAD here, for example the free Freedoom.",
     "EASYRPG": "EasyRPG Player, for RPG Maker 2000 and 2003 games: one .zip or .easyrpg per game.",
-    "SCUMMVM": "ScummVM. One folder per game, with a Name.scummvm file in it that holds the game ID.",
+    "SCUMMVM": "ScummVM. One folder per game.",
     "QUAKE": "TyrQuake. Copy the game's id1 folder here.",
     "PS": "PCSX ReARMed with its ARM64 dynarec. A real BIOS (scph1001.bin) is optional.",
     "SATURN": "YabaSanshiro. Honest warning: the H700 is too slow for most Saturn games; some 2D games are playable, 3D ones mostly are not.",
@@ -80,6 +80,7 @@ SYSTEMS_SOURCE = ROOT / "generate-launcher-catalog.py"
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
 PARTS = {"zip", "add", "source", "background", "menu", "apps"}
+LOOK = {"picture", "clip", "about", "like", "moves", "measured"}
 MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the
@@ -240,12 +241,15 @@ def offer(model: dict) -> dict:
     if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
         raise SystemExit("offer: unknown row in later")
     rows = choices(src["choices"], by_id)
-    # Each other menu look: its picture, what it is, and what A measured against our menu.
+    # Each other menu look: its picture and clip, what it is, what it reminds of, whether
+    # it moves by itself (null until its maker says), and what A measured against our menu.
     # Until then measured is null and the page says so. Never an estimate.
     for name, look in src["looks"].items():
-        if set(look) != {"picture", "measured", "about"} or not (ROOT / "site" / look["picture"]).is_file() or not (
+        # "easy" marks a look made to be read with poor eyes, "ages" one made for those years.
+        if not LOOK <= set(look) <= LOOK | {"easy", "ages"} or look["moves"] not in (True, False, None) or not all(
+                (ROOT / "site" / look[k]).is_file() for k in ("picture", "clip") if look[k]) or not (
                 look["measured"] is None or set(look["measured"]) == MEASURES):
-            raise SystemExit("offer: a look needs a picture, and measured null or " + ", ".join(sorted(MEASURES)))
+            raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
             "base_bytes": src["base_bytes"], "choices": rows, "looks": src["looks"],
             # A part whose every system is hidden is hidden with them.

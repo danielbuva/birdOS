@@ -222,9 +222,10 @@ All three are estimates until [A has run them](#on-a-handheld).
 4. **Run the check.** It starts both programs in an emulated handheld with a late pad, a late card and a moving root, and plays key presses:
 
 ```sh
-tools/frontend/check.py KERNEL MODULES EARLY LATER OUT aaaa=10 uaa=22 uaua=11
+tools/frontend/check.py KERNEL MODULES EARLY LATER OUT adaaa=10 uaa=22 uaua=11
 ```
 
+A look with files of its own takes `--theme FILE` (into `/opt/bird/theme`) and `--card FILE:PLACE` (under `bird-data/Bird`).
 It fails if the menu says ready before the buttons work, holds the card too late, wakes up while nothing happens, asks for
 the wrong thing, loses its place after a game or does not end when told to. Times in it mean nothing for a handheld.
 
@@ -363,4 +364,5 @@ open("th5.cpio.gz", "wb").write(themes.with_theme(whole, {"menu": menu, "noise":
 | --- | --- |
 | The runs above | A |
 | [xmbird](../apps/xmbird/README.md) is the first real second menu (dani, 2026-12-24): a [look](#adding-a-look), so it has the whole tree. The shelf lacks the [menu's work since then](../launcher/README.md#after-a-move) | TH runs with xmbird on A. It is in no build |
+| [Converted ES-DE and Batocera themes](ES_THEMES.md): thirteen tried on a computer | A signed package, then A |
 | Only if wanted: the hand-over and one GPU frontend | Its start, memory and return on A, beside ours |

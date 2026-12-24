@@ -9,7 +9,7 @@ e6ad3129bf42f527  tools/system/bird-standby.c:poweroff
 35ee689cd720a6ca  tools/system/bird-standby.c:standby
 d4b22d262e8e027a  tools/system/bird-standby.c:restore
 9922db1535c120a7  tools/system/bird-standby.c:resume
-dfabb19adb1bfb1e  tools/system/bird-standby.c:main
+325530793fae172f  tools/system/bird-standby.c:main
 1e2e0f4a48cc0294  tools/system/bird-deep.h:deep_allowed
 11b484082d4cfb30  tools/system/bird-deep.h:deep_unwatched
 9f570dfb7e8e3e18  tools/system/bird-deep.h:deep_sleep

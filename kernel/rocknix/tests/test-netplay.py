@@ -195,7 +195,7 @@ def runner(at):
     text = RUNNER.read_text()
     functions = "".join(re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", text, re.M | re.S).group()
                         for name in ("netplay_for", "retroarch_netplay"))
-    link = {**os.environ, "BIRD_NETPLAY_DIR": str(at/"no-run"), "BIRD_LINK_RESUME": str(at/"data/Bird/state/link-resume"),
+    link = {**os.environ, "BIRD_NETPLAY_DIR": str(at/"no-run"), "BIRD_LINK_CARD": str(at/"data/Bird"), "BIRD_PLAYER_NOW": str(at/"player"),
             "BIRD_NETWORK_PROGRAM": "true", "BIRD_NETWORK_FLAG": str(at/"no-flag"), "BIRD_LINK_LOG": str(at/"log"),
             "BIRD_PSP_CONFIG": str(at/"no.ini"), "BIRD_LINK_BT_MARK": str(at/"no-mark")}
     run, data = at/"run2", at/"data"
@@ -219,7 +219,7 @@ retroarch_netplay || exit 9
 {played}
 printf '%s\\n' "$RAD_APPEND" "${{RAD_NET[*]:-}}" "$BIRD_PROVIDER_SAVES" "$BIRD_PROVIDER_STATES"
 '''
-        result = subprocess.run(["bash", "-u", "-c", script], stdout=subprocess.PIPE, text=True)
+        result = subprocess.run(["bash", "-u", "-c", script], stdout=subprocess.PIPE, text=True, env=link)
         if after:
             subprocess.run(["bash", LINK, after], env=link, check=True)
         return result.returncode, result.stdout.split("\n")
@@ -259,13 +259,31 @@ printf '%s\\n' "$RAD_APPEND" "${{RAD_NET[*]:-}}" "$BIRD_PROVIDER_SAVES" "$BIRD_P
     auto.write_text("only copy")
     check(apply("host", "cable", "", after=None)[0] == 0 and not auto.exists(), "the cut")
     subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
-    check(auto.read_text() == "only copy" and not pathlib.Path(link["BIRD_LINK_RESUME"]).exists(),
+    check(auto.read_text() == "only copy" and not (data/"Bird/state/link-resume").exists(),
           "a power cut lost the resume point")
     # Played on from the save before that: the newer one stays.
     apply("host", "cable", "", after=None)
     auto.write_text("newer")
     subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
     check(auto.read_text() == "newer", "an old resume point landed on a newer one")
+    # Cut off in player 2's link. The paths are the first person's now, who has
+    # the same save and no resume point: nothing moves, whatever they play.
+    who = pathlib.Path(link["BIRD_PLAYER_NOW"])
+    who.write_text("2\n")
+    auto.write_text("player 2")
+    aside = data/"Bird/players/2/link-backup/nestopia/FC/A.nes.resume/A.state.auto"
+    check(apply("host", "cable", "", after=None)[0] == 0 and aside.read_text() == "player 2", "player 2's copy")
+    for now in (None, "-\n"):
+        who.unlink() if now is None else who.write_text(now)
+        subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+        check(not auto.exists() and aside.exists(), "somebody else got a player's resume point")
+    check(apply("host", "cable", "")[0] == 9, "a link with nobody's saves in place")
+    who.unlink()
+    check(apply("host", "cable", "")[0] == 0 and not auto.exists() and aside.exists(),
+          "the first person's link threw away player 2's copy")
+    who.write_text("2\n")
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+    check(auto.read_text() == "player 2", "player 2's resume point stayed away")
 
 
 def guard(at):

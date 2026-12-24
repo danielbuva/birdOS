@@ -15,6 +15,8 @@
  *   LOOK_PICTURES          1: the look shows game pictures itself
  *                          2: and reads them itself too, with look_read_picture
  *   LOOK_MOVES             1: look_move says what the D-pad, L1 and R1 do (a grid)
+ *   LOOK_DRAWS             whether the look has the screen now, for a look that
+ *                          leaves it to the plain menu at times (look_frame 0)
  */
 #ifndef BIRD_LOOK_H
 #define BIRD_LOOK_H
@@ -55,6 +57,9 @@ static int look_move(u32 code, int *direction, u32 *steps);
 #endif
 #ifndef LOOK_PICTURES
 #define LOOK_PICTURES 0
+#endif
+#ifndef LOOK_DRAWS
+#define LOOK_DRAWS 1
 #endif
 
 #endif

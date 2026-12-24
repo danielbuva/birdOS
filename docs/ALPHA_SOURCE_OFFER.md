@@ -65,6 +65,10 @@ libraries, with files from Ubuntu packages ([x86.tsv](../tools/system/x86.tsv),
 [x86-libs.sh](../tools/system/x86-libs.sh)), whose sources are locked. The
 bundle repacks the two archives without the originals.
 
+The eight packages ([x86.lock](../tools/system/x86.lock)) are finished programs,
+and `build.sh` downloads them on the Mac in every build. dani allowed these
+eight on 2026-12-24; the rule for everything else stays official source only.
+
 | File | x86-64 | i386 |
 | --- | --- | --- |
 | `bash` 5.1.16 | Ubuntu 22.04 | Ubuntu 22.04 |
@@ -140,6 +144,14 @@ the bundle there is a step dani starts.
 Separately, ROCKNIX's `patches.tgz` carried clips of game and console sounds
 into the image (`usr/share/libretro/sounds`). Nothing used them. The build no
 longer copies them, and the bundle repacks the archive without them.
+
+## What build 20 added
+
+Checked on 24 December: the 33 new core archives and the three PPSSPP archives
+were fetched and searched for notices. Six cores had none found, which would
+have stopped a release build (Hatari, Uzem and four copies of libretro-common);
+`licenses.py` now takes them from the file that states the license. Each look
+is a package of its own and carries the license of the font it uses.
 
 ## To run on the Mac
 

@@ -56,8 +56,30 @@
   .opt:first-of-type { border-top: 0; }
   .opt input { margin: .3rem 0 0; width: 1rem; height: 1rem; accent-color: var(--accent); cursor: pointer; }
   .opt .name { font-weight: 500; }
-  .opt.look img { grid-column: 2 / 4; width: 100%; max-width: 20rem; border-radius: 6px; margin-top: .4rem; }
-  .opt .costs { grid-column: 2 / 4; margin: .3rem 0 0; padding-left: 1.1rem; font-size: .85rem; line-height: 1.5; }
+  #theme-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 1rem .75rem; margin: .75rem 0; }
+  .lookcard { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; line-height: 1.4; min-width: 0; }
+  .lookcard[hidden] { display: none; }
+  .lookcard .shot { position: relative; padding: 0; border: 0; background: none; border-radius: 6px; overflow: hidden; aspect-ratio: 3 / 2; display: block; }
+  .lookcard button.shot { cursor: pointer; }
+  .lookcard .shot img, .lookcard .shot video { width: 100%; height: 100%; object-fit: contain; display: block; background: #0b0d14; }
+  .lookcard .shot span { position: absolute; left: .3rem; bottom: .3rem; background: rgba(0,0,0,.7); color: #fff; border-radius: 99px; padding: .05rem .5rem; font-size: .75rem; }
+  .lookcard label { display: grid; grid-template-columns: 1.1rem 1fr; gap: .2rem .4rem; align-items: center; cursor: pointer; }
+  .lookcard label > :not(input):not(strong) { grid-column: 1 / -1; }
+  .lookcard label .pill { justify-self: start; }
+  .lookcard > label > strong { font-size: .95rem; }
+  .lookcard label input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
+  .lookcard .about { color: var(--muted); }
+  .lookcard button.shot { width: 100%; }
+  .lookcard.big { grid-column: 1 / -1; }
+  .lookcard.big .shot { max-width: 36rem; }
+  #look-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
+  #look-filters button { font: inherit; font-size: .85rem; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--fg); padding: .45rem .8rem; cursor: pointer; }
+  #look-more { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+  #look-more label { display: flex; gap: .4rem; align-items: center; font-size: .85rem; padding: .5rem 0; }
+  #look-filters button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #look-table { overflow-x: auto; }
+  #look-table table { border-collapse: collapse; font-size: .85rem; }
+  #look-table th, #look-table td { border-bottom: 1px solid var(--line); padding: .25rem .6rem .25rem 0; text-align: left; vertical-align: top; }
   .opt .desc { grid-column: 2 / 4; color: var(--muted); font-size: .85rem; line-height: 1.4; }
   .opt .sz { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .opt.disabled { cursor: default; opacity: .55; }
@@ -233,6 +255,7 @@
       <li>Saves are written completely or not at all, and survive a power cut.</li>
       <li>Find a game by name, typed with the buttons.</li>
       <li>Update by copying one file to the card. Games, saves and settings stay.</li>
+      <li id="get-looks" hidden>Other looks for the menu, if you want them. <a href="#themes">See them</a>.</li>
     </ul>
     <p><button type="button" class="linkish" id="which-games">Which games does it play?</button></p>
     <p class="meta">No games are included.
@@ -330,12 +353,20 @@
   <details class="card fold" id="themes" hidden>
     <summary><strong>Menu look</strong><span class="state" id="themes-state"></span></summary>
     <div class="body">
-      <p class="meta">A new card shows the birdOS menu. Tick another look to have it on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. It keeps your pick, and you switch back in the same place. Untested means nobody has tried it on a console with this version; the birdOS menu stays on the card. If a look ever hangs, turn on while holding L2 and R2: it offers to start with the birdOS menu.</p>
-      <div class="opt look">
-        <span></span><span class="name">birdOS</span><span class="sz">always there</span>
-        <img src="menu.png" alt="The birdOS menu: a list of Play, Listen, Read and so on">
-      </div>
+      <p class="meta">A new card shows the birdOS menu. Tick as many other looks as you like to have them on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. Pick any you might want now: adding one later means making the card again. It keeps your pick, and you switch back in the same place.</p>
+      <div id="look-filters" role="group" aria-label="Show"></div>
+      <div id="look-more"><label id="look-easy-row"><input type="checkbox" id="look-easy"> Easy to read</label>
+        <label id="look-age-row">Made for ages <select id="look-age"><option value="">any</option></select></label>
+        <label id="look-like-row"><input type="checkbox" id="look-like"> Only ones familiar from somewhere else</label>
+        <label id="look-sort"><input type="checkbox" id="look-small"> Smallest first</label></div>
+      <p class="meta" id="look-count" aria-live="polite"></p>
+      <p class="meta" id="look-unmeasured">Not measured yet for any other look: start to a usable menu, start to games and apps ready, battery and memory. Untested means nobody has tried it on a console with this version. If a look ever hangs, turn on while holding L2 and R2: it offers to start with the birdOS menu.</p>
       <div id="theme-list"></div>
+      <p><button type="button" class="btn secondary" id="look-all" hidden></button></p>
+      <details id="look-compare" hidden><summary>Compare start time and battery</summary>
+        <p class="meta">Each against the birdOS menu, measured on a handheld.</p>
+        <div id="look-table"></div>
+      </details>
     </div>
   </details>
   <details class="card fold" id="tongues" hidden>
@@ -480,9 +511,13 @@
         <li>Copy the update file to the top of BIRD-DATA. Leave BIRD alone. Eject.</li>
         <li>Start the handheld and choose Manage &gt; Software &gt; Updates.</li></ol>
       <p><strong>Didn't work?</strong> Check it is the update file and not the card file, that it is at the top of BIRD-DATA and that it copied completely. Then <a class="fb" data-template="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">report a problem</a>. Don't rewrite the card for this.</p></details>
+    <details class="q" id="q-looks" data-after hidden><summary>How do I switch the menu look, or go back?</summary>
+      <p>On the handheld, open Manage &gt; Appearance &gt; Themes and pick a look. To go back, choose the look you are using on that page: it asks "Go back to the birdOS menu?"</p>
+      <p>Only the looks put on the card are listed there. To add one, see <a href="#q-change">I left something out</a>.</p>
+      <p>If a look hangs, turn the handheld off, then turn it on while holding L2 and R2 and choose to start with the birdOS menu. Don't make the card again for this.</p></details>
     <details class="q" id="q-worked" data-after><summary>It worked before and now it doesn't start</summary>
       <ol><li>Copy your games and saves off the card first (Quit, then Shutdown, if the menu still comes up; say no to repair or format; use BIRD-DATA only; eject). If the drive can't be read, stop and <a class="fb" data-template="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">report a problem</a>.</li>
-        <li>If it started failing after an update, go back: hold L2 and R2 while it starts.</li>
+        <li>If it started failing after an update, go back: hold L2 and R2 while it starts. The same after <a href="#q-looks">switching to another menu look</a>.</li>
         <li>Only then <a href="#make">make the card again</a>, and <a href="#q-change">copy your games and saves back</a>.</li></ol></details>
     <details class="q" id="q-change" data-after><summary>I left something out, or want to change the card</summary>
       <p id="change-add">The home screen is changed on the handheld, under Manage &gt; Appearance &gt; Home tiles.</p>
@@ -662,7 +697,7 @@
   }
   // What the address says now, and whether the page has finished arriving.
   var shownHash = "", ready = false;
-  var ANCHOR = /^#(folders|q-[a-z]+|top|get|converter|make|install|help|summary)$/;
+  var ANCHOR = /^#(folders|q-[a-z]+|top|get|converter|make|install|help|summary|themes)$/;
   function choosePreset(id) {
     presetId = id;
     selected = new Set(catalog.presets.find(function (p) { return p.id === id; }).options);
@@ -890,12 +925,12 @@
   function appsOffered() { return offer.parts.apps && image && image.apps || {}; }
   function renderApps() {
     // A theme is a package like any app, with a section of its own.
-    renderPackages("apps", "app-list", false);
-    renderPackages("themes", "theme-list", true);
+    renderPackages("apps", "app-list");
+    renderLooks();
   }
-  function renderPackages(section, list, theme) {
+  function renderPackages(section, list) {
     var all = appsOffered(), box = $(list);
-    var ids = Object.keys(all).filter(function (id) { return !!all[id].menu === theme; });
+    var ids = Object.keys(all).filter(function (id) { return !all[id].menu; });
     $(section).hidden = !ids.length || view() !== "fresh";
     if (!ids.length) return;
     // Several for one job stand together, each with when to take it.
@@ -906,14 +941,14 @@
     }
     function cat(id) {
       var at = CATEGORIES.findIndex(function (c) { return c[1].includes(id); });
-      return theme ? 0 : at < 0 ? CATEGORIES.length : at;
+      return at < 0 ? CATEGORIES.length : at;
     }
     if (!box.childElementCount) {
       ids.sort(function (a, b) { return cat(a) - cat(b) || key(a).localeCompare(key(b)) || all[a].name.localeCompare(all[b].name); });
       var last = -1;
       ids.forEach(function (id) {
         var a = all[id], row = el("label", { class: "opt" });
-        if (!theme && cat(id) !== last) {
+        if (cat(id) !== last) {
           last = cat(id);
           box.append(el("p", { "class": "cat" }, CATEGORIES[last] ? CATEGORIES[last][0] : "More"));
         }
@@ -923,32 +958,180 @@
           render();
         });
         var more = [a.about];
-        if (theme && ((catalog.offer.looks || {})[id] || {}).about) more[0] = catalog.offer.looks[id].about;
         if (a.pick) more.push(a.pick.charAt(0) + a.pick.slice(1).toLowerCase());
         if (a.later) more.push("Downloads another " + size(a.later) + " on the handheld");
         var name = el("span", { "class": "name" }, a.name);
         if (a.needs.includes("wifi")) name.append(el("span", { "class": "pill soon" }, "uses Wi-Fi"));
         row.append(cb, name, el("span", { "class": "sz" }, "+" + size(a.download)),
           el("span", { "class": "desc" }, more.map(function (m) { return m.replace(/\.+$/, ""); }).join(". ") + "."));
-        if (theme) addLook(row, id, a.name);
         box.append(row);
       });
     }
     box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
   }
 
-  // A look's picture, and what it costs against our menu. Only a handheld's
-  // numbers are shown: until there are some, it says so.
-  var COSTS = [["menu", "Start to a usable menu"], ["ready", "Start to games and apps ready"], ["battery", "Battery"], ["memory", "Memory"]];
-  function untriedLook(id) { return !((catalog.offer.looks || {})[id] || {}).measured; }
-  function addLook(row, id, name) {
-    var look = (catalog.offer.looks || {})[id] || {}, list = el("ul", { "class": "costs" });
-    row.classList.add("look");
-    if (!look.measured) row.querySelector(".name").append(el("span", { "class": "pill soon" }, "untested"));
-    if (look.picture) row.append(el("img", { src: look.picture, alt: "The " + name + " menu", loading: "lazy" }));
-    if (!look.measured) list.append(el("li", null, "Not measured yet against the birdOS menu: start to a usable menu, start to games and apps ready, battery and memory."));
-    else COSTS.forEach(function (c) { list.append(el("li", null, c[1] + ": " + look.measured[c[0]])); });
-    row.append(list);
+  // ---------- Menu looks ----------
+  // One card each: a picture that plays, a tick, and what is known about it.
+  // Times are a handheld's or none. A look with no numbers says nothing per card:
+  // the line under the gallery says it once.
+  var COSTS = [["menu", "Start to a usable menu"], ["ready", "Start to games ready"], ["battery", "Battery"], ["memory", "Memory"]];
+  var LOOK_FILTERS = [
+    ["all", "All", function () { return true; }],
+    ["moves", "Keeps moving for a while", function (l) { return l.moves === true; }],
+    ["still", "Still until you press", function (l) { return l.moves === false; }]];
+  // A long gallery starts short, so the rest of the page stays near.
+  var lookFilter = "all", everyLook = false, FEW = 11, LONG = 16;
+  function lookOf(id) { return (catalog.offer.looks || {})[id] || {}; }
+  function untriedLook(id) { return !lookOf(id).measured; }
+  function lookIds() {
+    var all = appsOffered();
+    return Object.keys(all).filter(function (id) { return all[id].menu; })
+      .sort(function (a, b) { return all[a].name.localeCompare(all[b].name); });
+  }
+  function shot(name, picture, clip) {
+    if (!picture) return el("span", { "class": "shot" });
+    var b = el("button", { type: "button", "class": "shot", "aria-expanded": "false", "aria-label": "Show the " + name + " menu larger" });
+    var img = el("img", { src: picture, alt: "The " + name + " menu", loading: "lazy" }), tag = el("span", null, clip ? "\u25B6 Play" : "Larger");
+    b.append(img, tag);
+    b.addEventListener("click", function () {
+      var card = b.parentNode, open = card.classList.contains("big");
+      closeLooks();
+      if (open) { card.scrollIntoView({ block: "nearest" }); return; }
+      card.classList.add("big");
+      b.setAttribute("aria-expanded", "true");
+      tag.textContent = "Close";
+      if (clip) {
+        var v = el("video", { src: clip, poster: picture, playsinline: "" });
+        v.muted = v.loop = true;
+        img.hidden = true;
+        b.insertBefore(v, tag);
+        var started = v.play();
+        if (started) started.catch(function () { });
+      }
+      card.scrollIntoView({ block: "nearest" });
+    });
+    b.closedTag = tag.textContent;
+    return b;
+  }
+  function closeLooks() {
+    document.querySelectorAll(".lookcard.big").forEach(function (card) {
+      var b = card.querySelector("button.shot"), v = b.querySelector("video");
+      card.classList.remove("big");
+      b.setAttribute("aria-expanded", "false");
+      b.querySelector("img").hidden = false;
+      b.querySelector("span").textContent = b.closedTag;
+      if (v) v.remove();
+    });
+  }
+  function lookCard(id, a) {
+    var look = lookOf(id), card = el("div", { "class": "lookcard", "data-look": id });
+    var label = el("label"), cb = el("input", { type: "checkbox", value: id });
+    cb.addEventListener("change", function () {
+      if (cb.checked) chosenApps.add(id); else chosenApps.delete(id);
+      render();
+    });
+    label.append(cb, el("strong", null, a.name));
+    var facts = [look.ages ? "Ages " + look.ages : "", look.easy ? "easy to read" : "", look.like ? "Like " + look.like : "", look.moves === true ? "keeps moving for a while" : look.moves === false ? "still until you press" : "",
+      "+" + size(a.download)].filter(Boolean).join(" \u00B7 ");
+    label.append(el("span", { "class": "about" }, (look.about || a.about).replace(/\.+$/, "") + "."),
+      el("span", null, facts.charAt(0).toUpperCase() + facts.slice(1)));
+    card.append(shot(a.name, look.picture, look.clip), label);
+    if (untriedLook(id)) label.append(el("span", { "class": "pill soon" }, "untested"));
+    else COSTS.forEach(function (c) { label.append(el("span", null, c[1] + ": " + look.measured[c[0]])); });
+    return card;
+  }
+  function renderLooks() {
+    var all = appsOffered(), box = $("theme-list"), ids = lookIds();
+    $("themes").hidden = $("get-looks").hidden = !ids.length || view() !== "fresh";
+    $("q-looks").hidden = !offer.download || !ids.length;
+    if (!ids.length) return;
+    if (!box.childElementCount) {
+      var ours = el("div", { "class": "lookcard", "data-look": "" });
+      ours.append(shot("birdOS", "menu.png"), el("label", null, "birdOS"),
+        el("span", { "class": "about" }, "The plain list every card starts with."), el("span", null, "Always on the card"));
+      box.append(ours);
+      ids.forEach(function (id) { box.append(lookCard(id, all[id])); });
+      LOOK_FILTERS.forEach(function (f) {
+        // A filter that would show nothing, or everything again, isn't offered.
+        var n = ids.filter(function (id) { return f[2](lookOf(id)); }).length;
+        if (f[0] !== "all" && (!n || n === ids.length)) return;
+        var b = el("button", { type: "button", "data-filter": f[0] }, f[1]);
+        b.addEventListener("click", function () { filterLooks(f[0]); });
+        $("look-filters").append(b);
+      });
+      var measured = ids.filter(function (id) { return lookOf(id).measured; });
+      $("look-compare").hidden = !measured.length;
+      $("look-unmeasured").hidden = measured.length === ids.length;
+      if (measured.length) {
+        var table = el("table"), head = el("tr");
+        head.append(el("th", null, "Look"));
+        COSTS.forEach(function (c) { head.append(el("th", null, c[1])); });
+        table.append(head);
+        ids.forEach(function (id) {
+          var row = el("tr"), m = lookOf(id).measured;
+          row.append(el("th", null, all[id].name));
+          COSTS.forEach(function (c) { row.append(el("td", null, m ? m[c[0]] : "not measured yet")); });
+          table.append(row);
+        });
+        $("look-table").replaceChildren(table);
+      }
+      $("look-small").addEventListener("change", function () { filterLooks(lookFilter); });
+      $("look-sort").hidden = ids.length < 2;
+      $("look-all").addEventListener("click", function () {
+        var shown = Array.from(box.querySelectorAll(".lookcard:not([hidden])"));
+        everyLook = !everyLook;
+        filterLooks(lookFilter);
+        if (!everyLook) return $("look-all").scrollIntoView({ block: "center" });
+        var first = Array.from(box.querySelectorAll(".lookcard:not([hidden])")).find(function (c) { return !shown.includes(c); });
+        if (first) first.querySelector("button, input").focus();
+      });
+      ["look-like", "look-easy", "look-age"].forEach(function (i) { $(i).addEventListener("change", function () { filterLooks(lookFilter); }); });
+      $("look-easy-row").hidden = !ids.some(function (id) { return lookOf(id).easy; });
+      var ages = ids.map(function (id) { return lookOf(id).ages; }).filter(function (a, i, all) { return a && all.indexOf(a) === i; })
+        .sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); });
+      ages.forEach(function (a) { $("look-age").append(el("option", { value: a }, a)); });
+      $("look-age-row").hidden = !ages.length;
+      var known = ids.filter(function (id) { return lookOf(id).like; }).length;
+      $("look-like-row").hidden = !known || known === ids.length;
+      filterLooks(lookFilter);
+    }
+    box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
+    showPicked();
+    countLooks();
+  }
+  function lookNarrowed() { return lookFilter !== "all" || $("look-like").checked || $("look-easy").checked || !!$("look-age").value; }
+  // A pick that arrives later, from a link or a reload, is never behind "Show all".
+  function showPicked() {
+    if (lookNarrowed()) return;
+    document.querySelectorAll("#theme-list .lookcard").forEach(function (c) { if (chosenApps.has(c.dataset.look)) c.hidden = false; });
+  }
+  function filterLooks(key) {
+    lookFilter = key;
+    var all = appsOffered(), box = $("theme-list");
+    var filter = LOOK_FILTERS.find(function (f) { return f[0] === key; });
+    var order = lookIds();
+    if ($("look-small").checked) order.sort(function (a, b) { return all[a].download - all[b].download; });
+    closeLooks();
+    var found = 0, narrowed = lookNarrowed();
+    order.forEach(function (id) {
+      var card = box.querySelector('[data-look="' + id + '"]');
+      card.hidden = !filter[2](lookOf(id)) || $("look-like").checked && !lookOf(id).like ||
+        $("look-easy").checked && !lookOf(id).easy || !!$("look-age").value && lookOf(id).ages !== $("look-age").value;
+      if (!card.hidden) card.hidden = ++found > FEW && !everyLook && !narrowed && order.length > LONG && !chosenApps.has(id);
+      box.append(card);
+    });
+    var cut = !narrowed && found > FEW && order.length > LONG;
+    $("look-all").hidden = !cut;
+    $("look-all").textContent = everyLook ? "Show fewer" : "Show all " + found;
+    document.querySelectorAll("#look-filters button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.filter === key)); });
+    countLooks();
+  }
+  // What a filter hides is still on the card, so the count says what was ticked.
+  function countLooks() {
+    var all = appsOffered(), ids = lookIds(), on = ids.filter(function (id) { return chosenApps.has(id); });
+    var shown = document.querySelectorAll("#theme-list .lookcard:not([hidden])").length - 1;
+    $("look-count").textContent = (shown < ids.length ? "Showing " + shown + " of " + ids.length + " other looks. " : ids.length + (ids.length === 1 ? " other look. " : " other looks. ")) +
+      (on.length ? "On your card too: " + on.map(function (id) { return all[id].name; }).join(", ") + " (+" + size(on.reduce(function (n, id) { return n + all[id].download; }, 0)) + ")." : "");
   }
 
   // ---------- Language ----------
@@ -1182,7 +1365,12 @@
     function row(text, action, run) { rows.push([text, action, run]); }
     d.del.forEach(function (i) { row("Without " + byId[i].name, "Put back", function () { toggle(i, true); }); });
     d.add.forEach(function (i) { row("With " + byId[i].name, "Remove", function () { toggle(i, false); }); });
-    apps.forEach(function (id) { row(all[id].menu ? all[id].name + ", an extra menu look" + (untriedLook(id) ? " (untested)" : "") + ": " + SWITCH : "App: " + all[id].name, "Remove", function () { chosenApps.delete(id); render(); }); });
+    function drop(id) { return function () { chosenApps.delete(id); render(); }; }
+    apps.forEach(function (id) { if (!all[id].menu) row("App: " + all[id].name, "Remove", drop(id)); });
+    // How to switch is said once, over one short line for each look.
+    var extra = apps.filter(function (id) { return all[id].menu; });
+    if (extra.length) row("Extra menu looks: " + SWITCH, null);
+    extra.forEach(function (id) { row(all[id].name + (untriedLook(id) ? ", untested" : "") + ", +" + size(all[id].download), "Remove", drop(id)); });
     langs.forEach(function (c) {
       row("Language: " + tongueName(c) + (startIn === c ? ", starts in it" : ""), "Remove", function () { setLanguage(c, false); });
     });
@@ -1192,13 +1380,15 @@
     box.replaceChildren();
     var looks = apps.filter(function (id) { return all[id].menu; }).map(function (id) { return all[id].name; });
     $("step-look").hidden = !looks.length;
-    $("step-look").textContent = " It is the birdOS menu at first. For " + looks.join(" or ") + ", " + SWITCH + ".";
-    rows.forEach(function (r, n) {
-      var li = el("li", null, r[0]), b = el("button", { type: "button", "class": "linkish" }, r[1]);
+    $("step-look").textContent = " It is the birdOS menu at first. For " + (looks.length > 2 ? "your other looks" : looks.join(" or ")) + ", " + SWITCH + ".";
+    var n = -1;
+    rows.forEach(function (r) {
+      if (!r[1]) { box.append(el("li", null, r[0])); return; }
+      var at = ++n, li = el("li", null, r[0]), b = el("button", { type: "button", "class": "linkish" }, r[1]);
       b.addEventListener("click", function () {
         r[2]();
         // The keyboard stays in the list, or goes to its heading once empty.
-        var left = box.querySelectorAll("button"), next = left[Math.min(n, left.length - 1)] || $("summary-name");
+        var left = box.querySelectorAll("button"), next = left[Math.min(at, left.length - 1)] || $("summary-name");
         next.setAttribute("tabindex", next.tagName === "BUTTON" ? "0" : "-1");
         next.focus({ preventScroll: true });
       });
@@ -1224,7 +1414,8 @@
     $("included-state").textContent = (catalog.included || []).length + " systems and players";
     var themes = apps.filter(function (id) { return all[id].menu; }).length;
     $("apps-state").textContent = apps.length - themes ? apps.length - themes + " picked" : "None picked";
-    $("themes-state").textContent = themes ? "birdOS and " + themes + " more" : "birdOS";
+    $("themes-state").textContent = themes ? "birdOS and " + themes + " more" : "birdOS \u00B7 " + lookIds().length + " more to pick";
+    if (lookIds().length) $("find").placeholder = "Find a system, app or menu look, such as SNES";
     $("menu-layout-state").textContent = menu.tiles || menu.hide ? "Changed" : "Usual";
   }
 
@@ -1276,8 +1467,9 @@
     Object.keys(all).forEach(function (id) {
       var theme = !!all[id].menu;
       out.push({ name: all[id].name,
-        check: true, words: all[id].about + " " + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + (theme ? " theme menu look skin launcher xmb cross custom theme different look change menu psp menu ps3 bird design customize" : ""),
-        where: (theme ? "Menu look" + (untriedLook(id) ? ", untested" : "") : "App") + (chosenApps.has(id) ? ", picked" : ", not picked"),
+        check: true, words: all[id].about + " " + (theme ? (lookOf(id).about || "") + " " + (lookOf(id).like || "") + " " + (lookOf(id).easy ? "easy to read big large text letters eyes vision accessibility " : "") + (lookOf(id).ages ? "kids children child ages age " + lookOf(id).ages + " " : "") + (lookOf(id).moves === true ? "moving moves animated animation motion " : lookOf(id).moves === false ? "still " : "") : "") + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + "",
+        where: (theme ? "Menu look" + (untriedLook(id) ? ", untested" : "") : "App") + (chosenApps.has(id) ? ", picked" : ", not picked") +
+          (theme && lookOf(id).about ? ". " + lookOf(id).about : ""),
         fold: theme ? "themes" : "apps", at: '#' + (theme ? "theme" : "app") + '-list input[value="' + id + '"]' });
     });
     if (offer.parts.menu) catalog.menu.rows.forEach(function (r) {
@@ -1303,17 +1495,22 @@
       .filter(function (w) { return w && !/^(a|an|the|new|other|another|switch|change|different)$/.test(w); });
     function matches(x) {
       var all = x.name + " " + (x.words || "");
-      return starts(x.name, q) || starts(x.words || "", q) ||
-        parts.length > 1 && parts.every(function (w) { return starts(all, w); });
+      var one = q.replace(/s$/, "");
+      return starts(x.name, q) || starts(x.words || "", q) || one.length > 3 && starts(x.words || "", one) ||
+        parts.length && parts.every(function (w) { return starts(all, w); });
     }
-    var hits = things().filter(matches)
+    // A word for looks in general finds the section, not every look by name.
+    var general = /^(themes?|looks?|skins?|menus?|menulooks?|menuthemes?|menuskins?|menustyles?|styles?|launcher|frontend|interface|appearance)$/.test(parts.join(""));
+    var hits = things().filter(function (x) { return !(general && x.fold === "themes" && x.check) && matches(x); })
       .sort(function (a, b) { return !starts(a.name, q) - !starts(b.name, q); });
     function show(x) {
       $(x.fold).open = true;
       if (x.rows) $("rows-fold").open = true;
       var target = document.querySelector(x.at);
       if (!target) return;
-      var row = target.closest("label") || target;
+      var card = target.closest(".lookcard");
+      if (card && card.hidden) { $("look-like").checked = $("look-easy").checked = false; $("look-age").value = ""; everyLook = true; filterLooks("all"); }
+      var row = card || target.closest("label") || target;
       row.scrollIntoView({ block: "center" });
       // The keyboard goes where the eyes go.
       var at = row.matches("input, button, select, summary") ? row : row.querySelector("input, button, select, summary");
@@ -1332,6 +1529,11 @@
       var ask = el("a", { href: "https://github.com/" + REPO + "/issues/new?template=feature.yml", target: "_blank", rel: "noopener" }, "Ask for it");
       none.append(ask);
       box.append(none);
+      if (lookIds().length) {
+        var browse = el("li", null, "Looking for a menu look? ");
+        browse.append(el("a", { href: "#themes" }, "See them all"));
+        box.append(browse);
+      }
       return;
     }
     hits.slice(0, 8).forEach(function (x) {
@@ -2403,7 +2605,12 @@
   });
   // 4: a reload returns to the same place, once the page has grown to hold it.
   window.addEventListener("pagehide", function () {
-    try { sessionStorage.setItem("birdos-y", String(window.scrollY)); history.scrollRestoration = "manual"; } catch (e) { }
+    try {
+      sessionStorage.setItem("birdos-y", String(window.scrollY));
+      // What was open, or the same place is somewhere else.
+      sessionStorage.setItem("birdos-open", Array.from(document.querySelectorAll("details[open][id]"), function (d) { return d.id; }).concat(everyLook ? "look-all" : []).join(" "));
+      history.scrollRestoration = "manual";
+    } catch (e) { }
   });
 
   function checkManifest(m) {
@@ -2464,7 +2671,13 @@
     arrive(mine, arrived);
     try {
       var nav = performance.getEntriesByType("navigation")[0];
-      if (nav && nav.type !== "navigate") window.scrollTo(0, Number(sessionStorage.getItem("birdos-y")) || 0);
+      if (nav && nav.type !== "navigate") {
+        (sessionStorage.getItem("birdos-open") || "").split(" ").forEach(function (id) {
+          if (id === "look-all") $("look-all").click();
+          else if (id && $(id)) $(id).open = true;
+        });
+        window.scrollTo(0, Number(sessionStorage.getItem("birdos-y")) || 0);
+      }
       history.scrollRestoration = "auto";
     } catch (e) { }
     if (anchor) goTo(anchor);

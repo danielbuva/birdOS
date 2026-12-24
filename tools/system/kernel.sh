@@ -161,20 +161,13 @@ python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
-# Parts a start and a game hardly run, built for size: about 0.2 of 5.9 MB that
-# every start reads before the menu. Only what is linked into the kernel, not
-# modules such as Wi-Fi's. The start itself runs no more instructions. Sound's
-# and sockets' own paths, memory, files, the card, the screen, the buttons and
-# the device tree keep -O2. Off until the complete guest and A have run it
+# What a start and a game hardly run, built for size: about 0.4 of 5.6 MB that every
+# start reads before the menu, 42 ms for each MB. Only what is linked into the kernel, not
+# modules such as Wi-Fi's. The start itself runs no more instructions. The patch lists by
+# directory and file what keeps -O2. Off until the complete guest and A have run it
 # (docs/KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size).
 small_parts=0
-if [ "$small_parts" = 1 ]; then
-    for part in net/{bpf,ethtool,ipv4,ipv6,netfilter,netlink,packet,sched,switchdev} sound/{soc,usb} \
-        drivers/{crypto,extcon,firmware,hwmon,iio,leds,mailbox,media,misc,net,nvmem,perf,phy,pmdomain,power} \
-        drivers/{pwm,reset,rtc,soc,spi,spmi,thermal,usb,watchdog}; do
-        sed -i '1i KBUILD_CFLAGS_KERNEL += -Os' "$part/Makefile"
-    done
-fi
+[ "$small_parts" = 0 ] || recipe_patch "$recipe/small-parts.patch" -p1 --fuzz=0
 # Linux may start while the card still copies the early archive, if the loader
 # and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card
 # does it yet. With another loader nothing waits. The selector's words may only
@@ -257,6 +250,18 @@ records_beside=0
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
+# These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
+# buttons, sound, display, serial ports and USB keep their turn, or their numbers would
+# depend on who is first. driver_async_probe= on the command line brings the old order back.
+# Off until its first starts on A.
+drivers_beside=0
+if [ "$drivers_beside" = 1 ]; then
+    beside=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sunxi-wdt,sun8i-ce,axp20x-adc,sun8i-thermal
+    beside+=,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks
+    sed -i "s/^static char async_probe_drv_names\[ASYNC_DRV_NAMES_MAX_LEN\];$/static char async_probe_drv_names[ASYNC_DRV_NAMES_MAX_LEN] = \"$beside\";/" \
+        drivers/base/dd.c
+    grep -q "^static char async_probe_drv_names.*\"$beside\";$" drivers/base/dd.c
+fi
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.
@@ -383,6 +388,15 @@ if [ "$nameless" = 1 ]; then
     absent+=' KALLSYMS DEBUG_BUGVERBOSE'
     for option in KALLSYMS DEBUG_BUGVERBOSE; do scripts/config --disable "$option"; done
     scripts/config --enable TRIM_UNUSED_KSYMS
+fi
+# Two doors into the kernel that nothing on the card uses: programs for the kernel's
+# own machine (bpf) and io_uring. Packet and seccomp filters stay. About 0.3 MB of the
+# packed Image. Off until the complete guest and A have run it
+# (docs/KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size).
+unused_calls_off=0
+if [ "$unused_calls_off" = 1 ]; then
+    absent+=' BPF_SYSCALL IO_URING'
+    for option in BPF_SYSCALL IO_URING; do scripts/config --disable "$option"; done
 fi
 # Random numbers from the H700's own generator, ready before PID 1 starts
 # (docs/KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1).

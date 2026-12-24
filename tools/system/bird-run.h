@@ -637,6 +637,19 @@ static bool known_profile(void)
 /* Built-in KOReader opens SDL video, events and controllers. A book
  * neither consumes an audio route nor authorizes a change to its mute. */
 static bool package_sound(const struct package *p);
+/* Our own player for the light consoles (apps/player/README.md), off without its file. It
+ * takes RetroArch's arguments, and becomes RetroArch where it can't do what RetroArch would. */
+#define SMALL_PLAYER "/usr/bin/bird-play"
+static bool small_player(const struct game *g)
+{
+    static const char *const cores[] = { "gambatte", "mgba", "nestopia", "snes9x", "genesis_plus_gx", "gearsystem" };
+    bool light = false;
+    for (size_t i = 0; i < sizeof(cores) / sizeof(*cores); i++)
+        light |= !strcmp(g->tuple->core, cores[i]);
+    return native && !g->app && !*g->song && light && !access(DATA "/Bird/dev/small-player", F_OK) &&
+           !access(SMALL_PLAYER, X_OK);
+}
+
 static bool needs_audio(const struct game *g)
 {
     return g->app == PACKAGE ? package_sound(g->package) : g->app != READER;
@@ -1032,6 +1045,8 @@ static void child(struct game *g, int gate)
     if ((!g->app || g->app == PSP) && native)
         *more++ = *g->song ? song : "BIRD_SAVE_WRITER=1"; /* a song leaves nothing */
     snprintf(program, sizeof(program), "/usr/bin/%s", g->tuple->program);
+    if (small_player(g))
+        strcpy(program, SMALL_PLAYER);
     char *const args[] = { program, "--bird-session", (char *)g->tuple->platform,
         (char *)g->tuple->core, g->path, g->saves, g->states, NULL };
     sigset_t none;
@@ -1318,7 +1333,11 @@ static int session(struct game *g, struct scope *s, const char *request)
     if (!store(OSD, g->app ? "kiosk\n" : "retroarch\n"))
         puts("Bird OSD commands unavailable");
     stage("services-start");
-    if (needs_audio(g) && !audio_ready(s, g->signals))
+    /* The small player opens the sound chip itself, once the service has set the volume. */
+    if (small_player(g)) {
+        char reply[64];
+        native_ask("start", "pipewire.service", reply, sizeof(reply));
+    } else if (needs_audio(g) && !audio_ready(s, g->signals))
         return 1;
     stage("services-ready");
     int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
