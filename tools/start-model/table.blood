@@ -56,6 +56,7 @@ pub fn uses_of(i: u8) -> u64 {
 pub fn simple_set() -> u64 { bit(4u8) | bit(5u8) | bit(6u8) | bit(7u8) | bit(8u8) | bit(10u8) | bit(12u8) | bit(13u8) | bit(23u8) | bit(24u8) | bit(26u8) | bit(27u8) | bit(28u8) | bit(29u8) | bit(30u8) }
 pub fn on_demand_set() -> u64 { bit(5u8) | bit(6u8) | bit(23u8) | bit(24u8) | bit(26u8) | bit(27u8) | bit(28u8) | bit(29u8) | bit(30u8) }
 pub fn ignore_set() -> u64 { bit(2u8) | bit(3u8) | bit(15u8) | bit(16u8) | bit(17u8) | bit(18u8) | bit(19u8) | bit(20u8) | bit(21u8) | bit(25u8) }
+pub fn limit_set() -> u64 { bit(15u8) | bit(16u8) | bit(18u8) }
 pub fn probed_set() -> u64 { bit(6u8) | bit(7u8) | bit(23u8) | bit(27u8) | bit(28u8) | bit(29u8) | bit(30u8) }
 pub fn on_failure_set() -> u64 { bit(4u8) | bit(6u8) | bit(7u8) | bit(12u8) | bit(13u8) | bit(23u8) | bit(24u8) | bit(27u8) | bit(28u8) | bit(29u8) | bit(30u8) }
 pub fn always_set() -> u64 { bit(5u8) | bit(8u8) | bit(10u8) }
