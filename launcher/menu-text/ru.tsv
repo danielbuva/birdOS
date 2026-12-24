@@ -93,7 +93,7 @@ IN ROWS	В РЯДАХ
 THE LAST 9 THINGS YOU OPENED	ПОСЛЕДНИЕ 9 ОТКРЫТЫХ
 THE LAST 18 THINGS YOU OPENED	ПОСЛЕДНИЕ 18 ОТКРЫТЫХ
 THE LAST 36 THINGS YOU OPENED	ПОСЛЕДНИЕ 36 ОТКРЫТЫХ
-NO LIST, NO MENU BUTTON	БЕЗ СПИСКА И КНОПКИ MENU
+NO RECENT LIST	БЕЗ СПИСКА НЕДАВНИХ
 THE MENU DIMS AFTER A MINUTE	ТЕМНЕЕТ ЧЕРЕЗ МИНУТУ
 THE MENU STAYS LIT	МЕНЮ ВСЕГДА ЯРКОЕ
 FROM THE NEXT GAME	СО СЛЕДУЮЩЕЙ ИГРЫ
@@ -115,6 +115,8 @@ SWAPS PLACES IF IT HAS A TILE	МЕНЯЕТ МЕСТАМИ
 #
 # What the menu says besides its rows
 LOADING	ЗАГРУЗКА
+MENU	МЕНЮ
+BRIGHTNESS	ЯРКОСТЬ
 SELECT	ВЫБОР
 CHANGE	СМЕНИТЬ
 OPEN	ОТКРЫТЬ

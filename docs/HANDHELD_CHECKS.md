@@ -184,7 +184,8 @@ change Buildroot and FFmpeg, and no Docker build of them has run yet.
   6. Start with and without `launcher/bird-pictures.h` in the early menu: about 0.35 ms is expected.
 - **M6 Chevrons around values:** Manage > Content, Battery and Home tiles show `<` and `>` around each value, clear at arm's length, also on the longest row in each language.
 - **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game. In a RetroArch, a PSP and a DS game the menu button opens nothing while locked. Set an unlock code: a wrong one stays locked, the right one unlocks.
-- **M8 Search:** [the rules](MENU.md#search). Play > Search: type a few letters quickly and watch that every press shows at once, with the whole library. Play a result and leave the game: the same letters and row are back. Menu from the keyboard and back. Do the letters read well at arm's length?
+- **M8 Search:** [the rules](MENU.md#search). Menu > Search: type a few letters quickly and watch that every press shows at once, with the whole library. Play a result and leave the game: the same letters and row are back. Menu from the keyboard and B back. Do the letters read well at arm's length?
+- **M10 Quick panel:** [the rules](MENU.md#the-quick-panel). Menu opens it at once on Home, in a game list with pictures and over one theme; B leaves the screen exactly as it was. Brightness changes in the panel and by Menu + volume. Search and B come back to the same row. Wi-Fi and Sleep from the panel return to that row. Press Menu as early as the buttons work after power on. With Screensaver on, leave the panel open for two minutes.
 - **M9 Collections:** [the rules](COLLECTIONS.md). Host-tested only.
   1. Against the build before: first picture, step in a list and return from a game, no change expected.
   2. Does the printed Y open "Add to" and the printed X pick a random game? In the keyboard, which printed button is "Y PAGE"? The Wi-Fi screen numbers X and Y the other way round from the menu, so one of them may name the wrong one.
@@ -303,8 +304,8 @@ change Buildroot and FFmpeg, and no Docker build of them has run yet.
   4. Save in the game, leave, start again: the save is there. Suspend and resume once.
   5. Genesis Plus GX and mGBA refuse it, whatever the setting: one start with it on plays normally and the log says why.
 - **B21 Recent (default build):** [what to expect](RECENT_GAMES.md).
-  1. Play three games, one started from Favorites. Menu lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home. A song, a book and PortMaster join the same list.
-  2. Menu from a row deep in a system, then B: the same row. Menu and volume up twice, from the same row: the brightness changes and the row is back.
+  1. Play three games, one started from Favorites. Recent lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home. A song, a book and PortMaster join the same list.
+  2. Menu and volume up twice from a row deep in a system: the brightness changes and the row is back.
   3. Manage > Content > RECENT LIST through 18, 36, OFF and 9, with a restart at OFF: Menu does nothing. At 9 the games played meanwhile are there.
   4. Start a game and hold power until it is off within two seconds. The earlier games are all listed.
   5. `bird-nav-latency.py -n 40 --button menu` against the D-pad on the same build. Then `bird-bench.py` for boot, launch and return against build 12, with the list shown and hidden: no change expected, launch perhaps a little shorter.

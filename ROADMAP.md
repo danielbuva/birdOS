@@ -28,7 +28,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Players.** Several people share a handheld, each with their own saves, Recent
   and Favorites. Lend it to a guest, and your saves can't change. Mark a child, and the menu locks.
   The backup on a second SD card keeps everyone's saves apart.
-- **Recent.** What you opened last, newest first. Press Menu from anywhere.
+- **Recent.** What you opened last, newest first.
 - **Switch off in the middle of a game.** Hold Power for a second. The next start goes
   on where you were.
 - **Games** through RetroArch and its cores, with DraStic for Nintendo DS,
@@ -45,6 +45,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   setting to turn it off.
 - **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
+- **A quick panel on Menu.** Search, a random pick, brightness, Wi-Fi and sleep, from anywhere in the menu.
 - **Search.** Find a game by name, typed with the buttons.
 - **Your emulator per system or game.** Press Start to choose the core and the power mode.
 - **The memory reserve in plain view.** The menu shows how much RAM is kept back

@@ -299,7 +299,11 @@ the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-spee
 A first [`bird-play`](apps/player/README.md) with whole pictures is on `main` since 2026-12-24, off, for the light consoles: it aims at a first
 game under one second. Host and guest tests pass. **C owes [SP1 to SP9](docs/HANDHELD_CHECKS.md#the-small-player)**, not for build 20.
 
-**[Recent games](docs/RECENT_GAMES.md), built 2026-12-22 (dani asked).** Menu opens
+**[Quick panel on Menu](docs/MENU.md#the-quick-panel), built 2026-12-24 (dani asked).** Search, Random,
+Brightness, Wi-Fi and Sleep over any look; Menu no longer opens Recent. Host-tested, on no unit, in no build.
+Next: M10.
+
+**[Recent games](docs/RECENT_GAMES.md), built 2026-12-22 (dani asked).** Its root opens
 the list, each game going on where it stopped, and Manage > Content > RECENT LIST sets how many
 show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). Since
 2026-12-23 it holds everything that is opened and has its own root. It is in build 17.
