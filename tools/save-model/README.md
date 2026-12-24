@@ -70,6 +70,11 @@ or goes on from another person's save, and no save is written into another's fol
 only the states still on their way waited for, a killed game's copy reaches the next person. Leaving out any of the other rules is
 found too. The six folders are one step that is half done or done. Ports, lists and DraStic's links are not in it.
 
+**A state still in RAM while nobody's folders are in place.** The supervisor starts again and can't put them back, so the usual paths show the
+first person's. A writer then put another person's state there; this model missed it at first, as it had no "enter" that fails. It fails on the
+code before 8af34d3c and holds since, with a writer that looks at `/run/bird/player` and an "enter" that takes the writer's lock: either
+one alone is not enough. `finish_saves` also skips the writer, a second guard that the model does not need.
+
 **A refused state that is tried again.** The Players screen puts a refused state back into the queue, but only the newest copy of a path.
 The first version (eaf3b5be) took every one, and one can be older than what is on the card: a state is refused, the next closing saves
 before leaving, and its game is killed after that state is on the card and before the older one is marked. The older one then replaced it, and once
@@ -123,6 +128,7 @@ so a step with many writes needs more than 16 GB.
   what only RAM had, as it did before. The recorder does not run a power off's shell code: its tests do.
 - A game that hangs through two requests: the second goes on without that game's own save. Others are copied or named (29e062a3).
 - A kill right after a periodic save, before an older refused state is marked, is not in it: that copy is still read first.
+- A queue killed alone, without the writer it started, gives its lock back while that writer goes on. "enter" could then change a folder under it.
 - One game, one automatic state, one battery file. Slots are only remembered, not loaded.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Claims are ordered by the times of their files, so a clock set back in between could misorder them.
