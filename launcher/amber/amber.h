@@ -4,6 +4,10 @@
  * lists with an amber lit row, round button hints. The colours and places
  * follow their theme; the code, icons and wallpaper are our own.
  *
+ * The turn draws only the disk's own pixels: what lies over them (tiles, name,
+ * hints) is kept ready in am_back, which nothing else needs while the menu
+ * stands (am_keep).
+ *
  * Motion: the disk turns for a minute after the last press (Home only), the lit
  * row or tile gives a small push the way it was reached, and a long lit name
  * walks to its end and back. At rest nothing is drawn. */
@@ -34,9 +38,14 @@
 #ifndef AMBER_FRAME_MS
 #define AMBER_FRAME_MS 42U /* 24 a second, as their wallpaper film */
 #endif
-/* A frame of the disk is drawn in this many bands, the buttons read between
- * them, so that a press waits for a part of a frame and not for all of it. */
-#define AM_BANDS 4
+/* The rings of the disk that turn, of AM_TEX_R. The dark middle and the faint
+ * outer dust look the same turned, so they stand. */
+#define AM_SPIN_FROM 18U
+#define AM_SPIN_TO 80U
+/* What lies over the disk is made ready this many rows at a time, the buttons
+ * read between. */
+#define AM_KEEP_ROWS 32
+#define AM_KEEP_ALL ((1U << (AH / AM_KEEP_ROWS)) - 1U)
 
 static u32 am_back[AW * AH] __attribute__((aligned(4096)));
 static int am_top, am_bottom = AH; /* screen rows being drawn */
@@ -47,13 +56,13 @@ static struct {
     u64 moved_ms;      /* when the lit row last changed */
     u64 turn_until_ms; /* the disk turns until then */
     u64 frame_ms;      /* when the next frame is due, 0: none */
-    u64 began_ms;      /* when the frame being drawn in bands began */
     u64 counter_until_ms;
     int push_x, push_y; /* where the push goes */
 } am;
 
 static void move_selection(int direction, u32 steps);
-static u32 am_band;  /* the next band of the frame being drawn */
+static u32 am_unkept = AM_KEEP_ALL; /* a bit for each AM_KEEP_ROWS rows of am_back
+                                     * that don't hold what lies over the disk */
 static u32 am_phase; /* how far the disk has turned, in turns of AM_TEX_A */
 
 /* ---- paint ---- */
@@ -477,6 +486,50 @@ static u32 am_angle(int x, int y) {
     return (u32)a & (AM_TEX_A - 1U);
 }
 
+/* In each half size row, the two stretches that the turn changes: left and
+ * right of the dark middle. `turn` in am_wall, `draw` on the screen, where a
+ * pixel also takes from its neighbour to the right and below. */
+struct am_span { u16 from[2], to[2]; };
+static struct am_span am_turn_span[AH2], am_draw_span[AH2];
+
+static int am_spins(u32 where) {
+    u32 ring = where >> 16;
+    return where != AM_NO_DISK && ring >= AM_SPIN_FROM && ring < AM_SPIN_TO;
+}
+
+/* The pixels of a row that `is` marks, as at most two stretches: the widest gap
+ * between them is left out. */
+static void am_stretches(const u8 *is, struct am_span *span) {
+    int first = -1, last = -1, gap = 0, gap_at = 0;
+    for (int x = 0; x < AW2; x++) {
+        if (!is[x]) continue;
+        if (first < 0) first = x;
+        else if (x - last - 1 > gap) gap = x - last - 1, gap_at = last + 1;
+        last = x;
+    }
+    span->from[0] = span->to[0] = span->from[1] = span->to[1] = 0;
+    if (first < 0) return;
+    span->from[0] = (u16)first;
+    span->to[0] = (u16)(gap ? gap_at : last + 1);
+    if (gap) span->from[1] = (u16)(gap_at + gap), span->to[1] = (u16)(last + 1);
+}
+
+static void am_spans(void) {
+    u8 turn[AW2], draw[AW2];
+    for (int y = 0; y < AH2; y++) {
+        const u32 *where = am_where + y * AW2;
+        const u32 *below = y + 1 < AH2 ? where + AW2 : where;
+        for (int x = 0; x < AW2; x++) {
+            int right = x + 1 < AW2 ? x + 1 : x;
+            turn[x] = (u8)am_spins(where[x]);
+            draw[x] = (u8)(am_spins(where[x]) || am_spins(where[right]) ||
+                           am_spins(below[x]) || am_spins(below[right]));
+        }
+        am_stretches(turn, &am_turn_span[y]);
+        am_stretches(draw, &am_draw_span[y]);
+    }
+}
+
 /* Once: where the disk lies. It is tipped 22 degrees and seen from above, its
  * middle at (148, 93) of the half size screen. */
 static void am_map(void) {
@@ -489,22 +542,27 @@ static void am_map(void) {
             u32 r = am_root((u32)(u * u + v * v)) * (AM_TEX_R - 1U) / (182U * 16U);
             am_where[y * AW2 + x] = r < AM_TEX_R ? r << 16 | am_angle(u, v) : AM_NO_DISK;
         }
+    am_spans();
     am_mapped = 1;
+}
+
+static inline __attribute__((always_inline)) u32 am_dot(u32 i) {
+    u32 under = am_colour(am_sky[i]), where = am_where[i];
+    if (where != AM_NO_DISK) {
+        u32 ring = where >> 16;
+        u32 turn = ring >= AM_SPIN_FROM && ring < AM_SPIN_TO ? am_phase : 0U;
+        u32 at = ring * AM_TEX_A + ((where + turn) & (AM_TEX_A - 1U));
+        u32 cover = am_disk_cover[at];
+        if (cover) under = am_mix(under, am_colour(am_disk[at]), cover * 8U);
+    }
+    return under;
 }
 
 static void am_turn_wall(int from, int to) {
     if (!am_mapped) am_map();
     for (int y = from; y < to; y++) {
         if (am_row_phase[y] == am_phase + 1U) continue;
-        for (u32 i = (u32)y * AW2; i < (u32)(y + 1) * AW2; i++) {
-            u32 under = am_colour(am_sky[i]), where = am_where[i];
-            if (where != AM_NO_DISK) {
-                u32 at = (where >> 16) * AM_TEX_A + ((where + am_phase) & (AM_TEX_A - 1U));
-                u32 cover = am_disk_cover[at];
-                if (cover) under = am_mix(under, am_colour(am_disk[at]), cover * 8U);
-            }
-            am_wall[i] = under;
-        }
+        for (u32 i = (u32)y * AW2; i < (u32)(y + 1) * AW2; i++) am_wall[i] = am_dot(i);
         am_row_phase[y] = (u16)(am_phase + 1U);
     }
 }
@@ -527,6 +585,49 @@ static void am_wallpaper(void) {
             left = right;
         }
     }
+}
+
+/* A pixel of the disk under what am_back keeps: the colour there in the low
+ * three bytes, and in the high one how much of the disk shows, 255 for all. */
+static inline __attribute__((always_inline)) u32 am_under(u32 disk, u32 kept) {
+    u32 shows = kept >> 24;
+    if (shows == 255U) return disk;
+    return (((disk & 0xff00ffU) * shows >> 8 & 0xff00ffU) |
+            ((disk & 0x00ff00U) * shows >> 8 & 0x00ff00U)) + (kept & 0xffffffU);
+}
+
+/* One frame of the turn, straight to the screen: the disk's pixels and no
+ * others. Needs am_back kept (am_keep). */
+static void am_spin(void) {
+    for (int y = 0; y < AH2; y++) {
+        for (int n = 0; n < 2; n++)
+            for (u32 i = (u32)(y * AW2 + am_turn_span[y].from[n]);
+                 i < (u32)(y * AW2 + am_turn_span[y].to[n]); i++)
+                am_wall[i] = am_dot(i);
+        am_row_phase[y] = (u16)(am_phase + 1U);
+    }
+    for (int y = 0; y < AH2; y++) {
+        const u32 *in = am_wall + y * AW2;
+        const u32 *below = y + 1 < AH2 ? in + AW2 : in;
+        for (int n = 0; n < 2; n++) {
+            int x = am_draw_span[y].from[n], to = am_draw_span[y].to[n];
+            if (x >= to) continue;
+            const u32 *kept = am_back + (u32)y * 2U * AW + (u32)x * 2U;
+            volatile u64 *out = (volatile u64 *)(fb + (u64)(u32)y * 2U * RG34XX_FB_STRIDE) + x;
+            volatile u64 *next = (volatile u64 *)(fb + ((u64)(u32)y * 2U + 1U) * RG34XX_FB_STRIDE) + x;
+            BIRD_PROFILE_RECTANGLE(x * 2, y * 2, (to - x) * 2, 2);
+            u32 left = am_between(in[x], below[x]);
+            for (; x < to; x++, kept += 2) {
+                u32 right = x + 1 < AW2 ? am_between(in[x + 1], below[x + 1]) : left;
+                u32 a = x + 1 < AW2 ? am_between(in[x], in[x + 1]) : in[x];
+                *out++ = am_under(in[x], kept[0]) | (u64)am_under(a, kept[1]) << 32;
+                *next++ = am_under(left, kept[AW]) |
+                          (u64)am_under(am_between(left, right), kept[AW + 1]) << 32;
+                left = right;
+            }
+        }
+    }
+    framebuffer_barrier();
 }
 
 /* The list pages: grey running down to black, dithered. */
@@ -984,13 +1085,15 @@ static void am_search(void) {
 
 /* ---- the frame ---- */
 
-static void am_compose(int top, int bottom) {
+/* The bits of am_unkept for rows top to bottom. */
+static u32 am_keep_bits(int top, int bottom) {
+    u32 first = (u32)top / AM_KEEP_ROWS, end = (u32)(bottom + AM_KEEP_ROWS - 1) / AM_KEEP_ROWS;
+    return ((1U << end) - 1U) & ~((1U << first) - 1U);
+}
+
+/* What lies over the ground, into am_back's rows am_top to am_bottom. */
+static void am_paint(void) {
     volatile u8 *display = fb;
-    if (top < 0) top = 0;
-    if (bottom > AH) bottom = AH;
-    am_top = top, am_bottom = bottom;
-    if (am_at_home()) am_wallpaper();
-    else am_plain();
     fb = (volatile u8 *)am_back; /* the menu's own letters, for other languages */
     am_header();
     if (view == VIEW_SEARCH) am_search();
@@ -1000,6 +1103,16 @@ static void am_compose(int top, int bottom) {
     else am_list();
     am_footer();
     fb = display;
+}
+
+static void am_compose(int top, int bottom) {
+    if (top < 0) top = 0;
+    if (bottom > AH) bottom = AH;
+    am_top = top, am_bottom = bottom;
+    am_unkept |= am_keep_bits(top, bottom);
+    if (am_at_home()) am_wallpaper();
+    else am_plain();
+    am_paint();
     {
         const u64 *from = (const u64 *)(am_back + (u32)top * AW);
         volatile u64 *to = (volatile u64 *)(fb + (u64)(u32)top * RG34XX_FB_STRIDE);
@@ -1011,6 +1124,27 @@ static void am_compose(int top, int bottom) {
         }
     }
     framebuffer_barrier();
+    am_top = 0, am_bottom = AH;
+}
+
+/* One stretch of rows of am_back anew as what lies over the disk: painted on
+ * black for the colour it adds and on white for how much shows through. */
+static void am_keep(void) {
+    static u32 on_black[AM_KEEP_ROWS * AW];
+    u32 band = 0U;
+    while (!(am_unkept >> band & 1U)) band++;
+    am_top = (int)band * AM_KEEP_ROWS, am_bottom = am_top + AM_KEEP_ROWS;
+    u32 *rows = am_back + (u32)am_top * AW;
+    am_fill(0, am_top, AW, AM_KEEP_ROWS, 0U, 256U);
+    am_paint();
+    for (u32 i = 0U; i < AM_KEEP_ROWS * AW; i++) on_black[i] = rows[i];
+    am_fill(0, am_top, AW, AM_KEEP_ROWS, 0xffffffU, 256U);
+    am_paint();
+    for (u32 i = 0U; i < AM_KEEP_ROWS * AW; i++) {
+        u32 shows = (rows[i] >> 8 & 255U) - (on_black[i] >> 8 & 255U);
+        rows[i] = (shows > 255U ? 0U : shows) << 24 | (on_black[i] & 0xffffffU);
+    }
+    am_unkept &= ~(1U << band);
     am_top = 0, am_bottom = AH;
 }
 
@@ -1178,11 +1312,17 @@ static void look_service(void) {
     if (!am.frame_ms && am_due(now) == now) am.frame_ms = now;
     if (am.frame_ms && now >= am.frame_ms) {
         if (am_turning(now)) {
-            if (!am_band) am_phase = (am_phase + 1U) & (AM_TEX_A - 1U), am.began_ms = now;
-            am_compose((int)am_band * AH / AM_BANDS, (int)(am_band + 1U) * AH / AM_BANDS);
-            am_band = (am_band + 1U) % AM_BANDS;
-            /* The next band at once, the next frame on its time. */
-            am.frame_ms = am_band ? now : am.began_ms + AMBER_FRAME_MS;
+            if (am.moved_ms && now < am.moved_ms + 260U) { /* the push goes first */
+                am_compose_tile(selection, menu_row_count);
+                am.frame_ms = now + 33U;
+            } else if (am_unkept) {
+                am_keep();
+                am.frame_ms = now; /* the next stretch at once */
+            } else {
+                am_phase = (am_phase + 1U) & (AM_TEX_A - 1U);
+                am_spin();
+                am.frame_ms = now + AMBER_FRAME_MS;
+            }
         } else if (AMBER_MOTION && now < am.moved_ms + 260U) {
             if (am.home) am_compose_tile(selection, menu_row_count);
             else if (view != VIEW_SEARCH && view != VIEW_ADD && view != VIEW_CHOICES &&

@@ -67,18 +67,27 @@ Instructions counted with callgrind on an x86 build of the film runner.
 | | Instructions |
 | --- | ---: |
 | Home drawn whole | 14.6 million |
-| One frame of the turning disk | about 20 million, in four parts with the buttons read between them |
+| One frame of the turning disk | 6.5 million |
+| Making ready what lies over the disk, once after a press or a new minute | 25 million, in 15 parts |
 | A move on Home, disk still | 15 million |
 | A move in a list, with its push | 3.1 million |
 | One whole xmbird frame, same method | 12 million |
 
-**The turning disk is this look's price.** At 24 frames a second it is a few hundred million
-instructions a second on Home, perhaps a third of one core of the A53 (estimate) for up to a minute
-after a press. A press during a turn waits for at most one part, a few milliseconds (estimate).
-Lists don't move unless a long name walks. Time, battery and memory **have not been measured** on
-a handheld.
+**The turning disk is still this look's price**, about a third of what it first was (20 million a
+frame). Only the pixels the disk shows through are drawn again, straight to the screen; the sky,
+the dark middle and the faint outer dust stand, and whatever lies over the disk (tiles, letters,
+bars) is kept in the buffer the screen is composed in (`am_keep`), so no second large buffer is
+needed. A film of the whole tour showed each such frame within 6 levels of 255 of the screen drawn
+whole. At 24 frames a second it is about 160 million instructions a second on Home, perhaps a tenth
+of one core of the A53 (estimate) for up to a minute after a press, half that at 12 frames and
+nothing when still. A press can wait for one frame of the turn or one part of the making ready, a
+few milliseconds (estimate). Lists don't move unless a long name walks. Time, battery and memory
+**have not been measured** on a handheld.
 
-The early program is 315 KB packed (gzip -9); xmbird's is 302 KB, and ours is 220 KB plus a 388 KB
+Not used: ready-made turned pictures (they cost megabytes of memory) and the display's layers (the
+menu draws to the framebuffer only, and they can't turn a picture).
+
+The early program is 318 KB packed (gzip -9); xmbird's is 302 KB, and ours is 220 KB plus a 388 KB
 wallpaper that a theme start leaves out. So a start with Amber should load about 290 KB less, about
 12 ms sooner at the [measured rate](../../docs/BOOT_STAGES.md#the-initramfs), before what its first
 picture costs to draw. An estimate.
