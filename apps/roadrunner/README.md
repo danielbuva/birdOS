@@ -12,8 +12,8 @@ Plaza for the 3DS and "Outrun" on DeckThemes for the Steam Deck. Neither page st
 nothing of theirs is here: the drawing, the code and the sounds are our own, and it was not copied
 from screenshots.
 
-State: in the source, **on no unit**. Host runs only, not yet the emulated handheld
-(`tools/frontend/check.py`). Not meant for build 20.
+State: in the source, **on no unit**. Host runs, and the emulated-handheld menu check
+(`tools/frontend/check.py`, 2026-12-24) passes. Not meant for build 20.
 
 ## Moving
 
@@ -71,4 +71,6 @@ sh tools/look/build.sh roadrunner /tmp/out              # add -DLOOK_ANIMATE_AFT
 python3 -B tools/look/demo.py roadrunner /tmp/out       # film the real menu, invented titles
 sh apps/roadrunner/build.sh FOLDER                      # then, where the keys are:
 python3 tools/apps/app.py pack FOLDER APPS_KEY roadrunner-1.birdapp BUILD_KEY
+sh tools/look/build.sh roadrunner /tmp/g -DLOOK_GUEST      # then, in an emulated handheld:
+tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 uaa=22 uaua=11
 ```

@@ -26,7 +26,7 @@
  * while. The guest waits for this many answers in a row before its game. */
 #define STEADY 40
 /* The one line where the link is chosen. To be fitted to what two units measure. */
-#define LINK_NOTE "Bluetooth: more lag, worse with pad or headset"
+#define LINK_NOTE "Bluetooth: slower to join, a bit more lag"
 enum way { DIRECT, BLUE, SHARED };
 
 /* What runs where. A folder that is not here can't be played together. */
@@ -117,7 +117,8 @@ static void read_games(void)
     fclose(file);
 }
 
-/* Runs bird-link while the screen still answers. B ends it. */
+/* Runs bird-link while the screen still answers. B ends it: asked first, so that
+ * a relay that made the handheld findable can take that back. */
 static bool work(const char *title, const char *text, char *const args[])
 {
     kit_page(title);
@@ -139,6 +140,12 @@ static bool work(const char *title, const char *text, char *const args[])
             return WIFEXITED(status) && !WEXITSTATUS(status);
         struct kit_event event = kit_wait_press(100);
         if (event.type == KIT_QUIT || (event.type == KIT_PRESS && event.code == KIT_B)) {
+            kill(-pid, SIGTERM);
+            for (int i = 0; i < 100; i++) {
+                if (waitpid(pid, &status, WNOHANG) == pid)
+                    return false;
+                usleep(10000);
+            }
             kill(-pid, SIGKILL);
             waitpid(pid, &status, 0);
             return false;
@@ -352,9 +359,9 @@ static enum waited show_code(const struct game *g, const char *code, bool shared
         if (fd >= 0)
             wrong = hello_answer(fd, code, wrong, &heard);
         /* Over Bluetooth the relay says so, after the other side confirmed. */
-        if ((heard >= STEADY || (fd < 0 && !told && link_file("linked", NULL, 0))) && !told) {
-            told = true;
-            kit_text_center(380, 2, KIT_ACTIVE, "The other handheld is linked.");
+        if (fd < 0 ? link_file("linked", NULL, 0) != told : heard >= STEADY && !told) {
+            told = !told;
+            kit_text_center(380, 2, told ? KIT_ACTIVE : KIT_BACK, "The other handheld is linked.");
         }
         if (wrong >= GUESSES || link_file("locked", NULL, 0))
             return CLOSED;

@@ -123,7 +123,7 @@ The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-befor
 
 Watch for these:
 
-- RetroArch with all its patches and the committed flags compiles, links and starts, and so does the trial with `vector_sound=1` (**guest**, 20448d30, Ubuntu's GCC 13, FFmpeg 6.1.1 and PipeWire 1.0.5). There it saved and resumed a game in each of the six cores below, and refused run-ahead only for Genesis Plus GX. The kernel with the exFAT fix built too, and each with `panel_rates=1` and `panel_light=1` (Dot, **host**, e10b1b5, same inputs since). Not covered: the pinned SDK, PipeWire 1.2.8, picture, sound and buttons.
+- RetroArch with all its patches and the committed flags compiles, links and starts (**guest**, 20448d30, Ubuntu's GCC 13, FFmpeg 6.1.1 and PipeWire 1.0.5). There it saved and resumed a game in each of the six cores below, and refused run-ahead only for Genesis Plus GX. The kernel with the exFAT fix built too, and each with `panel_rates=1` and `panel_light=1` (Dot, **host**, e10b1b5, same inputs since). Not covered: the pinned SDK, PipeWire 1.2.8, picture, sound and buttons.
 - Cores with new patches: Yabasanshiro, Gearsystem, Genesis Plus GX, Beetle PCE Fast, Gambatte and Snes9x. Their checks run in the `cores` stage and must pass on AArch64. The committed cores.sh built the last five and Nestopia together at 842de7ce, and every check in it passed, but with Ubuntu's GCC 13 and under qemu-user (**guest**).
 - Run test-bird-kiosk.sh with the SYSTEM tree.
 - [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz and Bash changed `buildroot.patch`, so the base needs a fresh Buildroot volume. The set of source archives is the same, so its lock must still match. RetroArch only needs its own rebuild. The prune step prints each tool set it dropped and stops on one that matches nothing.
@@ -292,7 +292,6 @@ Watch for these:
   3. With late reading on as well. Reject the pair if presses now miss their flip.
   4. Save in the game, leave, start again: the save is there. Suspend and resume once.
   5. Genesis Plus GX and mGBA refuse it, whatever the setting: one start with it on plays normally and the log says why.
-- **B20 Vector sound code in the 64-bit RetroArch (trial frontend, no other change):** build with `vector_sound=1` in [apps.sh](../tools/system/apps.sh). The samples are compared already, to 0.012 of a 16-bit step, except for mGBA's slightly longer filter ([numbers](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)). On B: no crackle, one GBA game sounds as before, no more underruns, and battery over ten minutes, ABBA. Expect 19,000 to 23,000 fewer instructions a frame, so a small gain or none that can be measured. Drop it then.
 - **B21 Recent (default build):** [what to expect](RECENT_GAMES.md).
   1. Play three games, one started from Favorites. Menu lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home. A song, a book and PortMaster join the same list.
   2. Menu from a row deep in a system, then B: the same row. Menu and volume up twice, from the same row: the brightness changes and the row is back.

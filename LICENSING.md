@@ -29,6 +29,13 @@ that carry no other license notice. It is `GPL-2.0-or-later`.
   their letters drawn from it and from Inter (also OFL 1.1).
 - The cartridge art in `themes/cart-original/art/` is described in its
   [NOTICE](themes/cart-original/art/NOTICE.md).
+- Other people's art in the menu looks keeps its license, named in the look's
+  `apps/<id>/CREDITS*` file: Shrike (CC BY-SA 4.0 pictures, built into the
+  program, which is then GPL version 3), Goshawk (CC BY-SA 4.0 pictures made
+  from CC BY and CC BY-SA models, a separate file), Phoebe (CC BY 4.0
+  paintings, fetched at build, separate files), Waxbill (CC0 icons) and Lifelist (public
+  domain plates). The fonts the looks draw their letters from are under the
+  SIL Open Font License, its text in each package.
 - Third-party files kept here, such as the headers and libraries in
   `kernel/rocknix/kiosk/bird-kiosk-sysroot-v1.tar.gz`, and everything the
   build scripts fetch or build, keep their own licenses.

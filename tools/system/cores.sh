@@ -174,7 +174,8 @@ cores_check_disc() {
     # The unpackers name a few helpers of the core that reading an image never calls.
     "$CC" -O2 -DINLINE=inline -I"${header%/libchdr/chd.h}" $(find . -name retro_inline.h -printf "-I%h ") "$recipe/disc/check-disc.c" "${objects[@]}" \
         -Wl,--warn-unresolved-symbols -lm -lpthread -o "$probe"
-    python3 -B "$recipe/disc/check-disc.py" "$@" "$probe"
+    # Not the SDK's, which has no lzma.
+    /usr/bin/python3 -B "$recipe/disc/check-disc.py" "$@" "$probe"
 }
 # These pre-build source edits were interleaved with the per-core build
 # argument cases. The production callers remain at those same positions.

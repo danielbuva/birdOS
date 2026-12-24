@@ -148,18 +148,23 @@ no game has run over it on a radio.
   its own name back. The guest offers the code only to handhelds of that name,
   never to other people's devices. Five wrong codes close it, one guest ends the
   search, and each side says linked only after the other has confirmed.
+- A guest that leaves or is lost before the games meet can come again with the
+  same code. The other side is told as soon as the radio reports the loss, not after 2 minutes.
+- A host that refuses the code may belong to two other players nearby, so the
+  guest asks it once and searches on. The price: a code that is really wrong is
+  called wrong after the 12 s search, not at once.
 - Wi-Fi stays off. Bluetooth is switched on for the session and off again if it
   was off (`Bird/state/link-bt-was-off` covers a power cut).
 - A card without the Bluetooth part says it did not start.
 
-The two connect without pairing. Untried on a radio: finding the host by its
-name, and waiting for the adapter to wake.
+The two connect without pairing, and on A and C they found each other by the
+name.
 
 A network over Bluetooth (PAN) would need `CONFIG_BT_BNEP`, `CONFIG_BRIDGE`,
 BlueZ's network profile and pairing, for the same radio, so it is not used.
 
 Slower and less even than Wi-Fi (measured below, without a pad), which the line
-under the choice says: "Bluetooth: more lag, worse with pad or headset". That line is to be
+under the choice says: "Bluetooth: slower to join, a bit more lag". That line is to be
 fitted to what two units measure. One radio serves Wi-Fi, a pad and headphones.
 Netplay takes a late press back and replays, so light consoles should bear 30 to
 60 ms of round trip. The cable waits for the other side at every byte, so it
@@ -202,10 +207,16 @@ Netplay can carry this with two frames of delay. The cable wants p50 under 16 ms
 which it has, and waits at every byte, so p99 will show. Step 3 (a pad connected)
 decides whether Bluetooth stays.
 
-The relay's search failed once and took 71 s the other time: it knocked at all 11
-to 13 devices nearby, and `bird-bluetooth on` returns before the adapter is awake.
-Since then it knocks only at `birdOS-link`, waits for the adapter and searches 12 s
-(8 s did not list A). Those are checked in the emulator, not on the units.
+A fourth try the same day (A on build 18, C on 17) repeated those figures with
+none of 5,400 lost and none over two frames. The relay connected both times, in
+13 s, and in 25 s with A's Bluetooth just switched on. Most of that was the
+guest waiting for its 12 s search to end; it now knocks as soon as it hears
+`birdOS-link`, which in the emulator takes the join from 12.5 s to 1 s. Not timed
+on the units. Still unmeasured: a game over the link, and a pad or headset
+sharing the radio (it waits for someone to put a pad into pairing mode).
+
+The third try found why the search failed: the guest knocked at all 11 to 13
+devices nearby, and `bird-bluetooth on` returns before the adapter is awake.
 
 Two earlier tries got no round trip at all: the old call left A unreachable, and
 the kernel's inquiry call hung on C. Being found is now asked of the management
@@ -231,12 +242,12 @@ Gambatte's link from working in RetroArch here:
   and left its own save untouched.
 - `tools/cloud/bluetooth_guest.py link` (an emulated AArch64 machine with BlueZ
   5.79 and two emulated adapters): the hosting adapter answers searches and
-  connections, the other finds it, gets in with the code, and 200 KB go through
+  connections, the other finds it, gets in with the code, is killed, gets in again, and 200 KB go through
   the relay and back; then the probe's round trips. It says nothing about the
   radio or the delay. With the probe run first, the relay's connect timed out in
   two runs of three there; the cause is not known.
 - The Bluetooth relay ran on one computer with a local socket for the radio: the
-  code, the five tries, the wait and 1 MB each way. PSP ad hoc and shared Wi-Fi
+  code, the five tries, a guest that is lost and comes again, two hosts at once, the wait and 1 MB each way. PSP ad hoc and shared Wi-Fi
   have met no real PPSSPP session or second machine. The probe's Wi-Fi half ran on one computer.
 
 ## On a handheld

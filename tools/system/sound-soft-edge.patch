@@ -1,0 +1,302 @@
+From: birdOS
+Subject: No click where a game's sound stops or goes on
+
+Off: no build applies this yet. Lay it over bird-pipewire.patch and the rest.
+
+A game's sound broke off in the middle of a wave at every pause, at a game's
+end and wherever a picture came too late, and began again the same way. Each of
+these edges is a click. The last value now falls to silence in 5 ms, and what
+comes next is blended in over 2 ms. The graph's own thread does both, so nothing
+is held back. A pause no longer waits for the sound server's answer either.
+docs/AUDIO_SESSION.md, "Clicks at a game's edges".
+--- a/audio/drivers/pipewire.c
++++ b/audio/drivers/pipewire.c
+@@ -37,6 +37,7 @@
+ 
+ #define MIC_DEFAULT_CHANNELS   1
+ #endif
++#define DEFAULT_CHANNELS   2
+ 
+ /* birdOS: how the sound begins when a game goes on from a saved position. A
+  * core that translates code has none translated yet, so it can fall behind for
+@@ -127,6 +128,68 @@
+    b->on = b->steady < need + fade;
+ }
+ 
++/* birdOS: the sound never breaks off or starts again in the middle of a wave,
++ * which is heard as a click. Where the ring runs dry, at a pause, at the end of
++ * a game or when a picture is late, the last value falls to silence, and what
++ * comes after the gap is blended in. Nothing waits for either. Only the graph's
++ * thread uses this. */
++#define PWIRE_FALL_MS 5
++#define PWIRE_RISE_MS 2
++struct pwire_edge
++{
++   uint32_t fallen;  /* frames since the gap began */
++   uint32_t rise;    /* frames of the blend that are left */
++   bool gap;         /* in a gap, or in the blend after one */
++   bool silent;      /* nothing was heard the whole last time */
++   float from[DEFAULT_CHANNELS]; /* what the gap began with */
++   float last[DEFAULT_CHANNELS]; /* the last frame that was played */
++};
++
++static float pwire_edge_left(struct pwire_edge *e, uint32_t fall)
++{
++   return e->fallen < fall ? 1.0f - (float)++e->fallen / fall : 0.0f;
++}
++
++/* out holds got frames of sound and has room for want. */
++static void pwire_edge_shape(struct pwire_edge *e, unsigned rate,
++      float *out, uint32_t got, uint32_t want)
++{
++   uint32_t i, c;
++   uint32_t fall = rate * PWIRE_FALL_MS / 1000;
++   uint32_t rise = rate * PWIRE_RISE_MS / 1000;
++   __atomic_store_n(&e->silent, !got && e->gap && e->fallen >= fall, __ATOMIC_RELEASE);
++   if (got && e->gap)
++   {
++      if (!e->rise)
++         e->rise = rise;
++      for (i = 0; i < got && e->rise; i++, e->rise--)
++      {
++         float old  = (float)e->rise / (rise + 1);
++         float left = pwire_edge_left(e, fall) * old;
++         for (c = 0; c < DEFAULT_CHANNELS; c++)
++            out[i * DEFAULT_CHANNELS + c] = out[i * DEFAULT_CHANNELS + c]
++               * (1.0f - old) + e->from[c] * left;
++      }
++      e->gap = e->rise;
++   }
++   if (got)
++      memcpy(e->last, out + (got - 1) * DEFAULT_CHANNELS, sizeof(e->last));
++   if (got == want)
++      return;
++   if (!e->gap || e->rise)
++   {
++      memcpy(e->from, e->last, sizeof(e->from));
++      e->fallen = e->rise = 0;
++      e->gap    = true;
++   }
++   for (i = got; i < want; i++)
++   {
++      float left = pwire_edge_left(e, fall);
++      for (c = 0; c < DEFAULT_CHANNELS; c++)
++         out[i * DEFAULT_CHANNELS + c] = e->from[c] * left;
++   }
++}
++
+ /* Set by bird-resume.h on the thread that also writes the sound. */
+ bool pwire_resumed;
+ 
+@@ -141,6 +204,8 @@
+    uint32_t frame_size;
+    struct spa_ringbuffer ring;
+    struct pwire_begin begin; /* birdOS: how the sound begins */
++   struct pwire_edge edge;   /* birdOS: no clicks at a gap */
++   bool hush;                /* birdOS: stopped, drop what the ring holds */
+    /* birdOS: what a new connection needs, and the thread that makes one */
+    char *device;
+    unsigned rate, latency;
+@@ -579,7 +644,6 @@
+ };
+ #endif
+ 
+-#define DEFAULT_CHANNELS   2
+ 
+ static void pwire_stream_destroy_cb(void *data)
+ {
+@@ -588,13 +652,25 @@
+    audio->stream = NULL;
+ }
+ 
++/* birdOS: in the driver's own thread, which holds its lock: the sound has faded
++ * out after pwire_stop, so the graph can rest, unless it was started again. */
++static int pwire_rest(struct spa_loop *loop, bool async, uint32_t seq,
++      const void *unused, size_t size, void *data)
++{
++   pipewire_audio_t *audio = (pipewire_audio_t*)data;
++   if (audio->stream && __atomic_load_n(&audio->hush, __ATOMIC_ACQUIRE))
++      pw_stream_set_active(audio->stream, false);
++   return 0;
++}
++
+ static void pwire_playback_process_cb(void *data)
+ {
+    void *p;
+    int32_t avail;
+    struct pw_buffer *b;
+    struct spa_buffer *buf;
+-   uint32_t req, idx, n_bytes;
++   uint32_t req, idx, n_bytes, room;
++   bool hush;
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+ 
+    if ((b = pw_stream_dequeue_buffer(audio->stream)) == NULL)
+@@ -616,7 +692,16 @@
+    if (b->requested)
+       n_bytes = MIN(b->requested * audio->frame_size, n_bytes);
+ 
++   room = n_bytes = n_bytes / audio->frame_size * audio->frame_size;
++
+    avail = spa_ringbuffer_get_read_index(&audio->ring, &idx);
++   hush  = __atomic_load_n(&audio->hush, __ATOMIC_ACQUIRE);
++   if (hush && avail > 0)
++   {
++      idx += avail;
++      spa_ringbuffer_read_update(&audio->ring, idx);
++      avail = 0;
++   }
+ 
+    if (__atomic_load_n(&audio->begin.armed, __ATOMIC_ACQUIRE))
+    {
+@@ -651,8 +736,7 @@
+    }
+ 
+    if (avail <= 0)
+-      /* fill rest buffer with silence */
+-      memset(p, 0x00, n_bytes);
++      n_bytes = 0;
+    else
+    {
+       if (avail < (int32_t)n_bytes)
+@@ -668,10 +752,15 @@
+          pwire_begin_shape(&audio->begin, audio->rate, (float*)p,
+                n_bytes / audio->frame_size, audio->info.channels);
+    }
++   pwire_edge_shape(&audio->edge, audio->rate, (float*)p,
++         n_bytes / audio->frame_size, room / audio->frame_size);
++   if (hush && audio->edge.silent)
++      pw_loop_invoke(pw_thread_loop_get_loop(audio->pw->thread_loop),
++            pwire_rest, SPA_ID_INVALID, NULL, 0, false, audio);
+ 
+    buf->datas[0].chunk->offset = 0;
+    buf->datas[0].chunk->stride = audio->frame_size;
+-   buf->datas[0].chunk->size   = n_bytes;
++   buf->datas[0].chunk->size   = room;
+ 
+    pw_stream_queue_buffer(audio->stream, b);
+    pw_thread_loop_signal(audio->pw->thread_loop, false);
+@@ -839,6 +928,8 @@
+    if (audio->rate_control_size < audio->highwater_mark)
+       pwire_fill_half(audio);
+    memset(&audio->begin, 0, sizeof(audio->begin));
++   memset(&audio->edge, 0, sizeof(audio->edge));
++   audio->edge.gap = true; /* the first sound is blended in as well */
+ 
+    /* Now connect this stream. We ask that our process function is
+     * called in a realtime thread. */
+@@ -929,6 +1020,22 @@
+       return;
+    if (audio->reopen)
+       sthread_join(audio->reopen);
++   /* birdOS: a game's end stops the sound long before this. Without that, let
++    * it fade out, which is at most two turns of the graph. */
++   if (audio->stream)
++   {
++      int tries = 5;
++      struct timespec until;
++      pw_thread_loop_lock(audio->pw->thread_loop);
++      __atomic_store_n(&audio->hush, true, __ATOMIC_RELEASE);
++      while (tries-- && !__atomic_load_n(&audio->edge.silent, __ATOMIC_ACQUIRE)
++            && pw_stream_get_state(audio->stream, NULL) == PW_STREAM_STATE_STREAMING)
++      {
++         pw_thread_loop_get_time(audio->pw->thread_loop, &until, 10 * SPA_NSEC_PER_MSEC);
++         pw_thread_loop_timed_wait_full(audio->pw->thread_loop, &until);
++      }
++      pw_thread_loop_unlock(audio->pw->thread_loop);
++   }
+    pwire_close(audio);
+    free(audio->device);
+    free(audio);
+@@ -962,7 +1069,7 @@
+    uint32_t            idx;
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+ 
+-   if (pwire_state(audio) != PW_STREAM_STATE_STREAMING)
++   if (pwire_state(audio) != PW_STREAM_STATE_STREAMING || audio->hush)
+       return 0;  /* wait for stream to become ready */
+ 
+    if (len > audio->highwater_mark)
+@@ -1035,27 +1142,24 @@
+    return len;
+ }
+ 
++/* birdOS: the graph's thread drops the ring, fades out and then lets the stream
++ * rest, so whoever stops the sound doesn't wait for the server. */
+ static bool pwire_stop(void *data)
+ {
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+-   bool                res = false;
+ 
+    if (!audio)
+       return false;
+ 
+-   if (pwire_state(audio) == PW_STREAM_STATE_STREAMING)
+-      res =  pipewire_stream_set_active(audio->pw->thread_loop, audio->stream, false);
+-   else
+-      /* For other states we assume that the stream is inactive */
+-      res = true;
+-
+-   if (!audio->reopen)
++   __atomic_store_n(&audio->hush, true, __ATOMIC_RELEASE);
++   /* For other states we assume that the stream is inactive */
++   if (pwire_state(audio) != PW_STREAM_STATE_STREAMING && !audio->reopen)
+    {
+       spa_ringbuffer_read_update(&audio->ring, 0);
+       spa_ringbuffer_write_update(&audio->ring, 0);
+    }
+ 
+-   return res;
++   return true;
+ }
+ 
+ static bool pwire_start(void *data, bool is_shutdown)
+@@ -1067,11 +1171,19 @@
+       switch (pwire_state(audio))
+       {
+          case PW_STREAM_STATE_UNCONNECTED: /* a new stream starts active */
++            __atomic_store_n(&audio->hush, false, __ATOMIC_RELEASE);
++            return true;
+          case PW_STREAM_STATE_STREAMING:
++            /* Perhaps on its way to rest already. */
++            pw_thread_loop_lock(audio->pw->thread_loop);
++            __atomic_store_n(&audio->hush, false, __ATOMIC_RELEASE);
++            pw_stream_set_active(audio->stream, true);
++            pw_thread_loop_unlock(audio->pw->thread_loop);
+             return true;
+          case PW_STREAM_STATE_PAUSED:
+             if (audio->rate_control_size < audio->highwater_mark)
+                pwire_fill_half(audio);
++            __atomic_store_n(&audio->hush, false, __ATOMIC_RELEASE);
+             return pipewire_stream_set_active(audio->pw->thread_loop, audio->stream, true);
+          default:
+             break;
+@@ -1088,7 +1200,7 @@
+    if (!audio)
+       return false;
+ 
+-   return pwire_state(audio) == PW_STREAM_STATE_STREAMING;
++   return pwire_state(audio) == PW_STREAM_STATE_STREAMING && !audio->hush;
+ }
+ 
+ static void pwire_set_nonblock_state(void *data, bool state)
+@@ -1126,7 +1238,7 @@
+    uint32_t idx, written, length;
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+ 
+-   if (pwire_state(audio) != PW_STREAM_STATE_STREAMING)
++   if (pwire_state(audio) != PW_STREAM_STATE_STREAMING || audio->hush)
+       return 0;  /* wait for stream to become ready */
+ 
+    pw_thread_loop_lock(audio->pw->thread_loop);
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -9019,6 +9019,8 @@
+ 
+    if (!(runloop_st->flags & RUNLOOP_FLAG_SHUTDOWN_INITIATED))
+    {
++      /* birdOS: the sound fades out while the state is saved. Nothing waits. */
++      audio_driver_stop();
+       /* Settle any manual replacement before snapshotting the final
+        * state. No two writers may publish the same slot out of order. */
+       bird_save_closing();

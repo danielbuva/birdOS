@@ -3,7 +3,7 @@
 #
 #   ./run-host-tests.sh            run everything
 #   ./run-host-tests.sh kiosk xor  run only tests whose file name contains a word
-#   BIRD_TEST_PART=1/2 ./run-host-tests.sh  one half of the tests (CI runs both)
+#   BIRD_TEST_PART=1/4 ./run-host-tests.sh  one quarter of the tests (CI runs all four)
 #   BIRD_TEST_JOBS=4 ./run-host-tests.sh  overlap only reviewed host fixtures
 #
 # A test exits 77 to skip itself with a "SKIP:" reason, when the host truly
@@ -26,8 +26,8 @@ esac
 
 part=${BIRD_TEST_PART:-1/1}
 case "$part" in
-	1/1|1/2|2/2) ;;
-	*) printf '%s\n' 'BIRD_TEST_PART must be 1/2 or 2/2' >&2; exit 2 ;;
+	1/1|1/2|2/2|1/4|2/4|3/4|4/4) ;;
+	*) printf '%s\n' 'BIRD_TEST_PART must be a half (1/2, 2/2) or a quarter (1/4 to 4/4)' >&2; exit 2 ;;
 esac
 
 # Record ownership before clearing BIRD_* from the test environment.

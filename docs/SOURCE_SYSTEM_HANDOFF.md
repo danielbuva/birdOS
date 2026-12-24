@@ -101,7 +101,6 @@ What build 15 brought beyond `e59d38d`. The checks in the last column are still 
 Built only with a switch, and off: [screen rates](DISPLAY_REFRESH_PROPOSAL.md) (`panel_rates`),
 [first light](KERNEL_SPECIALIZATION.md#first-light) (`panel_light`),
 [three-level page tables](KERNEL_SPECIALIZATION.md#three-level-page-tables) (`va39`),
-[vector sound code](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame) (`vector_sound`),
 [games on the plane](PLANE_DISPLAY.md), [films on the decoder](VIDEO_DECODE.md) and
 [idle cores that power down](IDLE_POWER.md#idle-cores-that-power-down).
 The checks are in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
@@ -188,7 +187,7 @@ after 8 of 337 cuts**: 18's own updater refuses the short names that a cut delet
 no save is touched. `main` fixes it (255e1f6b), so don't use Keep in build 18's own Tools > Update either: remove 17 over USB with `main`'s
 `bird-update.py accept`. With `main`'s updater (861eeb98) Keep then passed at all 337 cuts, and repair at all but one of 568,698: a cut
 after write 568693 leaves `Bird/log/rescue.txt` naming free blocks, which a later save could be given too. No other file is named.
-f003e4bf changes how that log is written. Whether it closes exactly this cut is still to be looked at. On A the install took 101 s, the file map was clean before and after, the saves are the same, and the screen's clock
+Rebuilt from the write log: the card has the log's bytes (write 568692) and its name (568693), and marks the block as used one write later (568694). f003e4bf marks the block first, under a temporary name that every start moves aside, and only then gives the log its name, so this order can't come about. Build 20 is the first with it, and its own cut check has to show it. On A the install took 101 s, the file map was clean before and after, the saves are the same, and the screen's clock
 registers read the same as under 17, so the shorter clock search picks the same settings there.
 
 | Build 18 | SHA-256 |

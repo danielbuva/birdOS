@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert rom['main'](['write', folder]) == 0
     files = {p.suffix: p.read_bytes() for p in Path(folder).iterdir()}
 assert {k: len(v) for k, v in files.items()} == {
-    '.gb': 0x8000, '.gba': 0x10000, '.nes': 0x8010, '.sfc': 0x8000, '.md': 0x8000}
+    '.gb': 0x8000, '.gba': 0x10000, '.nes': 0x8010, '.sfc': 0x8000, '.md': 0x8000, '.sms': 0x20000}
 # What an emulator looks at to give a game a battery.
 assert files['.gb'][0x147:0x14a] == b'\x1b\0\2' and (sum(files['.gb'][0x134:0x14e]) + 25) & 255 == 0
 assert b'SRAM_V' in files['.gba'] and files['.nes'][6] == 0x12 and files['.sfc'][0x7fd8] == 3

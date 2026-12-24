@@ -13,7 +13,7 @@ or layout is taken from it. The code and the drawings here are ours; the letters
 
 | For | Card |
 | --- | --- |
-| A game with a [picture](../scraper/README.md) | The picture, up to 440x344 |
+| A game with a [picture](../../docs/SCRAPER.md) | The picture, up to 440x344 |
 | A game without one | Drawn from its name: one of twelve color pairs, one of six patterns, its first letters very large, its system |
 | A system | Its name, large, and how many games |
 | A row of the menu | A large emblem in its root's color |
@@ -83,5 +83,9 @@ buttons work, holds the card for 12 ms and does not wake in quiet seconds.
 ([`tools/look/trial.py`](../../tools/look/trial.py): as built, after apps, cuts), frame times, tearing
 (a moving frame waits for the panel's blank and then writes top down), and the look on the real screen.
 
-**Not there:** sounds of its own, game clips, the in-game menu's colors, the clock. Russian, Japanese,
+**Not there:** game clips, the in-game menu's colors, the clock. Russian, Japanese,
 Korean and Chinese use the plain menu's letters.
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

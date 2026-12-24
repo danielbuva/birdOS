@@ -64,6 +64,22 @@ order costs 60% more. An indirect branch whose targets repeat in order is
 guessed right even with one shared branch: splitting an interpreter's dispatch
 saves 3 cycles for each step, not a wrong guess.
 
+## Its known faults
+
+Two faults of the r0p4 design make compilers insert extra code: 835769 (a 64-bit multiply-accumulate right after a
+memory access) and 843419 (`adrp` at the end of a page). **Ours has both repaired, so no recipe needs
+`-mfix-cortex-a53-835769` or `--fix-cortex-a53-843419`.** Arm's
+[errata notice](https://documentation-service.arm.com/static/5fa29fddb209f547eebd361d) (section 2.2.5) says that bit 7 and
+bit 8 of `REVIDR_EL1` mark a chip with the repair. B reads `0x380` on all four cores, so both bits are set (measured
+2026-12-24). Linux agrees: it looks for 843419 and reports only 845719. TF-A tests the same bits.
+
+- Read it again on a unit from another batch: `/sys/devices/system/cpu/cpu0/regs/identification/revidr_el1`. Without bit 7 or 8
+  that unit needs other programs: RetroArch alone has 1,494 multiply-accumulates right after a memory access and
+  331 `adrp` at a page's end, and nothing in our programs avoids them.
+- 845719 (a 32-bit program's load after a 64-bit one) is not repaired. Linux works around it, and `ARM64_ERRATUM_845719` must stay
+  on as long as 32-bit programs run. 855873 (cache cleaning) is handled by BL31 at every start.
+- `ARM64_ERRATUM_843419` in the kernel costs one detour and can stay.
+
 ## What it changed
 
 | Code | Before | After | State |
@@ -206,7 +222,7 @@ without leaving the loop. The literals' four streams go side by side.
 | Sequences in registers, by hand | 10.6 | measured on A and B |
 | The best of 135 forms of the sequences | 6.7% less than that | measured on B |
 | The best of 138 forms of the literals | 4.3% less than that | measured on B |
-| The two, written out without switches | another 1.8% | estimated |
+| **The committed patch against Linux's own**, 12 rounds | **32% fewer**, 31% for the blocks of a game's start | measured on B |
 | The best of 47 forms of the decoding tables | about 1.6% less | measured on B |
 
 [check-zstd.sh](../tools/system/check-zstd.sh) compares both decoders on 1,500
@@ -247,10 +263,12 @@ Two functions run in every Dreamcast game on its busiest thread. In a fight of S
 sound took 5.9% of that thread and display lists 4.3% (measured on A, with what belongs to them).
 The loop above built 121 forms of the first and 38 of the second:
 
-| | Before | After (estimates) |
-| --- | ---: | ---: |
-| One sample of the sound chip, about 12 of 64 channels playing | 2,795 cycles | 1,560 |
-| 32 bytes of a display list | 47 cycles | 31 |
+| | Before | After (estimates) | The whole test program, measured on B, 12 rounds |
+| --- | ---: | ---: | ---: |
+| One sample of the sound chip, about 12 of 64 channels playing | 2,795 cycles | 1,560 | 36% fewer cycles, 34% in the committed form |
+| 32 bytes of a display list | 47 cycles | 31 | 19% fewer |
+
+The test program's own work is in the last column. For the same whole runs the estimates were 37 and 21%.
 
 What pays in [the channels](../tools/system/flycast-voices.patch): a word with one bit for each
 playing channel instead of a look at all 64, volumes kept until the envelope moves, an envelope as one
@@ -262,7 +280,51 @@ addresses.
 [check-flycast-fast.py](../tools/cloud/check-flycast-fast.py) runs old and new side by side with random
 registers, lists and saved states. A Dreamcast program that plays random notes and sends random
 lists gave the same sound and the same saved state in the whole core, apart from the pointers in it that
-move at every start (all emulated). In no build yet. Owed: B's measurement, then Soulcalibur's fight.
+move at every start (all emulated). In no build yet. Owed: Soulcalibur's fight.
+
+## Programs find their libraries sooner
+
+Every program here binds all its symbols before `main`. For each one the loader asks the libraries one after the other,
+in the order the program lists them. RetroArch asks 3,476 times, half of the answers are in the C library, and that
+stands 20th of 28. [library-order.py](../tools/system/library-order.py) puts the most asked ones first. It
+changes the order of the list in the finished file and no other byte.
+
+| `--version`, user cycles, middle of 25 on B | Libraries looked at | Before | After |
+| --- | ---: | ---: | ---: |
+| RetroArch of build 18 | 59,044, now 21,039 | 10.77 million | 8.51 (1.6 ms less) |
+| PPSSPP of build 18 | 101,450, now 45,607 | 25.51 million | 21.77 (2.6 ms less) |
+
+A core and Mesa's driver, opened later, also ask in this order: 2,471 looks become about 900 and 5,324 about 1,400.
+Real loader, emulated: of 3,356 and 5,262 answers only `frexp`, `modf` and their like now come from libc instead of libm,
+where glibc has the same functions. The script refuses any other change. Libraries still start after those they need;
+libstdc++ now starts last of all, as nothing else there needs it.
+
+`library_order=1` in [console.sh](../tools/system/console.sh), **off, in no build**. Owed: every program opened once with it, and
+a game's start on a unit, before and after.
+
+## Memory in larger pieces
+
+Linux gives a program its memory in pages of 4 KB: a fault, a page to clear and an entry in the address tables for each.
+Ours can also give 64 KB at once, and the Cortex-A53 then needs one entry instead of sixteen. It is a setting of Linux,
+off by default. Six games started on B with files already in memory, by turns with and without, 6 starts each way (PSP 18):
+
+| Milliseconds after the press | Sound, before | After | Picture, before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Nintendo 64 | 390 | 360 | 2,123 | 2,053 |
+| Dreamcast | 436 | 422 | 1,261 | 1,240 |
+| PSP, the game's first own drawing | 345 | 343 | 854 | 807 |
+| PlayStation | 312 | 308 | 454 | 442 |
+| Super Nintendo | 342 | 334 | 1,776 | 1,773 |
+| Game Boy | 229 | 231 | 275 | 274 |
+
+While playing, address misses halve and the processor does the same work in 0 to 2% fewer cycles. The emulators hold
+1 to 6 MB more, and Linux reports the same free memory. A Patapon start shows its title so dimly that our picture test
+sees it in some runs and only the next screen, 2.7 s later, in others, so its row takes the first drawing.
+
+`large_pieces=1` in [console.sh](../tools/system/console.sh), **off, in no build**: [bird-ready](../tools/system/bird-ready.c)
+writes the setting right after applications are ready, never before, because the start's many small programs would clear
+more than they use. When its scripts take over, that start keeps small pieces. Owed: whole starts on A, and a long PSP or
+Nintendo 64 game with memory nearly full.
 
 ## A kernel for this processor only
 

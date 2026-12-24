@@ -272,6 +272,53 @@ one, and plays from its third picture on, where a position is loaded.
 Only RetroArch does this. PSP, DS and ports have their own sound. Loading a position during play, and pause, are as before.
 Not covered: a game that keeps up for two pictures and stalls after that.
 
+## The crackle in every game
+
+dani heard crackling in games on C and A (2026-12-24). The sound had not run out:
+C's V-Rally 3 had 480 to 576 frames waiting each time it broke off. Linux misread
+how far the sound engine had come.
+
+The driver `sun6i-dma.c` reads the address of the engine's next block, then the
+bytes left in this one. On the H700 the count becomes the next block's under 0.5 us
+before the address does. Read in that moment, the position is one block (1024
+frames, 21 ms) back. ALSA takes that for a trip round the buffer, finds more
+played than was queued, reports an underrun and stops. PipeWire starts the
+stream again about 11 ms later, and that hole is the crackle. Whatever plays
+can be hit, whatever its buffer.
+
+| | Now | With the fix |
+| --- | --- | --- |
+| C, V-Rally 3, stops in four minutes, build 17 | 5, then 1, 4 and 3 | owed |
+| A, N64 games, stops in 11 minutes, build 18 | at least 7 | owed |
+| C, block ends read wrong when asked without a pause | 953 of 1876 | 0 of 5628 |
+
+The fix is Linux's own, [c90b6973daa3](https://git.kernel.org/linus/c90b6973daa3)
+(August 2026; in 7.3 and [7.2.8](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.2.8),
+not in 7.0.11): read the address again, and start over if it moved. It is in [h700-dma-position.patch](../tools/system/h700-dma-position.patch).
+The last row is that rule run beside a playing game from a small program that
+only reads the engine's registers. It costs one more register read, and at worst
+about 1.5 us at a block's end. The buffers stay as they are, so a press is heard
+no later. Owed: a kernel with it on C, the same four minutes, muted.
+
+### Clicks at a game's edges
+
+**Off, in no build, not heard on a unit.** A game's sound also broke off in the middle of a wave at every
+pause, at a game's end and wherever a picture came too late, and began again the same way. Each edge is a
+click. Recordings of the speaker's monitor on C show it at the end of two PlayStation games.
+
+[sound-soft-edge.patch](../tools/system/sound-soft-edge.patch) lets the last value fall to silence within 5 ms and
+blends what comes next in over 2 ms. The graph's own thread does both, so nothing is held back, and rate control
+sees the same ring. A pause no longer waits for the sound server's answer (0.9 ms on a computer, now 0). A game's
+end fades while its position is saved. In play it costs one copy of two numbers a turn.
+
+[check-sound-edges.py](../tools/cloud/check-sound-edges.py) plays an even tone through a real RetroArch and sound
+server on a computer, with a late picture every 0.8 s, two pauses and an end in each of six games: **66 clicks
+before, none after**, the same 16 s of tone. Next: a build with it, heavy N64 and Dreamcast games on C, dani's ears.
+
+The amplifier is another matter: it comes on within 3.6 ms after the line output in six cold starts on C, because
+[h700-codec.patch](../tools/system/h700-codec.patch) took out Linux's wait of 700 ms. Whether that pops, only an ear
+can tell.
+
 ## Press to sound
 
 From a button to the first changed sample leaving the card's buffer. Before
@@ -610,6 +657,8 @@ monitor, not by ear.
 
 ## Needs C
 
+- [The crackle](#the-crackle-in-every-game): V-Rally 3 for four minutes, three times,
+  with the stream's stops counted. Pass: none.
 - First game sound with a game queued before boot.
 - Kill `pipewire` during a RetroArch game, playing and in its menu: sound returns
   in about three seconds, no hitch in the picture, the game still quits normally.

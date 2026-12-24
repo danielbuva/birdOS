@@ -17,8 +17,8 @@ needs works. **The loader on A always gets to Linux**, in at most a few restarts
 
 | Found | State |
 | --- | --- |
-| The ROM's card session is taken again at every restart. If it is good enough for the first stage's read but for none after it, U-Boot can't be read either, and after three starts the light only blinks. Today's set-up would have worked | Proposed: **no session while the count of unfinished starts is not zero**, one word read in `bird_claims()`. With it the model holds |
-| Late archive: bird-boot finds something odd after the archive's read began (a damaged kernel) and reads U-Boot while the controller still sends. That read fails, costs a restart, and U-Boot then starts without its watchdog | Proposed: treat it like a broken read, a restart at once. With it the model holds |
+| The ROM's card session is taken again at every restart. If it is good enough for the first stage's read but for none after it, U-Boot can't be read either, and after three starts the light only blinks. Today's set-up would have worked | Done in the patch (8452c2c6): **no session while the count of unfinished starts is not zero**. With it the model holds |
+| Late archive: bird-boot finds something odd after the archive's read began (a damaged kernel) and reads U-Boot while the controller still sends. That read fails, costs a restart, and U-Boot then starts without its watchdog | Done in bird-boot: treated like a broken read, a restart at once. With it the model holds |
 | A first stage that hangs in the session stays dark at every start, as nothing watches it | No such hang is known, every wait in it has a limit. Counting and watching the session would cover it, if the bytes are there |
 
 ### Writing a loader file
@@ -42,9 +42,11 @@ images cover sector 512, the first write can still leave a dark unit. A new layo
 error in the first stage itself does lead to the second copy. **Assumed:** a card writes a sector whole or not at all. If one tears,
 the ROM may stop before it looks at sector 512, as [BaseOS saw](../../docs/BASEOS_BOOT.md#for-the-loader).
 
-Two cores, the rules it needs: the second core starts on its piece only when all of it has arrived. Core 0 reads its result, never
-waits without a limit, and goes to Linux or U-Boot only once the firmware says that the core is off. If it does not go,
-the watchdog restarts and the count leads to U-Boot. Without a second core, core 0 unpacks both pieces.
+**Two cores** ([pair.c](../../kernel/bird-boot/pair.c), off, with the take-over of its branch `dani/project-thread-277yhg`). Core 1 unpacks what core 0 says
+has arrived. If it has not come when core 0 is done, core 0 takes its half. Every order of their single writes and reads (156 states):
+**never both on that half, never nobody, never Linux with a piece missing or with core 1 in the loader's code, and core 0 never needs core 1 to go on.**
+A core that comes under Linux finds only its page. U-Boot comes only by a restart once a core was asked for. Nine rules left out are each found.
+What the caches do is taken from the [table there](../../kernel/bird-boot/README.md), not checked. `held-core.patch` is read, not modelled.
 
 Every safeguard left out is found: the count, the watchdog, U-Boot's checksum, the second read, and each rule for two cores.
 A build whose selector lacks `bird.unfinished=1` restarts for ever if Linux hangs only when bird-boot starts it. That is known.

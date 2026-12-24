@@ -141,6 +141,23 @@ these seven. On x86 with OpenGL ES 3 each of the seven numbers gets GLideN64's p
 **Owed on A:** gln64's speed and memory in a build for ES 3 against one for ES 2 (`GLES3` left out), and
 Rogue Squadron against the present core.
 
+**Conker and Majora's Mask go to Glide64**, by the same list. Five games on A (2026-12-24, build 18, the four
+renderers of the new core, 1416 MHz, muted, from starting the game to about 85 s in, up to seven pictures a run
+looked at). Speed, then how long the sound was silent in 82 s:
+
+| Game | gln64 | Glide64 | Rice | GLideN64 |
+| --- | --- | --- | --- | --- |
+| Majora's Mask | 100 %, 0.1 s, **part of the mask missing** | 100 %, 0.5 s, right | 85 %, 1.0 s, **title black** | 49 % |
+| Paper Mario | 99 %, 0.3 s, right | 100 %, 2.6 s, right | 100 %, 0.5 s, right | 50 % |
+| Banjo-Kazooie | 100 %, 0.2 s, right | 95 %, 8.7 s, right | 100 %, 0.4 s, right | 52 % |
+| Banjo-Tooie | 100 %, 0.1 s, right | 98 %, 2.0 s, right | 100 %, 0.2 s, right | 89 %, 8.8 s, right |
+| Conker | 100 %, 1.0 s, **torn, surfaces missing** | 100 %, 1.4 s, right | 100 %, 2.7 s, noise behind the pause page | 67 %, 18 s, blue bars |
+
+"Right" means nothing wrong in the scenes seen, and the four weren't always at the same scene. A flat green block
+in Paper Mario with gln64 still wants a look. gln64 stays the renderer for every other game: it is the fastest and has the
+fewest holes. On x86 the numbers of the two games get Glide64's picture, another number gln64's, and a renderer that a
+person chose stays. **Owed on C:** both games with the finished core, and the rest of the 36.
+
 ## Licenses of what is compiled
 
 From the headers of all sources and headers the compiler read.

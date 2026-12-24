@@ -80,7 +80,10 @@ SYSTEMS_SOURCE = ROOT / "generate-launcher-catalog.py"
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
 PARTS = {"zip", "add", "source", "background", "menu", "apps"}
-LOOK = {"picture", "clip", "about", "like", "moves", "measured"}
+LOOK = {"picture", "clip", "kind", "about", "like", "moves", "measured"}
+# The page's groups, one for each look.
+KINDS = {"lists", "tiles", "cards", "tech", "places", "friends"}
+TAGS = {"dark", "light", "calm", "colourful", "big", "old"}
 MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the
@@ -246,8 +249,15 @@ def offer(model: dict) -> dict:
     # Until then measured is null and the page says so. Never an estimate.
     for name, look in src["looks"].items():
         # "easy" marks a look made to be read with poor eyes, "ages" one made for those years.
-        if not LOOK <= set(look) <= LOOK | {"easy", "ages"} or look["moves"] not in (True, False, None) or not all(
-                (ROOT / "site" / look[k]).is_file() for k in ("picture", "clip") if look[k]) or not (
+        # A look with other people's art (apps/ID/CREDITS*) names them beside its picture,
+        # "art" the words and "art_url" where the work and its license are.
+        if any((ROOT / "apps" / name).glob("CREDITS*")) and not (look.get("art") and look.get("art_url")):
+            raise SystemExit(f"offer: the look {name} needs art and art_url, its art is someone else's")
+        if not LOOK <= set(look) <= LOOK | {"easy", "ages", "art", "art_url", "off", "tags", "words"} or not set(look.get("tags", [])) <= TAGS or \
+                look["kind"] not in KINDS or look["moves"] not in (True, False, None) or not all(
+                # A look that is off keeps its files off the site, in configurator/held/.
+                (ROOT / ("configurator/held" if look.get("off") else "site") / (look[k].rsplit("/", 1)[-1] if look.get("off") else look[k])).is_file()
+                for k in ("picture", "clip") if look[k]) or not (
                 look["measured"] is None or set(look["measured"]) == MEASURES):
             raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,

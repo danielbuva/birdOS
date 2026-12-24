@@ -5,7 +5,8 @@ A theme for the menu as one row of squares on black, and nothing else. It is nam
 The idea of a bare row comes from **Project Clean by usiruktv** for the Nintendo Switch, one of the most downloaded
 themes on Themezer. It states no license, so none of its files are here: this is our own take.
 
-State: in the source, **on no unit**. Host runs only, not yet the emulated handheld (`tools/frontend/check.py`).
+State: in the source, **on no unit**. Host runs and the emulated handheld's check (`tools/frontend/check.py`, 2026-12-24)
+pass.
 
 ## What it shows
 
@@ -14,8 +15,8 @@ value between an up and a down arrow, or a game's picture when the scraper has o
 long for its square, is written out below the row. The top line says where you are (not on Home), the place in a long
 list, and the battery.
 
-* **Buttons:** Left and Right go along the row, L1 and R1 four squares. Up and Down change a setting, or jump to the
-  last or the next letter among games. Everything else does what it does in the plain menu.
+* **Buttons:** Left and Right go along the row, L1 and R1 four squares. Up and Down change a setting, jump to the last
+  or the next letter among games, and elsewhere go along the row too. Everything else does what it does in the plain menu.
 * **Button hints show only while a button is held** for 450 ms, and leave when it is let go. A button does its work at
   once, so holding one never delays it. A question (replace a queued game?) keeps its two answers on the screen.
 * **Games without pictures** are a square with their name, so a card with no art looks as intended.
@@ -49,7 +50,7 @@ python3 -B tools/look/demo.py dunnock /tmp/out        # film the real menu on a 
 sh apps/dunnock/build.sh FOLDER                       # then, where the keys are:
 python3 tools/apps/app.py pack FOLDER APPS_KEY dunnock-1.birdapp BUILD_KEY
 sh tools/look/build.sh dunnock /tmp/g -DLOOK_GUEST    # then, in an emulated handheld:
-tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 uaa=22 uaua=11
+tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT araaa=10 laa=22 larra=11
 ```
 
 ## Sounds
