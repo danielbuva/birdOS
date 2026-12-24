@@ -93,6 +93,18 @@ and the archive's place allows 32 MB. What the prototype has to keep to:
 3. Damaged, missing and stopped reads, both panels, L2+R2, a queued game, the way back to U-Boot.
 4. A, from memory, after the late archive alone has passed there. Loader writes stay dani's decision.
 
+**State, 2026-12-24.** Step 1 done (74.6 ms). Step 2's [preflight](https://github.com/danielbuva/birdOS/blob/dot/kernel-split-delay-review/docs/KERNEL_SPLIT_DELAY_REVIEW.md) is reviewed and accepted, nothing runs with missing code yet.
+It found 58 functions that our list missed, and that Linux writes to 4 late pages and reads one before `/init` although no late code runs. So the runtime part waits for
+a written contract. Decided for it:
+
+- **Pay for safety first.** Everything that entry, interrupt, panic, restart and unpacking could reach by any reference stays in front: 704,548 bytes of code, roughly
+  10 ms of the 74.6 (estimate, not packed yet). It is cut down later by measuring, never by argument.
+- **The waiter uses no kernel service:** no lock, no memory, no scheduler, no log. It looks at one flag until the time limit.
+- **Whoever finishes the late code takes no lock that a waiter can hold.** A switch changed before the arrival is not written into late code. The arrival writes the
+  state that holds then. A writer that waited for the arrival while holding the switch lock would stop both.
+- **Late places have tables of their own** for processor choices and switches, made by the linker, as a module has them. Then the early passes never touch late pages.
+- The list of used functions is made anew from the kernel that ships, because it goes out of date with every driver we change.
+
 ### Repeat the count
 
 `python3 -B tools/kernel-split/fine.py KERNEL_FOLDER inventory.tsv linux-functions.csv`, with the kernel and report named below and the
