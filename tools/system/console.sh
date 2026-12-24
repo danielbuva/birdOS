@@ -187,7 +187,9 @@ install -m644 "$vendor"/regdb/regulatory.db{,.p7s} "$base/firmware/"
 install -m644 "$vendor/regdb/LICENSE" "$base/firmware/LICENSE.wireless-regdb"
 for item in modules firmware; do ln -s "/run/kernel-overlays/$item" "usr/lib/$item"; done
 sed '/^USER_FIRMWARE_DIR=/r /recipe/overlay-base.sh' "$busy/scripts/kernel-overlays-setup" >usr/sbin/kernel-overlays-setup
-grep -q '^base=' usr/sbin/kernel-overlays-setup
+# On an ordinary card /init makes this script's one link itself (bird-hand-over.c),
+# without looking at the script. Other bytes here: read them, then both sides change.
+echo 'b115765a044add3a0fd707a6e6179bcdac8c963420218accb60367e2712f2d7f  usr/sbin/kernel-overlays-setup' | sha256sum -c --quiet
 chmod 755 usr/sbin/kernel-overlays-setup
 
 # Socket activation and the same root session as the fixed volume worker.
