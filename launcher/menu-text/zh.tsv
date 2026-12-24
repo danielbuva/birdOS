@@ -64,6 +64,7 @@ RESUME GAME	继续游戏
 STORAGE	存储
 CARD 2	SD 2
 RAM RESERVE	内存预留
+manage.players:PLAYERS	玩家
 LICENSES	许可证
 PROBLEM REPORT	问题报告
 #

@@ -461,6 +461,8 @@ struct glyph {
     u8 row[7];
 };
 
+#include "bird-person.h"
+
 /* Letters a search holds (bird-search.h). */
 #define SEARCH_MAX 18U
 
@@ -480,6 +482,7 @@ struct ui_resume_state {
     u32 favorite_exit;
     u32 language; /* a choice of the setting, or LANGUAGE_UNKNOWN */
     u32 lock;     /* menu_lock, so the next menu starts locked and reads nothing */
+    char person[PERSON_MAX + 4U]; /* person_id, for the same reason */
     u8 home_tile[(MENU_TILES + 3U) & ~3U];
     u32 search_length;
     char search_query[(SEARCH_MAX + 3U) & ~3U];
@@ -583,7 +586,7 @@ static u32 active_system;
 static u32 active_media_category;
 static u32 media_section;
 static int storage_ready;
-static int lock_known; /* menu_lock is what the card says */
+static int lock_known; /* menu_lock and person_id are what the card says */
 /* The optional unlock code: four buttons being pressed, for a new one or to unlock. */
 #define CODE_NONE 0U
 #define CODE_NEW 1U
@@ -3173,7 +3176,7 @@ static void load_favorites(void) {
 
     favorites_unresolved = 0;
     favorite_place_count = 0;
-    fd = fixed_open(FAVORITES_PATH, O_RDONLY);
+    fd = fixed_open(person_path(FAVORITES_PATH), O_RDONLY);
     if (fd < 0) {
         if (fd == -ENOENT) {
             finish_favorites_load(candidate, 0, "new");
@@ -3234,6 +3237,7 @@ static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->favorite_exit = favorite_exit;
     state->language = language;
     state->lock = menu_lock;
+    for (u32 i = 0U; i < sizeof(state->person); i++) state->person[i] = person_id[i];
     for (u32 i = 0U; i < sizeof(state->home_tile); i++)
         state->home_tile[i] = i < MENU_TILES ? home_tile[i] : 0U;
     state->view = view;
@@ -3289,7 +3293,7 @@ static int write_handoff_action(int action) {
 #ifdef HANDOFF_ACTION_PATH
     char value[3];
     long fd;
-    if (action < ACTION_LAUNCH || action > ACTION_TOGETHER) return 0;
+    if (action < ACTION_LAUNCH || action > ACTION_PLAYERS) return 0;
     value[0] = (char)('0' + action / 10);
     value[1] = (char)('0' + action % 10);
     value[2] = '\n';
@@ -3531,8 +3535,9 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     if (MENU_NODE_COUNT - MENU_ROOTS < 128U &&
         hidden >> ((MENU_NODE_COUNT - MENU_ROOTS) & 127U)) goto invalid;
     if (!tiles_are_valid(state.home_tile)) goto invalid;
-    if (state.lock > MENU_LOCK_KIDS) goto invalid;
+    if (state.lock > MENU_LOCK_KIDS || !person_is_valid(state.person)) goto invalid;
     menu_lock = state.lock;
+    for (u32 i = 0U; i < sizeof(state.person); i++) person_id[i] = state.person[i];
     lock_known = 1;
     /* English is what the program holds, so only another language is a read. */
     if (state.language < menu_setting[SETTING_LANGUAGE].count &&
@@ -3990,7 +3995,7 @@ static __attribute__((noinline, minsize)) int preserve_unresolved_favorites(int 
     char chunk[512], line[CATALOG_PATH_MAX_BYTES + 1U];
     u32 length = 0;
     int overflow = 0;
-    long source = fixed_open(FAVORITES_PATH, O_RDONLY);
+    long source = fixed_open(person_path(FAVORITES_PATH), O_RDONLY);
     if (source < 0) return -1;
     for (;;) {
         long i, n = sys_read((int)source, chunk, sizeof(chunk));
@@ -4045,27 +4050,27 @@ static __attribute__((noinline)) int write_visible_favorites(int fd) {
 /* Negative means unchanged. A positive result means visible but the
  * directory sync failed. Never undo a rename only in memory. */
 static int save_favorites(void) {
-    long fd, dir = config_dir_fd;
+    long fd, dir = person_id[0] ? -1 : config_dir_fd;
     int failed;
     if (!favorites_loaded) {
         log_text("favorites_save result=blocked reason=load-incomplete\n");
         return -1;
     }
-    fd = fixed_create(FAVORITES_TEMP,
+    fd = fixed_create(person_path(FAVORITES_TEMP),
                       O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd < 0) return -1;
     failed = write_visible_favorites((int)fd) < 0 ||
              (favorites_unresolved && preserve_unresolved_favorites((int)fd) < 0) ||
              sys_fsync((int)fd) < 0;
     if (sys_close((int)fd) < 0 || failed ||
-        fixed_rename(FAVORITES_TEMP, FAVORITES_PATH) < 0) {
-        fixed_unlink(FAVORITES_TEMP);
+        fixed_rename(person_path(FAVORITES_TEMP), person_path(FAVORITES_PATH)) < 0) {
+        fixed_unlink(person_path(FAVORITES_TEMP));
         return -1;
     }
-    if (dir < 0) dir = fixed_open("/storage/bird-data/Bird/state", O_RDONLY);
+    if (dir < 0) dir = fixed_open(person_path("/storage/bird-data/Bird/state/."), O_RDONLY);
     if (dir < 0) return 1;
     failed = sys_fsync((int)dir) < 0;
-    if (config_dir_fd < 0) sys_close((int)dir);
+    if (dir != config_dir_fd) sys_close((int)dir);
     return failed;
 }
 
@@ -4113,7 +4118,7 @@ static __attribute__((minsize)) u32 read_recent_limit(void) {
 
 /* The end of the log. Returns its bytes, or an error. */
 static long read_recent_tail(char *text, u32 *skipped) {
-    long fd = fixed_open(RECENT_PATH, O_RDONLY | O_CLOEXEC);
+    long fd = fixed_open(person_path(RECENT_PATH), O_RDONLY | O_CLOEXEC);
     long size, count;
     *skipped = 0U;
     if (fd < 0) return fd;
@@ -4205,7 +4210,7 @@ static __attribute__((noinline, minsize)) void compact_recent(void) {
         kept[used++] = '\n';
     }
     kept[used] = 0;
-    log_text(store_setting(RECENT_TEMP, RECENT_PATH, kept)
+    log_text(store_setting(person_path(RECENT_TEMP), person_path(RECENT_PATH), kept)
                  ? "recent_compact result=failed\n"
                  : "recent_compact result=ready\n");
 }
@@ -4226,7 +4231,7 @@ static __attribute__((noinline, minsize)) void save_recent(u32 item) {
     }
     line[0] = '\n';
     line[length + 1U] = '\n';
-    fd = fixed_create(RECENT_PATH,
+    fd = fixed_create(person_path(RECENT_PATH),
                       O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
     failed = fd < 0 ||
              sys_write((int)fd, line, length + 2U) != (long)(length + 2U);
@@ -8175,7 +8180,10 @@ static void probe_storage(void) {
     log_text("\n");
     adopt_card_catalog_after_storage();
     /* Before anything queued can start. */
-    if (!lock_known) apply_menu_lock();
+    if (!lock_known) {
+        read_person();
+        apply_menu_lock();
+    }
     refresh_menu();
     if (STORAGE_READY_SIGNAL[0]) take_resume_note();
 }

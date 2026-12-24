@@ -127,6 +127,11 @@ isn't on the card is not shown, and a system with one core says **Only one**.
 
 On no unit. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.
 
+## Players
+
+On no unit. **Manage > Players** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).
+Favorites and Recent are the chosen player's. The row is not there in a locked menu, like the rest of Manage.
+
 ## Game pictures
 
 Host-tested, on no unit (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
@@ -336,6 +341,7 @@ a page on this card and holds the rules of point 1. Read the `.tsv` when it isn'
 4. The rows of installed apps, with their rules.
 5. The language, with `read_menu_language()` in the tree's header. The letters with a mark are small letters in the texts.
 6. [The lock](#locking-the-menu): `menu_lock = read_menu_lock()` once the card is there, before anything can start.
+   Just before it `read_person()` from `launcher/bird-person.h`, and Favorites and Recent through `person_path()`: [whose lists](PLAYERS.md).
 7. Exit status as the action. Node numbers hold within one build only: keep them in `/run`,
    never on the card.
 

@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "bird-look.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -18,15 +19,19 @@ extern "C" {
 #define KIT_W 720
 #define KIT_H 480
 
-#define KIT_BACK 0x0a0e14   /* behind everything */
-#define KIT_BAR 0xefe2d9    /* the title, and the help at the bottom */
-#define KIT_BAR_TEXT 0x240a12
-#define KIT_TEXT 0xf4f7fa
-#define KIT_QUIET 0x95a3b3  /* text that matters less */
-#define KIT_PANEL 0x1b2530  /* keys, fields and boxes */
-#define KIT_ACTIVE 0xffd24a /* what is selected */
-#define KIT_GOOD 0x36d17d
-#define KIT_BAD 0xff6677
+/* birdOS's colours, or those of the frontend in use (bird-look.h). Known after
+ * kit_open, so not for a static table. */
+#define KIT_BACK (kit_look.back)        /* behind everything */
+#define KIT_BAR (kit_look.bar)          /* the title, and the help at the bottom */
+#define KIT_BAR_TEXT (kit_look.bar_text)
+#define KIT_TEXT (kit_look.text)
+#define KIT_QUIET (kit_look.quiet)      /* text that matters less */
+#define KIT_PANEL (kit_look.panel)      /* keys, fields and boxes */
+#define KIT_ACTIVE (kit_look.active)    /* what is selected */
+#define KIT_ACTIVE_TEXT (kit_look.active_text)
+#define KIT_GOOD (kit_look.good)
+#define KIT_BAD (kit_look.bad)
+extern struct bird_look kit_look;
 
 /* ---- Start, wait, end ---- */
 
@@ -36,6 +41,14 @@ struct kit_event { int type, code; };    /* enum kit_type, and what it is about 
  * KIT_KEYBOARD also reads USB and Bluetooth keyboards (KIT_CHAR). */
 enum { KIT_KEYBOARD = 1 };
 bool kit_open(int flags);
+/* The same on another picture: fd is memory for KIT_W * KIT_H pixels of 0xRRGGBB, as
+ * the in-game menu gets from the game's program (docs/GAME_MENU.md). */
+bool kit_open_on(int fd, int flags);
+/* Called after changed pixels went to the panel. */
+void kit_on_show(void (*shown)(void));
+/* From the next moment on in which no button is held, no other program sees the
+ * buttons, until kit_close or the end of this one. */
+void kit_grab(void);
 void kit_close(void);
 /* For a program that already has a window and its own buttons, such as one under
  * bird-kiosk: the kit opens nothing and only draws into kit_canvas(). Every wait,
@@ -99,6 +112,10 @@ void kit_text(int x, int y, int scale, uint32_t color, const char *text);
 void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *text);
 void kit_text_right(int right, int y, int scale, uint32_t color, const char *text);
 void kit_text_center(int y, int scale, uint32_t color, const char *text);
+/* What the buttons do, small: "A OPEN   L1 R1 NEXT   B BACK", two spaces or more between
+ * them. A button's name at the front stands on a button. behind is the colour it is drawn
+ * over. As wide as kit_text at scale 2, and 5 pixels higher and lower. kit_help uses it. */
+void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text);
 /* Wrapped at words, one line under the other. Returns the y below it. */
 int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text);
 int kit_text_width(const char *text, int scale);

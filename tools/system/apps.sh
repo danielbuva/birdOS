@@ -79,6 +79,10 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-stats.patch"
     # Last time and Keep this song (docs/LAST_TIME.md, docs/KEEP_SONG.md).
     recipe_git_apply "$recipe/bird-song.patch"
+    # The in-game menu, on the highest plane while it is open (docs/GAME_MENU.md).
+    recipe_git_apply "$recipe/bird-menu.patch"
+    cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" .
+    cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h
     cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
