@@ -128,7 +128,7 @@ def parse(text, packed=False):
     for stays in ("waiting", "wifi"):
         need(sum(event == stays for event, *_ in app["on"]) <= 1, f"an app has one {stays} program")
     for name, in app["use"]:
-        need(name == "play-log", f"unknown use {name!r}")
+        need(name in ("play-log", "battery-log"), f"unknown use {name!r}")
     need(("job" in app) == ("pick" in app), "job and pick belong together")
     if "job" in app:
         need(re.fullmatch(WORD, app["job"]), "bad job")
@@ -453,6 +453,22 @@ def attempt(app_id, name, version, ref):
     return bool(failed)
 
 
+# ---- languages ----
+def languages(folder, url, key, out):
+    """The list a release build looks at (docs/LANGUAGES.md): each language file
+    of the folder, then the signature, with the key updates are signed with."""
+    lines = ["bird-languages\t1"]
+    for path in sorted(folder.glob("*.birdlang")):
+        data = path.read_bytes()
+        need(re.fullmatch(r"[a-z]{2,3}", path.stem) and data[:8] == b"BIRDLANG", f"{path.name} is not a language file")
+        lines.append("\t".join(["language", path.stem, str(len(data)), hashlib.sha256(data).hexdigest(),
+                                url.rstrip("/")+"/"+path.name]))
+    need(len(lines) > 1, "no language file in the folder")
+    lines.append(f"end\t{len(lines) - 1}")
+    text = ("\n".join(lines) + "\n").encode()
+    out.write_bytes(text + signature(text, key))
+
+
 # ---- the store's list ----
 def catalogue(folder, url, out):
     """One static file. Every line but the first is found by its app's id."""
@@ -477,10 +493,10 @@ def catalogue(folder, url, out):
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=("check", "pack", "show", "build", "try", "pins", "catalogue"))
+    ap.add_argument("command", choices=("check", "pack", "show", "build", "try", "pins", "catalogue", "languages"))
     ap.add_argument("words", nargs="*")
     args = ap.parse_args(argv)
-    sizes = dict(check=(1,), pack=(3, 4), show=(1, 2), build=(3,), pins=(0,), catalogue=(3,))
+    sizes = dict(check=(1,), pack=(3, 4), show=(1, 2), build=(3,), pins=(0,), catalogue=(3,), languages=(4,))
     sizes["try"] = (3, 4)
     if len(args.words) not in sizes[args.command]:
         ap.error("wrong number of words for " + args.command)
@@ -502,6 +518,8 @@ def main(argv):
                 for s in upstream(path.parent.name):
                     print("\t".join([path.parent.name, s["kind"], s["name"], s["url"], s["version"], s["pin"],
                                      str(len(s["patches"]))]))
+        elif args.command == "languages":
+            languages(Path(w[0]), w[1], w[2], Path(w[3]))
         else:
             catalogue(Path(w[0]), w[1], Path(w[2]))
     except (Bad, OSError, subprocess.CalledProcessError) as error:

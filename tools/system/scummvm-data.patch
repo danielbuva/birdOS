@@ -1,0 +1,14 @@
+--- a/backends/platform/libretro/src/libretro-os-utils.cpp
++++ b/backends/platform/libretro/src/libretro-os-utils.cpp
+@@ -212,6 +212,11 @@
+ 	Common::String s_homeDir(LibRetroFilesystemNode::getDefaultDir());
+ 	Common::String s_themeDir(s_systemDir + "/" + SCUMMVM_SYSTEM_SUBDIR + "/" + SCUMMVM_THEME_SUBDIR);
+ 	Common::String s_extraDir(s_systemDir + "/" + SCUMMVM_SYSTEM_SUBDIR + "/" + SCUMMVM_EXTRA_SUBDIR);
++	/* birdOS ships the engine data in the system, so a card needs none. A folder on the card still wins. */
++	if (! LibRetroFilesystemNode(s_themeDir).isDirectory())
++		s_themeDir = "/usr/share/scummvm-core/" SCUMMVM_THEME_SUBDIR;
++	if (! LibRetroFilesystemNode(s_extraDir).isDirectory())
++		s_extraDir = "/usr/share/scummvm-core/" SCUMMVM_EXTRA_SUBDIR;
+ 	Common::String s_soundfontPath(s_extraDir + "/" + DEFAULT_SOUNDFONT_FILENAME);
+ 
+ 	if (! LibRetroFilesystemNode(s_themeDir).isDirectory())

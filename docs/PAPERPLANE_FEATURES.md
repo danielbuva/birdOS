@@ -86,7 +86,7 @@ can be faked. Small files travel many to a request, so a port with thousands of 
 - The index runs after each batch, so new games are there when the screen closes. Today it runs once a start, and since `e401c41f` also after PortMaster (0.54 s on C).
 - WebDAV stays out at first. Finder leaves extra files behind and skips our questions about saves. Add it, without the save folders, only if people miss it.
 
-**Passes when**, on one handheld and in the same room as PaperPlane on B: a 700 MB file is no slower than theirs, a port of
+**Passes when**, on one handheld and in the same room as PaperPlane on a card of its own: a 700 MB file is no slower than theirs, a port of
 2,000 small files is faster, a cut during every kind of write loses nothing old, and start, menu and
 game times match a build without it.
 
@@ -199,7 +199,7 @@ Read on 2026-12-23 from their own pages ([Knulli](https://knulli.org/play/game-s
 | 2 | **Save and switch off at an empty battery** | Onion | Next, after [B32](HANDHELD_CHECKS.md). See [below](#still-open) |
 | 3 | **Backup to a second card** | muOS | **Written:** the [Backup app](../apps/backup/README.md), saves and states, also after each game, in no build |
 | | **Games on a second card** | All three | **Written:** [SECOND_CARD](SECOND_CARD.md), in no build. PaperPlane has nothing for it |
-| 4 | **Warmer colours in the evening** | muOS colour filters | A row, if the display engine can do it by itself. Its colour registers need a read on a handheld first. Never a filter drawn over each frame |
+| 4 | **Warmer colours in the evening** | muOS colour filters | Done in the [Screen colours app](../apps/screen/README.md) with the panel controller's colour unit, on no unit. Never a filter drawn over each frame |
 | 5 | **A game by chance, own collections** | muOS, Knulli | One row in Favorites, and folders of favorites. Wait until someone asks |
 | 6 | **A and B swapped for each system** | muOS control schemes | RetroArch's own menu can do it and keep it. A row in Shortcuts if people look for it there |
 | 7 | **Network play** | ROCKNIX | **Written:** [Play > Together](NETPLAY.md), a direct link between two handhelds, in no build. Wi-Fi is on only during a session |

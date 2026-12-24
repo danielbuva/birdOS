@@ -18,7 +18,7 @@ static long sys_read(int fd, void *buffer, u64 length);
 static long sys_close(int fd);
 static char person_id[PERSON_MAX + 4U]; /* empty: the first person */
 
-static int person_is_valid(const char *id) {
+__attribute__((noinline, minsize)) static int person_is_valid(const char *id) {
     u32 i = 0U;
     while (i <= PERSON_MAX && ((id[i] >= 'a' && id[i] <= 'z') ||
                                (id[i] >= '0' && id[i] <= '9'))) i++;

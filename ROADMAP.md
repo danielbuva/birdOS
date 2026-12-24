@@ -21,6 +21,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   the same row.
 - **Your own Home.** Change any of the nine tiles, and mark games, songs,
   albums, systems and apps as favorites with one button.
+- **Collections.** Make your own lists from any system, play a list of songs,
+  and let the handheld pick a random game.
 - **Kid and kiosk mode.** One button combination locks the menu: play only, or
   only the games you picked.
 - **Players.** Several people share a handheld, each with their own saves, Recent
@@ -54,7 +56,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 
 - **More systems.** Atari ST, Atari 8-bit, Sharp X68000, ZX81, Odyssey 2,
   Channel F, Mega Duck, SuperGrafx, Sega Pico, Arduboy, CHIP-8, WASM-4, Uzebox,
-  Vircon32, Doom, Quake and Cave Story.
+  Vircon32, Doom, Quake, Cave Story and ScummVM adventures.
+- **A missing BIOS is named.** A game that needs a BIOS file says which one.
 
 - **Even faster starts and returns.** Shorter time from selecting a game to
   playing it, from quitting back to the menu, and on shutdown.
@@ -85,6 +88,9 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   games, the Game Boy link cable and PSP multiplayer.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.
+- **Night light, screen colours and colour-blind filters**, applied by the screen hardware so a game loses nothing.
+- **Battery history** and an estimate of the time left.
+- **A picture of your own** behind the menu from the start: the screen of a photo, or plain black.
 
 ## Not planned
 

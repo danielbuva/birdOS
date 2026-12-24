@@ -3,8 +3,8 @@
 birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
 There is one build, the independent system on `main`, with
 [bird-init](docs/SUPERVISOR.md) as PID 1. There is no systemd variant.
-Units A, B and C are all ours for development. A and C run the build. B runs
-PaperPlane as the baseline to beat, so don't install birdOS on it unless dani says so. When the latest build proves stable it
+Units A, B and C are all ours for development. All three run birdOS (B again
+since 2026-12-24). PaperPlane's measurements stay the baseline to beat; a new one needs a card of its own. When the latest build proves stable it
 replaces the previous one everywhere and is its own recovery build: no
 parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
 build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
@@ -28,6 +28,8 @@ only what the task needs:
 | App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
 | Clock, calendar, alarms and timer; calculator; the command line; the photo viewer; button shortcuts; game picture | [clock](apps/clock/README.md), [calculator](apps/calculator/README.md), [terminal](apps/terminal/README.md), [photos](apps/photos/README.md), [shortcuts](apps/shortcuts/README.md), [picture](apps/picture/README.md) |
 | Bezels, scanlines and LCD grid: the display plane, what it costs, checks | [PICTURE_FRAMES](docs/PICTURE_FRAMES.md) |
+| Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
+| A picture of one's own behind the menu at start | [START_PICTURE](docs/START_PICTURE.md) |
 | The menu inside a game (Menu button), and how a frontend themes our own screens | [GAME_MENU](docs/GAME_MENU.md) |
 | Performance display over a game, and notes pinned to a game | [PERFORMANCE_DISPLAY](docs/PERFORMANCE_DISPLAY.md), [notes](apps/notes/README.md) |
 | The last two minutes as a short film after a week away; a tune kept from a game into Listen (both off) | [LAST_TIME](docs/LAST_TIME.md), [KEEP_SONG](docs/KEEP_SONG.md) |
@@ -48,6 +50,8 @@ only what the task needs:
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [bird-boot](kernel/bird-boot/README.md) (experiment), [LPDDR3 units](docs/LPDDR3.md) |
 | The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md), [brief for the Codex run](docs/FIRST_STAGE_BRIEF.md) |
+| Is every technique for a faster start used up? Each stage and its floor, what was judged, what never was (study) | [BOOT_TECHNIQUES](docs/BOOT_TECHNIQUES.md) |
+| What the boot ROM does, what of it depends on us, and early memory set-up (study) | [BOOT_ROM](docs/BOOT_ROM.md) |
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
 | Every instruction from reset to a ready app, counted, with ranked findings (audit) | [BOOT_AUDIT](docs/BOOT_AUDIT.md) |
 | Who calls what in Loader 2, BL31 and bird-boot, with counts: ask the map instead of reading the code | [LOADER_WEB](docs/LOADER_WEB.md) |
@@ -84,6 +88,7 @@ only what the task needs:
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
 | Languages: one optional file each, adding a text, releasing one | [LANGUAGES](docs/LANGUAGES.md) |
 | The menu's tree: roots, rows, settings, home tiles, favorites, for every frontend | [MENU](docs/MENU.md) |
+| Collections, "Add to" on Y, the random game on X | [COLLECTIONS](docs/COLLECTIONS.md) |
 | Players: several people and a guest, each with their own saves and lists | [PLAYERS](docs/PLAYERS.md) |
 | Recent, from its root and the Menu button | [RECENT_GAMES](docs/RECENT_GAMES.md) |
 | From one game straight to another without the menu (Menu held, Select tapped), off until C has tried it | [GAME_SWITCH](docs/GAME_SWITCH.md) |

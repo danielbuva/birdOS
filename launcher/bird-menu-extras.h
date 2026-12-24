@@ -17,22 +17,24 @@
 
 struct unix_address { u16 family; char path[108]; };
 
-static int extras_socket(void) {
+static __attribute__((noinline, minsize)) int extras_socket(void) {
     return (int)sys_socket(1, 2 | O_CLOEXEC | O_NONBLOCK, 0);
 }
 
-static void extras_send(int fd, const struct unix_address *to, u32 path_bytes,
+static __attribute__((noinline, minsize)) void extras_send(int fd, const struct unix_address *to, u32 path_bytes,
                         const char *text, u32 length) {
     (void)syscall6(206, fd, (long)text, length, 0x40 /* MSG_DONTWAIT */,
                    (long)to, 2U + path_bytes);
 }
 
 /* The name is abstract, so it is the same for the early menu, whose paths are
- * gone after switch_root. */
+ * gone after switch_root. Before the card has said whether sounds are on, a
+ * press is sent anyway: bird-click may be listening (docs/MENU.md, The first
+ * press), and if nobody is, the send fails and that is all. */
 static __attribute__((noinline, minsize)) void chime(char what) {
     static const struct unix_address address = {1, "\0bird-chime"};
     static int fd = -1;
-    if (!chime_mode) return;
+    if (chime_known && !chime_mode) return;
     if (fd < 0) fd = extras_socket();
     if (fd >= 0) extras_send(fd, &address, sizeof("\0bird-chime") - 1U, &what, 1U);
 }
@@ -62,12 +64,12 @@ static volatile u8 *saver_display;
 static u64 saver_due_ms;
 static u32 saver_seed;
 
-static u32 saver_random(u32 below) {
+static __attribute__((noinline, minsize)) u32 saver_random(u32 below) {
     saver_seed = saver_seed * 1664525U + 1013904223U;
     return below ? (saver_seed >> 8) % below : 0U;
 }
 
-static __attribute__((noinline, minsize)) void copy_screen(volatile u32 *to, const volatile u32 *from) {
+static __attribute__((noinline)) void copy_screen(volatile u32 *to, const volatile u32 *from) {
     for (u32 i = 0U; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i++) to[i] = from[i];
 }
 
@@ -129,7 +131,7 @@ static __attribute__((noinline, minsize)) void stop_saver(void) {
     menu_dim_deadline_ms = 0U;
 }
 
-static u64 saver_poll_timeout(u64 timeout_ms) {
+static __attribute__((noinline, minsize)) u64 saver_poll_timeout(u64 timeout_ms) {
     u64 now, wait;
     if (!saver || menu_dim_level) return timeout_ms;
     now = boot_ms();

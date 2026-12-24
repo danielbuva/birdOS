@@ -2,6 +2,7 @@
 """Manage > Players (tools/system/bird-players.c, docs/PLAYERS.md): the real
 program with real mounts, on a small root of its own. Nothing outside it is
 touched: it needs a private mount namespace."""
+import fcntl
 import os
 import shutil
 import subprocess
@@ -54,7 +55,7 @@ class Card:
         for name in ("usr/bin", "run/bird", "run/bird-data", "storage/bird-data", "storage/roms",
                      "storage/.config", "storage/openbor/Saves", "proc", "dev"):
             (self.top/name).mkdir(parents=True)
-        flags = ["-static", "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror"]
+        flags = ["-static", "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-DWRITER_SECONDS=3"]
         run(CC, *flags, f"-I{ROOT/'apps/kit'}", f"-I{ROOT/'launcher'}", "-o", self.top/"usr/bin/bird-players",
             ROOT/"tools/system/bird-players.c", ROOT/"apps/kit/bird-kit.c", ROOT/"apps/kit/qrcodegen.c")
         (at/"scope.c").write_text(SCOPE)
@@ -171,13 +172,36 @@ def program(card):
     # Whatever is wrong, nobody is in place, never the wrong person.
     for text in ("", "2", "../1\n", "2\n3\n", "A\n", "9\n", "12345678901234567\n"):
         card.put("Bird/state/player", text)
-        check(card.enter() == 1 and card.who() is None and not card.covered(), f"accepted {text!r}")
+        check(card.enter() == 1 and card.who() == "-\n" and not card.covered(), f"accepted {text!r}")
     card.put("Bird/state/player", "2\n")
     shutil.rmtree(card.card/"Bird/players/2/savestates")
     card.put("Bird/players/2/savestates", "a file in the way")
     check(card.enter() == 1 and not card.covered(), "half of the folders stayed in place")
     (card.card/"Bird/players/2/savestates").unlink()
     check(card.enter() == 0, "it did not recover")
+
+    # One stuck on a dead card holds nobody for good, and keeps its folders.
+    with open(card.top/"run/bird/save-writer.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        card.put("Bird/state/player", "damaged")
+        began = time.monotonic()
+        check(card.enter() == 1 and 1.5 < time.monotonic() - began < 6, "the wait has no end")
+        check(card.who() == "-\n" and card.covered(), "folders taken from a stuck writer")
+    card.put("Bird/state/player", "2\n")
+    check(card.enter() == 0 and card.who() == "2\n", "it did not recover from a stuck writer")
+
+    # A save still on its way goes by the usual paths: its folders stay until it is there.
+    for name in ("save-queue.lock", "save-writer.lock"):
+        card.put("Bird/state/player", "2\n")
+        check(card.enter() == 0, "the way back")
+        with open(card.top/"run/bird"/name, "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            check(card.enter() == 0, "the same person waited")
+            card.put("Bird/state/player", "damaged")
+            late = subprocess.Popen(["chroot", card.top, "/usr/bin/bird-players", "enter"], stderr=subprocess.DEVNULL)
+            time.sleep(.3)
+            check(late.poll() is None and card.who() == "2\n" and card.covered(), "changed under a writer")
+        check(late.wait(5) == 1 and card.who() == "-\n" and not card.covered(), "it did not go on")
     (card.card/"Bird/state/player").unlink()
     check(card.enter() == 0, "the way back")
     shutil.rmtree(card.card/"Bird/players")
@@ -217,12 +241,46 @@ def screens(card):
     full.unlink()
     card.screen("down", "a")
     check(not claim.exists() and card.choice() == "2\n", "the writer was not waited for")
-    check((card.top/"run/bird/saver").read_text() == "save\nsave\n", "the writer")
+    check((card.top/"run/bird/saver").read_text() == "save-again\nsave-again\n", "the writer")
+    # Refused once, and a later one is on the card: only for rescue, and it says whose.
+    for part in ("0.path", "failed", "superseded"):
+        (claim/part).parent.mkdir(exist_ok=True)
+        (claim/part).write_text("x")
+    card.screen("up", "a")
+    check(card.choice() is None and claim.exists() and (claim/"player").read_text() == "2\n", "a rescue copy blocked")
+    card.screen("down", "a")
+    check(card.choice() == "2\n" and (claim/"player").read_text() == "2\n", "a rescue copy changed its owner")
+    # Still on its way: that one counts.
+    (claim/"job").write_text("x")
+    full.write_text("")
+    card.screen("up", "a", "a", "b")
+    check(card.choice() == "2\n", "changed over a save on its way")
+    full.unlink()
+    shutil.rmtree(claim)
     # Empty: a game that crashed before it wrote.
     claim.mkdir()
     card.screen("up", "a")
     check(card.choice() is None, "an empty claim blocked")
     claim.rmdir()
+
+    # The films of Last time go by path: none may land with the next person.
+    films = card.top/"run/bird/films.lock"
+    (card.top/f"run/bird/film-{1:020d}").write_text("x")
+    writer = subprocess.Popen([sys.executable, "-c", """
+import fcntl, signal, sys, time
+def stop(*_):
+    time.sleep(.1)
+    open(sys.argv[2], "w").write("gone")
+    sys.exit(0)
+signal.signal(signal.SIGTERM, stop)
+f = open(sys.argv[1], "w"); fcntl.lockf(f, fcntl.LOCK_EX); print("on", flush=True); time.sleep(60)""",
+                               films, card.top/"run/bird/gone"], stdout=subprocess.PIPE)
+    writer.stdout.readline()
+    card.screen("down", "a")
+    check(card.choice() == "2\n" and not list((card.top/"run/bird").glob("film-*")), f"a film waits for the next person: {card.choice()} {os.listdir(card.top/"run/bird")}")
+    check((card.top/"run/bird/gone").exists() and writer.wait(2) == 0, "changed while a film was written")
+    card.screen("up", "a")
+    check(card.choice() is None, "the way back after a film")
 
     # A kid: marked, then the lock is there before the folders are.
     card.screen("down", "x", "down", "a", shot="kid")

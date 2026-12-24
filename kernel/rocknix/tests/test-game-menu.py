@@ -221,6 +221,21 @@ class Menu(unittest.TestCase):
         self.assertEqual(host.hear(), [])
         self.assertEqual(host.end(), 0)
 
+    def test_wakes_the_game_when_its_host_is_gone(self):
+        host = self.ready()
+        with subprocess.Popen(["sleep", "30"]) as game:
+            game.send_signal(signal.SIGSTOP)
+            stat = pathlib.Path(f"/proc/{game.pid}/stat")
+            host.press("down")
+            host.press("right")
+            self.assertEqual(host.hear(), ["right", "save"])
+            host.send("paused", str(game.pid))
+            host.rows(ROWS)
+            self.assertIn(") T ", stat.read_text())
+            self.assertEqual(host.end(), 0)
+            self.assertNotIn(") T ", stat.read_text())
+            game.kill()
+
     def looked(self, look):
         host = Host(PROGRAMS[self.guide])
         self.addCleanup(lambda: host.process.poll() is None and host.process.kill())

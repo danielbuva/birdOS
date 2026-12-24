@@ -420,7 +420,7 @@ int main(void) {
         int seen[128] = {0};
         for (page = 0; page < 3; page++)
             for (index = 0; index < 40; index++)
-                seen[(unsigned char)wifi_keys[page][index]] = 1;
+                seen[(unsigned char)keyboard_keys[page][index]] = 1;
         for (index = 0x21; index < 0x7f; index++)
             ok &= check(seen[index], "every printable character has a key");
     }

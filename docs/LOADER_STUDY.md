@@ -126,7 +126,8 @@ filter and 5.03 in four parts for four cores. That is 22 ms of card time at best
 ## Questioned and left
 
 - **A faster card mode:** needs 1.8 V signalling, which this board can't switch ([SD_CARD](SD_CARD.md#the-bus-is-at-its-limit)). Clocks beyond the card's rating would risk saves.
-- **Going on with the ROM's card session:** the ROM leaves no address, mode or width we know ([looked at](FIRST_STAGE_RESULTS.md#continuing-the-rom-card-session)).
+- **Going on with the ROM's card session:** no longer left. The ROM's code shows the state it leaves, up to about 10 ms
+  ([BOOT_ROM](BOOT_ROM.md#keep-the-roms-card-session), 2026-12-24).
 - **Loading a saved picture of a started system** instead of starting: more bytes than kernel and archive together (estimate), and bytes are what costs.
 - **1512 instead of 1008 MHz in the first stage,** as [BaseOS](https://github.com/pvaibhav/BaseOS/blob/main/docs/12-kernel-gzip.md) does: under 0.1 ms (estimate,
   2026-12-24). Our whole first stage runs [110,845 instructions](loader-web/3b970cbb/SUMMARY.md), about 0.2 ms at two cycles each, so a third off is

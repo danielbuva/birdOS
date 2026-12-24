@@ -687,3 +687,302 @@ LINK CABLE	CABO LINK
 AD HOC	AD HOC
 PLAY TOGETHER	JOGAR JUNTOS
 THIS SONG CAN NOT PLAY	ESTA MÚSICA NÃO PODE TOCAR
+NOT ON CARD	NÃO ESTÁ
+NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES	PEDE WI-FI, OU COPIE O ARQUIVO EM BIRD/LANGUAGES
+Y LOOK AGAIN   	Y PROCURAR DE NOVO   
+Joining Wi-Fi	CONECTANDO AO WI-FI
+Getting lists: game %d of %d	BAIXANDO LISTAS: JOGO %d DE %d
+Handing in %d of %d	ENVIANDO %d DE %d
+Asking RetroAchievements	CONSULTANDO O RETROACHIEVEMENTS
+RetroAchievements wants you to sign in again. Nothing is lost: %zu wait%s on the card.	O RETROACHIEVEMENTS PEDE QUE VOCÊ ENTRE DE NOVO. NADA SE PERDE: %zu CONQUISTA%s NO CARTÃO.
+RetroAchievements didn't answer. What you earned stays on the card and goes next time.	O RETROACHIEVEMENTS NÃO RESPONDEU. O QUE VOCÊ GANHOU FICA NO CARTÃO E VAI DA PRÓXIMA VEZ.
+On my phone	NO MEU TELEFONE
+Here, with the buttons	AQUI, COM OS BOTÕES
+Your name on retroachievements.org	SEU NOME NO RETROACHIEVEMENTS.ORG
+It is sent once and never kept	É ENVIADA UMA VEZ E NUNCA GUARDADA
+Signing in	ENTRANDO
+RetroAchievements didn't answer. Try again in a moment.	O RETROACHIEVEMENTS NÃO RESPONDEU. TENTE DAQUI A POUCO.
+That didn't work.	NÃO FUNCIONOU.
+This list is damaged. Update your games to get it again.	ESTA LISTA ESTÁ DANIFICADA. ATUALIZE SEUS JOGOS PARA BAIXÁ-LA DE NOVO.
+No game has its list yet. Play one, then update. Or get the lists of all games at once.	NENHUM JOGO TEM A LISTA AINDA. JOGUE UM E ATUALIZE, OU BAIXE AS LISTAS DE TODOS DE UMA VEZ.
+What you earn is kept on the card, also when the power goes, and handed in the next time you are online.	O QUE VOCÊ GANHA FICA NO CARTÃO, MESMO SEM ENERGIA, E É ENVIADO QUANDO ESTIVER ONLINE.
+Hand in within 14 days. Later ones still count, but with the day they were handed in.	ENVIE EM ATÉ 14 DIAS. DEPOIS AINDA CONTAM, MAS COM A DATA DO ENVIO.
+Everything counts as casual (softcore). Hardcore, leaderboards and time played don't, because RetroAchievements can't check them without a connection.	TUDO CONTA COMO CASUAL (SOFTCORE). HARDCORE, PLACARES E TEMPO JOGADO NÃO, PORQUE SEM CONEXÃO NÃO DÁ PARA CONFERIR.
+A game needs its list first. Games you played last get theirs whenever you are online.	CADA JOGO PRECISA DA LISTA. OS JOGADOS POR ÚLTIMO A RECEBEM QUANDO HÁ CONEXÃO.
+Not for DS games, arcade games in the MAME folder, and .7z files.	NÃO VALE PARA JOGOS DS, ARCADE DA PASTA MAME NEM ARQUIVOS .7Z.
+Sign in	ENTRAR
+Hand in and update	ENVIAR E ATUALIZAR
+My games	MEUS JOGOS
+Get lists for all games	BAIXAR LISTAS DE TODOS
+What counts	O QUE CONTA
+Sign out	SAIR DA CONTA
+Sign in again	ENTRAR DE NOVO
+Earn RetroAchievements while you play, also without Wi-Fi.	GANHE RETROACHIEVEMENTS JOGANDO, MESMO SEM WI-FI.
+Get lists for all games?	BAIXAR AS LISTAS DE TODOS?
+It reads each game once, which takes a while for big discs. You can stop at any time and go on later.	LÊ CADA JOGO UMA VEZ, O QUE DEMORA EM DISCOS GRANDES. PODE PARAR E CONTINUAR DEPOIS.
+Sign out?	SAIR DA CONTA?
+Games stop collecting. What waits stays on the card and goes when you sign in again.	OS JOGOS PARAM DE SOMAR. O PENDENTE FICA NO CARTÃO E VAI QUANDO VOCÊ ENTRAR DE NOVO.
+Signing out	SAINDO DA CONTA
+This card has no Wi-Fi part. Add it in Manage, Software.	ESTE CARTÃO NÃO TEM A PARTE WI-FI. ADICIONE EM AJUSTES, SOFTWARE.
+No Wi-Fi network is saved yet. Join one in Manage, Network, Wi-Fi.	NENHUMA REDE WI-FI SALVA. CONECTE EM AJUSTES, REDE, WI-FI.
+The saved Wi-Fi network did not answer. Is it near and switched on?	A REDE WI-FI SALVA NÃO RESPONDEU. ESTÁ PERTO E LIGADA?
+Wi-Fi stopped working. Leave the browser and open it again.	O WI-FI PAROU. SAIA DO NAVEGADOR E ABRA DE NOVO.
+There is no such address, or Wi-Fi has no internet.	ENDEREÇO NÃO EXISTE, OU WI-FI SEM INTERNET.
+It took too long to answer.	DEMOROU DEMAIS PARA RESPONDER.
+It did not answer.	NÃO RESPONDEU.
+The browser can't see the files on your card, so it can't send one.	O NAVEGADOR NÃO VÊ OS ARQUIVOS DO CARTÃO, POR ISSO NÃO ENVIA NENHUM.
+There is not enough room on the card.	NÃO HÁ ESPAÇO NO CARTÃO.
+The card could not store it.	O CARTÃO NÃO CONSEGUIU SALVAR.
+You stopped it.	VOCÊ PAROU.
+The connection broke off.	A CONEXÃO CAIU.
+It is in the folder Downloads. For a game or a port: open Tools, Files, press A on it and choose Put in its place.	ESTÁ NA PASTA DOWNLOADS. PARA UM JOGO OU PORT: ABRA FERRAMENTAS, ARQUIVOS, APERTE A E ESCOLHA COLOCAR NO LUGAR.
+Jump to the next link or field	IR AO PRÓXIMO LINK OU CAMPO
+Move the pointer	MOVER O PONTEIRO
+Press what has the ring	APERTAR O MARCADO
+Back, or stop loading	VOLTAR, OU PARAR DE CARREGAR
+Type an address or search	DIGITAR ENDEREÇO OU BUSCA
+Your pages	SUAS PÁGINAS
+Text smaller, bigger	TEXTO MENOR, MAIOR
+A page up, down	UMA PÁGINA ACIMA, ABAIXO
+A download is still running. Leaving ends it.	HÁ UM DOWNLOAD EM CURSO. SAIR O ENCERRA.
+The browser forgets all sign-ins and starts again.	O NAVEGADOR ESQUECE TODAS AS CONTAS E REINICIA.
+Sites can then recognise you, and whoever has this handheld is signed in too. The browser starts again.	OS SITES VÃO RECONHECER VOCÊ, E QUEM PEGAR O PORTÁTIL TAMBÉM ENTRA. O NAVEGADOR REINICIA.
+What you typed there may be lost.	O QUE VOCÊ DIGITOU PODE SE PERDER.
+It needed more memory than there is, or made a mistake. Everything else is fine.	FALTOU MEMÓRIA OU HOUVE UM ERRO. O RESTO ESTÁ BEM.
+The card could not be written. Alarms and timers will not survive leaving.	NÃO DEU PARA GRAVAR NO CARTÃO. ALARMES E TEMPORIZADORES NÃO FICAM AO SAIR.
+That month is shorter. Nothing was changed.	ESSE MÊS É MAIS CURTO. NADA FOI MUDADO.
+The clock chip did not take the time. It may be wrong after a restart.	O RELÓGIO NÃO ACEITOU A HORA. PODE FICAR ERRADA AO REINICIAR.
+Delete this alarm?	APAGAR ESTE ALARME?
+The card is full.	O CARTÃO ESTÁ CHEIO.
+Somebody typed five wrong codes, so the door is shut.	ALGUÉM DIGITOU CINCO CÓDIGOS ERRADOS, ENTÃO A PORTA FECHOU.
+Another program is still changing files. Try again in a moment.	OUTRO PROGRAMA AINDA MUDA ARQUIVOS. TENTE DAQUI A POUCO.
+The page couldn't start.	A PÁGINA NÃO INICIOU.
+Scan this with your phone. A computer works too.	LEIA COM O TELEFONE. UM COMPUTADOR TAMBÉM SERVE.
+Looking for Wi-Fi again...	PROCURANDO O WI-FI DE NOVO...
+Connecting to Wi-Fi...	CONECTANDO AO WI-FI...
+A file is on its way. Stop it?	UM ARQUIVO ESTÁ CHEGANDO. PARAR?
+Turning Wi-Fi off...	DESLIGANDO O WI-FI...
+Not enough space	SEM ESPAÇO
+The card didn't take it	O CARTÃO NÃO ACEITOU
+START puts %d %s here, SELECT forgets %s	START PÕE %d %s AQUI, SELECT ESQUECE %s
+Nothing here yet	NADA AQUI AINDA
+It couldn't start.	NÃO INICIOU.
+Put in its place	COLOCAR NO LUGAR
+Use this save again	USAR ESTE SAVE DE NOVO
+New folder	NOVA PASTA
+The one in place now stays as another old save.	O ATUAL FICA COMO OUTRO SAVE ANTIGO.
+Couldn't start Wi-Fi	NÃO DEU PARA INICIAR O WI-FI
+Joining Wi-Fi...	CONECTANDO AO WI-FI...
+Set up Wi-Fi in Manage > Network > Wi-Fi	CONFIGURE EM AJUSTES > REDE > WI-FI
+This card has no Wi-Fi	ESTE CARTÃO NÃO TEM WI-FI
+Couldn't join Wi-Fi	NÃO DEU PARA CONECTAR AO WI-FI
+The download didn't work	O DOWNLOAD NÃO FUNCIONOU
+The file isn't the one listed	O ARQUIVO NÃO É O DA LISTA
+Couldn't unpack it. Is the card full?	NÃO DEU PARA EXTRAIR. O CARTÃO ESTÁ CHEIO?
+Couldn't write to the card	NÃO DEU PARA GRAVAR NO CARTÃO
+It is on your card	ESTÁ NO SEU CARTÃO
+Download every game of this system?	BAIXAR TODOS OS JOGOS DESTE SISTEMA?
+The list of games is missing.	FALTA A LISTA DE JOGOS.
+Homebrew its authors let anyone share	JOGOS CASEIROS QUE OS AUTORES DEIXAM PARTILHAR
+Jump to	IR PARA
+This file can't be read.	ESTE ARQUIVO NÃO PODE SER LIDO.
+Words in this guide	PALAVRAS DESTE GUIA
+Download a guide...	BAIXAR UM GUIA...
+Couldn't join Wi-Fi. X tries again	NÃO CONECTOU AO WI-FI. X TENTA DE NOVO
+This birdOS has no Wi-Fi	ESTE BIRDOS NÃO TEM WI-FI
+The PC doesn't answer. Is it awake, and is Sunshine running?	O PC NÃO RESPONDE. ESTÁ ACORDADO E O SUNSHINE ABERTO?
+The PC no longer has this one. The list is being read again.	O PC NÃO TEM MAIS ESTE. A LISTA ESTÁ SENDO LIDA DE NOVO.
+The PC couldn't start it. Look at the PC's own screen: it may ask something.	O PC NÃO CONSEGUIU INICIAR. OLHE A TELA DELE: PODE ESTAR PERGUNTANDO ALGO.
+The PC answered, but the stream didn't come through. Allow Sunshine in the PC's firewall.	O PC RESPONDEU, MAS A TRANSMISSÃO NÃO CHEGOU. LIBERE O SUNSHINE NO FIREWALL DO PC.
+No picture arrived. Allow Sunshine in the PC's firewall.	NENHUMA IMAGEM CHEGOU. LIBERE O SUNSHINE NO FIREWALL DO PC.
+The PC refuses to show protected content.	O PC NÃO MOSTRA CONTEÚDO PROTEGIDO.
+The connection broke off. A on the game continues where it was.	A CONEXÃO CAIU. A NO JOGO CONTINUA DE ONDE ESTAVA.
+On the PC, open Sunshine from the tray icon, or this page in a browser:	NO PC, ABRA O SUNSHINE PELO ÍCONE, OU ESTA PÁGINA NUM NAVEGADOR:
+Your browser warns once, because the page is your PC's own. Then pick this handheld and type:	O NAVEGADOR AVISA UMA VEZ, PORQUE A PÁGINA É DO SEU PC. DEPOIS ESCOLHA ESTE PORTÁTIL E DIGITE:
+Or do it on your phone	OU FAÇA PELO TELEFONE
+Waiting for the code...	ESPERANDO O CÓDIGO...
+The code was wrong or came too late. Try again for a new one.	O CÓDIGO ESTAVA ERRADO OU CHEGOU TARDE. TENTE COM OUTRO.
+Waking the PC...	ACORDANDO O PC...
+Looking for the PC...	PROCURANDO O PC...
+Moonlight couldn't be started.	O MOONLIGHT NÃO INICIOU.
+Starting the stream...	INICIANDO A TRANSMISSÃO...
+The stream didn't start.	A TRANSMISSÃO NÃO INICIOU.
+Closing it on the PC...	FECHANDO NO PC...
+Reading its games...	LENDO OS JOGOS...
+The PC didn't close it.	O PC NÃO FECHOU.
+Put Sunshine on your PC. It is free, and this finds it by itself when both are on the same network.	INSTALE O SUNSHINE NO PC. É GRÁTIS, E É ACHADO SOZINHO QUANDO OS DOIS ESTÃO NA MESMA REDE.
+Hold START for a second: the left stick becomes a mouse, A clicks. Again to go back.	SEGURE START UM SEGUNDO: A ALAVANCA ESQUERDA VIRA MOUSE, A CLICA. DE NOVO PARA VOLTAR.
+BUTTONS: BY LETTER, A is A. BY PLACE, the bottom button is A as on an Xbox pad. RACING, the right stick is gas and brake.	BOTÕES: POR LETRA, A É A. POR POSIÇÃO, O DE BAIXO É A COMO NUM CONTROLE XBOX. CORRIDA, A ALAVANCA DIREITA É ACELERADOR E FREIO.
+A cable from the PC to the router, and 5 GHz Wi-Fi here, do more against delay than any setting.	UM CABO DO PC AO ROTEADOR, E WI-FI DE 5 GHZ AQUI, TIRAM MAIS ATRASO QUE QUALQUER AJUSTE.
+No PC found. Is Sunshine running on it?	NENHUM PC ENCONTRADO. O SUNSHINE ESTÁ ABERTO NELE?
+Looking for your PC...	PROCURANDO SEU PC...
+It needs a new code to play from it again.	PRECISA DE UM CÓDIGO NOVO PARA JOGAR DELE DE NOVO.
+Four numbers, such as 192.168.1.20	QUATRO NÚMEROS, COMO 192.168.1.20
+Asking the PC...	PERGUNTANDO AO PC...
+Couldn't save the note. Is the card full?	NÃO DEU PARA SALVAR A NOTA. CARTÃO CHEIO?
+This game's note file holds more than this screen can keep, so it is only shown.	AS NOTAS DESTE JOGO NÃO CABEM AQUI, ENTÃO SÓ SÃO MOSTRADAS.
+Couldn't make the page for the phone.	NÃO DEU PARA CRIAR A PÁGINA PARA O TELEFONE.
+Couldn't start the page for the phone.	NÃO DEU PARA INICIAR A PÁGINA PARA O TELEFONE.
+Scan this with your phone.	LEIA COM O TELEFONE.
+Your phone is there. Write the note on it.	SEU TELEFONE ESTÁ AÍ. ESCREVA A NOTA NELE.
+What you type is encrypted with this code.	O QUE VOCÊ ESCREVE É CIFRADO COM ESTE CÓDIGO.
+No note came.	NENHUMA NOTA CHEGOU.
+No notes. The menu is locked.	SEM NOTAS. O MENU ESTÁ BLOQUEADO.
+Delete this note?	APAGAR ESTA NOTA?
+This game can't have notes.	ESTE JOGO NÃO PODE TER NOTAS.
+No pictures yet.	NENHUMA FOTO AINDA.
+Put them on the card in MEDIA/Photos. Folders in there become albums. JPEG, PNG, WebP, GIF, BMP and the HEIC pictures of phones are shown.	PONHA EM MEDIA/PHOTOS NO CARTÃO. AS PASTAS VIRAM ÁLBUNS. MOSTRA JPEG, PNG, WEBP, GIF, BMP E AS FOTOS HEIC DO TELEFONE.
+The settings could not be read.	NÃO DEU PARA LER OS AJUSTES.
+There are no games on the card yet.	AINDA NÃO HÁ JOGOS NO CARTÃO.
+This station's address doesn't work	O ENDEREÇO DESTA ESTAÇÃO NÃO FUNCIONA
+Couldn't load. A tries again	NÃO CARREGOU. A TENTA DE NOVO
+Press Y on a station to keep it here	APERTE Y NUMA ESTAÇÃO PARA GUARDAR
+No stations found	NENHUMA ESTAÇÃO
+Couldn't save the favorite	NÃO DEU PARA SALVAR O FAVORITO
+Part of the station's name	PARTE DO NOME DA ESTAÇÃO
+On your computer, in a terminal	NO COMPUTADOR, NUM TERMINAL
+Password, new each time	SENHA, NOVA A CADA VEZ
+First time, your computer should show	NA PRIMEIRA VEZ, O COMPUTADOR DEVE MOSTRAR
+Someone is	ALGUÉM ESTÁ
+Several are	VÁRIOS ESTÃO
+Anyone nearby can join it and try to get in. Turn remote access on anyway?	QUALQUER UM PERTO PODE ENTRAR NA REDE E TENTAR. LIGAR O ACESSO REMOTO?
+Turning it off ends the connection.	DESLIGAR ENCERRA A CONEXÃO.
+The handheld went to sleep, so it was turned off.	O PORTÁTIL DORMIU, ENTÃO FOI DESLIGADO.
+The handheld is locked, so it was turned off.	O PORTÁTIL ESTÁ BLOQUEADO, ENTÃO FOI DESLIGADO.
+The Wi-Fi network changed or was lost, so it was turned off.	A REDE WI-FI MUDOU OU CAIU, ENTÃO FOI DESLIGADO.
+Somebody typed five wrong passwords, so the door is shut.	ALGUÉM DIGITOU CINCO SENHAS ERRADAS, ENTÃO A PORTA FECHOU.
+Nobody was connected for half an hour, so it was turned off.	NINGUÉM CONECTOU EM MEIA HORA, ENTÃO FOI DESLIGADO.
+Remote access couldn't start or stopped.	O ACESSO REMOTO NÃO INICIOU OU PAROU.
+Not available while the handheld is locked.	INDISPONÍVEL COM O PORTÁTIL BLOQUEADO.
+Anyone with its password can read, change and delete everything here, saves too.	QUEM TIVER A SENHA PODE LER, MUDAR E APAGAR TUDO, SAVES TAMBÉM.
+A game is still saving. Try again in a moment.	UM JOGO AINDA ESTÁ SALVANDO. TENTE DAQUI A POUCO.
+Your own: images/NAME.png beside the games	AS SUAS: IMAGES/NAME.PNG JUNTO DOS JOGOS
+The card is full or can't be written. What is done is kept.	O CARTÃO ESTÁ CHEIO OU NÃO GRAVA. O QUE FOI FEITO FICA.
+Making video clip %d of %d	CRIANDO CLIPE %d DE %d
+New games: open this again.	JOGOS NOVOS: ABRA ISTO DE NOVO.
+Join your Wi-Fi once, then it goes on by itself.	CONECTE UMA VEZ AO SEU WI-FI E ELE SEGUE SOZINHO.
+This card has no Wi-Fi.	ESTE CARTÃO NÃO TEM WI-FI.
+The date is wrong, so no server can be trusted.	A DATA ESTÁ ERRADA, NENHUM SERVIDOR É CONFIÁVEL.
+No connection. What is done is kept.	SEM CONEXÃO. O QUE FOI FEITO FICA.
+The picture server asks for a short break.	O SERVIDOR DE IMAGENS PEDE UMA PAUSA.
+Connecting to Wi-Fi	CONECTANDO AO WI-FI
+Looking at your games	OLHANDO SEUS JOGOS
+A part of this app is damaged. Add it again.	PARTE DO APP ESTÁ DANIFICADA. ADICIONE DE NOVO.
+The list of games isn't ready yet. Go back to the menu and try again in a minute.	A LISTA DE JOGOS NÃO ESTÁ PRONTA. VOLTE AO MENU E TENTE EM UM MINUTO.
+One moment	UM MOMENTO
+A program is still running. Leaving ends it.	HÁ UM PROGRAMA RODANDO. SAIR O ENCERRA.
+Commands here can change and delete anything on the card, also games and saves.	OS COMANDOS AQUI PODEM MUDAR E APAGAR TUDO NO CARTÃO, INCLUSIVE JOGOS E SAVES.
+This file could not be read.	NÃO DEU PARA LER ESTE ARQUIVO.
+No license files on this system.	NENHUM ARQUIVO DE LICENÇA.
+Five minutes left	FALTAM CINCO MINUTOS
+Time is up. Save now: sleeping in a minute	ACABOU. SALVE JÁ: SUSPENDE EM UM MINUTO
+Time is up	O TEMPO ACABOU
+PLAYER 1	JOGADOR 1
+PLAYER %.9s	JOGADOR %.9s
+SAVING THE LAST GAME	SALVANDO O ÚLTIMO JOGO
+NOT CHANGED	NÃO MUDOU
+The card did not take it. Maybe it is full.	O CARTÃO NÃO ACEITOU. TALVEZ ESTEJA CHEIO.
+GUEST	CONVIDADO
+ADD A PLAYER	ADICIONAR JOGADOR
+PLAYING	JOGANDO
+KID	CRIANÇA
+UP TO 16 LETTERS	ATÉ 16 LETRAS
+SOMEONE NEW	ALGUÉM NOVO
+NO MORE ROOM	NÃO CABE MAIS
+Seven players and a guest can share this handheld.	CABEM SETE JOGADORES E UM CONVIDADO.
+%s AGAIN	%s DE NOVO
+WHO IS PLAYING?	QUEM VAI JOGAR?
+This card has had too many players.	ESTE CARTÃO JÁ TEVE JOGADORES DEMAIS.
+NOT A KID	NÃO É CRIANÇA
+THIS IS A KID	É CRIANÇA
+NAME	NOME
+The menu locks when this player is chosen, and shows only this player's Favorites. Hold L1 L2 R1 R2 and press SELECT to unlock.	O MENU TRAVA AO ESCOLHER ESTE JOGADOR E SÓ MOSTRA OS FAVORITOS DELE. SEGURE L1 L2 R1 R2 E APERTE SELECT PARA DESTRAVAR.
+STILL PLAYING	AINDA JOGANDO
+Choose someone else first.	ESCOLHA OUTRO ANTES.
+REMOVE THIS PLAYER?	REMOVER ESTE JOGADOR?
+The name leaves the list. The saves stay on the card, and ADD A PLAYER brings both back.	O NOME SAI DA LISTA. OS SAVES FICAM NO CARTÃO, E ADICIONAR JOGADOR TRAZ OS DOIS DE VOLTA.
+START FRESH	COMEÇAR DO ZERO
+KEEP THE LAST SAVES	MANTER OS ÚLTIMOS SAVES
+START FRESH?	COMEÇAR DO ZERO?
+This deletes what the last guest saved. Nobody else's saves are touched.	ISTO APAGA O QUE O ÚLTIMO CONVIDADO SALVOU. OS SAVES DOS OUTROS NÃO SÃO TOCADOS.
+The last guest's saves could not be deleted.	NÃO DEU PARA APAGAR OS SAVES DO ÚLTIMO CONVIDADO.
+PLAYERS	JOGADORES
+EVERYONE HAS THEIR OWN SAVES AND LISTS	CADA UM COM SEUS SAVES E LISTAS
+CHOOSE WHO IS PLAYING	ESCOLHA QUEM JOGA
+A PLAY   X CHANGE   B BACK	A JOGAR   X MUDAR   B VOLTAR
+Files you made with it stay on the card.	OS ARQUIVOS FEITOS COM ELE FICAM NO CARTÃO.
+Set it up in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again.	CONFIGURE EM AJUSTES > REDE > WI-FI. SEM WI-FI, COPIE UM ARQUIVO .BIRDAPP DO COMPUTADOR PARA O CARTÃO E ABRA ISTO DE NOVO.
+Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again.	SEM WI-FI, COPIE UM ARQUIVO .BIRDAPP DO COMPUTADOR PARA O CARTÃO E ABRA ISTO DE NOVO.
+You can add it again later.	VOCÊ PODE ADICIONAR DE NOVO DEPOIS.
+Bluetooth: more lag, worse with pad or headset	BLUETOOTH: MAIS ATRASO, PIOR COM CONTROLE OU FONE
+Looking for the other handheld...	PROCURANDO O OUTRO PORTÁTIL...
+On the other handheld: Play > Together, the same game, Join on shared Wi-Fi, this code. Then press A here. Use a Wi-Fi you trust.	NO OUTRO PORTÁTIL: JOGAR > TOGETHER, O MESMO JOGO, ENTRAR NO WI-FI COMPARTILHADO, ESTE CÓDIGO. DEPOIS APERTE A AQUI. USE UM WI-FI DE CONFIANÇA.
+On the other handheld: Play > Together, the same game, Join, this code. Then press A here.	NO OUTRO PORTÁTIL: JOGAR > TOGETHER, O MESMO JOGO, ENTRAR, ESTE CÓDIGO. DEPOIS APERTE A AQUI.
+In the game, open its ad hoc multiplayer.	NO JOGO, ABRA O MULTIJOGADOR AD HOC.
+The other handheld is linked.	O OUTRO PORTÁTIL ESTÁ LIGADO.
+Connecting to your Wi-Fi...	CONECTANDO AO SEU WI-FI...
+No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.	SEM WI-FI. CONFIGURE ANTES EM AJUSTES > REDE > WI-FI.
+Turning Bluetooth on...	LIGANDO O BLUETOOTH...
+Bluetooth did not start.	O BLUETOOTH NÃO INICIOU.
+Opening the link...	ABRINDO A LIGAÇÃO...
+The link did not open. Try Host on shared Wi-Fi.	NÃO ABRIU. TENTE ANFITRIÃO NO WI-FI.
+Getting the game ready...	PREPARANDO O JOGO...
+The game could not be made ready. Open it once from Play.	NÃO DEU PARA PREPARAR O JOGO. ABRA UMA VEZ EM JOGAR.
+Too many wrong codes. The link is closed.	CÓDIGOS ERRADOS DEMAIS. A LIGAÇÃO FECHOU.
+Closing the link...	FECHANDO A LIGAÇÃO...
+Not found. Check the code, and that both are on the same Wi-Fi.	NÃO ENCONTRADO. CONFIRA O CÓDIGO E SE OS DOIS ESTÃO NA MESMA REDE.
+Looking for the other handheld over Bluetooth...	PROCURANDO O OUTRO PORTÁTIL POR BLUETOOTH...
+Not found. Check the code, and that the other screen still shows it.	NÃO ENCONTRADO. CONFIRA O CÓDIGO E SE A OUTRA TELA AINDA O MOSTRA.
+The other game did not start.	O OUTRO JOGO NÃO INICIOU.
+Host on Bluetooth	ANFITRIÃO POR BLUETOOTH
+Join on Bluetooth	ENTRAR POR BLUETOOTH
+Host on shared Wi-Fi	ANFITRIÃO NO WI-FI COMUM
+Join on shared Wi-Fi	ENTRAR NO WI-FI COMUM
+Getting ready...	PREPARANDO...
+Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	ABRA O JOGO UMA VEZ EM JOGAR E VOLTE. FUNCIONA COM GAME BOY, GAME BOY COLOR, NES, SNES, MEGA DRIVE, MASTER SYSTEM, PC ENGINE, ATARI 2600, ARCADE E PSP.
+SAVE LAST 30 SECONDS	SALVAR ÚLTIMOS 30 S
+AS A FILM IN WATCH	COMO FILME EM ASSISTIR
+GUIDE	GUIA
+DOWNLOAD GUIDE	BAIXAR GUIA
+MENU + Y OPENS IT FROM THE GAME	MENU + Y ABRE DURANTE O JOGO
+FROM STRATEGYWIKI, OVER WI-FI	DO STRATEGYWIKI, POR WI-FI
+WHAT YOU WROTE ABOUT THIS GAME	O QUE VOCÊ ESCREVEU DESTE JOGO
+QUIT GAME	SAIR DO JOGO
+CONTINUE	CONTINUAR
+A AGAIN TO DO IT	A DE NOVO PARA FAZER
+IT COULD NOT BE SAVED	NÃO DEU PARA SALVAR
+%s JUST NOW	%s AGORA MESMO
+%s %lld MIN AGO	%s HÁ %lld MIN
+%s %lld H AGO	%s HÁ %lld H
+%s %lld %s AGO	%s HÁ %lld %s
+DAY	DIA
+AUTO	AUTO
+REPLACES THE ONE SAVED	TROCA O QUE ESTÁ SALVO
+KEEPS THE OLDER ONES	MANTÉM OS ANTERIORES
+THIS PLACE IS FREE	ESTE ESPAÇO ESTÁ LIVRE
+NOTHING SAVED HERE	NADA SALVO AQUI
+UNDO LOAD	DESFAZER CARREGAR
+BACK TO WHERE YOU WERE BEFORE LOADING	VOLTA AONDE VOCÊ ESTAVA ANTES DE CARREGAR
+UNDO SAVE	DESFAZER SALVAR
+BRINGS BACK THE STATE THAT WAS REPLACED	TRAZ DE VOLTA O ESTADO SUBSTITUÍDO
+KEEP THIS SONG	GUARDAR ESTA MÚSICA
+PUTS IT IN LISTEN	PÕE EM OUVIR
+PERFORMANCE	DESEMPENHO
+SPEED AND LOAD WHILE YOU PLAY THIS GAME	VELOCIDADE E CARGA ENQUANTO JOGA ESTE
+RESTART GAME	REINICIAR JOGO
+WHAT ISN'T SAVED IN THE GAME IS LOST	O QUE NÃO ESTÁ SALVO NO JOGO SE PERDE
+ALL SETTINGS	TODOS OS AJUSTES
+PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS	IMAGEM, BOTÕES, TRAPAÇAS, DISCOS E OPÇÕES DO SISTEMA
+NEXT 	PRÓXIMO 
+STAY 	FICAR 
+A game's last save is not on the card yet, and it is not clear whose it is. Restart: the save is kept on the card.	O ÚLTIMO SAVE DE UM JOGO NÃO ESTÁ NO CARTÃO, E NÃO SE SABE DE QUEM É. REINICIE: ELE FICA GUARDADO NO CARTÃO.
+A game's last save does not fit on the card yet. Make room, then choose again. If that does not help, start that game once more and leave it.	O ÚLTIMO SAVE DE UM JOGO AINDA NÃO CABE NO CARTÃO. LIBERE ESPAÇO E ESCOLHA DE NOVO. SE NÃO ADIANTAR, ABRA ESSE JOGO MAIS UMA VEZ E SAIA.
+PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	IMAGEM, BOTÕES, TRAPAÇAS, OPÇÕES DO JOGO
+DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	MENU DO DRASTIC: ESTADOS, TELAS, BOTÕES
+IN USE	EM USO
+LANGUAGE	IDIOMA
+COPY A FILE TO BIRD/LANGUAGES	COPIE O ARQUIVO PARA BIRD/LANGUAGES
+A CHOOSE   	A ESCOLHER   
+START PICTURE	IMAGEM INICIAL
+SHOW THIS WHEN THE HANDHELD STARTS?	MOSTRAR ESTA AO LIGAR O APARELHO?
+NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	ESCOLHA EM AJUSTES > APARÊNCIA > IMAGEM INICIAL

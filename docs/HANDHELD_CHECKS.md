@@ -9,7 +9,7 @@ minimum and the 70% cap.
 
 Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
 [build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
-PaperPlane: checks written for B move to A. Trials
+build 18 again since 2026-12-24, so checks written for B can run there. Trials
 are off by default and stay out of an ordinary build.
 
 ## Order of work
@@ -34,7 +34,7 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
    GameMaker port, one other engine), at least ten presses each, median and range. Record
    them in GAMING_STACK. Phases 2 to 4 are judged against these numbers.
 3. Done: all three units report [panel 305201](BASELINE.md#panels), the original.
-4. **B5b, then B5.** A 120 Hz look with dani watching, then the screen rates.
+4. Done: B5b and B5, the 120 Hz and console rate looks, passed on A.
 5. **The next ordinary build:** P1, P3, P4, B6, B6c, and `bird-ready`'s real
    gain in [start-up](BASELINE.md). With the narrower device replay, compare with build 13:
    the same modules in `lsmod`, the same records for block, net, rfkill and usb, Tools >
@@ -83,8 +83,7 @@ Times are guesses.
 10. The device checks in [HDMI](HDMI.md): picture and sound at start with and without the TV, plugged in and pulled out during music.
 
 **Watching the screen on B, about 15 minutes**
-11. The console rates (B5, 2 minutes, any unit with build 17 or newer), 120 Hz for a minute (B5b), first light (P2)
-    and how films look (B17, item 4).
+11. First light (P2) and how films look (B17, item 4).
 
 **Watching and listening on A, about 10 minutes**
 11b. Press a button when the bar breaks, then hear or record the tones (A1).
@@ -175,13 +174,20 @@ Watch for these:
 - **M6 Chevrons around values:** Manage > Content, Battery and Home tiles show `<` and `>` around each value, clear at arm's length, also on the longest row in each language.
 - **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game. In a RetroArch, a PSP and a DS game the menu button opens nothing while locked. Set an unlock code: a wrong one stays locked, the right one unlocks.
 - **M8 Search:** [the rules](MENU.md#search). Play > Search: type a few letters quickly and watch that every press shows at once, with the whole library. Play a result and leave the game: the same letters and row are back. Menu from the keyboard and back. Do the letters read well at arm's length?
+- **M9 Collections:** [the rules](COLLECTIONS.md). Host-tested only.
+  1. Against the build before: first picture, step in a list and return from a game, no change expected.
+  2. Does the printed Y open "Add to" and the printed X pick a random game? In the keyboard, which printed button is "Y PAGE"? The Wi-Fi screen numbers X and Y the other way round from the menu, so one of them may name the wrong one.
+  3. Make, fill, rename and delete a collection. Restart: all is there. How long from A on New collection to the keyboard, and from START back to the menu?
+  4. Start a song from a collection with several: it plays on, the bumpers skip, and the chosen song is first.
+  5. Rename a listed game on a computer after one start with it listed, start twice: it is still in the list.
 - **M9 Emulator and power:** [the rules](MENU.md#emulator-and-power). Start on Game Boy, choose mGBA, play: the old save is not there; save, go back to Gambatte: the old save is. Start on one game, choose Saver, and see `scaling_max_freq` drop in it and not in the next game. Mega Drive with PicoDrive and one arcade game with the other core start. Also from a search result and after a restart.
 - **PL1 to PL10 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) comes first: it guards saves.
 - **M5 Languages:** [the rules](LANGUAGES.md). The card needs `Bird/languages/es.birdlang` and `pt.birdlang`, from `generate-launcher-menu.py --languages`.
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
   3. Restart: how long is English visible before the words change? Play a game and come back: Spanish from the first picture.
-- **M2 Does the boot ROM use the clock's words?** Read only: copy the boot ROM with `sunxi-fel` and search it for 0x07000100 to 0x0700013c. Until then [the tiles stay out of them](MENU.md#the-first-picture).
+  4. A on Language: choose another on the screen, and the menu comes back in it on the same row. X removes one. Downloading needs a published release.
+- **M2 Does the boot ROM use the clock's words?** The public H616 ROM does not ([BOOT_ROM](BOOT_ROM.md)): `rom-facts.py` shows whether that is this chip's ROM. Read only: copy the boot ROM with `sunxi-fel` and search it for 0x07000100 to 0x0700013c. Until then [the tiles stay out of them](MENU.md#the-first-picture).
 - **B2b Rows of parts left out:** with a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, PORTMASTER and IMPORT SAVES are gone, and so is the page Saves. Still right on the first frame after a game.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
 - **B4 Heat (f7158aa):** both trips bind on B, and the 60 °C step [slows nothing](GAMING_STACK.md#hardware-facts-that-shape-policy). Left: thirty minutes of a heavy game with the clock logged. Under 70 °C it stays at 1416 MHz; above, it drops and comes back.
@@ -203,21 +209,33 @@ Watch for these:
   4. **Whoever has the unit** then reads `/tmp/refresh.json` and runs `bird-dim on`. Passed: `"end":"done"`,
      `"restored":true`, every stay `"missed":0`, `ms.p50` within 0.05 of 1000 / `hz` (16.74, 16.64, 16.69, 16.71,
      20.00, 20.12, so the panel really took the totals) and `switch_ms` under 100 (a full mode switch is over 200).
-- **B5d Screen rates in games (after B5 passes; trial build with `panel_rates=1` in tools/system/kernel.sh):**
-  nothing here needs dani except the lid. No record becomes a default before this.
-  1. Start and leave a GBA game 20 times. With `echo 2 >/sys/module/drm/parameters/debug` around one of them, the
-     kernel log says "Retiming to 826 x 527 totals", then "813 x 533", with no "Disabling the CRTC" in between.
-  2. Time launch and return against the same build with `panel_rates=0` with `bird-bench.py`. The new totals are
-     written in the blank that already ends the mode switch, so expect no difference.
-  3. Back at 813 x 533 after a normal exit, the exit chord, a killed RetroArch, a killed RetroArch with
-     `/run/bird/quick-close` present, and the lid closed and opened during the game and at the menu.
-  4. A GBA, a SNES and a 50 Hz game, ten minutes each: the log line "Content mode" names the record, no sound
+  **Ran on A, 2026-12-24 (isolated, build 18, n=1 each):** every number passed: 0 missed at 59.73, 60.10, 59.92, 59.83, 50.00 and
+  49.70 Hz, switches 67 to 74 ms there and 50 to 54 back, mode restored. dani watched and saw no difference between
+  any of them, 50.00 and 49.70 included. **B5 passed on A.**
+- **B5d Screen rates in games (trial kernel from the build-20 tree with `panel_rates=1`, started from memory):**
+  nothing here needs dani except the lid, in step 4. `panel_rates` stays 0 in
+  [kernel.sh](../tools/system/kernel.sh) until this passes; then it becomes 1. The control is a kernel from the same
+  tree as it is (`panel_rates=0`), also from memory. Build 19 is no control: build 20 changes how RetroArch starts.
+  0. `cat /sys/bus/spi/devices/spi0.0/panel_id` prints 305201, the original panel. Any other: stop.
+  1. Menu on screen, `bird-dim off`: `/tmp/refresh-look --console >/tmp/refresh.json`, with B5's pass marks. Nobody
+     has to watch. This is the first run on a unit of the totals written from the interrupt.
+  2. Start and leave a GBA game 20 times. With `echo 2 >/sys/module/drm/parameters/debug` around one of them, the
+     kernel log says "Retiming to 826 x 527 totals", then "813 x 533", with no "Disabling the CRTC" in between. Then
+     `echo 0` to the same file.
+  3. Cost of the switch: GBA launch and return with `bird-bench.py`, trial against control, ABBA. The new totals are
+     written in the blank that already ends the mode set, so expect no difference.
+  4. After each of these the panel is back at 813 x 533: a normal exit, the exit chord, a killed RetroArch, a killed
+     RetroArch with `/run/bird/quick-close` present, and the lid closed and opened during the game and at the menu.
+     To read it, `echo 2` as above before the way out: the last "Retiming to" or mode line names it.
+  5. A GBA, a SNES and a 50 Hz game, ten minutes each: the log line "Content mode" names the record, no sound
      crackle, no late pictures in `play-trace`.
 - **B5b 120 Hz first look, needs dani watching:** one minute, then back to 60 Hz. B already advertises the 52 MHz mode, so this needs no trial build, only [refresh-look](../tools/a53/README.md#a-look-at-another-refresh-isolated-lab-only) over SSH with the menu on screen. Without arguments it shows 60 Hz for three seconds, 120 Hz for a minute and 60 Hz again. Any button stops it and brings 60 Hz back. It refuses a panel that isn't the original.
   1. dani watches for flicker, lines, wrong colors, a shifted picture, and how long the screen is dark at each switch. Any of these: press any button. At 120 Hz the upper white block should move clearly smoother than the lower one.
   2. Vblank intervals are about 8.33 ms during the minute and 16.67 ms after it. The menu comes back and takes buttons.
   3. It is a look, not a change of default. The rest is the [physical screen gate](DISPLAY_REFRESH_PROPOSAL.md#needs-mac-physical-screen-gate).
-- **B5c 60 to 120 Hz with the screen on (same trial build):** the mode list has twelve extra 720 x 480 modes on the original panel, six of them at 52 MHz. `refresh-look --home 26000:826x527 --look 52000:826x527 --swaps 20 --seconds 3` switches 20 times. `switch_ms` stays near one refresh instead of about 250. The log says "Retiming to" and never "Disabling the CRTC". dani looks for a flash, a roll or a dark moment. Any of these: 120 Hz goes back to the full switch.
+  **Ran on A, 2026-12-24 (isolated, build 18, n=1): passed as a look.** 7,201 refreshes at 120.00 Hz, 0 missed, 8.33 ms (7.95 to
+  8.72). The full mode switch took 413 ms there and 437 back. dani saw the upper block clearer than the lower one and named no fault.
+- **B5c 60 to 120 Hz with the screen on (trial kernel, `panel_rates=2`):** the mode list has twelve extra 720 x 480 modes on the original panel, six of them at 52 MHz. `refresh-look --home 26000:826x527 --look 52000:826x527 --swaps 20 --seconds 3` switches 20 times. `switch_ms` stays near one refresh instead of about 250. The log says "Retiming to" and never "Disabling the CRTC". dani looks for a flash, a roll or a dark moment. Any of these: 120 Hz goes back to the full switch.
 - **P1 Panel ID only in setup (h700-panel-id.patch, default kernel):** the canonical kernel build ends with both display trees at their pinned hashes. On A, B and C the picture comes up as before, `cat /sys/bus/spi/devices/spi0.0/panel_id` prints 305201 with the screen on, and the start log has no "MIPI Display ID" line. Compare `bird-bench.py boot` with the baseline. Open the file twenty times during a game: no glitch. Setup does not use it yet ([PROVISIONING](PROVISIONING.md#which-panel-source-and-host-only)).
 - **P3 Built-in inputs without checks (default build):** the menu takes buttons at the first picture and its log says `input /dev/input/event4`. The same after leaving a game, and with a USB pad plugged in from the start. Lid closed and opened, volume and power keys in a game, buttons in a film, L2 and R2 at power-on. With the HDMI tree: a TV keeps standby away, and without one the lid still works. Every new kernel first passes `tools/cloud/check-boot-order.py`, because the numbers now stand alone.
 - **P4 Saves right after a rename (exfat-rename.patch, default kernel):** the patch applies with no fuzz and the canonical build ends. On B, save a state in a game whose state name is shorter than its temporary name by a [15-character step](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22), hold power until off within 5 seconds, put the card in the Mac and run `diskutil unmount` and `fsck_exfat -n` on BIRD-DATA: no file is reported. Do the same once on build 12 to see it fail. Until this kernel is on a unit, answer no when a repair tool offers to delete a file on its card: birdOS can still read it, and a clean shutdown puts it right.
@@ -351,6 +369,8 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
 | Remote access, SSH and SFTP (R1 to R7, in no build) | [REMOTE_ACCESS](REMOTE_ACCESS.md#on-a-handheld) | Host-tested with a real sshd, on no unit |
 | RomM, own cloud, Tailscale, Syncthing (need the app hooks) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, in build 17, not run |
+| ScummVM (in no build): a game with a `Name.scummvm` file starts with its theme and fonts, the pointer is usable with the stick, saving in the game and going back to the menu work, and a card without the part shows no ScummVM games | [configurator](../configurator/README.md) | Built in the cloud, on no unit |
+| Missing BIOS message (in no build): an Atari ST or Lynx game without its file shows the name, A goes back to the menu; with the file it starts | `run-content.sh`, `missing_bios` | Screen seen under emulation only |
 | New game systems (in no build): for each folder, a game starts, has sound, saves, loads a state and leaves to the menu; 3D speed of Vircon32 and Quake; Atari ST and X68000 key controls with only the buttons; Doom and Cave Story find their files | [configurator](../configurator/README.md) table | Built in the cloud, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |
@@ -379,11 +399,14 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Moonlight: delay part by part, Wi-Fi, buttons, sound (M1 to M9; the decoder needs a kernel with it) | [MOONLIGHT](MOONLIGHT.md#on-a-handheld) | Tested in an emulated machine against a real PC program, on no unit |
 | Themes: start time with none, one, several and one chosen, and the way back (TH1 to TH7, not in build 17) | [FRONTENDS](FRONTENDS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Play > Together: two units, link and two players, saves (N1 to N11, and the round trip over Wi-Fi and Bluetooth, which needs no build) | [NETPLAY](NETPLAY.md#on-a-handheld) | Wi-Fi hosting measured on A and C. Bluetooth re-test owed |
-| The menu inside a game (GM1 to GM9, needs the next RetroArch) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | Host-tested, tried with the real RetroArch on a computer, on no unit |
+| The menu inside a game (GM1 to GM12, needs the next RetroArch, PPSSPP and kiosk) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | Host-tested, tried with the real RetroArch on a computer, on no unit |
 | Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | Host-tested, on no unit |
 | Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |
 | Game notes (NT1 to NT3, needs the in-game menu) | [notes](../apps/notes/README.md#on-a-handheld) | Host-tested, on no unit |
-| Menu sounds, music, screensaver and clips (MS1 to MS7, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
+| Menu sounds, music, screensaver and clips (MS1 to MS10, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
+| Screen colours app (S1 to S6, needs the app). No unit has read the panel's colour registers yet | [screen](../apps/screen/README.md#on-a-handheld) | Host-tested, on no unit |
+| Battery history app (H1 to H3, needs the app) | [battery](../apps/battery/README.md#on-a-handheld) | Host-tested, on no unit |
+| Start picture (SP1 to SP4, for build 20) | [START_PICTURE](START_PICTURE.md#on-a-handheld) | Host-tested, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 
@@ -402,6 +425,13 @@ Settings are under Manage > Appearance.
 6. **MS6** Game clips on, then open the scraper with a video on the card (S7). Rest on that game: the clip starts
    after a second. Hold down through the list: scrolling is as fast as without clips.
 7. **MS7** An hour on battery with music in the menu, and one without, to see what it costs.
+8. **MS8** Clicks on, restart, press down as soon as the menu shows, again and again. **dani listens:** is the very
+   first press heard, how late is it, and is there a pop when the speaker comes on or a second or two later, when the
+   sound service takes over?
+9. **MS9** Clicks on, choose a game as early as possible: it starts at its usual time with its sound. Then with volume
+   0 and with headphones plugged in: early clicks follow both.
+10. **MS10** Apps ready with clicks on against off, 8 starts each: no more than 10 ms later. With clicks off, no
+    `bird-click` was started (no `/run/bird-click`).
 
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.

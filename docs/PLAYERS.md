@@ -13,7 +13,7 @@ unit ([what a unit must check](#on-a-handheld)).
 | --- | --- |
 | Saves in games, of every system, with DS, PSP, the Dreamcast memory card and OpenBOR | Games, music, books, films and where each was left off |
 | Save states, and going on where a game was left | **Ports: one set of saves.** A guest can't start them or PortMaster |
-| Recent, Favorites (collections follow when they are on main) | Settings, emulator choices, buttons, themes, Wi-Fi |
+| Recent, Favorites, [collections](COLLECTIONS.md) | Settings, emulator choices, buttons, themes, Wi-Fi |
 | Play time, in the [journal](PLAYTIME.md) | Screen time and its limit |
 | DraStic's settings, copied from the first player once | Screenshots, apps and their data |
 
@@ -53,10 +53,10 @@ first player's files, and it is what sync and backup use.
 | --- | --- |
 | `Bird/state/player` | The ID who plays, with a line end. No file, or `1`: the first player |
 | `Bird/players/names` | `ID<tab>NAME<tab>KIND` lines. Kind is `player`, `kid`, `guest` or `removed`. Ignore fields after it. Lost or damaged, the players return as PLAYER 2 and so on, from their folders |
-| `Bird/players/ID/` | `favorites.txt`, `recent.txt` and the folders above |
+| `Bird/players/ID/` | `favorites.txt`, `recent.txt`, `collections/` and the folders above |
 | `Bird/players/ID/key` | Written by the first backup. Says who this is on any card, as a number is only good on one. It goes with a guest's saves, so the next guest never gets the last one's back |
 | `Bird/players/ID/sync/` | Saves a backup replaced, 20 for each game |
-| `/run/bird/player` | Exists while somebody else plays. Their ID, or `-` while the folders are being changed |
+| `/run/bird/player` | Exists while somebody else plays. Their ID, or `-` while the folders are being changed and when nobody's could be put in place |
 
 An ID is up to 16 of `a-z0-9`: a number, or `guest`. A C program reads its lists through
 [bird-player.h](../tools/system/bird-player.h), the menus through [bird-person.h](../launcher/bird-person.h).
@@ -64,13 +64,18 @@ An ID is up to 16 of `a-z0-9`: a number, or `guest`. A C program reads its lists
 ## Rules that keep saves apart
 
 1. **Nobody changes while a save is only in RAM.** Such a save is known by its path, so the next game
-   at that path would take it, or write it into someone else's folder. The screen writes it first, and
-   refuses when the card is full.
+   at that path would take it, or write it into someone else's folder. The screen writes it first, also one
+   the card refused before (`bird-scope save-again`), and refuses while the card is full. Make room and choose again.
+   Only the latest state of a game is tried again: an older one could replace a later one that a killed game left on the card.
+   A refused save whose later one is on the card (`superseded`) is only kept for rescue: it gets its owner's ID
+   in a file `player` and holds nobody up. With nobody's folders in place nothing is written at all.
 2. **The choice is written last.** A power cut in between leaves the player from before.
 3. **Not in place means nothing starts.** A file nobody can read, a missing folder or a failed mount:
    a game, a port and PortMaster only show WHO IS PLAYING?, and Manage > Players puts it right.
-   It never falls back to the first player's saves.
+   It never falls back to the first player's saves. A save still in RAM isn't written either, as its path shows
+   the first player's folder then: a power off keeps it in `Bird/unsaved`, marked `-`.
 4. **A supervisor that starts again** finds the ID or the `-` in `/run/bird/player` and does the folders again.
+   It waits up to 100 s for a save still being written. After that nothing starts, and the folders stay for the stuck writer.
 5. **Older saves are brought over** (`bird-scope adopt`) for the first player only. The screen stops that work and it goes on after.
 6. **An older build** knows none of this and shows the first player's saves. The others' wait on the card.
 
@@ -90,7 +95,8 @@ any one of rules 1, 3 or 4 is found.
 ## Left for later
 
 - Sync with a server for each player, and their own ports' saves.
-- Saves that a power off had to keep in `Bird/unsaved` name their player in a file `player`. Nothing reads it back yet.
+- Saves that a power off had to keep in `Bird/unsaved` name their player in a file `player`, also after a request over USB.
+  No file is the first player, `-` is not known. Nothing reads it back yet.
 
 ## On a handheld
 
@@ -101,7 +107,7 @@ any one of rules 1, 3 or 4 is found.
   goes on where it was left. Then the second player's again.
 - **PL3 Restart** as the second player, cold, with a game chosen as soon as the menu is up: whose save, and how long did it wait
   (`bird player=` in the supervisor's log)? Also Power held in a game, and a pulled battery or a 6 second hold in one.
-- **PL4 Change right after leaving** a PSP or a Dreamcast game: SAVING THE LAST GAME, then the change. With a full card: refused.
+- **PL4 Change right after leaving** a PSP or a Dreamcast game: SAVING THE LAST GAME, then the change. With a full card: refused, and after making room the same choice works without a restart.
 - **PL5 Guest:** a port and PortMaster refuse with a sentence. Start fresh empties the guest's saves only. PLAYER 1's are the same
   bytes before and after (compare a copy on the computer).
 - **PL6 Kid:** choosing locks the menu with only that player's Favorites. The buttons unlock it.

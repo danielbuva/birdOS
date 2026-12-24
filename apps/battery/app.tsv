@@ -1,0 +1,12 @@
+birdapp	1
+id	battery
+number	1
+version	1.0
+name	Battery
+about	Battery history, time left and what each game uses
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/battery
+row	manage.hardware.battery	HISTORY
+use	battery-log
+use	play-log

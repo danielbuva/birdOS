@@ -136,6 +136,11 @@ cores_prepare_source() {
             rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
+        # The engine data is in the system, not on the card. Upstream's Makefile would
+        # also clone its two dependencies, which the lock file already unpacked.
+        scummvm)
+            recipe_patch "$recipe/scummvm-data.patch" -p1 --fuzz=0
+            printf '#!/bin/sh\necho 0\n' >backends/platform/libretro/scripts/configure_submodules.sh ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.
         stella|fuse|gearsystem)
@@ -306,6 +311,8 @@ one() (
         atari800|freechaf|nxengine|o2em|prboom|px68k|tyrquake) ;;
         81|hatari|jaxe|uzem) args=(-f Makefile.libretro) ;;
         sameduck) args=(-C libretro) ;;
+        # The Makefile wants the archive mode inside AR, and a later assignment wins.
+        scummvm) args=(-C backends/platform/libretro platform=unix FORCE_OPENGLES2=1 "AR=$AR cru") ;;
         fmsx) args=(-f /recipe/msx.mk) ;;
         puae2021) args=("LDFLAGS=-Wl,--no-undefined $fixed -lm -lpthread") ;;
         beetle_pce_fast)
@@ -424,6 +431,16 @@ one() (
     "$STRIP" -o "$dest/${core}_libretro.so" "$so"
     chmod 0755 "$dest/${core}_libretro.so"
     install -m 644 "$info" "$dest/${core}_libretro.info"
+    # Themes, fonts and engine files. Upstream's own list, copied instead of zipped.
+    if [[ $core = scummvm ]]; then
+        mkdir -p "$work/shim" "$work/pack/usr/share/scummvm-core"
+        printf '#!/bin/sh\ncp -a "$3"/. "$BIRD_DATA"\n' >"$work/shim/zip"
+        chmod 755 "$work/shim/zip"
+        PATH="$work/shim:$PATH" BIRD_DATA="$work/pack/usr/share/scummvm-core" \
+            bash backends/platform/libretro/scripts/bundle_datafiles.sh "$PWD/backends/platform/libretro" "$PWD" bundle
+        test -s "$work/pack/usr/share/scummvm-core/theme/scummmodern.zip"
+        test -s "$work/pack/usr/share/scummvm-core/extra/fonts.dat"
+    fi
     cd "$dest"
     "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Machine:.*AArch64'
     # A linker without RELR support ignores the option in silence, and so does a

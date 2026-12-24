@@ -165,26 +165,45 @@ static bool native_elsewhere(const struct scope *s)
     return found || !d;
 }
 
-/* ACTIVE while the exact directory holds a process. An emptied directory is
- * collected, as CollectMode=inactive-or-failed would. */
-static int native_inspect(const struct scope *s)
+/* GONE only when the path holds no group of this invocation and no other name
+ * does either. ACTIVE stands for "it is still there". */
+static int native_there(const struct scope *s, const char *path)
 {
-    char path[160], text[64];
     struct stat st;
-    if (!native_path(s->name, NULL, path, sizeof(path)))
-        return UNKNOWN;
     if (stat(path, &st))
         return errno == ENOENT && !native_elsewhere(s) ? GONE : UNKNOWN;
     if ((uint64_t)st.st_ino != native_inode(s))
         return native_elsewhere(s) ? UNKNOWN : GONE;
-    char events[160];
-    int fd = native_path(s->name, "cgroup.events", events, sizeof(events)) ?
-             open(events, O_RDONLY | O_CLOEXEC) : -1;
-    ssize_t n = fd < 0 ? -1 : read(fd, text, sizeof(text) - 1);
-    if (fd >= 0)
-        close(fd);
-    if (n <= 0)
+    return ACTIVE;
+}
+
+/* ACTIVE while the exact directory holds a process. An emptied directory is
+ * collected, as CollectMode=inactive-or-failed would. */
+static int native_inspect(const struct scope *s)
+{
+    char path[160], events[160], text[64];
+    if (!native_path(s->name, NULL, path, sizeof(path)) ||
+        !native_path(s->name, "cgroup.events", events, sizeof(events)))
         return UNKNOWN;
+    ssize_t n;
+    /* The game's owner collects an emptied group and may do so right here.
+     * Linux takes the files away before the folder, so the open or the read
+     * fails while the path still stands. Look again, for 50 ms at most. */
+    for (int tries = 0;; tries++) {
+        int there = native_there(s, path);
+        if (there != ACTIVE)
+            return there;
+        int fd = open(events, O_RDONLY | O_CLOEXEC);
+        n = fd < 0 ? -1 : read(fd, text, sizeof(text) - 1);
+        int why = n < 0 ? errno : 0;
+        if (fd >= 0)
+            close(fd);
+        if (n > 0)
+            break;
+        if (tries == 50 || (why != ENOENT && why != ENODEV))
+            return UNKNOWN;
+        usleep(1000);
+    }
     text[n] = 0;
     if (strstr(text, "populated 0")) {
         rmdir(path);
@@ -347,7 +366,8 @@ static int inspect(struct scope *s, int sig)
         if (result != ACTIVE || !sig)
             return result;
         if ((sig == SIGTERM && !thaw(s)) || !native_signal(s, sig))
-            return UNKNOWN;
+            /* The game may have left, and its group been collected, just now. */
+            return native_inspect(s) == GONE ? GONE : UNKNOWN;
         printf("content_scope=%s invocation=" SD_ID128_FORMAT_STR " action=%s\n",
                s->name, SD_ID128_FORMAT_VAL(s->id), sig == SIGTERM ? "term" : "kill");
         fflush(stdout);
@@ -818,8 +838,8 @@ int main(int argc, char **argv)
         return !strcmp(argv[2], "ports") ? !ports_ready() : part_ready(argv[2]) != PART_READY;
     if (argc == 2 && !strcmp(argv[1], "recover"))
         return recover();
-    if (argc == 2 && !strcmp(argv[1], "save"))
-        return drain_saves();
+    if (argc == 2 && (!strcmp(argv[1], "save") || !strcmp(argv[1], "save-again")))
+        return drain_saves(argv[1][4]);
     if (argc == 2 && !strcmp(argv[1], "adopt"))
         return adopt_all();
     if (argc == 4 && !strcmp(argv[1], "adopt")) {

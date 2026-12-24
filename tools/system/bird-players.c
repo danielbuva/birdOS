@@ -18,9 +18,11 @@
 #include <errno.h>
 #include <ftw.h>
 #include <stdlib.h>
+#include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 
 #define CARD "/run/bird-data/"              /* the card itself, never covered */
 #define PLAYERS CARD "Bird/players/"        /* what may lie on exFAT */
@@ -145,10 +147,43 @@ static bool uncover(void)
     return false;
 }
 
+/* The usual paths show the first person's files then, so "-" stays: nothing may
+ * write by path until somebody is in place (drain_saves, the supervisor). */
 static void nobody(void)
 {
-    if (uncover())
-        unlink(PLAYER_NOW);
+    store(PLAYER_NOW, "-\n");
+    uncover();
+}
+
+static bool in_place(const char *id)
+{
+    char on[PLAYER_ID + 1];
+    return access(PLAYER_NOW, F_OK) ? !strcmp(id, FIRST) : player_read(PLAYER_NOW, on) && !strcmp(on, id);
+}
+
+/* A save on its way to the card is still going to the folders of before. The
+ * queue first, then the one writer, which can outlive a queue that was killed.
+ * Both are held until this program ends. False: it is stuck in the card. The
+ * supervisor waits for us, so the power button would wait too. */
+#ifndef WRITER_SECONDS
+#define WRITER_SECONDS 100      /* two tries of 45 s, and the supervisor's own limit */
+#endif
+static bool after_the_writer(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    const time_t end = t.tv_sec + WRITER_SECONDS;
+    static const char *const locks[] = { "/run/bird/save-queue.lock", "/run/bird/save-writer.lock" };
+    for (int i = 0; i < 2; i++) {
+        int lock = open(locks[i], O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+        while (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) && (errno == EWOULDBLOCK || errno == EINTR)) {
+            clock_gettime(CLOCK_BOOTTIME, &t);
+            if (t.tv_sec >= end)
+                return false;
+            usleep(50000);
+        }
+    }
+    return true;
 }
 
 /* The BIOS files of the card show in a player's own folder. An empty file is
@@ -237,11 +272,18 @@ static bool chosen(char id[PLAYER_ID + 1])
 
 static int enter(void)
 {
-    char id[PLAYER_ID + 1], now[PLAYER_ID + 1] = "";
+    char id[PLAYER_ID + 1];
     bool known = chosen(id);
     /* A supervisor that started again finds it all in place. */
-    if (known && player_read(PLAYER_NOW, now) && !strcmp(now, id))
+    if (known && in_place(id))
         return 0;
+    if (!after_the_writer()) {
+        /* Its folders stay, as it may wake up. With "-" nothing starts and no
+         * other save is written, and a power off keeps what is in RAM. */
+        store(PLAYER_NOW, "-\n");
+        fputs("bird players: a save is stuck on its way to the card\n", stderr);
+        return 1;
+    }
     if (known && put_in_place(id))
         return 0;
     nobody();
@@ -355,6 +397,28 @@ static void new_id(char id[PLAYER_ID + 1])
 
 /* ---- Changing ---- */
 
+static char now[PLAYER_ID + 1];     /* who plays, or empty: nobody's folders are in place */
+
+/* A refused save whose later one is on the card. No start reads it, it is only
+ * kept for rescue, and a power off copies it to the card: under its owner's name. */
+static bool only_for_rescue(const char *claim)
+{
+    char path[320], id[PLAYER_ID + 2] = FIRST;
+    snprintf(path, sizeof(path), "%s/job", claim);
+    if (!access(path, F_OK) || errno != ENOENT)
+        return false;
+    snprintf(path, sizeof(path), "%s/superseded", claim);
+    if (access(path, F_OK))
+        return false;
+    snprintf(path, sizeof(path), "%s/player", claim);
+    if (!access(path, F_OK))
+        return true;
+    if (!player_read(PLAYER_NOW, id) && !access(PLAYER_NOW, F_OK))
+        return false;
+    strcat(id, "\n");
+    return store(path, id);
+}
+
 /* A save that only RAM has. It is kept by its path, and the next game at that
  * path takes it, so it must be on the card before the path is someone else's. */
 static bool saves_waiting(void)
@@ -369,6 +433,8 @@ static bool saves_waiting(void)
         if (strncmp(e->d_name, "unsaved-", 8))
             continue;
         snprintf(path, sizeof(path), "/run/bird/%s", e->d_name);
+        if (only_for_rescue(path))
+            continue;
         DIR *claim = opendir(path);
         /* An empty one is a game that crashed before it wrote anything. */
         if (!claim)
@@ -386,11 +452,17 @@ static bool saves_finished(void)
 {
     if (!saves_waiting())
         return true;
+    if (!*now) {
+        /* Nobody's folders are in place, so it would be written into the first person's. */
+        kit_message("NOT NOW", "A game's last save is not on the card yet, and it is not clear whose it is. "
+                    "Restart: the save is kept on the card.");
+        return false;
+    }
     kit_status("SAVING THE LAST GAME");
     kit_show();
     pid_t pid = fork();
     if (!pid) {
-        execl(CLIENT, CLIENT, "save", (char *)NULL);
+        execl(CLIENT, CLIENT, "save-again", (char *)NULL);
         _exit(127);
     }
     while (pid > 0 && waitpid(pid, NULL, 0) < 0 && errno == EINTR)
@@ -398,9 +470,35 @@ static bool saves_finished(void)
     kit_status("");
     if (!saves_waiting())
         return true;
-    kit_message("NOT NOW", "A save of the last game is not on the card yet. Maybe the card is full. "
-                "Until it is there, nobody else can play.");
+    kit_message("NOT NOW", "A game's last save does not fit on the card yet. Make room, then choose again. "
+                "If that does not help, start that game once more and leave it.");
     return false;
+}
+
+/* The films of Last time go to their games by path (bird-recap.h), behind the
+ * menu. The next person's folders have the same paths, so none may be on its way:
+ * the one being written stops, and the waiting ones are dropped. No save waits
+ * any more, so no new one can come. Until the lock is closed nothing writes. */
+static int stop_films(void)
+{
+    char path[300];
+    struct dirent *e;
+    struct flock whole = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
+    int lock = open("/run/bird/films.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    struct flock holder = whole;
+    if (lock >= 0 && !fcntl(lock, F_GETLK, &holder) && holder.l_type != F_UNLCK && holder.l_pid > 0)
+        kill(holder.l_pid, SIGTERM);
+    while (lock >= 0 && fcntl(lock, F_SETLKW, &whole) && errno == EINTR)
+        ;
+    DIR *dir = opendir("/run/bird");
+    while (dir && (e = readdir(dir)))
+        if (!strncmp(e->d_name, "film-", 5)) {
+            snprintf(path, sizeof(path), "/run/bird/%s", e->d_name);
+            unlink(path);
+        }
+    if (dir)
+        closedir(dir);
+    return lock;
 }
 
 static bool change_to(const struct person *to)
@@ -409,10 +507,13 @@ static bool change_to(const struct person *to)
     bool locked = !access(LOCK_FILE, F_OK);
     if (!saves_finished())
         return false;
+    int films = stop_films();
     snprintf(line, sizeof(line), "%s\n", to->id);
     /* The menu for kids first: a cut in between leaves it locked, not open. */
     bool ok = (to->kind != KID || store(LOCK_FILE, "kids")) && put_in_place(to->id) &&
               (strcmp(to->id, FIRST) ? store(CHOICE, line) : drop(CHOICE));
+    if (films >= 0)
+        close(films);
     if (ok) {
         /* The menu starts on Home and reads whose lists it shows. */
         unlink(MENU_STATE);
@@ -449,7 +550,6 @@ static bool guest_fresh(void)
 
 static struct person *rows[MOST + 1];
 static int row_count;
-static char now[PLAYER_ID + 1];
 static struct person nobody_yet = { .id = GUEST, .name = "GUEST", .kind = IS_GUEST };
 
 static void fill_rows(void)
@@ -614,7 +714,7 @@ static int screen(void)
         return 1;
     }
     load_names();
-    if (!chosen(now) || (strcmp(now, FIRST) && access(PLAYER_NOW, F_OK)))
+    if (!chosen(now) || !in_place(now))
         *now = 0;       /* nobody: a game would not start either */
     fill_rows();
     for (int i = 0; i < row_count; i++)

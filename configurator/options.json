@@ -14,6 +14,7 @@
       {"id": "nds", "part": "ds", "bytes": 8069120, "name": "Nintendo DS", "desc": "DraStic, by Exophase.", "covers": ["nds"]},
       {"id": "portmaster", "part": "portmaster-runtime", "bytes": 41222144, "name": "PortMaster", "desc": "Download and play community ports.", "covers": ["portmaster"]},
       {"id": "port-compat", "part": "compat32", "bytes": 18001920, "name": "32-bit ports", "desc": "For ports that need Box86 or Box64.", "requires": ["portmaster"], "covers": ["port-compat"]},
+      {"id": "scummvm", "part": "scummvm", "bytes": 130000000, "name": "ScummVM", "desc": "Point-and-click adventures.", "covers": ["sys-scummvm"]},
       {"id": "save-import", "part": "save-import", "bytes": 16384, "name": "Import saves", "desc": "Copy saves from a muOS, Knulli or ROCKNIX card.", "covers": ["save-import"]}
     ],
     "hidden": {

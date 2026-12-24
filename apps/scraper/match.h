@@ -562,6 +562,7 @@ static const struct match_system match_systems[] = {
     { "ATOMISWAVE", { "Atomiswave", "MAME" }, 1 },
     { "C64", { "Commodore - 64" }, 0 },
     { "CAVESTORY", { "Cave Story" }, 0 },
+    { "SCUMMVM", { "ScummVM" }, 0 },
     { "CHANNELF", { "Fairchild - Channel F" }, 0 },
     { "CHIP8", { "CHIP-8" }, 0 },
     { "COLECO", { "Coleco - ColecoVision" }, 0 },

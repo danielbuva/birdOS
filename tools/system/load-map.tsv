@@ -14,7 +14,7 @@ bird-dev	-	ours	PID 1 at start, then resident	Writes the built-in devices' recor
 bird-scope	-	ours	Supervisor, each launch, save and return	Owns a game's processes	usr/bin/bird-scope
 bird-gain	-	ours	bird-volume.sh, boot and each volume key	Sets volume without pactl	usr/bin/bird-gain
 bird-clip, bird-clip-save, bird-clip-ve.ko	-	ours	bird-scope beside a game, only while clips are on; the saver by Menu + B	[Clips](CLIPS.md). Off until C has found the encoder's colour number	usr/bin/bird-clip usr/bin/bird-clip-save
-bird-game-menu	-	ours	RetroArch, when Menu is tapped in a game. Gone when it closes	The menu inside a game ([GAME_MENU](GAME_MENU.md))	usr/bin/bird-game-menu
+bird-game-menu	-	ours	RetroArch or the kiosk, when Menu is tapped in a game. Gone when it closes	The menu inside a game ([GAME_MENU](GAME_MENU.md))	usr/bin/bird-game-menu
 bird-chime	-	ours	Supervisor, only with menu sounds chosen	Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music`	usr/bin/bird-chime
 bird-store	-	ours	Supervisor, only when the App store row is opened	Adds, updates and removes apps. Nothing of it runs while it is closed	usr/bin/bird-store
 bird-standby, bird-dim	-	ours	Lid, power key, menu dimming	Software standby	usr/bin/bird-standby usr/bin/bird-dim
@@ -31,6 +31,7 @@ Core identities, first-use copy	-	ours	Each RetroArch launch; first start of a c
 RetroArch, 64-bit	-	keep	bird-scope, each 64-bit core game	The direct display path. Its settings use KMS, udev and PipeWire, and it no longer links SDL2, Pulse or ALSA. Fontconfig serves only messages without a font file. Wayland stays while the script path can join an open kiosk	usr/bin/retroarch
 RetroArch media module	-	keep	RetroArch, only for a film, recording or camera	Keeps FFmpeg out of every game start	usr/lib/libretroarch-media.so
 Arcade cores	-	part	RetroArch, arcade games	Already the arcade part	usr/lib/libretro/fbneo_libretro.so usr/lib/libretro/mame2003_plus_libretro.so
+ScummVM	-	part	RetroArch, point-and-click games	The scummvm part: core and engine data, about 130 MB packed	usr/lib/libretro/scummvm_libretro.so usr/share/scummvm-core/*
 Other cores	-	keep	RetroArch, one per game	Each is under 5 MB packed, so a part would cost a mount and save little	usr/lib/libretro/*
 MPV, placebo, LuaJIT	-	keep	bird-mpv-player.sh, Listen and Watch	Films and music. Lua serves only MPV's own scripts: check an MPV without it	usr/bin/mpv usr/lib/libplacebo.so* usr/lib/libluajit-5.1.so* usr/config/mpv/* etc/mpv/* usr/share/applications/mpv.desktop usr/share/icons/*
 PPSSPP	-	part	bird-scope, PSP	Already the ppsspp part	usr/bin/ppsspp usr/bin/start_ppsspp.sh usr/config/ppsspp/* usr/share/ppsspp-defaults/*
