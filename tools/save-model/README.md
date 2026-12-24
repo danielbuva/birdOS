@@ -15,11 +15,13 @@ Blood ships.** It checks the design and the Linux driver, not a handheld.
    game reaches the card. Reproduced on the real code by [check-claims.c](../system/check-claims.c)
    and [check-claims-psp.cpp](../system/check-claims-psp.cpp).
 2. **Power lost while a file is replaced on exFAT can remove its name (open).** See below.
-3. **A second card can take over a deleted game's saves (open).** Play a game from the first card,
+3. **A second card can take over a deleted game's saves (saves now kept).** Play a game from the first card,
    delete its file, then start another game of the same file name from the second card: it gets the
    first one's saves and writes over them. Run against the real `bird-scope`. It is the same steps
    as moving a game to the other card, which has to keep the saves, and nothing was written down
-   about the first game.
+   about the first game. It still goes on with them, and `bird-scope` now copies them to
+   `<name>@was` first, without the start waiting
+   ([test-second-card-saves.py](../../kernel/rocknix/tests/test-second-card-saves.py)).
 
 With the fix, every reachable state of one game with up to 4 steps of progress and 2 states waiting
 in RAM holds, also with a card too full for states or for everything, a crash and a battery that

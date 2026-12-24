@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 from systemd_fixture import systemd_flags
 
@@ -92,6 +93,45 @@ with tempfile.TemporaryDirectory() as tmp:
     # Also with the first game gone from the first card.
     (roms/ONE).unlink()
     assert start(SFC)[0] == other
+
+    # A game of the first card only was never written down. Once it is gone, a
+    # second card's game of its name takes its saves, and they are copied aside.
+    def kept(note):
+        for _ in range(500):
+            if note.exists() and int(note.read_text(), 16) == 1:
+                return
+            time.sleep(0.01)
+        raise AssertionError("the old saves were not kept")
+
+    STATES = data/"States"/next(row.split('"')[11] for row in table.splitlines() if '"SNES"' in row)
+    fresh()
+    put(roms/ONE, "game a")
+    put(SAVES/ONE/"Zelda.srm", "forty hours"), put(STATES/ONE/"Zelda.state.auto", "by the door")
+    assert start(ONE)[0] == ONE and not list(data.rglob(".games"))
+    (roms/ONE).unlink()
+    put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+    assert start(SFC)[0] == ONE
+    kept(data/"Saves/.games"/(ONE + "@was"))
+    put(SAVES/ONE/"Zelda.srm", "b's own"), put(STATES/ONE/"Zelda.state.auto", "b's")
+    assert start(SFC)[0] == ONE
+    was = SAVES/(ONE + "@was")/"Zelda.srm", STATES/(ONE + "@was")/"Zelda.state.auto"
+    assert [p.read_text() for p in was] == ["forty hours", "by the door"]
+    # A copy that a cut stopped is finished later, and keeps what it had.
+    was[1].unlink()
+    put(data/"Saves/.games"/(ONE + "@was"), "%016x\n" % 2)
+    assert start(SFC)[0] == ONE
+    kept(data/"Saves/.games"/(ONE + "@was"))
+    assert [p.read_text() for p in was] == ["forty hours", "b's"]
+    # Nothing there, nothing kept.
+    fresh()
+    put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+    assert start(SFC)[0] == ONE and not list(data.rglob("*@was*"))
+    # DS saves are single files.
+    fresh()
+    put(roms/"NDS/Mario.dsv", "stars"), put(tmp/"two/nds/Mario.nds", "game a")
+    start("NDS/.sd2/nds/Mario.nds")
+    kept(data/"Saves/.games/NDS/Mario.dsv@was")
+    assert (roms/"NDS/Mario@was.dsv").read_text() == "stars"
 
     # Two games of one name on two cards that take turns.
     fresh()
