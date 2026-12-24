@@ -5,7 +5,9 @@ and the two Toukon Road games would show nothing: glN64 has no code for their gr
 program. The present core draws them with GLideN64, and this one still can: built for
 OpenGL ES 3 it holds both. Conker comes out torn and Majora's Mask loses part of the mask,
 seen on A on December 24, 2026. Glide64 draws both right, at full speed (GLideN64 at 67 and
-49 percent). The cartridge's own number decides, before the first picture.
+49 percent). Harvest Moon 64 stays black with glN64, at 9 percent speed. Glide64 plays it at
+full speed but leaves out the letters of its name page, GLideN64 draws all of it at 39 percent
+(C, the same day). The cartridge's own number decides, before the first picture.
 
 Two build lines: our SDK has no desktop OpenGL headers, so GLideN64 takes its own copy.
 
@@ -28,7 +30,7 @@ diff --git a/libretro/libretro.c b/libretro/libretro.c
 index 3a5f6fa..1935cd2 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
-@@ -545,6 +545,32 @@ static void core_settings_autoselect_gfx_plugin(void)
+@@ -545,6 +545,33 @@ static void core_settings_autoselect_gfx_plugin(void)
  #endif
  }
  
@@ -48,7 +50,8 @@ index 3a5f6fa..1935cd2 100644
 +      { "T3", GFX_GLIDEN64 }, /* Toukon Road 2 */
 +      /* Drawn wrong by glN64, right and as fast by Glide64 */
 +      { "FU", GFX_GLIDE64 },  /* Conker's Bad Fur Day */
-+      { "ZS", GFX_GLIDE64 }   /* The Legend of Zelda: Majora's Mask */
++      { "ZS", GFX_GLIDE64 },  /* The Legend of Zelda: Majora's Mask */
++      { "YW", GFX_GLIDE64 }   /* Harvest Moon 64: glN64 stays black */
 +   };
 +   unsigned i;
 +
@@ -61,7 +64,7 @@ index 3a5f6fa..1935cd2 100644
  static void core_settings_autoselect_rsp_plugin(void);
  
  static void core_settings_set_defaults(void)
-@@ -589,6 +615,8 @@ static void core_settings_set_defaults(void)
+@@ -589,6 +616,8 @@ static void core_settings_set_defaults(void)
  #endif
     }
  
@@ -70,7 +73,7 @@ index 3a5f6fa..1935cd2 100644
     gfx_var.key = "parallel-n64-gfxplugin-accuracy";
     gfx_var.value = NULL;
  
-@@ -957,6 +985,7 @@ static bool emu_step_load_data()
+@@ -957,6 +986,7 @@ static bool emu_step_load_data()
              log_cb(RETRO_LOG_ERROR, "mupen64plus; Failed to query ROM header information\n");
           goto load_fail;
        }
