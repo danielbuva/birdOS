@@ -17,6 +17,10 @@ def read(d):
             else: o['change'].append(c-p)
     gap = lambda a, b: [y-x for x, y in zip(f, f[1:]) if a/1e6 <= x < b/1e6]
     g, s = gap(*d['run']), gap(*d['spike']); o['flips'] = len(g); o['late'] = sum(x > 25 for x in g); o['p99'] = sorted(g)[int(len(g)*.99)] if g else 0; o['burst'] = sum(x > 25 for x in s)
+    # From a flip to handing over the next picture: the wait plus the work. A late one says whether the game was slow (over 15) or the kernel and GPU were.
+    ready = lambda a, b: [(q[k]-f[k-1], k) for k in range(1, min(len(q), len(f))) if a <= f[k-1] < b]; r = [x/1e6 for x in d['run']]
+    now = ready(d['presses'][0][0]/1e6, d['presses'][-1][0]/1e6), ready(*r); o['ready'] = [(S.median(v), sorted(v)[int(len(v)*.99)]) if v else (0, 0) for v in ([x for x, _ in w] for w in now)]
+    o['why'] = [f'{(f[k-1]-r[0])/1e3:+.1f} s: handed over after {x:.1f}, before that {q[k-1]-f[k-2]:.1f}, shown after {f[k]-f[k-1]:.1f}' for x, k in now[1] if k > 1 and f[k]-f[k-1] > 25]
     o['sound'] = d['sound'] if isinstance(d['sound'], dict) else {}; m = re.search(r'delay (-?\d+) us, slowest frame (\d+) us, lead (\d+) us, late flips (\d+)(.*)', ' '.join(d['exec'])); o['pace'] = m and [int(x) for x in m.groups()[:4]]+[m[5].strip(', ')]
     return o
 for name in sys.argv[1:]:
@@ -28,6 +32,7 @@ for name in sys.argv[1:]:
         o = read(d); R.setdefault(d['game'], collections.OrderedDict()).setdefault(d['mode'], []).append(o); s = o['sound']
         print(f"{d['game'][:22]:22} {d['mode']:9} press {tail(o['press'])} | change {tail(o['change'])} | late {o['late']} of {o['flips']} p99 {o['p99']:.1f} burst {o['burst']} | gaps {s.get('gaps')} dry {s.get('card_xrun_ms')} | {o['pace'] or '-'} idle {d['idle']:.0%} {d['mC']/1000:.0f}C"
               + ('' if o['ok'] else ' TRACE CUT') + (f" unread {o['unread']}" if o['unread'] else '') + (f" not still {o['unstill']}" if o['unstill'] else '')); bad += not o['ok']
+        print(f"{'':32} ready after, median and p99: at the presses {o['ready'][0][0]:.1f} {o['ready'][0][1]:.1f}, in play {o['ready'][1][0]:.1f} {o['ready'][1][1]:.1f}" + ''.join('\n'+' '*34+x for x in o['why'][:6]))
 print()
 all_ = lambda a, k: [x for o in a for x in o[k]]; most = lambda a, k: max(o[k] for o in a); dry = lambda a: sum(o['sound'].get('card_xrun_ms') or 0 for o in a); gaps = lambda a: sum(o['sound'].get('gaps') or 0 for o in a)
 for game, arms in R.items():
