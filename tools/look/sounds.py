@@ -418,6 +418,20 @@ def tern():
                     (130, tone(30, 1568, decay=9))), 3600))
 
 
+def nightingale():
+    """A night sky: a music box's small notes, far apart."""
+    box = ((1, 1.0), (4.0, 0.16), (6.9, 0.04))
+
+    def note(ms, f, decay):
+        return tone(ms, f, attack=3, decay=decay, partials=box)
+    return dict(
+        move=(note(75, 1319, 22), 2600),
+        open=(mix((0, note(240, 880, 80)), (55, note(240, 1319, 80)), (115, note(270, 1760, 90))), 4200),
+        back=(mix((0, note(220, 1319, 75)), (70, note(250, 880, 90))), 3600),
+        value=(note(60, 1976, 18), 2400),
+        error=(mix((0, note(150, 440, 50)), (120, note(170, 415, 60))), 3800))
+
+
 def swift():
     """Street stickers: a marker's flick, a sticker slapped on, a board's pop."""
     def slap(seed, ms=38):
@@ -548,10 +562,20 @@ def shrike():
         extra1=(swish(220, 700, 6500, 104), 3800))
 
 
+def finch():
+    """A small cafe: china touched with a spoon, a pour and a little bird."""
+    china = ((1, 1.0), (2.32, 0.28), (4.25, 0.08))
+    return dict(
+        move=(tone(55, 1568, decay=17, partials=china), 2600),
+        open=(mix((0, tone(170, 1175, decay=60, partials=china)), (65, tone(180, 1760, decay=65, partials=china))), 3600),
+        back=(mix((0, tone(150, 1480, decay=50, partials=china)), (60, tone(180, 988, decay=65, partials=china))), 3400),
+        value=(mix((0, chirp(55, 2500, 3300, 0.08, 45))), 2400),
+        error=(mix((0, tone(90, 392, decay=35, partials=china)), (120, tone(130, 349, decay=50, partials=china))), 4400))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
-                                 linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch, nightingale)}
 
 
 def sounds(look):
