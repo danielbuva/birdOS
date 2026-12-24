@@ -259,7 +259,8 @@ card_work() {
 KEPT_SAVES=${BIRD_KEPT_SAVES:-/storage/bird-data/Bird/unsaved}
 KEPT_LIMIT=${BIRD_KEPT_LIMIT:-60}
 claim_settled() {
-	local id=$BOOT_ID-${1##*/unsaved-} file
+	local id=$BOOT_ID-${1##*/unsaved-} file who=${PLAYER_LOST:+-}
+	who=${who:-$PLAYER}
 	[ -d "$1" ] && [ ! -L "$1" ] || return 1
 	# The folder of a game that hangs. Its request was already refused and goes on.
 	claim_running "${1##*/unsaved-}" && return 0
@@ -273,7 +274,7 @@ claim_settled() {
 				{ [ -z "$4" ] || [ -e "$2/new-$3/player" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
 				mv "$2/new-$3" "$2/$3" && exit 0
 			rm -rf "$2/new-$3"
-			exit 1' keep "$1" "$KEPT_SAVES" "$id" "$PLAYER" || return 1
+			exit 1' keep "$1" "$KEPT_SAVES" "$id" "$who" || return 1
 		printf 'bird shutdown kept an unwritten save=%s\n' "$KEPT_SAVES/$id"
 		return 0
 	done
@@ -493,7 +494,9 @@ finish_saves() {
 	for job in "$CONTENT_STATE_DIR"/unsaved-*/job; do
 		[ ! -f "$job" ] || waiting=$((waiting + 1))
 	done
-	if [ "$waiting" -gt 0 ]; then
+	# With nobody's folders in place a save would go to the first person's. It is
+	# kept beside the saves instead (docs/PLAYERS.md).
+	if [ "$waiting" -gt 0 ] && [ -z "$PLAYER_LOST" ] && [ "$PLAYER" != - ]; then
 		# The writer gives up on a save after two tries of 45 s.
 		card_work "$((WRITE_LIMIT * waiting))" "$CONTENT_CLIENT" save
 		uptime_now 'bird background saves finished uptime='

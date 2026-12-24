@@ -130,6 +130,17 @@ with tempfile.TemporaryDirectory() as tmp:
     assert calls() == [15] and (old / "failed").exists()
     shutil.rmtree(old)
 
+    # Nobody's folders are in place (docs/PLAYERS.md): nothing is written by path.
+    path = claim(15, "ok")
+    (run / "player").write_text("-\n")
+    save(74)
+    save(74, "save-again")
+    assert not calls() and (path / "job").exists()
+    (run / "player").write_text("2\n")
+    save()
+    assert calls() == [15]
+    (run / "player").unlink()
+
     # A second caller waits for the running writer and does not repeat it.
     claim(10, "slow"), claim(11, "slow")
     first = subprocess.Popen([client, "save"])

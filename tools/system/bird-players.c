@@ -18,6 +18,7 @@
 #include <errno.h>
 #include <ftw.h>
 #include <stdlib.h>
+#include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -145,10 +146,27 @@ static bool uncover(void)
     return false;
 }
 
+/* The usual paths show the first person's files then, so "-" stays: nothing may
+ * write by path until somebody is in place (drain_saves, the supervisor). */
 static void nobody(void)
 {
-    if (uncover())
-        unlink(PLAYER_NOW);
+    store(PLAYER_NOW, "-\n");
+    uncover();
+}
+
+static bool in_place(const char *id)
+{
+    char on[PLAYER_ID + 1];
+    return access(PLAYER_NOW, F_OK) ? !strcmp(id, FIRST) : player_read(PLAYER_NOW, on) && !strcmp(on, id);
+}
+
+/* A save on its way to the card is still going to the folders of before. Held
+ * until this program ends. */
+static void after_the_writer(void)
+{
+    int lock = open("/run/bird/save-queue.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    while (lock >= 0 && flock(lock, LOCK_EX) && errno == EINTR)
+        ;
 }
 
 /* The BIOS files of the card show in a player's own folder. An empty file is
@@ -237,11 +255,12 @@ static bool chosen(char id[PLAYER_ID + 1])
 
 static int enter(void)
 {
-    char id[PLAYER_ID + 1], now[PLAYER_ID + 1] = "";
+    char id[PLAYER_ID + 1];
     bool known = chosen(id);
     /* A supervisor that started again finds it all in place. */
-    if (known && player_read(PLAYER_NOW, now) && !strcmp(now, id))
+    if (known && in_place(id))
         return 0;
+    after_the_writer();
     if (known && put_in_place(id))
         return 0;
     nobody();
@@ -643,7 +662,7 @@ static int screen(void)
         return 1;
     }
     load_names();
-    if (!chosen(now) || (strcmp(now, FIRST) && access(PLAYER_NOW, F_OK)))
+    if (!chosen(now) || !in_place(now))
         *now = 0;       /* nobody: a game would not start either */
     fill_rows();
     for (int i = 0; i < row_count; i++)
