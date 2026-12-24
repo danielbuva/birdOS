@@ -1,0 +1,436 @@
+Shorter ARM64 code from Flycast's SH4 translator, for the Cortex-A53. The game
+sees no difference: the same results, timer ticks and saved positions.
+
+- A memory access is two instructions, on the program's own register. It was four
+  to six: address copied, value through w0 or w1, a nop to leave room for a call.
+  When it faults, the two become add and a call to a small routine per register.
+- The end of the time slice is handled after the block instead of being jumped over.
+- A condition is tested in the register it is in. It was stored, read back and
+  compared. The jump goes straight to its block when that is within 1 MB.
+- xtrct with a constant used a register that held anything. The fix is upstream's
+  (flyinghead/flycast, core/rec-ARM64/rec_arm64.cpp, GPL-2.0).
+
+--- a/core/rec-ARM64/rec_arm64.cpp
++++ b/core/rec-ARM64/rec_arm64.cpp
+@@ -54,6 +54,9 @@
+ 
+ struct DynaRBI : RuntimeBlockInfo
+ {
++	// Host register that holds the condition where a conditional block ends
++	u32 cond_reg = 11;
++
+ 	virtual u32 Relink() override;
+ 
+ 	virtual void Relocate(void* dst) override {
+@@ -68,6 +71,13 @@
+ static int (*arm64_intc_sched)();
+ static void (*arm64_no_update)();
+ 
++// With the whole address space mapped, an access is two instructions: add, then
++// ldr or str on the register the program uses. When it faults they become add and
++// a call to one of these, which knows that register.
++static const u32 slow_regs[] = { 0, 19, 20, 21, 22, 23, 24, 25, 26, 32 + 8, 32 + 9, 32 + 10, 32 + 11, 32 + 12, 32 + 13, 32 + 14, 32 + 15 };
++static void (*slow_reads[3][ARRAY_SIZE(slow_regs)])();
++static void (*slow_writes[3][ARRAY_SIZE(slow_regs)])();
++
+ static bool restarting;
+ 
+ void ngen_mainloop(void* v_cntx)
+@@ -326,15 +336,10 @@
+ 		{
+ 			Subs(w27, w27, block->guest_cycles);
+ 		}
++		// Out of the way, after the block: the time slice rarely ends here
++		Label slice_over;
+ 		Label cycles_remaining;
+-		B(&cycles_remaining, pl);
+-		GenCall(*arm64_intc_sched);
+-		Label cpu_running;
+-		Cbnz(w0, &cpu_running);
+-		Mov(w29, block->vaddr);
+-		Str(w29, sh4_context_mem_operand(&next_pc));
+-		GenBranch(*arm64_no_update);
+-		Bind(&cpu_running);
++		B(&slice_over, mi);
+ 		Bind(&cycles_remaining);
+ 
+ 		for (size_t i = 0; i < block->oplist.size(); i++)
+@@ -373,8 +378,12 @@
+ 					if (op.rs2.is_imm())
+ 						Add(rd, regalloc.MapRegister(op.rs1), op.rs2._imm);
+ 					else
++					{
++						// w29 keeps it for the branching at the end of the block
++						Mov(w29, regalloc.MapRegister(op.rs1));
+ 						Mov(rd, regalloc.MapRegister(op.rs1));
+-					// Save it for the branching at the end of the block
++						break;
++					}
+ 					Mov(w29, rd);
+ 				}
+ 				break;
+@@ -805,6 +814,8 @@
+ 						Smull(rd_xreg, regalloc.MapRegister(op.rs1), reg2);
+ 					const Register& rd2_xreg = Register::GetXRegFromCode(regalloc.MapRegister(op.rd2).GetCode());
+ 					Lsr(rd2_xreg, rd_xreg, 32);
++					// Addresses are used as 64 bits: no register keeps a high half
++					Mov(regalloc.MapRegister(op.rd), regalloc.MapRegister(op.rd));
+ 				}
+ 				break;
+ 
+@@ -862,11 +873,27 @@
+ 			case shop_xtrct:
+ 				{
+ 					const Register rd = regalloc.MapRegister(op.rd);
+-					const Register rs1 = regalloc.MapRegister(op.rs1);
+-					const Register rs2 = regalloc.MapRegister(op.rs2);
+-					if (op.rs1._reg == op.rd._reg)
++					Register rs1;
++					if (op.rs1.is_imm()) {
++						rs1 = w1;
++						Mov(rs1, op.rs1._imm);
++					}
++					else
++					{
++						rs1 = regalloc.MapRegister(op.rs1);
++					}
++					Register rs2;
++					if (op.rs2.is_imm()) {
++						rs2 = w2;
++						Mov(rs2, op.rs2._imm);
++					}
++					else
+ 					{
+-						verify(op.rs2._reg != op.rd._reg);
++						rs2 = regalloc.MapRegister(op.rs2);
++					}
++					if (rd.Is(rs1))
++					{
++						verify(!rd.Is(rs2));
+ 						Lsr(rd, rs1, 16);
+ 						Lsl(w0, rs2, 16);
+ 					}
+@@ -991,6 +1018,21 @@
+ 			}
+ 			regalloc.OpEnd(&op);
+ 		}
++		if (BET_GET_CLS(block->BlockType) == BET_CLS_COND)
++		{
++			// The condition is still in a register: jdyn in w29, T where it was last used
++			u32& cond_reg = ((DynaRBI *)block)->cond_reg;
++			const shil_param t(reg_sr_T);
++			if (block->has_jcond)
++				cond_reg = 29;
++			else if (!block->oplist.empty() && regalloc.IsAllocg(t))
++				cond_reg = regalloc.MapRegister(t).GetCode();
++			else
++			{
++				cond_reg = 11;
++				Ldr(w11, sh4_context_mem_operand(&sr.T));
++			}
++		}
+ 		regalloc.Cleanup();
+ 
+ 		block->relink_offset = (u32)GetBuffer()->GetCursorOffset();
+@@ -998,6 +1040,13 @@
+ 
+ 		RelinkBlock(block);
+ 
++		Bind(&slice_over);
++		GenCall(*arm64_intc_sched);
++		Cbnz(w0, &cycles_remaining);
++		Mov(w29, block->vaddr);
++		Str(w29, sh4_context_mem_operand(&next_pc));
++		GenBranch(*arm64_no_update);
++
+ 		Finalize();
+ 	}
+ 
+@@ -1205,16 +1254,37 @@
+ 				// if (*jdyn == 0)
+ 				//   next_pc = branch_pc_value;
+ 
+-				if (block->has_jcond)
+-					Ldr(w11, sh4_context_mem_operand(&Sh4cntx.jdyn));
+-				else
+-					Ldr(w11, sh4_context_mem_operand(&sr.T));
+-
+-				Cmp(w11, block->BlockType & 1);
++				// The condition is 0 or 1
++				const Register cond = Register::GetWRegFromCode(((DynaRBI *)block)->cond_reg);
++				const bool on_one = (block->BlockType & 1) != 0;
++
++				if (block->pBranchBlock != NULL && !mmu_enabled())
++				{
++					ptrdiff_t offset = reinterpret_cast<uintptr_t>(block->pBranchBlock->code) - GetBuffer()->GetStartAddress<uintptr_t>();
++					if (std::abs(offset - GetBuffer()->GetCursorOffset()) < 1024 * 1024 - 64)
++					{
++						// In reach. Every form is three instructions, so that a new link fits.
++						Label target;
++						BindToOffset(&target, offset);
++						if (on_one)
++							Cbnz(cond, &target);
++						else
++							Cbz(cond, &target);
++						if (block->pNextBlock != NULL)
++							GenBranch(block->pNextBlock->code);
++						else
++							GenCallRuntime(ngen_LinkBlock_cond_Next_stub);
++						Nop();
++						break;
++					}
++				}
+ 
+ 				Label branch_not_taken;
+ 
+-				B(ne, &branch_not_taken);
++				if (on_one)
++					Cbz(cond, &branch_not_taken);
++				else
++					Cbnz(cond, &branch_not_taken);
+ 				if (block->pBranchBlock != NULL)
+ 					GenBranch(block->pBranchBlock->code);
+ 				else
+@@ -1458,10 +1528,57 @@
+ 		Ldp(x19, x20, MemOperand(sp, 160, PostIndex));
+ 		Ret();
+ 
++		// Slow accesses: the address is in w0, the value in a register of the program.
++		// Slot 0 is w0 for reads and w1 for writes.
++		Label reads[3][ARRAY_SIZE(slow_regs)], writes[3][ARRAY_SIZE(slow_regs)];
++		for (u32 size = 0; size < 3; size++)
++			for (u32 slot = 0; slot < ARRAY_SIZE(slow_regs); slot++)
++			{
++				const u32 reg = slow_regs[slot];
++				Bind(&reads[size][slot]);
++				Str(x30, MemOperand(sp, -16, PreIndex));
++				if (size == 0)
++				{
++					GenCallRuntime(ReadMem8);
++					Sxtb(w0, w0);
++				}
++				else if (size == 1)
++				{
++					GenCallRuntime(ReadMem16);
++					Sxth(w0, w0);
++				}
++				else
++					GenCallRuntime(ReadMem32);
++				if (reg >= 32)
++					Fmov(VRegister::GetSRegFromCode(reg - 32), w0);
++				else if (reg != 0)
++					Mov(Register::GetWRegFromCode(reg), w0);
++				Ldr(x30, MemOperand(sp, 16, PostIndex));
++				Ret();
++
++				Bind(&writes[size][slot]);
++				if (reg >= 32)
++					Fmov(w1, VRegister::GetSRegFromCode(reg - 32));
++				else if (reg != 0)
++					Mov(w1, Register::GetWRegFromCode(reg));
++				if (size == 0)
++					GenBranchRuntime(WriteMem8);
++				else if (size == 1)
++					GenBranchRuntime(WriteMem16);
++				else
++					GenBranchRuntime(WriteMem32);
++			}
++
+ 		FinalizeCode();
+ 		emit_Skip(GetBuffer()->GetSizeInBytes());
+ 
+ 		arm64_no_update = GetLabelAddress<void (*)()>(&no_update);
++		for (u32 size = 0; size < 3; size++)
++			for (u32 slot = 0; slot < ARRAY_SIZE(slow_regs); slot++)
++			{
++				slow_reads[size][slot] = GetLabelAddress<void (*)()>(&reads[size][slot]);
++				slow_writes[size][slot] = GetLabelAddress<void (*)()>(&writes[size][slot]);
++			}
+ 
+ 		// Flush and invalidate caches
+ 		vmem_platform_flush_cache(
+@@ -1526,6 +1643,9 @@
+ 		if (GenReadMemoryImmediate(op))
+ 			return;
+ 
++		if (optimise && GenReadMemoryShort(op))
++			return;
++
+ 		GenMemAddr(op, call_regs[0]);
+ 		if (mmu_enabled())
+ 			Mov(*call_regs[2], block->vaddr + op.guest_offs - (op.delay_slot ? 2 : 0));	// pc
+@@ -1698,6 +1818,119 @@
+ 		return true;
+ 	}
+ 
++public:
++	static bool ShortMemory()
++	{
++		return _nvmem_enabled() && _nvmem_4gb_space() && !mmu_enabled();
++	}
++
++private:
++	// The host address as register + x28. The first of the two instructions is
++	// add address, base, #(displacement + context). See Rewrite.
++	void GenShortAddr(const shil_opcode& op, const Register& address)
++	{
++		u32 displacement = 0;
++		Register base = w0;
++		if (op.rs1.is_reg() && regalloc.IsAllocg(op.rs1) && op.rs3.is_null())
++			base = regalloc.MapRegister(op.rs1);
++		else if (op.rs1.is_reg() && regalloc.IsAllocg(op.rs1) && op.rs3.is_imm() && op.rs3._imm <= 2048)
++		{
++			// A sum past 4 GB lands in the padding behind the address space and faults
++			base = regalloc.MapRegister(op.rs1);
++			displacement = op.rs3._imm;
++		}
++		else
++			GenMemAddr(op, &w0);
++		Add(address.X(), base.X(), displacement + sizeof(Sh4Context));
++	}
++
++	bool GenReadMemoryShort(const shil_opcode& op)
++	{
++		if (!ShortMemory())
++			return false;
++
++		u32 size = op.flags & 0x7f;
++		GenShortAddr(op, w1);
++		const MemOperand from(x28, x1);
++		if (size == 8)
++		{
++			Ldr(x0, from);
++			Str(x0, sh4_context_mem_operand(op.rd.reg_ptr()));
++			return true;
++		}
++		if (size == 4 && regalloc.IsAllocf(op.rd))
++		{
++			Ldr(regalloc.MapVRegister(op.rd), from);
++			return true;
++		}
++		const bool direct = regalloc.IsAllocg(op.rd);
++		const Register rd = direct ? regalloc.MapRegister(op.rd) : w0;
++		if (size == 1)
++			Ldrsb(rd, from);
++		else if (size == 2)
++			Ldrsh(rd, from);
++		else
++			Ldr(rd, from);
++		if (!direct)
++			host_reg_to_shil_param(op.rd, w0);
++
++		return true;
++	}
++
++	bool GenWriteMemoryShort(const shil_opcode& op)
++	{
++		if (!ShortMemory())
++			return false;
++
++		u32 size = op.flags & 0x7f;
++		if (size == 8)
++			shil_param_to_host_reg(op.rs2, x1);
++		else if (size == 4 && regalloc.IsAllocf(op.rs2))
++		{
++			GenShortAddr(op, w7);
++			Str(regalloc.MapVRegister(op.rs2), MemOperand(x28, x7));
++			return true;
++		}
++		const bool direct = size != 8 && regalloc.IsAllocg(op.rs2);
++		if (size != 8 && !direct)
++			shil_param_to_host_reg(op.rs2, w1);
++		GenShortAddr(op, w7);
++		const MemOperand to(x28, x7);
++		const Register value = direct ? regalloc.MapRegister(op.rs2) : w1;
++		if (size == 8)
++			Str(x1, to);
++		else if (size == 1)
++			Strb(value, to);
++		else if (size == 2)
++			Strh(value, to);
++		else
++			Str(value, to);
++
++		return true;
++	}
++
++public:
++	// Replace the two instructions of an access that faulted
++	void RewriteShort(u32 add, bool is_read, u32 size, u32 reg)
++	{
++		verify((add & 0xFFC00000) == 0x91000000);
++		Add(w0, Register::GetWRegFromCode((add >> 5) & 31), ((add >> 10) & 0xFFF) - sizeof(Sh4Context));
++		if (size == 8)
++		{
++			if (is_read)
++				GenCallRuntime(ReadMem64);
++			else
++				GenCallRuntime(WriteMem64);
++			return;
++		}
++		u32 slot = 0;
++		if (is_read || reg != 1)
++			while (slot < ARRAY_SIZE(slow_regs) - 1 && slow_regs[slot] != reg)
++				slot++;
++		GenCall(*(is_read ? slow_reads : slow_writes)[size >> 1][slot]);
++	}
++
++private:
+ 	bool GenReadMemoryFast(const shil_opcode& op, size_t opid)
+ 	{
+ 		// Direct memory access. Need to handle SIGSEGV and rewrite block as needed. See ngen_Rewrite()
+@@ -1747,6 +1980,9 @@
+ 		if (GenWriteMemoryImmediate(op))
+ 			return;
+ 
++		if (optimise && GenWriteMemoryShort(op))
++			return;
++
+ 		GenMemAddr(op, call_regs[0]);
+ 		if (mmu_enabled())
+ 			Mov(*call_regs[2], block->vaddr + op.guest_offs - (op.delay_slot ? 2 : 0));	// pc
+@@ -2152,6 +2388,8 @@
+ 		0x78206800,		// Strh
+ 		0xB8206800,		// Str w
+ 		0xF8206800,		// Str x
++		0xBC606800,		// Ldr s
++		0xBC206800,		// Str s
+ };
+ static const bool read_ops[] = {
+ 		true,
+@@ -2162,6 +2400,8 @@
+ 		false,
+ 		false,
+ 		false,
++		true,
++		false,
+ };
+ static const u32 op_sizes[] = {
+ 		1,
+@@ -2172,6 +2412,8 @@
+ 		2,
+ 		4,
+ 		8,
++		4,
++		4,
+ };
+ bool ngen_Rewrite(unat& host_pc, unat, unat)
+ {
+@@ -2194,6 +2436,17 @@
+ 	}
+ 	verify(found);
+ 
++	if (Arm64Assembler::ShortMemory())
++	{
++		Arm64Assembler *assembler = new Arm64Assembler(code_ptr - 1);
++		assembler->RewriteShort(code_ptr[-1], is_read, size, (armv8_op & 31) + ((armv8_op & 0x04000000) ? 32 : 0));
++		assembler->Finalize(true);
++		delete assembler;
++		host_pc = (unat)CC_RW2RX(code_ptr - 1);
++
++		return true;
++	}
++
+ 	// Skip the preceding ops (add, ubfx)
+ 	u32 *code_rewrite = code_ptr - 1 - (!_nvmem_4gb_space() ? 1 : 0);
+ 	Arm64Assembler *assembler = new Arm64Assembler(code_rewrite);

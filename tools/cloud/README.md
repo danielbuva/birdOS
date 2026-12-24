@@ -541,3 +541,9 @@ this observer into SYSTEM or add work to boot.
 `check-themes-guest.py` chooses an added [theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) on a FAT and exFAT card.
 Every start boots the archive that the card's own selector names. It covers going back, a crash in the start and later, an update and
 a removal of the theme, a damaged archive and power cuts while choosing. About five minutes.
+
+## Dreamcast translator
+
+`check-flycast-translator.py OLD.so NEW.so FLYCAST_SOURCE` plays 120 random SH4 programs in two ARM64 builds of Flycast and
+compares hash, sound and saved state bit for bit. About a minute on four processors. Run it after any change to what the
+translator writes. It needs `binutils-sh4-linux-gnu`, a cross GCC and `qemu-aarch64`. A core without flycast-short.patch needs `--no-xtrct`.

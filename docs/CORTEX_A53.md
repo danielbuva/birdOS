@@ -71,6 +71,7 @@ saves 3 cycles for each step, not a wrong guess.
 | [zstd's sequence decoder](#system-unpacks-faster), start-up blocks | 13.5 cycles a byte, 102 MB/s | 10.6, 130 MB/s | measured alone on A. In kernel.sh, off |
 | Gambatte, 720 frames of `Frame.gb`: sound resampler vectorized | 1,505 million cycles | 1,133 (25% fewer) | measured alone on A, same output. In [cores.sh](../tools/system/cores.sh) |
 | [Short paths in mGBA](#short-paths-in-mgba) | 4,385 | 3,793 (13.5% fewer) | measured alone on A, same output (emulated). In cores.sh, in no installed build |
+| [Shorter code from the Dreamcast translator](#shorter-code-from-the-dreamcast-translator) | | 10 to 46% fewer in the translated code | **estimated**, same output (emulated). On a branch until A has played real games with it |
 | [Five cores laid out for what runs](#cores-laid-out-for-what-runs) | | 5 to 12% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
 | The seven core runs and zstd with GCC's A53 rules corrected | | -1.2% to +0.8%, zstd 1% faster | measured alone on A. **Not worth it**: [below](#correcting-gccs-rules-does-not-pay) |
 | [Pixel loops](#pixel-loops-that-wait-for-their-own-index) of the Genesis, PC Engine, SNES and NES cores | | 2 to 19% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
@@ -188,6 +189,41 @@ Two things that did not pay there (estimated): training it like the five cores
 gives 4% fewer cycles, or 6% more without guessed indirect calls. And Buildroot's
 default `-fstack-protector-strong` costs mGBA about 6%, because its instructions
 pass the address of a counter. In the other five cores it is 1% or less. It stays on.
+
+### Shorter code from the Dreamcast translator
+
+In Soulcalibur's fight on A the emulation thread is the limit, and 68% of its busy
+time is SH4 code that Flycast translated ([GAMING_STACK](GAMING_STACK.md)). Its
+texture loops run on another thread, so they were left alone.
+[flycast-short](../tools/system/flycast-short.patch) changes what the translator writes:
+
+| Part of a block | Before | After |
+| --- | --- | --- |
+| Memory read or write | 4 to 6 instructions, value through `w0` or `w1`, a `nop` | 2, on the program's own register |
+| End of the time slice | jumped over in every block | after the block |
+| Conditional end | stored, read back, compared, two jumps | tested where it is, one jump when near |
+
+A test program of our own with eight kinds of work, five emulated pictures, million
+cycles a picture, **estimated** with cycles.py:
+
+| Work | Before | After |
+| --- | ---: | ---: |
+| Copy memory | 305 | 166 (46% fewer) |
+| Walk a list | 83 | 55 (33%) |
+| Unpack bytes | 87 | 66 (24%) |
+| Sort | 89 | 71 (20%) |
+| Calls through pointers | 98 | 81 (17%) |
+| Distances between points | 96 | 80 (17%) |
+| Multiply matrices | 119 | 105 (12%) |
+| Transform points | 393 | 353 (10%) |
+
+[check-flycast-translator.py](../tools/cloud/check-flycast-translator.py) plays random
+programs in two cores: registers, memory, sound and the saved state are the same bit
+for bit in 130 of 130 (emulated). It also found a fault in the old core: `xtrct` with
+a constant took a register that held anything. The patch takes over upstream's fix.
+
+What is left is mostly waiting: an address computed right before its access costs 2
+cycles, a register read from memory right before its use 2 to 3.
 
 ## System unpacks faster
 
