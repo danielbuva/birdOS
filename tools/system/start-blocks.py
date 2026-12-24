@@ -12,18 +12,25 @@ import sys
 
 BLOCK = 128 << 10       # SYSTEM's block size (docs/SD_CARD.md)
 WAIT = {".text", ".later", ".eh_frame"}
+# A list holds names, so a new version of a program slowly leaves it behind. Below this many
+# bytes in .start, record the list again (docs/SD_CARD.md) and set the number anew.
+LEAST = {"/usr/lib/dri/sun4i-drm_dri.so": 1_700_000}
+
+
+def sections(data):
+    """{name: (its first byte, its end)} of a 64-bit program."""
+    if data[:6] != b"\x7fELF\x02\x01":
+        return {}
+    table, = struct.unpack_from("<Q", data, 40)
+    size, count, names = struct.unpack_from("<3H", data, 58)
+    found = [struct.unpack_from("<2I4Q", data, table + k*size) for k in range(count)]
+    start = found[names][4]
+    return {data[start + s[0]:data.index(b"\0", start + s[0])].decode(): (s[4], s[4] + s[5]) for s in found if s[1] != 8}
 
 
 def blocks(data):
     """The first and last block of each stretch that a start needs, or nothing to say."""
-    if data[:6] != b"\x7fELF\x02\x01":
-        return []
-    table, = struct.unpack_from("<Q", data, 40)
-    size, count, names = struct.unpack_from("<3H", data, 58)
-    sections = [struct.unpack_from("<2I4Q", data, table + k*size) for k in range(count)]
-    start = sections[names][4]
-    found = {data[start + s[0]:data.index(b"\0", start + s[0])].decode(): (s[4], s[4] + s[5])
-             for s in sections if s[1] != 8}
+    found = sections(data)
     if ".start" not in found:
         return []
     need = [True] * -(-len(data)//BLOCK)
@@ -42,5 +49,8 @@ if __name__ == "__main__":
         if path.startswith("/") and line[0] != "#":
             file = pathlib.Path(str(root) + path)
             if file.is_file():
+                first, end = sections(file.read_bytes()).get(".start", (0, 0))
+                if end - first < LEAST.get(path, 0):
+                    sys.exit(f"start-blocks: only {end - first} bytes of {path} are laid out for a start. Its list is out of date")
                 line += "".join(f" {a}-{b}" if b > a else f" {a}" for a, b in blocks(file.read_bytes()))
         print(line)
