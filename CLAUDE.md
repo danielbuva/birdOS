@@ -51,6 +51,7 @@ only what the task needs:
 | Waxwing, the menu inside a lava lamp: how the wax moves, its cost, credit | [waxwing](apps/waxwing/README.md) |
 | Fantail, the fan of paint swatches: how it swings, its cost | [fantail](apps/fantail/README.md) |
 | Cardinal, big cards one behind the other: how the flight moves, its cost, credit | [cardinal](apps/cardinal/README.md) |
+| Lovebird, two panels for a folding handheld, art above and little doors below: buttons, cost, credit | [lovebird](apps/lovebird/README.md) |
 | Finch, the café theme in soft colours: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
 | Crossbill, the menu as a crossword: the laid-out grid, letter squares, its cost | [crossbill](apps/crossbill/README.md) |
 | Raven, the haunted house theme: the rooms are Home, portraits, its cost | [raven](apps/raven/README.md) |

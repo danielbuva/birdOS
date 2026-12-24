@@ -31,7 +31,7 @@ e6632510023d3c04  launcher/bird-launcher.c:probe_storage
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
 b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
 7ae81b30a45494de  tools/system/bird-dev.c:second_card
-4da1be14165fe1c9  tools/system/bird-dev.c:watch
+79c80cceff6939e4  tools/system/bird-dev.c:watch
 39f35741699ae4e1  tools/system/bird-owner.h:second_ready
 edff33e3ce5656b0  bird-second-card.py
 188055920a736c45  kernel/rocknix/provision/two_lines.py

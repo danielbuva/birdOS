@@ -812,6 +812,19 @@ def waxwing():
         error=(mix((0, bloop(120, 170, 130, 55)), (140, bloop(190, 150, 100, 80))), 4800))
 
 
+def lovebird():
+    """Two small birds and two wooden panels: a hop's chirp, and two voices answering."""
+    def peep(a, b, ms=38):
+        return chirp(ms, a, b)
+    return dict(
+        move=(mix((0, tone(16, 420, decay=5, partials=WOOD)), (6, peep(2900, 3600, 30))), 2600),
+        open=(mix((0, peep(2600, 3300, 60)), (75, peep(3200, 4000, 60)), (150, peep(2900, 3500, 90))), 3600),
+        back=(mix((0, peep(3600, 2900, 60)), (80, peep(3000, 2300, 80))), 3200),
+        value=(mix((0, tone(30, 660, decay=8, partials=WOOD)), (10, peep(3400, 3800, 30))), 2400),
+        error=(mix((0, tone(70, 210, decay=30, partials=WOOD)), (110, tone(90, 180, decay=45, partials=WOOD))), 4400),
+        extra1=(noise(180, 500, 1400, 4200, seed=201, swell=True), 2600))
+
+
 def dunnock():
     """As little as a row of squares: one dry tick, lower or higher."""
     return dict(
@@ -828,7 +841,7 @@ LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonho
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
-                                 shearwater, bellbird, dunnock)}
+                                 shearwater, bellbird, lovebird, dunnock)}
 
 
 def sounds(look):
