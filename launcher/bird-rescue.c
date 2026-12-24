@@ -12,6 +12,10 @@
  *   bird-rescue offer    before export: when an unaccepted update left the
  *                        previous build on the card, offer to go back to it.
  *                        0 switched back, 1 nothing chosen, 2 failed.
+ *   bird-rescue screen [/flash]  ask the screen which one it is, and start with
+ *                        its display tree from now on (docs/UNIT_SETUP.md).
+ *                        0 the start file changed: restart, 1 nothing to change,
+ *                        2 could not tell or failed: ask again.
  *
  * It never deletes a build, never touches STORAGE or user files, and is read
  * from the card only when the rescue keys are held or card mode was requested.
@@ -38,6 +42,9 @@ typedef unsigned long long u64;
 #define SCRATCH ".bird-write"
 #define GAP SCRATCH "-gap"
 #define SELECTOR "extlinux/extlinux.conf"
+/* The revised screen's tree and the start file that names it (offline.py). */
+#define PANEL2 "update/panel2.conf"
+#define PANEL2_TREE "update/panel2.img"
 #define FAT_ATTRIBUTES 0x80047210  /* FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer. */
 
 enum { ENTRY_FILE = 1, ENTRY_DIR = 2, ENTRY_OTHER = 3 };
@@ -132,6 +139,7 @@ static long sys_ioctl(long fd, u64 request, void *to) { (void)fd; (void)request;
 static void sys_allocate(long fd, u64 n) { (void)fd; (void)n; }
 static long sys_length(long fd, u64 n) { change(); return ftruncate((int)fd, (off_t)n); }
 static void sys_empty(long fd) { (void)fd; }
+static int remount(const char *path, int writable) { (void)path; (void)writable; return 1; }
 static u64 cluster_bytes(const char *path) { (void)path; return 0; }
 #else
 static long call(long nr, long a, long b, long c, long d, long e) {
@@ -221,6 +229,13 @@ static long sys_ioctl(long fd, u64 request, void *to) { return call(29, fd, (lon
 static void sys_allocate(long fd, u64 n) { (void)call(47, fd, 1, 0, (long)n, 0); }
 static long sys_length(long fd, u64 n) { return call(46, fd, (long)n, 0, 0, 0); }
 static void sys_empty(long fd) { (void)sys_length(fd, 0); }
+static int remount(const char *path, int writable) {
+    return call(40, 0, (long)path, 0, 1024 | 32 | !writable, 0) >= 0;
+}
+static void pause_ns(long ns) {
+    long wait[2] = { 0, ns };
+    (void)call(101, (long)wait, 0, 0, 0, 0);
+}
 static int each_entry(const char *path, entry_fn visit, void *context) {
     static u64 block[512];
     long fd = call(56, HERE, (long)path, 0, 0, 0);
@@ -247,6 +262,15 @@ static int same(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
     return *a == *b;
 }
+#ifdef BIRD_RESCUE_HOST
+/* bird-panel.h has a test of its own. */
+enum { ORIGINAL_PANEL = 0, REVISED_PANEL = 1, UNKNOWN_PANEL = -1 };
+static int which_panel(void) {
+    return getenv("BIRD_RESCUE_SCREEN") ? atoi(getenv("BIRD_RESCUE_SCREEN")) : UNKNOWN_PANEL;
+}
+#else
+#include "bird-panel.h"
+#endif
 static int same_bytes(const void *a, const void *b, u64 n) {
     const u8 *x = a, *y = b;
     while (n--) if (*x++ != *y++) return 0;
@@ -585,8 +609,8 @@ static void note_pieces(const char *path) {
 }
 /* What every start reads whole. */
 static int placed(const char *path) {
-    static const char *const names[4] = { "/KERNEL", "/dtb.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
-    for (int i = 0; i < 4; i++) {
+    static const char *const names[5] = { "/KERNEL", "/dtb.img", "/panel2.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
+    for (int i = 0; i < 5; i++) {
         u64 n = length(path), m = length(names[i]);
         if (n > m && same(path + n - m, names[i])) return 1;
     }
@@ -779,12 +803,13 @@ static int theme_archive(const char *s) {
 }
 /* The release a readable selector starts. 0 when it is missing or torn. */
 static int themed; /* that selector starts it with an added theme */
+static int revised; /* and with the revised screen's tree. Nothing else records the screen. */
 static const char *selected(void) {
     static char text[8192], name[65], path[PATH_BYTES];
     long n;
     int count = 0;
     join(path, flash, "/" SELECTOR, 0, 0);
-    themed = 0;
+    themed = revised = 0;
     if ((n = read_file(path, text, sizeof(text) - 1)) <= 0) return 0;
     text[n] = 0;
     for (long i = 0; i < n; i++) {
@@ -800,6 +825,11 @@ static const char *selected(void) {
         int found = 0;
         join(path, "/bird-releases/", name, files[f], 0);
         for (long i = 0; i < n; i++) found += starts(text + i, path) && text[i + (long)length(path)] <= ' ';
+        if (f == 1 && !found) {
+            join(path, "/bird-releases/", name, "/" PANEL2_TREE, 0);
+            for (long i = 0; i < n; i++) found += starts(text + i, path) && text[i + (long)length(path)] <= ' ';
+            revised = found == 1;
+        }
         if (f == 2 && !found) {
             join(path, "/bird-menu/", name, "/", 0);
             for (long i = 0; i < n; i++) found += starts(text + i, path) && theme_archive(text + i + length(path));
@@ -809,18 +839,23 @@ static const char *selected(void) {
     }
     return name;
 }
+static const struct file *boot_file(const struct build *b, const char *name) {
+    for (int i = 0; i < b->count; i++)
+        if (b->files[i].boot && same(b->files[i].name, name)) return &b->files[i];
+    return 0;
+}
+/* The signed start file for this handheld's screen. 0: the build has none. */
+static const struct file *start_of(const struct build *b) { return boot_file(b, revised ? PANEL2 : SELECTOR); }
 static int select_build(const struct build *b) {
-    char from[PATH_BYTES], to[PATH_BYTES], scratch[PATH_BYTES];
-    join(from, flash, "/bird-releases/", b->release, "/" SELECTOR);
+    char root[PATH_BYTES], from[PATH_BYTES], to[PATH_BYTES], scratch[PATH_BYTES];
+    const struct file *f = start_of(b);
+    if (!f) return 0;
+    join(root, flash, "/bird-releases/", b->release, "/");
+    join(from, root, f->name, 0, 0);
     join(to, flash, "/" SELECTOR, 0, 0);
     join(scratch, flash, "/extlinux/" SCRATCH, 0, 0);
-    for (int i = 0; i < b->count; i++) {
-        const struct file *f = &b->files[i];
-        if (!f->boot || !same(f->name, SELECTOR)) continue;
-        if (matches(to, f->size, f->digest)) return sync_volume(flash) >= 0;
-        return ready() && make_parents(to, length(flash) + 1) && publish(from, to, scratch, f->size, f->digest);
-    }
-    return 0;
+    if (matches(to, f->size, f->digest)) return sync_volume(flash) >= 0;
+    return ready() && make_parents(to, length(flash) + 1) && publish(from, to, scratch, f->size, f->digest);
 }
 
 static void screen(const char *first, const char *second, const char *third, const char *fourth);
@@ -918,6 +953,7 @@ static int repair(const char *release) {
     if (!same(target.release, release)) return refuse("the bundle is another build: ", target.release);
     if ((status = check_layout())) return status;
     if ((active = selected()) && !same(active, release)) return refuse("another build is selected: ", active);
+    if (!active) revised = boot_file(&target, PANEL2) && which_panel() == REVISED_PANEL;
     join(root, flash, "/bird-releases", 0, 0);
     join(path, data, "/Bird/runtime", 0, 0);
     if (entry(root, release) != 1 || entry(path, release) < 0) return refuse("missing or ambiguous build folder", 0);
@@ -1078,6 +1114,7 @@ static int check_previous(void) {
     char root[PATH_BYTES], path[PATH_BYTES];
     int status = check_layout();
     if (status) return status;
+    if (!start_of(&target)) return refuse("the previous build does not support this screen", 0);
     for (int i = 0; i < target.count; i++) {
         struct file *f = &target.files[i];
         file_root(root, &target, f);
@@ -1087,6 +1124,32 @@ static int check_previous(void) {
             return refuse("previous build is damaged: ", f->name);
     }
     return 0;
+}
+
+/* Start with the tree of the screen this handheld has. The new start file is the
+ * build's own, so an added theme is left. What it starts is checked before. */
+static int fix_screen(void) {
+    char path[PATH_BYTES];
+    const char *active = selected();
+    int answer, status;
+    if (!active) return REFUSED;  /* damaged: a repair asks the screen itself */
+    join(path, data, "/Bird/runtime/", active, ".");
+    if (load(&target, path) || !same(target.release, active)) return broken("unreadable build description", 0);
+    if (!boot_file(&target, PANEL2)) return REFUSED;
+    if ((answer = which_panel()) == UNKNOWN_PANEL) return broken("the screen gave no answer", 0);
+    if (answer == revised) return REFUSED;
+    revised = answer;
+    const char *const names[2] = { answer ? PANEL2_TREE : "dtb.img", "bird-initramfs.cpio.gz" };
+    for (int i = 0; i < 2; i++) {
+        const struct file *f = boot_file(&target, names[i]);
+        join(path, flash, "/bird-releases/", active, "/");
+        join(path + length(path), names[i], 0, 0, 0);
+        if (!f || !matches(path, f->size, f->digest)) return broken("damaged: ", names[i]);
+    }
+    status = remount(flash, 1) && select_build(&target) ? DONE : broken("could not write the selector", 0);
+    if (!remount(flash, 0)) status = broken("BIRD stayed writable", 0);
+    note(answer ? "screen: revised" : "screen: original", 0);
+    return status;
 }
 
 /* ---- screen, buttons and entry ---- */
@@ -1167,6 +1230,8 @@ int main(int argc, char **argv) {
     } else if (argc == 4 && same(argv[1], "plain")) {
         status = with_theme() ? check_own() : 1;
         if (!status) status = select_build(&target) ? 0 : 2;
+    } else if (argc == 4 && same(argv[1], "screen")) {
+        status = fix_screen();
     } else if (argc == 2 && same(argv[1], "choice")) {
         struct event events[8];
         long n = read(0, events, sizeof(events));
@@ -1334,12 +1399,26 @@ static int offer(void) {
     detach(data);
     return status;
 }
+/* `mounted` is BIRD on the first start, which goes on when nothing changes. */
+static int screen_start(const char *mounted) {
+    int status;
+    if (mounted) {
+        join(flash, mounted, 0, 0, 0);
+        if (!attach(DATA_DEVICE, data, "exfat", 0)) return BROKEN;
+    } else if (!card_is_free() || !attach_both(0)) return BROKEN;
+    status = fix_screen();
+    publish_report(0);
+    if (sync_volume(flash) < 0 || !detach(data) || (!mounted && !detach(flash))) status = BROKEN;
+    return status;
+}
 static void start_c(const long *stack) __attribute__((used, noinline, noreturn));
 static void start_c(const long *stack) {
     int status;
     join(flash, "/run/bird/rescue-bird", 0, 0, 0);
     join(data, "/run/bird/rescue-data", 0, 0, 0);
-    status = stack[0] == 2 && same((const char *)stack[2], "offer") ? offer() : after_eject();
+    if (stack[0] > 1 && same((const char *)stack[2], "screen"))
+        status = screen_start(stack[0] == 3 ? (const char *)stack[3] : 0);
+    else status = stack[0] == 2 && same((const char *)stack[2], "offer") ? offer() : after_eject();
     for (;;) call(93, status, 0, 0, 0, 0);
 }
 __attribute__((naked, noreturn)) void _start(void) {

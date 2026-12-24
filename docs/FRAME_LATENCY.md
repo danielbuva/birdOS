@@ -237,7 +237,9 @@ Read again from the traces, two things in the trial itself were wrong:
 none with three. Its slowest frame takes 16.7 ms, so it has no room to spare. That is the case [the queue that shrinks](#the-queue-that-shrinks) is
 made for: it takes the third image back when it is needed. It isn't tried yet, because it needs a newer RetroArch. Late reading found no room in either game.
 
-**Heavier games with the fixed short queue** (C, build 17, two starts each way, 40 s of play, about 2005 pictures):
+### Heavier games with the fixed short queue
+
+On C, build 17, two starts each way, 40 s of play, about 2005 pictures:
 
 | Game | Sooner | Late pictures, two images / three | Slowest 1 % | Late in the busy burst |
 | --- | ---: | --- | --- | --- |
@@ -246,9 +248,25 @@ made for: it takes the third image back when it is needed. It isn't tried yet, b
 | A heavy GBA game | 16.2 ms | 0, 0 / 0, 0 | 16.7 / 16.7 ms | 1, 0 / 0, 0 |
 | Gran Turismo 2, in a race | 4.5 ms | **396, 395** / 0, 2 | 33.3 / 21.6 ms | 11, 10 / 1, 2 |
 
-A whole picture sooner where the game finishes in time. Gran Turismo 2 takes 11 ms a picture on average, but often 17 to 21,
-and then every fifth is seen a refresh late. So two images can't be the default for PlayStation. The queue that shrinks is what
-fits both. Nothing is switched on for these cores.
+A whole picture sooner in the first three. **Gran Turismo 2's late pictures are no fault of the queue.** The disc is a European
+one, 50 pictures a second on a 60 Hz panel, so every fifth has to stay for two refreshes: 400 of 2000. That the three
+images as installed show none is a fault of the probe, which wrote down when the program noticed a flip, not when it happened. A
+program with a spare picture notices it one picture later.
+
+Two more things that the numbers so far may hide, and what the trial does about them since 2026-12-24, 16:20 UTC:
+
+- The probe now also writes the kernel's own time of each flip, and `latesum.py` counts how many refreshes each picture stayed. Late means
+  one refresh more than the game's own pace needs.
+- As installed, a thread of its own shows the pictures. The first one queued after a press can then still be the one before it, which makes
+  "as installed" look up to a picture faster than it is. `late.py` now looks at the panel's buffer in every start, row by row, and
+  "change", from the press to the first other picture in the rows that stand still while the game is paused, compares the ways fairly.
+
+Gran Turismo 2 again with the kernel's flip times (C, two starts each, 40 presses a start), still by the first queued picture: as installed 20.8 and 21.3 ms,
+two images 29.0 and 28.8, the queue that shrinks 41.7 and 41.7, before it had time to shrink. Each start showed about 1,615 pictures for one refresh and 393
+for two, none late. The last two ways both draw in the game's own thread, so between them it is fair: the third image costs this game 12.7 ms. How much of the 20.8 is
+the picture before is what "change" has to answer.
+
+Nothing is switched on for these cores until that is measured again.
 
 `latesum.py` now prints for each launch how long after a flip the next picture was handed over, and for every late picture when it was and
 whether the game or the kernel was slow. `late6` is late reading that never waits more than 6 ms.

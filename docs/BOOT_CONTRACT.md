@@ -685,7 +685,8 @@ What one image for both would need, in order:
    rail. Either the SPL patches the DTB from the strap, or the DTB stops
    setting DCDC3 and Linux only leaves it as found.
 4. **Smaller RAM.** The [crash log](CRASH_LOG.md) window and handoff map
-   fit 512 MiB. Memory budgets, CMA, zram and cores need a 512 MiB check.
+   fit 512 MiB, and Linux [starts with it](LPDDR3.md#less-memory-after-the-loader) in the emulator.
+   Memory budgets and cores at 512 MiB need the unit.
    RAM size stays probed live and geometry may be cached, per the RAM rules.
 5. **Recovery.** A wrong strap reading leaves a dark unit, so the strap
    read needs a recovery path (card swap or FEL) proven before release.
@@ -698,7 +699,7 @@ What one image for both would need, in order:
 
 | Decision | Label | Notes |
 |---|---|---|
-| RAM type | Owner review | Installed SPLs support LPDDR4 only. LPDDR3 units ship ([public evidence](#ram-types-in-shipping-units-public-sources)) and stay dark. A [loader for both](LPDDR3.md) is ready for a device trial. |
+| RAM type | Needs a unit | The [loader for both](LPDDR3.md) is on B and C, its successor on A. No LPDDR3 unit ([public evidence](#ram-types-in-shipping-units-public-sources)) has run it. |
 | Put the packaged candidate on another unit | Owner review | It stays on B's card, per dani on 2026-12-18. [Result](#cold-start-of-the-candidate-on-b-experimental) |
 | One-use boot trial | Owner review | Separate patch, not packaged. One register word, no card write. 4 of 4 harness cases correct, but no second system was tried and power-off is unknown. [Design](../kernel/uboot-fast/jump/README.md#one-use-trial) |
 | zstd or LZ4 kernel | Coordinate | P1b, only with an adopted loader that reads zstd |

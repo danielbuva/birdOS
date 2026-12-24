@@ -25,6 +25,10 @@ Nothing is published until dani says so. To install it, see
   which ones work.
 - **Resume points can fail** in some Atari 2600, ZX Spectrum and Amiga games.
   Save inside the game as well.
+- **An older save that you put back may be undone** (up to build 20). If you had saved and left the game within
+  about ten seconds, the next start brings the newer save back and writes over the older one. To be sure of the older
+  one: start the game, leave it without saving, and only then put the older save back. If the newer one is back
+  already, do the same again. This is about games in RetroArch: PSP and DS were not looked at. Keep a copy of the save elsewhere.
 - **A later version may need a fresh install.** Back up BIRD-DATA first.
 - **If a computer says the card needs repair, copy your saves off it first.** A repair
   can empty files.
@@ -149,7 +153,7 @@ M15 to M17 are there because dani asked for them, not because a tester could be 
 
 #### Can wait
 
-An LPDDR3 and a newer-screen unit, support for that screen ([design](UNIT_SETUP.md)), the loader design,
+An LPDDR3 and a newer-screen unit, support for that screen ([written, off](UNIT_SETUP.md)), the loader design,
 BIRD size, automatic fallback, a lawyer's answers, identical clean builds, another download host and
 the cause of C's one restart.
 
@@ -227,7 +231,7 @@ consoles and cards we don't own.
 | --- | --- |
 | Alpha reports from other 2 GB consoles and card brands | Unknown until testers have it |
 | An LPDDR3 console (512 MB, and probably the newer 1 GB) starts and plays | Unknown: no unit has ever run it. [Why](BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources) |
-| A console with the revised panel shows a picture. Setup that picks the panel is [designed](UNIT_SETUP.md), not built | Likely dark today (inferred), then medium to large |
+| A console with the revised panel shows a picture. Setup that picks the panel is [written, off](UNIT_SETUP.md) | Likely dark today (inferred), then needs such a unit |
 | Two clean builds of one commit are identical. The first pair on GitHub failed | Medium, maybe large |
 | A real power cut during an update on a card, and a full card | Needs a spare card and a person |
 | The cause of C's one restart | Unknown, but it did not come back in a [stress run](C_RESTART.md#the-stress-run-on-c) |

@@ -4,8 +4,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 inputs=${BIRD_SOURCE_DIR:-$repo/kernel/work/composition}
-image=bird-source:2025.02.20
-volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20}
+image=bird-source:2025.02.21
+volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.21}
 cmd=${1:-}
 [[ $volume =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]+$ ]] || exit 2
 selected=false
@@ -160,7 +160,7 @@ case "$cmd" in
             esac
             archive "$hash" "boot/$file" "$url"
         done <"$here/boot.sources"
-        if [[ $cmd != system && $cmd != system-native && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.20; fi
+        if [[ $cmd != system && $cmd != system-native && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.21; fi
         if [[ $cmd = fetch-boot ]]; then
             docker build --platform linux/arm64 -f "$here/Boot.Dockerfile" -t "$image" "$here"
             exit
@@ -323,6 +323,10 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
             -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
         extract_guest
+    if grep -q '^PANEL2 = 1' "$here/card.py"; then
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+            "$image" tar cf - -C /work/boot linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb | extract_guest
+    fi
     init_check
     if [[ $# = 1 ]]; then
         profile=console-full

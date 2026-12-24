@@ -1,0 +1,34 @@
+birdOS: start the kernel files of kernel/bird-boot's branch.py and pair.py too.
+
+They are recognised by their first 16 bytes. Every other file takes the same
+way as before. add.sh copies the sources next to this and applies it, last.
+
+--- a/cmd/booti.c
++++ b/cmd/booti.c
+@@ -6,6 +6,7 @@
+ 
+ #include <bootm.h>
+ #include <bird_boot_ticks.h>
++#include <bird_small_kernel.h>
+ #include <bird_stream.h>
+ #include <command.h>
+ #include <env.h>
+@@ -51,8 +52,17 @@
+ 	}
+ 
+ 	temp = map_sysmem(ld, 0);
++	dest = env_get_ulong("kernel_comp_addr_r", 16, 0);
++	comp_len = env_get_ulong("kernel_comp_size", 16, 0);
++	ret = dest == BIRD_STREAM_DST && ld == BIRD_STREAM_SRC ?
++		bird_small_kernel(ld, comp_len, dest, ld - dest, &dest_end) : 0;
++	if (ret < 0)
++		return ret;
+ 	ctype = image_decomp_type(temp, 2);
+-	if (ctype > 0) {
++	if (ret) {
++		bird_tick(BIRD_T_DECOMP);
++		ld = dest;
++	} else if (ctype > 0) {
+ 		dest = env_get_ulong("kernel_comp_addr_r", 16, 0);
+ 		comp_len = env_get_ulong("kernel_comp_size", 16, 0);
+ 		if (!dest || !comp_len) {

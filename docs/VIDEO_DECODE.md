@@ -12,7 +12,7 @@ decoder, **elsewhere** was measured by others on another H700 console, **unknown
 | [h700-video.patch](../tools/system/h700-video.patch) | Kernel: H616 and H700 support in the `cedrus` driver | GPL-2.0 |
 | [h700-video-plane.patch](../tools/system/h700-video-plane.patch) | Kernel: film formats on the display plane, on top of [h700-plane.patch](PLANE_DISPLAY.md) | GPL-2.0 |
 | [h700-video.dtso](../tools/system/h700-video.dtso) | Device tree: the decoder, its SRAM and its memory | GPL-2.0 |
-| [ffmpeg-v4l2-request.patch](../tools/system/ffmpeg-v4l2-request.patch) | FFmpeg 6.1.5: the way from a film to that driver | LGPL-2.1 or later |
+| [ffmpeg-v4l2-request.patch](../tools/system/ffmpeg-v4l2-request.patch) | FFmpeg 6.1: the way from a film to that driver | LGPL-2.1 or later |
 | [mpv-plane-color.patch](../tools/system/mpv-plane-color.patch) | MPV 0.38.0: tells the display engine which YCbCr a film uses | LGPL-2.1 or later |
 
 **Firmware: none.** The kernel programs the decoder's registers for each picture, so
@@ -145,7 +145,7 @@ Playing most 4K files would take a 200 MB pool.
 
 The FFmpeg patch is Jonas Karlman, Boris Brezillon and Jernej Skrabec's `v4l2-request` branch
 ([Kwiboo/FFmpeg](https://github.com/Kwiboo/FFmpeg), `v4l2-request-n6.1.1`), whose newer version nuubOS
-uses too, moved to our 6.1.5 with these changes: the memory choices above, a full input buffer
+uses too, moved to our 6.1 (written against 6.1.5, applies to 6.1.7) with these changes: the memory choices above, a full input buffer
 is an error and not a cut picture, and no search for devices. Every RG34XX SP
 has one decoder, so it opens `/dev/media0` and `/dev/video0`, and libudev is gone. It
 adds 36 KB to libavcodec (host, arm64 build).

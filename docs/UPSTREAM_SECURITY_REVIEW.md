@@ -34,6 +34,68 @@ offline/recovery operation, peripheral and accessibility support, and the
 native audio and Xwayland compatibility paths. Do not change pins or trust
 settings based solely on this source matrix.
 
+## Taken for the build after 20
+
+**On main since 2026-12-24, for the build after 20. The Docker build is still
+owed**, and nothing here is in a build or on a unit. Build 20 is frozen at
+`b151eed7`, which has none of it. The tables here still describe the pins of
+builds up to 20.
+
+| Change | What it is | How it was checked (**host**) |
+| --- | --- | --- |
+| Buildroot 2025.02.21 | OpenSSL 3.5.10, GnuTLS 3.8.14, Expat 2.11.0, zstd 1.6.0, glibc 2.41-182, three OpenSSH backports, Linux 6.12.119 userspace headers | Signature of key 18C7DF28…E540, which also signed 2025.02.20. New archive locks in `compose.sh`, computed by a method that first gave both old locks exactly |
+| wlroots | [wlroots-class.patch](../tools/system/wlroots-class.patch), the one line of CVE-2026-121604, taken from wlroots 0.20.2 | Applies with zero fuzz to the pinned 0.19.3 archive |
+| FFmpeg 6.1.7 | In `buildroot.patch`, with Buildroot's patches 0001, 0005, 0006 and 0007 dropped: 6.1.7 has 0005 to 0007, and 0001 is for x86 only | Release signature of key FCF986EA…58D8, which also signed 6.1.5. The other two patches and [the decoder patch](VIDEO_DECODE.md) apply. [check-movie.c](../tools/system/check-movie.c) gives the same frame counts as with 6.1.5 (x86-64, its own build) |
+
+**Cross-built on an x86-64 Linux host** with the recipe's own preparation and
+defconfig (Buildroot's own cross compiler; not the native Docker build): the new
+glibc with our relocation patch, OpenSSL, OpenSSH, GnuTLS, Expat, zstd, curl,
+FFmpeg and wlroots with its patch all built for arm64, and Expat, OpenSSL, curl and
+FFmpeg for armhf. Against the old versions
+built the same way, the stripped libraries grow by 102 KB in all: libavcodec,
+libavfilter and libavformat 57 KB, the rest 4 to 12 KB each. sshd, curl and
+wlroots keep their size. Of the files read before applications are ready,
+libcrypto, libssl, zstd and Expat grow by 24 KB together.
+
+What could show up on a handheld:
+
+- **Start:** `system-boot-order.txt` names the new `libexpat.so.1.14.0` and
+  `libzstd.so.1.6.0`; with the old names both would have left their place among
+  the files read first. glibc's changes are in scanf, gettext, regex, glob,
+  iconv and SVE maths, none in program loading. Expat builds with
+  `-fno-strict-aliasing` again, so D-Bus, fontconfig and Mesa may parse their
+  XML very slightly slower.
+- **SYSTEM size:** zstd 1.5.7 and 1.6.0 gave the same number of compressed bytes
+  for 57 MB of arm64 programs in 128 KiB blocks at level 19 (14,475,090 each),
+  and unpacked them equally fast (x86-64).
+- **Films:** 6.1.7 reads on after a source says "not yet", and h264, demuxer and
+  subtitle code changed. A PSP movie that refills is covered by check-movie.c
+  on the host only.
+
+Not taken, on purpose:
+
+- wlroots 0.20 also checks the length of other X11 window properties. 0.19.3
+  does not. An X11 client here is a port running as root, so it gains nothing
+  by that; it is the same for CVE-2026-121604.
+- The book reader builds its own zstd 1.5.7, libarchive 3.7.9 and others from
+  `reader.sources`, which Buildroot does not touch. CVE-2026-124851 (zstd up to
+  1.5.7, leftover memory in unpacked output) covers that copy; the reader has no
+  network service that would send the output back.
+- Linux and mpv stay as the tables say.
+
+The real build and a handheld still have to show:
+
+1. Both bases build from empty volumes (`bird-source-2025.02.21` and its
+   `-armhf` pair) and every archive lock and check passes. The builder image is
+   the same as before under a new tag.
+2. `load-map.py --system` accepts the image; SYSTEM's size against the build
+   before.
+3. Guest tests of the system, boot and update stages.
+4. On C: applications ready and Game Boy hand-over to sound, 8 starts each,
+   against the build before; an SSH and SFTP login, and a wrong password; a
+   PortMaster download over TLS (ports find the new libraries); a film; a PSP
+   game with a movie (WipEout Pure or Burnout Legends on B); one X11 port.
+
 ## Linux 7.0 stable follow-up — analysis / needs-owner-review
 
 The [kernel.org 7.x archive](https://www.kernel.org/pub/linux/kernel/v7.x/)

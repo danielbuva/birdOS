@@ -49,7 +49,7 @@ jobs:
         run: |
           git rev-parse HEAD >"$RUNNER_TEMP/source.sha"
           docker run --rm --platform linux/arm64 --pull never --network none \
-            -v "$BIRD_SOURCE_VOLUME:/work:ro" bird-source:2025.02.20 bash -ec '
+            -v "$BIRD_SOURCE_VOLUME:/work:ro" bird-source:2025.02.21 bash -ec '
               sha256sum host-packages root/archives.sha256 root/extensions.sha256 \
                 native-apps/manifest.sha256 reader/manifest.sha256 \
                 boot/firmware/{sunxi-spl.bin,u-boot.itb} \

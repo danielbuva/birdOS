@@ -242,3 +242,10 @@ int card_read_slowly(u32 sector, u64 to, u32 sectors)
 	writel(0xffffffff, RINT);
 	return OK;
 }
+
+#ifdef STRESS
+void card_renew(void)
+{
+	opened = counter();
+}
+#endif
