@@ -3,7 +3,7 @@
 applications ready, and memory, from memory, the card untouched, nobody's hands
 needed.
 
-usage: tools/look/trial.py BOOT PAYLOAD OUT [LOOK ...] [--rounds 8] [--minutes 1.5]
+usage: tools/look/trial.py BOOT PAYLOAD OUT [LOOK ...] [--rounds 3] [--more 8] [--minutes 0.5] [--variants]
        tools/look/trial.py BOOT PAYLOAD OUT [LOOK ...] --archives   only make them
        --pack LOOK=ARG[,ARG] adds a look whose art is not in the repository.
 
@@ -11,19 +11,22 @@ BOOT, PAYLOAD, BIRD_USB_SLOT and BIRDJUMP_KO are kernel/uboot-fast/jump/trial.py
 Run it from the commit BOOT's build was made from, so that every menu is from one
 source; a look added after that commit waits for the next build. Without a LOOK,
 every look in apps/ (app.tsv with a menu line). The arms: ours (BOOT's own early
-archive), each look as built, each built with -DLOOK_ANIMATE_AFTER_APPS, and one
-for every line "LABEL FLAG..." of tools/LOOK/trial-variants. A variant whose
-archive is the look's own byte for byte is left out.
+archive), each look as built and each built with -DLOOK_ANIMATE_AFTER_APPS; with
+--variants also one for every line "LABEL FLAG..." of tools/LOOK/trial-variants.
+An arm whose archive is the look's own byte for byte is left out.
 
-The order makes a run that is cut short still say something: first ours and every
-look as built, three times; then the variants, three times; then everything up to
---rounds. Ours comes back after every eight arms, so that drift shows. Directions
-alternate. --archives also prints how long that is. An arm whose start fails is
-left out from then on; three failures in a row stop the run.
+The order makes a run that is cut short still say something: ours and every look
+as built once, then every other arm once, then each look next to its other arms
+until all have --rounds starts. After that only a look and its after-apps build
+whose medians to applications ready are closer than the spread of their starts
+get more, up to --more. Ours comes back after every eight arms, so that drift
+shows. Directions alternate. --archives also prints how long that is. An arm
+whose start fails is left out from then on; three failures in a row stop the run.
 
 CC is the clang that build.sh uses. A stopped run goes on where it was when it is
 given the same OUT. OUT/result.json has every start and the medians, OUT/result.md
-the table, with how many starts each row stands on. Battery is not measured: that
+the table: every time and memory figure is a median with the lowest and highest
+start in brackets, and how many starts the row stands on. Battery is not measured: that
 needs a run unplugged by hand."""
 import argparse
 import json
@@ -40,7 +43,6 @@ sys.path.insert(0, str(ROOT / "kernel/rocknix/provision"))
 import themes
 
 JUMP = ROOT / "kernel/uboot-fast/jump/trial.py"
-FIRST = 3     # Rounds of the looks as built, then of the variants, before more of anything.
 BETWEEN = 8   # Arms between two starts of ours.
 # What build.sh of these looks needs besides the folder: art that is not in the repository.
 PACKS = {"artbook": "PACK", "plumage": "PACK,CREDITS"}
@@ -59,18 +61,18 @@ def looks():
                   if re.search(r"^menu\t", p.read_text(), re.M))
 
 
-def variants(look):
-    """(arm, flags) of one look."""
+def variants(look, extras):
+    """(arm, flags) of one look; extras adds its own trial-variants."""
     found = [(look, ""), (f"{look}-after-apps", "-DLOOK_ANIMATE_AFTER_APPS")]
     extra = ROOT / "tools" / look / "trial-variants"
-    for line in extra.read_text().splitlines() if extra.is_file() else ():
+    for line in extra.read_text().splitlines() if extras and extra.is_file() else ():
         if line.strip() and not line.startswith("#"):
             label, *flags = line.split()
             found.append((f"{look}-{label}", " ".join(flags)))
     return found
 
 
-def archives(names, boot, out, packs=None):
+def archives(names, boot, out, packs=None, extras=False):
     """arm: the early archive to start with. A look goes in as a chosen theme does."""
     own = boot / themes.ARCHIVE
     made = {"ours": own}
@@ -79,7 +81,7 @@ def archives(names, boot, out, packs=None):
         if look in PACKS and not more:
             print(f"{look}: left out, it needs --pack {look}={PACKS[look]} (apps/{look}/README.md)")
             continue
-        for arm, flags in variants(look):
+        for arm, flags in variants(look, extras):
             folder = out / "theme" / arm
             if not (folder / "early/menu").is_file():
                 subprocess.run(["sh", ROOT / "apps" / look / "build.sh", folder, *more], check=True,
@@ -94,31 +96,51 @@ def archives(names, boot, out, packs=None):
     return made
 
 
-def order(arms, built, rounds):
-    """(arm, how often it has started before) for every start, the most telling first."""
-    first = min(FIRST, rounds)
-    variant = [a for a in arms if a != "ours" and a not in built]
-    stages = [(built, range(first)), (variant, range(first)), (built + variant, range(first, rounds))]
-    seen = {}
-    for stage, numbers in stages:
+def schedule(stages, seen):
+    """(arm, how often it has started before) for every start of stages, each a
+    (row of arms, round numbers). Ours leads every eight."""
+    for row, numbers in stages:
         for n in numbers:
-            row = stage if n % 2 == 0 else stage[::-1]
-            for at in range(0, len(row), BETWEEN):
-                for arm in ["ours", *row[at:at + BETWEEN]]:
+            turn = row if n % 2 == 0 else row[::-1]
+            for at in range(0, len(turn), BETWEEN):
+                for arm in ["ours", *turn[at:at + BETWEEN]]:
                     seen[arm] = seen.get(arm, -1) + 1
                     yield arm, seen[arm]
 
 
-def plan(arms, built, rounds, minutes):
-    """What a full run costs, and when each look has had its first and third start."""
-    starts = [arm for arm, _ in order(arms, built, rounds)]
+def order(arms, built, rounds, seen):
+    """The starts every run has, the most telling first."""
+    rest = [a for a in arms if a != "ours" and a not in built]
+    # Each look beside its other arms, so that drift counts for them alike.
+    together = [a for look in built for a in arms if a == look or a.startswith(look + "-")]
+    return schedule([(built, range(1)), (rest, range(1)), (together, range(1, rounds))], seen)
+
+
+def close(starts, arms, built):
+    """The arms of pairs that applications ready can't tell apart yet."""
+    found = []
+    for look in built:
+        pair = [look, f"{look}-after-apps"]
+        if pair[1] not in arms:
+            continue
+        values = [[s["application_ready"] for s in starts if s["arm"] == a and s.get("application_ready") is not None]
+                  for a in pair]
+        if all(values) and abs(statistics.median(values[0]) - statistics.median(values[1])) < max(
+                max(v) - min(v) for v in values):
+            found += pair
+    return found
+
+
+def plan(arms, built, rounds, more, minutes):
+    """What a run costs, and when each look has had its first start."""
+    starts = [arm for arm, _ in order(arms, built, rounds, {})]
     hours = lambda count: count * (minutes + AROUND) / 60
     once = max(starts.index(a) for a in built) + 1
-    first = min(FIRST, rounds)
-    third = max([i for i, a in enumerate(starts) if a in built and starts[:i + 1].count(a) == first]) + 1
+    pairs = sum(f"{look}-after-apps" in arms for look in built)
+    extra = len(list(schedule([([None] * (2 * pairs), range(rounds, more))], {})))
     return (f"{len(starts)} starts of {len(arms)} arms, about {hours(len(starts)):.1f} h; every look as built once "
-            f"after {hours(once):.1f} h, {first} times after {hours(third):.1f} h "
-            f"(estimate: {AROUND:g} min around each start, never measured)")
+            f"after {hours(once):.1f} h. Pairs still close after that get up to {more} rounds, at most "
+            f"{hours(extra):.1f} h more if all {pairs} are (estimate: {AROUND:g} min around each start, never measured)")
 
 
 def median(starts, arm, column):
@@ -133,14 +155,16 @@ def table(starts, made):
     for arm, archive in made.items():
         cells = []
         for column in COLUMNS:
+            all_of = [s[column] for s in starts if s["arm"] == arm and s.get(column) is not None]
+            spread = f" [{min(all_of):.0f}–{max(all_of):.0f}]" if all_of else ""
             value, ours = (archive.stat().st_size, made["ours"].stat().st_size) if column == "archive" \
                 else (median(starts, arm, column), median(starts, "ours", column))
             if value is None:
                 cells.append("not measured")
             elif arm == "ours" or ours is None:
-                cells.append(f"{value:.0f}")
+                cells.append(f"{value:.0f}{spread}")
             else:
-                cells.append(f"{value:.0f} ({value - ours:+.0f})")
+                cells.append(f"{value:.0f}{spread} ({value - ours:+.0f})")
         count = sum(s["arm"] == arm for s in starts)
         lines.append(f"| {arm} | {count} | " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
@@ -165,8 +189,10 @@ def main():
     for name in ("boot", "payload", "out"):
         parser.add_argument(name, type=Path)
     parser.add_argument("look", nargs="*")
-    parser.add_argument("--rounds", type=int, default=8)
-    parser.add_argument("--minutes", type=float, default=1.5,
+    parser.add_argument("--rounds", type=int, default=3, help="starts of every arm")
+    parser.add_argument("--more", type=int, default=8, help="starts of a pair that stays close")
+    parser.add_argument("--variants", action="store_true", help="add each look's tools/LOOK/trial-variants")
+    parser.add_argument("--minutes", type=float, default=0.5,
                         help="how long each start stays up before it is read")
     parser.add_argument("--pack", action="append", default=[], metavar="LOOK=ARG[,ARG]",
                         help="what build.sh of a look with art of its own needs: " + " ".join(f"{k}={v}" for k, v in PACKS.items()))
@@ -181,39 +207,50 @@ def main():
     for given in args.pack:
         look, _, more = given.partition("=")
         packs[look] = [str(Path(a).resolve()) for a in more.split(",") if a]
-    made = archives(names, args.boot, out, packs)
+    made = archives(names, args.boot, out, packs, args.variants)
     for arm, path in made.items():
         print(f"{arm}: early archive {path.stat().st_size} bytes")
     built = [name for name in names if name in made]
-    print(plan(list(made), built, args.rounds, args.minutes))
+    print(plan(list(made), built, args.rounds, args.more, args.minutes))
     if args.archives:
         return
-    order_ = list(order(list(made), built, args.rounds))
-    starts, broken, in_a_row, spent = [], set(), 0, []
-    for number, (arm, again) in enumerate(order_):
-        if arm in broken:
-            continue
-        run = out / f"{arm}.{again}"
-        if not (run / "start.json").is_file():
-            if run.exists():  # A stopped or failed start: keep it, take it again.
-                run.rename(out / f"{run.name}.failed-{len(list(out.glob(run.name + '.failed-*')))}")
-            began = time.time()
-            try:
-                one(args, run, made[arm])
-            except subprocess.CalledProcessError:
-                in_a_row += 1
-                if arm == "ours" or in_a_row == 3:
-                    raise SystemExit(f"{arm} failed to start, {in_a_row} in a row: look at {run}")
-                broken.add(arm)
-                print(f"{arm}: the start failed, left out from here (see {run})")
+    starts, broken, seen, spent = [], set(), {}, []
+    in_a_row = 0
+
+    def take(todo):
+        nonlocal in_a_row
+        for number, (arm, again) in enumerate(todo):
+            if arm in broken:
                 continue
-            in_a_row = 0
-            spent.append(time.time() - began)
-            left = len(order_) - number - 1
-            print(f"start {number + 1} of {len(order_)}; about {left * statistics.mean(spent) / 3600:.1f} h left")
-        starts.append({"arm": arm, **json.loads((run / "start.json").read_text())})
-        (out / "result.json").write_text(json.dumps({"starts": starts, "failed": sorted(broken)}, indent=1) + "\n")
-        (out / "result.md").write_text(table(starts, made))
+            run = out / f"{arm}.{again}"
+            if not (run / "start.json").is_file():
+                if run.exists():  # A stopped or failed start: keep it, take it again.
+                    run.rename(out / f"{run.name}.failed-{len(list(out.glob(run.name + '.failed-*')))}")
+                began = time.time()
+                try:
+                    one(args, run, made[arm])
+                except subprocess.CalledProcessError:
+                    in_a_row += 1
+                    if arm == "ours" or in_a_row == 3:
+                        raise SystemExit(f"{arm} failed to start, {in_a_row} in a row: look at {run}")
+                    broken.add(arm)
+                    print(f"{arm}: the start failed, left out from here (see {run})")
+                    continue
+                in_a_row = 0
+                spent.append(time.time() - began)
+                left = len(todo) - number - 1
+                print(f"start {number + 1} of {len(todo)}; about {left * statistics.mean(spent) / 3600:.1f} h left")
+            starts.append({"arm": arm, **json.loads((run / "start.json").read_text())})
+            (out / "result.json").write_text(json.dumps({"starts": starts, "failed": sorted(broken)}, indent=1) + "\n")
+            (out / "result.md").write_text(table(starts, made))
+
+    take(list(order(list(made), built, args.rounds, seen)))
+    for number in range(args.rounds, args.more):  # Looked at again after each round.
+        tied = close(starts, list(made), built)
+        if not tied:
+            break
+        print(f"{len(tied) // 2} pairs are closer than their spread: another round of them")
+        take(list(schedule([(tied, [number])], seen)))
     print(table(starts, made), end="")
 
 
