@@ -142,15 +142,21 @@ messages, saved places. On A the page tables of a running game tell what is miss
    Bluetooth controller come a second later. If a game is chosen meanwhile, `bird-coldplug`
    waits its usual 4 seconds after the read. `bird-ready last` then reads the program and the file
    of the game played last, up to 32 MB, and the kiosk that shows every program but RetroArch.
-   It stops when a game starts. A, build 15, 1416 MHz, press to the game's own first frame in ms, with a stand-in
-   that did the same as `unpack`. For Game Boy that frame is a picture, the other two begin with black:
+   It stops when a game starts. A, 1416 MHz, press to the game's own first frame, medians of 4 in ms. SNES
+   and N64 on build 17 with `bird-ready` itself, 2026-12-24, Game Boy on build 15 with a stand-in. Game Boy
+   begins with a picture, the other two with black:
 
-   | | Nothing in memory | Files unpacked ahead | Second start |
+   | | SNES, 6 MB | N64, 8 MB | Game Boy |
    | --- | ---: | ---: | ---: |
-   | Game Boy | 1087 | 288 | 242 |
-   | Game Boy, pressed as the read starts | | 779 | |
-   | SNES, 6 MB, its core and the game not ahead | 1627 | 781 | 499 |
-   | N64, 8 MB, its core and the game not ahead | 1670 | 819 | 448 |
+   | Nothing in memory | 1602 | 1638 | 1087 |
+   | After `unpack` | 848 | 914 | 288 |
+   | After `unpack` and `last` | 559 | 476 | |
+   | Second start | 499 | 448 | 242 |
+   | Pressed as `unpack` and `last` begin, another game played last | 1296 | 1434 | 779 |
+
+   `unpack` takes 0.9 to 1.0 s and `last` 0.3 to 0.5 s. `last` ends within 1 ms of a game's start. `unpack`
+   goes on for what the game itself needs next and ends before its first frame. Nothing is left running. Two
+   processes are no faster, since the card is the limit, and only the blocks a start really touches (42 MB) save 50 ms.
 
    PSP on A, build 17 with its own PPSSPP, the lines `PSP` and `kiosk` of the list, a stand-in again,
    medians in ms. The whole list takes 2.3 s to read and holds 58 MB until memory is short:
@@ -161,12 +167,12 @@ messages, saved places. On A the page tables of a running game tell what is miss
    | Sound opens | 930 | 348 |
    | First picture of the game | 1969 | 1300 |
 
-   The read of any game's files takes 1.0 s, two processes are no faster, since the card is the limit, and only the
-   blocks a start really touches (42 MB) save 50 ms of it. Owed on A: the same with the
-   service itself, the last game's part, the time to Wi-Fi, and the 4 KiB random reads below while
-   it runs. SYSTEM is a loop device over the page cache, so the kernel's loop worker reads the
-   card at normal priority, whatever the reader's is ([loop.c](https://github.com/torvalds/linux/blob/v7.0/drivers/block/loop.c#L391)
-   passes it on for direct I/O only). One block at a time is on its way, so the harm should be small.
+   **Its idle priority has no effect on SYSTEM.** That is a loop device over the page cache, and the kernel's loop
+   worker reads the card at normal priority, whatever the reader's is ([loop.c](https://github.com/torvalds/linux/blob/v7.0/drivers/block/loop.c#L391)
+   passes it on for direct I/O only). But one block at a time is on its way, so the harm is small: 4 KiB random
+   reads beside it take 0.64 ms in the median instead of 0.60, and one in six waits for a whole block, 6.5 ms at
+   p95 and 11.6 at worst (0.67 and 4.0 alone). With normal priority it is the same. Owed: the read after a
+   real restart, and the time to Wi-Fi.
 3. **Card read-ahead: keep 128.** 256 in `/sys/block/mmcblk0/queue/read_ahead_kb`
    gave 1.33 s against 1.34 (n=4, caches dropped). Large ROMs not tried.
 4. **Write-back limit: rejected, keep the kernel's defaults.** A copy over USB
