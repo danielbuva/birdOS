@@ -101,7 +101,8 @@ asks for A, which opens it under a new code. A guest of ours tries twice.
 That stops guessing, not listening: someone who records the guest's join can
 work the code out afterwards, and join while that session is still open.
 RetroArch and the cable take one player only, and nothing else of ours listens
-(no SSH, no file sharing).
+(no SSH, no file sharing). RetroArch's own command port takes commands only
+from the handheld itself ([bird-local.patch](../tools/system/bird-local.patch), builds from 20 on).
 
 On shared Wi-Fi the five tries cover finding the host. The game's own port has
 no password (RetroArch asks the player to type one), so anyone on that network

@@ -86,6 +86,7 @@
       "tools/system/bird-order.patch",
       "tools/system/bird-song.patch",
       "tools/system/bird-zoom.patch",
+      "tools/system/bird-local.patch",
       "tools/system/apps.sh: add bird-session/resume/save/close/pair/handover/pace/input/arrive/udev/recap/song headers, start-order.awk and retroarch-start.txt",
       "tools/system/apps.sh: generate tasks/bird_h700.h with h700-pad.py"
     ],
