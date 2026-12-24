@@ -74,6 +74,7 @@ NOTES = {
 }
 # Non-RetroArch dispatcher folders and the hand-authored option that owns each.
 STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portmaster"}
+SYSTEMS_SOURCE = ROOT / "generate-launcher-catalog.py"
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
 PARTS = {"zip", "add", "source", "background", "menu", "apps"}
@@ -148,6 +149,11 @@ def build_model() -> dict:
     for directory, owner in STANDALONE.items():
         hand[owner]["folder"] = directory
     options += src["options"]
+    # What the library picks up from each folder, for the install steps.
+    types = {s.directory: list(s.extensions) for s in runpy.run_path(str(SYSTEMS_SOURCE))["SYSTEMS"]}
+    for o in options:
+        if o.get("folder") in types:
+            o["types"] = types[o["folder"]]
 
     ids = [o["id"] for o in options]
     if len(ids) != len(set(ids)):
@@ -227,7 +233,10 @@ def offer(model: dict) -> dict:
             set(download) != {"release", "sha256"} or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
             not re.fullmatch("v" + re.escape(version) + r"-i[0-9a-f]{7}", download["release"])):
         raise SystemExit("offer: the download must be a build of this version")
-    return {"stage": src["stage"], "version": version, "download": download, "parts": parts,
+    later = src["later"]
+    if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
+        raise SystemExit("offer: unknown row in later")
+    return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
             "base_bytes": src["base_bytes"], "choices": choices(src["choices"], by_id),
             "hidden": sorted(hidden), "tried": tried}
 

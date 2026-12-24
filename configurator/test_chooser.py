@@ -91,7 +91,7 @@ class Chooser(unittest.TestCase):
             self.requests.append(path)
             if path == "catalog.json":
                 return route.fulfill(json=self.catalog)
-            if path in ("index.html", "plans.js", "compose.js", "themes.json"):
+            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png"):
                 return route.fulfill(path=SITE / path)
             if path == "default-background.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
@@ -107,6 +107,8 @@ class Chooser(unittest.TestCase):
     def open(self, fragment=""):
         self.page.goto(BASE + fragment)
         self.page.locator(".preset:visible, #addon-load:visible").first.wait_for()
+        # The bar is there while the card is being made.
+        self.page.evaluate("document.getElementById('make').scrollIntoView()")
         self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth"))
 
     def option(self, name):
@@ -521,7 +523,7 @@ class Chooser(unittest.TestCase):
             self.upload(old)
             expect(self.page.locator("#plan-status")).to_contain_text("Couldn't open this file")
             self.page.evaluate("document.getElementById('plan-status').textContent = ''")
-        self.assertEqual(set(self.requests), {"index.html", "plans.js", "compose.js", "catalog.json"})
+        self.assertEqual(set(self.requests), {"index.html", "plans.js", "compose.js", "catalog.json", "menu.png"})
 
     def card(self, varied=False):
         """A made-up build: base, a cluster the page edits, and one part per choice."""
@@ -744,7 +746,7 @@ class Chooser(unittest.TestCase):
             f"{max(1, (requested_bytes + 500)//1000)} KB to download")
         self.requests.clear()
         compressed = self.download(".img.gz")
-        expect(self.page.locator("#status")).to_contain_text("Saved your card image")
+        expect(self.page.locator("#status")).to_contain_text("Saved. Next: put it on a card")
         raw = gzip.decompress(compressed)
         self.assertEqual(len(raw), plan["raw"])
         self.assertEqual(raw[:4000], b"base" * 1000)
@@ -897,7 +899,7 @@ class Chooser(unittest.TestCase):
             print("skip - libarchive bsdcat is not installed")
         isize = int.from_bytes(compressed[-4:], "little")
         print(f"joined gzip: {len(compressed)} compressed, {len(image)} raw, final ISIZE {isize}")
-        expect(self.page.locator("#status")).to_contain_text("Saved your card image")
+        expect(self.page.locator("#status")).to_contain_text("Saved. Next: put it on a card")
         expect(self.page.locator("#done")).to_be_visible()
         n = ids.index("ppsspp")
         self.assertEqual(image[4000], 1 << n | 0xff << len(ids) & 0xff)  # other files keep their space
@@ -912,15 +914,18 @@ class Chooser(unittest.TestCase):
         # A damaged part is refused and nothing is saved. A retry works.
         name = "card/" + next(p["file"] for p in json.loads(self.files["card/card.json"])["parts"] if p.get("pack") == "ppsspp")
         good, self.files[name] = self.files[name], self.files[name][::-1]
+        self.page.evaluate("document.getElementById('make').scrollIntoView()")
         self.page.locator("#download").click()
         expect(self.page.locator("#status")).to_contain_text("damaged")
         self.assertEqual(len(self.downloads), 1)
         self.files[name] = good
         with self.page.expect_download():
+            self.page.evaluate("document.getElementById('make').scrollIntoView()")
             self.page.locator("#download").click()
         # A dropped connection is tried again before the download gives up.
         self.files[name] = None
         before = self.requests.count(name)
+        self.page.evaluate("document.getElementById('make').scrollIntoView()")
         self.page.locator("#download").click()
         expect(self.page.locator("#status")).to_contain_text("Download failed", timeout=8000)
         self.assertEqual(self.requests.count(name) - before, 3)
@@ -931,7 +936,7 @@ class Chooser(unittest.TestCase):
         self.open()
         find, found = self.page.locator("#find"), self.page.locator("#found li")
         find.fill("snes")
-        expect(found.first).to_contain_text("On every card")
+        expect(found.first).to_contain_text("Always included")
         for typed, name in (("n64", "Nintendo 64"), ("megadrive", "Mega Drive"), ("neo-geo", "Neo Geo"), ("Mega CD", "Sega CD"),
                             ("sms", "Master System"), ("gg", "Game Gear"), ("ngp", "Neo Geo Pocket"), ("pce", "PC Engine"),
                             ("pico8", "PICO-8"), ("pokemon", "Pok\u00e9mon Mini"), ("nes", "NES / Famicom")):
@@ -940,7 +945,7 @@ class Chooser(unittest.TestCase):
         find.fill("genesis")
         expect(found.first).to_contain_text("Mega Drive")
         find.fill("zzz")
-        expect(found).to_contain_text("No match")
+        expect(found).to_contain_text("Nothing called")
         find.fill("gba")
         expect(found.first).to_contain_text("Game Boy Advance")
         find.fill("bluetooth")
