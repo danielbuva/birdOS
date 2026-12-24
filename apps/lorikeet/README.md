@@ -73,3 +73,7 @@ python3 tools/apps/app.py pack FOLDER APPS_KEY lorikeet-1.birdapp BUILD_KEY
 sh tools/look/build.sh lorikeet /tmp/g -DLOOK_GUEST    # then, in an emulated handheld:
 tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 uaa=22 uaua=11
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
