@@ -1,6 +1,6 @@
 # On the unit, detached, under quiet.sh, with lab.sh on and shadow.sh on. argv: OUT GAMES ARM...   Many games, each with the installed and with the new emulator.
 # GAMES: one SYSTEM/FILE a line (N64, DREAMCAST or PSP). Lines that OUT already has are left out, so a stopped check goes on where it was.
-# ARM names a folder arms/ARM: `binds` holds "SYSTEM SOURCE TARGET" lines, laid over the program for one launch and taken off again. An empty file is the installed build.
+# ARM names a folder arms/ARM: `binds` holds "SYSTEM SOURCE TARGET" lines, laid over the program for one launch and taken off again. An empty file is the installed build, no file ends the run.
 # One launch, seconds from the first sound: nothing pressed until 25 (openings and demos), START and A until 55, then A held with the stick forward until 85.
 # Then it leaves the way a person does, starts again and must go on from its position. Below 60% speed at 25 s a run ends there.
 # OUT gets: speed every 2 s and pictures a second (RetroArch, from run.so), dry = the sound card's own count, crash lines, the leave and the way back in.
@@ -146,6 +146,7 @@ def once(rel, arm):
 os.makedirs(L+'shots', exist_ok=True); done = {(d['game'], d['arm']) for d in map(json.loads, open(out))} if os.path.exists(out) else set()
 for n, rel in enumerate(x.strip() for x in open(games) if x.strip()):
     for arm in arms if n % 2 == 0 else arms[::-1]:
+        if not os.path.exists(f'{L}arms/{arm}/binds'): sys.exit('nothing to lay over for '+arm)
         if os.path.exists(L+'stop'): sys.exit('stopped')
         if (rel, arm) not in done: once(rel, arm)
 open(out+'.done', 'w').close()
