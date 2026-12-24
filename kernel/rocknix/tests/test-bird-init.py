@@ -72,7 +72,7 @@ USES = {
     "NetworkManager": "dbus iwd",
 }
 # Nobody waits for these, and they read the card. A game comes first.
-AFTER_A_GAME_CAN_START = "bird-usb-hosts bird-hwdb bird-coldplug bird-readahead bird-last-game bird-picture bird-crashlog bird-bluetooth".split()
+AFTER_A_GAME_CAN_START = "bird-usb-hosts bird-hwdb bird-coldplug bird-readahead bird-last-game bird-picture bird-crashlog bird-second-card bird-bluetooth".split()
 # Not ordered today, only early enough in practice. An entry goes when its order is in the table.
 KNOWN_GAPS = {"rocknix-autostart before seatd"}
 
@@ -152,7 +152,7 @@ def check_order(cc, tmp):
     try:
         for late, root, binary, env, _ in starts:
             made = root / "made"
-            for name in ("bird-readahead", "bird-picture", "bird-crashlog", "bird-bluetooth", "powerstate", "pipewire"):
+            for name in ("bird-readahead", "bird-picture", "bird-crashlog", "bird-second-card", "bird-bluetooth", "powerstate", "pipewire"):
                 wait_for(lambda: (made / name).exists(), f"{name} with {late} late")
             client = root / "systemctl"
             client.symlink_to(binary)
@@ -245,6 +245,7 @@ def main():
                 return ctl.recv(160).decode()
 
             assert ask("start after-slow") == "ok"
+            assert ask("restart after-slow") == "ok"    # still waits for its order
             assert ask("state broken").startswith("failed"), ask("state broken")
             wait_for(lambda: (root / "after-slow").exists() or ask("state after-slow").startswith("done"),
                      "requested service after its order")
@@ -296,6 +297,10 @@ def main():
             assert systemctl("is-active", "--quiet", "broken").returncode == 3
             assert systemctl("start", "c.service").returncode == 0
             assert systemctl("start", "broken").returncode == 1
+            # A running service ends first and then starts again, once.
+            old = ask("state b").split()[2]
+            assert systemctl("restart", "b").returncode == 0
+            assert ask("state b").startswith("running") and ask("state b").split()[2] != old, ask("state b")
             assert systemctl("start", "nothing").returncode == 1
             assert systemctl("list-jobs").returncode == 1
 
@@ -423,8 +428,13 @@ def main():
             # nothing, waited for (here to the limit for services) while it finishes some.
             stat = root / "sys/block/mmcblk0/stat"
             stat.parent.mkdir(parents=True)
-            for finishing in (False, True):
+            second = root / "sys/block/mmcblk1/stat"
+            second.parent.mkdir(parents=True)
+            # The last time the first card works on and the second one is stuck: a game may
+            # still be saving to the first, so that ends no wait before the cards are put away.
+            for finishing, stuck in (False, 0), (True, 0), (True, 1):
                 (root / "crashy").unlink()
+                second.write_text(f"9 0 0 0 0 0 0 0 {stuck} 0 0\n")
                 done = 5
                 stat.write_text(f"{done} 0 0 0 7 0 0 0 1 0 0\n")
                 last = subprocess.Popen([binary], env=env)
@@ -441,9 +451,11 @@ def main():
                 assert last.returncode == 0, last.returncode
                 took, log = time.monotonic() - started, (root / "run/bird/log/init").read_text()
                 # The log keeps the runs before this one.
-                gave_up = "gave up on the card: requests wait and the card finishes none" in log.rpartition(" shutdown ")[2]
-                assert gave_up != finishing, (finishing, log)
-                assert took >= 3.5 if finishing else 1.4 <= took < 3.5, (finishing, took)
+                end = log.rpartition(" shutdown ")[2]
+                gave_up = "gave up on the card: requests wait and the card finishes none" in end
+                assert "second card" not in end, end
+                assert gave_up == (not finishing), (finishing, log)
+                assert took >= 3.5 if not gave_up else 1.4 <= took < 3.5, (finishing, took)
         finally:
             if init.poll() is None:
                 init.terminate()  # an ordered stop of every service

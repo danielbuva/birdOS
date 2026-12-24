@@ -41,7 +41,7 @@ screen. A dot in the id puts a row on the page before it.
 as activity.
 
 After a change run `./generate-launcher-menu.py`. It writes `launcher/menu.generated.h` and
-refuses a label that would not fit, a tenth row on a page, an unknown action or a row
+refuses a label that would not fit, a tenth row on a page, more than 64 fixed rows behind the roots, an unknown action or a row
 without its page. The menu parses nothing at run time.
 
 - **An app a person installs** needs no line here: [it brings its own](#rows-of-installed-apps).

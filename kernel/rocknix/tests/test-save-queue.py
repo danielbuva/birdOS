@@ -114,7 +114,9 @@ int __wrap_fsync(int fd) { note("fsync", fd); return 0; }
 unsigned __wrap_sleep(unsigned s)
 {
     struct sigaction term;
-    if (access(BIRD_RUN "/calls", F_OK) || sigaction(SIGTERM, NULL, &term) || term.sa_handler != SIG_DFL)
+    sigset_t blocked;
+    if (access(BIRD_RUN "/calls", F_OK) || sigaction(SIGTERM, NULL, &term) || term.sa_handler != SIG_DFL ||
+        sigprocmask(SIG_BLOCK, NULL, &blocked) || sigismember(&blocked, SIGTERM))
         _exit(9);
     note(s > 1 ? "game" : "menu", -1);
     return 0;
@@ -124,6 +126,8 @@ int main(int argc, char **argv)
     (void)argv;
     native = true;
     int status = 0;
+    if (own_signals() < 0)  /* as a game's owner has them */
+        return 9;
     start_saves(argc > 1);
     while (wait(&status) > 0)
         ;

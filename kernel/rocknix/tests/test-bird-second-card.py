@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("second_card", ROOT/"bird-second-card.py")
@@ -83,6 +84,9 @@ class SecondCard(unittest.TestCase):
     def state(self):
         return json.loads(self.slot.state.read_text())
 
+    def said(self):
+        return self.slot.said.read_text().strip()
+
     def test_a_card_comes_goes_and_is_swapped(self):
         self.slot.settle()              # nothing in the slot
         self.assertEqual(self.kernel.list, [])
@@ -100,9 +104,11 @@ class SecondCard(unittest.TestCase):
         mounted = list(self.kernel.list)
         self.slot.settle()                              # the same card: nothing moves
         self.assertEqual(self.kernel.list, mounted)
+        self.assertEqual(self.said(), "reading")        # until the index is through
 
         self.pull()
         self.slot.settle()
+        self.assertEqual(self.said(), "none")
         self.assertEqual(self.kernel.list, [])
         self.assertIsNone(self.slot.known())
         self.assertEqual(list(sub.iterdir()), [])
@@ -124,6 +130,17 @@ class SecondCard(unittest.TestCase):
         self.slot.settle()
         self.assertEqual(self.kernel.list, [])
         self.assertIs(self.state()["readable"], False)
+        self.assertEqual(self.said(), "format")
+
+    def test_card_without_games_and_damaged_card(self):
+        self.insert(3, "aa", {"mmcblk1p1": ("exfat", ["DCIM/holiday.jpg"])})
+        self.slot.settle()
+        self.assertEqual(self.said(), "empty")
+        self.pull()
+        self.insert(4, "bb", {"mmcblk1p1": ("exfat", ["roms/gb/Tetris.gb"])})
+        with patch.object(self.slot.index, "find_libraries", side_effect=OSError(5, "I/O error")):
+            self.slot.settle()
+        self.assertEqual(self.said(), "damaged")
 
     def test_folder_that_cannot_be_shown_leaves_the_rest(self):
         self.insert(3, "aa", {"mmcblk1p1": ("exfat", ["roms/gb/Tetris.gb", "roms/snes/Mario.sfc"])})

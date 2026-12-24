@@ -302,7 +302,9 @@ above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT
 those of the [boot order guest](#boot-order-guest). `--only NAME` checks some of the runs,
 `--keep DIR` leaves the cards and logs. `--shuffle` is another check: the guest gets a card with a
 write cache, and the host builds the cards with one or two writes since the last flush missing, or
-one there too early.
+one there too early. It takes hours for all cases, so name them with `--only`. `--pack new` (or `old`, `both`) makes
+[bird/ one file](../../docs/BIRD_PACK.md#power-cuts-while-it-is-mounted), mounted while the updater works. `--since COMMIT` gives the old
+build the updater and rescue tool of COMMIT, and adds what it does by itself.
 
 With **real signed builds** it is one command, on the Mac too. It needs Docker and nothing else:
 

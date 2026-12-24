@@ -187,7 +187,12 @@ static void start_saves(bool played)
     oom_score(OOM_SAVE);
     int result = drain_saves();
     if (played) {
-        signal(SIGTERM, SIG_DFL);   /* a shutdown syncs by itself and must not wait for this */
+        /* A shutdown syncs by itself and must not wait for this. The owner of a
+         * game reads its signals from a file, so TERM is still blocked here. */
+        sigset_t none;
+        sigemptyset(&none);
+        signal(SIGTERM, SIG_DFL);
+        sigprocmask(SIG_SETMASK, &none, NULL);
         sleep(1);                   /* the menu reads the card as it comes back */
         if (!access(OSD, F_OK))
             sleep(5);               /* and so does a game that is starting already */

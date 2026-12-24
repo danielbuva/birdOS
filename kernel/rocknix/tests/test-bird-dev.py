@@ -8,6 +8,7 @@ image when present, otherwise skips (the table check still runs)."""
 import os
 import platform
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,46 @@ def build_root(tmp):
     (root / "dev/null").symlink_to("/dev/null")
     (root / "run").mkdir()
     return root
+
+
+def check_second_card(binary, env, root, log):
+    disk = "/devices/platform/soc/4022000.mmc/mmc_host/mmc1/mmc1:aaaa/block/mmcblk1"
+    log.write_text("")
+    calls = lambda: [c for c in log.read_text().splitlines() if "is-active" not in c and "modprobe" not in c]  # noqa: E731
+    watcher = subprocess.Popen([binary, "watch"], env=env)
+    try:
+        with socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15) as kernel:
+            def event(verb, path, subsystem, kind="", *more):
+                kernel.sendto("\0".join([f"{verb}@{path}", f"ACTION={verb}", f"DEVPATH={path}", f"SUBSYSTEM={subsystem}",
+                                         f"DEVTYPE={kind}", *more, ""]).encode(), (0, 1))
+
+            def wait(count):
+                end = time.monotonic() + 20
+                while len(calls()) < count:
+                    assert time.monotonic() < end and watcher.poll() is None, calls()
+                    time.sleep(0.02)
+            end = time.monotonic() + 20
+            while not calls():      # until it listens
+                assert time.monotonic() < end
+                event("add", disk, "block", "disk")
+                time.sleep(0.1)
+            assert set(calls()) == {"systemctl --no-block restart bird-second-card"}, calls()
+            time.sleep(0.3)
+            log.write_text("")
+            event("add", disk, "block", "disk", "SYNTH_UUID=0")     # the coldplug's replay
+            event("remove", disk + "/mmcblk1p1", "block", "partition")
+            event("remove", "/devices/virtual/bdi/179:32", "bdi")
+            event("remove", disk, "block", "disk")
+            event("change", disk, "block", "disk")
+            event("add", disk.split("/block")[0], "mmc")
+            event("add", disk, "block", "disk")
+            wait(2)
+            time.sleep(0.3)
+            # Only the card itself is news, and udevd stays off for it.
+            assert calls() == ["systemctl --no-block restart bird-second-card"] * 2, calls()
+    finally:
+        watcher.kill()
+        watcher.wait()
 
 
 def main():
@@ -213,6 +254,12 @@ def main():
         finally:
             watcher.kill()
             watcher.wait()
+
+        # A card in the second slot, as the kernel reports it.
+        if os.geteuid():
+            print("skip - uevents of a second card need root")
+        else:
+            check_second_card(binary, env, root, log)
     print("ok")
 
 

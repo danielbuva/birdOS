@@ -114,18 +114,23 @@ static bool pid1, shutting_down;
 #endif
 static long long shutdown_limit;
 /* A card that stopped answering during a power off: requests wait, and none has
- * finished for this long. A slow card finishes some. 30 s until our cards' longest pause is measured
- * (tools/system/card-pause.py). */
+ * finished for this long. A slow card finishes some. 30 s until our cards'
+ * longest pause is measured (tools/system/card-pause.py). */
 #ifndef CARD_STUCK_MS
 #define CARD_STUCK_MS 30000
 #endif
+#ifndef CARD_IDLE_MS
 #define CARD_IDLE_MS 60000  /* It is being put away, nothing is asked of it, and still no end. */
+#endif
+/* The device tree's aliases fix the numbers: the slots are 0 and 1, Wi-Fi is 2. */
 #ifndef CARDS
 #define CARDS "mmcblk0", "mmcblk1"
 #endif
+#ifndef SECOND_DEVICE
+#define SECOND_DEVICE "/dev/mmcblk1"
+#endif
 static long long card_asked;    /* looked at */
-static long long card_moved;    /* finished something */
-static long long card_waits;    /* requests wait and none has finished */
+static long long card_started;  /* the power off */
 static long long card_away;     /* being put away: from here on something is asked of it */
 static int shutdown_how;
 static int epfd, sigfd, timerfd, ctlfd, logfd = -1;
@@ -661,58 +666,68 @@ static void begin_shutdown(int how)
     shutdown_how = how;
     say("shutdown %s", how == RB_POWER_OFF ? "poweroff" : "reboot");
     save_oops();
-    card_asked = card_moved = card_waits = now();
-    shutdown_limit = card_moved + SHUTDOWN_LIMIT_MS * MS;
+    card_asked = card_started = now();
+    shutdown_limit = card_started + SHUTDOWN_LIMIT_MS * MS;
     for (size_t i = N; i-- > 0;)
         stop((int)i);
     arm_timer();
 }
 
-/* Why the wait for the card should end, or NULL. Looks once a second at most,
- * so an ordinary power off never does. */
-static const char *card_stuck(void)
+/* Why the wait for a card should end, or NULL. Each has its own clocks, so a
+ * stuck second one doesn't end the wait for the first. Looks once a second at
+ * most, so an ordinary power off never does. */
+enum { FIRST_CARD, SECOND_CARD };
+static const char *card_stuck(int which)
 {
     static const char *const cards[] = { CARDS };
-    static unsigned long long before;
-    static const char *why;
-    static bool seen;
+    static struct {
+        unsigned long long done;
+        long long moved;    /* finished something */
+        long long waits;    /* requests wait and none has finished */
+        bool seen, waiting;
+        const char *why;
+    } card[ARRAY(cards)];
     long long t = now();
-    if (!card_moved)
-        card_asked = card_moved = card_waits = t;
-    if (t - card_asked < 1000 * MS)
-        return why;
-    card_asked = t;
-    unsigned long long done = 0, waiting = 0, v[17];
-    for (size_t k = 0; k < ARRAY(cards); k++) {
-        char name[64];
-        snprintf(name, sizeof name, "/sys/block/%s/stat", cards[k]);
-        FILE *f = fopen(path(name), "re");
-        int n = 0;
-        while (f && n < 17 && fscanf(f, "%llu", &v[n]) == 1)
-            n++;
-        if (f)
-            fclose(f);
-        if (n < 9)
-            continue;
-        done += v[0] + v[4] + (n > 11 ? v[11] : 0) + (n > 15 ? v[15] : 0);  /* reads, writes, discards, flushes */
-        waiting += v[8];
+    if (!card_started)
+        card_asked = card_started = t;
+    if (t - card_asked >= 1000 * MS) {
+        card_asked = t;
+        for (size_t k = 0; k < ARRAY(cards); k++) {
+            unsigned long long v[17] = { 0 };
+            char name[64];
+            snprintf(name, sizeof name, "/sys/block/%s/stat", cards[k]);
+            FILE *f = fopen(path(name), "re");
+            for (int n = 0; f && n < 17 && fscanf(f, "%llu", &v[n]) == 1;)
+                n++;
+            if (f)
+                fclose(f);
+            unsigned long long done = v[0] + v[4] + v[11] + v[15];  /* reads, writes, discards, flushes */
+            card[k].waiting = v[8];
+            if (!card[k].seen)
+                card[k].moved = card[k].waits = card_started;
+            else if (done != card[k].done)
+                card[k].moved = card[k].waits = t;
+            else if (!card[k].waiting)
+                card[k].waits = t;  /* A request that comes after a quiet minute has only begun to wait. */
+            card[k].seen = true;
+            card[k].done = done;
+        }
     }
-    if (seen && done != before)
-        card_moved = t;
-    /* A request that comes after a quiet minute has only begun to wait. */
-    if (seen && (done != before || !waiting))
-        card_waits = t;
-    seen = true;
-    before = done;
-    const char *had = why;
-    long long quiet = card_away > card_moved ? card_away : card_moved;
-    long long since = waiting ? card_waits : quiet;
-    why = waiting && t - since >= CARD_STUCK_MS * MS ? "requests wait and the card finishes none" :
-          !waiting && card_away && t - since >= CARD_IDLE_MS * MS ? "nothing is asked of the card and still no end" : NULL;
+    if (!card[which].seen)
+        return NULL;
+    bool waiting = card[which].waiting;
+    long long quiet = card_away > card[which].moved ? card_away : card[which].moved;
+    long long since = waiting ? card[which].waits : quiet;
+    const char *had = card[which].why;
+    const char *why = waiting && t - since >= CARD_STUCK_MS * MS ? "requests wait and the card finishes none" :
+                      !waiting && card_away && t - since >= CARD_IDLE_MS * MS ?
+                      "nothing is asked of the card and still no end" : NULL;
+    card[which].why = why;
     if (why && why != had) {
+        const char *second = which ? "second " : "";
         char line[160];
-        say("gave up on the card: %s for %lld s", why, (t - since) / (1000 * MS));
-        snprintf(line, sizeof line, "<2>bird-init: gave up on the card: %s\n", why);
+        say("gave up on the %scard: %s for %lld s", second, why, (t - since) / (1000 * MS));
+        snprintf(line, sizeof line, "<2>bird-init: gave up on the %scard: %s\n", second, why);
         if (pid1)
             write_file("/dev/kmsg", line);  /* The crash log keeps it over a restart. */
     }
@@ -771,18 +786,24 @@ static bool unmount_packages(void)
     return any;
 }
 
-/* Writable mounts in mount order, without the kernel's own filesystems. */
+/* Mounts of writable filesystems in mount order, without the kernel's own. A
+ * read-only bind of a writable one counts: what was written elsewhere is there. */
 struct mnt { char dev[64], where[256], type[32]; };
 
-static int writable_mounts(struct mnt *m, int max)
+static int writable_mounts(struct mnt *m, int max, bool second)
 {
     int n = 0;
-    FILE *f = fopen("/proc/self/mounts", "re");
-    char dev[256], where[256], type[64], opts[512];
-    while (f && n < max && fscanf(f, "%255s %255s %63s %511s %*d %*d", dev, where, type, opts) == 4) {
+    FILE *f = fopen("/proc/self/mountinfo", "re");
+    char line[4096], where[256], dev[256], type[64], opts[8];
+    while (f && n < max && fgets(line, sizeof line, f)) {
+        const char *rest = strstr(line, " - ");
+        if (!rest || sscanf(line, "%*s %*s %*s %*s %255s", where) != 1 ||
+            sscanf(rest, " - %63s %255s %7s", type, dev, opts) != 3)
+            continue;
         if (!strcmp(where, "/") || !strncmp(where, "/proc", 5) || !strncmp(where, "/sys", 4) ||
             !strncmp(where, "/dev", 4) || !strcmp(type, "squashfs") || !strcmp(type, "tmpfs") ||
-            (!strncmp(opts, "ro", 2) && (!opts[2] || opts[2] == ',')))
+            (!strncmp(opts, "ro", 2) && (!opts[2] || opts[2] == ',')) ||
+            second != !strncmp(dev, SECOND_DEVICE, sizeof SECOND_DEVICE - 1))
             continue;
         snprintf(m[n].dev, sizeof m[n].dev, "%.63s", dev);
         snprintf(m[n].type, sizeof m[n].type, "%.31s", type);
@@ -821,23 +842,70 @@ static bool detach_free_loops(void)
     return any;
 }
 
+/* Detach what lies below the second card's own folder, or the folders of its
+ * games (docs/SECOND_CARD.md). Those are read-only and lie below the first
+ * card's, so they keep that one mounted. They are links in memory: detaching
+ * them asks nothing of the second card. */
+static bool detach_second_card(bool folders)
+{
+    bool any = false;
+    /* The list shifts while it shrinks: read it until nothing is left. */
+    for (bool again = true; again;) {
+        again = false;
+        FILE *f = fopen("/proc/self/mounts", "re");
+        char dev[256], where[256];
+        while (f && fscanf(f, "%255s %255s %*[^\n]", dev, where) == 2) {
+            const char *name = strrchr(where, '/');
+            if (folders ? name && !strcmp(name, "/.sd2") : !strncmp(dev, SECOND_DEVICE, sizeof SECOND_DEVICE - 1))
+                again |= !umount2(where, MNT_DETACH);
+        }
+        if (f)
+            fclose(f);
+        any |= again;
+    }
+    return any;
+}
+
+/* sync() waits for every card. This writes the given filesystems, the last
+ * mounted first: /storage lies in a file on the data partition. */
+static void sync_mounts(const struct mnt *m, int n)
+{
+    while (n-- > 0) {
+        int fd = open(m[n].where, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (fd >= 0) {
+            syncfs(fd);
+            close(fd);
+        }
+    }
+}
+
 #define SHUTDOWN_TERM_MS 10000
 #define SHUTDOWN_KILL_MS 5000
 
-/* Everything that waits for the card. */
+static void sync_device(const char *dev)
+{
+    int fd = open(dev, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        fsync(fd);
+        close(fd);
+    }
+}
+
+/* Everything that waits for the first card, and nothing that waits for the second. */
 static void put_card_away(void)
 {
-    sync();
-    /* Only now is every save on the card. The sync below writes the note. */
+    static struct mnt m[64];
+    sync_mounts(m, writable_mounts(m, 64, false));
+    /* Only now is every save on the card. What follows writes the note. */
     note_clean();
     /* Unmount writable mounts last-mounted first and detach loop devices
      * they freed, until nothing more comes free. The data partition holds
      * the root image, so it stays: remount it read-only, which marks it
      * clean. A refusal is written to its Bird/log for the next boot. */
-    static struct mnt m[64];
+    detach_second_card(true);
     for (int pass = 0; pass < 4; pass++) {
         bool progress = unmount_packages();
-        int n = writable_mounts(m, 64);
+        int n = writable_mounts(m, 64, false);
         while (n-- > 0)
             if (!umount2(m[n].where, 0))
                 progress = true;
@@ -845,8 +913,8 @@ static void put_card_away(void)
         if (!progress)
             break;
     }
-    sync();
-    int n = writable_mounts(m, 64);
+    int n = writable_mounts(m, 64, false);
+    sync_mounts(m, n);
     for (int k = n - 1; k >= 0; k--) {
         if (!mount(NULL, m[k].where, NULL, MS_REMOUNT | MS_RDONLY, NULL))
             continue;
@@ -882,7 +950,57 @@ static void put_card_away(void)
         }
         umount2("/run/bird-shutdown", 0);
     }
-    sync();
+    /* A read-only filesystem is no longer synced. Its device is, and the whole
+     * card is flushed, also for what was unmounted. */
+    while (n-- > 0)
+        sync_device(m[n].dev);
+    sync_device("/dev/mmcblk0");
+}
+
+/* Only the backup app writes this one. */
+static void put_second_card_away(void)
+{
+    static struct mnt m[8];
+    int n = writable_mounts(m, 8, true);
+    sync_mounts(m, n);
+    while (n-- > 0)
+        if (umount2(m[n].where, 0))
+            mount(NULL, m[n].where, NULL, MS_REMOUNT | MS_RDONLY, NULL);
+    detach_second_card(false);
+    sync_device(SECOND_DEVICE);  /* Its mark for cleanly closed, too. */
+}
+
+static bool second_card_mounted(void)
+{
+    bool there = false;
+    char dev[256];
+    FILE *f = fopen("/proc/self/mounts", "re");
+    while (f && !there && fscanf(f, "%255s %*[^\n]", dev) == 1)
+        there = !strncmp(dev, SECOND_DEVICE, sizeof SECOND_DEVICE - 1);
+    if (f)
+        fclose(f);
+    return there;
+}
+
+/* In a process of its own, for as long as the card finishes anything. */
+static bool wait_for_card(void (*work)(void), int which)
+{
+    card_away = now();
+    pid_t card = fork();
+    if (card <= 0) {
+        work();
+        if (!card)
+            _exit(0);
+        return true;  /* No process to be had. */
+    }
+    sigset_t child;
+    sigemptyset(&child);
+    sigaddset(&child, SIGCHLD);
+    struct timespec second = { .tv_sec = 1 };
+    bool done = false;
+    while (!(done = waitpid(card, NULL, WNOHANG)) && !card_stuck(which))
+        sigtimedwait(&child, NULL, &second);
+    return done;
 }
 
 /* A card that stopped answering holds whoever waits for it, KILL or not. That
@@ -898,28 +1016,16 @@ static void finish_shutdown(void)
      * exit (a game may be writing its save) before KILL. */
     kill(-1, SIGTERM);
     kill(-1, SIGCONT);
-    for (int ms = 0; ms < SHUTDOWN_TERM_MS && remaining_processes() && !card_stuck(); ms += 10)
+    for (int ms = 0; ms < SHUTDOWN_TERM_MS && remaining_processes() && !card_stuck(FIRST_CARD); ms += 10)
         usleep(10000);
     kill(-1, SIGKILL);
-    for (int ms = 0; ms < SHUTDOWN_KILL_MS && remaining_processes() && !card_stuck(); ms += 10)
+    for (int ms = 0; ms < SHUTDOWN_KILL_MS && remaining_processes() && !card_stuck(FIRST_CARD); ms += 10)
         usleep(10000);
 
-    card_away = now();
-    pid_t card = fork();
-    if (card <= 0) {
-        put_card_away();
-        if (!card)
-            _exit(0);
-        reboot(shutdown_how);  /* No process to be had. */
-    }
-    /* It may take as long as it needs while the card finishes anything. */
-    sigset_t child;
-    sigemptyset(&child);
-    sigaddset(&child, SIGCHLD);
-    struct timespec second = { .tv_sec = 1 };
-    bool done = false;
-    while (!(done = waitpid(card, NULL, WNOHANG)) && !card_stuck())
-        sigtimedwait(&child, NULL, &second);
+    /* The saves' card first: a stuck second one can't hold them up. */
+    bool done = wait_for_card(put_card_away, FIRST_CARD);
+    if (second_card_mounted())
+        done &= wait_for_card(put_second_card_away, SECOND_CARD);
     if (done)
         reboot(shutdown_how);  /* The usual end. */
     /* The kernel's own way out also stops the card first and may never return.
@@ -1868,7 +1974,7 @@ int main(int argc, char **argv)
             }
         }
         schedule();
-        if (shutting_down && (!anything_running() || now() >= shutdown_limit || card_stuck()))
+        if (shutting_down && (!anything_running() || now() >= shutdown_limit || card_stuck(FIRST_CARD)))
             finish_shutdown();
     }
 }

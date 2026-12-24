@@ -10,6 +10,7 @@
  *                      as before when any record no longer matches
  *   bird-dev watch     start udevd for a device event and stop it again once
  *                      devices are quiet and only built-in ones remain
+ *                      A card in the second slot has its own service
  *   bird-dev hosts     load the USB host drivers, once applications are ready
  *   bird-dev udevd     start udevd and return once it answers
  *
@@ -390,6 +391,17 @@ static bool wake_udevd(const char *why)
 }
 
 
+/* A card went in or out of the second slot (docs/SECOND_CARD.md). While the
+ * boot's own work goes on, its service still waits for its turn. */
+#ifndef SECOND_SLOT
+#define SECOND_SLOT "/4022000.mmc/"
+#endif
+static void second_card(void)
+{
+    static char *const settle[] = { "systemctl", "--no-block", "restart", "bird-second-card", NULL };
+    run(settle);
+}
+
 /* Quiet time, not counting battery reports, before udevd stops. */
 #ifndef QUIET_MS
 #define QUIET_MS 30000
@@ -437,7 +449,9 @@ static int watch(void)
         if (ready < 0) continue;
         ssize_t n = recv(fd, buf, sizeof buf - 1, 0);
         if (n < 0) {
-            if (errno == ENOBUFS && !up && wake_udevd("events lost")) {
+            if (errno != ENOBUFS) continue;
+            second_card();
+            if (!up && wake_udevd("events lost")) {
                 /* Replay what may have arrived, as the deferred coldplug does. */
                 static char *const all[] = { "udevadm", "trigger", "--action=add", "--subsystem-nomatch=input",
                                              "--subsystem-nomatch=drm", "--subsystem-nomatch=sound",
@@ -458,6 +472,15 @@ static int watch(void)
         /* The menu dims and wakes the panel; each is a backlight change
          * that no rule acts on. */
         if (!strcmp(subsystem, "backlight") && !strncmp(buf, "change@", 7)) continue;
+        /* No rule does anything for a card. Its driver is built in. */
+        if (!strcmp(subsystem, "bdi")) continue;
+        if (strstr(buf, SECOND_SLOT)) {
+            /* The coldplug's replay carries SYNTH_UUID and is no news. */
+            if (!strcmp(uevent_value(buf, (size_t)n, "DEVTYPE"), "disk") && strncmp(buf, "change@", 7) &&
+                !*uevent_value(buf, (size_t)n, "SYNTH_UUID"))
+                second_card();
+            continue;
+        }
         if (up) {
             last = monotonic_ms();
             continue;
