@@ -1873,7 +1873,7 @@ static __attribute__((noinline)) void light_menu(void) {
     menu_dim_deadline_ms = 0U;
 }
 
-static __attribute__((noinline)) u32 read_menu_dim_record(void) {
+static __attribute__((noinline, minsize)) u32 read_menu_dim_record(void) {
     u32 level;
     int fd = (int)fixed_open(MENU_DIM_RECORD, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0U;
@@ -1973,7 +1973,7 @@ static int menu_dim_allowed(void) {
 /* A screensaver shows this long before the screen dims. */
 #define SAVER_BEFORE_DIM_MS 240000UL
 
-static __attribute__((noinline)) void dim_menu(void) {
+static __attribute__((noinline, minsize)) void dim_menu(void) {
     u32 level;
     int fd;
     int recorded;
@@ -6618,6 +6618,8 @@ static const struct { char name[8]; u8 value, note; } card_states[] = {
     { "some", WORD_CARD_FILES, WORD_CARD_SOME_NOTE },
 };
 
+static u32 catalog_load_result;
+
 /* The line under the list, about the selected row. */
 static __attribute__((noinline, minsize)) const char *selected_note(void) {
     const struct menu_node *node = &menu_node[selected_node()];
@@ -6628,6 +6630,10 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
         return menu_word[WORD_OPTIONS_HINT];
     if (view != VIEW_MENU) return 0;
     if (code_wrong) return menu_word[WORD_WRONG_CODE];
+    /* A card that was read and holds no game: Play says where games go. */
+    if (!catalog.system_count && catalog_load_result - 1U < 2U && /* same, adopted */
+        (node == &menu_node[MENU_NODE_PLAY] || node->parent == MENU_NODE_PLAY))
+        return menu_word[WORD_GAMES_NONE_NOTE];
     if (node->kind == MENU_KIND_INFO)
         return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE :
                          node->target == MENU_INFO_TIME_LEFT ?
@@ -7968,7 +7974,7 @@ static _Alignas(4096) u64
     catalog_runtime_storage[2][CATALOG_BINARY_MAX_BYTES / 8U];
 static u32 catalog_runtime_slot; /* the one in use, or the next to fill */
 static int catalog_load_attempted;
-static u32 catalog_load_result = CATALOG_LOAD_MISSING;
+static u32 catalog_load_result; /* CATALOG_LOAD_MISSING */
 
 struct catalog_layout_cursor {
     const u8 *base;
@@ -8408,6 +8414,10 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
     struct menu_place here = { view, selection, active_system,
                                active_media_category, media_section, menu_page };
     int retained;
+
+    /* An empty card gets its line under the list. */
+    if (!catalog.system_count)
+        pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
 
     if (pending_launch.kind == PENDING_LAUNCH_GAME ||
         pending_launch.kind == PENDING_LAUNCH_MEDIA) {
