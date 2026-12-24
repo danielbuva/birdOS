@@ -73,7 +73,10 @@ MODELS = {
         SYSTEM + "bird-players.c": ("f", "stop_films change_to"),
         SYSTEM + "bird-menu.h": ("f", "bird_menu_run bird_menu_open"),
         "kernel/rocknix/stock-root/bird-kiosk.c": ("f", "game_menu_open"),
-        "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players"),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players run_together tidy_link"),
+        SYSTEM + "bird-linkd.c": ("f", "carry"),
+        SYSTEM + "bird-link.sh": ("s", "saves_written resume_back session stop"),
+        "kernel/rocknix/stock-root/run-content.sh": ("s", "retroarch_netplay"),
     },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),

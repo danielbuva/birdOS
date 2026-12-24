@@ -76,6 +76,7 @@ NOTES = {
 }
 # Non-RetroArch dispatcher folders and the hand-authored option that owns each.
 STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portmaster"}
+SYSTEMS_SOURCE = ROOT / "generate-launcher-catalog.py"
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
 PARTS = {"zip", "add", "source", "background", "menu", "apps"}
@@ -150,6 +151,11 @@ def build_model() -> dict:
     for directory, owner in STANDALONE.items():
         hand[owner]["folder"] = directory
     options += src["options"]
+    # What the library picks up from each folder, for the install steps.
+    types = {s.directory: list(s.extensions) for s in runpy.run_path(str(SYSTEMS_SOURCE))["SYSTEMS"]}
+    for o in options:
+        if o.get("folder") in types:
+            o["types"] = types[o["folder"]]
 
     ids = [o["id"] for o in options]
     if len(ids) != len(set(ids)):
@@ -229,9 +235,14 @@ def offer(model: dict) -> dict:
             set(download) != {"release", "sha256"} or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
             not re.fullmatch("v" + re.escape(version) + r"-i[0-9a-f]{7}", download["release"])):
         raise SystemExit("offer: the download must be a build of this version")
-    return {"stage": src["stage"], "version": version, "download": download, "parts": parts,
-            "base_bytes": src["base_bytes"], "choices": choices(src["choices"], by_id),
-            "hidden": sorted(hidden), "tried": tried}
+    later = src["later"]
+    if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
+        raise SystemExit("offer: unknown row in later")
+    rows = choices(src["choices"], by_id)
+    return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
+            "base_bytes": src["base_bytes"], "choices": rows,
+            # A part whose every system is hidden is hidden with them.
+            "hidden": sorted({*hidden, *(r["id"] for r in rows if set(r["covers"]) <= set(hidden))}), "tried": tried}
 
 
 def choices(rows: list, by_id: dict) -> list:
@@ -343,7 +354,8 @@ def menu(offered: dict) -> dict:
     tool = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = tool
     spec.loader.exec_module(tool)
-    nodes = tool.live(*tool.parse(tool.SOURCE.read_text())[:2])[1:]
+    tree, settings = tool.parse(tool.SOURCE.read_text())[:2]
+    nodes = tool.live(tree, settings)[1:]
     if not MENU_KEEP <= {n.id for n in nodes}:
         raise SystemExit("menu: a row that must stay is gone")
 
@@ -372,7 +384,9 @@ def menu(offered: dict) -> dict:
     roots = [n for n in nodes if "." not in n.id]
     return {"roots": [{"id": n.id, "name": name(n.label)} for n in roots],
             "tiles": [n.id for n in roots[:tool.TILES]], "fixed": ["manage", "quit"],
-            "rows": [row for n in roots for row in rows(n.id, n.id)]}
+            "rows": [row for n in roots for row in rows(n.id, n.id)],
+            # Only languages a reader has checked have a line in menu.tsv. English is built in.
+            "languages": [value for _, value, _ in settings["language"].choices if value]}
 
 
 def source_choices(model: dict) -> dict:

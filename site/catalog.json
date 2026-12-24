@@ -18,6 +18,9 @@
    "menu": true,
    "apps": false
   },
+  "later": [
+   "menu-layout"
+  ],
   "base_bytes": 171024384,
   "choices": [
    {
@@ -128,6 +131,7 @@
    "portmaster",
    "rom-folders",
    "save-import",
+   "scummvm",
    "sys-scummvm",
    "usb-host",
    "wifi"
@@ -451,6 +455,10 @@
     "root": "quit",
     "depth": 0
    }
+  ],
+  "languages": [
+   "es",
+   "pt"
   ]
  },
  "groups": [
@@ -504,6 +512,10 @@
    "core": "picodrive",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".32x"
+   ],
    "requires": []
   },
   {
@@ -518,6 +530,11 @@
    "core": "stella",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".a26",
+    ".bin",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -534,6 +551,10 @@
     "5200.rom"
    ],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".a52"
+   ],
    "requires": []
   },
   {
@@ -548,6 +569,10 @@
    "core": "prosystem",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".a78"
+   ],
    "requires": []
   },
   {
@@ -564,6 +589,12 @@
     "kick34005.A500"
    ],
    "status": "untested",
+   "types": [
+    ".adf",
+    ".lha",
+    ".hdf",
+    ".m3u"
+   ],
    "requires": []
   },
   {
@@ -578,6 +609,10 @@
    "core": "arduous",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".hex",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -592,6 +627,19 @@
    "core": "atari800",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".atr",
+    ".xex",
+    ".xfd",
+    ".dcm",
+    ".atx",
+    ".car",
+    ".rom",
+    ".com",
+    ".bin",
+    ".m3u",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -608,6 +656,15 @@
     "tos.img"
    ],
    "status": "untested",
+   "types": [
+    ".st",
+    ".msa",
+    ".stx",
+    ".dim",
+    ".ipf",
+    ".m3u",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -624,6 +681,9 @@
     "dc/awbios.zip"
    ],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -638,6 +698,13 @@
    "core": "vice_x64",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".d64",
+    ".t64",
+    ".crt",
+    ".prg",
+    ".tap"
+   ],
    "requires": []
   },
   {
@@ -652,6 +719,9 @@
    "core": "nxengine",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".exe"
+   ],
    "requires": []
   },
   {
@@ -669,6 +739,12 @@
     "sl31254.bin"
    ],
    "status": "untested",
+   "types": [
+    ".bin",
+    ".rom",
+    ".chf",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -683,6 +759,13 @@
    "core": "jaxe",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".ch8",
+    ".sc8",
+    ".xo8",
+    ".hc8",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -699,6 +782,10 @@
     "colecovision.rom"
    ],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".col"
+   ],
    "requires": []
   },
   {
@@ -713,6 +800,12 @@
    "core": "cap32",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".dsk",
+    ".cdt",
+    ".sna",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -727,6 +820,9 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -741,6 +837,9 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -755,6 +854,9 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -769,6 +871,11 @@
    "core": "prboom",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".wad",
+    ".iwad",
+    ".pwad"
+   ],
    "requires": []
   },
   {
@@ -783,6 +890,12 @@
    "core": "dosbox_pure",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".dosz",
+    ".cue",
+    ".iso"
+   ],
    "requires": []
   },
   {
@@ -800,6 +913,12 @@
     "dc/dc_flash.bin"
    ],
    "status": "supported",
+   "types": [
+    ".chd",
+    ".cdi",
+    ".gdi",
+    ".cue"
+   ],
    "requires": []
   },
   {
@@ -814,6 +933,10 @@
    "core": "easyrpg",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".easyrpg"
+   ],
    "requires": []
   },
   {
@@ -828,6 +951,9 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -842,6 +968,11 @@
    "core": "nestopia",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".nes",
+    ".fds"
+   ],
    "requires": []
   },
   {
@@ -856,6 +987,10 @@
    "core": "gambatte",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".gb"
+   ],
    "requires": []
   },
   {
@@ -870,6 +1005,10 @@
    "core": "mgba",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".gba"
+   ],
    "requires": []
   },
   {
@@ -884,6 +1023,10 @@
    "core": "gambatte",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".gbc"
+   ],
    "requires": []
   },
   {
@@ -898,6 +1041,10 @@
    "core": "gearsystem",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".gg"
+   ],
    "requires": []
   },
   {
@@ -912,6 +1059,9 @@
    "core": "gw",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".mgw"
+   ],
    "requires": []
   },
   {
@@ -926,6 +1076,9 @@
    "core": "fbneo",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -943,6 +1096,10 @@
     "grom.bin"
    ],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".int"
+   ],
    "requires": []
   },
   {
@@ -959,6 +1116,10 @@
     "lynxboot.img"
    ],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".lnx"
+   ],
    "requires": []
   },
   {
@@ -973,6 +1134,9 @@
    "core": "mame2003_plus",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -987,6 +1151,12 @@
    "core": "genesis_plus_gx",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".md",
+    ".bin",
+    ".gen"
+   ],
    "requires": []
   },
   {
@@ -1001,6 +1171,10 @@
    "core": "sameduck",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".bin",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1015,6 +1189,10 @@
    "core": "gearsystem",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".sms"
+   ],
    "requires": []
   },
   {
@@ -1029,6 +1207,12 @@
    "core": "fmsx",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".rom",
+    ".dsk",
+    ".cas"
+   ],
    "requires": []
   },
   {
@@ -1043,6 +1227,12 @@
    "core": "mupen64plus_next",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".z64",
+    ".n64",
+    ".v64"
+   ],
    "requires": []
   },
   {
@@ -1059,6 +1249,9 @@
     "dc/naomi.zip"
    ],
    "status": "supported",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1076,6 +1269,10 @@
     "neocd/neocd_z.rom"
    ],
    "status": "untested",
+   "types": [
+    ".chd",
+    ".cue"
+   ],
    "requires": []
   },
   {
@@ -1092,6 +1289,9 @@
     "neogeo.zip"
    ],
    "status": "untested",
+   "types": [
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1106,6 +1306,11 @@
    "core": "beetle_ngp",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".ngp",
+    ".ngc"
+   ],
    "requires": []
   },
   {
@@ -1122,6 +1327,10 @@
     "o2rom.bin"
    ],
    "status": "untested",
+   "types": [
+    ".bin",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1136,6 +1345,10 @@
    "core": "beetle_pce_fast",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".pce"
+   ],
    "requires": []
   },
   {
@@ -1152,6 +1365,11 @@
     "syscard3.pce"
    ],
    "status": "untested",
+   "types": [
+    ".chd",
+    ".cue",
+    ".m3u"
+   ],
    "requires": []
   },
   {
@@ -1166,6 +1384,11 @@
    "core": "fake08",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".p8",
+    ".png"
+   ],
    "requires": []
   },
   {
@@ -1180,6 +1403,10 @@
    "core": "pokemini",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".min"
+   ],
    "requires": []
   },
   {
@@ -1194,6 +1421,12 @@
    "core": "pcsx_rearmed",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".chd",
+    ".cue",
+    ".pbp",
+    ".m3u"
+   ],
    "requires": []
   },
   {
@@ -1208,6 +1441,9 @@
    "core": "tyrquake",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".pak"
+   ],
    "requires": []
   },
   {
@@ -1222,6 +1458,10 @@
    "core": "yabasanshiro",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".chd",
+    ".cue"
+   ],
    "requires": []
   },
   {
@@ -1236,6 +1476,9 @@
    "core": "scummvm",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".scummvm"
+   ],
    "requires": []
   },
   {
@@ -1252,6 +1495,11 @@
     "bios_CD_U.bin"
    ],
    "status": "untested",
+   "types": [
+    ".chd",
+    ".cue",
+    ".m3u"
+   ],
    "requires": []
   },
   {
@@ -1266,6 +1514,11 @@
    "core": "genesis_plus_gx",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".md",
+    ".bin",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1280,6 +1533,10 @@
    "core": "gearsystem",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".sg"
+   ],
    "requires": []
   },
   {
@@ -1294,6 +1551,12 @@
    "core": "mgba",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".gb",
+    ".gbc",
+    ".sgb"
+   ],
    "requires": []
   },
   {
@@ -1308,6 +1571,13 @@
    "core": "snes9x",
    "bios": [],
    "status": "supported",
+   "types": [
+    ".zip",
+    ".sfc",
+    ".smc",
+    ".fig",
+    ".bs"
+   ],
    "requires": []
   },
   {
@@ -1322,6 +1592,11 @@
    "core": "beetle_supergrafx",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".sgx",
+    ".pce",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1336,6 +1611,11 @@
    "core": "potator",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".sv",
+    ".bin"
+   ],
    "requires": []
   },
   {
@@ -1350,6 +1630,9 @@
    "core": "tic80",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".tic"
+   ],
    "requires": []
   },
   {
@@ -1364,6 +1647,10 @@
    "core": "uzem",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".uze",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1378,6 +1665,10 @@
    "core": "beetle_vb",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".vb"
+   ],
    "requires": []
   },
   {
@@ -1392,6 +1683,10 @@
    "core": "vecx",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".vec"
+   ],
    "requires": []
   },
   {
@@ -1406,6 +1701,9 @@
    "core": "vircon32",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".v32"
+   ],
    "requires": []
   },
   {
@@ -1420,6 +1718,10 @@
    "core": "wasm4",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".wasm",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1434,6 +1736,11 @@
    "core": "beetle_wswan",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".zip",
+    ".ws",
+    ".wsc"
+   ],
    "requires": []
   },
   {
@@ -1451,6 +1758,20 @@
     "keropi/cgrom.dat"
    ],
    "status": "untested",
+   "types": [
+    ".dim",
+    ".img",
+    ".d88",
+    ".88d",
+    ".hdm",
+    ".dup",
+    ".2hd",
+    ".xdf",
+    ".hdf",
+    ".cmd",
+    ".m3u",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1465,6 +1786,11 @@
    "core": "81",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".p",
+    ".t81",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1479,6 +1805,11 @@
    "core": "fuse",
    "bios": [],
    "status": "untested",
+   "types": [
+    ".tzx",
+    ".z80",
+    ".zip"
+   ],
    "requires": []
   },
   {
@@ -1551,6 +1882,11 @@
    ],
    "status": "supported",
    "folder": "PSP",
+   "types": [
+    ".cso",
+    ".iso",
+    ".pbp"
+   ],
    "requires": [],
    "bios": []
   },
@@ -1564,6 +1900,10 @@
    ],
    "status": "supported",
    "folder": "NDS",
+   "types": [
+    ".nds",
+    ".zip"
+   ],
    "requires": [],
    "bios": []
   },
@@ -1577,6 +1917,9 @@
    ],
    "status": "supported",
    "folder": "OPENBOR",
+   "types": [
+    ".pak"
+   ],
    "requires": [],
    "bios": []
   },
@@ -1594,6 +1937,9 @@
    ],
    "status": "supported",
    "folder": "Ports",
+   "types": [
+    ".sh"
+   ],
    "bios": []
   },
   {

@@ -898,6 +898,11 @@ run_content() {
 		# 1 means it cannot start, and the screen has said why.
 		[ "$?" -ne 1 ] || return 0
 	fi
+	# A link whose supervisor died belongs to nobody. A guest's game would
+	# start with its saves off.
+	if [ -e "${NETPLAY_DIR:-/run/bird/netplay}" ] && [ -z "${LINKED:-}" ]; then
+		"${LINK:-/usr/bin/bird-link}" stop || printf 'bird together link stop unresolved\n'
+	fi
 	# A linked game goes to the runner, which knows the link.
 	if [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ] && [ ! -e "${NETPLAY_DIR:-/run/bird/netplay}/args" ]; then
 		"$CONTENT_CLIENT" run "$REQUEST"
@@ -1112,9 +1117,20 @@ run_together() {
 	"$TOGETHER" || result=$?
 	printf 'bird together screen result=%s uptime=' "$result"
 	uptime_now
-	[ "$result" -ne 23 ] || run_content "$REQUEST" || :
+	[ "$result" -ne 23 ] || LINKED=1 run_content "$REQUEST" || :
 	[ ! -e "$NETPLAY_DIR" ] || "$LINK" stop || printf 'bird together link stop unresolved\n'
 	return 0
+}
+
+# What Play > Together had changed when the power went: a resume point put
+# aside, Bluetooth switched on, PPSSPP's network lines.
+tidy_link() {
+	local state=${PLAYER_CHOICE%/*}
+	[ -z "$PLAYER_LOST" ] || return 0
+	if [ -e "$state/link-resume" ] || [ -e "$state/link-bt-was-off" ] || 
+		[ -e /storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini.bird-link ]; then
+		"$LINK" tidy </dev/null &
+	fi
 }
 
 # Quit > Sleep: the same standby as the power button. It returns once the button
@@ -1590,6 +1606,7 @@ run_portmaster() {
 # before adopting or starting any launcher process.
 wait_content_cleanup
 player_enter
+tidy_link
 start_save_adoption
 start_library_index
 start_app_hooks

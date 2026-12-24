@@ -38,18 +38,7 @@ typedef signed long s64;
 /* A build from a private launcher folder has a copy there. */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wshift-op-parentheses"
-#ifdef XMBIRD
-/* The theme (xmbird/xmbird.h) composes every frame itself. */
-#define XMB(...) __VA_ARGS__
-static int xmb_frame(void);
-static int xmb_startup(void);
-static int xmb_press(u32 code, int *redraw);
-static void xmb_input(void);
-static u64 xmb_poll_timeout(u64 timeout_ms);
-static void xmb_service(void);
-#else
-#define XMB(...)
-#endif
+#include "bird-look.h"
 
 #if __has_include("bird-art.h")
 #include "bird-art.h"
@@ -2806,7 +2795,7 @@ static void mark_first_frame(void) {
                            O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd >= 0) {
         /* A menu that isn't ours names itself (docs/FRONTENDS.md). */
-        XMB(sys_write((int)fd, "xmbird\n", 7U);)
+        LOOK(sys_write((int)fd, LOOK_NAME "\n", sizeof(LOOK_NAME));)
         sys_close((int)fd);
         BIRD_PROFILE_FIRST_FRAME_MARKED();
     }
@@ -5726,7 +5715,7 @@ static void show_behind(void);
 
 static void draw_screen(void) {
     struct launcher_palette palette;
-    XMB(if (xmb_frame()) return;)
+    LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     draw_static_base(&palette);
     capture_footer_background();
@@ -5747,7 +5736,7 @@ static void leave_pictures(void);
 
 static void draw_interactive_screen(void) {
     struct launcher_palette palette;
-    XMB(if (xmb_frame()) return;)
+    LOOK(if (look_frame()) return;)
     if (pictures_installed && !view_takes_pictures()) leave_pictures();
     load_launcher_palette(&palette);
     /* The surrounding backdrop is already authoritative while the launcher
@@ -5773,7 +5762,7 @@ static void draw_interactive_screen(void) {
 
 static void draw_startup_base(void) {
     struct launcher_palette palette;
-    XMB(if (xmb_startup()) return;)
+    LOOK(if (look_startup()) return;)
     load_launcher_palette(&palette);
     footer_background_captured = 0;
     draw_static_base(&palette);
@@ -5785,7 +5774,7 @@ static void draw_startup_base(void) {
 
 static void draw_startup_menu_overlay(void) {
     struct launcher_palette palette;
-    XMB(if (xmb_frame()) return;)
+    LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     capture_footer_background();
     draw_header(&palette);
@@ -5837,7 +5826,7 @@ static void draw_recovery_update(void) {
     struct launcher_palette palette;
     volatile u8 *display = fb;
     volatile xrgb_quad *out = (volatile xrgb_quad *)display;
-    XMB(if (xmb_frame()) return;)
+    LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     framebuffer_path = FRAMEBUFFER_PATH_RETURN;
     fb = (volatile u8 *)return_strip;
@@ -5897,7 +5886,7 @@ __attribute__((noinline, minsize)) static void release_static_base(void) {
 
 static void draw_status_update(void) {
     struct launcher_palette palette;
-    XMB(if (xmb_frame()) return;)
+    LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     if (pending_render_invalid & RENDER_INVALID_CONTENT)
         redraw_content_region(&palette);
@@ -5908,7 +5897,7 @@ static void draw_status_update(void) {
 
 static void draw_battery_update(void) {
     struct launcher_palette palette;
-    XMB(if (xmb_frame()) return;)
+    LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     if (pending_render_invalid & RENDER_INVALID_CONTENT)
         redraw_content_region(&palette);
@@ -5922,7 +5911,7 @@ static void draw_battery_update(void) {
 
 static void draw_content_and_status_update(void) {
     struct launcher_palette palette;
-    XMB(if (xmb_frame()) return;)
+    LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     redraw_content_region(&palette);
     redraw_invalid_footer(&palette);
@@ -5933,7 +5922,7 @@ static void draw_content_and_status_update(void) {
 static void draw_selection_update(u32 old_selection, u32 old_first) {
     struct launcher_palette palette;
     u32 new_first = viewport_first(view, selection);
-    XMB(if (xmb_frame()) return;)
+    LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
 
     if ((pending_render_invalid & RENDER_INVALID_CONTENT) ||
@@ -5957,7 +5946,7 @@ static void draw_selection_update(u32 old_selection, u32 old_first) {
 static u64 selected_text_scroll_poll_timeout(u64 timeout_ms) {
     u64 now;
     u64 wait;
-    XMB(return timeout_ms;) /* the theme moves long names itself */
+    LOOK(return timeout_ms;) /* a look moves long names itself */
     bind_selected_text_scroll(current_selected_text());
     if (!selected_text_scroll.deadline_ms) return timeout_ms;
     now = boot_ms();
@@ -6763,8 +6752,9 @@ static void return_from_recent(void);
 
 #include "bird-pictures.h"
 #include "bird-menu-extras.h"
-#ifdef XMBIRD
-#include "xmbird/xmbird.h"
+#ifdef BIRD_LOOK
+#include "bird-look-run.h"
+#include LOOK_CODE
 #endif
 
 /* The choice of menu sounds, read once, when the card is there. */
@@ -7635,11 +7625,6 @@ static __attribute__((noinline, minsize)) u32 letter_steps(int direction) {
 }
 
 /* In the theme the rows are a column: left and right mean something else. */
-#ifdef XMBIRD
-#define XMB_COLUMN 1
-#else
-#define XMB_COLUMN 0
-#endif
 
 static int decode_navigation_event(const struct input_event *event,
                                    int *direction, u32 *steps) {
@@ -7650,12 +7635,12 @@ static int decode_navigation_event(const struct input_event *event,
     if (view == VIEW_SEARCH || view == VIEW_CHOICES) return NAVIGATION_EVENT_NONE;
     if (event_changes_setting(event)) return NAVIGATION_EVENT_NONE;
     if (event->type == EV_KEY && event->value == 1) {
-        if (event->code == BTN_DPAD_UP || (!XMB_COLUMN && event->code == BTN_DPAD_LEFT)) {
+        if (event->code == BTN_DPAD_UP || (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_LEFT)) {
             *direction = -1;
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
-        if (event->code == BTN_DPAD_DOWN || (!XMB_COLUMN && event->code == BTN_DPAD_RIGHT)) {
+        if (event->code == BTN_DPAD_DOWN || (!LOOK_OWNS_LEFT_RIGHT && event->code == BTN_DPAD_RIGHT)) {
             *direction = 1;
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
@@ -7683,7 +7668,7 @@ static int input_event_is_action_boundary(const struct input_event *event) {
         event->code == BTN_MODE || event->code == BTN_SELECT ||
         event->code == BTN_START || event_changes_setting(event))
         return 1;
-    if (XMB_COLUMN && (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT))
+    if (LOOK_OWNS_LEFT_RIGHT && (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT))
         return 1;
     if (event->code == BTN_WEST) return random_scope() != RANDOM_NONE;
     return event->code == BTN_NORTH &&
@@ -7717,9 +7702,9 @@ static int handle_event(const struct input_event *event) {
         if (view == VIEW_CHOICES && event->code != BTN_MODE &&
             choices_input(event->code))
             return 0;
-#ifdef XMBIRD
+#ifdef BIRD_LOOK
         {
-            int redraw, done = xmb_press(event->code, &redraw);
+            int redraw, done = look_press(event->code, &redraw);
             if (done == 2) return handle_back();
             if (done) {
                 if (redraw) {
@@ -8622,7 +8607,7 @@ static void probe_storage(void) {
         apply_menu_lock();
     }
     refresh_menu();
-    XMB((void)xmb_frame();)
+    LOOK((void)look_frame();)
     if (STORAGE_READY_SIGNAL[0]) take_resume_note();
 }
 
@@ -9548,7 +9533,7 @@ service_events:
             if (!menu_dim_level && !saver && beside != BESIDE_SLIDING)
                 timeout_ms = selected_text_scroll_poll_timeout(timeout_ms);
             timeout_ms = saver_poll_timeout(timeout_ms);
-            XMB(timeout_ms = xmb_poll_timeout(timeout_ms);)
+            LOOK(timeout_ms = look_poll_timeout(timeout_ms);)
         }
         if (timeout_ms != (u64)-1) {
             poll_timeout.sec = (s64)(timeout_ms / 1000UL);
@@ -9602,7 +9587,7 @@ service_events:
             count = sys_read(input_fd, &event, sizeof(event));
             if (count == (long)sizeof(event)) {
                 note_menu_input(&event);
-                XMB(if (event.type == EV_KEY) xmb_input();)
+                LOOK(if (event.type == EV_KEY) look_input();)
                 exit_action = handle_batched_input_event(
                     &navigation_batch, &event);
                 if (exit_action != ACTION_NONE) break;
@@ -9634,7 +9619,7 @@ service_events:
             !input_drain_allows_pending_dispatch(
                 count, input_reconnect_after_drain))
             continue;
-        XMB(xmb_service();)
+        LOOK(look_service();)
         if (service_startup_work_after_input_sample(
                 &startup_work, exit_action, count,
                 input_reconnect_after_drain)) {

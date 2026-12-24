@@ -14,6 +14,16 @@ per-unit variation out of the picker. The [loader](../kernel/uboot-fast/README.m
 detects RAM at every start. SD card power-up and identity checks
 remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment).
 
+## The page as one visit
+
+One page: what birdOS is, the converter (not available yet), making the card,
+installing, help. The design and the reasons are in
+[the design doc](https://claude.ai/artifact/D8gxgc6Ee8asgZ4RDXaNkg).
+Choices live in the address and in the browser, a copied link always carries
+them, and Back closes what an in-page link opened. Jump targets are in `ANCHOR`
+of [the page](../site/index.html). `test_chooser.py` holds these rules; it needs
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` where Playwright's own browser is missing.
+
 ## What the public page shows
 
 The `offer` block in `options.json` decides it. The rest of the catalog
@@ -26,6 +36,7 @@ stays complete, so switching something on is one line there.
 | `parts` | `zip`, the older ZIP of packs, and `add`, `source` and `background`, which need it. Those are off. `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on |
 | `hidden` | Option and the reason. It leaves the list, the presets, old links and opened files |
 | `tried` | Options tried on a console with birdOS's own build. The rest show as untested |
+| `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page files the rest under "only when making the card" |
 
 With `zip` off, the page offers only what a card can really leave out. Every
 other working system is listed under "On every card". Presets that come out the same show
@@ -38,7 +49,7 @@ version online, cut the finished image with
 release named after the build, and set `download`. The workflow copies them to the
 site and `check-card.py` refuses a missing, changed or oversized file.
 
-Under the choices, "How installing works" gives the four steps of
+Under the choices, "Install" gives the four steps of
 [INSTALL.md](../docs/INSTALL.md), and on a phone it says that writing a card needs a
 computer. Change both together. A download shows its progress, asks before the page is
 closed, and tries a part again after a dropped connection or a server error.

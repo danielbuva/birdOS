@@ -37,6 +37,9 @@ Spanish and Portuguese (those words use the plain menu's letters).
 | One frame of the wave | 5.1 million, 30 a second: about a tenth of one core (estimate). **Battery cost not measured** |
 | Memory | About 2 MB more than the plain menu (two screens' worth of buffer and the letters) |
 
+Built with `-DLOOK_ANIMATE_AFTER_APPS` the wave stands still and the clock's zone stays unread until applications
+are ready. Both ways are to be measured; dani decides. xmbird is a [look](../../docs/FRONTENDS.md#adding-a-look).
+
 The wave runs for a minute after the last press and only once the card is there, then the
 screen is still and nothing wakes up. [The frontend contract](../../docs/FRONTENDS.md) asks for no
 periodic wake-ups while idle: `check.py` sees the wave as such until the minute is over.
@@ -62,12 +65,12 @@ This is dani's decision (2026-12-24) and not legal advice. What remains:
 | [`tools/xmbird/`](../../tools/xmbird) | Icons, letters and time zones (generators), the build, and the film |
 
 ```sh
-python3 -B tools/xmbird/demo.py /tmp/out            # film the real menu on a computer, invented titles
+python3 -B tools/look/demo.py xmbird /tmp/out       # film the real menu on a computer, invented titles
 sh tools/xmbird/build.sh /tmp/xm                    # both programs
 sh apps/xmbird/build.sh FOLDER                      # then, where the keys are:
 python3 tools/apps/app.py pack FOLDER APPS_KEY xmbird-1.birdapp BUILD_KEY
 # the frontend check (docs/FRONTENDS.md), in an emulated handheld:
-sh tools/xmbird/build.sh /tmp/xmg -DXMB_GUEST -DXMB_WAVE_MS=1000U
+sh tools/xmbird/build.sh /tmp/xmg -DLOOK_GUEST -DXMB_WAVE_MS=1000U
 tools/frontend/check.py KERNEL MODULES /tmp/xmg/bird-launcher-early /tmp/xmg/bird-launcher OUT daaa=10 rrrrrrrra=22 rrrrrrrrdda=11
 ```
 
