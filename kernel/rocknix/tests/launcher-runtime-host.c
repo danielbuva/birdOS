@@ -612,6 +612,37 @@ static int run_phase7_catalog_and_favorites_tests(void) {
         reset_favorites();
         reset_fake_file(FAKE_FD, favorites_file, 0);
         load_favorites();
+        ok &= check(fake_opened_path(FAVORITES_PATH),
+                    "the first person's Favorites are not where they were");
+        {
+            /* Whoever plays has lists of their own (docs/PLAYERS.md), and
+             * a file that says anything but an ID is the first person. */
+            static const struct { const char *text; int own; } choices[] = {
+                {"2\n", 1}, {"guest\n", 1}, {"1\n", 0}, {"2", 0}, {"", 0},
+                {"../2\n", 0}, {"12345678901234567\n", 0}, {"2\n3\n", 0}};
+            for (u32 i = 0U; i < sizeof(choices) / sizeof(choices[0]); i++) {
+                reset_fake_file(FAKE_FD, choices[i].text, 0);
+                read_person();
+                ok &= check(!!person_id[0] == choices[i].own &&
+                                fake_opened_path(CARD_PERSON_PATH),
+                            "who is playing was misread");
+            }
+            reset_fake_file(FAKE_FD, "2\n", 0);
+            read_person();
+            ok &= check(!strcmp(person_path(FAVORITES_PATH), PERSON_FOLDERS "2/favorites.txt") &&
+                            !strcmp(person_path(RECENT_PATH), PERSON_FOLDERS "2/recent.txt"),
+                        "someone else's lists have another place");
+            reset_favorites();
+            reset_fake_file(FAKE_FD, favorites_file, 0);
+            load_favorites();
+            ok &= check(fake_opened_path(PERSON_FOLDERS "2/favorites.txt") &&
+                            !fake_opened_path(FAVORITES_PATH) && favorite_count == 3U,
+                        "someone else got the first person's Favorites");
+            person_id[0] = 0;
+            reset_favorites();
+            reset_fake_file(FAKE_FD, favorites_file, 0);
+            load_favorites();
+        }
         ok &= check(favorites_loaded && favorite_count == 3U &&
                         favorite_catalog_index(0U) == 0U &&
                         favorite_catalog_index(1U) ==

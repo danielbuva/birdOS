@@ -334,6 +334,12 @@
     "depth": 2
    },
    {
+    "id": "menu-manage-players",
+    "name": "Players",
+    "root": "manage",
+    "depth": 0
+   },
+   {
     "id": "menu-manage-system",
     "name": "System",
     "root": "manage",
@@ -342,6 +348,12 @@
    {
     "id": "menu-manage-system-language",
     "name": "Language",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-system-gamelanguage",
+    "name": "Use in games",
     "root": "manage",
     "depth": 1
    },

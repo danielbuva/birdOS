@@ -433,6 +433,8 @@ struct glyph {
     u8 row[7];
 };
 
+#include "bird-person.h"
+
 struct ui_resume_state {
     u32 magic;
     u32 view;
@@ -2581,7 +2583,7 @@ static void load_favorites(void) {
     for (i = 0; i < sizeof(candidate); i++) candidate[i] = 0;
 
     favorites_unresolved = 0;
-    fd = fixed_open(FAVORITES_PATH, O_RDONLY);
+    fd = fixed_open(person_path(FAVORITES_PATH), O_RDONLY);
     if (fd < 0) {
         if (fd == -ENOENT) {
             finish_favorites_load(candidate, 0, "new");
@@ -3184,7 +3186,7 @@ static int preserve_unresolved_favorites(int target) {
     char chunk[512], line[CATALOG_PATH_MAX_BYTES + 1U];
     u32 length = 0;
     int overflow = 0;
-    long source = fixed_open(FAVORITES_PATH, O_RDONLY);
+    long source = fixed_open(person_path(FAVORITES_PATH), O_RDONLY);
     if (source < 0) return -1;
     for (;;) {
         long i, n = sys_read((int)source, chunk, sizeof(chunk));
@@ -3240,27 +3242,27 @@ static __attribute__((noinline)) int write_visible_favorites(int fd) {
 /* Negative means unchanged. A positive result means visible but the
  * directory sync failed. Never undo a rename only in memory. */
 static int save_favorites(void) {
-    long fd, dir = config_dir_fd;
+    long fd, dir = person_id[0] ? -1 : config_dir_fd;
     int failed;
     if (!favorites_loaded) {
         log_text("favorites_save result=blocked reason=load-incomplete\n");
         return -1;
     }
-    fd = fixed_create(FAVORITES_TEMP,
+    fd = fixed_create(person_path(FAVORITES_TEMP),
                       O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd < 0) return -1;
     failed = write_visible_favorites((int)fd) < 0 ||
              (favorites_unresolved && preserve_unresolved_favorites((int)fd) < 0) ||
              sys_fsync((int)fd) < 0;
     if (sys_close((int)fd) < 0 || failed ||
-        fixed_rename(FAVORITES_TEMP, FAVORITES_PATH) < 0) {
-        fixed_unlink(FAVORITES_TEMP);
+        fixed_rename(person_path(FAVORITES_TEMP), person_path(FAVORITES_PATH)) < 0) {
+        fixed_unlink(person_path(FAVORITES_TEMP));
         return -1;
     }
-    if (dir < 0) dir = fixed_open("/storage/bird-data/Bird/state", O_RDONLY);
+    if (dir < 0) dir = fixed_open(person_path("/storage/bird-data/Bird/state/."), O_RDONLY);
     if (dir < 0) return 1;
     failed = sys_fsync((int)dir) < 0;
-    if (config_dir_fd < 0) sys_close((int)dir);
+    if (dir != config_dir_fd) sys_close((int)dir);
     return failed;
 }
 
@@ -3280,7 +3282,7 @@ static void save_recent(u32 catalog_index) {
     line[0] = '\n';
     for (i = 0U; i < length; i++) line[i + 1U] = path[i];
     line[length + 1U] = '\n';
-    fd = fixed_create(RECENT_PATH,
+    fd = fixed_create(person_path(RECENT_PATH),
                       O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
     failed = fd < 0 ||
              sys_write((int)fd, line, length + 2U) != (long)(length + 2U);
@@ -7100,6 +7102,7 @@ static void probe_storage(void) {
     log_text(" path=" ROM_ROOT " ui_redraw=");
     log_text(view == VIEW_FAVORITES ? "favorites" : "deferred");
     log_text("\n");
+    read_person();
     adopt_card_catalog_after_storage();
     if (cart_view(view) && !cart_screen_shown && cart_pack_open(1)) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);

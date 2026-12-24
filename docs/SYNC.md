@@ -10,6 +10,9 @@ https with a real certificate were not tried.
 **Syncthing** and **Tailscale** ran as upstream's real programs on a PC, on no handheld either.
 All of them need base pieces (app rows, `bird-phone` and the hooks) that build 17 has and no unit has run.
 
+With several [players](PLAYERS.md) all of them hold the first player's saves only, whoever plays: they use `/run/bird-data`,
+which another player's folders never cover.
+
 | Way | For | State |
 | --- | --- | --- |
 | [RomM](#romm) | Saves and the game library on your own RomM server | Written |
