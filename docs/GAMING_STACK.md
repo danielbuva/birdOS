@@ -733,6 +733,15 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
   A start no longer makes tables, fonts and menu icons that nothing shows yet, and
   [psp-boot.patch](../tools/system/psp-boot.patch) lets the game run as soon as it is loaded.
 - **Positions:** 2.0.2 goes on from one that 1.20.2 saved, in both races. A damaged one says so and the game starts normally.
+- **15 games**, 2026-12-24 (A for the first nine, C for the rest, muted, 1416 MHz, 105 s each from power-on): full speed and no crash
+  in all of them with both versions. 1.20.2 shows 7 to 15 pictures a second of the 30 or 60 a game wants, since it runs with skip 3.
+  2.0.2 with automatic skip shows **all** of them in every game, with a fixed skip of 1 half of them in seven. Leaving is faster in
+  every game, by 30 to 410 ms. A start takes about 45 ms longer (1,300 against 1,345). Nine of the 15 were still in a menu or at a question.
+- **Sound that follows the game** (source only). In one racing game automatic skip left 15 short holes in half a minute, a fixed skip none.
+  PPSSPP holds 38 ms of sound ready for every game, too much for one that keeps up and too little after a picture that took 45 ms.
+  Our build now remembers how far the sound ran down in the last half minute and keeps just that ready. In
+  [a model](../tools/cloud/check-psp-sound.py) a game that keeps up gets its sound 14 to 16 ms sooner, still without a hole, and one
+  that stumbles every two seconds has 2 holes a minute against 100. PPSSPP's own "lag sync" has the same idea, but only without automatic skip.
 - **Settings:** automatic skip, at most three, and sound without PPSSPP's own stretching (`AudioSyncMode = 0`).
   `DepthRasterMode` 1 gained nothing. birdOS writes both at every start; what a person sets for one game stays.
 - Saving, closing, resuming and achievements: `tools/cloud/check-psp-resume.py`.
@@ -772,7 +781,7 @@ taking back, is new and has not run on a unit.
 | [Kiosk timing](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) | Measured on A: no clear gain in Mario Kart DS and WipEout Pulse. In source, switched off | A port that draws a steady 60 a second |
 | **ParaLLEl N64 instead of our core** (first N64 step after the install) | PaperPlane on B, plugged in, 2026-12-23: F-Zero X at the 30-car start 99.9% speed, Super Mario 64 castle grounds 99.9% and press to picture 65 ms median, 81 ms worst (n=20). Also 99.7% in F-Zero X at 1416 MHz CPU and 600 MHz GPU. No skipped pictures, 640x480 where we draw 320x240, one thread at 45 to 75% of a core. It runs ParaLLEl N64 (libretro 7c5fcd0, unpatched) with the gln64 plugin and the Ari64 recompiler, on Mesa 26.2.4 changed to keep buffers mapped between pictures | On A in our own system, with and without our own version of that Mesa change: speed, press to picture under load, right pictures over a wide set of games against the present core (gln64 is older and less accurate in general, not checked), battery saves both ways, sound. Save states can't carry over between cores, so an old one must stay with its core |
 | Mario Kart DS | 40 to 55 pictures a second in a race on A with the CPU mostly idle | Find what it waits for, beside PaperPlane's numbers |
-| PSP | [PPSSPP 2.0.2 passed in both WipEout races](#wipeout-on-psp) | 15 games against 1.20.2 |
+| PSP | [PPSSPP 2.0.2 passed in 15 games and both WipEout races](#wipeout-on-psp) | A saved race in Ridge Racer with the new sound reserve, own saves both ways |
 | Rest of the baseline | See [what is missing](#frames-and-button-delay-on-build-12) | `clocks.sh`, `heat2.py` |
 | [DSperate](DSPERATE.md), [full memory](IDLE_MEMORY.md#the-trial), [48 ms sound](AUDIO_SESSION.md#measuring-it-on-a-unit) | Not started on B | In this order. |
 

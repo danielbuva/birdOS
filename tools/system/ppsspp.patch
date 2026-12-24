@@ -1,6 +1,7 @@
 birdOS in PPSSPP 2.0.2. The fixed folders, the hidden mouse and the sound of a
 second copy come from ROCKNIX's patches 001, 003 and 004 (GPL-2.0-or-later).
-Saves, the resume point, the end of a dry movie queue and drawing every picture
+Saves, the resume point, the end of a dry movie queue, a sound reserve that follows
+the game and drawing every picture
 while a PSP dialog is up are ours. SDL has read the list of controllers already.
 
 So is a shorter start. Until they are needed, a game waits no more for the tables
@@ -434,6 +435,114 @@ the PSP's dialogs, and RAM that was just mapped is not cleared again.
  		if (size > 0)
  			mpeg->m_decodingsize = size;
  	}
+--- a/Core/HW/StereoResampler.cpp
++++ b/Core/HW/StereoResampler.cpp
+@@ -36,6 +36,12 @@
+ // How long a dropped excess is crossfaded over, so the skip doesn't click. Shorter than any drop.
+ static const int EXCESS_DROP_FADE = 128;  // 2.9 ms
+ 
++// birdOS, see ReserveFor.
++#define RESERVE_MARGIN 350  // 8 ms
++#define RESERVE_MIN 882  // 20 ms
++#define RESERVE_MAX 3500  // 79 ms
++#define RESERVE_STEP 44  // 1 ms a second
++
+ #define MAX_FREQ_SHIFT  600.0f  // how far off can we be from 44100 Hz
+ #define CONTROL_FACTOR  0.2f // in freq_shift per fifo size offset
+ #define CONTROL_AVG     32.0f
+@@ -59,7 +65,7 @@ static const int EXCESS_DROP_FADE = 128;  // 2.9 ms
+ #include "Core/System.h"
+ 
+ StereoResampler::StereoResampler() noexcept
+-		: maxBufsize_(MAX_BUFSIZE_DEFAULT)
++		: maxBufsize_(MAX_BUFSIZE_EXTRA)
+ 	  , targetBufsize_(TARGET_BUFSIZE_DEFAULT) {
+ 	// Need to have space for the worst case in case it changes.
+ 	buffer_ = new int16_t[MAX_BUFSIZE_EXTRA * 2]();
+@@ -103,13 +109,49 @@ int StereoResampler::TargetBufferSize() {
+ 	return target;
+ }
+ 
++// birdOS: the buffer holds what this game has needed lately. A picture that takes longer, or a
++// thread that comes late, lets the level fall below its average. The deepest fall of the last
++// half minute, one output period and a margin are kept ready. A game that keeps up gets its sound
++// sooner that way, and one that stumbles every few seconds doesn't run dry each time. A fall
++// that no reserve could cover, such as loading, doesn't count. Returns frames at 44.1 kHz.
++int StereoResampler::ReserveFor(float numLeft, float need) {
++	const int before = reserve_.load(std::memory_order_relaxed);
++	if (!before) {
++		levelAvg_ = numLeft;
++	}
++	levelAvg_ += (numLeft - levelAvg_) * need / 44100.0f;
++	missing_ = numLeft < need ? missing_ + need - numLeft : 0.0f;
++	dip_ = std::max(dip_, levelAvg_ - numLeft + missing_);
++	const float most = RESERVE_MAX - RESERVE_MARGIN - need;
++	if (numLeft >= levelAvg_) {
++		// The fall is over, so its depth is known.
++		if (dip_ <= most) {
++			dips_[dipSecond_] = std::max(dips_[dipSecond_], dip_);
++		}
++		dip_ = 0.0f;
++	}
++	int after = before ? before : TARGET_BUFSIZE_DEFAULT;
++	const float peak = *std::max_element(dips_, dips_ + DIP_SECONDS);
++	const int wanted = std::max(RESERVE_MIN, (int)(peak + need) + RESERVE_MARGIN);
++	dipSamples_ += (u32)need;
++	if (dipSamples_ >= 44100) {
++		dipSamples_ = 0;
++		dipSecond_ = (dipSecond_ + 1) % DIP_SECONDS;
++		dips_[dipSecond_] = 0.0f;
++		// Slowly down, so that nothing has to be dropped.
++		after = std::max(wanted, after - RESERVE_STEP);
++	}
++	return std::max(wanted, after);
++}
++
+ void StereoResampler::UpdateBufferSize() {
+ 	targetBufsize_ = TargetBufferSize();
+-	if (g_Config.bExtraAudioBuffering || targetBufsize_ * 2 > MAX_BUFSIZE_DEFAULT) {
+-		maxBufsize_ = MAX_BUFSIZE_EXTRA;
+-	} else {
+-		maxBufsize_ = MAX_BUFSIZE_DEFAULT;
++	const int reserve = reserve_.load(std::memory_order_relaxed);
++	if (reserve && __DisplayGetLagSyncMode() != LagSyncMode::PACING && !g_Config.bExtraAudioBuffering) {
++		targetBufsize_ = reserve;
+ 	}
++	// Always the whole buffer: changing the size while it plays would mix up what is in it.
++	maxBufsize_ = MAX_BUFSIZE_EXTRA;
+ }
+ 
+ // factor is a 0.12-bit fixed point number.
+@@ -216,6 +258,8 @@ int StereoResampler::Mix(s16 *samples, unsigned int numSamples, bool consider_fr
+ 	numLeft -= droppedSamples_;
+ 	droppedSamples_ = 0;
+ 
++	reserve_.store(ReserveFor(numLeft, numSamples * 44100.0f / sample_rate), std::memory_order_relaxed);
++
+ 	// The rate adjustment below can only drain a full buffer slowly (taking around ten seconds from
+ 	// a startup fill down to a small target), so drop a lasting excess in one go. The lowest level
+ 	// over a window only stays high when there's an excess: when emulation bursts a frame of audio
+--- a/Core/HW/StereoResampler.h
++++ b/Core/HW/StereoResampler.h
+@@ -80,6 +80,18 @@ private:
+ 
+ 	int droppedSamples_ = 0;
+ 
++	// birdOS: how far the level fell below its own average, the most in each recent second. See Mix.
++	enum { DIP_SECONDS = 30 };
++	float dips_[DIP_SECONDS]{};
++	int dipSecond_ = 0;
++	u32 dipSamples_ = 0;
++	float dip_ = 0.0f;
++	float missing_ = 0.0f;
++	float levelAvg_ = 0.0f;
++	std::atomic<int> reserve_{};
++
++	int ReserveFor(float numLeft, float need);
++
+ 	// Lowest buffer level seen this window, see Mix.
+ 	int windowMin_ = INT32_MAX;
+ 	u32 windowSamples_ = 0;
 --- a/Core/MemMap.cpp
 +++ b/Core/MemMap.cpp
 @@ -23,6 +23,7 @@
