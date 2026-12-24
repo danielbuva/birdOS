@@ -3673,6 +3673,12 @@ printf 'system:GB\tmgba\t-\n/storage/roms/GB/Own Way.gb\tgambatte\t-\n/storage/r
 expect_core gambatte 'GB/a.gb' gambatte # saves are not kept per core yet
 : >"$BIRD_RETROARCH_ROOT/storage/bird-data/Bird/state/save-profile"
 expect_core mgba 'GB/a.gb' gambatte
+BIRD_NETPLAY_DIR=$CASE_DIR/netplay
+mkdir -p "$BIRD_NETPLAY_DIR"
+: >"$BIRD_NETPLAY_DIR/args"
+expect_core gambatte 'GB/a.gb' gambatte # two handhelds use the same core
+rm -r "$BIRD_NETPLAY_DIR"
+unset BIRD_NETPLAY_DIR
 expect_core mgba 'GB/Faster.gb' gambatte
 expect_core gambatte 'GB/Own Way.gb' gambatte
 expect_core snes9x 'SNES/a.sfc' snes9x

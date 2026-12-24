@@ -23,7 +23,8 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "input-tester": 15, "update": 17, "bluetooth": 18, "import-saves": 19,
            "problem-report": 20, "wifi": 21, "sleep": 22,
            "open-app": 23,  # which app is in the request file
-           "licenses": 24}
+           "licenses": 24,
+           "together": 25}
 STORES = ("word", "battery", "tiles")
 TILES = 9          # the first nine roots; at most one more waits for a tile
 MAX_ROWS = 9
