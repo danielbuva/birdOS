@@ -1,0 +1,11 @@
+birdapp	1
+id	owlet
+number	1
+version	0.1
+name	Owlet
+about	A rainy window with a small owl beside your list
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	OWLET
+menu	1

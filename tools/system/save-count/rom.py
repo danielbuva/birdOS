@@ -113,7 +113,7 @@ picture: DB BF CB 7F 28 >picture         | in a,($BF) / bit 7,a / jr z
         3A 01 C0 A8 0E 10   | ld a,($C001) / xor b / ld c,16
 fill:   77 23 0D 20 >fill
         11 0C 80 CD @copy
-        AF D3 BF 3E C0 D3 BF 78 D3 BE    | the color of the empty picture is the count
+        AF D3 BF 3E C0 D3 BF 3A 00 C0 D3 BE | the color of the empty picture is the count
         18 >picture
 inc:    34 C0 23 34 C0 23 34 C0 23 34 C9
 copy:   21 00 C0 01 04 00 ED B0 C9

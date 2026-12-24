@@ -69,10 +69,14 @@ static int other(void)
     char *args[] = { (char *)PLAY_OTHER, play.args[1], play.args[2], play.args[3], play.args[4], play.args[5], play.args[6], NULL };
     if (*bird_pending)
         rmdir(bird_pending);    /* ours, and still empty. RetroArch makes its own */
-    if (ended)
-        return 0;
     sound_service();
     fflush(NULL);
+    /* A request to end that came meanwhile, or comes until RetroArch listens, ends it. */
+    signal(SIGTERM, SIG_DFL);
+    signal(SIGINT, SIG_DFL);
+    signal(SIGHUP, SIG_DFL);
+    if (ended)
+        return 0;
     execv(PLAY_OTHER, args);
     perror(PLAY_OTHER);
     return 1;
@@ -154,6 +158,8 @@ static void leave(void)
         return;
     if (!fit.resume || !saves_supported() || bird_blocked)
         play_say("Turn on automatic saving to open all settings from here.", 4000);
+    else if (bird_resume != BIRD_RESUME_IDLE)       /* saves_close() would leave this moment out */
+        play_say("The last automatic save must stay as it is. All settings can't be opened now.", 4000);
     else
         play.leave = true;
 }
@@ -203,7 +209,6 @@ static void menu_turn(int by)
 static void restart(void)
 {
     core.reset();
-    bird_resume_reset();
     play_say("Reset", 2000);
 }
 
@@ -439,8 +444,11 @@ int main(int argc, char **argv)
     char *word;
     int64_t size;
     play.args = argv;
-    if (argc != 7 || (!ask && strcmp(argv[1], "--bird-session")))
+    /* In a trial this program lies over RetroArch, whose other jobs stay its own. */
+    if (argc != 7 || (!ask && strcmp(argv[1], "--bird-session"))) {
+        execv(PLAY_OTHER, argv);
         return 2;
+    }
     sigaction(SIGTERM, &action, NULL);
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);
@@ -533,6 +541,7 @@ int main(int argc, char **argv)
 #endif
 
     /* 4. The end, or RetroArch from here on. */
+    bird_save_closing();    /* first: from here on bird-scope gives it more than four seconds */
     pad_still();
     if (play.leave)
         unsetenv("BIRD_SAVE_WRITER");   /* to the card, now: it is read again in a moment */
