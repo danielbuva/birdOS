@@ -131,6 +131,9 @@ there to keep quiet until a game can start.
 
 ## Not modelled
 
+`bird-click` (menu clicks on): PipeWire is up without it and only opens the codec once it has ended, at the latest 8 s after its
+copy from BIRD is done, or at once when the menu leaves for a game. Until then a client plays on the dummy output, as it does behind the `aplay` job.
+
 Time, processor and card contention. The kernel's late archive. Shell internals (`supervisor.sh`, `bird-ready`, the mount
 scripts are single steps). More than one press. Cards with their own files that
 send `bird-ready` to the full scripts. What the power button does before it asks PID 1, and

@@ -44,9 +44,9 @@ static void leave(uint32_t state)
 {
    mkdir("run/claim", 0700);
    bird_recap_leave("run/claim");
-   bird_recap_write("run/claim", "card/Game.state.auto", state, "run/claim/stage");
-   unlink("run/claim/recap");
-   unlink("run/claim/stage");
+   bird_recap_pass("run/claim", "card/Game.state.auto", state);
+   rmdir("run/claim");    /* empty: nothing is left for the save to wait for */
+   bird_recap_films();
    recap_ring = NULL;
    recap_from = 0;
    bird_recap_due = BIRD_FILM_EVERY;

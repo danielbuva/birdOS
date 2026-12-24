@@ -1469,7 +1469,12 @@ static int draw_notice(const char *title, const char *text, int page) {
     return more;
 }
 
+#include "bird-keyboard.h"
 #include "bird-wifi-screen.h"
+static long fixed_open(const char *path, int flags);
+#include "bird-person.h"
+static long fixed_open(const char *path, int flags) { return sys_open(path, flags); }
+#include "bird-collection-screen.h"
 
 #ifndef BIRD_HOST_TEST
 /* Shows the result until A or B, then returns to the menu. */
@@ -1833,6 +1838,8 @@ static void start_c(u64 *stack) {
     else if ((stack[0] == 2U || stack[0] == 3U) &&
              strings_equal((const char *)stack[2], "--problem-report"))
         result_application(stack[0] == 3U ? (const char *)stack[3] : 0, 0, 0);
+    else if (stack[0] == 2U && strings_equal((const char *)stack[2], "--collection"))
+        collection_application();
     else if (stack[0] == 3U &&
              strings_equal((const char *)stack[2], "--part-missing"))
         result_application((const char *)stack[3], 1, 0);

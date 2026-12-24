@@ -27,6 +27,30 @@ LICENSES = {
 }
 
 
+# Left out after the license check: each carries someone else's work, which the
+# uploader's license can't cover.
+LEFT_OUT = {("WASM4", "Nyancat"), ("WASM4", "Comic Sans"), ("WASM4", "Wasm4 Gbvgm Player"),
+            ("GBC", "CatMario-GB")}
+# The assets of these two are under another license than the code.
+ASSETS = {("GB", "Bit Bang"), ("GB", "Game (Boy) of Life")}
+
+
+def tidy(rows):
+    """What the collections' own notes get wrong or leave out, over finished rows."""
+    for r in rows:
+        system, name, size, digest, license_, title, author, url, member = r
+        if (system, title) in LEFT_OUT:
+            continue
+        license_ = {"ZLib": "Zlib", "CC-BY-SA 4.0": "CC-BY-SA-4.0"}.get(license_, license_)
+        if (system, title) in ASSETS and "assets" not in license_:
+            license_ += ", CC-BY-SA-4.0 assets"
+        if author == "your name here":
+            author = "-"
+        # An author written as a record instead of a name, flattened by plain().
+        record = re.match(r"'name' '([^']+)'", author)
+        yield (system, name, size, digest, license_, title, record[1] if record else author, url, member)
+
+
 def plain(text):
     """The menu's letters, and safe as a file name on the card."""
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
@@ -101,7 +125,7 @@ def main():
         if key not in names:
             names.add(key)
             rows.append(found)
-    rows.sort(key=lambda r: (r[0], r[5].lower()))
+    rows = sorted(tidy(rows), key=lambda r: (r[0], r[5].lower()))
     Path(__file__).with_name("catalog.tsv").write_text(
         "# Made by catalog.py. Do not edit.\n" + "".join("\t".join(r) + "\n" for r in rows))
     for system in sorted({r[0] for r in rows}):

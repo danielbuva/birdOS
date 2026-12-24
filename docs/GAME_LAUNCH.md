@@ -67,6 +67,8 @@ searches, font work, core lists and second sound connection. Mesa's device searc
 
 ### The speaker's 270 ms
 
+**Gone since build 18:** [2 to 45 ms on A](AUDIO_SESSION.md#start-up). The text below used the older figure.
+
 It starts about when applications are ready. A first launch with RetroArch today lasts longer, so it is not on the
 line. With the files already in memory (0.25 s to sound) it is about even, and a faster player would wait for it.
 Waking it from the early archive is [row 7](APPS_READY_PATH.md) there.

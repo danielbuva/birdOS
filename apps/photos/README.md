@@ -23,6 +23,7 @@ They are built in, 1.6 MB as a package, so an update of birdOS can't break it.
 
 - Folders in `Photos` are albums. The games' screenshots are one more. With one album it opens at once.
 - A opens, A again goes closer twice, the arrows move. Y turns it for now, the file is never changed. START shows all in turn.
+- SELECT on a picture keeps what is on the screen, zoomed and turned as you left it, as the [picture at start](../../docs/START_PICTURE.md).
 - Pictures stand upright as the phone held them. Small screenshots grow in whole steps, so pixels stay square.
 - A file it can't open says why: damaged, too big or a kind it doesn't know. The next one is one press away.
 - `photos FILE` opens that picture and its neighbours, for a file browser.
