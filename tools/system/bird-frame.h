@@ -274,8 +274,8 @@ static uint64_t bird_frame_property(int fd, uint32_t plane, const char *name, ui
    return without;
 }
 
-/* The highest free plane above the one RetroArch draws on. */
-static uint32_t bird_frame_find(int fd, uint32_t crtc)
+/* The highest free plane above the one RetroArch draws on, for this kind of pixels. */
+static uint32_t bird_frame_find(int fd, uint32_t crtc, uint32_t format)
 {
    drmModeRes *res;
    drmModePlaneRes *planes;
@@ -296,7 +296,7 @@ static uint32_t bird_frame_find(int fd, uint32_t crtc)
       if (!plane)
          continue;
       for (j = 0; j < plane->count_formats; j++)
-         shows |= plane->formats[j] == DRM_FORMAT_RGBA4444;
+         shows |= plane->formats[j] == format;
       type = bird_frame_property(fd, plane->plane_id, "type", DRM_PLANE_TYPE_OVERLAY);
       zpos = bird_frame_property(fd, plane->plane_id, "zpos", 0);
       if (type == DRM_PLANE_TYPE_PRIMARY && (plane->possible_crtcs & (1u << index)))
@@ -337,7 +337,7 @@ static bool bird_frame_open(int fd, uint32_t crtc, int width, int height)
    void *pixels;
    bird_frame.fd   = fd;
    bird_frame.crtc = crtc;
-   if (!(bird_frame.plane = bird_frame_find(fd, crtc)) || drmIoctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &dumb))
+   if (!(bird_frame.plane = bird_frame_find(fd, crtc, DRM_FORMAT_RGBA4444)) || drmIoctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &dumb))
       return false;
    bird_frame.handle = map.handle = dumb.handle;
    bird_frame.pitch  = dumb.pitch / 2;
