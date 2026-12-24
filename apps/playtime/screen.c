@@ -76,7 +76,7 @@ static void period_text(char *out, size_t size, int start, enum by by)
     if (by == BY_MONTH)
         snprintf(out, size, "%s %d", month, start / 10000);
     else if (by == BY_WEEK)
-        snprintf(out, size, "WEEK OF %d %s %d", start % 100, month, start / 10000);
+        snprintf(out, size, kit_word("WEEK OF %d %s %d"), start % 100, month, start / 10000);
     else
         snprintf(out, size, "%s %d %s %d", days[day_tm(day_number(start)).tm_wday], start % 100,
                  month, start / 10000);
@@ -227,7 +227,7 @@ static void draw_period(struct kit_list *list, const char *title, long play, lon
     char status[64], a[16], b[16];
     duration(a, sizeof(a), play);
     duration(b, sizeof(b), screen);
-    snprintf(status, sizeof(status), "PLAYED %s, SCREEN %s", a, b);
+    snprintf(status, sizeof(status), kit_word("PLAYED %s, SCREEN %s"), a, b);
     kit_page(title);
     kit_status(status);
     kit_help(systems ? "X GAMES   B BACK" : "A DETAILS   X SYSTEMS   B BACK");
@@ -342,8 +342,8 @@ static void draw_card(int which, bool so_far)
     struct year y = year_stats(which);
     char text[96], value[32];
     long most = 1;
-    snprintf(text, sizeof(text), "%s %d%s", *name_of_person ? name_of_person : "MY", which,
-             so_far ? " SO FAR" : "");
+    snprintf(text, sizeof(text), "%s %d%s%s", *name_of_person ? name_of_person : kit_word("MY"), which,
+             so_far ? " " : "", so_far ? kit_word("SO FAR") : "");
     kit_page(text);
 
     static const char *const words[] = { "PLAYED", "GAMES", "DAYS" };
@@ -371,8 +371,8 @@ static void draw_card(int which, bool so_far)
         centered(x + 100, 310, 2, KIT_QUIET, value);
     }
 
-    snprintf(text, sizeof(text), "MOSTLY %s.  %d NEW.  %d DAY%s IN A ROW.", y.system, y.new_games,
-             y.streak, y.streak == 1 ? "" : "S");
+    snprintf(text, sizeof(text), kit_word("MOSTLY %s.  %d NEW.  LONGEST RUN OF DAYS: %d."), y.system,
+             y.new_games, y.streak);
     centered(360, 338, 2, KIT_TEXT, text);
 
     for (int m = 0; m < 12; m++)
@@ -439,7 +439,7 @@ static void draw_view(struct kit_list *list, enum view view, enum period period,
         struct day *d = day_of(today);
         duration(play, sizeof(play), today ? d->play : 0);
         duration(screen, sizeof(screen), today ? d->screen : 0);
-        snprintf(status, sizeof(status), "%s. TODAY %s, SCREEN %s", periods[period], play, screen);
+        snprintf(status, sizeof(status), kit_word("%s. TODAY %s, SCREEN %s"), kit_word(periods[period]), play, screen);
     }
     kit_status(status);
     kit_help(view == GAMES ? "A DETAILS   X PERIOD   L1 R1 VIEW   B BACK" :

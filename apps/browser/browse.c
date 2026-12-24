@@ -1555,7 +1555,7 @@ static void change_size(int step)
     webkit_web_view_set_zoom_level(view, zoom);
     save_settings();
     char text[32];
-    g_snprintf(text, sizeof text, "TEXT %d%%", (int)(zoom * 100));
+    g_snprintf(text, sizeof text, kit_word("TEXT %d%%"), (int)(zoom * 100));
     toast(text);
     settle_in(200);
 }
