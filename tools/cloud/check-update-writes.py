@@ -93,6 +93,7 @@ themes = importlib.import_module("themes")
 FAT_AT, FAT_SIZE = rescue_guest.FAT_AT, rescue_guest.FAT_SIZE
 DATA_AT = FAT_AT + FAT_SIZE
 OLD = {"old-install", "old-install-again", "old-keep"}  # With --since.
+AGAIN = {"install", "install-holes", "install-again", "keep", "keep-old", *OLD}  # Played on and done again.
 PAIRS = 10  # Writes between two flushes of which any two are left out.
 LOST = MIB  # A lost kernel would be more.
 SHM = os.environ.get("BIRD_WRITES_DIR", "/dev/shm")  # Cards and trees being looked at.
@@ -686,7 +687,9 @@ def look(job, shuffle=None):
         lost = sum(size for path, (size, _) in fat.files.items() if re.fullmatch(r"/FSCK\d{4}\.REC", path))
         # Installing or choosing it can be a file on its way to its folder. Otherwise what is
         # deleted: the old build, or a theme's archive. recover() sees that the next step gives the space back.
-        if lost > LOST and not re.search("install|keep|choose|change|renew|leave|theme-go-back", name):
+        # So is the file that a repair writes, when the writes were stored in another order.
+        moving = "install|keep|choose|change|renew|leave|theme-go-back" + "|repair"*bool(shuffle)
+        if lost > LOST and not re.search(moving, name):
             return f"{lost} bytes lost"
         if lost > most:
             most, chosen["most lost"] = lost, number
@@ -756,7 +759,10 @@ def look(job, shuffle=None):
     elif free:
         report += f", {free} with files whose blocks are marked free: " + ", ".join(
             f"{path} ({times} from write {first})" for path, (times, first) in sorted(others.items())[:8])
-        problems.append("a cut can leave a name that leads to free blocks. New saves would get the same blocks")
+        # A new folder's name can be stored before its empty contents, and then shows what an older
+        # folder had there. In incoming the next step moves that out of the way: tried below with new saves.
+        if set(others) != {"/Bird/incoming"} or name not in AGAIN:
+            problems.append("a cut can leave a name that leads to free blocks. New saves would get the same blocks")
     return name, report, problems, chosen, last
 
 
@@ -775,7 +781,7 @@ def recover(card, fat, root, work, builds, name, want, large, theme):
             shutil.rmtree(data/"Bird/incoming", ignore_errors=True)
             shutil.rmtree(data/"Bird/log", ignore_errors=True)
         else:
-            if name == "old-keep":  # The same build can come back only once it is gone.
+            if name in ("keep-old", "old-keep"):  # The same build can come back only once it is gone.
                 u.accept_build(flash, data, public)
             u.install_build(flash, data, work/builds[1], public)
             u.accept_build(flash, data, public)
@@ -1058,7 +1064,7 @@ def main():
         def case(name, source, act, builds, allowed, want, theme=None):
             """Run one step on a copy of a card, and keep the card from before it.
             theme: the owner then wants this one."""
-            after = {"install": {"go-back", "install-again", "keep", "rescue-go-back", *OLD}, "go-back": {"install-again", *OLD},
+            after = {"install": {"go-back", "install-again", "keep", "rescue-go-back", "keep-old", *OLD}, "go-back": {"install-again", "keep-old", *OLD},
                      "theme-choose": {"theme-change", "theme-leave", "theme-rescue", "theme-install", "theme-keep",
                                       "theme-go-back"},
                      "theme-install": {"theme-keep", "theme-go-back"}}
@@ -1091,6 +1097,8 @@ def main():
         back = case("go-back", updated, link("revert"), both, both, kept)
         case("install-again", back, link("install"), both, both, kept)
         case("keep", updated, link("accept"), both, (new,), kept)
+        # The same for a build that the updater wrote, whose names lie otherwise in BIRD's folders.
+        case("keep-old", back, link("accept"), both, (old,), kept)
         if options.old or not options.new:
             case("rescue-go-back", updated, lambda card: rescuer.boot(card, "A", release=new), both, both, kept)
         def damage(tree, new=new):
@@ -1145,8 +1153,8 @@ def main():
         case("repair", damaged, lambda card: rescuer.boot(card, "repair", release=new), (new,), (new,), kept)
 
         # The steps to take again on the real volumes after a cut, and what they leave.
-        again_with = {**{name: (["install"], installed) for name in ("install", "install-holes", "install-again")},
-                      "keep": (["accept"], kept),
+        again_with = {**{name: (["install"], installed) for name in AGAIN if "install" in name},
+                      "keep": (["accept"], kept), "keep-old": (["accept"], intact),
                       "old-keep": (["old-accept"], intact)}
         if made:
             def themed(name, source, theme, apps=("plain-1", "other-7")):
@@ -1228,7 +1236,7 @@ def main():
                         want = {**left, **played}
                         texts = [guest.press(card, "", f"tool link={step}") for step in steps]
                         text = texts[-1]
-                        found = {k: v for k, v in rescue_guest.files(text)[0].items() if "/Bird/.lost-" not in k}
+                        found = {k: v for k, v in rescue_guest.files(text)[0].items() if "/Bird/.lost-" not in k and not k.endswith(handheld.SUFFIX)}
                         bad = [k for k in found.keys() | want.keys() if found.get(k) != want.get(k)]
                         card.unlink()
                         return number, len(played) == 120 and all("RESULT 0\n" in t for t in texts) and not bad, bad[:5], text
