@@ -1,0 +1,3 @@
+{"what": "Game Boy sound resampler vectorized", "unit": "A", "predicted": -26, "measured": -25}
+{"what": "Gambatte laid out from a profile", "unit": "A", "predicted": -33, "measured": -31}
+{"what": "zstd sequences: state in registers, start-up blocks", "unit": "A", "predicted": -21.5, "measured": -22.3}

@@ -70,12 +70,17 @@ or goes on from another person's save, and no save is written into another's fol
 only the states still on their way waited for, a killed game's copy reaches the next person. Leaving out any of the other rules is
 found too. The six folders are one step that is half done or done. Ports, lists and DraStic's links are not in it.
 
-**A refused state that is tried again (open, eaf3b5be).** The Players screen puts every refused state back into the queue. One can be older
-than what is on the card: a state is refused, the next closing saves before leaving, and its game is killed after that state is on the card
-and before the older one is marked. The older one then replaces it. If the newer copy in RAM also goes, with the power, a start goes on from
-the older state and puts its older battery save over the newer one. The real code does the first part in 1 of 2,500 random runs. Trying only the newest copy of
-a path again holds; `retry_newest` is that rule, and replay.blood follows the code as it is.
-`superseded` copies holding nobody up is safe.
+**A state still in RAM while nobody's folders are in place.** The supervisor starts again and can't put them back, so the usual paths show the
+first person's. A writer then put another person's state there; this model missed it at first, as it had no "enter" that fails. It fails on the
+code before 8af34d3c and holds since, with a writer that looks at `/run/bird/player` and an "enter" that takes the queue's lock and,
+since 2ee2d1d6, the writer's own, which outlives a killed queue: either
+one alone is not enough. `finish_saves` also skips the writer, a second guard that the model does not need.
+
+**A refused state that is tried again.** The Players screen puts a refused state back into the queue, but only the newest copy of a path.
+The first version (eaf3b5be) took every one, and one can be older than what is on the card: a state is refused, the next closing saves
+before leaving, and its game is killed after that state is on the card and before the older one is marked. The older one then replaced it, and once
+RAM was gone too, a start put its older battery save over the newer one. The real code did the first part in 1 of 2,500 random runs, and in none of
+4,000 since fafc4b65. `superseded` copies holding nobody up is safe.
 
 [players.py](players.py) is the smaller check without Blood that the host tests run.
 

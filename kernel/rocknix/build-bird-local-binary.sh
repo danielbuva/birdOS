@@ -24,7 +24,7 @@ usage:
 
 COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
-  bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester
+  bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester bird-click
   bird-early-fifo bird-early-init bird-wait-tf1 bird-hand-over bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
   bird-grow
   bird-panel
@@ -220,10 +220,9 @@ compile_launcher() {
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
 			# +2 KB: the second card's row.
-			# +6 KB: search, emulator choices, profiles, menu sounds,
-			# screensaver and clips. This one is not read at start: about
-			# 0.2 ms once when it loads, against slower pixel loops.
-			MAX_BYTES=640000
+			# +12 KB: search, emulator choices, profiles, sounds, screensaver,
+			# clips and collections, rarely run code compiled small.
+			MAX_BYTES=646000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
@@ -236,7 +235,10 @@ compile_launcher() {
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
-			MAX_BYTES=637000
+			# +7 KB: the same features. This one is read before the first
+			# picture and is the menu until the first game: 11 KB more
+			# compressed than build 19's, about 0.5 ms of card reading.
+			MAX_BYTES=644000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
@@ -251,7 +253,7 @@ compile_worker() {
 	OUTPUT_PATH=$3
 	INCLUDE_LAUNCHER=0
 	case "$COMPONENT" in
-		bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over)
+		bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-click)
 			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/$COMPONENT.c
 			STATIC_ERROR='early boot helper is not static AArch64'
 			INTERP_ERROR='early boot helper unexpectedly has an interpreter'
@@ -347,7 +349,8 @@ compile_worker() {
 	chmod 0755 "$OUTPUT_PATH"
 	validate_binary "$OUTPUT_PATH" "$STATIC_ERROR" "$INTERP_ERROR"
 	if [ "$COMPONENT" = bird-input-tester ]; then
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 40960 ] || \
+		# +5 KB: the screens' other languages. +6 KB: naming a collection.
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 52224 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }
@@ -376,7 +379,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-click|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

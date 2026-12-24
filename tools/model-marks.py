@@ -29,13 +29,13 @@ MODELS = {
         SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover
             bird_job_run bird_write_save"""),
         SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
-        SYSTEM + "bird-save-queue.h": ("f", "next_save write_save requeue_failed drain_saves"),
+        SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),
         SYSTEM + "bird-run.h": ("f", "drop_claim recover"),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", """claim_running card_work claim_settled game_refused_once
             select_shutdown_mode finish_saves close_game request_reboot request_poweroff player_enter player_may_start
             run_players"""),
-        SYSTEM + "bird-players.c": ("f", """uncover nobody cover put_in_place chosen enter only_for_rescue saves_waiting saves_finished
+        SYSTEM + "bird-players.c": ("f", """uncover nobody in_place after_the_writer cover put_in_place chosen enter only_for_rescue saves_waiting saves_finished
             change_to"""),
         "tools/system/check-claims-psp.cpp": ("a", ""),
     },

@@ -582,7 +582,7 @@ for RESULT in 10 13 23 24; do
 	HEALTH_REASON=
 done
 crashes '' 100 101
-for RESULT in 0 1 9 26 139; do chosen; done
+for RESULT in 0 1 9 28 139; do chosen; done
 [ "$MENU_CRASHES" -eq 2 ]
 # Refused, with a save unfinished: the menu came back and crashed again.
 crashes 'screen 60s --notice;off;screen 60s --notice;off;' 1 2 3 4
@@ -730,7 +730,9 @@ grep -Fq '24) consume_handoff_action && run_licenses ;;' "$SUPERVISOR"
 grep -Fq '24) run_licenses ;;' "$SUPERVISOR"
 grep -Fq '25) consume_handoff_action && run_together ;;' "$SUPERVISOR"
 grep -Fq '25) run_together ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|27) return 0 ;;' "$SUPERVISOR"
+grep -Fq '26) consume_handoff_action && run_collection_name ;;' "$SUPERVISOR"
+grep -Fq '26) run_collection_name ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27) return 0 ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"
@@ -1051,6 +1053,18 @@ notice bl_power=0 A SAVE IS NOT ON THE CARD' ] && [ "$(cat "$TMP/bl_power")" = 0
 	[ "$SECONDS" -lt 10 ] && diff -r "$CLAIM" "$KEPT" || exit 1
 	[ "$(sed -n '$p' "$EVENTS")" = "systemctl --force ${action#request_}" ]
 	rm -r "$CLAIM" "$TMP/kept"
+	# Nobody's folders are in place: no writer, and the kept save says so. The first
+	# is the supervisor's own request, the second one over USB.
+	for who in "1 " " -"; do
+		reset_shutdown_case
+		mkdir "$CLAIM"; : >"$CLAIM/job"
+		(BIRD_TEST_CLAIM=$CLAIM BIRD_TEST_WRITE=works CONTENT_CLIENT=$FAKE_BIN/writer
+		PLAYER_LOST=${who% *} PLAYER=${who#* }
+		export BIRD_TEST_CLAIM BIRD_TEST_WRITE; run_shutdown_case "$action") >/dev/null
+		! grep -q '^write' "$EVENTS" && [ -e "$CLAIM/job" ] && [ -e "$KEPT/job" ] || exit 1
+		[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ "$(cat "$KEPT/player")" = - ] || exit 1
+		rm -r "$CLAIM" "$TMP/kept"
+	done
 	# Every waiting save adds its own time.
 	reset_shutdown_case
 	printf '#!/bin/sh\nsleep 2.5\nrm -r "$BIRD_TEST_CLAIM" "$BIRD_TEST_CLAIM"-*\n' >"$FAKE_BIN/slow-writer"

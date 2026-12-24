@@ -12,7 +12,11 @@
  * and, without music, a few seconds after the last press.
  *
  * Music is a file of the person's from Bird/music, played by mpv, or else the
- * tune in bird-tune.h. */
+ * tune in bird-tune.h.
+ *
+ * With clicks on, it keeps the mixer as last heard in Bird/state/click-level.
+ * With that, bird-click plays the clicks at the next start until the sound
+ * process is there; this program then asks it for the socket ('r'). */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -26,6 +30,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/inotify.h>
+#include <sys/ioctl.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -33,12 +38,15 @@
 #include <time.h>
 #include <unistd.h>
 #include "bird-tune.h"
+#define MIXER_IOCTL(fd, request, argument) ioctl(fd, request, argument)
+#include "bird-mixer.h"
 
 #ifndef ROOT /* tests only */
 #define ROOT ""
 #endif
 #define SETTING ROOT "/storage/bird-data/Bird/state/menu-sound"
 #define MUSIC ROOT "/storage/bird-data/Bird/music"
+#define LEVEL ROOT "/storage/bird-data/Bird/state/click-level"
 #define RUN ROOT "/run/bird"
 #define STANDBY RUN "/standby.state"
 #ifndef PLAYER
@@ -46,6 +54,9 @@
 #endif
 #ifndef PROCESSES
 #define PROCESSES "/proc"
+#endif
+#ifndef MIXER /* the built-in codec's controls */
+#define MIXER "/dev/snd/controlC0"
 #endif
 #ifndef ADDRESS
 #define ADDRESS "bird-chime" /* abstract */
@@ -63,8 +74,58 @@ static pa_mainloop_api *api;
 static pa_context *context;
 static pa_stream *stream;
 static pa_time_event *idle, *again;
+static int menu_socket;         /* the menu's datagrams, once ours */
+static bool listening, asked;
 
 static void apply(void);
+
+/* ---- the level for the next start ---- */
+
+/* `sink` is where sound goes now. Only the built-in speaker or headphone jack
+ * is worth keeping: a TV or a headset may not be there at the next start. */
+static void keep_level(const char *sink)
+{
+    static struct mixer_file file, old;
+    long bytes = 0;
+    bool built_in = sink && !strncmp(sink, "alsa_output", 11) && !strstr(sink, "hdmi");
+    int card = built_in ? open(MIXER, O_RDWR | O_CLOEXEC) : -1;
+    if (card >= 0) {
+        bytes = mixer_save(card, &file);
+        close(card);
+    }
+    if (!clicks || !bytes) {
+        unlink(LEVEL);
+        return;
+    }
+    int fd = open(LEVEL, O_RDONLY | O_CLOEXEC);
+    bool same = fd >= 0 && read(fd, &old, sizeof(old)) == bytes && !memcmp(&old, &file, (size_t)bytes);
+    if (fd >= 0)
+        close(fd);
+    if (same)
+        return;
+    fd = open(LEVEL ".new", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return;
+    bool written = write(fd, &file, (size_t)bytes) == bytes;
+    if (close(fd) || !written || rename(LEVEL ".new", LEVEL))
+        unlink(LEVEL ".new");
+}
+
+static void on_server(pa_context *c, const pa_server_info *info, void *unused)
+{
+    (void)c, (void)unused;
+    if (info)
+        keep_level(info->default_sink_name);
+}
+
+/* At the moments the volume has had its chance to change: the menu going, and
+ * going quiet. */
+static void note_level(void)
+{
+    pa_operation *o;
+    if (ready && (o = pa_context_get_server_info(context, on_server, NULL)))
+        pa_operation_unref(o);
+}
 
 static bool own_music(void)
 {
@@ -157,6 +218,7 @@ static void on_idle(pa_mainloop_api *a, pa_time_event *e, const struct timeval *
     (void)a, (void)e, (void)tv, (void)unused;
     if (!music)
         close_stream();
+    note_level();
 }
 
 static void rest_later(void)
@@ -191,6 +253,7 @@ static void heard(char what)
         menu = false;
         player_failed = false;
         apply();
+        note_level();
         return;
     }
     if (what == 'h') {
@@ -215,6 +278,9 @@ static void on_datagram(pa_mainloop_api *a, pa_io_event *e, int fd, pa_io_event_
 {
     char what;
     (void)a, (void)e, (void)f, (void)unused;
+    /* A press right at the wake can be read before the folder's change. */
+    if (asleep && access(STANDBY, F_OK))
+        asleep = false;
     while (recv(fd, &what, 1, MSG_DONTWAIT) == 1)
         heard(what);
 }
@@ -261,6 +327,8 @@ static void on_context(pa_context *c, void *unused)
     if (state == PA_CONTEXT_READY) {
         ready = true;
         apply();
+        if (listening)
+            note_level();
         if (clicks && click.at < click.length)
             open_stream();
     } else if (state == PA_CONTEXT_FAILED || state == PA_CONTEXT_TERMINATED) {
@@ -317,26 +385,63 @@ static bool chosen(void)
     ssize_t n = fd < 0 ? -1 : read(fd, text, sizeof(text) - 1);
     if (fd >= 0)
         close(fd);
-    if (n <= 0)
+    if (n <= 0) {
+        unlink(LEVEL);
         return false;
+    }
     bool both = !strcmp(text, "both");
     clicks = both || !strcmp(text, "clicks");
     music = both || !strcmp(text, "music");
+    if (!clicks)
+        unlink(LEVEL);
     return clicks || music;
+}
+
+static struct sockaddr_un address = { .sun_family = AF_UNIX };
+#define ADDRESS_BYTES ((socklen_t)(offsetof(struct sockaddr_un, sun_path) + sizeof(ADDRESS)))
+
+/* bird-click has the name until the sound process is there to take over. Once
+ * it is, ask for it, and look again until it is free. */
+static void take_socket(void);
+
+static void on_look(pa_mainloop_api *a, pa_time_event *e, const struct timeval *tv, void *unused)
+{
+    (void)tv, (void)unused;
+    a->time_free(e);
+    take_socket();
+}
+
+static void on_datagram(pa_mainloop_api *a, pa_io_event *e, int fd, pa_io_event_flags_t f, void *unused);
+
+static void take_socket(void)
+{
+    struct timeval tv;
+    if (listening)
+        return;
+    if (!bind(menu_socket, (struct sockaddr *)&address, ADDRESS_BYTES)) {
+        listening = true;
+        api->io_new(api, menu_socket, PA_IO_EVENT_INPUT, on_datagram, NULL);
+        menu = menu_runs();
+        apply();
+        note_level();
+        return;
+    }
+    if (errno != EADDRINUSE)
+        exit(1);
+    if (ready && !asked)
+        asked = sendto(menu_socket, "r", 1, MSG_DONTWAIT, (struct sockaddr *)&address, ADDRESS_BYTES) == 1;
+    pa_timeval_add(pa_gettimeofday(&tv), PA_USEC_PER_MSEC * 100);
+    api->time_new(api, &tv, on_look, NULL);
 }
 
 int main(void)
 {
-    struct sockaddr_un address = { .sun_family = AF_UNIX };
     if (!chosen())
         return 0;
-    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    menu_socket = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     memcpy(address.sun_path + 1, ADDRESS, sizeof(ADDRESS) - 1);
-    if (fd < 0 || bind(fd, (struct sockaddr *)&address,
-                       (socklen_t)(offsetof(struct sockaddr_un, sun_path) + sizeof(ADDRESS)))) {
-        perror("bird-chime: socket");
+    if (menu_socket < 0)
         return 1;
-    }
     pa_mainloop *loop = pa_mainloop_new();
     if (!loop)
         return 1;
@@ -344,13 +449,12 @@ int main(void)
     signal(SIGPIPE, SIG_IGN);
     if (pa_signal_init(api) || !pa_signal_new(SIGCHLD, on_child, NULL))
         return 1;
-    api->io_new(api, fd, PA_IO_EVENT_INPUT, on_datagram, NULL);
     int watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     if (watch >= 0 && inotify_add_watch(watch, RUN, IN_CREATE | IN_DELETE | IN_MOVED_TO | IN_MOVED_FROM) >= 0)
         api->io_new(api, watch, PA_IO_EVENT_INPUT, on_run_changed, NULL);
     asleep = !access(STANDBY, F_OK);
-    menu = menu_runs();
     connect_sound();
+    take_socket();
     int result = 0;
     pa_mainloop_run(loop, &result);
     stop_player();

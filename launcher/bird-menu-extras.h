@@ -28,11 +28,13 @@ static __attribute__((noinline, minsize)) void extras_send(int fd, const struct 
 }
 
 /* The name is abstract, so it is the same for the early menu, whose paths are
- * gone after switch_root. */
+ * gone after switch_root. Before the card has said whether sounds are on, a
+ * press is sent anyway: bird-click may be listening (docs/MENU.md, The first
+ * press), and if nobody is, the send fails and that is all. */
 static __attribute__((noinline, minsize)) void chime(char what) {
     static const struct unix_address address = {1, "\0bird-chime"};
     static int fd = -1;
-    if (!chime_mode) return;
+    if (chime_known && !chime_mode) return;
     if (fd < 0) fd = extras_socket();
     if (fd >= 0) extras_send(fd, &address, sizeof("\0bird-chime") - 1U, &what, 1U);
 }

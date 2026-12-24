@@ -109,7 +109,7 @@ pub struct Rules {
     pub keeps: bool = false,
     /// The copy's name has the start in it. A game's number comes back after a start.
     pub new_names: bool = true,
-    /// The Players screen has refused states tried again (eaf3b5be).
+    /// The Players screen has refused states tried again (eaf3b5be, fafc4b65).
     pub retry: bool = false,
     /// Only the newest of them, and not while a newer copy waits.
     pub retry_newest: bool = true,

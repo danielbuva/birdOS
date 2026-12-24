@@ -83,7 +83,7 @@ A card formatted without a partition table is read as well.
 | BIOS, screenshots, port files | `ROMS/bios`, `ROMS/screenshots`, `ROMS/Ports`. Ports are copied, not checked |
 | Battery saves | `Saves/<core>_p2/`, by the rules of [import_os_saves.py](DATA_V1.md#saves-from-muos-knulli-or-rocknix): one game of that name, same emulator |
 | Favorites (Knulli, ROCKNIX, RetroArch, muOS items outside a collection) | `Bird/state/favorites.txt` |
-| Collections (muOS, Knulli, ROCKNIX, MinUI) | `Bird/state/collections/NAME.txt`, the same form as favorites. **The menu doesn't show them yet** |
+| Collections (muOS, Knulli, ROCKNIX, MinUI) | `Bird/state/collections/NAME.txt`, the same form as favorites ([collections](COLLECTIONS.md)) |
 | Music, audiobooks, books, films, photos | `MEDIA/`, albums stay folders. Playlists are corrected where their songs moved |
 | Another birdOS card | Same places. Saves of games that [share a name](SECOND_CARD.md#saves) (`@...`, `Saves/.games`) go over unchanged |
 | Save states, settings, themes, apps of the old system | Only in the backup. States need the exact same emulator build, and the rest is made for that system |

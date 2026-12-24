@@ -48,8 +48,8 @@ it "BaseOS + NextUI" everywhere, with both versions.
 
 ## The unit and the card
 
-- **Handheld A, with a benchmark card.** B keeps PaperPlane and birdOS never
-  goes on it. C has its CPU restrictions and starts about 80 ms slower. A's own
+- **Handheld A, with a benchmark card.** B runs birdOS for the optimizer since
+  2026-12-24. C has its CPU restrictions and starts about 80 ms slower. A's own
   card is set aside. No other work may use A during the run.
 - **One card for every system**, its brand and size written down. A card reader
   other than the Mac's built-in slot, or eject "blue" first.
