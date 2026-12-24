@@ -76,7 +76,9 @@ After it, on A with build 15's kernel (M, medians of 20 starts, ranges about
 ## Slow code
 
 The rows above and below remove work. This is about work that stays and was done in a slow way.
-**Written on 2026-12-24, off (`start_code` in [kernel.sh](../tools/system/kernel.sh), or one switch each), on no handheld, except `page_records`: measured on A and on.**
+**Written on 2026-12-24, on for the build after 18 (`start_code` in [kernel.sh](../tools/system/kernel.sh), or one switch each), in no build yet.
+Measured on A from memory, 6 starts against 9 (M, medians): picture 95 instead of 115 ms, menu 110 instead of 130, storage 412 instead of 425,
+applications 610 instead of 620.** That kernel didn't have `tree_sum` and the last form of `tree_names`, which get their first starts with the build.
 Counted with main's kernel on the emulated board (G), all four cores, millions of instructions from the first one to the start of `/init`.
 Unpacking the archive and waiting are in the total, so it is not a share of the time.
 
@@ -95,7 +97,7 @@ Unpacking the archive and waiting are in the total, so it is not a share of the 
 order and no read in between. On A clearing the line first takes 70 ms and `stnp` 8 with one core and 13 with four (M). GCC reordered the
 stores of the same loop in C, so the patch writes them in assembly, and Linux no longer wakes helpers for it.
 
-**The other four: open.** About 10 ms on A (E): together 27 million instructions fewer, and `fw_devlink=off` gave 4 ms for its 10 million (M).
+**The other pieces: about 8 ms on A** (M, the 20 of all less the 12 of the page records, two different series). 1.8 of the 20 come before Linux's clock starts (M). Before the starts I expected 10 for four of them (E): together 27 million instructions fewer, and `fw_devlink=off` gave 4 ms for its 10 million (M).
 
 **Then nothing sticks out any more.** After these six no single function on the way to the menu costs more than about 5% (G). What is
 left in quantity is files in `/sys`: 12,911 names, about 1,100 instructions each. 2,729 are `/sys/kernel/irq`, 2,148 the
