@@ -515,6 +515,7 @@ mkdir -p usr/lib/bird
     sed -nE 's|^ *\{ "([^"]+)", "[^"]*", "([^"]+)", "retroarch",.*|\1 /usr/lib/libretro/\2_libretro.so|p' /tmp/scope/content-tuples.h
 } >usr/lib/bird/first-game
 grep -q '^/usr/bin/retroarch 0-' usr/lib/bird/first-game
+grep -q '^/usr/lib/dri/sun4i-drm_dri.so 0-' usr/lib/bird/first-game
 grep -q '^PSP /usr/bin/ppsspp 0-' usr/lib/bird/first-game
 sed -nE 's|^([A-Za-z0-9_-]+ )?(/[^ ]*).*|\2|p' usr/lib/bird/first-game |
     while read -r file; do [[ -e .$file || -L .$file ]]; done
