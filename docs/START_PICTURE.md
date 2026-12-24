@@ -8,6 +8,33 @@ In Photos, open a picture, press SELECT and choose **Start picture**. Then open 
 row. A takes a choice, B shows the next one: your photo, black, and, once
 something else is chosen, the birdOS picture. The handheld restarts.
 
+## Colors from the picture
+
+After a photo, the handheld asks **COLOR THE MENU FROM IT TOO?** A takes the menu's colors from the photo, B keeps
+birdOS's own. Nothing is colored unless A is pressed, and black has no colors to give. To change the answer, open the
+row again and take the same photo.
+
+* **Worked out once**, when the picture is chosen (`menu_colors` in [themes.py](../kernel/rocknix/provision/themes.py)),
+  from the photo as it is, not from the plainer copy a start may show. The 12 finished colors and an 8-byte mark,
+  56 bytes, follow the picture in the file the menu reads. The menu only reads them.
+* **Which colors:** the picture's main color goes to the menu, the text and the top bar, a second one that is far from
+  it to the chosen row and the label beside the list. A picture with next to no color gives greys. The charging mark
+  stays green.
+* **Readable on any picture:** only the hue and its strength come from the picture. How light each color is stays
+  fixed, close to birdOS's own, so the chosen row is a light bar on a dark list whatever the hues are, and nothing
+  is told apart by hue alone. The strip with the help line is darkened twice as far as with a plain picture. The test
+  checks these contrasts (WCAG) over 34 hard pictures, also as seen with three kinds of color vision deficiency.
+* **What keeps birdOS's colors:** the Wi-Fi keyboard, the Input tester, the pages that ask questions (as this one),
+  programs that are not the menu, and other looks, which replace the picture anyway.
+* **Credit:** coloring a whole interface from its wallpaper is an idea of end-4's
+  [dots-hyprland](https://github.com/end-4/dots-hyprland) (GPL-3.0). The code is ours and takes nothing from theirs.
+
+The release page has the same choice under **Menu background** (hidden on the public page, like the rest of that
+section). It does the same sums ([menu-colors.js](../site/menu-colors.js), the test compares), shows them in its
+preview and writes them to `bird-theme/theme.tsv` as `menu-colors`. No build reads that section's files yet.
+
+`python3 -B tools/start-picture/film.py OUT [PICTURE ...]` films our menu on a computer with drawn pictures or your own.
+
 ## What it costs a start
 
 Nothing, by construction. The picture is not a new step: it replaces the menu's
@@ -20,6 +47,10 @@ readable because that strip is darkened.
 A card with no picture chosen pays one directory lookup in the supervisor, after
 the menu is up. A card with one has one `mount --bind` there, so that the menu
 after a game shows the same picture.
+
+Colors add 56 bytes to the picture's file and, in the menu, one read of them. Without colors the menu compares the
+file's size, as before, and draws the same pixels: 517 frames of a tour matched the build before this byte for byte
+on a computer. The two menu programs grew by 352 and 400 bytes.
 
 ## How it works
 
@@ -50,3 +81,5 @@ With a picture chosen:
   picture, is the same or lower.
 - **SP3** Install an update with a picture chosen: it is still there.
 - **SP4** Hold the rescue buttons: the birdOS picture is back.
+- **SP5** Choose a photo with its colors: the menu has them from the first picture, also after a game, and the text is
+  easy to read.

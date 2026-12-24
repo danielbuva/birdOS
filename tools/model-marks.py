@@ -44,6 +44,7 @@ MODELS = {
         SYSTEM + "bird-standby.c": ("f", """hdmi waking held stay_awake stay_on protected saves_complete poweroff standby
             restore resume main"""),
         SYSTEM + "bird-deep.h": ("f", "deep_allowed deep_unwatched deep_sleep"),
+        SYSTEM + "bird-dev.c": ("f", "picture_moved"),
         CONTROLS: ("f", """run_suspend queue_power_suspend queue_lid_suspend handle_power process_power_hold handle_lid
             process_resume_transition process_boot_lid"""),
         "launcher/bird-powerstate.c": ("f", """charger_control update_charger lower_charge_voltage restore_charge_voltage
@@ -85,6 +86,7 @@ MODELS = {
         "kernel/bird-boot/boot.c": ("f", "uboot load boot"),
         "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
         "tools/system/late-archive.patch": ("a", ""),
+        "firmware/bird-uboot-flash.sh": ("a", ""),
     },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
