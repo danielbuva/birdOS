@@ -4,8 +4,7 @@ Study, 2026-12-24. **Nothing here is installed, and only the read-only `rom-fact
 code under [brom.py](../kernel/uboot-fast/check/brom.py), **M** measured on a unit earlier, **E** an estimate.
 
 The ROM is the [H616 non-secure dump in smaeul/sunxi-blobs](https://github.com/smaeul/sunxi-blobs/tree/master/sun50iw9p1/nbrom)
-(SHA-256 of its first 48 KB `a5b6de2a…4deec`). H700 is the same die family, but **that A has this ROM is not shown yet**:
-[rom-facts.py](#what-a-has-to-answer) asks.
+(SHA-256 of its first 48 KB `a5b6de2a…4deec`). H700 is the same die family, and **A has this very ROM** ([rom-facts.py](#what-a-has-to-answer), 2026-12-24).
 
 ## In short
 
@@ -52,10 +51,10 @@ comes from no power and answers "busy" for longer would explain it. That is a gu
 | Thing | Effect |
 | --- | --- |
 | Length in the header (any whole number of sectors) | 0.087 ms per 512 bytes. 24 KB instead of 40 saves 2.8 ms, 8 KB saves 5.6 (R). A real card adds nothing per byte |
-| `07000160` at reset | 4 ms if something of ours cleared bit 0 or 1. Linux's RTC clock driver can gate bit 0 (`iosc`), and by its tables keeps it on. Power-on value has both set (read from the D1, same layout). **Check on A** |
+| `07000160` at reset | 4 ms if something of ours cleared bit 0 or 1. Linux's RTC clock driver can gate bit 0 (`iosc`), and by its tables keeps it on. Power-on value has both set (read from the D1, same layout). Both set on A after a restart |
 | Place | Sector 16 only. A bad or torn header there costs the retry |
 | RTC `070001a0` | The ROM writes where it booted from and why a try failed, for this start and the last one |
-| RTC words `07000100` to `0700013c` | **Not touched** (R), so the menu's [first picture](MENU.md#the-first-picture) may use them, once A's ROM is confirmed |
+| RTC words `07000100` to `0700013c` | **Not touched** (R), so the menu's [first picture](MENU.md#the-first-picture) may use them |
 | The card | Its busy time and read delay. A card choice, not code |
 
 [rom-length.py](../kernel/uboot-fast/check/rom-length.py)'s question (does the time follow the length) is answered by the
@@ -102,7 +101,9 @@ claimed or real; idle, ready, identified, deselected, mid-read, mid-write, progr
 address; no card; the second copy at sector 512; each of the 13 commands answering wrongly or not at all; the
 controller's clock update never finishing. A restart and a watchdog restart need no case of their own: the ROM runs
 again and identifies the card from CMD0, so the hand-over is the same. A start over USB never gets to the card.
-**Not covered:** what a real card does that the model doesn't, and whether A's ROM is the one read.
+**Not covered:** what a real card does that the model doesn't, and whether the ROM's two words are still in memory at our
+first instruction on a handheld ([under Linux they read zero on A](#what-a-has-to-answer)). If they are not, the session
+is never taken and the start is today's; the card's share of the stage marks shows which happened.
 The loader's earlier checks (IDMA faults, card set-up scripts, register replays) pass unchanged with the item on.
 
 | | Saves, estimate |
@@ -201,7 +202,8 @@ its stack is still there afterwards. Emulated with its own delay running (`brom.
 With `bird,spl-ticks`'s first mark, our first instruction, this splits the 27.8 ms into five pieces. The fourth should be
 about 7 ms for 40 KB, which checks the reading itself. **Not split:** the ROM's work before its first card command, and
 the card's busy time, which both fall before the first mark. `rom-facts.py` says so if the four don't rise in order,
-which means something has used that memory since. Then only a first stage that copies them could get them.
+which means something has used that memory since. A's zeros at `rom_ocr` make that likely; then only a first stage that
+copies the words into its own record could get them, a few bytes that could go in the same file as the card session.
 
 ## How others do it
 
