@@ -33,7 +33,9 @@ core-potator	40960	0
 core-prosystem	65536	0
 core-puae2021	4792320	0
 core-snes9x	851968	0
-core-scummvm	130000000	0
+core-scummvm	76000000	0
+scummvm-cjk	38300000	0
+scummvm-ultima	15800000	0
 core-stella	1925120	0
 core-tic80	847872	0
 core-vecx	57344	0
