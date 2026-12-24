@@ -70,8 +70,9 @@ compiled and checked on a computer, on no unit.
 | Dreamcast | Spanish, French, German, Italian | Any value but Auto of the core's language option |
 | RetroArch's messages and menu | Those four and Brazilian Portuguese | A language saved in RetroArch |
 
-Each program reads `state/language` itself as a game starts. In English there is no such file, which costs one failed
-open. Where the console lacks the language, games start in English as before. Saves and regions are not touched, and
+Each program reads the first word of `state/language` itself as a game starts. In English there is none, which costs one
+open. With a language set it reads `state/game-language` too: `off` starts every game as if no language were set, and
+RetroArch's menu with it. Where the console lacks the language, games start in English as before. Saves and regions are not touched, and
 a saved position keeps the language it was made in.
 
 ## Not yet

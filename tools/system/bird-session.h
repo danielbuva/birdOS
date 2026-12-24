@@ -14,9 +14,11 @@
 #ifndef BIRD_LOCK
 #define BIRD_LOCK "/storage/bird-data/Bird/state/lock"
 #endif
-/* The menu's language, a code such as es. English has no file. */
+/* The menu's language, a code such as es, perhaps with spaces after it. English
+ * has no file or no code. "off" in the second file: games keep their own. */
 #ifndef BIRD_LANGUAGE
 #define BIRD_LANGUAGE "/storage/bird-data/Bird/state/language"
+#define BIRD_GAME_LANGUAGE "/storage/bird-data/Bird/state/game-language"
 #endif
 
 static const char *const bird_keys[] = {
@@ -469,6 +471,20 @@ static bool bird_short_queue(const char *core)
    return false;
 }
 
+/* The first word of a small file. False: none. */
+static bool bird_state_word(const char *path, char word[8])
+{
+   FILE *file = fopen(path, "re");
+   word[0] = 0;
+   if (!file)
+      return false;
+   if (!fgets(word, 8, file))
+      word[0] = 0;
+   fclose(file);
+   word[strcspn(word, " \r\n")] = 0;
+   return word[0] != 0;
+}
+
 /* RetroArch's messages and menu follow the menu's language, and so do cores
  * that ask for it (flycast-language.patch). A language saved in RetroArch
  * itself stays. Only those its text menu has letters for without another font. */
@@ -480,15 +496,11 @@ static bool bird_language(config_file_t *conf)
       {"it", RETRO_LANGUAGE_ITALIAN}
    };
    const struct config_entry_list *own;
-   char code[8] = "", number[12];
+   char code[8], off[8], number[12];
    size_t i;
-   FILE *file = fopen(BIRD_LANGUAGE, "re");
-   if (!file)
+   if (!bird_state_word(BIRD_LANGUAGE, code) ||
+         (bird_state_word(BIRD_GAME_LANGUAGE, off) && !strcmp(off, "off")))
       return true;
-   if (!fgets(code, sizeof(code), file))
-      code[0] = 0;
-   fclose(file);
-   code[strcspn(code, "\r\n")] = 0;
    own = config_get_entry(conf, "user_language");
    if (own && own->value && *own->value && strcmp(own->value, "0"))
       return true;

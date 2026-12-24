@@ -145,6 +145,18 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
             launch(before='sed() { exit 3; }')
     (profile / "language-from-menu").unlink()
     launch()
+    # Padded by the configurator, and switched off for games.
+    menu.write_text("es      \n")
+    cfg.write_text(first)
+    launch()
+    assert cfg.read_text() == first.replace("language = 1", "language = 5")
+    menu.with_name("game-language").write_text("off\n")
+    launch()
+    assert cfg.read_text() == first
+    menu.with_name("game-language").unlink()
+    menu.write_text("        \n")
+    launch(before='sed() { exit 3; }')
+    assert cfg.read_text() == first
 
     # A second directory is possible on case-sensitive storage.
     if not (roms / "nds").exists():
