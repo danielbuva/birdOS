@@ -10,7 +10,9 @@
  *   - Menu + volume for direct fixed-panel brightness steps, including stable
  *     three-percent and one-percent low-end levels;
  *   - power and lid events through ROCKNIX's proven fake-suspend helper; and
- *   - Select + Start through Bird's foreground-session exit contract; and
+ *   - Select + Start through Bird's foreground-session exit contract;
+ *   - Menu held + a tap on Select to go to another recent game, while the
+ *     trial file is there (docs/GAME_SWITCH.md); and
  *   - Menu + Select + Start through an on-demand logged UI recovery contract.
  *
  * It never grabs the H700 gamepad, so Bird and selected applications continue
@@ -104,6 +106,7 @@ typedef signed long s64;
 #ifndef EXIT_PROGRAM
 #define EXIT_PROGRAM "/usr/bin/bird-scope"
 #endif
+#define SWITCH_ENABLED "/run/bird/game-switch"
 #define EXIT_HELPER "/flash/bird/bird-fixed-control-exit.sh"
 #define EMERGENCY_HELPER "/flash/bird/bird-emergency-recover.sh"
 #define KMSG_DEVICE "/dev/kmsg"
@@ -160,6 +163,7 @@ struct control_state {
     int start_held;
     int exit_latched;
     int emergency_latched;
+    int switch_latched; /* one switch for each hold of Menu */
     int volume_up_held;
     int volume_down_held;
     int repeat_direction;
@@ -902,6 +906,15 @@ static void run_exit(void) {
         log_text("bird-fixed-controls: content-exit-spawn-failed\n");
 }
 
+/* The program follows the buttons from here on, until Menu is let go. */
+static void run_switch(void) {
+    if (sys_faccessat(SWITCH_ENABLED) != 0) return;
+    if (spawn_action(EXIT_PROGRAM, "switch", 0) == SPAWN_DISPATCHED)
+        log_text("bird-fixed-controls: game-switch\n");
+    else
+        log_text("bird-fixed-controls: game-switch-failed\n");
+}
+
 static void run_emergency(void) {
     int result = spawn_action(EMERGENCY_HELPER, 0, 0);
 
@@ -998,6 +1011,7 @@ static void clear_gamepad_state(struct control_state *state) {
     state->start_held = 0;
     state->exit_latched = 0;
     state->emergency_latched = 0;
+    state->switch_latched = 0;
 }
 
 static void clear_volume_state(struct control_state *state) {
@@ -1081,6 +1095,13 @@ static void handle_gamepad(const struct input_event *event,
         state->start_held = pressed;
     else
         return;
+    if (!state->menu_held)
+        state->switch_latched = 0;
+    else if (event->code == BTN_SELECT && event->value == 1 &&
+             !state->start_held && !state->switch_latched) {
+        state->switch_latched = 1;
+        run_switch();
+    }
     update_exit_combo(state);
 }
 

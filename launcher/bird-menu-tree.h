@@ -79,6 +79,9 @@ static __attribute__((noinline, minsize)) int node_is_locked(u32 node) {
     if (root == MENU_NODE_MANAGE || root == MENU_NODE_TOOLS ||
         node == MENU_NODE_PLAY_PORTS_PORTMASTER)
         return 1;
+    /* Search would list every game, also from a favorite of its row. */
+    if (menu_lock == MENU_LOCK_KIDS && node == MENU_NODE_PLAY_SEARCH)
+        return 1;
     return menu_lock == MENU_LOCK_KIDS && node <= MENU_ROOTS &&
            node != MENU_NODE_FAVORITES && node != MENU_NODE_QUIT;
 }

@@ -77,6 +77,7 @@ only what the task needs:
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
 | The menu's tree: roots, rows, settings, home tiles, favorites, for every frontend | [MENU](docs/MENU.md) |
 | Recent, from its root and the Menu button | [RECENT_GAMES](docs/RECENT_GAMES.md) |
+| From one game straight to another without the menu (Menu held, Select tapped), off until C has tried it | [GAME_SWITCH](docs/GAME_SWITCH.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Wi-Fi: Manage > Network > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
 | How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |

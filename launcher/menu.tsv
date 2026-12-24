@@ -6,6 +6,7 @@
 #
 # id	label	kind	target	part	recent
 play	PLAY	page
+play.search	SEARCH	list	search
 play.systems	SYSTEMS	list	systems
 play.ports	PORTS	page
 play.ports.installed	INSTALLED	list	ports
@@ -160,6 +161,11 @@ back	BACK
 page	PAGE
 favorite	FAV
 unfavorite	DEL
+type	TYPE
+erase	ERASE
+space	SPC
+search-hint	TYPE A NAME
+no-match	NO GAMES FOUND
 replace	REPLACE
 keep	KEEP
 queued	QUEUED

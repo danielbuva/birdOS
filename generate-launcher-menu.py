@@ -16,7 +16,7 @@ TEXTS = ROOT / "launcher/menu-text"   # LANGUAGE.tsv: English, a tab, the same i
 STATE = "/storage/bird-data/Bird/state"
 
 KINDS = ("page", "list", "open", "setting", "info", "power", "apps", "later")
-LISTS = ("systems", "ports", "favorites", "recent", "listen", "read", "watch")
+LISTS = ("systems", "ports", "favorites", "recent", "search", "listen", "read", "watch")
 INFOS = ("reserve", "second-card")
 # How a frontend tells the supervisor what to do next: its exit status.
 ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
