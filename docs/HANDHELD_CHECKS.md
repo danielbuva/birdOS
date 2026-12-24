@@ -394,7 +394,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | Host-tested, on no unit |
 | Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |
 | Game notes (NT1 to NT3, needs the in-game menu) | [notes](../apps/notes/README.md#on-a-handheld) | Host-tested, on no unit |
-| Menu sounds, music, screensaver and clips (MS1 to MS7, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
+| Menu sounds, music, screensaver and clips (MS1 to MS10, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 
@@ -413,6 +413,13 @@ Settings are under Manage > Appearance.
 6. **MS6** Game clips on, then open the scraper with a video on the card (S7). Rest on that game: the clip starts
    after a second. Hold down through the list: scrolling is as fast as without clips.
 7. **MS7** An hour on battery with music in the menu, and one without, to see what it costs.
+8. **MS8** Clicks on, restart, press down as soon as the menu shows, again and again. **dani listens:** is the very
+   first press heard, how late is it, and is there a pop when the speaker comes on or a second or two later, when the
+   sound service takes over?
+9. **MS9** Clicks on, choose a game as early as possible: it starts at its usual time with its sound. Then with volume
+   0 and with headphones plugged in: early clicks follow both.
+10. **MS10** Apps ready with clicks on against off, 8 starts each: no more than 10 ms later. With clicks off, no
+    `bird-click` was started (no `/run/bird-click`).
 
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.
