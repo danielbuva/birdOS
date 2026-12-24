@@ -5,7 +5,7 @@ nothing here is installed.** **M** measured on A, **G** counted in the emulator 
 
 **No, not all.** Most of the large ones are found, and many of those are written but not switched on yet. Fourteen techniques had
 never been judged here. dani asked for all of them to be tried, and [the table below](#never-judged-before-today) says how far each one is. The four best: **a smaller kernel**
-(32 ms, built), a tighter packing on two cores (19, or about 16 on the smaller kernel), the ROM's card session (10) and drivers side by side (up to 5).
+(32 ms, built), a tighter packing on two cores (19, or about 16 on the smaller kernel), the ROM's card session (10) and drivers side by side (7, measured).
 They overlap with each other and with the kernel split. What is already written or planned and waiting is worth more: about 125 to 160 ms (E).
 
 Left out because dani said no: a faster card clock and deep sleep. RAM training stays live.
@@ -45,7 +45,7 @@ Ranked by what they could give for their risk.
 | ---: | --- | ---: | --- | --- | --- |
 | 1 | **Build the rarely used parts of the kernel for size**, and leave out two unused system calls and code for newer processors | **32 ms**, everything (G) | **Built, off.** `small_parts`, `unused_calls_off` and `only_a53` in kernel.sh | Low to medium: hot drivers must stay fast for games | G: 0.76 MB less, no more work at the start, a game's calls even or cheaper ([numbers](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size)). Owed: eight starts from memory on A, and frame times on C |
 | 2 | **Keep the ROM's card session** | about 10 ms, everything | **Try**, with the next first stage | Medium: a loader file, dani's typed words | Written and replayed in the emulator as [`spl:card-session`](BOOT_ROM.md#written-splcard-session), off, in no loader |
-| 3 | **Start drivers side by side** (Android, i.MX: `driver_async_probe`) | 7 ms to the menu, 10 to applications (M) | **On for build 20.** `drivers_beside` in kernel.sh, no loader file | Low by what was tested | G: [below](#drivers-side-by-side). Owed: eight starts from memory on A |
+| 3 | **Start drivers side by side** (Android, i.MX: `driver_async_probe`) | 7 ms to the menu, 10 to applications (M) | **On for build 20.** `drivers_beside` in kernel.sh, no loader file | Low by what was tested | G: [below](#drivers-side-by-side). On A, build 19 from memory (n=8). Owed: sleep and wake |
 | 4 | **Brotli instead of zstd** for the kernel, unpacked by two cores | 19 ms (G), less after the kernel split | **Ready to be timed on A** | Medium: new code in the loader | G: [below](#brotli) |
 | 5 | **Loader's idle cores do Linux's pure memory work** while the card reads (page records, clearing) | up to 10 ms | After the kernel split, not before | High: loader and kernel must agree on Linux's inner formats | Every record compared in the emulator, as for `page_records` |
 | 6 | **The power chip's switch-on order.** The AXP717 has a "fast power on" order in registers `2B` to `2F` | unknown, a guess is 5 to 60 ms | **Measure only**, no write | High: a wrong order means no start until the battery is off | A film from the press to the first light, minus the 128 ms and the counter. If the rest is small, this is closed |

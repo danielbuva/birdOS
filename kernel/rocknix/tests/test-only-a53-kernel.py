@@ -58,7 +58,7 @@ assert "$(KBUILD_CFLAGS_KERNEL) $(CFLAGS_KERNEL) $(modfile_flags) $(bird-size)" 
 
 # Who probes beside the others may not hand out a number that a program knows.
 beside = "".join(re.findall(r"^    beside\+?=(\S+)$", RECIPE, re.M)).split(",")
-assert len(beside) == len(set(beside)) == 12 and len(",".join(beside)) < 256
+assert len(beside) == len(set(beside)) == 11 and len(",".join(beside)) < 256
 for numbered in ("gpio-keys", "joypad", "pek", "codec", "drm", "panfrost", "uart", "musb", "usb-phy", "rtc", "battery"):
     assert not any(numbered in name for name in beside), numbered
 
