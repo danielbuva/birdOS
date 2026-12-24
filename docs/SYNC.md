@@ -45,7 +45,8 @@ fetches and sends.
 
 What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`, `.eeprom`), with its clock, and
 [DS, PSP and Dreamcast saves](#ds-psp-and-dreamcast).
-**Not yet:** save states (another build or emulator may not read them) and ports.
+**Not yet:** save states (another build or emulator may not read them) and ports. Also not, and no way to sync says so: the save
+of a game played with [another emulator than the usual one](MENU.md#emulator-and-power), and Sega CD saves of the usual one (`scd_*.brm`).
 
 ## DS, PSP and Dreamcast
 
