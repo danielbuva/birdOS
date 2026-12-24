@@ -1,0 +1,89 @@
+PSP start on C, build 17, PPSSPP 2.0.2 of ours, one game, everything in memory, 2026-12-24. Three starts, one sample a millisecond (pspsample.py, samplesum.py).
+The processor has the AES instructions (cpuinfo: aes pmull sha1 sha2 crc32).
+
+Game 1, 3 starts, first picture at 1432, 2033, 1977 ms
+
+ExecLoader: 609 ms on a core (607 to 636)
+    95  rijndaelDecrypt
+    91  rijndaelEncrypt
+    88  (kernel)
+    63  (libc.so.6)
+    33  MIPSAnalyst::ScanForFunctions(unsigned int, unsigned int, bool)
+    31  MIPSGetInstruction(Memory::Opcode)
+    25  SymbolMap::AddFunction(char const*, unsigned int, unsigned int, int, bool)
+    22  ElfReader::LoadRelocations(Elf32_Rel const*, int)
+    14  Memory::Read_Instruction(unsigned int)
+    11  std::_Rb_tree<std::pair<int, unsigned int>, std::pair<std::pair<int, unsigned int> const, SymbolMap::LabelEntry>, std::_Select1st<std::pair<std::pair<
+    11  MIPSGetInfo(Memory::Opcode)
+    10  std::_Rb_tree<std::pair<int, unsigned int>, std::pair<std::pair<int, unsigned int> const, SymbolMap::FunctionEntry>, std::_Select1st<std::pair<std::pa
+    10  SymbolMap::AddLabel(char const*, unsigned int, int, bool)
+     9  std::map<std::pair<int, unsigned int>, SymbolMap::LabelEntry, std::less<std::pair<int, unsigned int> >, std::allocator<std::pair<std::pair<int, unsign
+     9  CISOFileBlockDevice::CISOFileBlockDevice(FileLoader*)
+     9  (libstdc++.so.6.0.33)
+     9  MIPSAnalyst::HashFunction(MIPSAnalyst::AnalyzedFunction&, std::vector<unsigned int, std::allocator<unsigned int> >&)
+     7  Memory::ReadUnchecked_Instruction(unsigned int)
+     7  MIPSCodeUtils::GetBranchTargetNoRA(unsigned int, Memory::Opcode)
+     6  (libz.so.1.4)
+     5  AES_cbc_decrypt
+     5  void std::vector<MIPSAnalyst::AnalyzedFunction, std::allocator<MIPSAnalyst::AnalyzedFunction> >::_M_realloc_append<MIPSAnalyst::AnalyzedFunction const
+     4  NotifyMemInfoPC(MemBlockFlags, unsigned int, unsigned int, unsigned int, char const*, unsigned long)
+     3  SymbolMap::GetFunctionSize(unsigned int)
+     3  AES_CMAC
+     3  _init
+     3  std::_Rb_tree<std::pair<int, unsigned int>, std::pair<std::pair<int, unsigned int> const, SymbolMap::LabelEntry>, std::_Select1st<std::pair<std::pair<
+     3  CityHash64(char const*, unsigned long)
+     3  BreakpointManager::ExecMemCheck(unsigned int, bool, int, unsigned int, char const*)
+     2  MIPSAnalyst::ApplyHashMapInRange(unsigned int, unsigned int)
+     1  InstallReplacements(unsigned int, unsigned long long, int)
+     1  MIPSAnalyst::ReplaceFunctionsInRange(unsigned int, unsigned int)
+     1  truncate_cpy(char*, unsigned long, char const*)
+     1  std::_Rb_tree_iterator<std::pair<unsigned int const, SymbolMap::FunctionEntry const> > std::_Rb_tree<unsigned int, std::pair<unsigned int const, Symbo
+     1  GetReplacementFuncIndexes(unsigned long long, int)
+     1  MIPSAnalyst::HashFunctionsInRange(unsigned int, unsigned int)
+
+EmuThread: 600 ms on a core (155 to 602)
+    64  (kernel)
+    61  (no file)
+    46  (libc.so.6)
+    30  PurgeTemps(IRWriter const&, IRWriter&, IROptions const&)
+    15  MIPSComp::Arm64JitBackend::CompileBlock(int, unsigned int, IRInst const*, int)
+    14  Arm64Gen::ARM64CodeBlock::PoisonMemory(int, int)
+    10  Arm64Gen::ARM64XEmitter::FlushIcacheSections(unsigned char const* const*, unsigned char const* const*, int)
+    10  MIPSGetInstruction(Memory::Opcode)
+     8  MIPSComp::IRFrontend::DoJit(unsigned int, std::vector<IRInst, std::allocator<IRInst> >&, unsigned int&, bool)
+     8  PropagateConstants(IRWriter const&, IRWriter&, IROptions const&)
+     7  Arm64Gen::ARM64XEmitter::MOVI2R(Arm64Gen::ARM64Reg, unsigned long long, bool)
+     7  IRNextGPRUsage(int, IRSituation const&)
+     6  std::_Hashtable<unsigned int, std::pair<unsigned int const, int>, std::allocator<std::pair<unsigned int const, int> >, std::__detail::_Select1st, std:
+     6  OptimizeLoadsAfterStores(IRWriter const&, IRWriter&, IROptions const&)
+     6  Arm64IRRegCache::FlushAll(bool, bool)
+     6  XXH3_update_regular.isra.0
+     6  IRNativeRegCacheBase::NotInMemory() const
+     6  IRNativeRegCacheBase::ApplyMapping(IRNativeRegCacheBase::Mapping const*, int)
+     5  IRNativeRegCacheBase::MapNativeReg(IRNativeRegCacheBase::MIPSLoc, signed char, unsigned char, int, MIPSMap)
+     5  Arm64IRRegCache::TryMapTempImm(unsigned char)
+     5  IRNativeRegCacheBase::ApplyMapping(IRNativeRegCacheBase::Mapping const*, int)::{lambda(int)#1}::operator()(int) const
+     5  IRNativeRegCacheBase::Start(unsigned int, IRInst const*, int)
+     5  MIPSComp::IRNativeBackend::FindBlockByStart(unsigned int) const
+     5  IRNativeRegCacheBase::FlushAllFrom(IRNativeRegCacheBase::NotInMemoryRegs const&, bool, bool)
+     4  MIPSComp::IRNativeBackend::CompileIRInst(IRInst)
+
+main thread: 263 ms on a core (216 to 278)
+    93  (kernel)
+    42  (libc.so.6)
+    35  (panfrost_dri.so)
+    22  (ld-linux-aarch64.so.1)
+    17  (libEGL.so.1.0.0)
+     8  (libxkbcommon.so.0.9.2)
+     5  (libudev.so.1.7.9)
+     4  (libcrypto.so.3)
+     1  (libz.so.1.4)
+     1  (libdrm.so.2.124.0)
+     1  (libstdc++.so.6.0.33)
+     1  ([vdso])
+     1  Section::ToMap[abi:cxx11]() const
+     1  Wayland_GLES_SwapWindow
+     1  (libwayland-client.so.0.23.1)
+     1  Section::GetLine(std::basic_string_view<char, std::char_traits<char> >)
+     1  ParsedIniLine::ParsedIniLine(std::basic_string_view<char, std::char_traits<char> >)
+     1  GLQueueRunner::RunInitSteps(FastVec<GLRInitStep> const&, bool)
