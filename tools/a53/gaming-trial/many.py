@@ -122,15 +122,30 @@ def work():
     return o
 
 
+LONG = int(os.environ.get('LONG', 0))   # seconds of a run instead of the usual 85
+
+
+def crashed(o):   # at once: what the kernel wrote (needs debug.exception-trace), which core it was, and for ten seconds what stays marked as open
+    o['crash lines'] = sp.run(['dmesg'], capture_output=True, text=True).stdout.splitlines()[-45:]
+    o['cores'] = [[m, hashlib.sha256(open(m, 'rb').read()).hexdigest()] for m in mounts if m.endswith('.so')] or 'the installed ones'
+    o['open'] = []
+    for i in range(10):
+        x = sp.run('date -u +%T.%N; ls -laR /run/bird/unsaved-* /run/bird/content-runner-* /run/bird/done-* /run/bird/saving-* 2>/dev/null; cat '+REC, shell=True, capture_output=True, text=True).stdout
+        o['open'].append(x if i in (0, 9) else x.splitlines()[:1]+[len(x)]); time.sleep(1)
+    for d in glob.glob(P+'unsaved-*'):   # an empty one is a known fault of builds before 20. rmdir never takes a save
+        try: os.rmdir(d); o['empty claim removed'] = d
+        except OSError as x: o['claim stays'] = repr(x)
+
+
 def play(o, name, psp):
-    scene = 'scene' in o; menu, end = (3, 64) if scene else (75, 105) if psp else (55, 85); t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
+    scene = 'scene' in o; menu, end = (3, 64) if scene else (75, 105) if psp else (55, LONG or 85); t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
     wav = open(L+'many.pcm', 'wb'); env = dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'); rec = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=s16le', '--rate=48000', '--channels=2'], env=env, stdout=wav, stderr=sp.DEVNULL)
     dry = sp.Popen([L+'dry-sound', '--presses', '0', '--settle', '0', '--listen', str(end-5)], env=env, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
     try:
         for tick in range(1, end//2+1):
             until = t0+tick*2
             while now() < until: time.sleep(.01)
-            if not emulator(): o['crash'] = tick*2; break
+            if not emulator(): o['crash'] = tick*2; crashed(o); break
             c = clock(); t = now()
             if GPU and tick*2 in (8, end-6): o.setdefault('work', []).append(work())
             if c and last and c[4]: speed.append(round((c[0]-last[0])/c[4]/(t-at)*100, 1)); o['pictures'] = o.get('pictures', [])+[round((c[2]-last[2])/(t-at), 1)]
@@ -174,6 +189,7 @@ def kept(rel):   # the position and the in-game saves of a RetroArch game
 def inside(o, name, rel):
     pid = emulator()[0][6:]
     with open(f'{L}shots/{name}.sched', 'w') as f: sp.run([L+'sched', pid, '5'], stdout=f, timeout=30)
+    open(f'{L}shots/{name}.maps', 'w').write(r(f'/proc/{pid}/maps'))
     if not rel.startswith('N64/'): return
     if rel.endswith('.zip'): import zipfile; z = zipfile.ZipFile(ROMS+rel); d = z.read(z.namelist()[0])
     else: d = open(ROMS+rel, 'rb').read()
