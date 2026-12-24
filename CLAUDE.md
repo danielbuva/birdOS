@@ -30,6 +30,7 @@ only what the task needs:
 | Bezels, scanlines and LCD grid: the display plane, what it costs, checks | [PICTURE_FRAMES](docs/PICTURE_FRAMES.md) |
 | xmbird, the cross-menu theme: what it shows, its cost, its legal points, how to build and film it | [xmbird](apps/xmbird/README.md) |
 | Lifelist, the bird book theme: plates, sightings from Playtime, its legal points | [lifelist](apps/lifelist/README.md) |
+| birdcube, the glass cube theme: buttons, cost, live drawing against pictures, legal points | [birdcube](apps/birdcube/README.md) |
 | Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
 | A picture of one's own behind the menu at start | [START_PICTURE](docs/START_PICTURE.md) |
