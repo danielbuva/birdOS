@@ -88,11 +88,28 @@ def measure(s):
     for x, y in zip(shown, shown[1:]): stay[y[1]-x[1]] = stay.get(y[1]-x[1], 0)+1
     o['m'].append(dict(seconds=round((u-t)/1e9, 2), pictures=round(len(shown)/(u-t)*1e9, 1), stay=dict(sorted(stay.items())), mem=mem, idle=round((b[3]+b[4]-a[3]-a[4])/(sum(b)-sum(a))*100)))
 BITS = {1: 'SELECT', 8: 'START', 0x10: 'UP', 0x20: 'RIGHT', 0x40: 'DOWN', 0x80: 'LEFT', 0x100: 'L', 0x200: 'R', 0x1000: 'TRIANGLE', 0x2000: 'CIRCLE', 0x4000: 'CROSS', 0x8000: 'SQUARE'}
+def sticks(mem, axes):   # the emulator's own record of the pad: no buttons, left X Y, right X Y. A game that ignores the stick still leaves it there
+    big = [tuple(int(x, 16) for x in l.split()[0].split('-')) for l in r(pid+'/maps').splitlines() if l.split()[1][:2] == 'rw']; big = [(a, b-a) for a, b in big if 0x1000 <= b-a < 0x2000000 or b-a > 0x2000000 and b-a < 0x3000000]
+    import axis
+    def lay(c, t): axis.hold(fd, c, t); time.sleep(.3)
+    c = axes[0]; i = bytearray(24); fcntl.ioctl(fd, 0x80184540+c, i); v, lo, hi, *_ = struct.unpack('6i', i); v = 0; lay(c, hi); C = set()
+    for a, n in big:   # one search with the stick all the way over, then only those places again
+        try: d = os.pread(mem, n, a)
+        except OSError: continue
+        C |= {a+m.start()-4 for m in re.finditer(b'[\xe0-\xff][\x7e-\x81]{3}\x00{4}', d) if (a+m.start()) % 4 == 0 and d[m.start()-4:m.start()] == bytes(4)}
+    def still(l, h): return {x for x in C if l <= os.pread(mem, 1, x+4)[0] <= h}
+    lay(c, lo); C = still(0, 0x20); lay(c, v); C = still(0x7e, 0x81); o['pad']['stick places'] = len(C); T = o['pad']['sticks'] = []; C = sorted(C)[:12]
+    def now4(): return collections.Counter(os.pread(mem, 4, x+4) for x in C).most_common(1)[0][0]
+    for c in axes if C else ():
+        fcntl.ioctl(fd, 0x80184540+c, i); v, lo, hi, *_ = struct.unpack('6i', i); v = 0
+        for t in (lo, lo+(v-lo)//2, hi, v): lay(c, t); T.append((c, t, *now4()))
+        axis.free(fd, c)
 def pads():
     mem = os.open(pid+'/mem', os.O_RDONLY); maps = []   # the console's 32 MB (or 64) of main memory; the same pages can be mapped at several places
     for l in r(pid+'/maps').splitlines():
         a, b = (int(x, 16) for x in l.split()[0].split('-')); 0x2000000 <= b-a <= 0x4000000 and l.split()[1][:2] == 'rw' and maps.append((a, b-a, l.split()[-1]))
-    def hunt(bit): return {(a, m.start()) for a, n, _ in maps for m in re.finditer(re.escape(struct.pack('<I', bit))+b'[\x60-\xa0]{2}\x00{6}', os.pread(mem, n, a), re.S) if m.start() % 4 == 0}
+    ram = [m for m in maps if m[1] == 0x2000000]; maps = ram[:1] or maps   # the first of its four mirrors
+    def hunt(bit): return {(a, m.start()) for a, n, _ in maps for m in re.finditer(re.escape(struct.pack('<I', bit))+b'[\x60-\xa0]{2}(?:\x00{6}|[\x60-\xa0]{2}\x00{4})', os.pread(mem, n, a), re.S) if m.start() % 4 == 0}
     def hold(c, f): key(c, 1); time.sleep(.35); x = f(); key(c, 0); time.sleep(.35); return x
     C = hold(304, lambda: hunt(0x4000)); C &= hold(305, lambda: hunt(0x2000)); C &= hunt(0); C = sorted(C)[:12]; o['pad'] = dict(maps=[(hex(a), n) for a, n, _ in maps], places=len(C))   # south and east are cross and circle, in both versions
     if not C: return
@@ -100,13 +117,12 @@ def pads():
         q = collections.Counter(struct.unpack('<IBB', os.pread(mem, 6, a+x)) for a, x in C).most_common(1)[0][0]; return ['+'.join(BITS.get(1 << i, hex(1 << i)) for i in range(32) if q[0] >> i & 1), q[1], q[2]]
     bits = int(''.join(x.rjust(16, '0') for x in r(pad+'/device/capabilities/key').split()), 16); axes = int(r(pad+'/device/capabilities/abs').split()[-1], 16); o['pad']['rest'] = got(); T = o['pad']['read'] = []
     def alive(): return hold(304, got)[0] == 'CROSS'
-    for c in [x for x in range(304, 319) if bits >> x & 1 and x != 316]+[x for x in range(544, 548) if bits >> x & 1]:
+    for c in [x for x in range(304, 319) if bits >> x & 1 and x not in (316, 317)]+[x for x in range(544, 548) if bits >> x & 1]:
         x = hold(c, got); ok = alive(); T.append((c, *x, ok))
         if not ok: shot(f'pad{c}'); hold(c, got); T.append((c, 'pressed again', 0, 0, alive()))
         if not T[-1][-1]: return
-    for c in [x for x in range(0, 8) if axes >> x & 1]:
-        i = bytearray(24); fcntl.ioctl(fd, 0x80184540+c, i); v, lo, hi, *_ = struct.unpack('6i', i)
-        for t in (lo, lo+(v-lo)//2, hi, v): os.write(fd, struct.pack('=qqHHi', 0, 0, 3, c, t)+struct.pack('=qqHHi', 0, 0, 0, 0, 0)); time.sleep(.35); T.append((f'axis {c}', t, *got()))
+    sticks(mem, [x for x in range(0, 8) if axes >> x & 1])
+    if bits >> 317 & 1: x = hold(317, got); shot('pad317'); T.append((317, *x, alive()))   # last: it opens the emulator's own menu
     os.close(mem)
 try:
     exe = '/usr/bin/ppsspp' if build == 'shipped' else build
@@ -165,6 +181,7 @@ try:
 except BaseException as x: o['error'] = repr(x)
 finally:
     for c in list(held): key(c, 0)
+    if any(s == 'pad' for s in steps): import axis; [axis.free(fd, c) for c in (0, 1, 3, 4)]
     rec = r(REC)
     if rec: u, v = (re.search('^%s=(.*)' % k, rec, re.M)[1] for k in ('unit', 'invocation_id')); sp.run(['bird-scope', 'stop', u, v], capture_output=True, timeout=30)
     q = now()

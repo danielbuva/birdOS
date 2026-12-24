@@ -2,13 +2,15 @@
 # GAMES: one SYSTEM/FILE a line (N64, DREAMCAST or PSP). Lines that OUT already has are left out, so a stopped check goes on where it was.
 # ARM names a folder arms/ARM: `binds` holds "SYSTEM SOURCE TARGET" lines, laid over the program for one launch and taken off again. An empty file is the installed build, no file ends the run.
 # One launch, seconds from the first sound: nothing pressed until 25 (openings and demos), START and A until 55, then A held with the stick forward until 85.
+# The PSP gets a press a second until 75 with B among them, for the "no data" windows only B closes, and plays until 105.
 # Then it leaves the way a person does, starts again and must go on from its position. Below 60% speed at 25 s a run ends there.
-# OUT gets: speed every 2 s and pictures a second (RetroArch, from run.so), dry = the sound card's own count, crash lines, the leave and the way back in.
+# OUT gets: speed every 2 s and pictures a second (RetroArch, from run.so), breaks = holes in the recorded sound with the second and ms, dry = the sound card's own count (its gaps also count silence, card_xrun_ms is real), crash lines, the leave and the way back in.
 # shots/GAME-ARM-SECOND: a quarter-size picture of the panel. For the PSP also shots/…-speed, the corner with PPSSPP's own speed (iShowStatusFlags = 6). manysum.py reads all of it.
 import ctypes, fcntl, glob, gzip, json, mmap, os, re, signal, struct, subprocess as sp, sys, time
+sys.path.insert(0, '/run/bird-lab'); import axis
 L = '/run/bird-lab/'; P = '/run/bird/'; REC = P+'content-session.pid'; ROMS = '/storage/roms/'; STATES = '/storage/bird-data/States/'; PSPS = ROMS+'savestates/'
 out, games, arms = sys.argv[1], sys.argv[2], sys.argv[3:]; now = time.monotonic; held = {}; mounts = []; signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
-START, A, SELECT = 315, 304, 314; STICK = 1; SHOTS = 12, 24, 40, 54, 70, 84
+START, A, BACK, SELECT = 315, 304, 305, 314; STICK = 1; SHOTS = 12, 24, 40, 54, 70, 84; PSP = 12, 24, 50, 74, 90, 104
 
 
 def r(p, d=''):
@@ -16,16 +18,16 @@ def r(p, d=''):
     except OSError: return d
 
 
-assert f' {STATES[:-1]} ' in ''.join(l for l in open('/proc/self/mountinfo') if 'bird-shadow' in l), 'the card is not covered'
+assert all(f' {x} ' in ''.join(l for l in open('/proc/self/mountinfo') if 'bird-shadow' in l) for x in (STATES[:-1], PSPS[:-1])), 'the card is not covered'   # positions are removed in both
 pad = next(e for e in glob.glob('/sys/class/input/event*') if r(e+'/device/name') == 'H700 Gamepad')
 fd = os.open('/dev/input/'+os.path.basename(pad), os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC); MINE = open(L+'mine.log', 'a', buffering=1)
-axis = bytearray(24); fcntl.ioctl(fd, 0x80184540+STICK, axis); REST, LOW = struct.unpack('6i', axis)[:2]
+axis.free(fd, STICK); LOW = axis.get(fd, STICK)[1]
 
 
 def event(kind, code, value): os.write(fd, struct.pack('=qqHHi', 0, 0, kind, code, value)+struct.pack('=qqHHi', 0, 0, 0, 0, 0))
 def key(c, v): MINE.write(f'{now():.4f} {c} {v}\n'); event(1, c, v); held.__setitem__(c, v)
 def tap(c): key(c, 1); time.sleep(.1); key(c, 0)
-def stick(on): event(3, STICK, LOW if on else REST); held['stick'] = on
+def stick(on): held['stick'] = on; ok = axis.hold(fd, STICK, LOW) if on else axis.free(fd, STICK); assert not on or ok, 'the stick does not hold'
 def release(): [key(c, 0) for c, v in list(held.items()) if v and c != 'stick']; held.get('stick') and stick(False)
 
 
@@ -44,7 +46,7 @@ busy = lambda: os.path.exists(REC) or glob.glob(P+'content-runner-*.state')
 claims = lambda: glob.glob(P+'unsaved-*')+glob.glob(P+'done-*')+glob.glob(P+'saving-*')
 sounds = lambda: 'RUNNING' in r('/proc/asound/card0/pcm0p/sub0/status')
 positions = lambda rel: glob.glob(STATES+'*/'+glob.escape(rel)+'/*.state.auto*')
-emulator = lambda: [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') in ('retroarch', 'ppsspp', 'PPSSPPSDL')]
+emulator = lambda: [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm').startswith(('retroarch', 'ppsspp', 'PPSSPP', 'psp-orig'))]   # psp-orig and ppsspp-202 are what the arms' wrapper starts
 
 
 def panel():
@@ -63,7 +65,7 @@ def panel():
     finally: os.close(f)
 
 
-def corner(shot):   # the upper right corner, every pixel. Cut at once: 42 whole pictures would hold 58 MB
+def corner(shot):   # the upper right corner, every pixel. Cut at once: 50 whole pictures would hold 70 MB
     if shot: d, w, h, p = shot; return b''.join(d[y*p+w*2:y*p+w*4] for y in range(48)), w//2, 48, (w-w//2)*4
 
 
@@ -93,24 +95,37 @@ def clock():   # run.so's counters: samples, runs, pictures, repeats, rate at th
     b = open(L+'clock', 'rb').read(48) if os.path.exists(L+'clock') else b''; return struct.unpack('6Q', b) if len(b) == 48 else None
 
 
+def breaks(f):
+    '''Holes in the recorded sound: 2 ms or more of one unchanging value with sound right before and after, as [second, ms]. Real silence is none.'''
+    b = open(f, 'rb').read(); os.unlink(f); b = b[:len(b)//4*4]; v = memoryview(b).cast('h'); peak = max(max(v), -min(v)) if len(v) else 0; q = []
+    for m in re.finditer(rb'(....)\1{94,}', b, re.S) if peak else ():
+        s, e = (m.start()+3)//4*2, m.end()//4*2; near = [abs(x) for x in v[max(0, s-50):max(0, s-2)]], [abs(x) for x in v[e+2:e+50]]
+        if s and e < len(v) and max(near[0]+near[1]+[0]) > peak*.01: q.append([round(s/96000, 2), round((e-s)/96, 1)])
+    return dict(seconds=round(len(v)/96000, 1), n=len(q), ms=round(sum(k for _, k in q)), at=q[:150])
+
+
 def play(o, name, psp):
-    t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
-    dry = sp.Popen([L+'dry-sound', '--presses', '0', '--settle', '0', '--listen', '80'], env=dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'), stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
+    menu, end = (75, 105) if psp else (55, 85); t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
+    wav = open(L+'many.pcm', 'wb'); env = dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'); rec = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=s16le', '--rate=48000', '--channels=2'], env=env, stdout=wav, stderr=sp.DEVNULL)
+    dry = sp.Popen([L+'dry-sound', '--presses', '0', '--settle', '0', '--listen', str(end-5)], env=env, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
     try:
-        for tick in range(1, 43):
+        for tick in range(1, end//2+1):
             until = t0+tick*2
             while now() < until: time.sleep(.01)
             if not emulator(): o['crash'] = tick*2; break
             c = clock(); t = now()
             if c and last and c[4]: speed.append(round((c[0]-last[0])/c[4]/(t-at)*100, 1)); o['pictures'] = o.get('pictures', [])+[round((c[2]-last[2])/(t-at), 1)]
             last, at, s = c, t, tick*2
-            if s in SHOTS: shots.append((s, panel()))
+            if s in (PSP if psp else SHOTS): shots.append((s, panel()))
             if psp: corners.append(corner(panel()))
             if s == 24 and speed and sorted(speed)[len(speed)//2] < 60: o['stopped'] = 'below 60%'; break
-            if 25 < s < 55: tap(START if i % 4 == 0 else A); i += 1
-            if s == 56: stick(True)
-            if s > 55: key(A, 0); time.sleep(.15); key(A, 1)
-    finally: release()
+            for k in range(2 if psp else 1) if 25 < s < menu else ():
+                if k: time.sleep(.9)
+                tap((START, A, A, BACK, A, A, A, BACK)[i % 8] if psp else START if i % 4 == 0 else A); i += 1
+            if s == menu+1: stick(True)
+            if s == end-3: o['stick'] = axis.get(fd, STICK)[0]   # still all the way forward?
+            if s > menu: key(A, 0); time.sleep(.15); key(A, 1)
+    finally: release(); time.sleep(.1); o['stick back'] = axis.get(fd, STICK)[0]; rec.terminate(); rec.wait(); wav.close()
     o['speed'] = speed
     if 'crash' in o or 'stopped' in o: dry.terminate()
     o['dry'] = dry.communicate(timeout=30)[0].strip()[-400:]; return shots, corners
@@ -129,7 +144,7 @@ def once(rel, arm):
         if 'crash' not in o:
             o['leave'] = leave(); wait(lambda: not busy() and not claims(), 60, 'the save stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
             if 'stopped' not in o:
-                o['again'] = launch(rel); time.sleep(8); shot = panel(); o['alive'] = bool(emulator()); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None; o['leave2'] = leave()
+                o['again'] = launch(rel); time.sleep(8); shot = panel(); o['alive'] = bool(emulator()); o['leave2'] = leave(); wait(lambda: not busy(), 60, 'the game stayed'); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None   # the log is written at the end
     except Exception as x: o['error'] = repr(x)
     finally:
         release(); rec = r(REC)
@@ -137,6 +152,7 @@ def once(rel, arm):
         wait(lambda: not busy() and not claims(), 60, 'the last game stayed'); wait(lambda: not sounds(), 20, 'the sound stayed'); time.sleep(1)
         while mounts: sp.run(['umount', mounts[-1]], check=True); mounts.pop()
         open(L+'mode', 'w').write('')
+    if os.path.exists(L+'many.pcm'): o['breaks'] = breaks(L+'many.pcm')
     o['kernel'] = [l[:200] for l in sp.run(['dmesg'], capture_output=True, text=True).stdout.splitlines() if re.match(r'\[ *([\d.]+)\]', l) and float(re.match(r'\[ *([\d.]+)\]', l)[1]) > float(mark) and re.search('segfault|unhandled|panfrost|gpu|oom|killed', l, re.I)][:6]
     for s, d in keep[0]: write(f'{name}-{s}', d)
     for d in keep[1]: write(f'{name}-speed', d, True)
