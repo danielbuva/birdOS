@@ -1,0 +1,64 @@
+PPSSPP: installed (old) against 2.0.2 with automatic frame skip up to 3 (new) and with a fixed skip of 1 (new1). 15 games by number, without names. 24 December 2026.
+A or C is the handheld; compare inside one row only. One launch each of 105 s, muted, 1416 MHz. all = whole run, play = seconds 75 to 105; games 04 to 08, 10, 12, 13 and 14 were still in a menu or at a question there.
+pics = shown/wanted a second. holes = gaps in the recorded sound in those 30 s, longest in ms (06: the same silence in all three). xrun = the sound card's own missed ms in the run. start, again, leave in ms; the first starts under 700 ms follow a warm program.
+Not measured here: memory, saves, press to picture.
+00 A
+   old   all: speed 100.0 pics 14/30 | play: speed 99.9 min 99.9 pics 15.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 327 again 1301 leave 382/481 | [] kernel 0
+   new   all: speed 100.0 pics 30/30 | play: speed 100.0 min 100.0 pics 30.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 356 again 1339 leave 291/408 | [] kernel 0
+   new1  all: speed 100.0 pics 30/30 | play: speed 100.0 min 99.9 pics 30.0/30.0 | holes in play 0 longest 0 | xrun 5.3 | start 362 again 1341 leave 292/468 | [] kernel 0
+01 A
+   old   all: speed 100.0 pics 8/30 | play: speed 100.0 min 99.8 pics 7.5/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 1295 again 1298 leave 776/548 | [] kernel 0
+   new   all: speed 100.0 pics 31/30 | play: speed 100.0 min 99.5 pics 30.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 1350 again 1355 leave 515/428 | [] kernel 0
+   new1  all: speed 100.0 pics 15/30 | play: speed 100.0 min 99.7 pics 15.0/30.0 | holes in play 1 longest 2.9 | xrun 8.0 | start 1319 again 1317 leave 618/469 | [] kernel 0
+02 A
+   old   all: speed 100.0 pics 15/60 | play: speed 100.0 min 100.0 pics 15.0/60.0 | holes in play 0 longest 0 | xrun 5.3 | start 1265 again 1307 leave 489/527 | [] kernel 0
+   new   all: speed 100.0 pics 50/49 | play: speed 100.0 min 100.0 pics 60.0/60.0 | holes in play 0 longest 0 | xrun 8.0 | start 1353 again 1350 leave 398/386 | [] kernel 0
+   new1  all: speed 100.0 pics 44.5/49.0 | play: speed 100.0 min 100.0 pics 60.0/60.0 | holes in play 0 longest 0 | xrun 5.3 | start 1339 again 1323 leave 412/450 | [] kernel 0
+03 A
+   old   all: speed 100.0 pics 15/60 | play: speed 100.0 min 99.9 pics 15.0/60.0 | holes in play 0 longest 0 | xrun 5.3 | start 1297 again 1297 leave 550/600 | [] kernel 0
+   new   all: speed 100.0 pics 60/60 | play: speed 99.95 min 96.7 pics 60.0/60.0 | holes in play 15 longest 2.9 | xrun 2.7 | start 1339 again 1341 leave 454/340 | [] kernel 0
+   new1  all: speed 100.0 pics 30/60 | play: speed 100.0 min 70.0 pics 30.0/60.0 | holes in play 0 longest 0 | xrun 2.7 | start 1308 again 1342 leave 472/365 | [] kernel 0
+04 A
+   old   all: speed 100.0 pics 7/30 | play: speed 99.9 min 99.6 pics 7.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 350 again 1330 leave 648/639 | [] kernel 0
+   new   all: speed 100.0 pics 30/30 | play: speed 99.95 min 99.7 pics 30.0/30.0 | holes in play 1 longest 34.2 | xrun 2.7 | start 346 again 1351 leave 381/438 | [] kernel 0
+   new1  all: speed 100.0 pics 30/30 | play: speed 100.0 min 99.8 pics 30.0/30.0 | holes in play 1 longest 34.2 | xrun 2.7 | start 361 again 1319 leave 353/486 | [] kernel 0
+05 A
+   old   all: speed 100.0 pics 7/30 | play: speed 100.0 min 99.8 pics 7.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 1297 again 1308 leave 631/595 | [] kernel 0
+   new   all: speed 100.0 pics 30/30 | play: speed 100.0 min 99.9 pics 30.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 1349 again 1331 leave 396/369 | [] kernel 0
+   new1  all: speed 100.0 pics 15/30 | play: speed 100.0 min 99.9 pics 30.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 1350 again 1350 leave 403/447 | [] kernel 0
+06 A
+   old   all: speed 100.0 pics 15/60 | play: speed 100.0 min 99.9 pics 15.0/60.0 | holes in play 14 longest 1645.8 | xrun 2.7 | start 1286 again 1307 leave 493/495 | [] kernel 0
+   new   all: speed 100.0 pics 60/60 | play: speed 100.0 min 99.9 pics 60.0/60.0 | holes in play 14 longest 1659.1 | xrun 5.4 | start 1350 again 1350 leave 440/437 | [] kernel 0
+   new1  all: speed 100.0 pics 30/60 | play: speed 100.0 min 99.9 pics 30.0/60.0 | holes in play 14 longest 1682.4 | xrun 2.7 | start 1331 again 1350 leave 476/446 | [] kernel 0
+07 A
+   old   all: speed 100.0 pics 7.0/30.0 | play: speed 99.9 min 99.6 pics 8.0/30.0 | holes in play 0 longest 0 | xrun 5.3 | start 335 again 1309 leave 399/508 | [] kernel 0
+   new   all: speed 100.0 pics 30.0/30.0 | play: speed 100.0 min 99.9 pics 30.0/30.0 | holes in play 1 longest 2.9 | xrun 2.7 | start 347 again 1350 leave 242/364 | [] kernel 0
+   new1  all: speed 100.0 pics 30.0/30.0 | play: speed 100.0 min 100.0 pics 30.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 347 again 1349 leave 296/409 | [] kernel 0
+08 A
+   old   all: speed 100.0 pics 7/30 | play: speed 100.0 min 99.9 pics 7.0/30.0 | holes in play 0 longest 0 | xrun 5.3 | start 336 again 1317 leave 446/603 | [] kernel 0
+   new   all: speed 100.0 pics 30/30 | play: speed 100.0 min 99.9 pics 30.0/30.0 | holes in play 0 longest 0 | xrun 8.0 | start 357 again 1351 leave 292/408 | [] kernel 0
+   new1  all: speed 100.0 pics 15/30 | play: speed 100.0 min 99.9 pics 15.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 348 again 1340 leave 339/466 | [] kernel 0
+09 C
+   old   all: speed 100.0 pics 15/60 | play: speed 100.0 min 99.9 pics 15.0/60.0 | holes in play 0 longest 0 | xrun 5.3 | start 340 again 1299 leave 422/430 | [] kernel 0
+   new   all: speed 100.0 pics 60/60 | play: speed 100.0 min 99.8 pics 60.0/60.0 | holes in play 0 longest 0 | xrun 2.7 | start 348 again 1340 leave 248/318 | [] kernel 0
+   new1  all: speed 100.0 pics 30/60 | play: speed 100.05 min 99.7 pics 30.0/60.0 | holes in play 0 longest 0 | xrun 0.0 | start 687 again 1375 leave 345/373 | [] kernel 0
+10 C
+   old   all: speed 100.0 pics 15/60 | play: speed 100.0 min 99.6 pics 15.0/60.0 | holes in play 0 longest 0 | xrun 5.3 | start 1296 again 1296 leave 551/468 | [] kernel 0
+   new   all: speed 100.0 pics 60/60 | play: speed 100.0 min 99.9 pics 60.0/60.0 | holes in play 0 longest 0 | xrun 0.0 | start 1349 again 1352 leave 476/410 | [] kernel 0
+   new1  all: speed 100.0 pics 30/60 | play: speed 100.0 min 100.0 pics 30.0/60.0 | holes in play 0 longest 0 | xrun 5.3 | start 1319 again 1320 leave 471/424 | [] kernel 0
+11 C
+   old   all: speed 100.0 pics 15/58 | play: speed 100.0 min 99.9 pics 8.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 1307 again 1312 leave 536/466 | [] kernel 0
+   new   all: speed 100.0 pics 59/56 | play: speed 100.0 min 98.5 pics 30.0/30.0 | holes in play 2 longest 3.0 | xrun 0.0 | start 1360 again 1361 leave 398/365 | [] kernel 0
+   new1  all: speed 100.0 pics 29/58 | play: speed 100.0 min 99.9 pics 15.0/30.0 | holes in play 1 longest 3.0 | xrun 8.0 | start 1351 again 1348 leave 448/366 | [] kernel 0
+12 C
+   old   all: speed 100.0 pics 8/30 | play: speed 100.0 min 99.9 pics 8.0/30.0 | holes in play 1 longest 2.9 | xrun 2.7 | start 1277 again 1300 leave 690/509 | [] kernel 0
+   new   all: speed 100.0 pics 30.0/30.0 | play: speed 100.0 min 99.9 pics 30.0/30.0 | holes in play 1 longest 3.0 | xrun 2.7 | start 1349 again 1363 leave 452/406 | [] kernel 0
+   new1  all: speed 100.0 pics 28/30 | play: speed 100.0 min 99.9 pics 30.0/30.0 | holes in play 0 longest 0 | xrun 2.7 | start 1349 again 1351 leave 430/464 | [] kernel 0
+13 C
+   old   all: speed 100.0 pics 15/60 | play: speed 100.0 min 99.9 pics 15.0/60.0 | holes in play 1 longest 3.1 | xrun 5.3 | start 1311 again 1312 leave 532/504 | [] kernel 0
+   new   all: speed 100.0 pics 60/60 | play: speed 100.0 min 99.8 pics 60.0/60.0 | holes in play 4 longest 3.1 | xrun 5.3 | start 1329 again 1353 leave 431/407 | [] kernel 0
+   new1  all: speed 100.0 pics 60/60 | play: speed 100.0 min 97.8 pics 60.0/60.0 | holes in play 1 longest 3.0 | xrun 0.0 | start 1352 again 1353 leave 478/425 | [] kernel 0
+14 C
+   old   all: speed 100.0 pics 15/60 | play: speed 100.0 min 99.9 pics 15.0/60.0 | holes in play 0 longest 0 | xrun 2.7 | start 1276 again 1307 leave 520/443 | [] kernel 0
+   new   all: speed 100.0 pics 60/60 | play: speed 100.0 min 99.9 pics 60.0/60.0 | holes in play 0 longest 0 | xrun 0.0 | start 1349 again 1349 leave 396/372 | [] kernel 0
+   new1  all: speed 100.0 pics 30/60 | play: speed 100.0 min 99.9 pics 30.0/60.0 | holes in play 0 longest 0 | xrun 5.4 | start 1341 again 1352 leave 433/384 | [] kernel 0
