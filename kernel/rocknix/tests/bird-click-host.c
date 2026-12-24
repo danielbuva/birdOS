@@ -41,7 +41,8 @@ static unsigned long clock_ms, launch_at;
 static struct { unsigned long at; char what; } presses[16];
 static unsigned press_count, press_next;
 static char order[64];                  /* 'b' bound, 'v' a control set, 'p' PCM open, 'x' PCM closed */
-static unsigned loud_periods, periods, sockets, set_values[8], sets;
+static unsigned loud_periods, periods, sockets, set_values[8], sets, unlinked;
+static int busy, waits;                 /* the speaker is somebody else's; writes wait */
 static unsigned long first_loud;
 
 static void note(char what)
@@ -57,7 +58,7 @@ static void press(unsigned long at, char what)
     presses[press_count++].what = what;
 }
 
-enum { FOLDER = 3, SETTING_FILE, LEVEL_FILE, SOCKET, CONTROL, PCM_FILE, RUN_FOLDER, PID_FILE_FD };
+enum { FOLDER = 3, SETTING_FILE, LEVEL_FILE, SOCKET, CONTROL, PCM_FILE, RUN_FOLDER };
 static long left[16];
 
 long click_call(long n, long a, long b, long c, long d, long e, long f)
@@ -70,9 +71,13 @@ long click_call(long n, long a, long b, long c, long d, long e, long f)
         if (!strcmp(path, "menu-sound")) { left[SETTING_FILE] = 1; return sound_setting ? SETTING_FILE : -2; }
         if (!strcmp(path, "click-level")) { left[LEVEL_FILE] = 1; return stored_bytes ? LEVEL_FILE : -2; }
         if (!strcmp(path, "/dev/snd/controlC0")) return CONTROL;
-        if (!strcmp(path, "/dev/snd/pcmC0D0p")) { note('p'); return PCM_FILE; }
+        if (!strcmp(path, "/dev/snd/pcmC0D0p")) {
+            assert(c & NO_WAIT);        /* a busy speaker is never waited for */
+            if (busy) return -16;
+            note('p');
+            return PCM_FILE;
+        }
         if (!strcmp(path, "/run")) return RUN_FOLDER;
-        if (!strcmp(path, "/run/bird-click.pid")) return PID_FILE_FD;
         return -2;
     }
     case SYS_read: {
@@ -83,12 +88,11 @@ long click_call(long n, long a, long b, long c, long d, long e, long f)
         else { size = stored_bytes; memcpy((void *)b, &stored, (size_t)size); }
         return size < c ? size : c;
     }
-    case SYS_write: return c;
+    case SYS_fcntl: waits = b == SET_FLAGS && !(c & NO_WAIT); return 0;
     case SYS_close: if (a == PCM_FILE) note('x'); return 0;
     case SYS_socket: sockets++; return SOCKET;
     case SYS_bind: note('b'); return 0;
-    case SYS_getpid: return 77;
-    case SYS_unlinkat: return 0;
+    case SYS_unlinkat: unlinked += !strcmp((const char *)b, "bird-click.pid"); return 0;
     case SYS_faccessat: return launch_at && clock_ms >= launch_at ? 0 : -2;
     case SYS_clock_gettime: ((long *)b)[0] = (long)(clock_ms / 1000); ((long *)b)[1] = (long)(clock_ms % 1000) * 1000000L; return 0;
     case SYS_recvfrom:
@@ -129,9 +133,11 @@ static void run(const char *setting)
     press_next = 0;
     order[0] = 0;
     memset(order, 0, sizeof(order));
-    loud_periods = periods = sockets = sets = 0;
+    loud_periods = periods = sockets = sets = unlinked = 0;
+    waits = 0;
     clock_ms = 1000;
     assert(click_main(2, arguments) == 0);
+    assert(unlinked == 1);              /* however it ends, the pid file goes */
 }
 
 int main(void)
@@ -155,9 +161,15 @@ int main(void)
     /* A press from before the codec was ready sounds in the first period. */
     press(1000, 'm');
     run("clicks");
-    assert(!strcmp(order, "bvpx"));     /* socket, level, codec, and it let go */
+    assert(!strcmp(order, "bpvx") && waits);   /* socket, speaker, level, and it let go */
     assert(set_values[0] == 21 && loud_periods && first_loud == 0);
     assert(periods == 1600);            /* nobody asked: 8 s and no more */
+
+    /* The sound service got there first: nothing set, nothing played, gone at once. */
+    busy = 1;
+    run("clicks");
+    assert(!periods && !sets);
+    busy = 0;
 
     /* A game: at once. */
     press_count = 0;

@@ -186,11 +186,16 @@ program plays: `bird-click` (`kernel/rocknix/stock-root/bird-click.c`, 4 KB, no 
 
 | Step | When | |
 | --- | --- | --- |
-| `post-flash.sh` starts it | Release check passed and BIRD-DATA mounted, about 225 ms after Linux starts (estimate) | Only if `Bird/state/click-level` is there |
+| `post-flash.sh` starts it | Release check passed and BIRD-DATA mounted, about 225 ms after Linux starts (estimate) | Only if `Bird/state/click-level` is there. It writes the pid file at once |
 | It takes the menu's socket | At once | Presses wait there |
-| It sets the mixer as last heard, opens the codec | About 270 ms more (measured on C) | A press that waited sounds now |
+| It opens the codec without waiting, sets the mixer as last heard | About 270 ms more (measured on C) | A press that waited sounds now |
 | `bird-chime` asks for the socket | When the sound service is up | It lets go at the next half second without a press, 3 s at the latest |
 | PipeWire opens the card | Once `bird-click` is gone (`BIRD_CODEC_JOB`) | It stays powered, so nothing should pop |
+
+The speaker has one holder at the start. `post-flash.sh` writes `/run/bird-click.pid` before the program is even
+copied, so the sound service never starts its own wake beside it. `bird-click` never waits for a speaker that is
+taken: it leaves the mixer alone and goes. It removes the file however it ends, and a number left by one that died
+no longer runs, so the speaker is then woken as usual.
 
 A press can be made at about 380 ms and the codec is ready at about 495, so a very early click is up to about 115 ms
 late, never missing (estimate). It also lets go at once for a game or an app, and after 8 seconds whatever happens.
