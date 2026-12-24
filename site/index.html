@@ -75,8 +75,10 @@
   }
   .bar-inner { max-width: 46rem; margin: 0 auto; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
   .bar .what { flex: 1 1 14rem; min-width: 0; }
-  #see { font-size: .85rem; padding: 0; margin-left: .5rem; }
-  #sum-detail { display: inline; }
+  #see { font-size: .85rem; padding: 0; }
+  #found li .acts { display: flex; gap: .9rem; flex: none; }
+  #linked { border-color: var(--accent); }
+  .owned-note ol { margin: .25rem 0 0; padding-left: 1.3rem; }
   .bar .what strong { font-variant-numeric: tabular-nums; }
   .bar .what div { color: var(--muted); font-size: .85rem; }
   .btn {
@@ -185,6 +187,11 @@
   <h1>birdOS</h1>
   <p class="tagline">A small, fast operating system for the Anbernic RG34XX-SP.</p>
 
+  <section class="card" id="linked" hidden aria-live="polite">
+    <p class="meta" id="linked-text"></p>
+    <button type="button" class="linkish" id="linked-see">Review and download</button>
+  </section>
+
   <section class="card" id="release" aria-live="polite">
     <h3 id="release-title">First alpha</h3>
     <div id="release-body"><p class="version">Not out yet</p>
@@ -194,11 +201,16 @@
   <details class="card fold" id="owner">
     <summary><strong>Already have birdOS?</strong><span class="state">Adding things later</span></summary>
     <div class="body">
-      <p class="owned-note" id="owner-apps" hidden>Add apps on the handheld: Manage &gt; Software &gt; Applications &gt; App store.
-        Pick a theme under Manage &gt; Appearance &gt; Themes.</p>
-      <p class="owned-note">Change the home screen on the handheld, under Manage &gt; Appearance &gt; Home tiles.</p>
-      <p class="owned-note">This page can't add a part to a card you already have. It makes a whole new card,
-        <span class="warn">which erases what is on it</span>. First copy the BIRD-DATA drive, with your games and saves, to your computer.</p>
+      <p class="owned-note" id="owner-apps" hidden><strong>An app or a theme:</strong> add it on the handheld. Apps are under
+        Manage &gt; Software &gt; Applications &gt; App store, themes under Manage &gt; Appearance &gt; Themes.</p>
+      <p class="owned-note"><strong>The home screen:</strong> change it on the handheld, under Manage &gt; Appearance &gt; Home tiles.</p>
+      <div class="owned-note"><strong>Book reader, Arcade, PSP or Nintendo DS that you left out:</strong> this page can't add one to your card. It makes a
+        whole new card, <span class="warn">which erases what is on it</span>.
+        <ol>
+          <li>Copy everything on the BIRD-DATA drive (your games and saves) to your computer.</li>
+          <li>Make the new card with the steps below.</li>
+          <li>Copy your files back to its BIRD-DATA drive.</li>
+        </ol></div>
     </div>
   </details>
 
@@ -245,6 +257,7 @@
 
   <h2 class="section" id="change-title"><span class="step-num">2</span>Change what you like <span class="meta">(optional)</span></h2>
   <input type="search" class="find" id="find" placeholder="Find a system or app, such as SNES" aria-label="Find a system or app" autocomplete="off">
+  <p class="meta" id="not-yet" hidden>Apps and themes aren't offered yet.</p>
   <ul id="found" aria-live="polite"></ul>
   <section class="card" id="languages" hidden>
     <h3>App interface languages</h3>
@@ -330,16 +343,18 @@
   <h2 class="section" id="install-title"><span class="step-num">3</span><span id="install-name">Install it, once it's out</span></h2>
   <section class="card" id="done" hidden tabindex="-1">
     <p class="version">Saved. Now put it on a card.</p>
-    <p class="meta">It is in your downloads folder. Follow the four steps below, on this computer.</p>
+    <p class="meta" id="done-text">It is in your downloads folder. Follow the four steps below, on this computer.</p>
+    <p class="phone-only"><button class="btn" type="button" id="share-done">Send to computer</button></p>
   </section>
+  <p class="note phone-only">Writing a card needs a computer. Send this page to yours and download there.</p>
   <section class="card" id="summary" hidden>
     <h3>Your card <button type="button" id="start-over">Start over</button></h3>
     <p class="version" id="summary-name"></p>
     <ul id="picked"></ul>
-    <p><button class="btn" type="button" id="download-here" hidden>Download</button></p>
+    <p><button class="btn" type="button" id="share-here" hidden>Send to computer</button>
+      <button class="btn" type="button" id="download-here" hidden>Download</button></p>
   </section>
   <p class="lede">birdOS runs from its own memory card. Nothing on your console is changed.</p>
-  <p class="note phone-only">Writing a card needs a computer. Send this page to yours and do it there.</p>
   <ol class="steps" aria-labelledby="install-title">
     <li><strong>Get a new microSD card</strong>, 8 GB or bigger. <span class="warn">Everything on it will be erased.</span></li>
     <li><strong>Write the birdOS file to it</strong> with <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>
@@ -428,7 +443,9 @@
     $("release-title").textContent = "Latest " + offer.stage;
     $("install-name").textContent = "Download and install";
     var how = el("p", { "class": "meta" }, "An early test version. ");
-    how.append(el("a", { href: "https://github.com/" + REPO + "/blob/main/docs/INSTALL.md" }, "How to install it"));
+    var steps = el("button", { type: "button", "class": "linkish" }, "How to install it");
+    steps.addEventListener("click", function () { $("install-title").scrollIntoView(); });
+    how.append(steps);
     body.replaceChildren(el("p", { "class": "version" }, name), how);
     $("version-links").append(el("a", { href: RELEASES + "/tag/" + encodeURIComponent(d.release) }, "Source code of this version"),
       " · ", el("a", { href: "credits.txt" }, "Licenses and credits"),
@@ -821,7 +838,7 @@
     [[apps.length - themes, "app"], [themes, "theme"]].forEach(function (n) {
       if (n[0]) label += " · " + n[0] + " " + n[1] + (n[0] === 1 ? "" : "s");
     });
-    if (menu.tiles || menu.hide) label += " · own menu";
+    if (menu.tiles || menu.hide) label += " · menu changed";
     var systems = catalog.options.filter(function (o) { return selected.has(o.id) && o.folder; }).length;
     $("sum-size").textContent = (image ? "" : "About ") + size(t.download) + " to download";
     if (!offer.parts.zip) $("sum-detail").textContent = label + (offer.download ? "" : " · preview");
@@ -856,6 +873,7 @@
     $("summary-name").textContent = preset + (rows.length ? ", with your changes" : "") + " · " + size(t.download);
     $("summary").hidden = $("see").hidden = false;
     $("start-over").hidden = !rows.length && presetId === "standard";
+    $("not-yet").hidden = !!offer.parts.apps && !!offer.download;
     // A saved file no longer matches changed choices.
     if (summaryOf !== location.hash) {
       summaryOf = location.hash;
@@ -873,15 +891,26 @@
 
   // ---------- Find ----------
   var ALIASES = {
-    "sys-md": "genesis sega", "sys-ps": "ps1 psx playstation 1 sony", "sys-fc": "nes famicom nintendo", "sys-snes": "super nintendo super famicom",
-    "sys-gb": "gameboy", "sys-gbc": "gameboy color", "sys-gba": "gameboy advance", "sys-n64": "nintendo 64", "nds": "ds drastic",
+    "sys-md": "genesis sega", "sys-ps": "ps1 psx playstation 1 sony", "sys-fc": "nes famicom nintendo", "sys-snes": "super nes super nintendo super famicom sfc",
+    "sys-gb": "gameboy", "sys-gbc": "gameboy color gbc", "sys-gba": "gameboy advance gba", "sys-n64": "nintendo 64", "nds": "ds nds drastic",
     "psp": "ppsspp playstation portable", "books": "reader epub pdf koreader ebook", "arcade": "mame fbneo neo geo cps",
     "music": "mp3 flac", "movies": "video films mp4", "sys-pce": "turbografx"
   };
+  // What people ask that is not a thing to pick. Each says what docs/ALPHA.md says.
+  var ANSWERS = [
+    ["Bluetooth", "bluetooth controller headphones wireless pad", "In the menu, but not yet tried on a console"],
+    ["Wi-Fi", "wifi wi-fi network internet wireless", "In the menu, but barely tested"],
+    ["TV output", "hdmi tv television monitor", "Not in this version"]
+  ];
   function things() {
     var out = [];
+    ANSWERS.forEach(function (a) { out.push({ name: a[0], words: a[1], where: a[2] }); });
+    [["Apps", "apps app store", "apps", offer.parts.apps], ["Themes", "theme themes look", "themes", offer.parts.apps],
+     ["Home screen", "home screen tiles menu order", "menu-layout", offer.parts.menu]].forEach(function (f) {
+      if (f[3] && !$(f[2]).hidden) out.push({ name: f[0], words: f[1], where: "Section", fold: f[2], at: "#" + f[2] + " summary" });
+    });
     catalog.options.forEach(function (o) {
-      out.push({ name: o.name, words: o.desc + " " + (ALIASES[o.id] || "") + " " + (o.covers || []).map(function (c) { return ALIASES[c] || c; }).join(" "),
+      out.push({ check: true, name: o.name, words: o.desc + " " + (ALIASES[o.id] || "") + " " + (o.covers || []).map(function (c) { return ALIASES[c] || c; }).join(" "),
         where: selected.has(o.id) ? "Optional part, on your card" : "Optional part, not on your card", fold: "fold-parts", at: '#groups input[value="' + o.id + '"]' });
     });
     (catalog.included || []).forEach(function (o) {
@@ -891,7 +920,8 @@
     var all = appsOffered();
     Object.keys(all).forEach(function (id) {
       var theme = !!all[id].menu;
-      out.push({ name: all[id].name, words: all[id].about,
+      out.push({ name: all[id].name,
+        check: true, words: all[id].about + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + (theme ? " theme" : ""),
         where: (theme ? "Theme" : "App") + (chosenApps.has(id) ? ", picked" : ", not picked"),
         fold: theme ? "themes" : "apps", at: '#' + (theme ? "theme" : "app") + '-list input[value="' + id + '"]' });
     });
@@ -908,24 +938,38 @@
     var at = new RegExp("(^|[^a-z0-9])" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     var hits = things().filter(function (x) { return at.test((x.name + " " + x.words).toLowerCase()); })
       .sort(function (a, b) { return !at.test(a.name.toLowerCase()) - !at.test(b.name.toLowerCase()); });
+    function show(x) {
+      $(x.fold).open = true;
+      if (x.rows) $("rows-fold").open = true;
+      var target = document.querySelector(x.at);
+      if (!target) return;
+      var row = target.closest("label") || target;
+      row.scrollIntoView({ block: "center" });
+      row.classList.add("flash");
+      setTimeout(function () { row.classList.remove("flash"); }, 2000);
+    }
+    function button(text, run) {
+      var b = el("button", { type: "button", "class": "linkish" }, text);
+      b.addEventListener("click", run);
+      return b;
+    }
     if (!hits.length) {
-      box.append(el("li", null, "Nothing by that name in this version. Things still being tested aren't listed."));
+      var none = el("li", null, "No match for \u201c" + $("find").value.trim() + "\u201d.");
+      if (catalog.included) none.append(button("See what is on every card", function () { show({ fold: "included", at: "#included summary" }); }));
+      box.append(none);
       return;
     }
     hits.slice(0, 8).forEach(function (x) {
-      var li = el("li"), text = el("span", null, x.name), b = el("button", { type: "button", "class": "linkish" }, "Show");
+      var li = el("li"), text = el("span", null, x.name), acts = el("span", { "class": "acts" });
       text.append(el("small", null, x.where));
-      b.addEventListener("click", function () {
-        $(x.fold).open = true;
-        if (x.rows) $("rows-fold").open = true;
-        var target = document.querySelector(x.at);
-        if (!target) return;
-        var row = target.closest("label") || target;
-        row.scrollIntoView({ block: "center" });
-        row.classList.add("flash");
-        setTimeout(function () { row.classList.remove("flash"); }, 2000);
-      });
-      li.append(text, b);
+      var input = x.check && document.querySelector(x.at);
+      if (input && !input.disabled) {
+        var add = button(input.checked ? "Remove" : "Add", function () { input.click(); find(); });
+        add.setAttribute("aria-label", add.textContent + " " + x.name);
+        acts.append(add);
+      }
+      if (x.fold) acts.append(button("Show", function () { show(x); }));
+      li.append(text, acts);
       box.append(li);
     });
     if (hits.length > 8) box.append(el("li", null, hits.length - 8 + " more. Type more to narrow it."));
@@ -976,6 +1020,9 @@
       del.forEach(function (i) { closureRemove(i); });
       render();
       if (left) $("status").textContent = "Left out choices that aren't available yet.";
+      var from = $("picked").childElementCount;
+      $("linked").hidden = !location.hash || !(from || presetId !== "standard") || view() !== "fresh";
+      $("linked-text").textContent = "Your choices from the link are loaded: " + $("sum-detail").textContent.replace(" · preview", "") + ".";
     } catch (e) {
       render();
       $("status").textContent = e.message + ". Link ignored.";
@@ -1660,7 +1707,7 @@
   }
   function showIncluded() {
     if (!catalog.included) return;
-    catalog.included.forEach(function (o) {
+    catalog.included.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (o) {
       $(offer.tried.includes(o.id) ? "included-tried" : "included-untried").append(el("li", { "data-included": o.id }, o.name));
     });
   }
@@ -1772,9 +1819,17 @@
   $("download-here").addEventListener("click", download);
   $("see").addEventListener("click", function () { $("summary").scrollIntoView({ block: "start" }); });
   $("start-over").addEventListener("click", function () {
+    var before = { preset: presetId, selected: new Set(selected), apps: new Set(chosenApps), tiles: tiles.slice(), hide: new Set(hide) };
     chosenApps.clear();
     setMenu({});
     choosePreset("standard");
+    var undo = el("button", { type: "button", "class": "linkish" }, "Undo");
+    undo.addEventListener("click", function () {
+      presetId = before.preset; selected = before.selected; chosenApps = before.apps; tiles = before.tiles; hide = before.hide;
+      $("status").textContent = "";
+      render();
+    });
+    $("status").replaceChildren("Choices cleared. ", undo);
   });
   $("languages").addEventListener("change", function () {
     if (document.querySelector("input[name=languages]:checked").value === "all") languages = "all";
@@ -1786,19 +1841,33 @@
     renderSource();
   });
   $("download").addEventListener("click", download);
+  $("linked-see").addEventListener("click", function () { $("summary").scrollIntoView(); });
+
   var phone = window.matchMedia("(pointer: coarse) and (max-width: 60rem)").matches;
   var shareText = phone ? "Send to computer" : "Copy link";
   $("share").textContent = shareText;
-  $("share").addEventListener("click", function () {
+  if (phone) {
+    // The computer is the way on, so it comes first and stands out.
+    $("share").classList.remove("secondary");
+    $("download").classList.add("secondary");
+    $("download-here").classList.add("secondary");
+    $("done-text").textContent = "It is saved on this phone, but writing a card needs a computer. Send this page there and download again.";
+  }
+  $("share-here").hidden = !phone;
+  function share() {
     var b = $("share");
     if (phone && navigator.share) return navigator.share({ title: "birdOS", url: shareURL() }).catch(function () {});
     (navigator.clipboard ? navigator.clipboard.writeText(shareURL()) : Promise.reject())
       .then(function () {
         b.textContent = "Copied";
-        $("status").textContent = "Link copied. It opens this page with your choices.";
+        $("status").textContent = "Link copied. " + (phone ? "Send it to yourself and open it on your computer." :
+          "It opens this page with your choices.");
       }, function () { b.textContent = "Copy the address bar"; })
       .then(function () { setTimeout(function () { b.textContent = shareText; }, 1800); });
-  });
+  }
+  $("share").addEventListener("click", share);
+  $("share-here").addEventListener("click", share);
+  $("share-done").addEventListener("click", share);
   // Feedback links: GitHub issue forms prefill fields by id from the query string.
   function shareURL() { return location.origin + location.pathname + location.hash; }
   function feedbackUrl(template) {
