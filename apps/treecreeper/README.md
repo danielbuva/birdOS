@@ -75,4 +75,8 @@ sh apps/treecreeper/build.sh FOLDER                      # then, where the keys 
 python3 tools/apps/app.py pack FOLDER APPS_KEY treecreeper-1.birdapp BUILD_KEY
 ```
 
-**Not there yet:** menu sounds of its own, the time of day (the battery only), pictures in rows or behind.
+**Not there yet:** the time of day (the battery only), pictures in rows or behind.
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

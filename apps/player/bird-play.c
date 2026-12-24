@@ -439,8 +439,11 @@ int main(int argc, char **argv)
     char *word;
     int64_t size;
     play.args = argv;
-    if (argc != 7 || (!ask && strcmp(argv[1], "--bird-session")))
+    /* In a trial this program lies over RetroArch, whose other jobs stay its own. */
+    if (argc != 7 || (!ask && strcmp(argv[1], "--bird-session"))) {
+        execv(PLAY_OTHER, argv);
         return 2;
+    }
     sigaction(SIGTERM, &action, NULL);
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);

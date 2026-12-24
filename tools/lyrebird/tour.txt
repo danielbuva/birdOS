@@ -1,0 +1,70 @@
+2200 .
+300 p 01-home
+700 d
+500 d
+600 p 02-home-step
+700 u
+500 u
+800 r
+600 r
+700 p 03-shelf
+700 r
+700 r
+700 u
+900 s
+900 p 04-panel
+900 r
+900 p 05-wall
+900 r
+900 p 06-poster
+700 a
+1100 p 06b-poster-closed
+700 s
+900 r
+700 d
+600 r
+600 r
+600 r
+900 p 07-mint
+700 d
+800 r
+700 r
+700 r
+700 r
+700 r
+1000 p 08-dots
+700 r
+1200 p 09-photo
+900 r
+1200 p 10-cover
+900 d
+700 r
+1200 p 11-paper
+900 r
+700 u
+600 u
+600 l
+700 u
+700 r
+1100 p 12-wall-cover
+700 l
+700 a
+1100 p 13-kept
+700 a
+1100 p 14-play
+500 d
+600 a
+1200 p 15-systems
+500 d
+600 a
+1200 p 16-games
+500 d
+500 d
+1000 p 17-art
+600 d
+900 p 18-sleeve
+700 b
+600 b
+600 b
+900 p 19-home
+1500 .

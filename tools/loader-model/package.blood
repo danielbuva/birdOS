@@ -1,0 +1,6 @@
+Package {
+    name: "loader"
+    version: "0.1.0"
+    entry: "loader.main"
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

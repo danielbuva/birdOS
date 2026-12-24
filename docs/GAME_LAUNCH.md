@@ -92,6 +92,9 @@ only storage, the screen and the codec, not applications ready. That puts a Game
 from the counter**, the only route here under one second. It would lose RetroArch's menus and messages, filters,
 rewind, netplay, achievements and remaps until each is built again.
 
+**Written on 2026-12-24, off, tried on no unit:** [bird-play](../apps/player/README.md). It needs 1.0 MB packed for a Game Boy
+game (C) and keeps saves, states, the in-game menu and sleep. Whatever it lacks starts RetroArch by itself.
+
 RetroArch taking over behind it is possible through a save state in memory, but it means two programs that own one
 save and a visible change of picture and sound. Not advised: one of them should own the whole session.
 
