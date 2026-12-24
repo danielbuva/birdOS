@@ -696,6 +696,7 @@ request_reboot() {
 	read_apps
 	play_note q
 	finish_saves || return $?
+	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
 	else
@@ -725,6 +726,7 @@ request_poweroff() {
 	read_apps
 	play_note q
 	finish_saves || return $?
+	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_poweroff_client
 	else
@@ -1278,6 +1280,17 @@ run_theme() {
 	uptime_now
 	[ "$result" -ne 10 ] || request_reboot || :
 	return 0
+}
+
+# The look chosen on the page starts from the second start on (docs/CHOICES.md):
+# it is put in place at a power off or restart, so no start waits for it. The
+# file is there until then; after that this is one failed open.
+START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
+use_start_look() {
+	local look=
+	{ read -r look <"$START_LOOK"; } 2>/dev/null || :
+	[ -n "$look" ] || return 0
+	timeout 120 python3 -B "$THEMES" start || :
 }
 
 # A row of an installed app, or the store itself (docs/APPS.md). The request is

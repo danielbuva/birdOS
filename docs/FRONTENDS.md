@@ -161,6 +161,10 @@ any app. Its one row is on Manage > Appearance > Themes, a page that shows only 
 hurt: check the build's archive against its signed description, make the new one, write it, read it back, then exchange
 the start file. **With our menu every byte that starts is the same as without this feature.**
 
+* **A look chosen with the card** ([CHOICES](CHOICES.md)) is put in place by `themes.py start` at the first power off
+  or restart: the same steps as from the row, with nothing asked and nothing shown, once. A choice made on the
+  handheld before that wins, and a waiting update or a low battery leaves it for the next power off. How long that
+  one power off takes is not measured.
 * **A theme can't weaken the start.** From the package come only `/opt/bird/bird-launcher` and plain files in
   `/opt/bird/theme`. `/init`, the card checks, the rescue buttons, the keys and all tools are the build's, copied
   from its signed archive.
