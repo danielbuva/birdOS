@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Follows what birdOS's own save code did (record.c, replay.py) through
+/// model.blood. After every event the model has to allow it, and the card, the
+/// copies in RAM and the running game have to be what the model says.
+namespace saves
+
+/// The code as it is, with everything that can go wrong.
+pub fn now_rules(battery: bool) -> Rules {
+    .{ see_failed: true, supersede: true, has_battery: battery, full: 2u8, battery_dies: true, crash: true, cuts: true, sync_cut: true,
+        copy_first: true, late: true, late_kept: true }
+}
+
+/// Two letters a number, 'a' for 0: a long list of numbers is too much for the compiler.
+fn decode(text: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for i: u64 in 0..(text.len() / 2u64) {
+        out.push((text.byte(2u64 * i) - 97u8) * 16u8 + text.byte(2u64 * i + 1u64) - 97u8)
+    }
+    out
+}
+
+/// record.c's numbers.
+fn act(what: u8) -> A {
+    if what == 0u8 { return A.Start }
+    if what == 1u8 { return A.Play }
+    if what == 2u8 { return A.InGameSave }
+    if what == 3u8 { return A.Leave }
+    if what == 4u8 { return A.LeaveSync }
+    if what == 5u8 { return A.Crash }
+    if what == 6u8 { return A.WriteOk }
+    if what == 7u8 { return A.WriteFail }
+    if what <= 10u8 { return A.Fill { how: what - 8u8 } }
+    if what == 11u8 { return A.BatteryDies }
+    if what == 12u8 { return A.PowerOff }
+    if what == 17u8 { return A.LeaveLate }
+    A.Interval
+}
+
+fn same_claim(c: Claim, log: Vec<u8>, at: u64) -> bool {
+    c.st == log[at] && (c.st == 0u8 || (c.ver == log[at + 1u64] && c.bat == log[at + 2u64]))
+}
+
+/// Is `s` what the log saw? The oldest claim comes first there.
+fn seen(s: S, log: Vec<u8>, at: u64) -> bool {
+    let first = s.a
+    let second = s.b
+    if s.a.st == 0u8 || (s.b.st != 0u8 && s.b.at < s.a.at) {
+        first = s.b
+        second = s.a
+    }
+    s.file == (log[at + 1u64] != 0u8) && (!s.file || (s.fver == log[at + 2u64] && s.fbat == log[at + 3u64]))
+        && s.bat == log[at + 4u64] && s.slot == log[at + 5u64]
+        && same_claim(first, log, at + 7u64) && same_claim(second, log, at + 10u64)
+        && s.running == (log[at + 13u64] != 0u8)
+        && (!s.running || (s.live == log[at + 14u64] && s.livebat == log[at + 15u64]))
+}
+
+fn try_one(m: M, s: S, a: A, log: Vec<u8>, at: u64, mut to: Vec<S>) {
+    let all: Vec<A> = []
+    verify.Model.actions(m, s, mut all)
+    for i: u64 in 0..all.len() {
+        if all[i] == a {
+            if verify.Model.step(m, s, a) is Option.Some { value } {
+                if seen(value, log, at) { to.push(value) }
+            }
+            return
+        }
+    }
+}
+
+/// The first event the model can't explain, or the number of them.
+pub fn follow(r: Rules, log: Vec<u8>, loud: bool) -> u64 {
+    let m = M { moves: 250u8, r }
+    let now: Vec<S> = [start_state()]
+    let events = log.len() / 16u64
+    for k: u64 in 0..events {
+        let at = 1u64 + k * 16u64
+        let what = log[at]
+        // The last start broke a promise: a known one (model_tests.blood), and the end here.
+        if now[0].bad != 0u8 { return events }
+        let next: Vec<S> = []
+        for x: u64 in 0..now.len() {
+            let s = now[x]
+            if what == 14u8 {
+                try_one(m, s, A.Crash, log, at, mut next)
+                try_one(m, s, A.Leave, log, at, mut next)
+                try_one(m, s, A.LeaveCut { copy: false }, log, at, mut next)
+                try_one(m, s, A.LeaveCut { copy: true }, log, at, mut next)
+            } else if what == 16u8 {
+                try_one(m, s, A.Crash, log, at, mut next)
+                try_one(m, s, A.LeaveSync, log, at, mut next)
+                for how: u8 in 0..5u8 { try_one(m, s, A.SyncCut { how }, log, at, mut next) }
+            } else if what == 15u8 {
+                if seen(s, log, at) { next.push(s) }
+                for how: u8 in 0..3u8 { try_one(m, s, A.WriteCut { how }, log, at, mut next) }
+            } else {
+                try_one(m, s, act(what), log, at, mut next)
+            }
+        }
+        if next.len() == 0u64 {
+            if loud {
+                for x: u64 in 0..now.len() {
+                    let s = now[x]
+                    let _x = dbg("  before: file ${s.file} ${s.fver}/${s.fbat} old ${s.fold}, battery ${s.bat}, slot ${s.slot}, a ${s.a.st}:${s.a.ver}/${s.a.bat}, b ${s.b.st}:${s.b.ver}/${s.b.bat}, game ${s.running} ${s.live}/${s.livebat}, full ${s.full}")
+                }
+            }
+            return k
+        }
+        now = next
+    }
+    events
+}
+
+/// How many logs the model with these rules can't explain.
+pub fn refused(count: u32, how: u8, loud: bool) -> u32 {
+    let n = 0u32
+    for i: u32 in 0..count {
+        let log = decode(recorded(i))
+        let r = now_rules(log[0] != 0u8)
+        if how == 1u8 { r.see_failed = false }
+        if how == 2u8 { r.supersede = false }
+        if how == 3u8 { r.battery_first = false }
+        if how == 4u8 { r.pair_check = false }
+        if how == 5u8 { r.oldest_first = false }
+        if how == 6u8 { r.read_ram = false }
+        if how == 7u8 { r.copy_first = false }
+        if how == 8u8 { r.late_kept = false }
+        let at = follow(r, log, loud && n < 6u32)
+        if at < log.len() / 16u64 {
+            n += 1u32
+            if loud && n <= 6u32 {
+                let b = 1u64 + at * 16u64
+                let _x = dbg("log ${i} refused at event ${at}: action ${log[b]}, file ${log[b + 1u64]} ${log[b + 2u64]}/${log[b + 3u64]}, battery ${log[b + 4u64]}, slot ${log[b + 5u64]}, claims ${log[b + 7u64]}:${log[b + 8u64]}/${log[b + 9u64]} ${log[b + 10u64]}:${log[b + 11u64]}/${log[b + 12u64]}, game ${log[b + 13u64]} ${log[b + 14u64]}/${log[b + 15u64]}")
+            }
+        }
+    }
+    let _y = dbg("rules ${how}: ${n} of ${count} logs refused")
+    n
+}

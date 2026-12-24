@@ -21,11 +21,12 @@ EARLY_LOG=/run/bird/initramfs-launcher.log
 EARLY_PID=/run/bird/initramfs-launcher.pid
 PIDWAIT=/flash/bird/bird-pidwait
 FIRST_GAME=${BIRD_FIRST_GAME:-/run/bird/first-game}
-FIRST_GAME_OWNER=
+FIRST_GAME_LOG=${BIRD_FIRST_GAME_LOG:-/run/bird/log/bird-first-game}
 RELEASE_ID=v0.0.0-unbuilt
 LOG_DIR=/storage/bird-data/Bird/log
 LOG=$LOG_DIR/stock-root-supervisor.log
 LOG_BOOT_ID=$LOG_DIR/stock-root-supervisor.boot-id
+FIRST_LOG=/run/bird/stock-root-supervisor.log
 EARLY_LATEST=$LOG_DIR/early-initramfs-latest.log
 SHUTDOWN_LOG=$LOG_DIR/shutdown-latest.log
 CONTENT_STATE_DIR=/run/bird
@@ -101,41 +102,73 @@ fi
 IFS= read -r BOOT_ID_FULL </proc/sys/kernel/random/boot_id || BOOT_ID_FULL=
 BOOT_ID=${BOOT_ID_FULL:0:8}
 [ -n "$BOOT_ID" ] || BOOT_ID=unknown
+# The last boot's logs stand under the names of this one's. Copying them runs
+# three programs, and a game chosen early would wait for that. So this boot's
+# first lines go to memory, and the copies are made once a menu is up. A power
+# cut before that loses only those lines, never the last boot's.
+LOGS_DUE=
+EARLY_DUE=
+settle_logs() {
+	if [ -n "$LOGS_DUE" ]; then
+		LOGS_DUE=
+		case "$OLD_BOOT_ID" in
+			????????)
+				[ -s "$LOG" ] && cp -f "$LOG" \
+					"$LOG_DIR/stock-root-supervisor-$OLD_BOOT_ID.log"
+				[ -s "$EARLY_LATEST" ] && cp -f "$EARLY_LATEST" \
+					"$LOG_DIR/early-initramfs-$OLD_BOOT_ID.log"
+				if [ -s "$SHUTDOWN_LOG" ] && cp -f "$SHUTDOWN_LOG" \
+					"$LOG_DIR/shutdown-$OLD_BOOT_ID.log"; then
+					# A later forced reset must not attribute this older trace to
+					# the boot that is starting now.
+					: >"$SHUTDOWN_LOG"
+				fi
+				;;
+		esac
+		# A card that takes no log leaves it in memory.
+		if { : >"$LOG"; } 2>/dev/null; then
+			printf '%s\n' "$BOOT_ID" >"$LOG_BOOT_ID"
+			exec >>"$LOG" 2>&1
+			printf '%s\n' "$(<"$FIRST_LOG")"
+		fi
+	fi
+	if [ -n "$EARLY_DUE" ]; then
+		[ -f "$EARLY_LOG" ] && cp -f "$EARLY_LOG" "$EARLY_LATEST"
+		[ "$EARLY_DUE" != ended ] || rm -f "$EARLY_PID"
+		EARLY_DUE=
+	fi
+}
+
 if [ -z "$REQUEST_MODE" ]; then
 OLD_BOOT_ID=
 [ ! -r "$LOG_BOOT_ID" ] || IFS= read -r OLD_BOOT_ID <"$LOG_BOOT_ID" || :
-if [ "$OLD_BOOT_ID" != "$BOOT_ID" ]; then
-	case "$OLD_BOOT_ID" in
-		????????)
-			[ -s "$LOG" ] && cp -f "$LOG" \
-				"$LOG_DIR/stock-root-supervisor-$OLD_BOOT_ID.log"
-			[ -s "$EARLY_LATEST" ] && cp -f "$EARLY_LATEST" \
-				"$LOG_DIR/early-initramfs-$OLD_BOOT_ID.log"
-			if [ -s "$SHUTDOWN_LOG" ] && cp -f "$SHUTDOWN_LOG" \
-				"$LOG_DIR/shutdown-$OLD_BOOT_ID.log"; then
-				# A later forced reset must not attribute this older trace to
-				# the boot that is starting now.
-				: >"$SHUTDOWN_LOG"
-			fi
-			;;
-	esac
-	: >"$LOG"
-	printf '%s\n' "$BOOT_ID" >"$LOG_BOOT_ID"
+if [ "$OLD_BOOT_ID" = "$BOOT_ID" ]; then
+	exec >>"$LOG" 2>&1
+else
+	LOGS_DUE=1
+	exec >>"$FIRST_LOG" 2>&1
 fi
-exec >>"$LOG" 2>&1
 printf 'bird supervisor boot_id=%s release_id=%s start uptime=' \
 	"$BOOT_ID" "$RELEASE_ID"
 uptime_now
 fi
 
+# The first game is no child of ours. It still ends with us: PID 1 stops its
+# owner as it stops us, and kills one that is stuck. We stay until it is gone.
+stop_first_game() {
+	local pid= start= began= result=
+	[ -s "$FIRST_GAME" ] || return 0
+	IFS=' ' read -r pid start began result <"$FIRST_GAME" || return 0
+	[ -z "$result" ] || return 0
+	systemctl --no-block stop bird-first-game
+	"$PIDWAIT" --wait-exact "$pid" "$start"
+}
+
 supervisor_signal() {
 	printf 'bird supervisor signal=%s uptime=' "$1"
 	uptime_now
-	# The first game is no child of ours. It still ends with us.
-	if [ -n "$FIRST_GAME_OWNER" ]; then
-		kill -TERM "${FIRST_GAME_OWNER% *}" 2>/dev/null
-		"$PIDWAIT" --wait-exact $FIRST_GAME_OWNER
-	fi
+	stop_first_game
+	settle_logs
 	exit 0
 }
 trap 'supervisor_signal TERM' TERM
@@ -330,6 +363,7 @@ request_reboot() {
 		backlight_power 4
 		transition_boost
 	fi
+	settle_logs
 	read_apps
 	play_note q
 	finish_saves || return $?
@@ -353,6 +387,7 @@ request_poweroff() {
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
 	[ "$SHUTDOWN_MODE" = ordered ] || backlight_power 4
+	settle_logs
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
 	[ "$SHUTDOWN_MODE" = ordered ] || transition_boost
@@ -517,7 +552,9 @@ content_cleanup_pending() {
 
 wait_content_cleanup() {
 	local warned=0
-	while content_cleanup_pending; do
+	# A first game that we still have to answer for is waited for there.
+	while ! { [ -s "$FIRST_GAME" ] && [ -e "$HANDOFF_ACTION" ]; } &&
+		content_cleanup_pending; do
 		# The native owner has no guard service. Finish for one that died.
 		# A live owner and a guarded script session are left alone.
 		[ ! -x "$CONTENT_CLIENT" ] || "$CONTENT_CLIENT" recover
@@ -582,14 +619,15 @@ first_game() {
 # The result of that game. Without one its owner died, which counts as killed.
 join_first_game() {
 	local pid= start= began= result= ignored
-	IFS=' ' read -r pid start began ignored <"$FIRST_GAME" || return 137
-	FIRST_GAME_OWNER="$pid $start"
-	printf 'bird first game owner=%s began=%s joined uptime=' "$pid" "$began"
-	uptime_now
-	"$PIDWAIT" --wait-exact "$pid" "$start" ||
-		while content_process_identity_status "$pid" "$start"; do usleep 20000; done
-	FIRST_GAME_OWNER=
-	IFS=' ' read -r ignored ignored ignored result <"$FIRST_GAME" || :
+	IFS=' ' read -r pid start began result <"$FIRST_GAME" || return 137
+	if [ -z "$result" ]; then
+		printf 'bird first game owner=%s began=%s joined uptime=' "$pid" "$began"
+		uptime_now
+		"$PIDWAIT" --wait-exact "$pid" "$start" ||
+			while content_process_identity_status "$pid" "$start"; do usleep 20000; done
+		[ ! -s "$FIRST_GAME_LOG" ] || printf '%s\n' "$(<"$FIRST_GAME_LOG")"
+		IFS=' ' read -r ignored ignored ignored result <"$FIRST_GAME" || :
+	fi
 	case "$result" in ''|*[!0-9]*) return 137 ;; esac
 	return "$result"
 }
@@ -726,6 +764,7 @@ run_import_saves() {
 # is, or that the card could not take it, until A or B.
 run_problem_report() {
 	local name
+	settle_logs
 	if name=$("$CRASHLOG" report); then
 		printf 'bird problem report saved=%s\n' "$name"
 		"$INPUT_TESTER" --problem-report "$name" || :
@@ -910,9 +949,9 @@ settle_launcher() {
 	printf 'bird menu=%s next=%s\n' "$MENU_NAME" "$LAUNCHER"
 }
 
+# It has ended. What it chose comes first, its log when a menu is up again.
 archive_early_launcher() {
-	[ -f "$EARLY_LOG" ] && cp -f "$EARLY_LOG" "$LOG_DIR/early-initramfs-latest.log"
-	rm -f "$EARLY_PID"
+	EARLY_DUE=ended
 }
 
 early_launcher_adoptable() {
@@ -965,8 +1004,6 @@ accept_early_frame() {
 				EARLY_ACCEPT_REASON=owner-invalid
 				return 2
 			fi
-			[ -f "$EARLY_LOG" ] && \
-				cp -f "$EARLY_LOG" "$LOG_DIR/early-initramfs-latest.log"
 			EARLY_ACCEPT_REASON=first-frame
 			printf 'bird accepted initramfs first frame pid=%s uptime=' "$pid"
 			uptime_now
@@ -1003,6 +1040,8 @@ adopt_early_launcher() {
 
 	printf 'bird adopted persistent initramfs launcher pid=%s uptime=' "$pid"
 	uptime_now
+	EARLY_DUE=open
+	settle_logs
 	# pidfd_open + ppoll sleeps inside the kernel. The supervisor does no
 	# periodic kill(2), /proc scan or timer wakeup while Bird owns the menu.
 	if ! "$PIDWAIT" "$pid"; then
@@ -1182,9 +1221,10 @@ run_portmaster() {
 }
 
 # A restarted supervisor must honor an armed crash guard from its predecessor
-# before adopting or starting any launcher process. A first game that runs
-# already is waited for below instead, where its result is wanted.
-[ -s "$FIRST_GAME" ] && [ -e "$HANDOFF_ACTION" ] || wait_content_cleanup
+# before adopting or starting any launcher process. A first game that this
+# predecessor waited for is ours to wait for again, now without its result.
+[ ! -s "$FIRST_GAME" ] || [ -e "$HANDOFF_ACTION" ] || join_first_game || :
+wait_content_cleanup
 start_save_adoption
 start_library_index
 start_app_hooks
@@ -1278,6 +1318,7 @@ while :; do
 		menu_crashed
 		continue
 	fi
+	settle_logs
 	after_game_start
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"

@@ -147,6 +147,8 @@ for PRESSURE in cpu io memory; do
 done
 snapshot_file early-launcher "$RUN_ROOT/muos/initramfs-launcher.log"
 snapshot_file supervisor /storage/bird-data/Bird/log/stock-root-supervisor.log
+# Until a menu has been up again, its lines of this boot stand in memory.
+snapshot_file supervisor-first "$RUN_ROOT/bird/stock-root-supervisor.log"
 snapshot_file content /storage/bird-data/Bird/log/stock-root-content-latest.log
 snapshot_file content-exit /storage/bird-data/Bird/log/content-exit-latest.log
 snapshot_file launch-request "$REQUEST"

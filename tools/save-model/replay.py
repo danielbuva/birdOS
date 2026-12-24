@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Compare the save model with birdOS's own save code.
+
+usage: replay.py [--runs N] [--steps N] [--seed S]
+
+record.c runs the real code (bird-pair.h, bird-close.h, bird-handover.h,
+bird-resume.h, bird-save-queue.h) through random orders of starts, saves,
+closings, writers, kills and a full card. replay.blood has to allow every step
+and end each with the same files. The same logs then have to refute the model
+with one of its rules left out. Needs Linux, cc, zlib and Blood. Everything is
+made in a temporary folder.
+"""
+import argparse
+import concurrent.futures
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SYSTEM = HERE.parent / "system"
+
+
+def part(patch, first, last):
+    """Added lines of a patch, as test-source-system.sh takes them."""
+    lines = (SYSTEM / patch).read_text().splitlines()
+    a = lines.index(first)
+    b = next(i for i in range(a, len(lines)) if (lines[i] == last if last == "+}" else lines[i].startswith(last)))
+    return "\n".join(line[1:] for line in lines[a:b + 1]) + "\n"
+
+
+def build(tmp):
+    (tmp / "dynamic").mkdir()
+    for name in ("dynamic/dylib.h", "lrc_hash.h", "configuration.h", "core_option_manager.h"):
+        (tmp / name).touch()
+    (tmp / "resume-api.h").write_text(part("bird-resume.patch", "+enum bird_resume_phase", "+}"))
+    (tmp / "pair-api.h").write_text(part("bird-pair.patch", "+enum bird_pair_result", "+void bird_slot_end"))
+    subprocess.run(["cc", "-std=gnu11", "-D_GNU_SOURCE", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                    "-Wno-unused-parameter", "-Wno-missing-field-initializers", f"-I{tmp}", f"-I{SYSTEM}",
+                    HERE / "record.c", "-lz", "-o", tmp / "record"], check=True)
+
+
+def record(job):
+    tmp, seed, steps = job
+    home = tmp / f"run-{seed}"
+    home.mkdir()
+    out = subprocess.run([tmp / "record", str(seed), str(steps)], cwd=home, capture_output=True, text=True, timeout=120)
+    if out.returncode:
+        raise SystemExit(f"record {seed}: {out.returncode}\n{out.stdout[-2000:]}\n{out.stderr}")
+    shutil.rmtree(home)
+    return out.stdout
+
+
+def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("--runs", type=int, default=600)
+    ask.add_argument("--steps", type=int, default=150)
+    ask.add_argument("--seed", type=int, default=1)
+    ask = ask.parse_args()
+    tmp = Path(tempfile.mkdtemp(prefix="replay-"))
+    try:
+        build(tmp)
+        jobs = [(tmp, ask.seed + n, ask.steps) for n in range(ask.runs)]
+        with concurrent.futures.ThreadPoolExecutor(4 * (os.cpu_count() or 1)) as pool:
+            logs = list(pool.map(record, jobs))
+        out = ["namespace saves", "pub fn recorded(n: u32) -> str {"]
+        for n, log in enumerate(logs):
+            text = ''.join(chr(97 + int(x) // 16) + chr(97 + int(x) % 16) for x in log.split())
+            out.append(f'    if n == {n}u32 {{ return "{text}" }}')
+        out += ['    ""', "}"]
+        out += [f'test "replay: the model allows what the code did" {{ assert refused({len(logs)}u32, 0u8, true) == 0u32 }}',
+                'test "replay: a rule less is noticed" {',
+                f"    for how: u8 in 1..9u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}"]
+        shutil.copytree(HERE, tmp / "model", ignore=shutil.ignore_patterns("*_tests.blood", "exfat-cut", "__pycache__"))
+        (tmp / "model/logs.blood").write_text("\n".join(out) + "\n")
+        print(f"{len(logs)} logs, {sum(len(x.splitlines()) - 1 for x in logs)} events")
+        subprocess.run(["blood", "pkg", "lock"], cwd=tmp / "model", check=True, capture_output=True)
+        found = subprocess.run(["blood", "test", "-k", "replay", "--show-output", "--timeout=600"], cwd=tmp / "model",
+                               capture_output=True, text=True)
+        print("\n".join(dict.fromkeys((found.stdout + found.stderr).splitlines())))
+        return found.returncode
+    finally:
+        shutil.rmtree(tmp)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

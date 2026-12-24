@@ -26,7 +26,7 @@
  
  /* An automatic state and the battery files it belongs with. */
  enum bird_pair_result
-@@ -115,6 +123,14 @@
+@@ -115,6 +123,16 @@
  bool bird_record_publish(struct bird_record *record, bool closing);
  bool bird_record_commit(const char *path, const void *state, size_t size,
        struct bird_record *record, bool compress, bool worker);
@@ -37,6 +37,8 @@
 +bool bird_state_pending(const char *path);
 +bool bird_state_held(const char *path);
 +bool bird_state_settle(const char *path);
++bool bird_state_commit(const char *path, const void *state, size_t size,
++      struct bird_record *record, bool compress, bool worker);
 +struct intfstream_internal *bird_state_open(const char *path);
  void bird_record_restore(const struct bird_record *record);
  void bird_record_free(struct bird_record *record);
@@ -84,7 +86,7 @@
   * content_load_ram_file:
 --- a/tasks/task_save.c
 +++ b/tasks/task_save.c
-@@ -395,8 +395,17 @@
+@@ -395,8 +395,16 @@
     if (job->record)
     {
        job->published = bird_record_publish(job->record, true);
@@ -98,9 +100,8 @@
 +         job->thumbnail = NULL;
 +      }
 +      else
-+         job->written = job->data && bird_state_settle(job->path) &&
-+               bird_record_commit(job->path, job->data,
-+                  job->size, job->record, job->compress, true);
++         job->written = job->data && bird_state_commit(job->path,
++               job->data, job->size, job->record, job->compress, true);
        bird_record_free(job->record);
     }
     free(job->data);
@@ -131,7 +132,7 @@
        struct bird_record *record = bird_record_capture();
        bool published = record && bird_record_publish(record, closing);
 -      written = record && bird_record_commit(path, serial_data, _len, record,
-+      written = record && (!closing || bird_state_settle(path)) && bird_record_commit(path, serial_data, _len, record,
++      written = record && (closing ? bird_state_commit : bird_record_commit)(path, serial_data, _len, record,
              settings->bools.savestate_file_compression, false);
        if (closing && (!published || !written))
           bird_save_failed();

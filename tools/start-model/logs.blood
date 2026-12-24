@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Empty here. replay.py writes the recorded starts over this file in its copy.
+namespace sm
+
+pub fn recorded(_n: u32) -> Vec<u16> { [] }

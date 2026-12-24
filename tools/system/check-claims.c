@@ -24,6 +24,7 @@
 #define PATH_MAX_LENGTH 4096
 #define RETRO_VFS_FILE_ACCESS_READ 0
 #define RARCH_LOG(...) ((void)0)
+#define RARCH_ERR(...) ((void)0)
 typedef struct intfstream_internal { char path[PATH_MAX_LENGTH]; } intfstream_t;
 static intfstream_t *intfstream_open_rzip_file(const char *path, int mode)
 {
@@ -67,6 +68,10 @@ static bool bird_record_seal(const void *state, size_t *length, struct bird_reco
 
 #include "bird-close.h"
 #include "bird-handover.h"
+
+bool bird_record_commit(const char *path, const void *state, size_t size,
+      struct bird_record *record, bool compress, bool worker)
+{ (void)path; (void)state; (void)size; (void)record; (void)compress; (void)worker; return false; }
 
 static char state[8192], game[PATH_MAX_LENGTH];
 static bool keep_next;

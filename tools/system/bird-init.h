@@ -178,15 +178,17 @@ static const struct service services[] = {
       .argv = ARGV("/flash/bird/bird-powerstate", "--charge-policy"),
       .restart = ON_FAILURE, .restart_ms = 1000 },
     /* Without it no game starts and nothing in the menu switches the handheld
-     * off. So it starts again, and also when rocknix-automount failed. */
+     * off. So it starts again whatever ended it (it ends with 0 on a stray
+     * TERM), and also when rocknix-automount failed. */
     { .name = "essway", .kind = SIMPLE, .after = "rocknix-automount seatd",
-      .argv = ARGV("/flash/bird/supervisor.sh"), .restart = ON_FAILURE, .restart_ms = 1000,
+      .argv = ARGV("/flash/bird/supervisor.sh"), .restart = ALWAYS, .restart_ms = 1000,
       .restart_backs_off = true, .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
       .env = ENV("BIRD_INLINE_PANEL=1") },
     /* A game chosen before the shell above is there (bird-first.h). Off until
      * it is measured on a unit: only a card with this file starts it. */
-    { .name = "bird-first-game", .kind = ONESHOT, .after = "rocknix-automount", .ignore_failure = true,
-      .if_exists = "/storage/bird-data/Bird/dev/first-game", .stop_ms = 20000,
+    { .name = "bird-first-game", .kind = ONESHOT, .after = "rocknix-automount seatd", .ignore_failure = true,
+      /* Shorter than essway's, whose shell waits for a stuck one to be killed. */
+      .if_exists = "/storage/bird-data/Bird/dev/first-game", .stop_ms = 18000,
       .argv = ARGV("/usr/bin/bird-scope", "first") },
     /* bird-ready compares what the start-up scripts would write and hands
      * over to them (/flash/bird/bird-autostart) at the first difference.
@@ -201,12 +203,14 @@ static const struct service services[] = {
     /* A game may start now, and would wait at about 200 places for the card
      * and the unpacking. Bring RetroArch, its libraries and the driver into
      * memory first (docs/SD_CARD.md). The other devices can wait a second.
-     * It reads block by block, so other card reads hardly wait for it. */
+     * It reads block by block, so other card reads hardly wait for it. It takes
+     * a second. If a read hangs, the drivers below are loaded without it. */
     { .name = "bird-readahead", .kind = ONESHOT, .after = "rocknix-autostart", .nice = 19, .idle_io = true,
-      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
-    /* Then what most people start again: the game played last, and its core. */
+      .ignore_failure = true, .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
+    /* Then what most people start again: the game played last, and its core.
+     * The second card waits for it, but not for a read that hangs. */
     { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-readahead", .nice = 19, .idle_io = true,
-      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "last") },
+      .ignore_failure = true, .wait_ms = 10000, .argv = ARGV("/usr/bin/bird-ready", "last") },
     /* The drivers of the USB ports for accessories are modules. Loading them
      * reads kmod from the card, so applications come first. bird-dev-watch
      * hears of what is plugged in. The USB cable's port is in the kernel. */
@@ -215,8 +219,10 @@ static const struct service services[] = {
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
      * systemd-hwdb-update: compiled only when a rule file is nonempty, with
      * /run seen as /etc/udev so it writes /run/hwdb.bin. Otherwise libudev
-     * reads the image's prebuilt database. Before the remaining devices. */
+     * reads the image's prebuilt database. Before the remaining devices,
+     * which do without a rule file that takes too long. */
     { .name = "bird-hwdb", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
+      .wait_ms = 10000,
       .binds = ARGV("/run /etc/udev"),
       .argv = ARGV("/bin/sh", "-c",
                    "for f in /storage/.config/hwdb.d/*.hwdb; do [ -s \"$f\" ] || continue; "

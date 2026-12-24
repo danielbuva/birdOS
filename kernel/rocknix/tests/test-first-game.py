@@ -59,23 +59,32 @@ static int run_game(const char *request)
 int main(void) { return first_game(); }
 '''
 BENCH = """set -u
-FIRST_GAME=$RUN/first-game FIRST_GAME_OWNER= REQUEST=$RUN/bird-launch-request
+FIRST_GAME=$RUN/first-game FIRST_GAME_LOG=$RUN/log REQUEST=$RUN/bird-launch-request
 PIDWAIT=$RUN/../pidwait PROCESS_PROC_ROOT=/proc
 uptime_now() { echo 1.00; }
+HANDOFF_ACTION=$RUN/bird-launch-action CONTENT_CLIENT=$RUN/../client BACKGROUND_NETWORK_CLEANUP_STATE=
 usleep() { sleep 0.02; }
+systemctl() { echo "$*" >>"$RUN/asked"; sleep 0.3; kill -"${ENDS:-TERM}" "$(cut -d' ' -f1 "$FIRST_GAME")"; }
+content_cleanup_pending() { [ -e "$RUN/lease" ]; }
 """ + "".join(re.search(rf"^{name}\(\) {{\n.*?^}}\n", shell, re.M | re.S)[0]
-              for name in ("content_process_identity_status", "first_game", "join_first_game")) + """
+              for name in ("content_process_identity_status", "wait_content_cleanup", "stop_first_game",
+                           "first_game", "join_first_game")) + """
 run_content() {
 	if [ -n "${2-}" ]; then join_first_game; else echo shell >>"$RUN/ran"; return 0; fi
 }
-first_game
 """
 
 
 with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     tmp = Path(tmp)
     (tmp / "first.c").write_text(SOURCE)
-    (tmp / "shell.sh").write_text(BENCH)
+    (tmp / "shell.sh").write_text(BENCH + "first_game\n")
+    # A shell that starts again, and one that is told to end.
+    first_lines = re.search(r"^\[ ! -s \"\$FIRST_GAME\" \].*?^wait_content_cleanup$", shell, re.M | re.S)[0]
+    (tmp / "again.sh").write_text(BENCH + first_lines + "\n")
+    (tmp / "ended.sh").write_text(BENCH + "stop_first_game\n")
+    (tmp / "client").write_text('#!/bin/sh\necho "$1" >>"$RUN/client"\nrm -f "$RUN/lease"\n')
+    (tmp / "client").chmod(0o755)
     menu = tmp / "menu"
     shutil.copy(shutil.which("sleep"), menu)
     other = tmp / "other"
@@ -164,6 +173,48 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     result = subprocess.run([bash, tmp / "shell.sh"], env=dict(os.environ, RUN=str(run)), capture_output=True, text=True)
     assert result.returncode == 137 and not (run / "ran").exists() and not result.stderr, result
 
+    # The rest of the shell's life with a game that is on record. `owner` runs for
+    # `seconds`, then its lease goes; its result comes only from itself.
+    def life(name, script, seconds, action=False, result="", **env):
+        run = tmp / name
+        run.mkdir()
+        (run / "lease").touch()
+        if action:
+            (run / "bird-launch-action").write_text("10\n")
+        owner = subprocess.Popen(["sh", "-c", f"sleep {seconds}; rm -f '{run}/lease'"], start_new_session=True)
+        ticks = Path(f"/proc/{owner.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        (run / "first-game").write_text(f"{owner.pid} {ticks} 0.57{result}\n")
+        (run / "log").write_text("from the owner\n")
+        began = time.monotonic()
+        done = subprocess.run([bash, tmp / script], env=dict(os.environ, RUN=str(run), **env), capture_output=True, text=True)
+        took = time.monotonic() - began
+        alive = owner.poll() is None
+        subprocess.run(["pkill", "-KILL", "-s", str(owner.pid)])
+        owner.wait()
+        assert not done.stderr.replace("Terminated", "").strip(), done
+        read = lambda file: (run / file).read_text().split("\n")[:-1] if (run / file).exists() else []
+        return took, alive, read("asked"), read("client"), done.stdout
+
+    # Started again in mid-game: it waits for the owner, without a single `recover`.
+    took, alive, _, recovered, out = life("again", "again.sh", 0.6)
+    assert took > 0.5 and not alive and not recovered and "from the owner" in out, (took, alive, recovered, out)
+    # Its first start, with the game still to be answered for: no waiting here, either.
+    took, alive, _, recovered, _ = life("answer", "again.sh", 3, action=True)
+    assert took < 0.5 and alive and not recovered
+    # The owner is gone but its lease stayed: recovered once.
+    run = tmp / "leftover"
+    run.mkdir()
+    (run / "lease").touch()
+    (run / "first-game").write_text("4194303 5 0.57\n")
+    subprocess.run([bash, tmp / "again.sh"], env=dict(os.environ, RUN=str(run)), check=True, capture_output=True)
+    assert (run / "client").read_text() == "recover\n"
+    # Told to end before it has joined, also with an owner that only a kill ends.
+    for ends in ("TERM", "KILL"):
+        took, alive, asked, _, _ = life("end" + ends, "ended.sh", 5, action=True, ENDS=ends)
+        assert not alive and asked == ["--no-block stop bird-first-game"] and 0.25 < took < 2, (took, alive, asked)
+    # Long over: nothing to end.
+    assert life("over", "ended.sh", 2, result=" 0")[2] == []
+
     # Both at the same moment, many times: one start, whoever wins.
     def race(i):
         ran, record, _, _ = scene(f"race{i}", shells=1, menu_s=0.05 + i % 7 / 1000)
@@ -174,5 +225,4 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         winners = list(pool.map(race, range(60)))
     # What starts the shell's part must not start a game that is on record.
     assert '10) consume_handoff_action && first_game ;;' in shell
-    assert '[ -s "$FIRST_GAME" ] && [ -e "$HANDOFF_ACTION" ] || wait_content_cleanup\n' in shell
-print(f"PASS first game: {len(jobs) + 3} cases, 60 races ({winners.count('first')} to the program, {winners.count('shell')} to the shell)")
+print(f"PASS first game: {len(jobs) + 9} cases, 60 races ({winners.count('first')} to the program, {winners.count('shell')} to the shell)")
