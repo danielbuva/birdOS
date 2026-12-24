@@ -629,6 +629,35 @@ class Scanner:
         return paths()
 
 
+def scummvm_hooks(paths: Paths, scanner: Scanner) -> int:
+    """A ScummVM game is a folder, and the menu lists files. Leave an empty
+    .scummvm file in a game folder that has none: the core then finds out what
+    the game is (scummvm-hook.patch). Only folders without one are looked into,
+    and nothing that exists is written over."""
+
+    key = "ROMS/SCUMMVM"
+    made = 0
+    for name in scanner.new.get(key, [None, [], []])[1]:
+        if any(files for folder, (_, _, files) in scanner.new.items()
+               if folder == f"{key}/{name}" or folder.startswith(f"{key}/{name}/")):
+            continue
+        folder = paths.roms / "SCUMMVM" / name
+        # An archive often unpacks as a folder inside a folder of the same game.
+        for _ in range(3):
+            entries = [e for e in list_dir(folder) if not hidden(e.name)]
+            if len(entries) != 1 or not entries[0].is_dir(follow_symlinks=False):
+                break
+            folder = folder / entries[0].name
+        if not any(e.is_file(follow_symlinks=False) for e in entries):
+            continue
+        try:
+            with open(folder / f"{name}.scummvm", "xb"):
+                made += 1
+        except OSError:
+            pass                            # there already, or a name too long
+    return made
+
+
 def scan_folders(paths: Paths, scanner: Scanner):
     games, media = {}, {}
     for system in CATALOG.SYSTEMS:
@@ -986,6 +1015,10 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     state = load_state(paths, args.force, schema)
     scanner = Scanner(state.get("dirs", {}), gate, started_ns)
     sources = scan_folders(paths, scanner)
+    # A card that keeps its own layout is left as it is.
+    if normalizer and not args.dry_run and scummvm_hooks(paths, scanner):
+        scanner = Scanner(scanner.old, gate, time.time_ns())
+        sources = scan_folders(paths, scanner)
     second_file = args.second
     if second_file is None and args.data_root == DEVICE_DATA:
         second_file = SECOND_CARD

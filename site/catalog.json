@@ -1518,7 +1518,7 @@
    "id": "sys-scummvm",
    "group": "computers",
    "name": "Scummvm",
-   "desc": "ScummVM. One folder per game, with a Name.scummvm file in it that holds the game ID.",
+   "desc": "ScummVM. One folder per game.",
    "packs": [
     "core-scummvm"
    ],

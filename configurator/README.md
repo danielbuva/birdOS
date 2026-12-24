@@ -244,7 +244,9 @@ about 5.7 MB packed. All 16 cross-compile for the Cortex-A53; CHIP-8, WASM-4
 and Doom also ran frames under emulation. None is built into a SYSTEM or tried
 on a handheld, and their pack sizes are from the cloud's compiler.
 
-ScummVM needs one folder per game with a `Name.scummvm` file in it that holds the game ID. The core also
+ScummVM needs one folder per game in `ROMS/SCUMMVM`. A folder with no `.scummvm` file gets an empty one
+from the card's index, after boot, and the core then finds out which game it is (`scummvm-hook.patch`); a
+file that holds a game ID still works. Folders on a second card are not touched. The core also
 takes its themes, fonts and engine files from the system (`scummvm-data.patch`), so a card needs none; a
 `scummvm/theme` or `scummvm/extra` folder in the bios folder still wins.
 
