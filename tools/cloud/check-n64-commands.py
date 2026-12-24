@@ -235,6 +235,52 @@ def shown(scene):
     aside(scene, True)
 
 
+def figure(scene):
+    """Shapes in small pictures of the three kinds the chip draws to, each then laid on the screen."""
+    cmd, at = scene.cmd, scene.at
+    scene.shape(20, 40, 32, 32, RED)
+    scene.want(20, 40, 32, 32, RED, "a shape from before the small pictures")
+    for number, (kind, bits, color, seen, what) in enumerate((
+            (0, 2, GREEN, GREEN, "a colour in two bytes"), (0, 3, YELLOW, YELLOW, "a colour in four bytes"),
+            (4, 1, sprites.GREY, sprites.GREY, "a byte of light"))):
+        small, place = scene.keep(bytes(32 * 32 * 4)), kind << 21 | bits << 19
+        cmd(0xE7000000)
+        cmd(0xFF000000 | place | 31, small)
+        cmd(0xED000000, 32 * 4 << 12 | 32 * 4)
+        cmd(0xEF000000 | 3 << 20)
+        cmd(0xF7000000, 0)
+        cmd(0xF6000000 | 31 * 4 << 12 | 31 * 4, 0)
+        cmd(0xDC080008, scene.keep(struct.pack(">8h", 64, 64, 0x1FF, 0, 64, 64, 0x1FF, 0)))
+        scene.pixels(SHADE)
+        scene.shape(80, 60, 160, 120, color)                # a half of the picture each way
+        cmd(0xE7000000)
+        cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+        cmd(0xED000000, 1280 << 12 | 960)
+        cmd(0xDC080008, scene.view())
+        scene.pixels(TEXTURE)
+        cmd(0xFCFFFFFF, 0xFFFCF279)                         # the texture with its own alpha
+        cmd(0xFD000000 | place | 31, small)
+        line = (32 << min(bits, 2) >> 1) // 8
+        cmd(0xF5000000 | place | line << 9, 7 << 24)
+        cmd(0xE6000000)
+        cmd(0xF4000000, 7 << 24 | 31 * 4 << 12 | 31 * 4)
+        cmd(0xE7000000)
+        cmd(0xF5000000 | place | line << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+        cmd(0xF2000000, 31 << 14 | 31 << 2)
+        cmd(0xD7000002, 0xFFFFFFFF)
+        x = 80 + 60 * number
+        scene.shape(x, 100, 32, 32, BLUE, inside=(32, 32))
+        scene.want(x + 8, 108, 16, 16, seen, f"the figure, {what}")
+        scene.want(x, 100, 32, 8, (0, 0, 0), f"what is around it, {what}")
+        if bits == 2:
+            scene.pixels(TEXTURE, CLEAR)
+            cmd(0xFCFFFFFF, 0xFFFCF279)
+            scene.shape(x, 160, 32, 32, BLUE, inside=(32, 32))
+            scene.want(x + 8, 168, 16, 16, seen, "the figure cut out")
+            scene.want(x, 160, 32, 8, BACK, "nothing around the figure cut out")
+        cmd(0xD7000000)
+
+
 def forced(scene):
     """A matrix used in place of the two multiplied, and back to those."""
     other = scene.matrix(48, 0)
@@ -366,6 +412,7 @@ SCENES = {
     "a matrix forced": (forced, {}),
     "a small picture beside the screen": (aside, {}),
     "a small picture as a texture": (shown, {}),
+    "shapes in small pictures": (figure, {}),
     "matrices multiplied by command": (multiplied, {"name": named(b"F3DEX.NoN   fifo 2.04H")}),
     "both sides hidden": (both_sides, {}),
     "a texture, wider and higher": (textured, {}),
