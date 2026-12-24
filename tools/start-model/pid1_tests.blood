@@ -202,12 +202,14 @@ test "a power off from outside the supervisor, at any moment" {
     assert safe("power off from anywhere", r)
     assert live("power off from anywhere", r, 1u8)
 }
-// supervisor.sh ends with 0 on a signal. on-failure doesn't bring it back.
-test "a supervisor that ends with status 0 stays away" {
+// supervisor.sh ends with 0 on a signal. Until 7e5041df only a failure brought it back.
+test "a supervisor that ends with status 0 comes back" {
     let r = one(ESSWAY, 0u8)
     r.may_quit = bit(ESSWAY)
     assert safe("essway quits", r)
-    assert !live("essway quits", r, 0u8)
+    assert live("essway quits", r, 0u8)
+    r.essway_failure_only = true
+    assert !live("essway quits, failure only", r, 0u8)
 }
 // Asked for while everything starts. NetworkManager uses iwd without waiting for it:
 // bird-network.sh asks for iwd first and waits, so it is left out here.
