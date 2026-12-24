@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
-"""Stopover's own flap sounds, made from noise and two damped tones: one flap
-(a row lit) and a clatter (a board turning). Nothing is recorded or taken from
-anywhere. Writes apps/stopover/sounds/; --check fails if stale.
-Kept ready for when a theme can bring menu sounds; nothing plays them yet."""
+"""Stopover's own menu sounds, made from noise and two damped tones: one flap
+landing (a move) and short flutters of them (a board turning). Nothing is
+recorded or taken from anywhere (docs/FRONTENDS.md, A look's sounds).
+
+    generate-sound.py OUT      write move.wav, open.wav, back.wav, value.wav, error.wav"""
 import math
 import pathlib
 import random
 import struct
 import sys
 import wave
-import io
-
-OUT = pathlib.Path(__file__).resolve().parents[2] / "apps/stopover/sounds"
 RATE = 48000
 
 
@@ -31,42 +29,42 @@ def flap(seed, gain):
     return samples
 
 
-def clatter():
-    r = random.Random(7)
-    mix = [0.0] * int(RATE * 0.42)
+def flutter(seed, flaps, first, last, gap):
+    """Flaps one after another, `first` loud to `last`, about `gap` ms apart."""
+    r = random.Random(seed)
+    mix = [0.0] * int(RATE * ((flaps * gap * 1.4) / 1000 + 0.03))
     at = 0.0
-    for n in range(34):
-        fade = 1.0 - n / 48
-        for i, sample in enumerate(flap(100 + n, r.uniform(0.35, 0.8) * fade)):
+    for n in range(flaps):
+        level = first + (last - first) * n / max(1, flaps - 1)
+        for i, sample in enumerate(flap(seed * 100 + n, r.uniform(0.7, 1.0) * level)):
             mix[int(at * RATE) + i] += sample
-        at += r.uniform(0.006, 0.015)
+        at += r.uniform(0.6, 1.4) * gap / 1000
     return mix
 
 
-def data(samples):
-    out = io.BytesIO()
-    with wave.open(out, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(RATE)
-        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, s)) * 24000)) for s in samples))
-    return out.getvalue()
+def sounds():
+    """name: its samples and the loudest of them, of 32767."""
+    return {
+        "move": (flap(1, 1.0), 3600),
+        "open": (flutter(7, 24, 1.0, 0.3, 11), 4600),
+        "back": (flutter(8, 14, 0.9, 0.3, 11), 4200),
+        "value": (flutter(9, 3, 0.8, 1.0, 14), 3000),
+        "error": (flutter(10, 2, 1.0, 1.0, 90), 5000),
+    }
 
 
-def main():
-    stale = []
-    for name, samples in (("flap.wav", flap(1, 0.9)), ("clatter.wav", clatter())):
-        path, made = OUT / name, data(samples)
-        if "--check" in sys.argv:
-            if not path.exists() or path.read_bytes() != made:
-                stale.append(name)
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(made)
-        print(path, len(made))
-    if stale:
-        sys.exit("stale: " + " ".join(stale))
+def write(out):
+    out.mkdir(parents=True, exist_ok=True)
+    for name, (samples, peak) in sounds().items():
+        top = max(abs(s) for s in samples)
+        with wave.open(str(out / f"{name}.wav"), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(RATE)
+            w.writeframes(b"".join(struct.pack("<h", round(s / top * peak)) for s in samples))
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) != 2:
+        sys.exit("usage: generate-sound.py OUT")
+    write(pathlib.Path(sys.argv[1]))
