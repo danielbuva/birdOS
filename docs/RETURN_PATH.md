@@ -114,7 +114,8 @@ about 70 E.
 
 **Left, in order:**
 
-1. **What an arcade game does with 160 ms more** (282 against 121 ms). Partly explained, [below](#an-arcade-games-160-ms-more).
+1. **What an arcade game does with 160 ms more** (282 against 121 ms). Measured on C and mostly explained,
+   [below](#an-arcade-games-160-ms-more). Two parts are cut for build 20, untried on a unit.
    The largest open number.
 2. **Sound, 15 ms.** Let it close beside the display.
 3. **Step 5 and 7 as one flip**: flip to the menu's picture instead of setting the mode, when the mode is the same. One refresh
@@ -143,10 +144,44 @@ TERM to the end of the process, median of 8 exits (range). Not a device result.
 - **The rest that the host sees** is small: freeing the game's memory, writing its settings and high scores, unloading the core, one checksum.
   FBNeo writes files while it closes, so all of it runs in turn, where a Game Boy game's save runs beside the closing.
 - **What the host can't see** is the display. Gambatte draws without a video thread and with 2 pictures, FBNeo with the thread and 3
-  (`bird_short_queue`). Closing then waits for more refreshes of 16.7 ms.
+  (`bird_short_queue`). Closing then waits for more refreshes: 3 to 10 ms on C, less than expected.
 - **Not it:** the screen's mode (the same 60 Hz for both), synchronous writes on exFAT (one a mount), copying the state (0.1 ms).
 
-**The measurement that settles it** is step 10 of [Needs C](#needs-c).
+**Measured on C**, build 17, 2026-12-24, ten exits each, median ms from the press to the end of the game / to the menu:
+
+| Run of [step 10](#needs-c) | Game over | Menu back (range) |
+| --- | --- | --- |
+| A: Street Fighter III (CPS3) as installed | 240 | 254 (249 to 265) |
+| C: the same, no video thread, 2 pictures | 230 | 251 (238 to 267) |
+| D: Game Boy with the video thread and 3 pictures | 104 | 123 (107 to 134) |
+| E: Game Boy as installed | 81 | 99 (90 to 104) |
+
+So the thread and the longer queue cost a Game Boy game 23 ms, but an arcade game 3 to 10. They are not the main part. One recorded exit of A, a sample a
+millisecond, main thread:
+
+| ms | What | What is done about it |
+| --- | --- | --- |
+| 0 to 38 | FBNeo finishes its picture | Nothing |
+| 38 to 95 | Copies the position, 10.3 MB, into new memory, 4 KB at a time | Large pages, below |
+| 95 to 150 | Almost only `malloc` and `free` | The list of names, which `fbneo-start.patch` never builds. On main |
+| 150 to 183 | Waits for another thread, probably the video thread | [`quick-close`](#needs-c), step 9 |
+| 183 to 206 | Gives memory back | Smaller without the names |
+| 206 to 245 | Waits for the thread that hands the position over | Beside the closing, below |
+
+**The last 39 ms are no compression.** From the source, that thread takes a checksum of the 10.3 MB (`crc32` lives in zlib) and copies them to RAM for the
+writer behind the menu. It only started after the core had closed, because a core that writes files while it closes must be done before the
+position can name those files. That holds for the record, a few hundred bytes, not for the position.
+[bird-early.patch](../tools/system/bird-early.patch), for build 20:
+
+1. For FinalBurn Neo, MAME 2003-Plus, Nestopia and fake-08, checksum and copy run beside the closing, on another processor core. Afterwards only
+   the record is added and the file gets its name. Until then it has none, so a killed game leaves nothing half done. The battery save still goes to the card first
+   and waits for nothing of this.
+2. For every core, a position of 4 MB or more is copied into 2 MB pages where the kernel has them free. N64 and Dreamcast positions gain too.
+
+Host, a stand-in core with a 10.3 MB position that takes 60 ms to close: 81.4 ms (79.7 to 84.5) before, 68.6 (68.1 to 74.7) after, n=12 each. The copy into new
+memory alone: 4.2 ms with 4 KB pages, 2.8 with large ones. With a core that closes at once nothing changes.
+[check-handover.py](../tools/system/check-handover.py) now also kills the game at each file change in RAM on its way out, with an ordinary and with a late core:
+the next start always goes on from the whole new state, the battery save or the earlier pair. No handheld has run it.
 
 ## Where RetroArch spends its exit
 
@@ -343,3 +378,9 @@ measure what is left first.
     show the same amount. What A keeps over 121 ms after both is still unexplained, and only then is a sample by function needed.
     A large A minus C does not by itself allow the short queue in play: FBNeo has to pass its
     own [test](GAMING_STACK.md#retroarch-frame-queue-on-b) first.
+
+    Done for A, C and D on 2026-12-24, [results](#an-arcade-games-160-ms-more). B waits for a build with the patch.
+11. **The position beside the closing**, build with `bird-early.patch`: A of step 10 again, and one N64 and one Dreamcast game, ten exits each, against the
+    build before. Then five exits each after `echo never >/sys/kernel/mm/transparent_hugepage/enabled`, and `madvise` to put it back: that
+    shows what the large pages do. They must not make a single exit slower than the old range, which could happen when memory is in pieces: try it after an hour
+    of play too. Resume must continue at the last picture every time.

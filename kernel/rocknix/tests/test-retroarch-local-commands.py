@@ -53,10 +53,10 @@ CALL
 
 def listens(lines):
     text = "\n".join(lines)
-    start = text.index("int fd = socket_init(")
+    start = text.index("fd = socket_init(")
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp, "port.c")
-        source.write_text(PROGRAM.replace("CALL", text[start:text.index(";", start) + 1]))
+        source.write_text(PROGRAM.replace("CALL", "    int " + text[start:text.index(";", start) + 1]))
         subprocess.run([cc, "-D_GNU_SOURCE", "-o", Path(tmp, "port"), source], check=True)
         return subprocess.run([Path(tmp, "port")], check=True, text=True, capture_output=True).stdout.strip()
 

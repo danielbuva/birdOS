@@ -185,21 +185,83 @@ static void bird_claim_clear(const char *claim)
       closedir(dir);
 }
 
-/* Leave the state to a writer. False means the caller must save it. */
-bool bird_record_handover(const char *path, const void *state, size_t size,
+/* Some cores write files while they close, and the state names those files, so
+ * its record can only follow them. The state itself is final before that. This
+ * runs beside the closing: checksum and copy to RAM, which is nearly all of the
+ * work. The file has no name until bird_early_name(), so a game that is killed
+ * meanwhile leaves nothing behind. */
+void bird_state_early(const void *state, size_t size)
+{
+   enum { STEP = 65536 };   /* read once from memory, then from the cache */
+   const uint8_t *p   = (const uint8_t*)state;
+   const char *writer = getenv("BIRD_SAVE_WRITER");
+   uLong crc          = 0;
+   size_t done;
+   int fd             = -1;
+   if (size < 24 || (size & 7))
+      return;
+   size -= 8;   /* the record takes the place of the end block */
+   if (writer && !strcmp(writer, "1") && *bird_saving && *bird_pending && bird_ram_spare(size))
+      fd = open(bird_pending, O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
+   for (done = 0; done < size;)
+   {
+      size_t n = MIN(size - done, STEP), sent = 0;
+      crc      = crc32_z(crc, p + done, n);
+      while (fd >= 0 && sent < n)
+      {
+         ssize_t k = write(fd, p + done + sent, n - sent);
+         if (k > 0)
+            sent += k;
+         else if (k == 0 || errno != EINTR)
+         {
+            close(fd);
+            fd = -1;
+         }
+      }
+      done += n;
+   }
+   bird_early.state = state;
+   bird_early.size  = size;
+   bird_early.crc   = crc;
+   bird_early.fd    = fd;
+}
+
+/* Add the record and give the file its name, in the order of bird_rescue_write(). */
+static bool bird_early_name(const char *path, const struct bird_record *record)
+{
+   char from[48], file[96];
+   size_t sent = 0;
+   while (sent < record->length)
+   {
+      ssize_t n = write(bird_early.fd, record->block + sent, record->length - sent);
+      if (n > 0)
+         sent += n;
+      else if (n == 0 || errno != EINTR)
+         return false;
+   }
+   snprintf(file, sizeof(file), "%s/0.path", bird_pending);
+   if (!bird_save_buffer(file, path, strlen(path), false))
+      return false;
+   snprintf(from, sizeof(from), "/proc/self/fd/%d", bird_early.fd);
+   snprintf(file, sizeof(file), "%s/0.data", bird_pending);
+   return !linkat(AT_FDCWD, from, AT_FDCWD, file, AT_SYMLINK_FOLLOW);
+}
+
+static bool bird_handover(const char *path, const void *state, size_t size,
       struct bird_record *record, bool compress, struct screenshot_task_state *thumbnail)
 {
    struct bird_job job = {{0}};
    char file[96];
    struct bird_save *save;
    const char *writer = getenv("BIRD_SAVE_WRITER");
-   bool ok;
+   bool early, ok;
    /* bird_saving: only the final exit, whose owner starts the writer. */
    if (!writer || strcmp(writer, "1") || !*bird_saving || !*bird_pending || *path != '/')
       return false;
    snprintf(file, sizeof(file), "%s/0.path", bird_pending);
    if (!access(file, F_OK) || !bird_record_seal(state, &size, record))
       return false;
+   early        = bird_early.fd >= 0 && bird_early.state == state && bird_early.size == size;
    memcpy(job.tag, "BIRDJOB1", 8);
    job.compress = compress;
    job.keep     = record->keep;
@@ -207,9 +269,10 @@ bool bird_record_handover(const char *path, const void *state, size_t size,
    job.size     = (uint64_t)size + record->length;
    if (thumbnail && !bird_thumbnail_describe(thumbnail, path, &job.image))
       return false;
-   if (!bird_ram_spare(job.size + job.image.size))
+   if (!bird_ram_spare((early ? record->length : job.size) + job.image.size))
       return false;
-   ok = bird_rescue_write(0, path, state, size, record->block, record->length, false);
+   ok = early ? bird_early_name(path, record) :
+         bird_rescue_write(0, path, state, size, record->block, record->length, false);
    if (ok && job.image.size)
    {
       snprintf(file, sizeof(file), "%s/pixels", bird_pending);
@@ -225,6 +288,17 @@ bool bird_record_handover(const char *path, const void *state, size_t size,
       return bird_handed = true;
    bird_claim_clear(bird_pending);
    return false;
+}
+
+/* Leave the state to a writer. False means the caller must save it. */
+bool bird_record_handover(const char *path, const void *state, size_t size,
+      struct bird_record *record, bool compress, struct screenshot_task_state *thumbnail)
+{
+   bool ok = bird_handover(path, state, size, record, compress, thumbnail);
+   if (bird_early.fd >= 0)
+      close(bird_early.fd);
+   bird_early.fd = -1;
+   return ok;
 }
 
 bool bird_save_handed(void)
