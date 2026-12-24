@@ -149,12 +149,12 @@ leave_logs() {
 }
 
 if [ -z "$REQUEST_MODE" ]; then
-OLD_BOOT_ID= FIRST_OF_BOOT=
+OLD_BOOT_ID=
 [ ! -r "$LOG_BOOT_ID" ] || IFS= read -r OLD_BOOT_ID <"$LOG_BOOT_ID" || :
 if [ "$OLD_BOOT_ID" = "$BOOT_ID" ]; then
 	exec >>"$LOG" 2>&1
 else
-	LOGS_DUE=1 FIRST_OF_BOOT=1
+	LOGS_DUE=1
 	exec >>"$FIRST_LOG" 2>&1
 fi
 printf 'bird supervisor boot_id=%s release_id=%s start uptime=' \
@@ -1376,10 +1376,13 @@ YOU CAN CHOOSE THE THEME AGAIN.' || :
 
 # The menu of the start ended without saying what comes next: it crashed, or it
 # never drew and was stopped. A supervisor that started again finds no action
-# either, because the first one used it, so only the first of a boot judges.
+# either, because the first one used it, so it is judged once. The boot in the log
+# can't tell: it is not on the card before a menu is up, and a first game is not one.
+EARLY_JUDGED=${BIRD_EARLY_JUDGED:-/run/bird/early-menu-judged}
 early_menu_stopped() {
-	[ -n "$FIRST_OF_BOOT" ] && ! read_completed_handoff_action || return 0
-	leave_own_theme || :
+	[ ! -e "$EARLY_JUDGED" ] || return 0
+	: >"$EARLY_JUDGED"
+	read_completed_handoff_action || leave_own_theme || :
 }
 
 archive_early_launcher() {
