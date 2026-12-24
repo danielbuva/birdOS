@@ -7,6 +7,7 @@
  * touched and the hint line; nothing wakes up while nobody presses. */
 
 #include "assets.generated.h"
+#include "helpers.h"
 
 #define JW 720
 #define JH 480
@@ -74,8 +75,8 @@ static void jot_box(int x, int y, int w, int h, u32 tone) {
 
 static int jot_width(const char *text) {
     int n = 0;
-    if (xmb_coded(text)) return (int)string_length(text) * 6;
-    while (*text) (void)xmb_utf8(&text), n++;
+    if (jot_coded(text)) return (int)string_length(text) * 6;
+    while (*text) (void)jot_utf8(&text), n++;
     return n * JOT_CELL_W;
 }
 
@@ -83,14 +84,14 @@ static int jot_width(const char *text) {
  * last letter is two dots. */
 static int jot_text(int x, int y, const char *text, u32 tone, int limit) {
     int pen = x, end = x + limit;
-    if (xmb_coded(text)) { /* other languages: the menu's own letters */
+    if (jot_coded(text)) { /* other languages: the menu's own letters */
         if (y < jot_top || y + 8 > jot_bottom || limit < 6) return x;
         draw_text_limited(x * 2, y * 2 + 6, text, 2, tone, (u32)(limit / 6));
         return x + jot_width(text) < end ? x + jot_width(text) : end;
     }
     while (*text) {
         const char *next = text;
-        u32 code = xmb_utf8(&next);
+        u32 code = jot_utf8(&next);
         u32 index = code >= 32U && code < 127U ? code - 32U
                     : code >= 160U && code < 256U ? code - 160U + 95U
                     : code == 0x2019U ? (u32)('\'' - 32) : (u32)('?' - 32);
@@ -115,9 +116,9 @@ static void jot_right(int right, int y, const char *text, u32 tone) {
 
 /* A row's name as a title is written. */
 static const char *jot_item_name(u32 item, const char *name, char *out, u32 size) {
-    if (item >= ITEM_NODE && item < ITEM_SYSTEM) return xmb_title(name, out, size);
-    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) return xmb_system(name, out, size);
-    return xmb_name(name, out, size);
+    if (item >= ITEM_NODE && item < ITEM_SYSTEM) return jot_title(name, out, size);
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) return jot_system(name, out, size);
+    return jot_name(name, out, size);
 }
 
 static u32 jot_key_icon(const char *key) {
@@ -158,20 +159,20 @@ static u32 jot_item_icon(u32 item) {
 
 static void jot_title_bar(u32 root, u32 level) {
     char text[64], title[64];
-    struct xmb_date now = xmb_now();
+    struct jot_date now = jot_now();
     u32 length = 0U;
     int right = 354;
     jot_fill(0, 0, JW / 2, 17, JOT_INK);
-    const char *name = xmb_title(menu_node[root].label, title, sizeof(title));
+    const char *name = jot_title(menu_node[root].label, title, sizeof(title));
     int end = jot_text(6, 2, name, JOT_PAPER, 110);
     if (level) {
         u32 node = view == VIEW_MENU ? menu_page : view_node();
         const char *under = 0;
         char words[64];
         if (view == VIEW_GAMES && active_system != ports_system(&catalog))
-            under = xmb_system(catalog_system_name(active_system), words, sizeof(words));
+            under = jot_system(catalog_system_name(active_system), words, sizeof(words));
         else if (node != root)
-            under = xmb_title(menu_node[node].label, words, sizeof(words));
+            under = jot_title(menu_node[node].label, words, sizeof(words));
         if (under) {
             end = jot_text(end + 3, 2, "/", JOT_PENCIL, 7);
             (void)jot_text(end + 3, 2, under, JOT_PAPER, 224 - end);
@@ -194,7 +195,7 @@ static void jot_title_bar(u32 root, u32 level) {
     text[length++] = '/';
     length = append_number(text, length, now.day);
     if (JOTTER_MINUTE_CLOCK) {
-        u32 hour = xmb_clock.twelve ? (now.hour % 12U ? now.hour % 12U : 12U) : now.hour;
+        u32 hour = jot_clock.twelve ? (now.hour % 12U ? now.hour % 12U : 12U) : now.hour;
         text[length++] = ' ';
         length = append_number(text, length, hour);
         text[length++] = ':';
@@ -209,11 +210,11 @@ static void jot_title_bar(u32 root, u32 level) {
 /* The roots as tabs along the top of the page. The open one has its name. */
 static void jot_tabs(u32 root) {
     u8 row[MENU_ROWS_MAX];
-    u32 muted, count = xmb_categories(row, &muted), lit = 0U, first = 0U, last;
+    u32 muted, count = jot_categories(row, &muted), lit = 0U, first = 0U, last;
     char title[32];
     int x = 4, open_width;
     while (lit + 1U < count && row[lit] != root) lit++;
-    const char *name = xmb_title(menu_node[root].label, title, sizeof(title));
+    const char *name = jot_title(menu_node[root].label, title, sizeof(title));
     open_width = 26 + jot_width(name);
     if (open_width > 130) open_width = 130;
     /* What does not fit scrolls: the open tab stays on screen. */
@@ -296,14 +297,14 @@ static void jot_list(u32 root) {
         name = item_name(item);
         if (!name) continue;
         if (view == VIEW_MENU && row_is_muted(i)) tone = lit ? JOT_RULE : JOT_PENCIL;
-        value = xmb_row_value(item, &name);
+        value = jot_row_value(item, &name);
         name = jot_item_name(item, name, title, sizeof(title));
         if (picture && y + JOT_ROW_H > py - 4) right = px - 8;
         jot_fill(2, y, right + 4, JOT_ROW_H - 1, lit ? JOT_INK : JOT_PAPER);
         jot_dots(4, y + JOT_ROW_H - 1, right);
         jot_icon(8, y + 3, jot_item_icon(item), tone);
         if (value) {
-            const char *shown = xmb_title(value, words, sizeof(words));
+            const char *shown = jot_title(value, words, sizeof(words));
             int width = jot_width(shown);
             if (width > 130) width = 130;
             if (lit && view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING) {
@@ -320,7 +321,7 @@ static void jot_list(u32 root) {
             jot_icon(right + 2, y + 3, JI_STAR, tone);
         }
         if (item < ITEM_MEDIA && view != VIEW_GAMES) {
-            const char *of = xmb_system(catalog_system_name(catalog_entry_system(item)),
+            const char *of = jot_system(catalog_system_name(catalog_entry_system(item)),
                                         system, sizeof(system));
             int width = jot_width(of);
             if (width > 140) width = 140;
@@ -351,7 +352,7 @@ static void jot_list(u32 root) {
 
 static int jot_hint(int x, const char *button, const char *word) {
     char title[48];
-    const char *name = xmb_note(word, title, sizeof(title));
+    const char *name = jot_note(word, title, sizeof(title));
     int width = jot_width(name);
     x -= width;
     (void)jot_text(x, JOT_FOOT_Y + 4, name, JOT_INK, width);
@@ -424,12 +425,12 @@ static void jot_choices(void) {
     jot_sheet_head(choices.item, "");
     for (u32 row = 0U; row < CHOICES_ROWS; row++) {
         char words[64], head[32];
-        const char *value = xmb_title(row ? choices_power_text() : choices_core_text(),
+        const char *value = jot_title(row ? choices_power_text() : choices_core_text(),
                                       words, sizeof(words));
         int y = 76 + (int)row * 48, fixed = !row && !choices.emulators;
         u32 tone = row == selection ? JOT_PAPER : fixed ? JOT_PENCIL : JOT_INK;
         (void)jot_text(12, y - 14,
-                       xmb_note(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head)),
+                       jot_note(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head)),
                        JOT_PENCIL, 200);
         if (row == selection) jot_fill(2, y, 352, JOT_ROW_H - 1, JOT_INK);
         jot_dots(4, y + JOT_ROW_H - 1, 350);
@@ -442,7 +443,7 @@ static void jot_choices(void) {
     const char *note = choices_note();
     if (note) {
         char words[96];
-        (void)jot_text(12, 180, xmb_note(note, words, sizeof(words)), JOT_INK, 340);
+        (void)jot_text(12, 180, jot_note(note, words, sizeof(words)), JOT_INK, 340);
     }
 }
 
@@ -462,13 +463,13 @@ static void jot_search(void) {
         jot_right(350, 24, text, JOT_PENCIL);
     } else {
         char hint[48];
-        (void)jot_text(JOT_TEXT_X, 24, xmb_note(menu_word[WORD_SEARCH_HINT], hint, sizeof(hint)),
+        (void)jot_text(JOT_TEXT_X, 24, jot_note(menu_word[WORD_SEARCH_HINT], hint, sizeof(hint)),
                        JOT_PENCIL, 300);
     }
     jot_fill(JOT_TEXT_X, 38, 324, 1, JOT_INK);
     if (length && !search_count) {
         char words[48];
-        (void)jot_text(JOT_TEXT_X, 46, xmb_note(menu_word[WORD_NO_MATCH], words, sizeof(words)),
+        (void)jot_text(JOT_TEXT_X, 46, jot_note(menu_word[WORD_NO_MATCH], words, sizeof(words)),
                        JOT_PENCIL, 300);
     }
     for (u32 i = 0U; i < SEARCH_ROWS && first + i < search_count; i++) {
@@ -493,7 +494,7 @@ static void jot_search(void) {
         char letter[2] = {(char)(key < 26U ? 'A' + key : '0' + key - 26U), 0};
         char word[32];
         const char *label = !wide ? letter
-                            : xmb_note(menu_word[key == SEARCH_KEY_SPACE ? WORD_SPACE : WORD_ERASE],
+                            : jot_note(menu_word[key == SEARCH_KEY_SPACE ? WORD_SPACE : WORD_ERASE],
                                        word, sizeof(word));
         if (lit) jot_fill(x + 1, y, width - 2, 19, JOT_INK);
         else jot_box(x + 1, y, width - 2, 19, JOT_RULE);
@@ -507,7 +508,7 @@ static void jot_search(void) {
 static void jot_compose(int top, int bottom) {
     u32 root, level;
     jot_top = top, jot_bottom = bottom;
-    xmb_where(&root, &level);
+    jot_where(&root, &level);
     for (int y = top * 2; y < bottom * 2; y++)
         for (u32 x = 0U; x < JW; x++) jot_back[(u32)y * JW + x] = JOT_PAPER;
     volatile u8 *display = fb;
@@ -540,12 +541,12 @@ static void jot_compose(int top, int bottom) {
 
 /* After anything changed. Only the lit row moved on the same page: draw the two
  * rows and the hints. 0: not the handheld's framebuffer. */
-static int jot_frame(void) {
+static int look_frame(void) {
     u32 root, level, place, first, count;
-    if (!xmb_screen()) return 0;
-    xmb_settle();
-    xmb_read_clock();
-    xmb_where(&root, &level);
+    if (!look_screen()) return 0;
+    jot_settle();
+    jot_read_clock();
+    jot_where(&root, &level);
     place = view == VIEW_MENU ? menu_page : view == VIEW_GAMES ? active_system
             : view == VIEW_MEDIA_ENTRIES ? active_media_category : media_section;
     first = jot_first_row();
@@ -573,8 +574,8 @@ static int jot_frame(void) {
 }
 
 /* Before anything can be chosen: a clean page. */
-static int jot_startup(void) {
-    if (!xmb_screen()) return 0;
+static int look_startup(void) {
+    if (!look_screen()) return 0;
     for (u32 i = 0U; i < JW * JH; i++) jot_back[i] = JOT_PAPER;
     for (u32 i = 0U; i < JW * JH; i += 2U)
         *(volatile u64 *)(fb + i * 4U) = *(const u64 *)(jot_back + i);
@@ -583,7 +584,9 @@ static int jot_startup(void) {
     return 1;
 }
 
-static u64 jot_poll_timeout(u64 timeout_ms) {
+static void look_input(void) {}
+
+static u64 look_poll_timeout(u64 timeout_ms) {
     if (JOTTER_MINUTE_CLOCK && jot_at.valid && !menu_dim_level && !saver) {
         struct timespec now = {0, 0};
         (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
@@ -593,7 +596,7 @@ static u64 jot_poll_timeout(u64 timeout_ms) {
     return timeout_ms;
 }
 
-static void jot_service(void) {
+static void look_service(void) {
     if (!JOTTER_MINUTE_CLOCK || !jot_at.valid || menu_dim_level || saver) return;
-    if (xmb_now().minute != jot_minute) jot_compose(0, 17);
+    if (jot_now().minute != jot_minute) jot_compose(0, 17);
 }
