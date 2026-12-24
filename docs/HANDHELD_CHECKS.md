@@ -335,6 +335,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Leaving a game | [RETURN_PATH](RETURN_PATH.md#needs-c) | Installed. Game Boy timed, DraStic, ports and the rare cases not |
 | Power off, step by step (P1 to P5, the build after 19; P1, P2 and P4 on A and P5 on C without hands, P5 before a build with the changed RetroArch is signed, P3 with dani) | [POWER_OFF](POWER_OFF.md#marks) | Emulator and host test, on no unit |
 | Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
+| From game to game without the menu (GS1 to GS8, C, the first build with it) | [GAME_SWITCH](GAME_SWITCH.md#on-c) | Host test and emulator, off, in no build |
 | SD card and first reads | [SD_CARD](SD_CARD.md#needs-c) | Installed |
 | Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
 | Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#the-one-session-with-dani), dimming [by hand](IDLE_POWER.md#dimming-by-hand) | Installed |

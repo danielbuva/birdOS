@@ -8160,6 +8160,28 @@ static const char *frame_recovery_name(u32 result) {
     return "absent";
 }
 
+#ifndef HANDOFF_ACTION_PATH
+/* The first argument, only after a switch from game to game: the file of the
+ * one played last (docs/GAME_SWITCH.md). What the menu saved is the place of
+ * the first. The early launcher has no game behind it and leaves this out. */
+static const char *switched_path;
+
+static __attribute__((noinline, minsize)) int go_to_switched_game(void) {
+    u32 item = find_item(switched_path, (u32)string_length(switched_path));
+    if (item >= ITEM_MEDIA) return 0;
+    if (view == VIEW_RECENT) {
+        /* It heads that list now. */
+        selection = 0U;
+        return 1;
+    }
+    active_system = catalog_entry_system(item);
+    selection = item - catalog_system_first(active_system);
+    favorite_exit = 0U;
+    view = VIEW_GAMES;
+    return 1;
+}
+#endif
+
 static void prepare_startup_resume(struct startup_work_state *work,
                                    struct frame_resume_state *frame,
                                    int fresh_run) {
@@ -8177,6 +8199,13 @@ static void prepare_startup_resume(struct startup_work_state *work,
         return;
     }
     work->resume_loaded = load_ui_resume();
+#ifndef HANDOFF_ACTION_PATH
+    if (switched_path && go_to_switched_game()) {
+        /* The saved frame holds the first game's row and an older Recent. */
+        work->frame_recovery = FRAME_RECOVERY_NONE;
+        return;
+    }
+#endif
     work->frame_recovery = work->resume_loaded
                                ? read_frame_resume_candidate(frame)
                                : FRAME_RECOVERY_NONE;
@@ -8936,7 +8965,16 @@ service_events:
  * the menu. Real-time priority lets a press run at once instead of waiting
  * for a slice. The launcher sleeps between events and starts no children.
  * Audio threads stay far above it. A refusal leaves the normal policy. */
+#ifdef HANDOFF_ACTION_PATH
 __attribute__((noreturn, visibility("default"))) void _start(void) {
+#else
+/* Linux leaves the count of arguments on the stack, then their addresses. */
+__asm__(".globl _start\n.type _start, %function\n_start:\n"
+        "mov x0, sp\n\tb bird_start\n.size _start, . - _start\n");
+__attribute__((noreturn, used, visibility("hidden"))) void bird_start(const u64 *stack);
+void bird_start(const u64 *stack) {
+    if (stack[0] > 1U) switched_path = (const char *)stack[2];
+#endif
     static const int priority = 1;
     (void)syscall6(119, 0, SCHED_FIFO, (long)&priority, 0, 0, 0);
     sys_exit(application());
