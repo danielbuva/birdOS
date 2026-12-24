@@ -101,7 +101,6 @@ What build 15 brought beyond `e59d38d`. The checks in the last column are still 
 Built only with a switch, and off: [screen rates](DISPLAY_REFRESH_PROPOSAL.md) (`panel_rates`),
 [first light](KERNEL_SPECIALIZATION.md#first-light) (`panel_light`),
 [three-level page tables](KERNEL_SPECIALIZATION.md#three-level-page-tables) (`va39`),
-[vector sound code](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame) (`vector_sound`),
 [games on the plane](PLANE_DISPLAY.md), [films on the decoder](VIDEO_DECODE.md) and
 [idle cores that power down](IDLE_POWER.md#idle-cores-that-power-down).
 The checks are in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).

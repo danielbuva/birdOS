@@ -8,7 +8,8 @@ from the theme's own pictures. GamePal is under CC0 (the license file in its rep
 [`tools/waxbill/art/`](../../tools/waxbill/art/LICENSE-CC0.txt)). Its sounds and font are not used: their origin is not
 stated.
 
-State: in the source, **on no unit**. Host runs only, not yet the emulated handheld (`tools/frontend/check.py`).
+State: in the source, **on no unit**. Host runs and the emulated handheld's check (`tools/frontend/check.py`, 2026-12-24)
+pass.
 
 ## What it shows
 
@@ -49,6 +50,8 @@ python3 -B tools/look/demo.py waxbill /tmp/out        # film the real menu on a 
 python3 -B tools/waxbill/generate-assets.py           # icons and letters, after a change
 sh apps/waxbill/build.sh FOLDER                       # then, where the keys are:
 python3 tools/apps/app.py pack FOLDER APPS_KEY waxbill-1.birdapp BUILD_KEY
+sh tools/look/build.sh waxbill /tmp/g -DLOOK_GUEST    # then, in an emulated handheld:
+tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 laa=22 lada=14 ladda=11
 ```
 
 ## Sounds

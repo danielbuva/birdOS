@@ -27,7 +27,8 @@ Wi-Fi stays in the configurator's `hidden` list
    password, START joins. B on an empty password goes back to the list.
 3. "Connected to ..." and A to finish, or "Couldn't connect to ... Check the
    password, or move closer to the router", where A brings the keyboard back with the
-   password still typed.
+   password still typed. A network that was never seen in the 15 s before the join says
+   "Can't see ..." instead, and a radio that isn't there says "Wi-Fi didn't start".
 4. X opens MORE: "Join a hidden network", which asks for its exact name and then its password
    (empty for an open one), and the saved networks, where A asks once and then forgets one.
    In source since 2026-12-23, host-tested, on no unit.
@@ -76,12 +77,17 @@ loading the profile otherwise starts a connection that our `up` cancels. On C
 passwords were refused without the router being asked, until the stack
 restarted. NetworkManager reports that and a wrong password with the same
 words, so the screen can't tell them apart. A failure within 4 s never reached
-the password check, so the script tries again, three times at most. WPA3-only networks use SAE;
-WPA2/WPA3 transition networks use WPA-PSK.
+the password check, so the script tries again, three times at most. The profile
+says `wpa-psk` for WPA3-only networks too: NetworkManager's IWD backend failed a
+`sae` profile before a frame was sent, while IWD uses SAE by itself where the
+network asks for it. IWD takes no passphrase under 8 characters, for WPA3 either.
 
 A hidden network is the same join with `hidden` as a last word. The profile then says `hidden=true`, and NetworkManager
-(source of 1.46) asks IWD with `ConnectHiddenNetwork`, also when it connects by itself after a restart. IWD has to have
-looked around once, so the join waits up to about 7 s for any network to be listed.
+asks IWD with `ConnectHiddenNetwork`. IWD has to have looked around once, so the join waits up to about 7 s for any
+network to be listed. NetworkManager also copies each loaded profile into IWD's store, and then takes the hidden network
+for one IWD knows but hasn't seen and gives up at once, so the script removes that copy before joining. A hidden network
+probably doesn't reconnect by itself for PortMaster: NetworkManager's IWD backend connects by itself only to networks in
+its list (read in its 1.52 source, not tried).
 
 `wifi-saved` reads the names out of `bird-wifi-*` profiles and starts nothing. `wifi-forget SSID_HEX` removes those of one
 name and IWD's copies of its password. It talks to NetworkManager only when the stack is up. Profiles that something
@@ -197,6 +203,20 @@ changes that for one card.
   AArch64 builds with and without Wi-Fi.
 - `test-launcher-runtime-c.sh`: Manage > Network > Wi-Fi hands off action 21.
 
+## On simulated radios
+
+2026-12-24, in a QEMU x86 guest: `mac80211_hwsim` radios with `hostapd` as routers, NetworkManager 1.52 and IWD 3.0
+built from source (the handheld has 1.51.4 and 3.0), this script as it is. Guest results, not device results.
+
+- Joined: WPA2, WPA3 only, WPA2/WPA3, open, a name with accents, a name with an emoji. A wrong password failed and the
+  right one then worked. Saved networks listed and one forgotten.
+- Before these fixes: WPA3 only never joined; a slow answer from `nmcli` (0.5 s limit) reported a join that had worked
+  as failed and deleted its profile.
+- Hidden: joined once, not every time. IWD's own `connect-hidden`, without our script, also failed most tries here, so
+  this says nothing about the handheld either way.
+- Not shown: PortMaster's own reconnect (`bird-network.sh start`). The emulated CPU is too slow for its time limits,
+  and with the limits raised it still did not connect, for a reason not found. It worked on C once (2026-12-23).
+
 ## Needs C (or B)
 
 1. Manage > Network > Wi-Fi in the first build with the fix: the first names appear within
@@ -211,4 +231,10 @@ changes that for one card.
 6. `bird-bench.py boot` before and after: no change at start or in the menu.
 7. No password or network name in `Bird/log`.
 8. X, forget the network, leave, open the screen again: it is not joined by itself and asks for the password.
-9. A hidden network, if a router or phone can make one: join it by name, leave, then PortMaster connects by itself.
+9. A hidden network, if a router or phone can make one: join it by name (three times), leave, then PortMaster.
+   Expected: the joins work; PortMaster may not reconnect by itself.
+10. A WPA3-only network (a phone hotspot set to WPA3): join it, wrong password first, then the right one.
+11. A name with an accent or emoji shows as one mark a letter in the list.
+12. Turn the router off after it is listed, then join it: a plain message, and the saved profile unchanged.
+13. Sleep with the Wi-Fi screen open, wake: Y lists again and a join works.
+14. A device with two saved networks, one absent: PortMaster connects to the present one.

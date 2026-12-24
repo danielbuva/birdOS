@@ -38,19 +38,20 @@ index 432b1c10..3bfc0206 100644
  
  	/* Enable non-secure access to some peripherals */
 diff --git a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
-index 17d45a6e..691522fb 100644
+index 17d45a6e..8c995b51 100644
 --- a/drivers/mmc/mmc.c
 +++ b/drivers/mmc/mmc.c
-@@ -28,6 +28,8 @@
+@@ -28,6 +28,9 @@
  #include <linux/printk.h>
  #include <div64.h>
  #include "mmc_private.h"
 +#include <asm/arch/spl.h>
 +#include <asm/spl.h>
++#include <asm/io.h>
  
  #if !defined(CONFIG_XPL_BUILD) || CONFIG_IS_ENABLED(DM_MMC)
  #error "card-waits is for the legacy SPL only"
-@@ -38,6 +40,13 @@
+@@ -38,6 +41,13 @@
   */
  bool bird_full_waits;
  
@@ -64,7 +65,7 @@ index 17d45a6e..691522fb 100644
  static void bird_wait(uint us)
  {
  	udelay(bird_full_waits ? us : 50);
-@@ -2580,6 +2589,10 @@ static int mmc_startup(struct mmc *mmc)
+@@ -2580,6 +2590,10 @@ static int mmc_startup(struct mmc *mmc)
  		MMC_CMD_ALL_SEND_CID; /* cmd not supported in spi */
  	cmd.resp_type = MMC_RSP_R2;
  	cmd.cmdarg = 0;
@@ -75,7 +76,7 @@ index 17d45a6e..691522fb 100644
  
  	err = mmc_send_cmd_quirks(mmc, &cmd, NULL, MMC_QUIRK_RETRY_SEND_CID, 4);
  	if (err)
-@@ -2592,7 +2605,7 @@ static int mmc_startup(struct mmc *mmc)
+@@ -2592,7 +2606,7 @@ static int mmc_startup(struct mmc *mmc)
  	 * For SD cards, get the Relative Address.
  	 * This also puts the cards into Standby State
  	 */
@@ -84,7 +85,7 @@ index 17d45a6e..691522fb 100644
  		cmd.cmdidx = SD_CMD_SEND_RELATIVE_ADDR;
  		cmd.cmdarg = mmc->rca << 16;
  		cmd.resp_type = MMC_RSP_R6;
-@@ -2620,6 +2633,9 @@ static int mmc_startup(struct mmc *mmc)
+@@ -2620,6 +2634,9 @@ static int mmc_startup(struct mmc *mmc)
  	mmc->csd[1] = cmd.response[1];
  	mmc->csd[2] = cmd.response[2];
  	mmc->csd[3] = cmd.response[3];
@@ -94,7 +95,7 @@ index 17d45a6e..691522fb 100644
  
  	if (mmc->version == MMC_VERSION_UNKNOWN) {
  		int version = (cmd.response[0] >> 26) & 0xf;
-@@ -2886,6 +2902,57 @@ static void mmc_set_initial_state(struct mmc *mmc)
+@@ -2886,6 +2903,63 @@ static void mmc_set_initial_state(struct mmc *mmc)
  	mmc_set_clock(mmc, 0, MMC_CLK_ENABLE);
  }
  
@@ -107,6 +108,12 @@ index 17d45a6e..691522fb 100644
 +	if (BIRD_CARD_NOTE->outcome != BIRD_CARD_UNASKED)
 +		return false;
 +	BIRD_CARD_NOTE->outcome = BIRD_CARD_UNCLAIMED;
++	/* A start before this one did not finish (the low byte of the RTC word
++	 * bird-boot and U-Boot count in), maybe because a session served this
++	 * stage's reads and no later one. Taken again it would every time.
++	 */
++	if (readl((void *)0x07000118) & 0xff)
++		return false;
 +	/* booted from this card, which is ready and block addressed */
 +	return (BIRD_CARD_NOTE->rca & 0xffff) &&
 +	       (BIRD_CARD_NOTE->ocr & (OCR_BUSY | OCR_HCS)) == (OCR_BUSY | OCR_HCS) &&
@@ -152,7 +159,7 @@ index 17d45a6e..691522fb 100644
  static int mmc_power_on(struct mmc *mmc)
  {
  #if CONFIG_IS_ENABLED(DM_MMC) && CONFIG_IS_ENABLED(DM_REGULATOR)
-@@ -3009,6 +3076,14 @@ int mmc_get_op_cond(struct mmc *mmc, bool quiet)
+@@ -3009,6 +3083,14 @@ int mmc_get_op_cond(struct mmc *mmc, bool quiet)
  retry:
  	mmc_set_initial_state(mmc);
  
@@ -167,7 +174,7 @@ index 17d45a6e..691522fb 100644
  	mmc_send_init_stream(mmc);
  
  	/* Reset the Card */
-@@ -3161,7 +3236,11 @@ retry:
+@@ -3161,7 +3243,11 @@ retry:
  	if (!err)
  		err = mmc_complete_init(mmc);
  	if (!bird_full_waits) {

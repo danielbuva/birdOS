@@ -3,7 +3,7 @@
 A theme for the menu as a shelf of covers turned away in depth. The one you reach stands up straight and faces you.
 It is named for a seabird that flies tipped on one wing.
 
-State: in the source, **on no unit**. Host runs.
+State: in the source, **on no unit**. Host runs and the emulated handheld (`tools/frontend/check.py`, all pass, both animation builds).
 
 **Credit:** the idea comes from [Tilted Home](https://github.com/TheRensei/SteamDeckCSSThemes) by TheRensei, a CSS
 theme for the Steam Deck (MIT). Theirs is a style sheet over Valve's home screen; no code or art of theirs or Valve's
@@ -18,6 +18,8 @@ is here. The drawing, the covers, the sounds and the layout are our own.
 | Emulator and power | Two large rows |
 
 Every button does what it does in the plain menu. L1 and R1 go a page on, L2 and R2 to the next letter.
+
+What the plain menu shows faint stands in the dark on the shelf.
 
 **Without box art** each thing has a cover of its own: a colour for its console, one of three drawings and the name in
 large letters. So the shelf is whole without the scraper.

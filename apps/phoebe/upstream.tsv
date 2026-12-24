@@ -1,0 +1,11 @@
+upstream	1
+# The paintings tools/phoebe/make-art.py cuts (art.sha256). By David Revoy, CC BY 4.0.
+file	pepper	https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2021-10-10_Pepper_by-David-Revoy.jpg	2021-10-10	5a7f4c56079b22c36be969a025490f473a8ef4af4393d68cb63ab42e281b8574
+file	a-dreamer-s-lake	https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2025-03-21_A-Dreamer-s-Lake_by-David-Revoy.jpg	2025-03-21	dfb8cf0550acfa117930bf359c20af869765aa732faf49aa913edc3f08fc49d2
+file	enchanted-pages	https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2025-03-26_Enchanted-Pages_by-David-Revoy.jpg	2025-03-26	667b040d6e67bef724b068213021f23708e254ae5029cc8a42760f59cd7045b4
+file	light-in-the-darkness	https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2024-11-11_Light-in-the-Darkness_by-David-Revoy.jpg	2024-11-11	1a5726fc77a3ad8238c45b49745dbcdc346c903f24b9c54c6de2d8dedf9b636f
+file	spell-of-gravity	https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2022-12-02_Spell-of-Gravity_by-David-Revoy.jpg	2022-12-02	6039a9ce4fcb0f5ab57c4a8289e5efec06cdfd72c45aeb575e5fa42f77df7405
+file	vertical-cover-book-two	https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2016-11-14_vertical-cover-book-two_screen_by-David-Revoy.jpg	2016-11-14	7e6061240c6bd789a3d963f2ab5883104bd29dd492593cc9535c28f936a80e9c
+file	dawn	https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2020-03-04_Dawn_by-David-Revoy.jpg	2020-03-04	69f22fe5639db7cfe7b78b82e5b97cadc70bf4c12ff5ab81b231a8f8bc0f7d8c
+file	in-bloom	https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2022-03-02_In-Bloom_by-David-Revoy.jpg	2022-03-02	eb56f122bb0ba11c9e07d7e15b78cad409892a818aa05284ded7e32cfb1b8b63
+file	asleep	https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2022-06-30_Asleep_by-David-Revoy.jpg	2022-06-30	9e6e9d84d5f005f5f827825b96542094b5285d5452dbde58b2f060955e91e87d

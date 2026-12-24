@@ -267,6 +267,7 @@ CLIP_SAVED=$TMP/clip-saved
 port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
 usleep() { :; }
 CONTENT_DECLINED=75 REQUEST=$TMP/request
+FIRST_GAME=$TMP/first-game HANDOFF_ACTION=$TMP/no-action
 CONTENT_CLIENT=$TMP/client RUNNER=$TMP/runner CALLS=$TMP/calls CONTENT_LEASE=$CONTENT_STATE_DIR/content-runner-native.state
 export CALLS CONTENT_LEASE
 cat >"$CONTENT_CLIENT" <<'EOF'
@@ -749,7 +750,7 @@ unset -f request_reboot
 REQUEST=$APP_REQUEST
 unset -f timeout app
 
-grep -Fq '10) consume_handoff_action && run_games ;;' "$SUPERVISOR"
+grep -Fq '10) consume_handoff_action && first_game ;;' "$SUPERVISOR"
 grep -Fq '10) run_games ;;' "$SUPERVISOR"
 grep -Fq '11) consume_handoff_action && request_poweroff ;;' "$SUPERVISOR"
 grep -Fq '12) consume_handoff_action && run_portmaster ;;' "$SUPERVISOR"
@@ -1290,7 +1291,8 @@ reset_shutdown_case
 	[ "$TRANSITION_BOOSTED" -eq 0 ]
 )
 grep -A1 -Fx '	transition_settle' "$SUPERVISOR" | grep -Fqx '	reap_launcher "$LAUNCHER_PID"'
-[ "$(grep -c '^	transition_boost$' "$SUPERVISOR")" -eq 4 ]
+[ "$(grep -c '^	transition_boost$' "$SUPERVISOR")" -eq 3 ]
+grep -Fqx '	[ -n "$first" ] || transition_boost' "$SUPERVISOR"
 
 # The last boot's logs are copied when a menu is up, not before a chosen game.
 # logs OLD_ID: this boot's lines before and after, across a restarted shell.
