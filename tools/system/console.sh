@@ -326,7 +326,7 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
 install -m755 /recipe/bird-link.sh usr/bin/bird-link
 # The Bluetooth link's relay. bird-link starts it for one session.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
-    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-btlink /recipe/bird-btlink.c
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-linkd /recipe/bird-linkd.c
 # Manage > Players (docs/PLAYERS.md). Runs from its row, and once behind the menu
 # when someone other than the first person plays.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \

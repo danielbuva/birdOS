@@ -5,6 +5,7 @@
  * each frame, as a linked game would send. A measuring tool: it is in no build.
  *
  *   bird-linkprobe serve udp|bt
+ *   bird-linkprobe scan            who answers a Bluetooth search
  *   bird-linkprobe ping udp 10.42.42.1 [PACKETS]
  *   bird-linkprobe ping bt AA:BB:CC:DD:EE:FF [PACKETS]
  */
@@ -27,6 +28,8 @@
 
 /* The kernel's own layouts: no BlueZ headers in the build. */
 #define BLUETOOTH 31
+#define HCISETSCAN _IOW('H', 221, int)
+#define HCIINQUIRY _IOR('H', 240, int)
 struct l2 {
     uint16_t family, psm;
     uint8_t address[6];
@@ -49,11 +52,52 @@ static int fail(const char *what)
 
 static void own_address(int fd)
 {
-    /* struct hci_dev_info: id, name, address, then counters. */
+    /* struct hci_dev_info: id, name, address, flags. */
     uint8_t info[256] = {0};
-    if (!ioctl(fd, _IOR('H', 211, int), info))
-        printf("this handheld: %02X:%02X:%02X:%02X:%02X:%02X\n", info[15], info[14], info[13], info[12],
-               info[11], info[10]);
+    if (ioctl(fd, _IOR('H', 211, int), info)) {
+        perror("adapter");
+        return;
+    }
+    uint32_t flags;
+    memcpy(&flags, info + 16, sizeof(flags));
+    printf("this handheld: %02X:%02X:%02X:%02X:%02X:%02X up=%u page_scan=%u inquiry_scan=%u\n", info[15],
+           info[14], info[13], info[12], info[11], info[10], flags & 1, flags >> 3 & 1, flags >> 4 & 1);
+}
+
+/* A powered adapter need not answer anyone: the first run on A and C got
+ * "Host is down" seven times. Say so to the controller, then show its state. */
+static void visible(void)
+{
+    int hci = socket(BLUETOOTH, SOCK_RAW, 1);
+    if (hci < 0) {
+        perror("hci");
+        return;
+    }
+    struct { uint16_t device; uint32_t scan; } request = {0, 3};
+    if (ioctl(hci, HCISETSCAN, &request))
+        perror("scan");
+    usleep(200000);
+    own_address(hci);
+    close(hci);
+}
+
+static int search(void)
+{
+    static struct {
+        uint16_t device, flags;
+        uint8_t lap[3], length, most;
+        uint8_t found[64][14];
+    } ask = {0, 1, {0x33, 0x8b, 0x9e}, 8, 64, {{0}}};
+    int hci = socket(BLUETOOTH, SOCK_RAW, 1);
+    if (hci < 0 || ioctl(hci, HCIINQUIRY, &ask))
+        return fail("search");
+    printf("found %d\n", ask.most);
+    for (int i = 0; i < ask.most && i < 64; i++) {
+        const uint8_t *a = ask.found[i];
+        printf("%02X:%02X:%02X:%02X:%02X:%02X\n", a[5], a[4], a[3], a[2], a[1], a[0]);
+    }
+    close(hci);
+    return 0;
 }
 
 static int serve(int bt)
@@ -64,11 +108,7 @@ static int serve(int bt)
         struct l2 here = {.family = BLUETOOTH, .psm = PSM};
         if (fd < 0 || bind(fd, (struct sockaddr *)&here, sizeof(here)) || listen(fd, 1))
             return fail("bluetooth");
-        int control = socket(BLUETOOTH, SOCK_RAW, 1);  /* HCI */
-        if (control >= 0) {
-            own_address(control);
-            close(control);
-        }
+        visible();
     } else {
         fd = socket(AF_INET, SOCK_DGRAM, 0);
         struct sockaddr_in here = {.sin_family = AF_INET, .sin_port = htons(PORT)};
@@ -171,6 +211,8 @@ static int ping(int bt, const char *address, int count)
 int main(int argc, char **argv)
 {
     int bt = argc > 2 && !strcmp(argv[2], "bt");
+    if (argc == 2 && !strcmp(argv[1], "scan"))
+        return search();
     if (argc == 3 && !strcmp(argv[1], "serve") && (bt || !strcmp(argv[2], "udp")))
         return serve(bt);
     if ((argc == 4 || argc == 5) && !strcmp(argv[1], "ping") && (bt || !strcmp(argv[2], "udp"))) {
@@ -178,6 +220,6 @@ int main(int argc, char **argv)
         if (count > 0 && count <= 360000)
             return ping(bt, argv[3], count);
     }
-    fputs("usage: bird-linkprobe serve udp|bt | ping udp|bt ADDRESS [PACKETS]\n", stderr);
+    fputs("usage: bird-linkprobe serve udp|bt | scan | ping udp|bt ADDRESS [PACKETS]\n", stderr);
     return 2;
 }
