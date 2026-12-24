@@ -22,4 +22,5 @@ test "saves of a link" { linked("saves of a link", .{}, false) }
 test "a link over a save on its way" { linked("a link over a save on its way", .{ waits: false }, true) }
 test "a link after a power cut" { linked("a link after a power cut", .{ gives_back: false }, true) }
 test "a link nobody ends" { linked("a link nobody ends", .{ ends_stale: false }, true) }
+test "one record for all players" { linked("one record for all players", .{ apart: false }, true) }
 test "the resume point stays" { linked("the resume point stays", .{ puts_aside: false }, true) }
