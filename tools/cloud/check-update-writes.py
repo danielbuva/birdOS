@@ -235,6 +235,11 @@ class Dress:
             self.tools[old] = root/"tool"/rescue.NAME, json.loads(rows)
         tool, listed = self.tools[old]
         shutil.copy(tool, boot)
+        if (boot/"bird").is_dir():  # As many names as a real build has there, over many sectors.
+            for source in sorted((update_guest.ROOT/"kernel/rocknix/stock-root").iterdir()):
+                if source.suffix != ".c" and not (boot/"bird"/source.name).exists():
+                    rescue_guest.put(boot, "bird/"+source.name, f"{source.name} {name}\n".encode())
+                    listed = [*listed, ["file", "bird/"+source.name, "644", *map(str, u.record(boot/"bird"/source.name))]]
         rows = boot/"deploy-manifest.tsv"
         rows.write_text(rows.read_text() + "".join("\t".join(r)+"\n" for r in listed))
         if not self.start:
@@ -338,24 +343,34 @@ class Fat:
             for a, b in runs:
                 self.used.update(range(a, b+1))
                 body += self.view[self.at(a):self.at(b+1)]
-            long = {}
+            long = []  # The parts of a long name so far, the last one first, as Linux's fat_parse_long wants them.
             for i in range(0, len(body), 32):
                 entry = body[i:i+32]
                 if entry[0] == 0:
                     break
                 if entry[0] == 0xe5:
-                    long = {}
+                    long = []
                     continue
                 if entry[11] == 15:
-                    long[entry[0] & 31] = entry[1:11]+entry[14:26]+entry[28:32]
+                    # A cut deletion can leave the rest of a name without its start (0x40). That names nothing.
+                    if entry[0] & 0x40:
+                        long = [entry]
+                    elif not long or entry[0] != (long[-1][0] & 0x3f)-1 or entry[13] != long[0][13]:
+                        long = []
+                    else:
+                        long.append(entry)
                     continue
-                if long:
-                    name = b"".join(long[k] for k in sorted(long)).decode("utf-16-le", "replace").split("\0")[0]
+                total = 0
+                for byte in entry[:11]:
+                    total = ((total & 1) << 7 | total >> 1) + byte & 255
+                if long and long[-1][0] & 0x3f == 1 and long[0][13] == total:
+                    name = b"".join(e[1:11]+e[14:26]+e[28:32] for e in reversed(long)).decode(
+                        "utf-16-le", "replace").split("\0")[0]
                 else:
                     stem, end = entry[:8].decode("cp437").rstrip(), entry[8:11].decode("cp437").rstrip()
                     stem, end = stem.lower() if entry[12] & 8 else stem, end.lower() if entry[12] & 16 else end
                     name = stem + ("."+end if end else "")
-                long = {}
+                long = []
                 if entry[11] & 8 or name in (".", ".."):
                     continue
                 start = struct.unpack_from("<H", entry, 26)[0] | struct.unpack_from("<H", entry, 20)[0] << 16
@@ -694,6 +709,10 @@ def look(job, shuffle=None):
             return f"{lost} bytes lost"
         if lost > most:
             most, chosen["most lost"] = lost, number
+        for path in fat.files:  # A deleted file that is left with only its short name.
+            _, folder, release, inside = (path+"///").split("/", 3)
+            if folder == "bird-releases" and release in descriptions and inside.rstrip("/") not in descriptions[release]["boot"]:
+                chosen.setdefault("odd name "+path, number)
         if shuffle:
             around = "/extlinux/"+u.SCRATCH in card.boot.files
             chosen.setdefault(f"first of {after} {around}", number)
@@ -846,6 +865,12 @@ def check_bird(card):
     check_fat(part)
     run("dd", f"if={part}", f"of={card}", "bs=1M", f"seek={FAT_AT//MIB}", "conv=notrunc", "status=none")
     part.unlink()
+
+
+def bird_names(card):
+    """The files on BIRD, as this script reads the volume."""
+    with card.open("rb") as f, mmap.mmap(f.fileno(), DATA_AT, access=mmap.ACCESS_READ) as m:
+        return {path for path in Fat(memoryview(m[FAT_AT:DATA_AT])).files if not path.startswith("/holes/")}
 
 
 def talk(card):
@@ -1158,7 +1183,7 @@ def main():
         # The steps to take again on the real volumes after a cut, and what they leave.
         again_with = {**{name: (["install"], installed) for name in AGAIN if "install" in name},
                       "keep": (["accept"], kept), "keep-old": (["accept"], intact),
-                      "old-keep": (["old-accept"], intact)}
+                      "old-keep": (["accept"], intact)}  # The way out for a card that is stuck: bird-update.py from here.
         if made:
             def themed(name, source, theme, apps=("plain-1", "other-7")):
                 """A tree with a theme chosen, and its files."""
@@ -1228,13 +1253,16 @@ def main():
                 if name in again_with:
                     # Play on, then the same step again, by the updater on the
                     # real volumes. No save may be lost.
-                    wanted = {chosen[k] for k in chosen if k == "nameless" or k.startswith(("most", "last", "first"))}
+                    wanted = {chosen[k] for k in chosen if k == "nameless" or k.startswith(("most", "last", "first", "odd"))}
                     def again(job):
                         number, card = job
                         check_bird(card)
+                        ours = bird_names(card)
                         # A leftover folder may list the same new files. They count where they belong.
-                        played = {k: v for k, v in rescue_guest.files(guest.boot(card, "play"))[0].items()
-                                  if k.startswith("d/ROMS/") and "/played" in k}
+                        shown = rescue_guest.files(guest.boot(card, "play"))[0]
+                        linux = {k[1:] for k in shown if k.startswith("f/")}
+                        assert linux == ours, f"Linux shows other names on BIRD: {sorted(linux ^ ours)}"
+                        played = {k: v for k, v in shown.items() if k.startswith("d/ROMS/") and "/played" in k}
                         steps, left = again_with[name]
                         want = {**left, **played}
                         texts = [guest.press(card, "", f"tool link={step}") for step in steps]
