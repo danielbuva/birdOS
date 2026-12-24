@@ -422,7 +422,7 @@ the PSP's dialogs, and RAM that was just mapped is not cleared again.
  	INFO_LOG(Log::sceKernel, "Kernel and user memory pools initialized");
 --- a/Core/HLE/sceUtility.cpp
 +++ b/Core/HLE/sceUtility.cpp
-@@ -558,8 +558,38 @@ const std::map<std::string, std::pair<std::string, int>, std::less<>> &GetLangVa
+@@ -558,8 +558,46 @@ const std::map<std::string, std::pair<std::string, int>, std::less<>> &GetLangVa
  	return langValuesMapping_;
  }
  
@@ -441,13 +441,21 @@ the PSP's dialogs, and RAM that was just mapped is not cleared again.
 +			{"ko", PSP_SYSTEMPARAM_LANGUAGE_KOREAN},
 +			{"zh", PSP_SYSTEMPARAM_LANGUAGE_CHINESE_SIMPLIFIED},
 +		};
-+		char code[8] = "";
-+		if (FILE *file = fopen("/storage/bird-data/Bird/state/language", "re")) {
-+			if (!fgets(code, sizeof(code), file))
-+				code[0] = 0;
-+			fclose(file);
-+		}
-+		code[strcspn(code, "\r\n")] = 0;
++		// The first word of a small file, or nothing.
++		const auto word = [](const char *path) -> std::string {
++			char text[8] = "";
++			if (FILE *file = fopen(path, "re")) {
++				if (!fgets(text, sizeof(text), file))
++					text[0] = 0;
++				fclose(file);
++			}
++			text[strcspn(text, " \r\n")] = 0;
++			return text;
++		};
++		const std::string code = word("/storage/bird-data/Bird/state/language");
++		// A switch in the menu leaves games their own language.
++		if (code.empty() || word("/storage/bird-data/Bird/state/game-language") == "off")
++			return -1;
 +		const auto found = codes.find(code);
 +		return found == codes.end() ? -1 : found->second;
 +	}();

@@ -67,6 +67,8 @@ int bird_state_keep(const char *path, int slot)
 #define runloop_msg_queue_push(msg, ...) do { assert(*(msg)); notifications++; } while (0)
 #define HAVE_PIPEWIRE
 bool pwire_resumed; /* the sound driver's */
+static int films; /* bird-recap.h */
+static void bird_recap_ready(bool loaded) { films += loaded; }
 #include "bird-resume.h"
 
 static void content_load_state_cb(retro_task_t *task, void *record,
