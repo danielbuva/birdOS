@@ -1,7 +1,7 @@
 # On the unit, detached, under quiet.sh, with lab.sh on and shadow.sh on. argv: OUT GAMES ARM...   Many games, each with the installed and with the new emulator.
 # After the arms, a game starts once more with `new` from what `old` saved (new-cross): the position and the battery save. For the N64 only the battery save, since its cores can't read each other's positions, and also `old` from what `new` saved (old-cross).
 # GAMES: one SYSTEM/FILE a line (N64, DREAMCAST or PSP). Lines that OUT already has are left out, so a stopped check goes on where it was.
-# ARM names a folder arms/ARM: `binds` holds "SYSTEM SOURCE TARGET" lines, laid over the program for one launch and taken off again. An empty file is the installed build, no file ends the run.
+# ARM names a folder arms/ARM: `binds`, or `binds@GAME` for one game, holds "SYSTEM SOURCE TARGET" lines, laid over the program for one launch and taken off again. An empty file is the installed build, no file ends the run.
 # One launch, seconds from the first sound: nothing pressed until 25 (openings and demos), START and A until 55, then A held with the stick forward until 85.
 # The PSP gets a press a second until 75 with B among them, for the "no data" windows only B closes, and plays until 105.
 # Then it leaves the way a person does, starts again and must go on from its position. Below 60% speed at 25 s a run ends there.
@@ -218,7 +218,7 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm CROSS sa
     o['saves before'] = saves(rel)
     mark = r('/proc/uptime').split()[0]; keep = [], []; shot = None
     try:
-        for l in r(f'{L}arms/{arm}/binds').splitlines():
+        for l in (r(f'{L}arms/{arm}/binds@{short(rel)}') or r(f'{L}arms/{arm}/binds')).splitlines():   # a game can have its own
             s, a, b = (x.replace('%20', ' ') for x in l.split())
             if rel.startswith(s+'/'): sp.run(['mount', '--bind', a if a[0] == '/' else L+a, b], check=True); mounts.append(b)
         open(L+'mode', 'w').write('' if psp else 'run.so'); os.path.exists(L+'clock') and os.unlink(L+'clock')
