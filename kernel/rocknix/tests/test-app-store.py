@@ -343,8 +343,15 @@ class Store(unittest.TestCase):
             self.app.shot(Path(os.environ["BIRD_SHOTS"])/f"store-{name}.png")
 
     def until(self, check, seconds=6):
+        """Looks while the store is at work: a removal takes the package first, then writes the list
+        (bird-store.h), so for a moment the list names a file that is gone. That has to end."""
+        def done():
+            try:
+                return check()
+            except FileNotFoundError:
+                return False
         end = time.monotonic() + seconds
-        while not check():
+        while not done():
             self.assertLess(time.monotonic(), end, "nothing happened")
             time.sleep(0.02)
         time.sleep(0.3)
