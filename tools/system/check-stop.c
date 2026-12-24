@@ -35,7 +35,7 @@ static void step(const char *name, const char *path)
       close(fd);
    }
    if (stop && n == atoi(stop))
-      kill(getpid(), SIGKILL);
+      kill(getpid(), getenv("CHECK_TERM") ? SIGTERM : SIGKILL);
    /* Stay in this step long enough for the test to ask for another exit. */
    if (log && (stop = getenv("CHECK_PAUSE")) && n == atoi(stop))
    {
