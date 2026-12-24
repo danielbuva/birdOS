@@ -15,7 +15,7 @@
  * asks ('r'), 3 seconds after asking at the latest; and after 8 seconds in any
  * case. It holds nothing on the card. No libc. */
 #include <stdint.h>
-#include "../../../tools/system/bird-tune.h"
+#include "../../../tools/system/bird-look-sounds.h"
 
 #ifdef BIRD_HOST
 long click_call(long n, long a, long b, long c, long d, long e, long f); /* the test's */
@@ -182,7 +182,7 @@ static long set_up(long fd)
     return 0;
 }
 
-struct presses { struct click click; unsigned long pressed, asked; };
+struct presses { struct click click; unsigned long pressed, asked; const struct look_sounds *look; };
 
 /* 1: a game or an app takes the screen. */
 static int listen(long socket, struct presses *p)
@@ -193,18 +193,18 @@ static int listen(long socket, struct presses *p)
             return 1;
         if (what == 'r' && !p->asked)
             p->asked = now_ms();
-        if (what == 'm' || what == 's' || what == 'b') {
-            click_start(&p->click, what); /* only the latest: no queue of clicks */
+        if (look_slot(what) >= 0) {
+            press_start(&p->click, what, p->look); /* only the latest: no queue of clicks */
             p->pressed = now_ms();
         }
     }
     return 0;
 }
 
-static void play(long pcm, long socket, long run)
+static void play(long pcm, long socket, long run, const struct look_sounds *look)
 {
     static int16_t samples[2 * PERIOD];
-    struct presses p = { .click = { 0 } };
+    struct presses p = { .click = { 0 }, .look = look };
     unsigned long started = now_ms();
     for (unsigned period = 0;; period++) {
         unsigned long now;
@@ -230,19 +230,29 @@ static void run_clicks(const char *state, long run)
 {
     static const struct { uint16_t family; char path[11]; } address = { 1, "\0bird-chime" };
     static struct mixer_file level;
+    static struct look_sounds look;
+    const struct look_sounds *chosen = 0;
+    char marker[32];
     long folder, socket, card, pcm, bytes;
     folder = call(SYS_openat, HERE, state, 040000 /* a folder */ | CLOSE_ON_EXEC, 0);
     if (folder < 0 || !clicks_chosen(folder))
         return;
     bytes = read_file(folder, "click-level", &level, sizeof(level));
-    call(SYS_close, folder, 0, 0, 0); /* nothing on the card stays open */
     /* Without the level it was last heard at, nothing is played. */
-    if (!mixer_file_good(&level, bytes))
+    if (!mixer_file_good(&level, bytes)) {
+        call(SYS_close, folder, 0, 0, 0);
         return;
+    }
     /* The socket first: what is pressed from here on is kept for us. */
     socket = call(SYS_socket, 1, 2 /* datagram */ | CLOSE_ON_EXEC, 0, 0);
     if (socket < 0 || call(SYS_bind, socket, &address, sizeof(address.family) + sizeof(address.path), 0) < 0)
         return;
+    /* A look's sounds, if its menu is the one up. After the socket, so that no
+     * press is lost while they are read. */
+    long length = run >= 0 ? read_file(run, "bird/bird-first-frame-ready", marker, sizeof(marker)) : -1;
+    if (length > 1 && look_sounds_good(&look, read_file(folder, "menu-sounds", &look, sizeof(look)), marker, length))
+        chosen = &look;
+    call(SYS_close, folder, 0, 0, 0); /* nothing on the card stays open */
     card = codec();
     if (card < 0)
         return;
@@ -251,7 +261,7 @@ static void run_clicks(const char *state, long run)
     if (pcm >= 0) {
         mixer_restore((int)(card >> 8), &level);
         if (!set_up(pcm)) {
-            play(pcm, socket, run);
+            play(pcm, socket, run, chosen);
             call(29, pcm, PCM_DROP, 0, 0);
         }
         call(SYS_close, pcm, 0, 0, 0);

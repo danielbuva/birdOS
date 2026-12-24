@@ -138,6 +138,79 @@ def with_theme(archive, files):
     return joined
 
 
+# ---- a look's own sounds (tools/system/bird-look-sounds.h) ----
+SOUNDS = ("move", "open", "back", "value", "error", "extra1", "extra2", "extra3", "extra4")
+SOUND_FILE = "menu-sounds"
+SOUND_SAMPLES, SOUND_PEAK, RATE = 65536, 8192, 48000
+
+
+def samples(wav, longest):
+    """The samples of a WAV that is 48 kHz, 16-bit, mono PCM and not too long."""
+    u.require(wav[:4] == b"RIFF" and wav[8:12] == b"WAVE", "not a WAV file")
+    at, form = 12, None
+    while at + 8 <= len(wav):
+        kind, size = wav[at:at+4], int.from_bytes(wav[at+4:at+8], "little")
+        body = wav[at+8:at+8+size]
+        u.require(len(body) == size, "the WAV file is cut short")
+        if kind == b"fmt ":
+            u.require(size >= 16, "not a WAV file")
+            form = struct.unpack("<HHIIHH", body[:16])
+        elif kind == b"data":
+            u.require(form and form[:3] == (1, 1, RATE) and form[5] == 16, "not 48 kHz 16-bit mono PCM")
+            u.require(size and not size % 2 and size//2 <= longest, "too long")
+            return body
+        at += 8 + size + (size & 1)
+    raise ValueError("the WAV file has no samples")
+
+
+def sound_longest(name):
+    return RATE * (150 if name == "move" else 400) // 1000
+
+
+def sound_bank(folder, theme):
+    """The players' file for what `folder`/sounds holds, or None. Every problem
+    is raised: a package is refused when packed, and ours play on a handheld."""
+    held = folder/"sounds"
+    if not held.is_dir():
+        return None
+    u.require(all(p.suffix == ".wav" and p.stem in SOUNDS for p in held.iterdir()), "odd file in sounds/")
+    counts, out = [], []
+    for name in SOUNDS:
+        path = held/f"{name}.wav"
+        body = b""
+        if path.exists():
+            u.require(u.regular(path).stat().st_size <= 64 << 10, f"sounds/{name}.wav: too long")
+            body = samples(path.read_bytes(), sound_longest(name))
+        values = struct.unpack(f"<{len(body)//2}h", body)
+        peak = max(map(abs, values), default=0)
+        if peak > SOUND_PEAK:  # all of one sound by the same amount
+            body = struct.pack(f"<{len(values)}h", *(v*SOUND_PEAK//peak for v in values))
+        counts.append(len(values))
+        out.append(body)
+    u.require(sum(counts) <= SOUND_SAMPLES, "the sounds are over 128 KB together")
+    u.require(len(theme.encode()) < 24, "the theme's name is too long")
+    if not sum(counts):
+        return None
+    return struct.pack("<8s24s9I", b"BSOUNDS1", theme.encode(), *counts) + b"".join(out)
+
+
+def keep_sounds(data, work, folder=None, theme=None):
+    """The chosen look's sounds, or none. Never a reason to refuse the look."""
+    target = data/STATE/SOUND_FILE
+    try:
+        content = folder and sound_bank(folder, theme)
+    except (OSError, ValueError, struct.error) as error:
+        print(f"bird theme: its sounds are left out: {error}", flush=True)
+        content = None
+    try:
+        if content:
+            write(content, target, target.parent/u.SCRATCH, work)
+        elif target.exists():
+            u.erase([target])
+    except (OSError, ValueError) as error:
+        print(f"bird theme: its sounds: {error}", flush=True)
+
+
 # ---- a picture behind our menu ----
 def plainer(rgb, levels, block):
     """The picture with fewer colours and, past that, square blocks of pixels."""
@@ -316,13 +389,15 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     boot, desc = signed(flash, data, release)
     number = installed(data, theme)
     u.require(number, "the theme is not installed")
+    package = None
     if theme == PICTURE:
         base = u.regular(kept(data, number)).read_bytes()
         u.require(number_of(base) == number, "the picture is damaged")
         content = with_picture((boot/ARCHIVE).read_bytes(), base)
         u.require(fits((boot/ARCHIVE).read_bytes(), content), "this picture has too much detail")
     else:
-        files = early(folder(theme), theme, number, boot/"update/trust.pubs")
+        package = folder(theme)
+        files = early(package, theme, number, boot/"update/trust.pubs")
         content = with_theme((boot/ARCHIVE).read_bytes(), files)
     name = f"{theme}-{number}"
     target = flash/u.THEMES/release/f"{name}.cpio.gz"
@@ -341,6 +416,7 @@ def use(flash, data, release, theme, work, *, folder=mounted):
           flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
     u.require(chosen(flash) == (theme, number) and u.selected(flash/u.SELECTOR) == release, "the choice failed")
     u.tidy(flash)
+    keep_sounds(data, work, package, theme)
 
 
 def leave(flash, data, release, work):
@@ -351,6 +427,7 @@ def leave(flash, data, release, work):
     write((boot/u.SELECTOR).read_bytes(), flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
     u.require(u.record(flash/u.SELECTOR) == desc["boot"][u.SELECTOR], "the choice failed")
     u.tidy(flash)
+    keep_sounds(data, work)
 
 
 def renew(flash, data, release, work, theme=None, *, folder=mounted):
