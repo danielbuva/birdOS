@@ -17,6 +17,13 @@ new new 3 True; new new1 1 False
 O='/storage/.config/retroarch/config/ParaLLEl N64/ParaLLEl N64.opt'   # the new core's other renderers, each an arm of its own: gliden64, glide64, rice
 [ ! -e fix/n64.so ] || { mkdir -p "${O%/*}"; [ -e "$O" ] || : > "$O"; for g in gliden64 glide64 rice; do mkdir -p arms/$g; printf 'parallel-n64-%s\n' "gfxplugin = \"$g\"" 'pak1 = "memory"' 'screensize = "640x480"' > arms/$g/opt
     { echo "N64 fix/n64.so /usr/lib/libretro/${N64:-mupen64plus_next}_libretro.so"; echo "N64 arms/$g/opt ${O// /%20}"; } > arms/$g/binds; done; }
+# GLideN64 of the new core with the settings the present core has on a card: native draws at the console's own size, like19 also takes the others, nocopy is like19 without copying pictures back.
+[ ! -e fix/n64.so ] || for g in native like19 nocopy; do mkdir -p arms/$g; { cat arms/gliden64/opt; echo 'parallel-n64-gliden64-EnableNativeResFactor = "1"'
+    c=Async; [ $g != nocopy ] || c=Off
+    [ $g = native ] || printf 'parallel-n64-gliden64-%s\n' 'EnableFragmentDepthWrite = "False"' "EnableCopyColorToRDRAM = \"$c\"" 'EnableCopyDepthToRDRAM = "Software"' 'EnableCopyAuxToRDRAM = "True"' \
+        'EnableHWLighting = "True"' 'EnableLegacyBlending = "False"' 'EnableLODEmulation = "True"' 'EnableInaccurateTextureCoordinates = "False"' 'CorrectTexrectCoords = "Auto"' 'GLideN64IniBehaviour = "late"' \
+        'BackgroundMode = "Stripped"' 'EnableNativeResTexrects = "Optimized"'; } > arms/$g/opt
+    sed "s,arms/gliden64/,arms/$g/," arms/gliden64/binds > arms/$g/binds; done
 [ -z "$LOG" ] || sed -i 's/^libretro_log_level = .*/libretro_log_level = "0"/; s/^frontend_log_level = .*/frontend_log_level = "0"/' /storage/.config/retroarch/retroarch.cfg
 [ ! -e fix/flycast.so ] || echo "DREAMCAST fix/flycast.so /usr/lib/libretro/flycast2021_libretro.so" >> arms/old/binds   # main: a unit's build may be older than the fixes there
 [ ! -e fix/flycast-${FAST:-order}.so ] || echo "DREAMCAST fix/flycast-${FAST:-order}.so /usr/lib/libretro/flycast2021_libretro.so" >> arms/new/binds
