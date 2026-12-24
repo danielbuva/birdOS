@@ -763,12 +763,14 @@ systemctl --force ${action#request_}"
 		run_shutdown_case "$action" >"$TMP/out"
 		[ "$(cat "$EVENTS")" = "$went" ] && diff -r "$CLAIM" "$KEPT"
 		[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ -e "$CLAIM/$part" ]
-		# A copy of an earlier start under the same ID is another save.
-		mv "$KEPT" "$TMP/kept/0ddba11e-${KEPT##*-}"
-		reset_shutdown_case
-		run_shutdown_case "$action" >"$TMP/out"
-		diff -r "$CLAIM" "$KEPT" && [ "$(ls "$TMP/kept" | wc -l)" -eq 2 ]
 	done
+	# The same ID from another start is another game's.
+	reset_shutdown_case
+	mv "$KEPT" "$TMP/kept/0badcafe-${KEPT##*-}"; printf 'newer' >"$CLAIM/0.data"
+	run_shutdown_case "$action" >"$TMP/out"
+	[ "$(cat "$EVENTS")" = "$went" ] && [ "$(cat "$KEPT/0.data")" = newer ]
+	[ "$(cat "$TMP/kept/0badcafe-${KEPT##*-}/failed")" = progress ]
+	[ "$(ls -A "$TMP/kept" | wc -l)" -eq 2 ]
 	reset_shutdown_case
 	rm -rf "$TMP/kept"; : >"$TMP/kept"
 	status=0

@@ -53,7 +53,7 @@ both faults without them. The third is checked by check-commit.c alone.
 
 Since 1be0e771 a power off copies it to `Bird/unsaved` on the card, or says that it can't and goes on when asked again. The model
 holds with that: no order of kills, a full card and a battery that dies switches off without a save unless the person was told.
-It did not hold with the first version, which named the copy after the game's ID alone. That number comes back after a start, so a
+It did not hold with that first version (acc80a67 fixed it), which named the copy after the game's ID alone. That number comes back after a start, so a
 copy from an earlier evening was taken for the new one, and the save was gone without a word. The name has the start in it now.
 
 ## Power cuts
