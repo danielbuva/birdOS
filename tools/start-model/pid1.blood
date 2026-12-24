@@ -67,6 +67,8 @@ pub struct R {
     pub may_stick: u64 = 0u64,
     /// A service that should stay ends by itself, with status 0.
     pub may_quit: u64 = 0u64,
+    /// The menu's supervisor came back only after a failure (before 7e5041df).
+    pub essway_failure_only: bool = false,
     pub press: bool = false,
     pub power: bool = false,
     /// Oneshots that may take longer than their wait_ms, and still end.
@@ -408,8 +410,8 @@ pub fn raw(m: M, s: S, a: A) -> S {
         },
         A.Die { i } => { t = svc_ended(t, i, on_failure_set() | always_set()) },
         A.Quit { i } => {
-            // A supervisor that ends with 0 is not started again.
-            t = svc_ended(t, i, always_set())
+            // Only ALWAYS starts one again that ended with 0.
+            t = svc_ended(t, i, if m.r.essway_failure_only { always_set() & ~bit(ESSWAY) } else { always_set() })
             if has(t.failed & ~s.failed, i) {
                 t.failed = t.failed & ~bit(i)
                 t.stopped = t.stopped | bit(i)

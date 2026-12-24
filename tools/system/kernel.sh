@@ -155,7 +155,8 @@ sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOM
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 # Linux may start while the card still copies the early archive, if the loader
 # and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card
-# does it yet. With another loader nothing waits.
+# does it yet. With another loader nothing waits. The selector's words may only
+# come with a kernel that has this.
 late_archive=0
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
@@ -223,6 +224,17 @@ if [ "$links_off" = 1 ]; then
 fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
+# Four cuts between the jump and the menu that wait for their first starts on A
+# (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). Each can be tried alone.
+# The last two need page_records.
+tree_files_late=0
+power_chip_first=0
+early_records=0
+records_beside=0
+[ "$tree_files_late" = 0 ] || recipe_patch "$recipe/tree-files-late.patch" -p1 --fuzz=0
+[ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
+[ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
+[ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.
