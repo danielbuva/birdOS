@@ -228,7 +228,8 @@ static void play(long pcm, long socket, long run, const struct look_sounds *look
 
 static void run_clicks(const char *state, long run)
 {
-    static const struct { uint16_t family; char path[11]; } address = { 1, "\0bird-chime" };
+    static const struct { uint16_t family; char path[11]; } address = {
+        1, { 0, 'b', 'i', 'r', 'd', '-', 'c', 'h', 'i', 'm', 'e' } };
     static struct mixer_file level;
     static struct look_sounds look;
     const struct look_sounds *chosen = 0;

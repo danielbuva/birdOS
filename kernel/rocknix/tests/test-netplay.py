@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Play > Together (docs/NETPLAY.md): the link script, what the runner adds to
 a linked game, and the screen, driven with the pad against a stand-in helper."""
+import atexit
 import os
 import pathlib
 import re
@@ -142,6 +143,16 @@ def link_script(at):
     check(link("bt-join", "0000")[0] == 1, "a refused join passed")
     check(link("bt-join", "4821")[0] == 0 and link("bt-wait", "netplay")[0] == 0, "bt join")
     check(link("bt-wait", "cable")[0] == 1, "waited for nothing")
+    os.kill(int((run/"btlink.pid").read_text()), signal.SIGKILL)
+    time.sleep(0.2)
+    env["BIRD_LINK_TRIES"] = "100"
+    before = time.monotonic()
+    check(link("bt-wait", "cable")[0] == 1, "waited for a link that is gone")
+    works = (at/"btlink").read_text()
+    program(at/"btlink", "exit 1\n")
+    check(link("bt-host", "4821")[0] == 1 and time.monotonic() - before < 10, "a relay that ended was waited for")
+    program(at/"btlink", works.split("\n", 1)[1])
+    env["BIRD_LINK_TRIES"] = "3"
     link("stop")
     (at/"bt/hci0").mkdir(parents=True, exist_ok=True)
     check("bluetooth on" not in link("bt-host", "4821")[1] and "bluetooth off" not in link("stop")[1],
@@ -346,16 +357,17 @@ def relay(at):
     env = {**os.environ, "BIRD_BTLINK_UNIX": str(at/"radio"), "BIRD_BTLINK_GAME": f"{base},{base + 1}",
            "BIRD_BTLINK_LOCAL": f"{base + 2},{base + 3}"}
     started = []
+    atexit.register(lambda: [p.kill() for p in started if p.poll() is None])
 
-    def start(side, code):
+    def start(side, code, **more):
         folder = at/f"bt-{side}-{len(started)}"
         folder.mkdir()
-        started.append(subprocess.Popen([binary, side, code, folder], env=env, stderr=subprocess.DEVNULL))
+        started.append(subprocess.Popen([binary, side, code, folder], env={**env, **more}, stderr=subprocess.DEVNULL))
         return folder
 
-    def await_file(path):
+    def await_file(path, there=True):
         for _ in range(200):
-            if path.exists():
+            if path.exists() == there:
                 return True
             time.sleep(0.02)
         return False
@@ -366,6 +378,12 @@ def relay(at):
         wrong = start("guest", "0000")
         check(await_file(wrong/"refused"), "a wrong code got in")
     check(not (hosting/"locked").exists(), "four tries closed the host")
+    # One that leaves, or is lost, before its game came may come again.
+    leaving = start("guest", "4821")
+    check(await_file(leaving/"up") and await_file(hosting/"linked"), "the first join")
+    started[-1].send_signal(signal.SIGKILL)
+    check(await_file(hosting/"linked", False), "the host still says linked")
+    started[-1].wait()
     joining = start("guest", "4821")
     check(await_file(joining/"up"), "the right code did not get in")
     time.sleep(0.5)
@@ -397,12 +415,12 @@ def relay(at):
         check(got.get("guest") == big and got.get("server") == big[::-1], "bytes were lost on the way")
         # The guest's game leaves and connects again while the host's bytes are
         # still in the air: none of them may reach the new connection.
-        os.kill(started[5].pid, signal.SIGSTOP)
+        os.kill(started[6].pid, signal.SIGSTOP)
         server.sendall(b"late" * 1000)
         guest.close()
         guest = socket.create_connection(("127.0.0.1", base + 2), timeout=8)
         time.sleep(0.2)
-        os.kill(started[5].pid, signal.SIGCONT)
+        os.kill(started[6].pid, signal.SIGCONT)
         again = game.accept()[0]
         again.settimeout(8)
         again.sendall(b"new")
@@ -414,13 +432,34 @@ def relay(at):
     for process in started:
         process.terminate()
         process.wait(5)
-    check(all(p.returncode in (0, 1, -15) for p in started), [p.returncode for p in started])
+    check(all(p.returncode in (0, 1, -9, -15) for p in started), [p.returncode for p in started])
 
     closed = start("host", "1111")
     check(await_file(closed/"up"), "the second host")
     for _ in range(5):
         check(await_file(start("guest", "2222")/"refused"), "refusal")
     check(await_file(closed/"locked") and started[-6].wait(5) == 0, "five wrong codes left the host open")
+
+    # Two pairs in one room: the other pair's host is asked once, however often it is heard.
+    hosts = [start("host", code, BIRD_BTLINK_UNIX=f"{at}/radio.{n}") for n, code in ((1, "5555"), (2, "7777"))]
+    check(all(await_file(h/"up") for h in hosts), "two hosts")
+    lines = "".join(f"00:00:00:00:00:0{n}\tother\tnew\tbirdOS-link\n" for n in (1, 1, 2))
+    air = program(at/"air", f"printf '%s' '{lines}'\nsleep 0.3\n")
+    search = {"BIRD_BLUETOOTH_PROGRAM": str(air)}
+    check(await_file(start("guest", "7777", **search)/"up") and await_file(hosts[1]/"linked"),
+          "another pair's host ended the search")
+    started[-1].terminate()
+    started[-1].wait(5)
+    for _ in range(3):
+        check(await_file(start("guest", "0000", **search)/"refused"), "a wrong code beside two hosts")
+    check(not (hosts[0]/"locked").exists(), "one search cost a host more than one try")
+    # Stopped in the middle of a search, it leaves nothing behind that searches on.
+    program(air, "echo $$ >\"$0.pid\"\nexec sleep 20\n")
+    start("guest", "7777", **search)
+    check(await_file(at/"air.pid"), "no search")
+    started[-1].terminate()
+    check(started[-1].wait(3) == 1 and not os.path.exists(f"/proc/{(at/'air.pid').read_text().strip()}"),
+          "the search went on")
     for process in started:
         if process.poll() is None:
             process.kill()

@@ -23,9 +23,15 @@ c97fcd53bd567993  tools/system/bird-menu.h:bird_menu_run
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players
 6c87b51cfd88f0c5  kernel/rocknix/stock-root/supervisor.sh:run_together
 c990b78fc7d0dabb  kernel/rocknix/stock-root/supervisor.sh:tidy_link
-03df58f112c0911d  tools/system/bird-linkd.c:carry
+cce135ba287da5bf  tools/system/bird-linkd.c:carry
+a3db72b85c9a8a4f  tools/system/bird-linkd.c:host
+3a34ab7b80e79326  tools/system/bird-linkd.c:knock
+d1465dda144a682e  tools/system/bird-linkd.c:find
+541078bdb8cc280c  tools/system/bird-linkd.c:visible
 dc30c178e155d5f2  tools/system/bird-link.sh:saves_written
 44f1f504f66e73d5  tools/system/bird-link.sh:resume_back
 bbf0d498cc2f36e4  tools/system/bird-link.sh:session
 e649865ebbfd2c62  tools/system/bird-link.sh:stop
+e6969646d1c83fba  tools/system/bird-link.sh:relay
+beea8a589e34dc8d  tools/system/bird-link.sh:bt_wait
 1752ce9fd1c53f7a  kernel/rocknix/stock-root/run-content.sh:retroarch_netplay

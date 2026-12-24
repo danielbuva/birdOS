@@ -64,6 +64,22 @@ order costs 60% more. An indirect branch whose targets repeat in order is
 guessed right even with one shared branch: splitting an interpreter's dispatch
 saves 3 cycles for each step, not a wrong guess.
 
+## Its known faults
+
+Two faults of the r0p4 design make compilers insert extra code: 835769 (a 64-bit multiply-accumulate right after a
+memory access) and 843419 (`adrp` at the end of a page). **Ours has both repaired, so no recipe needs
+`-mfix-cortex-a53-835769` or `--fix-cortex-a53-843419`.** Arm's
+[errata notice](https://documentation-service.arm.com/static/5fa29fddb209f547eebd361d) (section 2.2.5) says that bit 7 and
+bit 8 of `REVIDR_EL1` mark a chip with the repair. B reads `0x380` on all four cores, so both bits are set (measured
+2026-12-24). Linux agrees: it looks for 843419 and reports only 845719. TF-A tests the same bits.
+
+- Read it again on a unit from another batch: `/sys/devices/system/cpu/cpu0/regs/identification/revidr_el1`. Without bit 7 or 8
+  that unit needs other programs: RetroArch alone has 1,494 multiply-accumulates right after a memory access and
+  331 `adrp` at a page's end, and nothing in our programs avoids them.
+- 845719 (a 32-bit program's load after a 64-bit one) is not repaired. Linux works around it, and `ARM64_ERRATUM_845719` must stay
+  on as long as 32-bit programs run. 855873 (cache cleaning) is handled by BL31 at every start.
+- `ARM64_ERRATUM_843419` in the kernel costs one detour and can stay.
+
 ## What it changed
 
 | Code | Before | After | State |
@@ -285,6 +301,30 @@ libstdc++ now starts last of all, as nothing else there needs it.
 
 `library_order=1` in [console.sh](../tools/system/console.sh), **off, in no build**. Owed: every program opened once with it, and
 a game's start on a unit, before and after.
+
+## Memory in larger pieces
+
+Linux gives a program its memory in pages of 4 KB: a fault, a page to clear and an entry in the address tables for each.
+Ours can also give 64 KB at once, and the Cortex-A53 then needs one entry instead of sixteen. It is a setting of Linux,
+off by default. Six games started on B with files already in memory, by turns with and without, 6 starts each way (PSP 18):
+
+| Milliseconds after the press | Sound, before | After | Picture, before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Nintendo 64 | 390 | 360 | 2,123 | 2,053 |
+| Dreamcast | 436 | 422 | 1,261 | 1,240 |
+| PSP, the game's first own drawing | 345 | 343 | 854 | 807 |
+| PlayStation | 312 | 308 | 454 | 442 |
+| Super Nintendo | 342 | 334 | 1,776 | 1,773 |
+| Game Boy | 229 | 231 | 275 | 274 |
+
+While playing, address misses halve and the processor does the same work in 0 to 2% fewer cycles. The emulators hold
+1 to 6 MB more, and Linux reports the same free memory. A Patapon start shows its title so dimly that our picture test
+sees it in some runs and only the next screen, 2.7 s later, in others, so its row takes the first drawing.
+
+`large_pieces=1` in [console.sh](../tools/system/console.sh), **off, in no build**: [bird-ready](../tools/system/bird-ready.c)
+writes the setting right after applications are ready, never before, because the start's many small programs would clear
+more than they use. When its scripts take over, that start keeps small pieces. Owed: whole starts on A, and a long PSP or
+Nintendo 64 game with memory nearly full.
 
 ## A kernel for this processor only
 
