@@ -226,6 +226,18 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-storage",
+    "name": "Storage",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-storage-cards",
+    "name": "Card 2",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-appearance",
     "name": "Appearance",
     "root": "manage",

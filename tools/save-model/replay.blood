@@ -6,7 +6,8 @@ namespace saves
 
 /// The code as it is, with everything that can go wrong.
 pub fn now_rules(battery: bool) -> Rules {
-    .{ see_failed: true, supersede: true, has_battery: battery, full: 2u8, battery_dies: true, crash: true, cuts: true, sync_cut: true }
+    .{ see_failed: true, supersede: true, has_battery: battery, full: 2u8, battery_dies: true, crash: true, cuts: true, sync_cut: true,
+        copy_first: true, late: true, late_kept: true }
 }
 
 /// Two letters a number, 'a' for 0: a long list of numbers is too much for the compiler.
@@ -31,6 +32,7 @@ fn act(what: u8) -> A {
     if what <= 10u8 { return A.Fill { how: what - 8u8 } }
     if what == 11u8 { return A.BatteryDies }
     if what == 12u8 { return A.PowerOff }
+    if what == 17u8 { return A.LeaveLate }
     A.Interval
 }
 
@@ -87,8 +89,7 @@ pub fn follow(r: Rules, log: Vec<u8>, loud: bool) -> u64 {
             } else if what == 16u8 {
                 try_one(m, s, A.Crash, log, at, mut next)
                 try_one(m, s, A.LeaveSync, log, at, mut next)
-                try_one(m, s, A.SyncCut { written: false }, log, at, mut next)
-                try_one(m, s, A.SyncCut { written: true }, log, at, mut next)
+                for how: u8 in 0..5u8 { try_one(m, s, A.SyncCut { how }, log, at, mut next) }
             } else if what == 15u8 {
                 if seen(s, log, at) { next.push(s) }
                 for how: u8 in 0..3u8 { try_one(m, s, A.WriteCut { how }, log, at, mut next) }
@@ -122,6 +123,8 @@ pub fn refused(count: u32, how: u8, loud: bool) -> u32 {
         if how == 4u8 { r.pair_check = false }
         if how == 5u8 { r.oldest_first = false }
         if how == 6u8 { r.read_ram = false }
+        if how == 7u8 { r.copy_first = false }
+        if how == 8u8 { r.late_kept = false }
         let at = follow(r, log, loud && n < 6u32)
         if at < log.len() / 16u64 {
             n += 1u32

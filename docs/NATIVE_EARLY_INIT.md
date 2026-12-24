@@ -70,6 +70,10 @@ only after measuring actual normal/rescue paths is a later step. Retain
 the repair tool and shell until dependency/recovery coverage proves a
 smaller self-contained trusted archive.
 
+Checked again on 2026-12-24 with main and Linux 7.0.11 (emulator): all 15 cases of the guest check pass, and from `/init` to the
+first line of the menu program it takes 1.1 million instructions instead of 3.6 (n=3 each, one core). That is worth its eight
+starts on A: 2 to 3 ms sooner to the menu is still an estimate.
+
 ## Reproduce and accept
 
 Host from the review checkout:

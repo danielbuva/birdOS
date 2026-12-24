@@ -38,14 +38,16 @@ state, the check of the pair, oldest-first writing, and the refusal to switch of
 
 [replay.py](replay.py) runs the real save code (`bird-pair.h`, `bird-close.h`, `bird-handover.h`, `bird-resume.h`,
 `bird-save-queue.h`) through random orders of starts, saves, closings, writers, kills and a full card
-([record.c](record.c)). The model has to allow every step and end with the same files. It does for 2,400 runs with
-153,000 steps. With any one of six rules left out it refuses at least 120 of 500.
+([record.c](record.c)). The model has to allow every step and end with the same files. It does for 1,100 runs with
+119,000 steps, on the code with fe670bca. With any one of eight rules left out it refuses some: a state's copy in RAM while
+an older one waits is the rarest, in about 1 of 100 runs, so use 400 runs or more.
 
 The first tries showed what the model lacked, now in it: periodic saves, a game with no battery file yet, a game killed
 halfway through a save, and that a state which does not fit leaves its name free. Three gaps it left, all unlikely, are fixed, each shown failing without its fix by
 [check-commit.c](../system/check-commit.c): a kill right after "save before leaving" reached the card let an
 older state in RAM win; a wait of over 15 s for an earlier state dropped the closing one; and "keep" with no
-state on the card yet left the new one only in RAM.
+state on the card yet left the new one only in RAM. The model holds with the first two fixes, killed at any step, and finds
+both faults without them. The third is checked by check-commit.c alone.
 
 ## Power cuts
 

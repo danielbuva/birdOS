@@ -12,7 +12,8 @@ else going on. Before every step it writes the step's name to the card, because
 C's memory does not survive a restart. After one, `core-stress.py last` says how
 far it got. It stops by itself when a game starts, on low battery, on heat, when a
 core or a clock does not come back and on a kernel error, and always puts back
-what it found.
+what it found. birdOS leaves the chip's watchdog off, so a hang would last until
+someone holds the power button. This holds it: 16 s after a hang C starts again.
 """
 # SPDX-License-Identifier: GPL-2.0-or-later
 import glob
@@ -25,6 +26,7 @@ import time
 CPU = "sys/devices/system/cpu"
 GOVERNORS = CPU + "/cpufreq/policy0/scaling_governor", "sys/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu/governor"
 CORES = [f"{CPU}/cpu{n}/online" for n in (1, 2, 3)]
+WATCHDOG = "dev/watchdog"
 NOTE = "storage/bird-data/Bird/log/core-stress.txt"
 LINE, LINES = 64, 1024
 MIN_BATTERY, MAX_HEAT = 20, 75000
@@ -45,6 +47,7 @@ class Unit:
             f.flush()
             os.fsync(f.fileno())
         self.note = os.open(self.path(NOTE), os.O_WRONLY | os.O_DSYNC)
+        self.dog = None
 
     def path(self, name):
         return os.path.join(self.root, name)
@@ -60,6 +63,16 @@ class Unit:
     def say(self, text):
         os.pwrite(self.note, f"{self.at:07d} {text}"[:LINE - 1].ljust(LINE - 1).encode() + b"\n", self.at % LINES * LINE)
         self.at += 1
+        if self.dog is not None:
+            os.write(self.dog, b"1")
+
+    def hold_watchdog(self):
+        self.dog = os.open(self.path(WATCHDOG), os.O_WRONLY)
+
+    def release_watchdog(self):
+        dog, self.dog = self.dog, None
+        os.write(dog, b"V")  # Without it, closing leaves the watchdog running.
+        os.close(dog)
 
     def errors(self):
         return sum(any(b in line for b in BAD) for line in self.kernel().splitlines())
@@ -94,6 +107,7 @@ def run(unit, kind, rounds):
     if [unit.get(c) for c in CORES] != ["1"] * 3:
         raise Stop("a core is off already")
     errors, done = unit.errors(), 0
+    unit.hold_watchdog()
     unit.say(f"start {kind} {rounds}")
     try:
         if kind == "cores":
@@ -121,6 +135,7 @@ def run(unit, kind, rounds):
             if unit.get(name) != value:
                 unit.put(name, value)
         unit.say(f"end after {done}")
+        unit.release_watchdog()
     return done
 
 

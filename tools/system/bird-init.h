@@ -178,9 +178,10 @@ static const struct service services[] = {
       .argv = ARGV("/flash/bird/bird-powerstate", "--charge-policy"),
       .restart = ON_FAILURE, .restart_ms = 1000 },
     /* Without it no game starts and nothing in the menu switches the handheld
-     * off. So it starts again, and also when rocknix-automount failed. */
+     * off. So it starts again whatever ended it (it ends with 0 on a stray
+     * TERM), and also when rocknix-automount failed. */
     { .name = "essway", .kind = SIMPLE, .after = "rocknix-automount seatd",
-      .argv = ARGV("/flash/bird/supervisor.sh"), .restart = ON_FAILURE, .restart_ms = 1000,
+      .argv = ARGV("/flash/bird/supervisor.sh"), .restart = ALWAYS, .restart_ms = 1000,
       .restart_backs_off = true, .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
       .env = ENV("BIRD_INLINE_PANEL=1") },
     /* bird-ready compares what the start-up scripts would write and hands
