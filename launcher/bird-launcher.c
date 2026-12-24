@@ -4784,9 +4784,23 @@ struct launcher_palette {
     u32 sidebar;
     u32 ink;
     u32 charging;
+    u32 well; /* behind the list's divider and behind a missing game picture */
 };
 
-static void load_launcher_palette(struct launcher_palette *palette) {
+#ifdef BIRD_STATIC_BASE_PATH
+/* "Color the menu from it" (docs/START_PICTURE.md): the start picture's file may
+ * end in the finished colors. themes.py worked them out when the picture was
+ * chosen, so there is nothing to compute here. */
+#define PICTURE_COLORS 0x3153524f4c4f4342UL /* "BCOLORS1" */
+static struct {
+    u64 magic; /* 0: birdOS's own colors */
+    struct launcher_palette palette;
+} picture_colors;
+_Static_assert(sizeof(picture_colors) == 56, "themes.py writes this");
+#endif
+
+/* One copy: inlined it was in every drawing path. */
+static __attribute__((noinline, minsize)) void load_launcher_palette(struct launcher_palette *palette) {
     palette->background = BIRD_BACKGROUND_FILL;
     palette->panel = color(239, 226, 217);
     palette->sidebar = color(239, 226, 217);
@@ -4798,15 +4812,25 @@ static void load_launcher_palette(struct launcher_palette *palette) {
     palette->inert = color(132, 96, 102);
     palette->ink = color(36, 10, 18);
     palette->charging = color(88, 137, 104);
+    palette->well = color(55, 18, 29);
+#ifdef BIRD_STATIC_BASE_PATH
+    if (picture_colors.magic) *palette = picture_colors.palette;
+#endif
 }
 
 #ifdef BIRD_STATIC_BASE_PATH
-static void open_static_base(void) {
+__attribute__((noinline, minsize)) static void open_static_base(void) {
     long mapped;
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;
     static_base_fd = (int)sys_open(BIRD_STATIC_BASE_PATH, O_RDONLY);
     if (static_base_fd < 0) return;
-    if (sys_lseek(static_base_fd, 0, SEEK_END) != (long)STATIC_BASE_BYTES) {
+    mapped = sys_lseek(static_base_fd, 0, SEEK_END);
+    if (mapped != (long)STATIC_BASE_BYTES &&
+        !(mapped == (long)(STATIC_BASE_BYTES + sizeof(picture_colors)) &&
+          sys_pread(static_base_fd, &picture_colors, sizeof(picture_colors),
+                    STATIC_BASE_BYTES) == (long)sizeof(picture_colors) &&
+          picture_colors.magic == PICTURE_COLORS)) {
+        picture_colors.magic = 0;
         sys_close(static_base_fd);
         static_base_fd = -1;
         return;
@@ -5000,7 +5024,7 @@ static void restore_footer_background(int y, int height) {
 
 static void draw_content_background(const struct launcher_palette *palette) {
     rectangle(MENU_LEFT, MENU_CONTENT_Y, MENU_DIVIDER_WIDTH, MENU_CONTENT_H,
-              color(55, 18, 29));
+              palette->well);
     rectangle(MENU_ROW_LEFT, MENU_CONTENT_Y, MENU_ROW_WIDTH, MENU_CONTENT_H,
               palette->menu_panel);
 }
@@ -9447,6 +9471,9 @@ __attribute__((minsize)) static int application(void) {
         startup_work.boot_frame_reused = 0;
 #ifdef BIRD_REUSE_UBOOT_FRAME
         if (startup_work.frame_recovery != FRAME_RECOVERY_CANDIDATE &&
+#ifdef BIRD_STATIC_BASE_PATH
+            !picture_colors.magic && /* the loader's frame has birdOS's */
+#endif
             inherited_boot_frame_matches()) {
             startup_work.boot_frame_reused = 1;
             startup_base_ready = 1;
@@ -9752,6 +9779,9 @@ __asm__(".globl _start\n.type _start, %function\n_start:\n"
         "mov x0, sp\n\tb bird_start\n.size _start, . - _start\n");
 __attribute__((noreturn, used, visibility("hidden"))) void bird_start(const u64 *stack);
 void bird_start(const u64 *stack) {
+#ifdef LOOK_TRY
+    if (stack[0] == 3U && string_equal((const char *)stack[2], "--try")) sys_exit(look_try((const char *)stack[3]));
+#endif
     if (stack[0] > 1U) switched_path = (const char *)stack[2];
 #endif
     static const int priority = 1;
