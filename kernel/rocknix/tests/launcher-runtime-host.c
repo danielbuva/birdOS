@@ -5320,6 +5320,38 @@ static int run_menu_lock_tests(void) {
     return ok;
 }
 
+/* A longer language must not push the button hints past the footer: what is
+ * drawn there is never cleared again. */
+static int run_help_width_tests(void) {
+    static const int word[] = {WORD_PLAY, WORD_OPEN, WORD_ADD_TO, WORD_RANDOM, WORD_PAGE, WORD_BACK};
+    static const char *const spanish[] = {"INICIAR", "ABRIR", "AGREGAR A", "AZAR", "PASAR", "VOLVER"};
+    const char *english[6];
+    struct launcher_palette palette;
+    struct navigation_batch batch;
+    u32 outside = 0U;
+    int ok = 1;
+
+    setup_navigation_test(&batch, VIEW_SYSTEMS);
+    storage_ready = 1;
+    ok &= check(view_has_pages() && selected_can_be_favorite() && random_scope() != RANDOM_NONE,
+                "the widest button hints are not the ones tested");
+    for (u32 i = 0U; i < 6U; i++) {
+        english[i] = menu_word[word[i]];
+        menu_word[word[i]] = spanish[i];
+    }
+    setup_test_framebuffer(1U, fake_framebuffer);
+    load_launcher_palette(&palette);
+    memset(fake_framebuffer, 0, RG34XX_FB_BYTES);
+    draw_help(&palette);
+    for (u32 y = 0U; y < 480U; y++)
+        for (u32 x = 0U; x < 720U; x++)
+            if (x < MENU_FOOTER_X || x >= MENU_FOOTER_X + MENU_TOP_BAR_WIDTH)
+                outside += fake_framebuffer[y * RG34XX_FB_STRIDE + x * 4U] != 0;
+    ok &= check(!outside, "Spanish button hints run past the footer");
+    for (u32 i = 0U; i < 6U; i++) menu_word[word[i]] = english[i];
+    return ok;
+}
+
 static int run_menu_tree_tests(void) {
     static const char *const home[MENU_TILES] = {
         "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "MANAGE", "QUIT"};
@@ -7050,6 +7082,7 @@ int main(void) {
     ok &= run_navigation_batch_tests();
     ok &= run_resume_diagnostic_tests();
     ok &= run_menu_tree_tests();
+    ok &= run_help_width_tests();
     ok &= run_back_and_handoff_tests();
     ok &= run_storage_handoff_tests();
     ok &= run_event_driven_input_discovery_tests();
