@@ -908,8 +908,14 @@ def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None, la
             if enter.count(line) != 1:
                 raise ValueError("unexpected card fixture")
             enter = enter.replace(line, b"")
-    enter = enter.replace(b"SHIPPED_HANDOVER", shipped_handover(
-        recipe["oracle"], boot / "overlay/card/bird-initramfs.cpio.gz"))
+    # /init runs without set -e, and reads what the hand-over answers. Its
+    # fallback (2) is for a device in doubt and may not pass here.
+    ask = b"\n/opt/bird/bird-hand-over /sysroot\nBIRD_HAND_OVER=$?\n"
+    tail = shipped_handover(recipe["oracle"], boot / "overlay/card/bird-initramfs.cpio.gz")
+    if tail.count(ask) != 1:
+        raise ValueError("unexpected hand-over call")
+    enter = enter.replace(b"SHIPPED_HANDOVER", tail.replace(
+        ask, b"\nset +e" + ask + b'set -e\n[ "$BIRD_HAND_OVER" -le 1 ]\n'))
     release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(prepare, enter))
     if release != expected:
         raise ValueError("only the private source fixture can enter this guest")
@@ -1035,6 +1041,8 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
         buf.extend(record("bird/check-gain", (boot / "check-gain").read_bytes(), 0o100755))
         for name in ("check-scope.py", "check-run.py", "check-behind-menu.py"):
             buf.extend(record("bird/" + name, Path(__file__).with_name(name).read_bytes()))
+        # For its restart request. Under another name, so that nothing starts it.
+        buf.extend(record("bird/check-supervisor.sh", (STOCK / "supervisor.sh").read_bytes(), 0o100755))
         if not native:
             buf.extend(record("bird/check-cartridge.py", Path(__file__).with_name("check-saves.py").read_bytes()))
         if multilib:
