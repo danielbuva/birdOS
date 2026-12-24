@@ -639,8 +639,9 @@ def test_together():
 
 PHONE = """#!/bin/sh
 # Stands in for bird-phone: Wi-Fi is there, or not, and somebody fills in the form.
+# Like the real one it keeps its output open: the end of that means Wi-Fi is gone.
 case $1 in
-online) [ -e "$0-off" ] && exit 75; echo "ready 192.0.2.1 locked"; exec cat >/dev/null ;;
+online) [ -e "$0-off" ] && exit 75; echo "ready 192.0.2.1 locked"; exec cat ;;
 ask) grep -q "^secret	password" && printf 'user\\tmade_up\\npassword\\tpass&word=1\\n' ;;
 esac
 """
@@ -649,7 +650,7 @@ esac
 def test_screens():
     """Sign in on the phone, look at a game, hand in, sign out. SHOTS=folder keeps pictures."""
     sys.path.insert(0, str(ROOT / "apps" / "kit"))
-    from try_app import App
+    from try_app import App, KEYS
     card = Card("screens")
     phone = work / "phone"
     phone.write_text(PHONE)
@@ -657,15 +658,33 @@ def test_screens():
     app = App([str(work / "achievements")], env=card.env)
     seen = {}
 
-    def until(what, limit=15):
+    def until(what, limit=30):
         end = time.time() + limit
         while not what():
             assert time.time() < end, "waited too long"
             time.sleep(0.05)
 
+    def at_work():
+        """The screen has its own program at work, for the site or for the phone."""
+        out = subprocess.run(["ps", "-o", "args=", "--ppid", str(app.process.pid)], capture_output=True, text=True)
+        return any(l.startswith("/proc/self/exe ") or l.endswith((" ask -", "<defunct>"))
+                   for l in out.stdout.splitlines())
+
+    last = b""
+
     def shot(name):
-        time.sleep(0.4)
-        seen[name] = app.pixels()
+        """A new screen that stays, however slow this computer is."""
+        nonlocal last
+        old, last, since = last, app.pixels(), time.time()
+        end = since + 30
+        while last == old or not any(last) or at_work() or time.time() - since < 0.4:
+            assert time.time() < end, f"no new screen for {name}"
+            time.sleep(0.05)
+            now = app.pixels()
+            if now != last or at_work():
+                last, since = now, time.time()
+        if name:
+            seen[name] = last
         if os.environ.get("SHOTS"):
             app.shot(f"{os.environ['SHOTS']}/{name}.png")
 
@@ -673,7 +692,8 @@ def test_screens():
     shot("first")
     app.press("a")
     shot("ways")
-    app.press("a")
+    # The form takes the buttons over, so the app never hears that this one was let go.
+    app.send(1, KEYS["a"], 1)
     until(lambda: (card.home / "games").exists() and card.status()["ready"] == "1")
     shot("signed-in")
     app.press("a")
@@ -716,6 +736,7 @@ def test_screens():
     shot("sign-out")
     app.press("a")
     until(lambda: not (card.home / "on").exists())
+    shot(None)                      # B would only stop the signing out
     app.press("b")
     assert app.end(5) == 0
     assert card.queue() == kept
