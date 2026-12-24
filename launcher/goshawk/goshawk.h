@@ -325,6 +325,44 @@ static u32 gos_root(void) {
     return place ? place - 1U : 0U;
 }
 
+/* ---- the machines' pictures ---- */
+
+/* apps/goshawk/art.gsk, mapped where it lies in memory: it is not part of the
+ * program, because the pictures carry their authors' licences and not ours
+ * (apps/goshawk/CREDITS.txt). It is in the start archive beside the menu, so
+ * nothing is read from the card. Without it no machine stands on the pad. */
+static const u8 *gos_file;
+
+static void gos_load(void) {
+    static const char *const folder[] = {"/opt/bird/theme/", "../early/"};
+    static int tried;
+    char path[256];
+    if (tried) return;
+    tried = 1;
+    for (u32 i = 0U; i < 2U && !gos_file; i++) {
+        u32 length = 0U, head[2];
+        u8 last;
+        long fd, at;
+        if (i) { /* beside this program, in its package */
+            long n = syscall6(78 /* readlinkat */, AT_FDCWD, (long)"/proc/self/exe", (long)path, 200, 0, 0);
+            if (n <= 0 || n >= 200) continue;
+            while (n && path[n - 1] != '/') n--;
+            length = (u32)n;
+        }
+        length = append_text(path, length, folder[i]);
+        (void)append_text(path, length, "art.gsk");
+        fd = fixed_open(path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        /* This build's pictures, and all of them. */
+        if (!read_exact((int)fd, head, sizeof(head), 0U) && head[0] == 0x314b5347U /* GSK1 */ &&
+            head[1] == GOS_STAMP && !read_exact((int)fd, &last, 1U, GOS_FILE_BYTES - 1U)) {
+            at = syscall6(222 /* mmap */, 0, GOS_FILE_BYTES, 1 /* read */, 2 /* private */, fd, 0);
+            if (at > 0 || at < -4095) gos_file = (const u8 *)at;
+        }
+        sys_close((int)fd);
+    }
+}
+
 /* ---- the hangar ---- */
 
 /* A rectangle with leaning sides: its top edge "lean" further right. */
@@ -392,7 +430,9 @@ static void gos_pad(void) {
  * it a dark shape: the power-up goes up it once. */
 static __attribute__((noinline)) void gos_figure(u32 which, int dx, u32 power) {
     const struct gos_machine *machine = &gos_machine[which];
-    const u8 *art = gos_art + machine->at;
+    if (!gos_file) return;
+    const u32 *palette = (const u32 *)(gos_file + 8) + which * 30U;
+    const u8 *art = gos_file + 8 + GOS_MACHINES * 30U * 4U + machine->at;
     u32 count = (u32)machine->width * machine->height, column = 0U;
     int left = GOS_PAD_X - (int)machine->width / 2 + dx, row = 434 - (int)machine->height;
     int lit = row + (int)(machine->height * (GOS_POWER - power) / GOS_POWER);
@@ -406,7 +446,7 @@ static __attribute__((noinline)) void gos_figure(u32 which, int dx, u32 power) {
             int px = left + (int)column;
             if (value && (u32)row < GOS_H && (u32)px < GOS_W) {
                 u32 *to = &gos_buffer[row * GOS_W + px];
-                u32 colour = value == 31U ? 0x0c0820U : gos_colour[which][value - 1U];
+                u32 colour = value == 31U ? 0x0c0820U : palette[value - 1U];
                 if (row < lit) colour = value == 31U ? 0x0c0820U : gos_mix(0x141c4aU, colour, 40U);
                 *to = value == 31U ? gos_mix(*to, colour, 160U) : colour;
             }
@@ -940,6 +980,7 @@ static int look_frame(void) {
         gos_page = page;
     }
     if (!gos_power && look_may_animate()) gos_power = 1U, gos_next_ms = now + GOS_FRAME_MS;
+    gos_load();
     gos_read_card();
     gos_swap(now);
     gos_compose();
@@ -953,6 +994,7 @@ static int look_frame(void) {
 /* Before the buttons work: the hangar, a dark machine and the name. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
+    gos_load(); /* now: the early program's paths go dead later */
     if (input_fd >= 0) return 1; /* the whole frame follows at once */
     gos_step = GOS_STEPS - 1U;
     gos_hangar();
