@@ -1120,7 +1120,8 @@
     ],
     "license": "GPL-3.0-or-later; bundled fonts, soundfont (GPL-3, deemster) and engine files under their own notices in LICENSES and dists",
     "patches": [
-      "tools/system/scummvm-data.patch: finds the engine data in the system"
+      "tools/system/scummvm-data.patch: finds the engine data in the system",
+        "tools/system/scummvm-hook.patch: an empty hook file autodetects the game"
     ],
     "restriction": "none-recorded",
     "sha256": "2f87ca94ce79af39571951f797712e350870c3e56f5b5d288328f377f73d15f9"

@@ -29,8 +29,8 @@ static struct {
     bool running;                       /* the thread */
     atomic_int fd;                      /* the open codec, or -1 */
     atomic_bool stop;
-    int64_t away;                       /* CLOCK_MONOTONIC, ns: somebody else plays until then */
-    bool paused;
+    int64_t away, stepped;              /* CLOCK_MONOTONIC, ns: somebody else plays until then */
+    bool paused, fresh;                 /* fresh: open, and silent until the next sound */
     /* conversion */
     double rate, position;              /* the core's rate as the display runs it; place between two samples */
     float table[PHASES + 1][TAPS] __attribute__((aligned(16)));
@@ -137,7 +137,7 @@ static int sound_codec(void)
         snprintf(path, sizeof(path), "/dev/snd/controlC%d", card);
         int fd = open(path, O_RDWR | O_CLOEXEC);
         bool ours = fd >= 0 && !ioctl(fd, SNDRV_CTL_IOCTL_CARD_INFO, &info) &&
-#ifdef PLAY_ANY_SOUND   /* a test's sound card */
+#ifdef PLAY_GUEST   /* a test's sound card */
                     true;
 #else
                     !strcmp((char *)info.id, "Codec");
@@ -175,8 +175,10 @@ static int sound_open(void)
         sw.boundary *= 2;
     /* Writes wait for room from here on: they keep a game in time that the display can't. */
     if (!fcntl(fd, F_SETFL, O_RDWR) && !ioctl(fd, SNDRV_PCM_IOCTL_HW_PARAMS, &hw) &&
-        !ioctl(fd, SNDRV_PCM_IOCTL_SW_PARAMS, &sw) && sound_ready(fd))
+        !ioctl(fd, SNDRV_PCM_IOCTL_SW_PARAMS, &sw)) {
+        sound.fresh = true;         /* it runs from the game's first sound on */
         return fd;
+    }
     int why = errno;
     close(fd);
     errno = why == EBUSY ? EINVAL : why;
@@ -186,7 +188,7 @@ static int sound_open(void)
 /* The service's half: its volume is set and its hands are off. */
 static bool sound_released(void)
 {
-#ifdef PLAY_ANY_SOUND
+#ifdef PLAY_GUEST
     return true;
 #else
     extern char **environ;
@@ -256,7 +258,7 @@ static void sound_pause(bool pause)
     if (fd >= 0 && pause)
         ioctl(fd, SNDRV_PCM_IOCTL_DROP);
     else if (fd >= 0 && sound.paused)
-        sound_ready(fd);
+        sound.fresh = true;
     sound.paused = pause;
 }
 
@@ -267,7 +269,8 @@ static void sound_away(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     if (!sound.away)
         sound_end();
-    sound.away = t.tv_sec * 1000000000LL + t.tv_nsec + 5000000000LL;
+    sound.stepped = t.tv_sec * 1000000000LL + t.tv_nsec;
+    sound.away = sound.stepped + 5000000000LL;
 }
 
 static void sound_step(void)
@@ -276,13 +279,25 @@ static void sound_step(void)
     if (!sound.away)
         return;
     clock_gettime(CLOCK_MONOTONIC, &t);
-    if (t.tv_sec * 1000000000LL + t.tv_nsec > sound.away) {
+    const int64_t now = t.tv_sec * 1000000000LL + t.tv_nsec, gap = now - sound.stepped;
+    sound.stepped = now;
+    /* Or this program stood still: the handheld slept, and is awake again. */
+    if (now > sound.away || gap > 1000000000LL) {
         sound.away = 0;
         sound_start();
     }
 }
 
 /* ---- What the core plays ---- */
+
+static void sound_broke(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    sound.breaks++;
+    if (play_talks)
+        fprintf(stderr, "sound break at %.3f\n", t.tv_sec + t.tv_nsec / 1e9);
+}
 
 /* rate: the core's own, times how much faster than it wants the display runs. */
 static void sound_rate(double rate)
@@ -307,9 +322,14 @@ static size_t sound_batch(const int16_t *data, size_t frames)
         sound.held += n;
         data += n * 2;
         left -= n;
-        if (ioctl(fd, SNDRV_PCM_IOCTL_DELAY, &delay) < 0) {
+        if (sound.fresh) {
+            sound.fresh = false;
+            if (!sound_ready(fd))
+                return frames;
+            delay = SOUND_ROOM / 2;
+        } else if (ioctl(fd, SNDRV_PCM_IOCTL_DELAY, &delay) < 0) {
             /* It ran dry, or the handheld slept. */
-            sound.breaks++;
+            sound_broke();
             if (!sound_ready(fd))
                 return frames;
             delay = SOUND_ROOM / 2;
@@ -329,7 +349,7 @@ static size_t sound_batch(const int16_t *data, size_t frames)
             }
             if (errno == EINTR)
                 continue;
-            sound.breaks++;
+            sound_broke();
             if ((errno != EPIPE && errno != ESTRPIPE) || !sound_ready(fd))
                 break;
         }

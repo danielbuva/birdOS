@@ -22,7 +22,7 @@ logos and icons and the fonts drawn to bitmaps (fonts in 16 levels), art given t
 | `Noir` art (optional) | [tenlevels](https://www.reddit.com/user/tenlevels/) with f8less, after chicuelo's Epic Noir | None stated | **No** |
 | `Outline` art (optional, newer theme only) | [Joppa Fallston](https://github.com/joppa-fallston), after denizonm | None stated | **No** |
 | `Nintendon't`, `Circuit` art (optional) | Not credited in this repository | None stated | **No** |
-| System logos | Most after [Dan Patrick](https://archive.org/details/console-logos-professionally-redrawn-plus-official-versions), changed by the theme's author | Not yet checked | **No.** The logos are also the console makers' trademarks |
+| System logos | Most after [Dan Patrick](https://archive.org/details/console-logos-professionally-redrawn-plus-official-versions), changed by the theme's author | No licence. His page says: "I will always appreciate credit if you use them", "I don't own the rights to the logos and these are NEVER to be sold in any way" (read 2026-12-24) | **No.** Free use with credit is how he describes it, but the logos are the console makers' trademarks and some are copied from official sources |
 | Changa One (names and headings) | Eduardo Tunni | SIL Open Font License 1.1 (read from the font file) | Yes |
 | Roboto (lists and text) | Google | Apache License 2.0 (read from the font file; the theme's credits don't list it) | Yes |
 | Metadata, button and battery icons | This repository credits [Font Awesome](https://fontawesome.com) for metadata icons, the ES-DE one credits [Phosphor](https://phosphoricons.com/) | CC BY 4.0 or MIT, depending on which it is | Partly: the files don't say which they are |

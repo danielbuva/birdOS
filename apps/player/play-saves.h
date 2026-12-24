@@ -658,13 +658,15 @@ static bool state_load(const void *data, size_t size, bool undo)
     return ok;
 }
 
-static void slot_load(int slot)
+/* The chosen place, which a save that still runs may be about to change. */
+static void slot_load(void)
 {
     char path[PATH_MAX_LENGTH], text[64];
     void *data = NULL;
     int64_t size = 0;
     slot_finish(true);
     slots_find();
+    const int slot = play_settings.ints.state_slot;
     state_path(path, sizeof(path), slot);
     bool ok = rzipstream_read_file(path, &data, &size) && state_load(data, size, false);
     free(data);

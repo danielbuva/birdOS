@@ -22,7 +22,7 @@ One light for each row of Home, the chosen one bright. Each system is a memory c
 colour of its own; songs, books, films, folders and collections have their own shapes. A game's picture stands at the
 right of the grid. The hour and the battery, top right.
 
-**Not there yet:** sounds (a theme can't bring a sound program), towers that grow with what has been played (birdOS has
+**Not there yet:** towers that grow with what has been played (birdOS has
 a [play history](../../docs/PLAYTIME.md) that could drive them), game clips, the colours of the in-game menu, accented
 letters in Spanish and Portuguese (those words use the plain menu's letters).
 
@@ -86,3 +86,7 @@ tools/frontend/check.py KERNEL MODULES /tmp/njg/bird-launcher-early /tmp/njg/bir
 ```
 
 That check passed on 2026-12-24 (Ubuntu 24.04's 6.8 kernel).
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

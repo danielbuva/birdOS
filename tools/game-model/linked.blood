@@ -3,8 +3,16 @@
 /// ends, when the power goes, or when the supervisor dies. Numbers say how far a save has got.
 namespace game
 
+/// What belongs to the player who is not playing now.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Kept { pub newest: u8, pub save: u8, pub resume: u8, pub aside: u8, pub then: u8, pub traded: bool }
+
 @derive(Eq, Ord, Hash, Copy)
 pub struct T {
+    pub other: Kept,
+    pub who: u8,
+    /// Who put the resume point aside.
+    pub whose: u8,
     /// 0 the menu, 1 a game alone, 2 linked on its own save (host, or a cable), 3 linked as the guest.
     pub at: u8,
     pub newest: u8,
@@ -29,7 +37,7 @@ pub struct T {
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum D { Alone, Ends, EndsSaved, Writes, Refuses, Retries, LinkOwn, LinkGuest, Saves, LinkEnds, PowerCut, SupervisorDies }
+pub enum D { Alone, Ends, EndsSaved, Writes, Refuses, Retries, LinkOwn, LinkGuest, Saves, LinkEnds, PowerCut, SupervisorDies, Change }
 
 @derive(Copy)
 pub struct Linked {
@@ -41,6 +49,8 @@ pub struct Linked {
     pub ends_stale: bool = true,
     /// The resume point is put aside at all.
     pub puts_aside: bool = true,
+    /// Each player has a record and copies of their own.
+    pub apart: bool = true,
 }
 
 pub fn max(a: u8, b: u8) -> u8 { if a > b { a } else { b } }
@@ -68,6 +78,7 @@ pub fn back(s: T) -> T {
     if s.aside != 0u8 && s.save == s.then && s.resume == 0u8 {
         t.resume = s.aside
         t.aside = 0u8
+        if s.whose != s.who { t.bad = 5u8 }
     }
     t
 }
@@ -86,6 +97,7 @@ impl verify.Named<D> for Linked {
             D.Saves => "the linked game saves, a trade maybe",
             D.LinkEnds => "the linked game ends",
             D.PowerCut => "the power goes",
+            D.Change => "the other player is chosen",
             D.SupervisorDies => "the supervisor dies in the linked game",
         }
     }
@@ -93,7 +105,8 @@ impl verify.Named<D> for Linked {
 
 impl verify.Model<T, D> for Linked {
     fn init(m: Self, mut out: Vec<T>) {
-        out.push(T { at: 0u8, newest: 1u8, save: 1u8, resume: 1u8, aside: 0u8, then: 0u8, claim: 0u8, refused: false, both: false,
+        let other = Kept { newest: 1u8, save: 1u8, resume: 0u8, aside: 0u8, then: 0u8, traded: false }
+        out.push(T { other, who: 0u8, whose: 0u8, at: 0u8, newest: 1u8, save: 1u8, resume: 1u8, aside: 0u8, then: 0u8, claim: 0u8, refused: false, both: false,
             stale: false, unsaved: false, traded: false, turns: 0u8, bad: 0u8 })
     }
 
@@ -119,6 +132,8 @@ impl verify.Model<T, D> for Linked {
             out.push(D.SupervisorDies)
         }
         if s.turns < 5u8 { out.push(D.PowerCut) }
+        // Never while a save is only in memory (tools/save-model/players.py has the change itself).
+        if s.at == 0u8 && s.claim == 0u8 && s.turns < 5u8 { out.push(D.Change) }
     }
 
     fn step(m: Self, s: T, a: D) -> Option<T> {
@@ -147,7 +162,8 @@ impl verify.Model<T, D> for Linked {
                 t.turns = s.turns + 1u8
                 // Without the last progress: what is saved now stands beside it.
                 if s.claim != 0u8 { t.bad = 2u8 }
-                if t.aside != 0u8 && t.save == t.then && t.aside > t.save { t.bad = 4u8 }
+                if t.aside != 0u8 && (t.whose != t.who || t.save == t.then && t.aside > t.save) { t.bad = 4u8 }
+                t.whose = t.who
                 if m.puts_aside {
                     t.aside = t.resume
                     t.resume = 0u8
@@ -178,6 +194,25 @@ impl verify.Model<T, D> for Linked {
                 t.unsaved = false
                 if m.gives_back { t = back(t) }
             },
+            D.Change => {
+                t.turns = s.turns + 1u8
+                t.stale = false
+                t.other = Kept { newest: s.newest, save: s.save, resume: s.resume, aside: s.aside, then: s.then, traded: s.traded }
+                t.who = 1u8 - s.who
+                t.newest = s.other.newest
+                t.save = s.other.save
+                t.resume = s.other.resume
+                t.traded = s.other.traded
+                if m.apart {
+                    t.aside = s.other.aside
+                    t.then = s.other.then
+                    t.whose = t.who
+                } else {
+                    t.other.aside = 0u8
+                    t.other.then = 0u8
+                }
+                t = back(t)
+            },
             D.SupervisorDies => {
                 // The runner goes on to its end, but nobody ends the link.
                 t.at = 0u8
@@ -193,5 +228,6 @@ impl verify.Model<T, D> for Linked {
         if s.bad == 2u8 { broken.push(rule("old-save", move "a linked game starts without the last progress")) }
         if s.bad == 3u8 { broken.push(rule("saves-off", move "a game alone had its saves off")) }
         if s.bad == 4u8 { broken.push(rule("thrown-away", move "the only copy of a resume point is thrown away")) }
+        if s.bad == 5u8 { broken.push(rule("stranger", move "a player gets the other's resume point")) }
     }
 }

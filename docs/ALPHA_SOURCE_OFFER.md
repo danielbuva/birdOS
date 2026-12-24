@@ -65,6 +65,10 @@ libraries, with files from Ubuntu packages ([x86.tsv](../tools/system/x86.tsv),
 [x86-libs.sh](../tools/system/x86-libs.sh)), whose sources are locked. The
 bundle repacks the two archives without the originals.
 
+The eight packages ([x86.lock](../tools/system/x86.lock)) are finished programs,
+and `build.sh` downloads them on the Mac in every build. dani allowed these
+eight on 2026-12-24; the rule for everything else stays official source only.
+
 | File | x86-64 | i386 |
 | --- | --- | --- |
 | `bash` 5.1.16 | Ubuntu 22.04 | Ubuntu 22.04 |
