@@ -519,13 +519,13 @@ static void draw(const char *failed)
         kit_status(failed);
         kit_help("A OPEN  B BACK");
     } else if (at == PAGE) {
-        snprintf(head, sizeof(head), "PICTURE: %s", list_label(NULL, open_row));
+        snprintf(head, sizeof(head), kit_word("PICTURE: %s"), list_label(NULL, open_row));
         kit_page(head);
         kit_list_draw(&page);
         kit_status(*failed ? failed : note());
         kit_help(page.selected == ONE_GAME ? "A OPEN  B BACK" : "A CHANGE  Y RESET  B BACK");
     } else if (at == GAMES) {
-        snprintf(head, sizeof(head), "ONE GAME: %s", list_label(NULL, open_row));
+        snprintf(head, sizeof(head), kit_word("ONE GAME: %s"), list_label(NULL, open_row));
         kit_page(head);
         kit_list_draw(&games_list);
         kit_status(failed);

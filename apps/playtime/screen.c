@@ -126,7 +126,7 @@ static void draw_time(struct kit_list *list, enum view view, enum period period)
     if (view == DAYS)
         snprintf(status, sizeof(status), "PLAYED / SCREEN ON");
     else
-        snprintf(status, sizeof(status), "%s. TODAY %s, SCREEN %s", periods[period], play, screen);
+        snprintf(status, sizeof(status), kit_word("%s. TODAY %s, SCREEN %s"), periods[period], play, screen);
     kit_status(status);
     kit_help(view == DAYS ? "L1 R1 VIEW   B BACK" : "A DETAILS   X PERIOD   L1 R1 VIEW   B BACK");
     list->count = rows.n;
@@ -149,7 +149,7 @@ static void details(const struct row *r)
         localtime_r(&t, &tm);
         strftime(when, sizeof(when), "%d.%m.%Y", &tm);
     }
-    snprintf(text, sizeof(text), "PLAYED %s. TIMES PLAYED: %ld. AVERAGE: %s. LAST PLAYED: %s.",
+    snprintf(text, sizeof(text), kit_word("PLAYED %s. TIMES PLAYED: %ld. AVERAGE: %s. LAST PLAYED: %s."),
              total, r->sessions, average, when);
     kit_message(r->label, text);
 }

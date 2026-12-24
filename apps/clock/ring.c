@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "ring.h"
+#include "../kit/bird-kit.h"
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -208,9 +209,9 @@ static enum answer ring(const struct clock_data *data, enum ring what, int64_t w
     localtime_r(&t, &tm);
     clock_text(data, at, sizeof(at), tm.tm_hour, tm.tm_min);
     if (what == RING_TIMER)
-        snprintf(text, sizeof(text), "TIMER DONE. A VOLUME KEY STOPS IT");
+        snprintf(text, sizeof(text), "%s", kit_word("TIMER DONE. A VOLUME KEY STOPS IT"));
     else
-        snprintf(text, sizeof(text), "ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES", at);
+        snprintf(text, sizeof(text), kit_word("ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES"), at);
 
     bool was_asleep = asleep();
     int keys = open(or("CLOCK_KEYS", VOLUME), O_RDONLY | O_NONBLOCK | O_CLOEXEC);

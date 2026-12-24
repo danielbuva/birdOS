@@ -186,7 +186,7 @@ static void ring_here(enum ring what, int64_t when)
         kit_text_center(DIGITS_Y, data.twelve ? 12 : 16, KIT_ACTIVE, at);
     else {
         kit_text_center(DIGITS_Y, 12, KIT_ACTIVE, "DONE");
-        snprintf(text, sizeof(text), "AT %s", at);
+        snprintf(text, sizeof(text), kit_word("AT %s"), at);
         kit_text_center(DIGITS_Y + 140, 3, KIT_TEXT, text);
     }
     kit_help(what == RING_ALARM ? "A STOP   X AGAIN IN 9 MINUTES" : "A STOP");
@@ -403,7 +403,7 @@ static void clock_page(enum page *page)
             kit_fill(0, 268, KIT_W, 80, KIT_BACK);
             snprintf(text, sizeof(text), "%s, %s %d", days[tm.tm_wday], month_names[tm.tm_mon], tm.tm_mday);
             kit_text_center(270, 3, KIT_TEXT, text);
-            snprintf(text, sizeof(text), "%s TIME", zone_city());
+            snprintf(text, sizeof(text), kit_word("%s TIME"), zone_city());
             kit_text_center(312, 2, KIT_QUIET, text);
         }
         int64_t alarm = data.snooze;
@@ -412,11 +412,11 @@ static void clock_page(enum page *page)
                 alarm = data.alarm[i].due;
         if (data.misses) {
             when_text(at, sizeof(at), data.missed[data.misses - 1].when);
-            snprintf(text, sizeof(text), "MISSED: %s, %s   Y OK",
+            snprintf(text, sizeof(text), kit_word("MISSED: %s, %s   Y OK"),
                      data.missed[data.misses - 1].what == RING_ALARM ? "ALARM" : "TIMER", at);
         } else if (alarm) {
             when_text(at, sizeof(at), alarm);
-            snprintf(text, sizeof(text), "NEXT ALARM: %s", at);
+            snprintf(text, sizeof(text), kit_word("NEXT ALARM: %s"), at);
         } else
             *text = 0;
         kit_status(text);
@@ -450,13 +450,13 @@ static const char *alarm_label(void *unused, int row)
     clock_text(&data, at, sizeof(at), a->hour, a->minute);
     int n = snprintf(text, sizeof(text), "%-8s  ", at);
     if (!a->days)
-        snprintf(text + n, sizeof(text) - n, "ONCE");
+        snprintf(text + n, sizeof(text) - n, "%s", kit_word("ONCE"));
     else if (a->days == 127)
-        snprintf(text + n, sizeof(text) - n, "EVERY DAY");
+        snprintf(text + n, sizeof(text) - n, "%s", kit_word("EVERY DAY"));
     else if (a->days == 0x3e)
-        snprintf(text + n, sizeof(text) - n, "WEEKDAYS");
+        snprintf(text + n, sizeof(text) - n, "%s", kit_word("WEEKDAYS"));
     else if (a->days == 0x41)
-        snprintf(text + n, sizeof(text) - n, "WEEKEND");
+        snprintf(text + n, sizeof(text) - n, "%s", kit_word("WEEKEND"));
     else
         for (int i = 1; i < 8; i++)
             if (a->days & 1 << i % 7)
@@ -588,10 +588,10 @@ static void timer_page(enum page *page)
     char text[48], at[24];
     if (runs) {
         when_text(at, sizeof(at), data.end);
-        snprintf(text, sizeof(text), "RINGS %s", at);
+        snprintf(text, sizeof(text), kit_word("RINGS %s"), at);
         kit_status("GO AND PLAY. IT RINGS IN A GAME TOO");
     } else
-        snprintf(text, sizeof(text), "PAUSED");
+        snprintf(text, sizeof(text), "%s", kit_word("PAUSED"));
     kit_text_center(DIGITS_Y + 140, 3, KIT_QUIET, text);
     while (!quit) {
         int64_t ms = clock_timer_left(&data), s = ms > 0 ? (ms + 999) / 1000 : 0;
@@ -675,7 +675,7 @@ static const char *lap_label(void *unused, int row)
 {
     static char text[16];
     (void)unused;
-    snprintf(text, sizeof(text), "LAP %d", watch.laps - row);
+    snprintf(text, sizeof(text), kit_word("LAP %d"), watch.laps - row);
     return text;
 }
 
