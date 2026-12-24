@@ -20,7 +20,9 @@ if len(plan) > 1:   # one process a game: pace2 takes its game once
     sys.exit()
 game, arms = plan[0]; arms = arms.split(','); sys.argv = ['pace2.py', game, '20', 'default']
 import pace2 as p
-look = 'hidden' in arms or 'both' in arms   # only a changed picture shows a frame saved inside the game
+# Always look at the panel's buffer too. With a video thread (off) the first picture queued after a press can be the
+# one before it, so only a changed picture compares that with the other arms, or shows a frame saved inside the game.
+look = True
 E = dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir')
 class Watch(p.Watch):
     '''As in pace2.py with a sixth of the rows: the buffer is slow memory.'''
@@ -28,7 +30,7 @@ class Watch(p.Watch):
         p.range = lambda *a: range(a[0], a[1], a[2]*6) if len(a) == 3 else range(*a)
         super().run()
 def body(out):
-    out['kind'] = 'late'; w = Watch(); w.crtc = p.CRTC; time.sleep(26)
+    out['kind'] = 'late'; w = Watch(); w.crtc = p.CRTC; time.sleep(float(os.environ.get('SETTLE', 26)))   # 75 for shrink: the queue gets short after 40 to 50 s
     if look: w.start()
     pr = []; p.key(547, 1)
     for i in range(20):
