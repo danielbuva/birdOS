@@ -1,0 +1,36 @@
+Linux 7.0.11. ext4 reads the whole orphan file at every mount, 128 KB of /storage,
+though after a clean close it is empty: ext4 says so with orphan_present, which is
+set while the file system is open. Read it only when something is to be recovered.
+docs/STORAGE.md, "/storage without orphan_file". SPDX-License-Identifier: GPL-2.0-only
+--- a/fs/ext4/super.c
++++ b/fs/ext4/super.c
+@@ -5330,6 +5330,7 @@
+ 	ext4_fsblk_t logical_sb_block;
+ 	struct inode *root;
+ 	int needs_recovery;
++	bool closed;
+ 	int err;
+ 	ext4_group_t first_not_zeroed;
+ 	struct ext4_fs_context *ctx = fc->fs_private;
+@@ -5484,6 +5485,8 @@
+ 	needs_recovery = (es->s_last_orphan != 0 ||
+ 			  ext4_has_feature_orphan_present(sb) ||
+ 			  ext4_has_feature_journal_needs_recovery(sb));
++	/* Nothing below changes this, and ext4_setup_super() sets both flags. */
++	closed = !needs_recovery;
+ 
+ 	if (ext4_has_feature_mmp(sb) && !sb_rdonly(sb)) {
+ 		err = ext4_multi_mount_protect(sb, le64_to_cpu(es->s_mmp_block));
+@@ -5671,7 +5674,11 @@
+ 	if (err)
+ 		goto failed_mount6;
+ 
+-	err = ext4_init_orphan_info(sb);
++	/*
++	 * After a clean close the orphan file is empty. Leave it on the card: new
++	 * orphans go to the list in the superblock, as they do when it is full.
++	 */
++	err = closed ? 0 : ext4_init_orphan_info(sb);
+ 	if (err)
+ 		goto failed_mount7;
+ #ifdef CONFIG_QUOTA

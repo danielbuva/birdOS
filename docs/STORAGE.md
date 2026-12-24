@@ -149,16 +149,21 @@ ext4 before 2021. What a power cut can cost is the same.
 
 **New cards** (on `main`, in no build yet): the seed is made without it.
 
-**Cards in use: a proposal, nothing is built.** It touches how a file system with settings in it is opened, so it needs the
-power-cut check and dani's yes.
+**Cards in use: way A is written, off (`closed_list` in [kernel.sh](../tools/system/kernel.sh)), on no handheld yet.** It
+touches how a file system with settings in it is opened, so it needs the check of every recorded write below and a start on A first.
 
 | Way | What happens to the card | Judgement |
 | --- | --- | --- |
-| **A. Linux skips the empty list** | **Nothing is converted.** ext4 has a flag, `orphan_present`, which is set while the file system is in use and cleared when it is closed cleanly. Clear means that the list is empty. A few lines at the top of `ext4_init_orphan_info()` leave the file unread then, and Linux falls back to the list in the superblock by itself, code that is already there for a full file. After a power cut the flag is set, and that one start reads the file as today | **Recommended.** Works on every card, can be taken back with the kernel. Read in Linux 7.0's source, not tried |
+| **A. Linux skips the empty list** | **Nothing is converted.** ext4 has a flag, `orphan_present`, which is set while the file system is in use and cleared when it is closed cleanly. Clear means that the list is empty. [A few lines](../tools/system/ext4-closed-list.patch) in the mount leave the file unread then, and Linux falls back to the list in the superblock by itself, code that is already there for a full file. After a power cut the flag is set, and that one start reads the file as today | **Recommended.** Works on every card, can be taken back with the kernel. Tried in a test Linux, see below |
 | B. `tune2fs -O ^orphan_file` once | Several blocks of the file system change, while `/storage` is closed. A power cut in the middle needs an undo file and a repair at the next start. Can't run from the updater's screen, where `/storage` is open | Same gain, more that can go wrong |
 | C. Leave it | | 13 ms at every start |
 
-What A has to pass: the mount reads no block of the list after a clean power off (count in the emulator), `e2fsck -fn` is clean after
+**Tried on 2026-12-24** with two test Linuxes ([check-ext4-orphans.py](../tools/cloud/check-ext4-orphans.py)): the mount reads 17 KB instead of 145. After 60 cuts
+while open files were deleted, 15 of them with two more cuts during the next starts, the kernel with and the one without the change, in turn, opened the volume and freed those files. `e2fsck -fn` found
+nothing. The flag is set before the first write, so the first idea, to ask for it where the list is read, came too late: the
+mount itself has set it by then. These cuts keep all writes in order, which a card need not.
+
+What A still has to pass: the mount reads no block of the list after a clean power off (count in the emulator), `e2fsck -fn` is clean after
 deleting open files and cutting the power at every recorded write, and a card used that way starts with an older build and its
 kernel, which is what going back needs.
 
