@@ -1,8 +1,15 @@
+usr/lib/systemd/systemd 310
+etc/passwd 300
+etc/group 300
+usr/sbin/kernel-overlays-setup 300
+usr/bin/bird-ready 300
+usr/bin/bird-gain 300
+usr/bin/seatd 300
+usr/lib/kernel-overlays/base/lib/modules/7.0.11/modules.devname 300
+usr/bin/bird-dev 290
+etc/ld.so.cache 290
 usr/bin/aplay 100
 usr/bin/bash 100
-usr/bin/bird-dev 100
-usr/bin/bird-gain 100
-usr/bin/bird-ready 100
 usr/bin/busybox 100
 usr/bin/chksysconfig 100
 usr/bin/coreutils 100
@@ -12,7 +19,6 @@ usr/bin/kmod 100
 usr/bin/pactl 100
 usr/bin/pipewire 100
 usr/bin/rocknix-fake-suspend 100
-usr/bin/seatd 100
 usr/bin/udevadm 100
 usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/usb/host/ehci-hcd.ko 100
 usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/usb/host/ehci-platform.ko 100
@@ -80,7 +86,6 @@ usr/lib/sysctl.d/50-pid-max.conf 100
 usr/lib/systemd/libsystemd-shared-256.so 100
 usr/lib/systemd/network/80-iwd.link 100
 usr/lib/systemd/network/99-default.link 100
-usr/lib/systemd/systemd 100
 usr/lib/systemd/systemd-sysctl 100
 usr/lib/udev/hwdb.bin 100
 usr/lib/udev/rules.d/50-udev-default.rules 100
@@ -115,7 +120,6 @@ usr/lib/udev/rules.d/90-pipewire-alsa.rules 100
 usr/lib/udev/rules.d/90-pulseaudio.rules 100
 usr/lib/udev/rules.d/99-systemd.rules 100
 usr/sbin/ip 100
-usr/sbin/kernel-overlays-setup 100
 usr/sbin/sshd 100
 usr/share/alsa/alsa.conf 100
 usr/share/alsa/alsa.conf.d/50-pipewire.conf 100
@@ -124,11 +128,8 @@ usr/share/alsa-card-profile/mixer/paths/bird-headphones.conf 100
 usr/share/alsa-card-profile/mixer/paths/bird-speaker.conf 100
 usr/share/alsa-card-profile/mixer/profile-sets/bird-codec.conf 100
 usr/share/pipewire/bird.conf 100
-etc/group 100
 etc/hostname 100
-etc/ld.so.cache 100
 etc/nsswitch.conf 100
-etc/passwd 100
 etc/profile 100
 etc/profile.d/001-functions 100
 etc/profile.d/002-autostart 100
