@@ -20,7 +20,7 @@ c439c49da06c97f7  kernel/rocknix/provision/offline.py:repair_build
 b2f0686b29601838  kernel/rocknix/provision/handheld.py:settle
 7ea0aee937f04fe2  kernel/rocknix/provision/handheld.py:offer
 1a61614a5918c1e8  kernel/rocknix/provision/handheld.py:clear_strays
-63968073c8b945a0  kernel/rocknix/provision/handheld.py:apply
+d000ac4ad1fd3494  kernel/rocknix/provision/handheld.py:apply
 87ceb2c9e1679396  kernel/rocknix/provision/handheld.py:run
 1e0cc7a717696697  bird-update.py:receive
 01d21b0b40b1f55c  bird-update.py:device
