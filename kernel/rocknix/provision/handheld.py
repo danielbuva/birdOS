@@ -120,13 +120,27 @@ STEP = 8 << 20  # bytes between screen updates during long work
 BTN_B, BTN_A = 304, 305  # by the printed legends on this handheld
 
 
+def wrapped(lines, width=WIDTH//(6*SCALE)):
+    """Lines that fit the screen, broken at spaces. A message is never cut off."""
+    out = []
+    for line in lines:
+        while len(line) > width:
+            cut = line.rfind(" ", 0, width + 1)
+            cut = cut if cut > 0 else width
+            out.append(line[:cut])
+            line = line[cut:].lstrip(" ")
+        out.append(line)
+    return out[:HEIGHT//44]
+
+
 def frame(lines):
     """One XRGB frame with the lines centred."""
+    lines = wrapped(lines)
     out = bytearray(BACKGROUND * (WIDTH*HEIGHT))
     advance = 6*SCALE
     top = (HEIGHT - 44*len(lines))//2
     for n, line in enumerate(lines):
-        line = line.upper()[:WIDTH//advance]
+        line = line.upper()
         left = (WIDTH - len(line)*advance)//2
         for row in range(7*SCALE):
             at = ((top + 44*n + row)*WIDTH + left)*4
