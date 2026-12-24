@@ -5631,7 +5631,7 @@ static void draw_help(const struct launcher_palette *palette) {
     if (random) width += control_group_width(random_label) + gap;
     if (show_back) width += control_group_width(back) + gap;
     /* The strip under the list holds no more. The page's word goes first,
-     * then the random game's: its button says "?". */
+     * then the random game's: its button says "?", then L1 and R1. */
     if (width > HELP_WIDTH_MAX && paged) {
         width -= page_control_width(1) - page_control_width(0);
         page_word = 0;
@@ -5639,6 +5639,12 @@ static void draw_help(const struct launcher_palette *palette) {
     if (width > HELP_WIDTH_MAX && random) {
         width -= control_group_width(random_label) - control_group_width("?");
         random_label = "?";
+    }
+    /* A longer language still over: the shoulder buttons go unnamed. What
+     * runs past the strip would stay on the screen. */
+    if (width > HELP_WIDTH_MAX && paged) {
+        width -= page_control_width(0) + gap;
+        paged = 0;
     }
     x = MENU_FOOTER_X + (MENU_TOP_BAR_WIDTH - width) / 2 +
         MENU_HELP_X_OFFSET;

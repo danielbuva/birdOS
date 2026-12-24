@@ -149,3 +149,13 @@ Read from the pinned sources, not tested.
 - **Arcade cores, DOSBox, ScummVM, ports** write files without `fsync`, and nothing synced when a game was left.
   Linux wrote them back after about 30 s. Fixed in source: [behind the menu](../../docs/RETURN_PATH.md#saving-behind-the-menu),
   a second after the game. While a game runs its last 30 s are still exposed.
+
+## The same question on a handheld
+
+`tools/a53/gaming-trial/save-night.py` plays for hours without a person: start, play a few seconds,
+leave, start again, with quick re-entries, two hard stops in a row, and a player that is killed while
+it plays or in the middle of its save. Five small games of our own,
+`tools/system/save-count/rom.py`, count their pictures and power-ons into their battery memory, so
+the files on the card say by themselves whether anything is old, torn or begun again. Copies of large
+games show that the position is new and whole. The first wrong save ends the run and is kept. It
+cuts no power, so what a sudden power loss does stays the exFAT test's question.
