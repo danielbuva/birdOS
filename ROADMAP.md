@@ -40,6 +40,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   settings stay.
 - **A menu that dims when idle** and lights up on the first press, with a
   setting to turn it off.
+- **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
 - **Search.** Find a game by name, typed with the buttons.
 - **Your emulator per system or game.** Press Start to choose the core and the power mode.
@@ -79,7 +80,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Better battery life** in the menu, in games and in standby.
 - **One menu in every game.** Press Menu while you play: save, load, guide, notes, all settings and quit, in
   the same look everywhere.
-- **Play together.** Two handhelds link directly over Wi-Fi for two-player
+- **Play together.** Two handhelds link directly over Wi-Fi or Bluetooth for two-player
   games, the Game Boy link cable and PSP multiplayer.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.
