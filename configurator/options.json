@@ -28,6 +28,7 @@
       "homebrew": "Not built.",
       "idle-cores": "Not in the build. It needs a loader that dani has not approved and a trial on B first (docs/IDLE_POWER.md).",
       "rom-folders": "Every image has all the folders, picked or not.",
+    "sys-scummvm": "No ScummVM game has been started on a handheld, or under emulation.",
       "bios-guide": "Only a file in the page's ZIP, nothing on the card.",
       "save-import": "Not tried on a console, and mounting the part when the tool opens is not done yet."
     },
