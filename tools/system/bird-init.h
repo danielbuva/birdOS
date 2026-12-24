@@ -193,6 +193,11 @@ static const struct service services[] = {
       .after = "userconfig bird-dev rocknix-automount seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/usr/bin/bird-ready", "start") },
+    /* The drivers of the USB ports for accessories are modules. Loading them
+     * reads kmod from the card, so applications come first. bird-dev-watch
+     * hears of what is plugged in. The USB cable's port is in the kernel. */
+    { .name = "bird-usb-hosts", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
+      .argv = ARGV(BIRD_DEV, "hosts") },
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
      * systemd-hwdb-update: compiled only when a rule file is nonempty, with
      * /run seen as /etc/udev so it writes /run/hwdb.bin. Otherwise libudev
