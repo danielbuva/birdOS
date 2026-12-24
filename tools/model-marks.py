@@ -85,6 +85,7 @@ MODELS = {
         "kernel/uboot-fast/jump/patches/safe.patch": ("a", ""),
         "kernel/bird-boot/boot.c": ("f", "uboot load boot"),
         "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
+        "kernel/bird-boot/pair.c": ("a", ""),
         "tools/system/late-archive.patch": ("a", ""),
         "firmware/bird-uboot-flash.sh": ("a", ""),
     },

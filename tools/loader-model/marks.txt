@@ -5,5 +5,6 @@ f7b8083f892782c8  kernel/uboot-fast/jump/patches/card-session.patch
 d7fa996f8cf27022  kernel/bird-boot/boot.c:boot
 a13c0c6c9f882011  kernel/bird-boot/card.c:card_leave
 87533ab3653670fe  kernel/bird-boot/card.c:card_read_slowly
+ca4cd85f74e2cc8f  kernel/bird-boot/pair.c
 b5d39b8b18661947  tools/system/late-archive.patch
 b4bbaa79dc36d7ac  firmware/bird-uboot-flash.sh
