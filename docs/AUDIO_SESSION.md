@@ -272,6 +272,34 @@ one, and plays from its third picture on, where a position is loaded.
 Only RetroArch does this. PSP, DS and ports have their own sound. Loading a position during play, and pause, are as before.
 Not covered: a game that keeps up for two pictures and stalls after that.
 
+## The crackle in every game
+
+dani heard crackling in games on C and A (2026-12-24). The sound had not run out:
+C's V-Rally 3 had 480 to 576 frames waiting each time it broke off. Linux misread
+how far the sound engine had come.
+
+The driver `sun6i-dma.c` reads the address of the engine's next block, then the
+bytes left in this one. On the H700 the count becomes the next block's under 0.5 us
+before the address does. Read in that moment, the position is one block (1024
+frames, 21 ms) back. ALSA takes that for a trip round the buffer, finds more
+played than was queued, reports an underrun and stops. PipeWire starts the
+stream again about 11 ms later, and that hole is the crackle. Whatever plays
+can be hit, whatever its buffer.
+
+| | Now | With the fix |
+| --- | --- | --- |
+| C, V-Rally 3, stops in four minutes, build 17 | 5, then 1, 4 and 3 | owed |
+| A, N64 games, stops in 11 minutes, build 18 | at least 7 | owed |
+| C, block ends read wrong when asked without a pause | 953 of 1876 | 0 of 5628 |
+
+The fix is Linux's own, [c90b6973daa3](https://git.kernel.org/linus/c90b6973daa3)
+(September 2026, not in 7.0.11): read the address again, and start over if it
+moved. It is in [h700-dma-position.patch](../tools/system/h700-dma-position.patch).
+The last row is that rule run beside a playing game from a small program that
+only reads the engine's registers. It costs one more register read, and at worst
+about 1.5 us at a block's end. The buffers stay as they are, so a press is heard
+no later. Owed: a kernel with it on C, the same four minutes, muted.
+
 ## Press to sound
 
 From a button to the first changed sample leaving the card's buffer. Before
@@ -610,6 +638,8 @@ monitor, not by ear.
 
 ## Needs C
 
+- [The crackle](#the-crackle-in-every-game): V-Rally 3 for four minutes, three times,
+  with the stream's stops counted. Pass: none.
 - First game sound with a game queued before boot.
 - Kill `pipewire` during a RetroArch game, playing and in its menu: sound returns
   in about three seconds, no hitch in the picture, the game still quits normally.

@@ -1,0 +1,53 @@
+From: Christian Lugnberg
+Subject: dmaengine: sun6i: fix non-atomic read of DMA position registers
+
+Linux c90b6973daa3 (September 10, 2026), not in 7.0.11. Reviewed-by Frank Li.
+
+The driver reads the address of the next block and then the bytes left in this
+one. When a block ends between or beside the two reads, the new block's full
+count is taken with the old block's address, and the position is one block too
+far back. ALSA takes a position that goes back for a trip round the buffer,
+finds more played than was queued, and stops the stream as if it had run dry.
+PipeWire starts it again after about 11 ms: a crackle in any game, one to five
+times in four minutes on C (docs/AUDIO_SESSION.md, "The crackle in every game").
+Read the address again and start over when it has moved.
+--- a/drivers/dma/sun6i-dma.c
++++ b/drivers/dma/sun6i-dma.c
+@@ -342,32 +342,35 @@
+ }
+ 
+ static void sun6i_set_mode_h6(u32 *p_cfg, s8 src_mode, s8 dst_mode)
+ {
+ 	*p_cfg |= DMA_CHAN_CFG_SRC_MODE_H6(src_mode) |
+ 		  DMA_CHAN_CFG_DST_MODE_H6(dst_mode);
+ }
+ 
+ static size_t sun6i_get_chan_size(struct sun6i_pchan *pchan)
+ {
+ 	struct sun6i_desc *txd = pchan->desc;
+ 	struct sun6i_dma_lli *lli;
+ 	size_t bytes;
+ 	dma_addr_t pos;
+ 
+-	pos = readl(pchan->base + DMA_CHAN_LLI_ADDR);
+-	bytes = readl(pchan->base + DMA_CHAN_CUR_CNT);
++	/* The engine can go on to its next block between the two reads. */
++	do {
++		pos = readl(pchan->base + DMA_CHAN_LLI_ADDR);
++		bytes = readl(pchan->base + DMA_CHAN_CUR_CNT);
++	} while (pos != readl(pchan->base + DMA_CHAN_LLI_ADDR));
+ 
+ 	if (pos == LLI_LAST_ITEM)
+ 		return bytes;
+ 
+ 	for (lli = txd->v_lli; lli; lli = lli->v_lli_next) {
+ 		if (lli->p_lli_next == pos) {
+ 			for (lli = lli->v_lli_next; lli; lli = lli->v_lli_next)
+ 				bytes += lli->len;
+ 			break;
+ 		}
+ 	}
+ 
+ 	return bytes;
+ }
+ 
