@@ -324,10 +324,10 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 install -m755 /recipe/bird-link.sh usr/bin/bird-link
-# The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped. The guide
-# joins it once its letters are made before this step (apps/guide/build.sh).
-menu_flags=(-DMENU_NO_GUIDE)
-if [[ -f /tmp/guide/guide-font.h ]]; then menu_flags=(-I/tmp/guide /kit/apps/guide/guide.c -lm); fi
+# The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped, with
+# the game's guide reader compiled in (apps/guide). Text guides only so far: the
+# page drawer and the download are not in the image.
+menu_flags=(/kit/apps/guide/guide.c -lm)
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
