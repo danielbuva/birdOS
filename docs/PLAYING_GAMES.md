@@ -6,6 +6,9 @@ the plan the same day: "we aren't just building a player we are building birdOS 
 the player can be completely reimagined to fit our goals and priorities because we control
 the whole stack." [What needs dani](#decisions-for-dani) is at the end.
 
+**2026-12-24:** a first [`bird-play`](../apps/player/README.md) is on `main`, off: whole pictures, both save formats shared with
+RetroArch, today's menu and launch. It is steps 1 and 4 without drawing ahead of the light, which still waits for step 0.
+
 Labels: **source** was read, **host** ran on an x86 PC, **guest** in an emulated machine,
 **device** was measured on a unit, **model** and **estimate** are arithmetic. A host time
 is never a handheld time.
