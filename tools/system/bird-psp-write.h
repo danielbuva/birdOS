@@ -104,6 +104,8 @@ bool CChunkFileReader::BirdWritePoint(const std::string &claim) {
         ok = false;
     }
     munmap(map, job.size);
+    if (ok && !stat((claim + "/job").c_str(), &st))
+        BirdPointSupersede(path, st.st_mtim);
     return ok;
 }
 
