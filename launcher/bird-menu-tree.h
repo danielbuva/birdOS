@@ -125,14 +125,19 @@ static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 inde
 }
 
 /* Fills row with the nodes of a page in screen order and returns how many. Home
- * always has its nine tiles; muted gets a bit for each that leads nowhere. */
+ * shows its nine tiles, except Create and Tools while they hold no app; muted
+ * gets a bit for each other row that leads nowhere. */
 static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, u32 *muted) {
     u32 count = 0U, spare = spare_root();
     *muted = 0U;
     if (!page) {
-        for (; count < MENU_TILES; count++) {
-            row[count] = home_tile[count];
-            if (!menu_node_leads_somewhere(row[count])) *muted |= 1U << count;
+        for (u32 tile = 0U; tile < MENU_TILES; tile++) {
+            u32 root = home_tile[tile];
+            if (!menu_node_leads_somewhere(root)) {
+                if (root == MENU_NODE_CREATE || root == MENU_NODE_TOOLS) continue;
+                *muted |= 1U << count;
+            }
+            row[count++] = (u8)root;
         }
         return count;
     }
