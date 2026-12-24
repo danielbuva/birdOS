@@ -12,7 +12,10 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unsafe"
 )
+
+const askWho = "macOS asks for your password"
 
 func diskutil(args ...string) (any, error) {
 	out, err := exec.Command("/usr/sbin/diskutil", args...).Output()
@@ -78,7 +81,7 @@ func openDisk(name string, write bool) (*deviceCard, error) {
 		return nil, fmt.Errorf("%s %s", name, why)
 	}
 	if write && !d.Writable {
-		return nil, errors.New("the card is locked. Move the small switch on its side")
+		return nil, errLocked
 	}
 	// Not by force: a program that still uses the card keeps it.
 	if out, err := exec.Command("/usr/sbin/diskutil", "unmountDisk", name).CombinedOutput(); err != nil {
@@ -121,43 +124,18 @@ func openDisk(name string, write bool) (*deviceCard, error) {
 // askOpen lets macOS ask the person for permission. The program itself never
 // has more rights than they do: it gets this one open drive and nothing else.
 func askOpen(path string, flags int) (*os.File, error) {
-	pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	f, err := received(func(out *os.File) *exec.Cmd {
+		c := exec.Command("/usr/libexec/authopen", "-stdoutpipe", "-o", strconv.Itoa(flags), path)
+		c.Stdout = out
+		return c
+	})
 	if err != nil {
-		return nil, err
+		return nil, errors.New("macOS did not give access to the card. Nothing was changed")
 	}
-	syscall.CloseOnExec(pair[0])
-	syscall.CloseOnExec(pair[1])
-	defer syscall.Close(pair[0])
-	theirs := os.NewFile(uintptr(pair[1]), "authopen")
-	ask := exec.Command("/usr/libexec/authopen", "-stdoutpipe", "-o", strconv.Itoa(flags), path)
-	ask.Stdout = theirs
-	err = ask.Start()
-	theirs.Close()
-	if err != nil {
-		return nil, err
-	}
-	data, rights := make([]byte, 64), make([]byte, syscall.CmsgSpace(4))
-	var n int
-	for {
-		if _, n, _, _, err = syscall.Recvmsg(pair[0], data, rights, 0); err != syscall.EINTR {
-			break
-		}
-	}
-	refused := errors.New("macOS did not give access to the card. Nothing was changed")
-	if ask.Wait() != nil || err != nil || n == 0 {
-		return nil, refused
-	}
-	messages, err := syscall.ParseSocketControlMessage(rights[:n])
-	if err != nil || len(messages) != 1 {
-		return nil, refused
-	}
-	got, err := syscall.ParseUnixRights(&messages[0])
-	if err != nil || len(got) != 1 {
-		return nil, refused
-	}
-	syscall.CloseOnExec(got[0])
-	return os.NewFile(uintptr(got[0]), path), nil
+	return f, nil
 }
+
+func openFor([]string) error { return errors.New("don't know what to do") }
 
 var mounted = regexp.MustCompile(`^/dev/(disk[0-9]+)`)
 
@@ -178,4 +156,61 @@ func diskOf(path string) string {
 		return string(m[1])
 	}
 	return ""
+}
+
+func places(string) []string {
+	var out []string
+	found, _ := filepath.Glob("/Volumes/*")
+	for _, p := range found {
+		if to, err := os.Readlink(p); err != nil || to != "/" { // the computer's own drive
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func openLink(link string) error { return exec.Command("/usr/bin/open", link).Start() }
+
+// awake keeps the computer from sleeping until the returned function is called.
+func awake() func() {
+	c := exec.Command("/usr/bin/caffeinate", "-ims", "-w", strconv.Itoa(os.Getpid()))
+	if c.Start() != nil {
+		return func() {}
+	}
+	return func() { c.Process.Kill(); c.Wait() }
+}
+
+// forget drops what macOS still holds of a file in memory: mapped and
+// invalidated, the pages have to come from the drive again.
+func forget(name string) {
+	f, err := os.Open(name)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return
+	}
+	for at := int64(0); at < info.Size(); at += 1 << 30 {
+		if b, err := syscall.Mmap(int(f.Fd()), at, int(min(info.Size()-at, 1<<30)), syscall.PROT_READ, syscall.MAP_SHARED); err == nil {
+			syscall.Syscall(syscall.SYS_MSYNC, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), syscall.MS_INVALIDATE)
+			syscall.Munmap(b)
+		}
+	}
+}
+
+func console() {}
+
+// detach starts the program again on its own when it was opened as an app. An
+// app without a window has to end, or opening it again would do nothing.
+func detach() bool {
+	self, err := os.Executable()
+	if err != nil || !strings.Contains(self, ".app/Contents/") || os.Getenv("BIRD_DETACHED") != "" {
+		return false
+	}
+	c := exec.Command(self)
+	c.Env = append(os.Environ(), "BIRD_DETACHED=1")
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return c.Start() == nil
 }

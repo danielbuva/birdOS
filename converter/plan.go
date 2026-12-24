@@ -56,6 +56,16 @@ type Plan struct {
 	Counts    map[string]int `json:"counts"`
 	Bytes     int64          `json:"bytes"` // to copy
 	Junk      int            `json:"junk"`
+	Needs     []Need         `json:"needs"`
+}
+
+// Need is a part of birdOS that some of the files are for.
+type Need struct {
+	Part    string `json:"part"`
+	ID      string `json:"id"` // on the release page
+	Name    string `json:"name"`
+	Count   int    `json:"count"`
+	Missing bool   `json:"missing"` // this birdOS was made without it
 }
 
 type source struct {
@@ -188,7 +198,27 @@ func makePlan(c *Contents, card io.ReaderAt, base *baseImage, answers Answers) (
 		a, b := p.Questions[i], p.Questions[j]
 		return a.Kind > b.Kind || a.Kind == b.Kind && a.Key < b.Key
 	})
+	p.needs()
 	return &p.Plan, nil
+}
+
+// needs lists the optional parts the files on this card are for.
+func (p *planner) needs() {
+	count := map[option]int{}
+	for i := range p.Moves {
+		parts := strings.Split(p.Moves[i].To, "/")
+		if len(parts) < 3 || parts[0] == "ROMS" && parts[1] != "Ports" && !p.isGame(i) ||
+			parts[1] == "Ports" && !strings.EqualFold(path.Ext(p.Moves[i].To), ".sh") {
+			continue
+		}
+		if o, ok := needs[parts[1]]; ok {
+			count[o]++
+		}
+	}
+	for o, n := range count {
+		p.Needs = append(p.Needs, Need{o.part, o.id, o.name, n, p.base.without[o.part]})
+	}
+	sort.Slice(p.Needs, func(i, j int) bool { return p.Needs[i].Part < p.Needs[j].Part })
 }
 
 func (p *planner) keep(s source, why string) {
