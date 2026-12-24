@@ -136,7 +136,7 @@ def setUpModule():
                          check=True, stdout=subprocess.PIPE).stdout
     (WORK / "guide-font.h").write_bytes(out)
     phone = WORK / "bird-phone"
-    phone.write_text("#!/bin/sh\necho 'ready 127.0.0.1 locked'\nexec cat >/dev/null\n")
+    phone.write_text("#!/bin/sh\necho 'ready 127.0.0.1 locked'\nexec cat\n")
     phone.chmod(0o755)
     subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-O1", "-fsanitize=address,undefined",
                     f'-DBIRD_PHONE="{phone}"', "-I", str(WORK), "-I", str(ROOT / "apps/kit"),

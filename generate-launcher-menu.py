@@ -25,7 +25,8 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "open-app": 23,  # which app is in the request file
            "licenses": 24,
            "together": 25, "start-picture": 26}
-STORES = ("word", "battery", "tiles")
+STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock code
+LABELLED = ("word", "code")  # their choices have texts of their own
 TILES = 9          # the first nine roots; at most one more waits for a tile
 MAX_ROWS = 9
 MAX_APPS = 32       # rows that installed apps bring, on top of the fixed ones
@@ -219,7 +220,7 @@ def texts(order: list[Node], settings: dict[str, Setting], words: dict[str, str]
     out = [n.label for n in order]
     for s in settings.values():
         for label, _, note in s.choices:
-            out += [label if s.store == "word" else "", note]
+            out += [label if s.store in LABELLED else "", note]
     return out + list(words.values())
 
 
@@ -310,7 +311,7 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
         n.label, MAX_PAGE_TEXT if n.kind in ("page", "list") else
         MAX_RESERVE if n.kind == "info" else MAX_TEXT, n.id + ":")) for n in order]
     mine = {k: Setting(s.name, s.store, [
-        (c[0] if k == "language" or s.store != "word" else say(c[0], MAX_TEXT, k + ":"), c[1],
+        (c[0] if k == "language" or s.store not in LABELLED else say(c[0], MAX_TEXT, k + ":"), c[1],
          c[2] if k == "language" else say(c[2], MAX_NOTE)) for c in s.choices])
         for k, s in settings.items()}
     said = {k: say(w, word_limit(w), f"word.{k}:") for k, w in words.items()}
@@ -416,14 +417,16 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
         name = s.name.replace("-", "_")
         out.append(f"static struct menu_choice menu_{name}_choice[] = {{")
         for label, value, note in s.choices:
+            if s.store not in LABELLED:
+                label = ""
             if s.store != "word":
-                label = value = ""
+                value = ""
             out.append(f'    {{"{label.translate(MARKS)}", "{value}", "{note.translate(MARKS)}"}},')
         out += ["};"]
     out += ["", "static const struct menu_setting menu_setting[SETTING_COUNT] = {"]
     for s in settings.values():
         name = s.name.replace("-", "_")
-        path = f"{STATE}/" + {"word": s.name, "battery": "battery-policy", "tiles": "home-tiles"}[s.store]
+        path = f"{STATE}/" + {"word": s.name, "battery": "battery-policy", "tiles": "home-tiles", "code": s.name}[s.store]
         out += [f"    [{macro('SETTING_', s.name)}] = {{",
                 f'        "{path}",', f'        "{path}.new",',
                 f"        menu_{name}_choice, {len(s.choices)}U}},"]

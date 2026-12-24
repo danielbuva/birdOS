@@ -444,7 +444,7 @@ static void grid_title(void)
 {
     char text[64];
     kit_fill(50, 18, 620, 46, KIT_BAR);
-    snprintf(text, sizeof(text), "%d OF %d", chosen + 1, count);
+    snprintf(text, sizeof(text), kit_word("%d OF %d"), chosen + 1, count);
     int w = kit_text_width(text, 3);
     kit_text(654 - w, 26, 3, KIT_BAR_TEXT, text);
     kit_text_cut(66, 26, 570 - w, 3, KIT_BAR_TEXT, album->title);
@@ -513,7 +513,7 @@ static void draw_info(void)
     char text[400];
     int state = entry[chosen].fit == NOTHING ? EMPTY : fit[entry[chosen].fit].picture->state;
     kit_fill(0, KIT_H - 50, KIT_W, 50, KIT_PANEL);
-    snprintf(text, sizeof(text), "%d OF %d%s", chosen + 1, count, state == DONE || state < 0 ? "" : "  OPENING");
+    snprintf(text, sizeof(text), kit_word("%d OF %d%s"), chosen + 1, count, state == DONE || state < 0 ? "" : "  OPENING");
     int w = kit_text_width(text, 2);
     kit_text(KIT_W - 10 - w, KIT_H - 44, 2, KIT_TEXT, text);
     kit_text_cut(10, KIT_H - 44, KIT_W - 40 - w, 2, KIT_TEXT, entry[chosen].name);
