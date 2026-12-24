@@ -121,17 +121,54 @@
    }
   ],
   "looks": {
+   "albatross": {
+    "picture": "looks/albatross.jpg",
+    "clip": "looks/albatross.mp4",
+    "kind": "lists",
+    "tags": [
+     "dark"
+    ],
+    "words": "minimal simple plain mode black green",
+    "measured": null,
+    "like": "a widening home screen",
+    "moves": false,
+    "about": "The chosen game opens wide and long lists fold up"
+   },
    "amber": {
     "picture": "looks/amber.jpg",
     "clip": "looks/amber.mp4",
+    "kind": "tiles",
+    "tags": [
+     "dark"
+    ],
+    "words": "mode brown amber orange",
     "measured": null,
     "like": "",
     "moves": true,
     "about": "Rounded tiles over a slowly turning disk of dust, with amber lists"
    },
+   "bellbird": {
+    "picture": "looks/bellbird.jpg",
+    "clip": "looks/bellbird.mp4",
+    "kind": "places",
+    "tags": [
+     "dark"
+    ],
+    "words": "mode black blue yellow",
+    "measured": null,
+    "like": "stadium scoreboards",
+    "moves": false,
+    "about": "A night at an arena, with a light-bulb scoreboard and lineups"
+   },
    "birdcube": {
     "picture": "looks/birdcube.jpg",
     "clip": "looks/birdcube.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "retro mode black",
     "measured": null,
     "like": "the cube menus of early 2000s consoles",
     "moves": true,
@@ -140,6 +177,12 @@
    "birdtext": {
     "picture": "looks/birdtext.jpg",
     "clip": "looks/birdtext.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "retro teletext tv mode black blue",
     "measured": null,
     "like": "television text pages",
     "moves": false,
@@ -148,6 +191,12 @@
    "bladebird": {
     "picture": "looks/bladebird.jpg",
     "clip": "looks/bladebird.mp4",
+    "kind": "tech",
+    "tags": [
+     "colourful",
+     "old"
+    ],
+    "words": "retro green",
     "measured": null,
     "like": "the blade dashboards of 2005",
     "moves": false,
@@ -156,14 +205,36 @@
    "bowerbird": {
     "picture": "looks/bowerbird.jpg",
     "clip": "looks/bowerbird.mp4",
+    "kind": "tech",
+    "tags": [
+     "light",
+     "old"
+    ],
+    "words": "retro mode blue green teal",
     "measured": null,
     "like": "early 1990s computers",
     "moves": false,
     "about": "A desktop with icons and windows"
    },
+   "cardinal": {
+    "picture": "looks/cardinal.jpg",
+    "clip": "looks/cardinal.mp4",
+    "kind": "cards",
+    "tags": [],
+    "words": "green",
+    "measured": null,
+    "like": "a deck of cards",
+    "moves": false,
+    "about": "Big cards one behind the other, walked through"
+   },
    "chorus": {
     "picture": "looks/chorus.jpg",
     "clip": "looks/chorus.mp4",
+    "kind": "tech",
+    "tags": [
+     "colourful"
+    ],
+    "words": "retro brown orange",
     "measured": null,
     "like": "",
     "moves": false,
@@ -172,6 +243,13 @@
    "cockatoo": {
     "picture": "looks/cockatoo.jpg",
     "clip": "looks/cockatoo.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light",
+     "colourful",
+     "big"
+    ],
+    "words": "cute toddler little child poor eyesight mode blue white baby",
     "measured": null,
     "like": "",
     "moves": false,
@@ -181,15 +259,52 @@
    "condor": {
     "picture": "looks/condor.jpg",
     "clip": "looks/condor.mp4",
+    "kind": "lists",
+    "tags": [
+     "big"
+    ],
+    "words": "minimal simple plain poor eyesight black yellow",
     "measured": null,
     "like": "",
     "moves": false,
     "easy": true,
     "about": "The biggest letters the screen can carry, black on yellow"
    },
+   "courser": {
+    "picture": "looks/courser.jpg",
+    "clip": "looks/courser.mp4",
+    "kind": "places",
+    "tags": [
+     "light",
+     "colourful"
+    ],
+    "words": "mode white",
+    "measured": null,
+    "like": "subway maps",
+    "moves": false,
+    "about": "The menu as a subway map, each part a line"
+   },
+   "crossbill": {
+    "picture": "looks/crossbill.jpg",
+    "clip": "looks/crossbill.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light"
+    ],
+    "words": "mode white green",
+    "measured": null,
+    "like": "crossword puzzles",
+    "moves": false,
+    "about": "A crossword: every choice is a word in letter squares"
+   },
    "dipper": {
     "picture": "looks/dipper.jpg",
     "clip": "looks/dipper.mp4",
+    "kind": "tiles",
+    "tags": [
+     "dark"
+    ],
+    "words": "mode black blue pink",
     "measured": null,
     "like": "",
     "moves": false,
@@ -198,15 +313,42 @@
    "duckling": {
     "picture": "looks/duckling.jpg",
     "clip": "looks/duckling.mp4",
+    "kind": "friends",
+    "tags": [
+     "light",
+     "colourful",
+     "big"
+    ],
+    "words": "cute toddler little child poor eyesight mode cartoon blue green baby",
     "measured": null,
     "like": "",
     "moves": false,
     "ages": "2 to 4",
-    "about": "One big friend at a time by a pond, for a child who cannot read"
+    "about": "One big friend at a time, for a child who cannot read. It shows only while the menu is locked: hold L1, L2, R1 and R2 and press Select"
+   },
+   "dunnock": {
+    "picture": "looks/dunnock.jpg",
+    "clip": "looks/dunnock.mp4",
+    "kind": "tiles",
+    "tags": [
+     "dark",
+     "calm"
+    ],
+    "words": "minimal simple plain peaceful cozy mode black white cosy",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "One row of squares on black and nothing else"
    },
    "familiar": {
     "picture": "looks/familiar.jpg",
     "clip": "looks/familiar.mp4",
+    "kind": "cards",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "mode black",
     "measured": null,
     "like": "the system the handheld is sold with",
     "moves": false,
@@ -215,6 +357,11 @@
    "fantail": {
     "picture": "looks/fantail.jpg",
     "clip": "looks/fantail.mp4",
+    "kind": "cards",
+    "tags": [
+     "colourful"
+    ],
+    "words": "black",
     "measured": null,
     "like": "paint swatches",
     "moves": false,
@@ -223,22 +370,68 @@
    "finch": {
     "picture": "looks/finch.jpg",
     "clip": "looks/finch.mp4",
+    "kind": "places",
+    "tags": [
+     "light",
+     "calm"
+    ],
+    "words": "cute pink cozy peaceful mode orange cream cosy",
     "measured": null,
     "like": "",
     "moves": true,
     "about": "A small cafe in soft colours, with a finch in the window"
    },
+   "gannet": {
+    "picture": "looks/gannet.jpg",
+    "clip": "looks/gannet.mp4",
+    "kind": "places",
+    "tags": [
+     "calm",
+     "colourful"
+    ],
+    "words": "ocean sea peaceful cozy blue cosy",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A dive into the sea: each level of the menu lies deeper"
+   },
    "goldcrest": {
     "picture": "looks/goldcrest.jpg",
     "clip": "looks/goldcrest.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light"
+    ],
+    "words": "mode white green orange",
     "measured": null,
     "like": "",
     "moves": false,
     "about": "Boxes inside boxes: A brings one up to fill the screen"
    },
+   "goshawk": {
+    "picture": "looks/goshawk.jpg",
+    "clip": "looks/goshawk.mp4",
+    "kind": "friends",
+    "tags": [
+     "dark"
+    ],
+    "words": "mode cartoon blue purple violet",
+    "measured": null,
+    "like": "mecha anime",
+    "moves": false,
+    "about": "A robot cockpit with machines in its hangar",
+    "art": "piacenti, Skorpio and Julius, changed, CC BY-SA",
+    "art_url": "https://opengameart.org/content/mech"
+   },
    "halcyon": {
     "picture": "looks/halcyon.jpg",
     "clip": "looks/halcyon.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "calm"
+    ],
+    "words": "minimal simple plain ocean peaceful cozy mode blue cosy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -247,6 +440,12 @@
    "hummingbird": {
     "picture": "looks/hummingbird.jpg",
     "clip": "looks/hummingbird.mp4",
+    "kind": "places",
+    "tags": [
+     "light",
+     "colourful"
+    ],
+    "words": "cute pink mode white",
     "measured": null,
     "like": "charm bracelets of the early 2000s",
     "moves": false,
@@ -255,6 +454,12 @@
    "jotter": {
     "picture": "looks/jotter.jpg",
     "clip": "looks/jotter.mp4",
+    "kind": "tech",
+    "tags": [
+     "light",
+     "old"
+    ],
+    "words": "cute retro mode green",
     "measured": null,
     "like": "pocket organizers",
     "moves": false,
@@ -263,6 +468,11 @@
    "kestrel": {
     "picture": "looks/kestrel.jpg",
     "clip": "looks/kestrel.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark"
+    ],
+    "words": "retro movie cinema mode black orange yellow",
     "measured": null,
     "like": "computer screens in films",
     "moves": false,
@@ -271,6 +481,12 @@
    "kingfisher": {
     "picture": "looks/kingfisher.jpg",
     "clip": "looks/kingfisher.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light",
+     "colourful"
+    ],
+    "words": "aquarium mode blue",
     "measured": null,
     "like": "glossy water styles of the mid-2000s",
     "moves": false,
@@ -279,6 +495,12 @@
    "lifelist": {
     "picture": "looks/lifelist.jpg",
     "clip": "looks/lifelist.mp4",
+    "kind": "places",
+    "tags": [
+     "light",
+     "calm"
+    ],
+    "words": "peaceful cozy mode cream white brown cosy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -287,6 +509,12 @@
    "linnet": {
     "picture": "looks/linnet.jpg",
     "clip": "looks/linnet.mp4",
+    "kind": "places",
+    "tags": [
+     "light",
+     "calm"
+    ],
+    "words": "peaceful cozy plant mode cream white pink cosy",
     "measured": null,
     "like": "a flower press journal",
     "moves": false,
@@ -295,6 +523,11 @@
    "lookout": {
     "picture": "looks/lookout.jpg",
     "clip": "looks/lookout.mp4",
+    "kind": "cards",
+    "tags": [
+     "calm"
+    ],
+    "words": "peaceful cozy green cosy",
     "measured": null,
     "like": "slide viewers",
     "moves": false,
@@ -303,14 +536,38 @@
    "lorikeet": {
     "picture": "looks/lorikeet.jpg",
     "clip": "looks/lorikeet.mp4",
+    "kind": "lists",
+    "tags": [
+     "colourful"
+    ],
+    "words": "red pink blue orange",
     "measured": null,
     "like": "",
     "moves": false,
     "about": "One strong colour for each console, with box art and details"
    },
+   "lovebird": {
+    "picture": "looks/lovebird.jpg",
+    "clip": "looks/lovebird.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light",
+     "old"
+    ],
+    "words": "mode green white two screens",
+    "measured": null,
+    "like": "two-screen handhelds",
+    "moves": false,
+    "about": "Two panels: the chosen thing above, little doors below"
+   },
    "lyrebird": {
     "picture": "looks/lyrebird.jpg",
     "clip": "looks/lyrebird.mp4",
+    "kind": "lists",
+    "tags": [
+     "dark"
+    ],
+    "words": "mode purple violet black",
     "measured": null,
     "like": "",
     "moves": false,
@@ -320,6 +577,11 @@
    "magpie": {
     "picture": "looks/magpie.jpg",
     "clip": "looks/magpie.mp4",
+    "kind": "friends",
+    "tags": [
+     "colourful"
+    ],
+    "words": "cute cartoon green blue",
     "measured": null,
     "like": "",
     "moves": false,
@@ -329,6 +591,12 @@
    "nightingale": {
     "picture": "looks/nightingale.jpg",
     "clip": "looks/nightingale.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "calm"
+    ],
+    "words": "stars space sky peaceful cozy mode blue purple violet cosy",
     "measured": null,
     "like": "old star atlases",
     "moves": false,
@@ -337,6 +605,12 @@
    "nightjar": {
     "picture": "looks/nightjar.jpg",
     "clip": "looks/nightjar.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "retro mode blue black",
     "measured": null,
     "like": "the glowing menus of 2000s consoles",
     "moves": true,
@@ -345,22 +619,83 @@
    "owlet": {
     "picture": "looks/owlet.jpg",
     "clip": "looks/owlet.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "calm"
+    ],
+    "words": "cute peaceful cozy mode purple violet brown cosy",
     "measured": null,
     "like": "",
     "moves": true,
     "about": "A rainy window with a small owl beside a large list"
    },
+   "peacock": {
+    "picture": "looks/peacock.jpg",
+    "clip": "looks/peacock.mp4",
+    "kind": "cards",
+    "tags": [
+     "dark",
+     "big"
+    ],
+    "words": "poor eyesight mode green",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "One level at a time, in very large cards of art"
+   },
+   "phoebe": {
+    "picture": "looks/phoebe.jpg",
+    "clip": "looks/phoebe.mp4",
+    "kind": "friends",
+    "tags": [
+     "dark"
+    ],
+    "words": "mode cartoon purple violet",
+    "off": true,
+    "measured": null,
+    "like": "magical girl anime",
+    "moves": false,
+    "about": "A magical anime menu with a painting for each part",
+    "art": "paintings by David Revoy, cropped and faded, CC BY 4.0",
+    "art_url": "https://www.peppercarrot.com/"
+   },
    "pigeonholes": {
     "picture": "looks/pigeonholes.jpg",
     "clip": "looks/pigeonholes.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light",
+     "old"
+    ],
+    "words": "cute retro mode white",
     "measured": null,
     "like": "the channel grids of motion-control consoles",
     "moves": true,
     "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
    },
+   "raven": {
+    "picture": "looks/raven.jpg",
+    "clip": "looks/raven.mp4",
+    "kind": "places",
+    "tags": [
+     "dark"
+    ],
+    "words": "mode brown",
+    "measured": null,
+    "like": "doll's houses",
+    "moves": true,
+    "about": "A haunted house cut open, with a room for each part"
+   },
    "roadrunner": {
     "picture": "looks/roadrunner.jpg",
     "clip": "looks/roadrunner.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "colourful"
+    ],
+    "words": "mode purple violet pink",
     "measured": null,
     "like": "neon sunset themes",
     "moves": false,
@@ -369,6 +704,12 @@
    "robin": {
     "picture": "looks/robin.jpg",
     "clip": "looks/robin.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "calm"
+    ],
+    "words": "snow winter peaceful cozy mode blue cosy",
     "measured": null,
     "like": "",
     "moves": true,
@@ -377,6 +718,11 @@
    "roller": {
     "picture": "looks/roller.jpg",
     "clip": "looks/roller.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark"
+    ],
+    "words": "retro mode blue black",
     "measured": null,
     "like": "pinball tables",
     "moves": false,
@@ -385,14 +731,37 @@
    "roost": {
     "picture": "looks/roost.jpg",
     "clip": "looks/roost.mp4",
+    "kind": "places",
+    "tags": [
+     "calm"
+    ],
+    "words": "peaceful cozy orange pink blue cosy",
     "measured": null,
     "like": "",
     "moves": true,
     "about": "Starlings at dusk fly into the shape of what you pick"
    },
+   "shearwater": {
+    "picture": "looks/shearwater.jpg",
+    "clip": "looks/shearwater.mp4",
+    "kind": "cards",
+    "tags": [
+     "dark"
+    ],
+    "words": "mode black",
+    "measured": null,
+    "like": "cover shelves",
+    "moves": false,
+    "about": "A shelf of turned covers; the one you reach stands upright"
+   },
    "skylark": {
     "picture": "looks/skylark.jpg",
     "clip": "looks/skylark.mp4",
+    "kind": "places",
+    "tags": [
+     "calm"
+    ],
+    "words": "minimal simple plain peaceful cozy pink orange purple cosy",
     "measured": null,
     "like": "a simple row under a big sky",
     "moves": false,
@@ -401,14 +770,27 @@
    "shrike": {
     "picture": "looks/shrike.jpg",
     "clip": "looks/shrike.mp4",
+    "kind": "friends",
+    "tags": [
+     "colourful",
+     "big"
+    ],
+    "words": "poor eyesight cartoon green purple",
     "measured": null,
     "like": "action anime",
     "moves": false,
-    "about": "An action anime, with slanted slashes and a masked bird"
+    "about": "An action anime, with slanted slashes and a masked bird",
+    "art": "Morevna Project, changed, CC BY-SA 4.0",
+    "art_url": "https://morevnaproject.org/"
    },
    "stopover": {
     "picture": "looks/stopover.jpg",
     "clip": "looks/stopover.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark"
+    ],
+    "words": "retro mode black yellow orange",
     "measured": null,
     "like": "departure boards",
     "moves": false,
@@ -417,6 +799,11 @@
    "swift": {
     "picture": "looks/swift.jpg",
     "clip": "looks/swift.mp4",
+    "kind": "friends",
+    "tags": [
+     "dark"
+    ],
+    "words": "mode cartoon purple violet pink",
     "measured": null,
     "like": "comic books",
     "moves": false,
@@ -426,6 +813,12 @@
    "tanager": {
     "picture": "looks/tanager.jpg",
     "clip": "looks/tanager.mp4",
+    "kind": "tiles",
+    "tags": [
+     "colourful",
+     "big"
+    ],
+    "words": "poor eyesight blue",
     "measured": null,
     "like": "",
     "moves": false,
@@ -434,6 +827,11 @@
    "turnstone": {
     "picture": "looks/turnstone.jpg",
     "clip": "looks/turnstone.mp4",
+    "kind": "places",
+    "tags": [
+     "calm"
+    ],
+    "words": "peaceful cozy pink blue purple cosy",
     "measured": null,
     "like": "a view from a train window",
     "moves": true,
@@ -442,6 +840,11 @@
    "tern": {
     "picture": "looks/tern.jpg",
     "clip": "looks/tern.mp4",
+    "kind": "lists",
+    "tags": [
+     "dark"
+    ],
+    "words": "minimal simple plain mode black green",
     "measured": null,
     "like": "",
     "moves": false,
@@ -450,6 +853,12 @@
    "treecreeper": {
     "picture": "looks/treecreeper.jpg",
     "clip": "looks/treecreeper.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "calm"
+    ],
+    "words": "peaceful cozy plant mode black green cosy bonsai",
     "measured": null,
     "like": "",
     "moves": false,
@@ -458,6 +867,11 @@
    "violetear": {
     "picture": "looks/violetear.jpg",
     "clip": "looks/violetear.mp4",
+    "kind": "tiles",
+    "tags": [
+     "dark"
+    ],
+    "words": "mode purple violet black",
     "measured": null,
     "like": "",
     "moves": false,
@@ -466,14 +880,41 @@
    "warbler": {
     "picture": "looks/warbler.jpg",
     "clip": "looks/warbler.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "retro mode black green",
     "measured": null,
     "like": "music players on 1990s computers",
     "moves": true,
     "about": "A small yellow bird on a music player with green digits"
    },
+   "waxbill": {
+    "picture": "looks/waxbill.jpg",
+    "clip": "looks/waxbill.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light"
+    ],
+    "words": "cute mode white pink",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Soft, light and friendly, with four icons to a page",
+    "art": "GamePal icons by vacarotti, CC0",
+    "art_url": "https://github.com/vacarotti/muOS_GamePal_Theme"
+   },
    "waxwing": {
     "picture": "looks/waxwing.jpg",
     "clip": "looks/waxwing.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "calm"
+    ],
+    "words": "pink peaceful cozy mode purple violet cosy",
     "measured": null,
     "like": "a lava lamp",
     "moves": false,
@@ -482,6 +923,12 @@
    "wheelbird": {
     "picture": "looks/wheelbird.jpg",
     "clip": "looks/wheelbird.mp4",
+    "kind": "cards",
+    "tags": [
+     "light",
+     "old"
+    ],
+    "words": "retro mode white",
     "measured": null,
     "like": "click-wheel music players",
     "moves": true,
@@ -490,6 +937,12 @@
    "xmbird": {
     "picture": "looks/xmbird.jpg",
     "clip": "looks/xmbird.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "retro mode red brown",
     "measured": null,
     "like": "the cross menus of 2000s consoles",
     "moves": true,

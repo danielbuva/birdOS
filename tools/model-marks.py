@@ -76,8 +76,8 @@ MODELS = {
         SYSTEM + "bird-menu.h": ("f", "bird_menu_run bird_menu_open"),
         "kernel/rocknix/stock-root/bird-kiosk.c": ("f", "game_menu_open"),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players run_together tidy_link"),
-        SYSTEM + "bird-linkd.c": ("f", "carry"),
-        SYSTEM + "bird-link.sh": ("s", "saves_written resume_back session stop"),
+        SYSTEM + "bird-linkd.c": ("f", "carry host knock find visible"),
+        SYSTEM + "bird-link.sh": ("s", "saves_written resume_back session stop relay bt_wait"),
         "kernel/rocknix/stock-root/run-content.sh": ("s", "retroarch_netplay"),
     },
     "tools/loader-model": {
@@ -85,6 +85,7 @@ MODELS = {
         "kernel/uboot-fast/jump/patches/safe.patch": ("a", ""),
         "kernel/bird-boot/boot.c": ("f", "uboot load boot"),
         "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
+        "kernel/bird-boot/pair.c": ("a", ""),
         "tools/system/late-archive.patch": ("a", ""),
         "firmware/bird-uboot-flash.sh": ("a", ""),
     },

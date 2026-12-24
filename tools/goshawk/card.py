@@ -72,6 +72,9 @@ def pictures(card):
 
 def main():
     card = pathlib.Path(sys.argv[1])
+    theme = card.parent / "opt/bird/theme" # where a chosen theme's start files are
+    theme.mkdir(parents=True, exist_ok=True)
+    (theme / "art.gsk").write_bytes((ROOT / "apps/goshawk/art.gsk").read_bytes())
     folder = card / "roms/FC"
     folder.mkdir(parents=True)
     for name in [f"{a} {b}" for a in FIRST for b in LAST] + LONG:

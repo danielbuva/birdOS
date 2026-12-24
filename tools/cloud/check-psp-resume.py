@@ -159,7 +159,10 @@ def main():
         check(f"{name}: starts normally", count(claim) < first + 100)
         write(claim)
         kept = point.with_name(point.name.replace("_resume", "_kept"))
-        check("  and is kept", kept.read_bytes() == data)
+        if data:
+            check("  and is kept", kept.read_bytes() == data)
+        else:
+            check("  and holds nothing up", not kept.exists() and point.stat().st_size > 1000)
     check("the slot was left alone", point.with_name(point.name.replace("_resume", "_4")).read_bytes() == held)
 
     # What an incompatible PPSSPP would find: a part it can't read.

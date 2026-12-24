@@ -3,6 +3,7 @@
 while something is wrong, loses at most one run when stopped, and puts the clock back."""
 from pathlib import Path
 import contextlib
+import hashlib
 import io
 import itertools
 import json
@@ -29,7 +30,10 @@ with tempfile.TemporaryDirectory() as folder:
         out.mkdir(parents=True, exist_ok=True)
         (out / "p").write_text(repr(form))
         lab.same[repr(form), run] = 1
-        return None if c == 2 else 1000 - 30 * (b == 1) - 40 * (a and b == 2) + 5 * (a and b != 2) - 7 * (flag == "-O3") + c
+        cycles = None if c == 2 else 1000 - 30 * (b == 1) - 40 * (a and b == 2) + 5 * (a and b != 2) - 7 * (flag == "-O3") + c
+        # The rest of the program costs as much again, so the whole changes by half.
+        lab.whole[hashlib.sha256((out / "p").read_bytes()).hexdigest(), run] = cycles and cycles + 1000
+        return cycles
     variants.Lab.cost = cost
     sys.argv = ["variants.py", "search", str(spec), "--out", str(folder / "out"), "--plugin", "x", "--restarts", "6"]
     said = io.StringIO()
@@ -37,14 +41,14 @@ with tempfile.TemporaryDirectory() as folder:
         variants.main()
     result = json.loads((folder / "out/result.json").read_text())
     best = min((f for f in result["all"] if not f["blind"]), key=lambda f: f["change"])
-    assert best["text"] == "A=1 B=2 flag=-O3" and best["change"] == -4.7, best
+    assert best["text"] == "A=1 B=2 flag=-O3" and (best["change"], best["whole"]) == (-4.7, -2.35), best
     assert result["all"][0]["text"] == "as it is" and not any(f["form"]["C"] == 2 for f in result["all"])
     assert {f["text"] for f in result["all"] if f["blind"]} == {"P=0", "A=1 B=2 flag=-O3 P=0"}
 
     # A handheld that is 10% slower in one round, likes P=0 and not -O3.
     lines, first = ['{"cut off'], result["all"][0]["id"]
     for round_, form in itertools.product((1, 2, 3), result["all"]):
-        real = 1000 * (1 + (0 if form["blind"] else form["change"]) / 100) + 20 * bool(form["form"]["flag"]) - 80 * (form["form"]["P"] == 0)
+        real = 1000 * (1 + (0 if form["blind"] else form["whole"]) / 100) + 20 * bool(form["form"]["flag"]) - 80 * (form["form"]["P"] == 0)
         lines.append(json.dumps({"round": round_, "id": form["id"], "cycles": real * (1.1 if round_ == 2 else 1)}))
     (folder / "runs").write_text("\n".join(lines))
     variants.HISTORY = folder / "history"
@@ -54,7 +58,7 @@ with tempfile.TemporaryDirectory() as folder:
         variants.main()
     text = said.getvalue().splitlines()
     assert text[3].split() == ["-8.00%", "+0.00%?", "P=0"], text[3]
-    assert any(line.split()[:1] == ["+1.30"] and line.endswith("flag=-O3") for line in text), "\n".join(text)
+    assert any(line.split()[:1] == ["+1.65"] and line.endswith("flag=-O3") for line in text), "\n".join(text)
     saved = [json.loads(x) for x in variants.HISTORY.read_text().splitlines()]
     assert [x.get("blind") for x in saved] == [True, None] and variants.off(saved)[1] == 2.0, saved
 

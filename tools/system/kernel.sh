@@ -99,6 +99,7 @@ d2aed27b7d840743170a86d60616bdc0a54261bfbf4701c2d9f8c12aa6466185  drivers/power/
 39d04e1f6da95165b9f196af2c83991e4fde15ab7513b121b117e536a5021cdb  drivers/phy/allwinner/phy-sun4i-usb.c
 569f057d214352d9bb566b694d7272f4d1ed87adace2ba4e11e11ac1014e7a0f  drivers/clk/sunxi-ng/ccu-sun50i-h616.c
 b351031ca4c506bc9a0b054d2686302d07075ad05e76d1bea18929a9c3c608bb  sound/soc/sunxi/sun4i-codec.c
+f29ce3f732d40ad155d78a8b6d6f8e61524c307a0fa7535257add6119098bcba  drivers/dma/sun6i-dma.c
 EOF
 recipe_patch "$recipe/axp717.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-power.patch" -p1 --fuzz=0
@@ -108,6 +109,8 @@ recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-clock-range.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-pll-search.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
+# The crackle in every game: a misread position stopped the sound (docs/AUDIO_SESSION.md).
+recipe_patch "$recipe/h700-dma-position.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
 recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0
 # The power key hold that starts the unit (docs/POWER_KEY.md).
@@ -145,6 +148,9 @@ sed -n '/if (scodec->clk_request != clk_freq/,/^\t}$/p' "$codec" >"$checks/codec
 cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-codec.c" -o "$checks/check-codec"
 "$checks/check-codec"
 ! grep -Eq '[mu]sleep|[mu]delay' "$codec"
+sed -n '/^static size_t sun6i_get_chan_size(/,/^}/p' drivers/dma/sun6i-dma.c >"$checks/dma-position.inc"
+cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-dma.c" -o "$checks/check-dma"
+"$checks/check-dma"
 rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
     recipe_patch "$integration/trim/$patch.patch" -p1 --fuzz=0

@@ -504,6 +504,31 @@ class Ready(unittest.TestCase):
         for stored, listed in ((None, has), (yes, has), (yes, None), (None, "")):
             self.assertEqual(self.boost(stored, listed, refuses=True), (42, None, stored))
 
+    def test_larger_pieces_of_memory(self):
+        """Only with the switch, only once games may start, and never a reason to hand over."""
+        pieces = self.root/"sys/kernel/mm/transparent_hugepage/hugepages-64kB/enabled"
+        pieces.parent.mkdir(parents=True, exist_ok=True)
+        pieces.write_text("never")
+        self.assertEqual(self.run_tool("start").returncode, 0)
+        self.assertEqual(pieces.read_text(), "never")
+        large = self.top/"bird-ready-large"
+        if not large.exists():
+            subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-DBIRD_READY_TEST",
+                            "-DBIRD_LARGE_PIECES", "-o", large, REPO/"tools/system/bird-ready.c"], check=True)
+        plain, type(self).tool = self.tool, large
+        try:
+            self.assertEqual(self.run_tool("prepare").returncode, 0)
+            self.assertEqual(pieces.read_text(), "never")
+            self.assertEqual(self.run_tool("finish").returncode, 0)
+            self.assertEqual(pieces.read_text(), "always")
+            pieces.unlink()
+            pieces.parent.rmdir()
+            self.assertEqual(self.run_tool("start").returncode, 0)
+            self.assertIn("small pieces", (self.root/"var/log/boot.log").read_text())
+        finally:
+            type(self).tool = plain
+        self.assertIn("\nlarge_pieces=0\n", (REPO/"tools/system/console.sh").read_text())
+
     def test_a_running_game_keeps_full_speed(self):
         (self.root/"run/bird/content-runner-1.state").write_text("x")
         self.assertEqual([self.run_tool(h).returncode for h in ("prepare", "finish")], [0, 0])

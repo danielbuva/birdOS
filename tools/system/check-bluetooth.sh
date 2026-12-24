@@ -65,10 +65,20 @@ if [ "${1:-}" = link ]; then
     ok "guest finds the host and gets in" until_ok 400 test -e /run/guest/up
     echo "     after $(($(ms) - t)) ms"
     ok "the host hears that the guest is in" until_ok 100 test -e /run/host/linked
-    named() { dbus-send --system --print-reply --dest=org.bluez /org/bluez/hci1 \
-        org.freedesktop.DBus.Properties.Get string:org.bluez.Adapter1 string:Name | grep -q birdOS-link; }
+    # Not the name: the daemon keeps saying its own, whatever the adapter answers.
+    findable() { dbus-send --system --print-reply --dest=org.bluez /org/bluez/hci1 \
+        org.freedesktop.DBus.Properties.Get string:org.bluez.Adapter1 string:Discoverable | grep -q 'boolean true'; }
     sleep 1
-    ok "and takes its own name back" no named
+    ok "and can not be found any more" no findable
+    # Lost before the game: the host opens up again, the same code gets in again.
+    kill -9 $guest
+    ok "the host hears that the guest is gone" until_ok 100 eval '! test -e /run/host/linked'
+    ok "and can be found again" until_ok 100 findable
+    rm -f /run/guest/up
+    "$here/bird-linkd" guest 4821 /run/guest >/run/guest.log 2>&1 & guest=$!
+    ok "the guest gets in again" until_ok 400 test -e /run/guest/up
+    ok "the host hears it again" until_ok 100 test -e /run/host/linked
+    ok "and hides again" until_ok 40 no findable
     ls /run/host /run/guest
     head -c 200000 /dev/urandom >/run/sent
     # The sender stays open: the relay ends a connection when the game does.

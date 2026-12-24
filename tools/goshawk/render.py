@@ -4,7 +4,7 @@ tools/goshawk/art/*.png. Run once, when a machine, an angle or a colour changes:
 
     python3 -B tools/goshawk/render.py MODELS
 
-MODELS holds the four downloads named in apps/goshawk/README.md (authors and
+MODELS holds the four downloads named in apps/goshawk/CREDITS.txt (authors and
 licences there), the two zips unpacked beside themselves. Needs Blender as a
 Python module (pip install bpy), numpy, Pillow and a C compiler. The models are
 only read: Blender runs none of their scripts."""
