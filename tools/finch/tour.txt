@@ -1,0 +1,50 @@
+3500 p 01-home
+900 r
+700 r
+900 d
+1600 p 02-manage-chosen
+900 l
+700 l
+2000 p 03-watch
+600 u
+700 a
+1500 p 04-play
+600 d
+700 a
+1500 p 05-systems
+700 a
+2000 p 06-games
+900 d
+900 d
+1800 p 07-games
+900 b
+700 d
+800 a
+1800 p 08-other
+600 d
+600 d
+1800 p 09-other2
+600 y
+1600 p 10-add-to
+600 b
+700 b
+600 b
+600 b
+900 d
+600 r
+900 r
+1200 a
+1500 p 11-manage
+700 d
+700 d
+700 d
+600 a
+900 d
+600 a
+1600 p 12-settings
+700 r
+1200 p 13-changed
+600 b
+600 b
+600 b
+2500 p 14-back

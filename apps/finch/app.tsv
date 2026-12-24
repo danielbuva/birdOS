@@ -1,0 +1,11 @@
+birdapp	1
+id	finch
+number	1
+version	0.1
+name	Finch
+about	A small cafe with treats on the counter and a finch in the window
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	FINCH
+menu	1
