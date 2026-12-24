@@ -1,0 +1,425 @@
+A PSP game starts as soon as it is loaded.
+
+PPSSPP drew the 184 icons of its menus from two SVG files before the first
+picture of a game, and showed an empty picture at every refresh while the game
+was loading, and one more after it. The game waited for all of that. Now the
+icons are drawn when a menu or a message needs them. If none did after three
+seconds of play, a thread with the lowest priority draws them, so that the first
+message doesn't hold the game up. For the first 0.7 s, in which the loading view
+is not up yet, nothing is shown and the game goes on when it is loaded. The view's
+background is read from the disc only when it is seen.
+
+Same pictures of the pause screen, a message and a game as without this patch.
+
+--- a/Common/Render/TextureAtlas.cpp
++++ b/Common/Render/TextureAtlas.cpp
+@@ -105,6 +105,9 @@
+ 	if (name.isInvalid())
+ 		return nullptr;
+ 
++	if (!images && loader)
++		loader();
++
+ 	for (int i = 0; i < num_images; i++) {
+ 		if (name.id == images[i].name)
+ 			return &images[i];
+--- a/Common/Render/TextureAtlas.h
++++ b/Common/Render/TextureAtlas.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include <functional>
+ #include <cstdint>
+ #include <cstring>
+ 
+@@ -145,6 +146,8 @@
+ 	int num_images = 0;
+ 	// Texels per UI unit that generated images were rasterized at. Not stored in metadata.
+ 	float dpiScale = 1.0f;
++	// Asked for the images when one is needed and there are none.
++	std::function<void()> loader;
+ 
+ 	// These are inefficient linear searches, try not to call every frame.
+ 	const AtlasFont *getFont(FontID id) const;
+--- a/Common/UI/Context.cpp
++++ b/Common/UI/Context.cpp
+@@ -41,21 +41,34 @@
+ 
+ void UIContext::BeginFrame() {
+ 	frameStartTime_ = time_now_d();
+-	if (atlasInvalid_ || !uitexture_) {
+-		if (uitexture_) {
+-			uitexture_->Release();
+-		}
+-		AtlasData data = atlasProvider_(draw_, AtlasChoice::General, 1.0f / g_display.dpi_scale_x, atlasInvalid_);
+-		uitexture_ = data.texture;
+-		_dbg_assert_(uitexture_);
+-		ui_draw2d.SetAtlas(data.atlas);
+-		atlasInvalid_ = false;
++	inFrame_ = true;
++	// The first time, the atlas is only made when something is drawn with it (Atlas::loader).
++	if ((atlasInvalid_ || !uitexture_) && ui_draw2d.GetAtlas()->IsMetadataLoaded()) {
++		LoadUIAtlas();
+ 	}
+ 
+ 	uidrawbuffer_->SetCurZ(0.0f);
+ 	ActivateTopScissor();
+ }
+ 
++void UIContext::EndFrame() {
++	inFrame_ = false;
++}
++
++void UIContext::LoadUIAtlas() {
++	if (uitexture_) {
++		uitexture_->Release();
++	}
++	AtlasData data = atlasProvider_(draw_, AtlasChoice::General, 1.0f / g_display.dpi_scale_x, atlasInvalid_);
++	uitexture_ = data.texture;
++	ui_draw2d.SetAtlas(data.atlas);
++	atlasInvalid_ = false;
++	// Begin() had none to bind.
++	if (inFrame_) {
++		RebindTexture();
++	}
++}
++
+ // 16 MB, twice, and with a text drawer only the counters and debug text use it.
+ void UIContext::LoadFontAtlas() const {
+ 	if (!fontTexture_) {
+@@ -95,7 +108,6 @@
+ }
+ 
+ void UIContext::RebindTexture() const {
+-	_dbg_assert_(uitexture_);
+ 	if (uitexture_)
+ 		draw_->BindTexture(0, uitexture_);
+ }
+--- a/Common/UI/Context.h
++++ b/Common/UI/Context.h
+@@ -67,6 +67,8 @@
+ 	void Init(Draw::DrawContext *thin3d, Draw::Pipeline *uipipe, Draw::Pipeline *uipipenotex, DrawBuffer *uidrawbuffer);
+ 
+ 	void BeginFrame();
++	void EndFrame();
++	void LoadUIAtlas();
+ 
+ 	void Begin();
+ 	void BeginNoTex();
+@@ -167,4 +169,5 @@
+ 
+ 	UIAtlasProviderFunc atlasProvider_{};
+ 	bool atlasInvalid_ = false;
++	bool inFrame_ = false;
+ };
+--- a/Common/UI/ScreenManager.cpp
++++ b/Common/UI/ScreenManager.cpp
+@@ -392,6 +392,7 @@
+ 	} else {
+ 		ERROR_LOG(Log::UI, "No current screen!");
+ 	}
++	getUIContext()->EndFrame();
+ 
+ 	processFinishDialog();
+ 	return flags;
+--- a/Core/System.cpp
++++ b/Core/System.cpp
+@@ -29,6 +29,7 @@
+ #endif
+ 
+ #include <climits>
++#include <condition_variable>
+ #include <mutex>
+ 
+ #include "ext/lua/lapi.h"
+@@ -121,6 +122,19 @@
+ // Set by the loader thread when it's done, g_loaderFailed first.
+ static std::atomic<bool> g_loaderDone = false;
+ static bool g_loaderFailed = false;
++static std::mutex g_loaderDoneLock;
++static std::condition_variable g_loaderDoneCond;
++
++static void NotifyLoaderDone() {
++	std::lock_guard<std::mutex> guard(g_loaderDoneLock);
++	g_loaderDone = true;
++	g_loaderDoneCond.notify_all();
++}
++
++bool PSP_WaitForLoader(double seconds) {
++	std::unique_lock<std::mutex> guard(g_loaderDoneLock);
++	return g_loaderDoneCond.wait_for(guard, std::chrono::duration<double>(seconds), [] { return g_loaderDone.load(); });
++}
+ 
+ static std::atomic<int> g_bootCount = 0;
+ 
+@@ -993,12 +1007,12 @@
+ 				*errorString = "Failed initializing CPU/Memory";
+ 			}
+ 			g_loaderFailed = true;
+-			g_loaderDone = true;
++			NotifyLoaderDone();
+ 			return;
+ 		}
+ 
+ 		// The GPU is created by PSP_InitUpdate, on the thread that owns the graphics device.
+-		g_loaderDone = true;
++		NotifyLoaderDone();
+ 	});
+ 
+ 	return true;
+--- a/Core/System.h
++++ b/Core/System.h
+@@ -78,6 +78,8 @@
+ // Check the return value of this - if Booting, keep calling.
+ // If Complete or Failed, handle as appropriate, and stop calling.
+ BootState PSP_InitUpdate(std::string *error_string);
++// Waits for the thread that PSP_InitStart started, at most this long. True if it is done.
++bool PSP_WaitForLoader(double seconds);
+ 
+ // Blocking wrapper around the two above functions, used for convenience in a couple of places.
+ // Should be avoided/removed eventually.
+--- a/UI/EmuScreen.cpp
++++ b/UI/EmuScreen.cpp
+@@ -88,6 +88,7 @@
+ #include "UI/EmuScreen.h"
+ #include "UI/ImposeHome.h"
+ #include "UI/GameBootAnimation.h"
++#include "UI/UIAtlas.h"
+ #include "UI/DevScreens.h"
+ #include "UI/GameInfoCache.h"
+ #include "Core/Util/DarwinFileSystemServices.h"
+@@ -426,6 +427,7 @@
+ 		return;
+ 	}
+ 
++	bootStartTime_ = time_now_d();
+ 	_dbg_assert_(loadingViewVisible_);
+ 	_dbg_assert_(loadingViewColor_);
+ 
+@@ -478,6 +480,7 @@
+ 		g_Discord.SetPresenceGame(sc->T("Untitled PSP game"));
+ 	}
+ 
++	bootDoneTime_ = time_now_d();
+ 	UpdateUIState(UISTATE_INGAME);
+ 	System_Notify(SystemNotification::BOOT_DONE);
+ 	System_Notify(SystemNotification::DISASSEMBLY);
+@@ -1639,6 +1642,9 @@
+ 	const bool gameRunning = PSP_IsInited() && !bootPending_ && coreState == CORE_RUNNING_CPU && !PSP_HasBootRequest();
+ 	if (gameRunning) {
+ 		g_Config.TimeTracker().Update();
++		if (time_now_d() > bootDoneTime_ + 3.0) {
++			PrepareUIAtlas(screenManager()->getDrawContext(), 1.0f / g_display.dpi_scale_x);
++		}
+ 	}
+ 	if (imposeHome_->Update(gameRunning, IsOnTop()) == ImposeHomeScreen::Action::LEAVE_GAME) {
+ 		leaveGame();
+@@ -1911,6 +1917,15 @@
+ ScreenRenderFlags EmuScreen::PreRender(ScreenRenderMode mode) {
+ 	// If a boot is in progress, update it.
+ 	ProcessGameBoot(gamePath_);
++	// The loading view only shows after 0.75 s. Until then an empty picture per refresh would only
++	// hold the game up, so go on with it as soon as it's loaded.
++	if (bootPending_ && PollBootState() == BootState::Booting && !hasVisibleUI() &&
++		PSP_WaitForLoader(bootStartTime_ + 0.7 - time_now_d())) {
++		ProcessGameBoot(gamePath_);
++	}
++	if (readyToFinishBoot_) {
++		ProcessGameBoot(gamePath_);
++	}
+ 
+ 	if (PSP_IsInited() && !ShouldRunEmulation(mode) && !Achievements::IsBlockingExecution()) {
+ 		// Paused under a screen on top, like the pause menu. A state loaded from there should be in
+@@ -2037,7 +2052,9 @@
+ 		}
+ 		draw->SetViewport(viewport);
+ 		draw->SetScissorRect(0, 0, g_display.pixel_xres, g_display.pixel_yres);
+-		renderUI();
++		if (hasVisibleUI()) {
++			renderUI();
++		}
+ 		return screenRenderFlags;
+ 	}
+ 
+--- a/UI/EmuScreen.h
++++ b/UI/EmuScreen.h
+@@ -154,6 +154,8 @@
+ 	// Shown while a savestate is being saved or loaded, if that takes long enough to notice.
+ 	UI::Spinner *saveStateSpinner_ = nullptr;
+ 	double saveStateBusySince_ = -1.0;
++	double bootStartTime_ = 0.0;
++	double bootDoneTime_ = 0.0;
+ 	UI::Button *resumeButton_ = nullptr;
+ 	UI::Button *resetButton_ = nullptr;
+ 	UI::Button *backButton_ = nullptr;
+--- a/UI/NativeApp.cpp
++++ b/UI/NativeApp.cpp
+@@ -1168,6 +1168,7 @@
+ 	ui_draw2d.Init(g_draw, texColorPipeline);
+ 
+ 	uiContext->Init(g_draw, texColorPipeline, colorPipeline, &ui_draw2d);
++	GetUIAtlas()->loader = [] { uiContext->LoadUIAtlas(); };
+ 
+ 	g_screenManager->setUIContext(uiContext);
+ 	// Live before the queue is processed: a removal that comes in while the outputs' swapchains are being
+@@ -1332,6 +1333,7 @@
+ 	delete g_gameInfoCache;
+ 	g_gameInfoCache = nullptr;
+ 
++	GetUIAtlas()->loader = nullptr;
+ 	delete uiContext;
+ 	uiContext = nullptr;
+ 
+@@ -2138,6 +2140,7 @@
+ 
+ void NativeShutdown() {
+ 	INFO_LOG(Log::System, "NativeShutdown begin");
++	FinishUIAtlas();
+ 	ClearAchievementsHostOverride();
+ 	g_nativeMainThreadReady = false;
+ 
+--- a/UI/UIAtlas.cpp
++++ b/UI/UIAtlas.cpp
+@@ -1,4 +1,10 @@
+ #include <string>
++#include <thread>
++
++#ifdef __linux__
++#include <sys/resource.h>
++#include <unistd.h>
++#endif
+ 
+ #include "Common/File/Path.h"
+ #include "Common/File/FileUtil.h"
+@@ -13,6 +19,7 @@
+ #include "Common/Render/ManagedTexture.h"
+ #include "Common/Common.h"
+ #include "Common/Thread/ParallelLoop.h"
++#include "Common/Thread/ThreadUtil.h"
+ #include "Common/Log.h"
+ #include "Common/Data/Convert/ColorConv.h"
+ #include "Common/Data/Text/I18n.h"
+@@ -29,6 +36,9 @@
+ constexpr bool SAVE_DEBUG_IMAGES = false;
+ constexpr bool SAVE_DEBUG_ATLAS = false;
+ 
++// Set on PrepareUIAtlas's thread: a game is running, so leave its worker threads alone.
++static thread_local bool g_inBackground = false;
++
+ static Atlas ui_atlas;
+ static Atlas font_atlas;
+ 
+@@ -381,7 +391,7 @@
+ 				img.ConvertToPremultipliedAlpha();
+ 			}
+ 			nsvgDeleteRasterizer(rast);
+-		}, 0, (int)jobs.size(), 4, 0, TaskPriority::HIGH);
++		}, 0, (int)jobs.size(), g_inBackground ? (int)jobs.size() : 4, 0, TaskPriority::HIGH);
+ 
+ 		shapeCount = (int)usedShapes.size();
+ 
+@@ -476,7 +486,7 @@
+ 				}
+ 			}
+ 		}
+-	}, 0, (int)images.size(), 2, 0, TaskPriority::HIGH);
++	}, 0, (int)images.size(), g_inBackground ? (int)images.size() : 2, 0, TaskPriority::HIGH);
+ 
+ 	INFO_LOG(Log::G3D, " - Drop-shadowed images in %0.2f ms", shadowStart.ElapsedMs());
+ 
+@@ -566,6 +576,66 @@
+ static float g_cachedDpiScale = 0.0f;
+ static bool g_uiAtlasFailed = false;
+ 
++static std::thread g_prepareThread;
++static bool g_prepareStarted = false;
++static Atlas g_preparedAtlas;
++static Image g_preparedImage;
++static float g_preparedDpiScale = 0.0f;
++
++static std::vector<ImageMeta> UIAtlasImageIDs() {
++	std::vector<ImageMeta> imageIDs(std::begin(g_uiImageIDs), std::end(g_uiImageIDs));
++	for (int r = 0; r < ROUND_RECT_RADIUS_COUNT; r++) {
++		for (int style = 0; style < (int)RoundRectStyle::COUNT; style++) {
++			imageIDs.push_back({ RoundRectCornerImageName(r, (RoundRectStyle)style), false, ROUND_RECT_RADII[r], ROUND_RECT_THICKNESS[style] });
++		}
++	}
++	return imageIDs;
++}
++
++void PrepareUIAtlas(Draw::DrawContext *draw, float dpiScale) {
++	if (g_prepareStarted) {
++		return;
++	}
++	g_prepareStarted = true;
++	if (!g_cachedUIAtlasImage.IsEmpty()) {
++		return;
++	}
++	g_preparedDpiScale = std::clamp(dpiScale, 0.5f, 4.0f);
++	const int maxTextureSize = draw->GetDeviceCaps().maxTextureSize;
++	g_prepareThread = std::thread([maxTextureSize]() {
++		SetCurrentThreadName("UIAtlas");
++#ifdef __linux__
++		setpriority(PRIO_PROCESS, gettid(), 19);
++#endif
++		g_inBackground = true;
++		const std::vector<ImageMeta> imageIDs = UIAtlasImageIDs();
++		if (!GenerateUIAtlasImage(&g_preparedAtlas, g_preparedDpiScale, &g_preparedImage, maxTextureSize, imageIDs.data(), imageIDs.size())) {
++			g_preparedImage.clear();
++		}
++	});
++}
++
++void FinishUIAtlas() {
++	if (g_prepareThread.joinable()) {
++		g_prepareThread.join();
++	}
++}
++
++static bool TakePreparedUIAtlas(Atlas *atlas, float dpiScale) {
++	if (!g_prepareThread.joinable()) {
++		return false;
++	}
++	g_prepareThread.join();
++	if (g_preparedImage.IsEmpty() || g_preparedDpiScale != dpiScale) {
++		return false;
++	}
++	std::swap(g_cachedUIAtlasImage, g_preparedImage);
++	std::swap(atlas->images, g_preparedAtlas.images);
++	std::swap(atlas->num_images, g_preparedAtlas.num_images);
++	atlas->dpiScale = dpiScale;
++	return true;
++}
++
+ // The caller must cache the Atlas.
+ Draw::Texture *GenerateUIAtlas(Draw::DrawContext *draw, Atlas *atlas, float dpiScale, bool invalidate) {
+ 	if (g_cachedUIAtlasImage.IsEmpty() || dpiScale != g_cachedDpiScale || invalidate) {
+@@ -578,15 +648,9 @@
+ 		INFO_LOG(Log::G3D, "Regenerating atlas (empty: %s). Dpi scale (changed: %s): %0.2f (invalidate=%d)",
+ 			g_cachedUIAtlasImage.IsEmpty() ? "true" : "false", dpiScale != g_cachedDpiScale ? "true" : "false", dpiScale, invalidate);
+ 
+-		std::vector<ImageMeta> imageIDs(std::begin(g_uiImageIDs), std::end(g_uiImageIDs));
+-		for (int r = 0; r < ROUND_RECT_RADIUS_COUNT; r++) {
+-			for (int style = 0; style < (int)RoundRectStyle::COUNT; style++) {
+-				imageIDs.push_back({ RoundRectCornerImageName(r, (RoundRectStyle)style), false, ROUND_RECT_RADII[r], ROUND_RECT_THICKNESS[style] });
+-			}
+-		}
+-
++		const std::vector<ImageMeta> imageIDs = UIAtlasImageIDs();
+ 		g_cachedUIAtlasImage.clear();
+-		if (!GenerateUIAtlasImage(atlas, dpiScale, &g_cachedUIAtlasImage, draw->GetDeviceCaps().maxTextureSize, imageIDs.data(), imageIDs.size())) {
++		if (!TakePreparedUIAtlas(atlas, dpiScale) && !GenerateUIAtlasImage(atlas, dpiScale, &g_cachedUIAtlasImage, draw->GetDeviceCaps().maxTextureSize, imageIDs.data(), imageIDs.size())) {
+ 			ERROR_LOG(Log::G3D, "Failed to generate UI atlas!");
+ 			g_uiAtlasFailed = true;
+ 			g_cachedDpiScale = dpiScale;
+--- a/UI/UIAtlas.h
++++ b/UI/UIAtlas.h
+@@ -5,4 +5,8 @@
+ 
+ const Atlas *GetFontAtlas();
+ Atlas *GetUIAtlas();
++// Makes the UI atlas's image on a thread of its own, unless it's there already. Without it, the first
++// message in a game would hold the game up while its icons are drawn.
++void PrepareUIAtlas(Draw::DrawContext *draw, float dpiScale);
++void FinishUIAtlas();
+ AtlasData AtlasProvider(Draw::DrawContext *draw, AtlasChoice atlas, float dpiScale, bool invalidate);

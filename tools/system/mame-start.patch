@@ -1,0 +1,756 @@
+Start an arcade board with a tenth to half of the work.
+
+Before the first picture this MAME of 2003 did all of this, on one processor:
+
+- It took a SHA-1 of every file besides its CRC. The emulator's own switch for the CRC
+  alone is on now, and the Cortex-A53 has an instruction for that.
+- It read the graphics a bit at a time, plane after plane. A layout nearly always names
+  eight or four bits in a row, or some planes of a pixel in a row, so they are read in
+  those pieces, large sets on four processors. Any other layout goes the old way.
+- It noted the pens of every character in memory, pixel by pixel.
+- It wrote random numbers over the graphics' memory just before giving it back.
+- It put the words of Konami's boards in order in twenty passes, and the bits of TMNT's
+  and MIA's one by one.
+
+Sizes come from the picture element, not the layout: gradius3 names a smaller one.
+
+--- a/src/common.c
++++ b/src/common.c
+@@ -1549,6 +1549,16 @@
+ 				for (i = 0; i < bytesleft; i++, base += skip)
+ 					*base = *bufptr++;
+ 
++			/* birdOS: whole words, the usual case. The buffer holds full groups only. */
++			else if (groupsize == 2)
++				for (; bytesleft; bytesleft -= 2, base += skip, bufptr += 2)
++				{
++					UINT16 word;
++					memcpy(&word, bufptr, 2);
++					if (reversed) word = (word << 8) | (word >> 8);
++					memcpy(base, &word, 2);
++				}
++
+ 			/* grouped data -- non-reversed case */
+ 			else if (!reversed)
+ 				while (bytesleft)
+--- a/src/drawgfx.c
++++ b/src/drawgfx.c
+@@ -1,6 +1,7 @@
+ #ifndef DECLARE
+ 
+ #include "driver.h"
++#include <pthread.h>
+ 
+ 
+ #ifdef MSB_FIRST
+@@ -81,44 +82,267 @@
+ }
+ 
+ 
++/* birdOS: summed up in registers. A pen's bit is looked up, sixteen pens at a time
++   where the picture has at most sixteen. */
++#ifdef __ARM_NEON
++#include <arm_neon.h>
++#endif
++
+ static void calc_penusage(struct GfxElement *gfx,int num)
+ {
++	const int packed = gfx->flags & GFX_PACKED;
++	const int width = packed ? gfx->width/2 : gfx->width;
++	UINT32 usage = 0;
+ 	int x,y;
+-	UINT8 *dp;
++	const UINT8 *dp;
+ 
+ 	if (!gfx->pen_usage) return;
+ 
+ 	/* fill the pen_usage array with info on the used pens */
+-	gfx->pen_usage[num] = 0;
+-
+ 	dp = gfx->gfxdata + num * gfx->char_modulo;
+ 
+-	if (gfx->flags & GFX_PACKED)
++#ifdef __ARM_NEON
++	if (!(width & 3) && (packed || gfx->color_granularity <= 16))
+ 	{
+-		for (y = 0;y < gfx->height;y++)
++		static const UINT8 bit[24] = { 0,0,0,0,0,0,0,0,1,2,4,8,16,32,64,128,0,0,0,0,0,0,0,0 };
++		const uint8x16_t low_bit = vld1q_u8(bit + 8),high_bit = vld1q_u8(bit);
++		uint8x16_t low = vdupq_n_u8(0),high = low;
++		uint8x8_t half;
++
++		for (y = 0;y < gfx->height;y++,dp += gfx->line_modulo)
++			for (x = 0;x < width;)
++			{
++				uint8x16_t pens;
++
++				if (width - x >= 8)
++				{
++					half = vld1_u8(dp + x);
++					x += 8;
++				}
++				else	/* the same four twice */
++				{
++					UINT32 four;
++					memcpy(&four,dp + x,4);
++					half = vreinterpret_u8_u32(vdup_n_u32(four));
++					x += 4;
++				}
++				pens = packed ? vcombine_u8(vand_u8(half,vdup_n_u8(15)),vshr_n_u8(half,4)) :
++						vcombine_u8(half,half);
++				low = vorrq_u8(low,vqtbl1q_u8(low_bit,pens));
++				high = vorrq_u8(high,vqtbl1q_u8(high_bit,pens));
++			}
++
++		low = vorrq_u8(vzip1q_u8(low,high),vzip2q_u8(low,high));
++		half = vorr_u8(vget_low_u8(low),vget_high_u8(low));
++		half = vorr_u8(half,vreinterpret_u8_u32(vrev64_u32(vreinterpret_u32_u8(half))));
++		half = vorr_u8(half,vreinterpret_u8_u16(vrev32_u16(vreinterpret_u16_u8(half))));
++		gfx->pen_usage[num] = vget_lane_u16(vreinterpret_u16_u8(half),0);
++		return;
++	}
++#endif
++
++	for (y = 0;y < gfx->height;y++)
++	{
++		if (packed)
++			for (x = 0;x < width;x++)
++				usage |= (1 << (dp[x] & 0x0f)) | (1 << (dp[x] >> 4));
++		else
++			for (x = 0;x < width;x++)
++				usage |= 1 << dp[x];
++		dp += gfx->line_modulo;
++	}
++	gfx->pen_usage[num] = usage;
++}
++
++/* birdOS: a layout says for each pixel and each plane which bit to read. Nearly all of
++   them name eight or four pixels of a plane in a row, or some planes of a pixel. A
++   character is read in those pieces. The plan holds where they are in a line. */
++#define PLAN_PIECES 1024
++
++enum { PLAN_BITS,PLAN_ROWS8,PLAN_ROWS4,PLAN_FIELD,PLAN_FIELDS };
++
++struct char_plan
++{
++	int kind;
++	int planes;				/* fields of a pixel with PLAN_FIELDS */
++	int count;				/* groups of pieces in a line */
++	int backwards;				/* the last pixel of a row is in the highest bit */
++	UINT8 bits[MAX_GFX_PLANES];		/* of a field */
++	UINT32 byte[PLAN_PIECES];		/* of a piece, from the line's first byte */
++	UINT32 next[PLAN_PIECES];		/* the byte with the rest of a field */
++	UINT8 shift[PLAN_PIECES];
++};
++
++/* eight or four bits as pixels of 0 or 1, forwards and backwards */
++static UINT64 row8[2][256];
++static UINT32 row4[2][16];
++
++static void make_rows(void)
++{
++	int x,y;
++
++	for (x = 0;x < 256;x++)
++		for (y = 0;y < 8;y++)
++		{
++			((UINT8 *)&row8[0][x])[7 - y] = (x >> y) & 1;
++			((UINT8 *)&row8[1][x])[y] = (x >> y) & 1;
++		}
++	for (x = 0;x < 16;x++)
++		for (y = 0;y < 4;y++)
++		{
++			((UINT8 *)&row4[0][x])[3 - y] = (x >> y) & 1;
++			((UINT8 *)&row4[1][x])[y] = (x >> y) & 1;
++		}
++}
++
++static int plan_rows(struct char_plan *plan,const struct GfxLayout *gl,int width)
++{
++	const UINT32 *xoffset = gl->xoffset;
++	const int planes = gl->planes;
++	const int step = width > 1 && xoffset[1] < xoffset[0] ? -1 : 1;
++	int run,x,plane,i;
++
++	for (run = 8;run >= 4;run -= 4)
++	{
++		const int first = step < 0 ? run - 1 : 0;	/* pixel in the piece's highest bit */
++		UINT32 odd = width | (width / run * planes > PLAN_PIECES ? 1 : 0);
++
++		for (plane = 0;plane < planes;plane++)
++			odd |= gl->planeoffset[plane];
++		for (x = 0;x < width && !(odd & (run - 1));x++)
+ 		{
+-			for (x = 0;x < gfx->width/2;x++)
++			const int start = x / run * run;
++			if (xoffset[x] != xoffset[start] + step * (x - start)) odd = 1;
++			else if (x == start) odd |= xoffset[x] - first;
++		}
++		if (odd & (run - 1)) continue;
++
++		for (i = x = 0;x < width;x += run)
++			for (plane = 0;plane < planes;plane++,i++)
+ 			{
+-				gfx->pen_usage[num] |= 1 << (dp[x] & 0x0f);
+-				gfx->pen_usage[num] |= 1 << (dp[x] >> 4);
++				const UINT32 bit = gl->planeoffset[plane] + xoffset[x] - first;
++				plan->byte[i] = bit / 8;
++				plan->shift[i] = 4 - (bit & 4);
+ 			}
+-			dp += gfx->line_modulo;
++		if (!row4[0][1]) make_rows();
++		plan->planes = planes;
++		plan->count = width / run;
++		plan->backwards = step < 0;
++		plan->kind = run == 8 ? PLAN_ROWS8 : PLAN_ROWS4;
++		return 1;
++	}
++	return 0;
++}
++
++/* the size is the element's: a layout may name a smaller one (gradius3) */
++static void plan_char(struct char_plan *plan,const struct GfxLayout *gl,int width,int height)
++{
++	UINT32 first[MAX_GFX_PLANES],all = 0;
++	int fields = 0,split = 0;
++	int plane,x,y,i,f;
++
++	plan->kind = PLAN_BITS;
++	for (y = 0;y < height;y++)
++		all |= gl->yoffset[y];
++	if ((all | gl->charincrement) & 7) return;
++	for (x = 0;x < width;x++)
++		all |= gl->xoffset[x];
++	for (plane = 0;plane < gl->planes;plane++)
++	{
++		all |= gl->planeoffset[plane];
++		if (plane && gl->planeoffset[plane] == gl->planeoffset[plane - 1] + 1)
++			plan->bits[fields - 1]++;
++		else
++		{
++			first[fields] = gl->planeoffset[plane];
++			plan->bits[fields++] = 1;
+ 		}
+ 	}
+-	else
++	if (all & 0x80000000) return;	/* counted back from the character */
++
++	if (fields > 1 && plan_rows(plan,gl,width)) return;
++	if (width * fields > PLAN_PIECES) return;
++
++	for (i = x = 0;x < width;x++)
++		for (f = 0;f < fields;f++,i++)
++		{
++			const UINT32 bit = first[f] + gl->xoffset[x];
++			const UINT32 last = bit + plan->bits[f] - 1;
++			plan->byte[i] = bit / 8;
++			plan->next[i] = last / 8;
++			plan->shift[i] = 7 - (last & 7);
++			split |= bit / 8 != last / 8;
++		}
++	plan->planes = fields;
++	plan->count = width;
++	plan->kind = fields > 1 || split ? PLAN_FIELDS : PLAN_FIELD;
++}
++
++static void decodechar_planned(const struct char_plan *plan,struct GfxElement *gfx,int num,
++		const UINT8 *src,const struct GfxLayout *gl)
++{
++	const int planes = plan->planes,count = plan->count;
++	UINT8 *dp = gfx->gfxdata + num * gfx->char_modulo;
++	int x,y,plane;
++
++	src += (size_t)num * (gl->charincrement / 8);
++	for (y = 0;y < gfx->height;y++,dp += gfx->line_modulo)
+ 	{
+-		for (y = 0;y < gfx->height;y++)
++		const UINT8 *line = src + gl->yoffset[y] / 8;
++		const UINT32 *byte = plan->byte,*next = plan->next;
++		const UINT8 *shift = plan->shift;
++
++		switch (plan->kind)
++		{
++		case PLAN_ROWS8:
+ 		{
+-			for (x = 0;x < gfx->width;x++)
++			const UINT64 *row = row8[plan->backwards];
++			for (x = 0;x < count;x++)
+ 			{
+-				gfx->pen_usage[num] |= 1 << dp[x];
++				UINT64 eight = 0;	/* no plane carries into the next pixel */
++				for (plane = 0;plane < planes;plane++)
++					eight = eight * 2 + row[line[*byte++]];
++				memcpy(dp + x * 8,&eight,8);
++			}
++			break;
++		}
++		case PLAN_ROWS4:
++		{
++			const UINT32 *row = row4[plan->backwards];
++			for (x = 0;x < count;x++)
++			{
++				UINT32 four = 0;
++				for (plane = 0;plane < planes;plane++)
++					four = four * 2 + row[(line[*byte++] >> *shift++) & 15];
++				memcpy(dp + x * 4,&four,4);
++			}
++			break;
++		}
++		case PLAN_FIELD:
++		{
++			const UINT32 mask = (1 << plan->bits[0]) - 1;
++			for (x = 0;x < count;x++)
++				dp[x] = (line[byte[x]] >> shift[x]) & mask;
++			break;
++		}
++		default:
++			for (x = 0;x < count;x++)
++			{
++				UINT32 pen = 0;
++				for (plane = 0;plane < planes;plane++)
++				{
++					const UINT32 two = (line[*byte++] << 8) | line[*next++];
++					pen = (pen << plan->bits[plane]) |
++							((two >> *shift++) & ((1 << plan->bits[plane]) - 1));
++				}
++				dp[x] = pen;
+ 			}
+-			dp += gfx->line_modulo;
+ 		}
+ 	}
++	calc_penusage(gfx,num);
+ }
+ 
+-void decodechar(struct GfxElement *gfx,int num,const UINT8 *src,const struct GfxLayout *gl)
++static void decodechar_bits(struct GfxElement *gfx,int num,const UINT8 *src,const struct GfxLayout *gl)
+ {
+ 	int plane,x,y;
+ 	int baseoffs;
+@@ -204,11 +428,79 @@
+ 	calc_penusage(gfx,num);
+ }
+ 
++void decodechar(struct GfxElement *gfx,int num,const UINT8 *src,const struct GfxLayout *gl)
++{
++	struct char_plan plan;
+ 
+-struct GfxElement *decodegfx(const UINT8 *src,const struct GfxLayout *gl)
++	plan_char(&plan,gl,gfx->width,gfx->height);
++	if (plan.kind == PLAN_BITS || gfx->flags & GFX_PACKED)
++		decodechar_bits(gfx,num,src,gl);
++	else
++		decodechar_planned(&plan,gfx,num,src,gl);
++}
++
++
++/* birdOS: characters don't depend on each other, so many are read on all four processors */
++#define DECODE_THREADS 4
++
++struct decode_part
++{
++	pthread_t thread;
++	int started,first,end;
++	struct GfxElement *gfx;
++	const UINT8 *src;
++	const struct GfxLayout *gl;
++	const struct char_plan *plan;
++};
++
++static void *decode_run(void *arg)
+ {
++	const struct decode_part *p = arg;
+ 	int c;
++
++	for (c = p->first;c < p->end;c++)
++	{
++		if (p->gfx->flags & GFX_DONT_FREE_GFXDATA)	/* raw: only the pens are missing */
++			calc_penusage(p->gfx,c);
++		else if (p->plan->kind == PLAN_BITS)
++			decodechar_bits(p->gfx,c,p->src,p->gl);
++		else
++			decodechar_planned(p->plan,p->gfx,c,p->src,p->gl);
++	}
++	return 0;
++}
++
++static void decode_all(struct GfxElement *gfx,const UINT8 *src,const struct GfxLayout *gl,
++		const struct char_plan *plan)
++{
++	struct decode_part part[DECODE_THREADS];
++	const int total = gfx->total_elements;
++	const int threads = (UINT64)total * gfx->width * gfx->height < 1 << 20 ? 1 : DECODE_THREADS;
++	pthread_attr_t attr;
++	int i;
++
++	pthread_attr_init(&attr);
++	pthread_attr_setstacksize(&attr,128 * 1024);
++	for (i = threads - 1;i >= 0;i--)
++	{
++		part[i].first = (INT64)total * i / threads;
++		part[i].end = (INT64)total * (i + 1) / threads;
++		part[i].gfx = gfx;
++		part[i].src = src;
++		part[i].gl = gl;
++		part[i].plan = plan;
++		part[i].started = i && !pthread_create(&part[i].thread,&attr,decode_run,&part[i]);
++		if (!part[i].started) decode_run(&part[i]);
++	}
++	pthread_attr_destroy(&attr);
++	for (i = 1;i < threads;i++)
++		if (part[i].started) pthread_join(part[i].thread,0);
++}
++
++struct GfxElement *decodegfx(const UINT8 *src,const struct GfxLayout *gl)
++{
+ 	struct GfxElement *gfx;
++	struct char_plan plan;
+ 
+ 
+ 	if ((gfx = malloc(sizeof(struct GfxElement))) == 0)
+@@ -236,8 +528,7 @@
+ 		gfx->gfxdata = (UINT8 *)src + gl->xoffset[0] / 8;
+ 		gfx->flags |= GFX_DONT_FREE_GFXDATA;
+ 
+-		for (c = 0;c < gfx->total_elements;c++)
+-			calc_penusage(gfx,c);
++		decode_all(gfx,src,gl,0);
+ 	}
+ 	else
+ 	{
+@@ -258,8 +549,8 @@
+ 			return 0;
+ 		}
+ 
+-		for (c = 0;c < gfx->total_elements;c++)
+-			decodechar(gfx,c,src,gl);
++		plan_char(&plan,gl,gfx->width,gfx->height);
++		decode_all(gfx,src,gl,&plan);
+ 	}
+ 
+ 	return gfx;
+--- a/src/drivers/tmnt.c
++++ b/src/drivers/tmnt.c
+@@ -3817,11 +3817,33 @@
+ 	konami_rom_deinterleave_2(REGION_GFX2);
+ }
+ 
++/* birdOS: of every four bytes, bit j + 4*k becomes bit k of byte j, a byte at a time */
++static void every_fourth_bit(unsigned char *gfxdata,int len)
++{
++	UINT32 spread[256];
++	int i,j;
++
++	for (i = 0;i < 256;i++)
++	{
++		spread[i] = 0;
++		for (j = 0;j < 8;j++)
++			spread[i] |= (UINT32)((i >> j) & 1) << (8 * (j & 3) + (j >> 2));
++	}
++	for (i = 0;i < len;i += 4)
++	{
++		UINT32 four = spread[gfxdata[i]] | (spread[gfxdata[i + 1]] << 2) |
++				(spread[gfxdata[i + 2]] << 4) | (spread[gfxdata[i + 3]] << 6);
++
++		for (j = 0;j < 4;j++)
++			gfxdata[i + j] = four >> (8 * j);
++	}
++}
++
+ static DRIVER_INIT( mia )
+ {
+ 	unsigned char *gfxdata;
+ 	int len;
+-	int i,j,k,A,B;
++	int i,A,B;
+ 	int bits[32];
+ 	unsigned char *temp;
+ 
+@@ -3835,19 +3857,7 @@
+ 	*/
+ 	gfxdata = memory_region(REGION_GFX1);
+ 	len = memory_region_length(REGION_GFX1);
+-	for (i = 0;i < len;i += 4)
+-	{
+-		for (j = 0;j < 4;j++)
+-			for (k = 0;k < 8;k++)
+-				bits[8*j + k] = (gfxdata[i + j] >> k) & 1;
+-
+-		for (j = 0;j < 4;j++)
+-		{
+-			gfxdata[i + j] = 0;
+-			for (k = 0;k < 8;k++)
+-				gfxdata[i + j] |= bits[j + 4*k] << k;
+-		}
+-	}
++	every_fourth_bit(gfxdata,len);
+ 
+ 	/*
+ 		along with the normal byte reordering, MIA also needs the bits to
+@@ -3856,19 +3866,7 @@
+ 	*/
+ 	gfxdata = memory_region(REGION_GFX2);
+ 	len = memory_region_length(REGION_GFX2);
+-	for (i = 0;i < len;i += 4)
+-	{
+-		for (j = 0;j < 4;j++)
+-			for (k = 0;k < 8;k++)
+-				bits[8*j + k] = (gfxdata[i + j] >> k) & 1;
+-
+-		for (j = 0;j < 4;j++)
+-		{
+-			gfxdata[i + j] = 0;
+-			for (k = 0;k < 8;k++)
+-				gfxdata[i + j] |= bits[j + 4*k] << k;
+-		}
+-	}
++	every_fourth_bit(gfxdata,len);
+ 
+ 	temp = malloc(len);
+ 	if (!temp) return;	/* bad thing! */
+@@ -3917,8 +3915,9 @@
+ {
+ 	unsigned char *gfxdata;
+ 	int len;
+-	int i,j,k,A,B,entry;
+-	int bits[32];
++	int i,j,A,B,entry;
++	int scrambled_for = -1;
++	UINT16 scrambled[1024];
+ 	unsigned char *temp;
+ 
+ 
+@@ -3931,19 +3930,7 @@
+ 	*/
+ 	gfxdata = memory_region(REGION_GFX1);
+ 	len = memory_region_length(REGION_GFX1);
+-	for (i = 0;i < len;i += 4)
+-	{
+-		for (j = 0;j < 4;j++)
+-			for (k = 0;k < 8;k++)
+-				bits[8*j + k] = (gfxdata[i + j] >> k) & 1;
+-
+-		for (j = 0;j < 4;j++)
+-		{
+-			gfxdata[i + j] = 0;
+-			for (k = 0;k < 8;k++)
+-				gfxdata[i + j] |= bits[j + 4*k] << k;
+-		}
+-	}
++	every_fourth_bit(gfxdata,len);
+ 
+ 	/*
+ 		along with the normal byte reordering, TMNT also needs the bits to
+@@ -3952,19 +3939,7 @@
+ 	*/
+ 	gfxdata = memory_region(REGION_GFX2);
+ 	len = memory_region_length(REGION_GFX2);
+-	for (i = 0;i < len;i += 4)
+-	{
+-		for (j = 0;j < 4;j++)
+-			for (k = 0;k < 8;k++)
+-				bits[8*j + k] = (gfxdata[i + j] >> k) & 1;
+-
+-		for (j = 0;j < 4;j++)
+-		{
+-			gfxdata[i + j] = 0;
+-			for (k = 0;k < 8;k++)
+-				gfxdata[i + j] |= bits[j + 4*k] << k;
+-		}
+-	}
++	every_fourth_bit(gfxdata,len);
+ 
+ 	temp = malloc(len);
+ 	if (!temp) return;	/* bad thing! */
+@@ -4005,14 +3980,20 @@
+ 		/* pick the correct entry in the PROM (top 8 bits of the address) */
+ 		entry = code_conv_table[(A & 0x7f800) >> 11] & 7;
+ 
+-		/* the bits to scramble are the low 10 ones */
+-		for (i = 0;i < 10;i++)
+-			bits[i] = (A >> i) & 0x01;
+-
+-		B = A & 0x7fc00;
++		/* the bits to scramble are the low 10 ones.
++		   birdOS: written down once, until the entry changes */
++		if (entry != scrambled_for)
++		{
++			scrambled_for = entry;
++			for (j = 0;j < 1024;j++)
++			{
++				scrambled[j] = 0;
++				for (i = 0;i < 10;i++)
++					scrambled[j] |= ((j >> bit_pick_table[i][entry]) & 1) << i;
++			}
++		}
+ 
+-		for (i = 0;i < 10;i++)
+-			B |= bits[bit_pick_table[i][entry]] << i;
++		B = (A & 0x7fc00) | scrambled[A & 0x3ff];
+ 
+ 		gfxdata[4*A+0] = temp[4*B+0];
+ 		gfxdata[4*A+1] = temp[4*B+1];
+--- a/src/fileio.c
++++ b/src/fileio.c
+@@ -567,15 +567,11 @@
+ 
+ int mame_fgetc(mame_file *file)
+ {
+-	unsigned char buffer;
+-
+ 	/* switch off the file type */
+ 	switch (file->type)
+ 	{
+ 		case PLAIN_FILE:
+-			if (fread(&buffer, 1, 1, file->file) == 1)
+-				return buffer;
+-			return EOF;
++			return getc_unlocked(file->file); /* birdOS: hiscore.dat goes through here */
+ 
+ 		case RAM_FILE:
+ 		case ZIPPED_FILE:
+--- a/src/hash.c
++++ b/src/hash.c
+@@ -135,6 +135,9 @@
+ #include "osd_cpu.h"
+ #include "mame.h"
+ #include "common.h"
++#ifdef __ARM_FEATURE_CRC32
++#include <arm_acle.h>
++#endif
+ 
+ #define ASSERT(x)
+ 
+@@ -645,7 +648,22 @@
+ 
+ static void h_crc_buffer(const void* mem, unsigned long len)
+ {
++#ifdef __ARM_FEATURE_CRC32 /* birdOS: eight bytes with one instruction */
++	const UINT8 *p = mem;
++	UINT32 c = ~crc;
++
++	for (;len >= 8;len -= 8,p += 8)
++	{
++		uint64_t eight;
++		memcpy(&eight,p,8);
++		c = __crc32d(c,eight);
++	}
++	while (len--)
++		c = __crc32b(c,*p++);
++	crc = ~c;
++#else
+ 	crc = crc32(crc, (UINT8*)mem, len);
++#endif
+ }
+ 
+ static void h_crc_end(UINT8* bin_chksum)
+--- a/src/mame.c
++++ b/src/mame.c
+@@ -436,11 +436,7 @@
+ 				for (region = 0; region < MAX_MEMORY_REGIONS; region++)
+ 					if (Machine->memory_region[region].flags & ROMREGION_DISPOSE)
+ 					{
+-						int i;
+-
+-						/* invalidate contents to avoid subtle bugs */
+-						for (i = 0; i < memory_region_length(region); i++)
+-							memory_region(region)[i] = rand();
++						/* birdOS: MAME overwrote these with random numbers first, to show bugs */
+ 						free(Machine->memory_region[region].base);
+ 						Machine->memory_region[region].base = 0;
+ 					}
+--- a/src/mame2003/mame2003.c
++++ b/src/mame2003/mame2003.c
+@@ -314,6 +314,8 @@
+   log_cb(RETRO_LOG_INFO, LOGPRE "   save path: %s\n", options.libretro_save_path);
+ 
+ 
++  options.crc_only = 1; /* birdOS: the CRC names a file well enough, SHA-1 took four times as long */
++
+   init_core_options();
+   update_variables(true);
+ 
+@@ -1169,9 +1171,15 @@
+ 
+ const struct JoystickInfo *osd_get_joy_list(void)
+ {
++  static unsigned listed_for[MAX_PLAYER_COUNT];
+   unsigned needle      = 0;
+   unsigned port_number = 0;
+ 
++  /* birdOS: asked for some thousand times at a start, written only when a controller changes */
++  if(mame_joy_map[0].name && !memcmp(listed_for, options.active_control_type, sizeof(listed_for)))
++    return mame_joy_map;
++  memcpy(listed_for, options.active_control_type, sizeof(listed_for));
++
+   for(port_number = 0; port_number < MAX_PLAYER_COUNT; port_number++)
+   {
+     int osd_code;
+--- a/src/vidhrdw/cps1_vidhrdw.c
++++ b/src/vidhrdw/cps1_vidhrdw.c
+@@ -705,28 +705,25 @@
+ {
+ 	int size=memory_region_length(REGION_GFX1);
+ 	int i,j,gfxsize;
++	UINT32 spread[256];
+ 	UINT8 *cps1_gfx = memory_region(REGION_GFX1);
+ 
+ 
+ 	gfxsize=size/4;
+ 
+-	for (i = 0;i < gfxsize;i++)
++	/* birdOS: the eight pixels of a byte's plane, the first in the lowest four bits */
++	for (i = 0;i < 256;i++)
+ 	{
+-		UINT32 src = cps1_gfx[4*i] + (cps1_gfx[4*i+1]<<8) + (cps1_gfx[4*i+2]<<16) + (cps1_gfx[4*i+3]<<24);
+-		UINT32 dwval = 0;
+-
++		spread[i] = 0;
+ 		for (j = 0;j < 8;j++)
+-		{
+-			int n = 0;
+-			UINT32 mask = (0x80808080 >> j) & src;
++			if (i & (0x80 >> j)) spread[i] |= 1 << (j * 4);
++	}
+ 
+-			if (mask & 0x000000ff) n |= 1;
+-			if (mask & 0x0000ff00) n |= 2;
+-			if (mask & 0x00ff0000) n |= 4;
+-			if (mask & 0xff000000) n |= 8;
++	for (i = 0;i < gfxsize;i++)
++	{
++		UINT32 dwval = spread[cps1_gfx[4*i]] | (spread[cps1_gfx[4*i+1]] << 1) |
++			(spread[cps1_gfx[4*i+2]] << 2) | (spread[cps1_gfx[4*i+3]] << 3);
+ 
+-			dwval |= n << (j * 4);
+-		}
+ 		cps1_gfx[4*i  ] = dwval>>0;
+ 		cps1_gfx[4*i+1] = dwval>>8;
+ 		cps1_gfx[4*i+2] = dwval>>16;
+--- a/src/vidhrdw/konamiic.c
++++ b/src/vidhrdw/konamiic.c
+@@ -1168,6 +1168,25 @@
+ 
+ 	if (len % 4) exit(1);   /* must not happen */
+ 
++	/* birdOS: the swaps below put the two halves' words in turn. With a copy of the
++	   first half that is one pass instead of twenty. */
++	if (!(len & (len - 1)))
++	{
++		UINT16 *half = malloc(len / 2 * sizeof(*half));
++
++		if (half)
++		{
++			memcpy(half,buf,len / 2 * sizeof(*half));
++			for (i = 0;i < len / 2;i++)
++			{
++				buf[2 * i] = half[i];
++				buf[2 * i + 1] = buf[len / 2 + i];
++			}
++			free(half);
++			return;
++		}
++	}
++
+ 	len /= 2;
+ 
+ 	for (i = 0;i < len/2;i++)

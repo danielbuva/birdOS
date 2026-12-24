@@ -1,0 +1,237 @@
+Start a Mega Drive game with a third to a half of the work.
+
+At each start the core added up all bytes of the game one pair at a time, swapped them one
+pair at a time, and worked out six tables of 65,536 entries, plus four for the Z80, one
+entry at a time. The same sums and tables, written so that the compiler does sixteen at once.
+
+--- a/core/loadrom.c
++++ b/core/loadrom.c
+@@ -201,15 +201,26 @@
+  ***************************************************************************/
+ static uint16 getchecksum(uint8 *rom, int length)
+ {
+-  int i;
+-  uint16 checksum = 0;
++  /* The low halves of the sums of the high and of the low bytes. Blocks of a
++     constant length, so that the compiler adds them side by side. */
++  int i, j;
++  uint16 high = 0, low = 0;
+ 
+-  for (i = 0; i < length; i += 2)
++  for (i = 0; i + 256 <= length; i += 256)
++  {
++    for (j = 0; j < 256; j += 2)
++    {
++      high += rom[i + j];
++      low += rom[i + j + 1];
++    }
++  }
++  for (; i < length; i += 2)
+   {
+-    checksum += ((rom[i] << 8) + rom[i + 1]);
++    high += rom[i];
++    low += rom[i + 1];
+   }
+ 
+-  return checksum;
++  return (high << 8) + low;
+ }
+ 
+ 
+@@ -702,7 +713,17 @@
+   if (system_hw == SYSTEM_MD)
+   {
+     /* Byteswap ROM to optimize 16-bit access */
+-    for (i = 0; i < cart.romsize; i += 2)
++    for (i = 0; i + 256 <= cart.romsize; i += 256)
++    {
++      int j;
++      for (j = 0; j < 256; j += 2)
++      {
++        uint8 temp = cart.rom[i+j];
++        cart.rom[i+j] = cart.rom[i+j+1];
++        cart.rom[i+j+1] = temp;
++      }
++    }
++    for (; i < cart.romsize; i += 2)
+     {
+       uint8 temp = cart.rom[i];
+       cart.rom[i] = cart.rom[i+1];
+--- a/core/vdp_render.c
++++ b/core/vdp_render.c
+@@ -657,6 +657,7 @@
+ {
+   int x,i,j;
+   uint32 out;
++  uint32 bits[0x100];
+ 
+   /* ---------------------- */
+   /* Pattern color encoding */
+@@ -670,26 +671,27 @@
+   /* pixel 7: c3 = bp3 bit 0, c2 = bp2 bit 0, c1 = bp1 bit 0, c0 = bp0 bit 0  */
+   /* -------------------------------------------------------------------------*/
+ 
++  /* pixel line data = hh00gg00ff00ee00dd00cc00bb00aa00 (32-bit) */
++  /* aa-hh = upper or lower 2-bit values of pixels 0-7 (shifted) */
+   for(i = 0; i < 0x100; i++)
+-  for(j = 0; j < 0x100; j++)
+   {
+     out = 0;
+     for(x = 0; x < 8; x++)
+-    {
+-      /* pixel line data = hh00gg00ff00ee00dd00cc00bb00aa00 (32-bit) */
+-      /* aa-hh = upper or lower 2-bit values of pixels 0-7 (shifted) */
+-      out |= (j & (0x80 >> x)) ? (uint32)(8 << (x << 2)) : 0;
+       out |= (i & (0x80 >> x)) ? (uint32)(4 << (x << 2)) : 0;
+-    }
++    bits[i] = out;
++  }
+ 
+-    /* i = low byte in VRAM  (bp0 or bp2) */
+-    /* j = high byte in VRAM (bp1 or bp3) */
++  /* i = low byte in VRAM  (bp0 or bp2) */
++  /* j = high byte in VRAM (bp1 or bp3) */
++  for(i = 0; i < 0x100; i++)
++  for(j = 0; j < 0x100; j++)
++  {
+  #ifdef LSB_FIRST
+-    bp_lut[(j << 8) | (i)] = out;
++    bp_lut[(i << 8) | (j)] = (bits[i] << 1) | bits[j];
+  #else
+-    bp_lut[(i << 8) | (j)] = out;
++    bp_lut[(i << 8) | (j)] = bits[i] | (bits[j] << 1);
+  #endif
+-   }
++  }
+ }
+ 
+ 
+@@ -4832,21 +4834,20 @@
+   int bx, ax;
+ 
+   /* Initialize layers priority pixel look-up tables */
+-  uint16 index;
+-  for (bx = 0; bx < 0x100; bx++)
+-  {
+-    for (ax = 0; ax < 0x100; ax++)
+-    {
+-      index = (bx << 8) | (ax);
+-
+-      lut[0][index] = make_lut_bg(bx, ax);
+-      lut[1][index] = make_lut_bgobj(bx, ax);
+-      lut[2][index] = make_lut_bg_ste(bx, ax);
+-      lut[3][index] = make_lut_obj(bx, ax);
+-      lut[4][index] = make_lut_bgobj_ste(bx, ax);
+-      lut[5][index] = make_lut_bgobj_m4(bx,ax);
+-    }
+-  }
++  /* One table after the other, so that the compiler makes several entries at a time. */
++#define MAKE_LUT(number, entry) \
++  for (bx = 0; bx < 0x100; bx++) \
++  { \
++    uint8 *row = &lut[number][bx << 8]; \
++    for (ax = 0; ax < 0x100; ax++) \
++      row[ax] = entry(bx, ax); \
++  }
++  MAKE_LUT(0, make_lut_bg)
++  MAKE_LUT(1, make_lut_bgobj)
++  MAKE_LUT(2, make_lut_bg_ste)
++  MAKE_LUT(3, make_lut_obj)
++  MAKE_LUT(4, make_lut_bgobj_ste)
++  MAKE_LUT(5, make_lut_bgobj_m4)
+ 
+   /* Initialize pixel color look-up tables */
+   palette_init();
+--- a/core/z80/z80.c
++++ b/core/z80/z80.c
+@@ -3304,50 +3304,49 @@
+ {
+   int i, p;
+ 
+-  int oldval, newval, val;
+-  UINT8 *padd = &SZHVC_add[  0*256];
+-  UINT8 *padc = &SZHVC_add[256*256];
+-  UINT8 *psub = &SZHVC_sub[  0*256];
+-  UINT8 *psbc = &SZHVC_sub[256*256];
+-  for (oldval = 0; oldval < 256; oldval++)
+-  {
+-    for (newval = 0; newval < 256; newval++)
+-    {
+-      /* add or adc w/o carry set */
+-      val = newval - oldval;
+-      *padd = (newval) ? ((newval & 0x80) ? SF : 0) : ZF;
+-      *padd |= (newval & (YF | XF));  /* undocumented flag bits 5+3 */
+-      if( (newval & 0x0f) < (oldval & 0x0f) ) *padd |= HF;
+-      if( newval < oldval ) *padd |= CF;
+-      if( (val^oldval^0x80) & (val^newval) & 0x80 ) *padd |= VF;
+-      padd++;
++  /* The sign, zero and undocumented bits 5+3 of each result. The rest of a row is written
++     so that the compiler makes sixteen entries at a time. */
++  UINT8 result[256];
++  int row, column;
+ 
+-      /* adc with carry set */
+-      val = newval - oldval - 1;
+-      *padc = (newval) ? ((newval & 0x80) ? SF : 0) : ZF;
+-      *padc |= (newval & (YF | XF));  /* undocumented flag bits 5+3 */
+-      if( (newval & 0x0f) <= (oldval & 0x0f) ) *padc |= HF;
+-      if( newval <= oldval ) *padc |= CF;
+-      if( (val^oldval^0x80) & (val^newval) & 0x80 ) *padc |= VF;
+-      padc++;
++  for (i = 0; i < 256; i++)
++    result[i] = (i ? i & SF : ZF) | (i & (YF | XF));
+ 
+-      /* cp, sub or sbc w/o carry set */
+-      val = oldval - newval;
+-      *psub = NF | ((newval) ? ((newval & 0x80) ? SF : 0) : ZF);
+-      *psub |= (newval & (YF | XF));  /* undocumented flag bits 5+3 */
+-      if( (newval & 0x0f) > (oldval & 0x0f) ) *psub |= HF;
+-      if( newval > oldval ) *psub |= CF;
+-      if( (val^oldval) & (oldval^newval) & 0x80 ) *psub |= VF;
+-      psub++;
++  for (row = 0; row < 256; row++)
++  {
++    UINT8 *padd = &SZHVC_add[row*256];
++    UINT8 *padc = &SZHVC_add[(256+row)*256];
++    UINT8 *psub = &SZHVC_sub[row*256];
++    UINT8 *psbc = &SZHVC_sub[(256+row)*256];
++    const UINT8 oldval = row, half = row & 0x0f;
+ 
+-      /* sbc with carry set */
+-      val = oldval - newval - 1;
+-      *psbc = NF | ((newval) ? ((newval & 0x80) ? SF : 0) : ZF);
+-      *psbc |= (newval & (YF | XF));  /* undocumented flag bits 5+3 */
+-      if( (newval & 0x0f) >= (oldval & 0x0f) ) *psbc |= HF;
+-      if( newval >= oldval ) *psbc |= CF;
+-      if( (val^oldval) & (oldval^newval) & 0x80 ) *psbc |= VF;
+-      psbc++;
++    /* add or adc w/o carry set */
++    for (column = 0; column < 256; column++)
++    {
++      const UINT8 newval = column, val = newval - oldval;
++      padd[column] = result[column] | ((newval & 0x0f) < half ? HF : 0) | (newval < oldval ? CF : 0) |
++                     ((val^oldval^0x80) & (val^newval) & 0x80 ? VF : 0);
++    }
++    /* adc with carry set */
++    for (column = 0; column < 256; column++)
++    {
++      const UINT8 newval = column, val = newval - oldval - 1;
++      padc[column] = result[column] | ((newval & 0x0f) <= half ? HF : 0) | (newval <= oldval ? CF : 0) |
++                     ((val^oldval^0x80) & (val^newval) & 0x80 ? VF : 0);
++    }
++    /* cp, sub or sbc w/o carry set */
++    for (column = 0; column < 256; column++)
++    {
++      const UINT8 newval = column, val = oldval - newval;
++      psub[column] = NF | result[column] | ((newval & 0x0f) > half ? HF : 0) | (newval > oldval ? CF : 0) |
++                     ((val^oldval) & (oldval^newval) & 0x80 ? VF : 0);
++    }
++    /* sbc with carry set */
++    for (column = 0; column < 256; column++)
++    {
++      const UINT8 newval = column, val = oldval - newval - 1;
++      psbc[column] = NF | result[column] | ((newval & 0x0f) >= half ? HF : 0) | (newval >= oldval ? CF : 0) |
++                     ((val^oldval) & (oldval^newval) & 0x80 ? VF : 0);
+     }
+   }
+ 

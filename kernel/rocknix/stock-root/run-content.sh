@@ -103,7 +103,8 @@ retroarch_save_profile() {
 		# its new build can misread older states (state-formats.tsv).
 		local LC_ALL=C format=1 parent
 		case $RAD_CORE in
-			*) ;;
+			# ParaLLEl N64 took this name over from a core with other states.
+			mupen64plus_next) format=2 ;;
 		esac
 		RAD_SAVE=$RAD_DATA/Saves/${RAD_CORE}_p2/$RAD_TITLE
 		RAD_STATE=$RAD_DATA/States/${RAD_CORE}_p2_s$format/$RAD_TITLE
