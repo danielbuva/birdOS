@@ -233,7 +233,9 @@ def offer(model: dict) -> dict:
     if unknown or set(hidden) & set(tried):
         raise SystemExit("offer: unknown or both hidden and tried: " + ", ".join(unknown))
     for o in model["options"]:
-        if o["id"] not in hidden and set(o["requires"]) & set(hidden):
+        # Only the older page offers options with their own needs. Today's offers the
+        # build's parts, and choices() below checks what those need.
+        if parts["zip"] and o["id"] not in hidden and set(o["requires"]) & set(hidden):
             raise SystemExit(f"offer: {o['id']} is shown but needs a hidden option")
     version = VERSION.read_text().strip()
     if download is not None and (
