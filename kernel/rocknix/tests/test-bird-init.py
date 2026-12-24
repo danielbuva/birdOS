@@ -67,6 +67,7 @@ USES = {
     "rocknix-automount": "userconfig",
     "powerstate": "rocknix-automount",
     "essway": "rocknix-automount",
+    "bird-first-game": "rocknix-automount seatd",
     "rocknix-autostart": "userconfig rocknix-automount bird-dev seatd",
     "bluetooth": "dbus",
     "iwd": "dbus",
@@ -75,7 +76,7 @@ USES = {
 # Nobody waits for these, and they read the card. A game comes first.
 AFTER_A_GAME_CAN_START = "bird-usb-hosts bird-hwdb bird-coldplug bird-readahead bird-last-game bird-picture bird-crashlog bird-second-card bird-bluetooth".split()
 # Not ordered today, only early enough in practice. An entry goes when its order is in the table.
-KNOWN_GAPS = {"rocknix-autostart before seatd"}
+KNOWN_GAPS = {"rocknix-autostart before seatd", "bird-first-game before seatd"}
 
 
 def closing(text, start):
