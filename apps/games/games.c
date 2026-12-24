@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -243,6 +244,11 @@ static const char *fetch(struct game *g)
         int status = run(getenv("BIRD_GAMES_ONLINE") ? test : argv, -1);
         if (status || !same_sum(download, g->sha256)) {
             unlink(download);
+            /* A full card looks like a failed download to curl: say which. */
+            struct statvfs room;
+            if (status > 0 && !statvfs(folder, &room) &&
+                (unsigned long long)room.f_bavail * room.f_frsize < strtoull(g->size, NULL, 10))
+                return "The card is full.";
             return status < 0 ? "Cancelled" : status ? "The download didn't work" :
                    "The file isn't the one listed";
         }
