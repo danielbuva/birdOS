@@ -33,7 +33,7 @@ pub struct Seen {
     /// The background, and whoever was started by a press.
     pub back: Caller,
     pub game: Caller,
-    /// The emulator of this press. 0: Manage deletes part 2.
+    /// The emulator of this press. 0: Manage deletes emulator 2. 3: it deletes RetroArch, as the last part that goes.
     pub wants: u8,
     pub presses: u8,
     pub crashes: u8,
@@ -44,6 +44,8 @@ pub struct Seen {
     pub below: [u8; 3],
     pub mounted: u8,
     pub files: u8,
+    /// The last game's state waits in RAM for RetroArch to write it to the card.
+    pub claim: bool,
     /// A port's own mount: 0 none, 1 was told of `ploop`, 2 has it.
     pub port: u8,
     pub ploop: u8,
@@ -60,7 +62,7 @@ pub struct Seen {
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum Do { BackStarts, Back, Press { wants: u8 }, Game, Ends, Killed, PortFinds, PortTakes, PortEnds, Off, BackDies, Detach, Nothing }
+pub enum Do { BackStarts, Back, Press { wants: u8 }, Game, Ends, Writes, Killed, PortFinds, PortTakes, PortEnds, Off, BackDies, Detach, Nothing }
 
 @derive(Copy)
 pub struct Attach {
@@ -77,6 +79,8 @@ pub struct Attach {
     pub tries: u8 = 8u8,
     /// Delete detaches and erases with the part's lock.
     pub delete_locks: bool = true,
+    /// Delete lets the waiting saves be written first.
+    pub saves_first: bool = true,
     /// The background ends at once when it is told to.
     pub ends_now: bool = true,
     pub idle: bool = false,
@@ -93,6 +97,8 @@ fn nobody() -> Caller { Caller { pc: REST, part: 0u8, dev: NOBODY, tries: 0u8 } 
 /// Holds the lock of its part.
 fn holds(x: Caller) -> bool { x.pc >= FIND && x.pc <= MOUNT || x.pc == PULL || x.pc == WIPE }
 fn blocked(m: Attach, x: Caller, other: Caller) -> bool { holds(other) && (!m.own_locks || other.part == x.part) }
+
+fn deletes(u: Seen) -> bool { u.wants == 0u8 || u.wants == 3u8 }
 
 /// Does the background see a start or a game?
 fn announced(m: Attach, u: Seen) -> bool {
@@ -137,9 +143,10 @@ impl verify.Named<Do> for Attach {
         match (a) {
             Do.BackStarts => "the background begins",
             Do.Back => "the background goes on",
-            Do.Press { wants } => if wants == 0u8 { "Manage: delete emulator 2" } else { "a game of emulator ${wants} is pressed" },
+            Do.Press { wants } => if wants == 0u8 { "Manage: delete emulator 2" } else if wants == 3u8 { "Manage: delete RetroArch with the last emulator" } else { "a game of emulator ${wants} is pressed" },
             Do.Game => "its start goes on",
-            Do.Ends => "the game ends",
+            Do.Ends => "the game ends, its state waits in RAM",
+            Do.Writes => "RetroArch writes the state to the card",
             Do.Killed => "the start or the game is killed",
             Do.PortFinds => "a port asks for a free loop device",
             Do.PortTakes => "the port takes it",
@@ -155,7 +162,7 @@ impl verify.Named<Do> for Attach {
 impl verify.Model<Seen, Do> for Attach {
     fn init(_m: Self, mut out: Vec<Seen>) {
         out.push(Seen { back: nobody(), game: nobody(), wants: 0u8, presses: 0u8, crashes: 0u8, stale: false, used: 0u8,
-            below: [9u8; 3], mounted: 0u8, files: 7u8, port: 0u8, ploop: NOBODY, ports: 0u8, waited: 0u8, foreign: false,
+            below: [9u8; 3], mounted: 0u8, files: 7u8, claim: false, port: 0u8, ploop: NOBODY, ports: 0u8, waited: 0u8, foreign: false,
             damaged: false, beside: false, held: false, off: 0u8, late: 0u8 })
     }
 
@@ -170,7 +177,9 @@ impl verify.Model<Seen, Do> for Attach {
             } else { out.push(Do.Detach) }
             return
         }
-        out.push(Do.Off)
+        // Power off waits for the saves (finish_saves).
+        if !u.claim { out.push(Do.Off) }
+        if u.claim && (on(u.files, 0u8) || on(u.mounted, 0u8)) { out.push(Do.Writes) }
         let b = u.back
         if b.pc == REST { out.push(Do.BackStarts) }
         if b.pc == GATE && !announced(m, u) { out.push(Do.Back) }
@@ -178,11 +187,11 @@ impl verify.Model<Seen, Do> for Attach {
         if holds(b) { out.push(Do.Back) }
         let g = u.game
         if g.pc == REST {
-            if u.presses < 2u8 { for w: u8 in 0..COUNT { out.push(Do.Press { wants: w }) } }
+            if u.presses < 2u8 { for w: u8 in 0..4u8 { out.push(Do.Press { wants: w }) } }
         } else {
             // The gate, when the background keeps it, is waited for as well.
             let shut = g.pc == GATE && !m.looks && holds(b)
-            let waits = g.pc == LOCK && blocked(m, g, b)
+            let waits = g.pc == LOCK && blocked(m, g, b) || g.pc == GATE && deletes(u) && m.saves_first && u.claim
             if !shut && !waits && g.pc != RUN { out.push(Do.Game) }
             if g.pc == RUN { out.push(Do.Ends) }
             if u.crashes == 0u8 { out.push(Do.Killed) }
@@ -230,8 +239,8 @@ impl verify.Model<Seen, Do> for Attach {
                 if wants == 0u8 { t.game.part = 2u8 } },
             Do.Game => {
                 let x = u.game
-                if x.pc == GATE { x.pc = if u.wants == 0u8 && !m.delete_locks { PULL } else { LOCK } }
-                else if x.pc == LOCK { x.pc = if u.wants == 0u8 { PULL } else { FIND } }
+                if x.pc == GATE { x.pc = if deletes(u) && !m.delete_locks { PULL } else { LOCK } }
+                else if x.pc == LOCK { x.pc = if deletes(u) { PULL } else { FIND } }
                 else if x.pc == PULL {
                     if on(u.mounted, x.part) {
                         t.mounted = u.mounted & ~(1u8 << x.part)
@@ -243,7 +252,9 @@ impl verify.Model<Seen, Do> for Attach {
                     t.files = u.files & ~(1u8 << x.part)
                     x = nobody()
                 } else if climb(m, mut t, mut x) {
-                    if x.part == 0u8 {
+                    if x.part == 0u8 && !on(t.mounted, 0u8) {
+                        x = nobody()
+                    } else if x.part == 0u8 {
                         x = nobody()
                         x.part = u.wants
                         x.pc = LOCK
@@ -255,7 +266,10 @@ impl verify.Model<Seen, Do> for Attach {
                     }
                 }
                 t.game = x },
-            Do.Ends => { t.game = nobody() },
+            Do.Ends => {
+                t.game = nobody()
+                t.claim = true },
+            Do.Writes => { t.claim = false },
             Do.Killed => {
                 t.crashes = 1u8
                 dies(mut t, u.game)
@@ -309,6 +323,7 @@ impl verify.Model<Seen, Do> for Attach {
         if u.foreign { broken.push(rule("foreign", "a pressed game waits for a part it doesn't need")) }
         if u.damaged { broken.push(rule("damaged", "a sound part is called damaged")) }
         if u.beside { broken.push(rule("beside", "the background begins a part while a game runs")) }
+        if u.claim && !on(u.files, 0u8) && !on(u.mounted, 0u8) { broken.push(rule("unwritten", "a state waits in RAM and its writer is deleted")) }
         if u.held { broken.push(rule("held", "a deleted part is still attached: its space doesn't come back")) }
         if u.late > 1u8 { broken.push(rule("late", "power off waits for the background")) }
         if u.off == 2u8 && u.used != 0u8 { broken.push(rule("loop", "a loop device keeps the card busy at power off")) }
@@ -321,7 +336,7 @@ pub fn rule(move id: str, move text: str) -> verify.FailureId { verify.FailureId
 pub enum End { Begin, Settled }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum Law { Back, Game, Ends, Port, Off }
+pub enum Law { Back, Game, Ends, Port, Off, Writes }
 
 /// Sooner or later every part that is on the card is attached and nobody waits, or the handheld is off.
 impl verify.Temporal<Seen, Do, End, Law> for Attach {
@@ -332,22 +347,23 @@ impl verify.Temporal<Seen, Do, End, Law> for Attach {
             Do.BackDies => Option.Some(Law.Back),
             Do.Game => Option.Some(Law.Game),
             Do.Ends => Option.Some(Law.Ends),
+            Do.Writes => Option.Some(Law.Writes),
             Do.PortTakes => Option.Some(Law.Port),
             Do.Detach => Option.Some(Law.Off),
             _ => Option<Law>.None,
         }
     }
     fn law_bit(_m: Self, l: Law) -> u8 {
-        match (l) { Law.Back => 0u8, Law.Game => 1u8, Law.Ends => 2u8, Law.Port => 3u8, Law.Off => 4u8 }
+        match (l) { Law.Back => 0u8, Law.Game => 1u8, Law.Ends => 2u8, Law.Port => 3u8, Law.Off => 4u8, Law.Writes => 5u8 }
     }
     fn holds(_m: Self, p: End, u: Seen) -> bool {
         match (p) {
             End.Begin => true,
-            End.Settled => u.off == 2u8 || (u.back.pc == OVER && u.game.pc == REST),
+            End.Settled => u.off == 2u8 || (u.back.pc == OVER && u.game.pc == REST && !u.claim),
         }
     }
     fn properties(_m: Self, mut props: Vec<verify.Property<End>>, mut fair: Vec<verify.Fairness<Law>>) {
         props.push(verify.Property.LeadsTo { trigger: End.Begin, response: End.Settled })
-        for l: Law in [Law.Back, Law.Game, Law.Ends, Law.Port, Law.Off] { fair.push(verify.Fairness.Strong { law: l }) }
+        for l: Law in [Law.Back, Law.Game, Law.Ends, Law.Port, Law.Off, Law.Writes] { fair.push(verify.Fairness.Strong { law: l }) }
     }
 }
