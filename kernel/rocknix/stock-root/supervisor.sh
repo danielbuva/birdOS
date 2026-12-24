@@ -868,9 +868,11 @@ wait_content_cleanup() {
 # word. A port that ran, or that the player left, returns straight to the menu.
 PORT_NOTICE=${BIRD_PORT_NOTICE:-/run/bird/port-notice}
 PORT_NOTICE_PROGRAM=${BIRD_PORT_NOTICE_PROGRAM:-/flash/bird/bird-port-notice.py}
-port_notice() {
+port_notice() { # port started result
 	local port=$1 started=$2 now elapsed
 	if [ ! -s "$PORT_NOTICE" ]; then
+		# bird-scope has said why (TOLD in bird-run.h).
+		[ "${3-}" != 76 ] || return 0
 		[ -n "$port" ] && [ -n "$started" ] || return 0
 		now=$(uptime_now)
 		case "$now$started" in *[!0-9.]*) return 0 ;; esac
@@ -1015,7 +1017,7 @@ run_content() {
 		*)
 			# A first game's request is gone by now: it is always a game.
 			game_notice "$result" "${kind:-${first:+1}}" "$((SECONDS - chosen))"
-			port_notice "$port" "$started"
+			port_notice "$port" "$started" "$result"
 			;;
 	esac
 	return "$result"

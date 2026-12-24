@@ -264,7 +264,7 @@ uptime_now() { echo 1.00; }
 transition_boost() { :; }
 LIBRARY_CHANGED=$TMP/changed
 CLIP_SAVED=$TMP/clip-saved
-port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
+port_notice() { echo "$1:$2${3:+:$3}" >>"$TMP/noticed"; }
 game_notice() { echo "$1:$2:$3" >>"$TMP/game-noticed"; }
 usleep() { :; }
 CONTENT_DECLINED=75 REQUEST=$TMP/request
@@ -319,11 +319,11 @@ noticed() {
 	[ "$(cat "$TMP/noticed" 2>/dev/null)" = "$1" ]
 }
 printf '3\n-\nTower\n/storage/roms/Ports/Tower.sh\n' >"$REQUEST"
-noticed '/storage/roms/Ports/Tower.sh:1.00'
+noticed '/storage/roms/Ports/Tower.sh:1.00:5'
 printf '1\ngambatte\nGame\n/storage/roms/GB/Game.gb\n' >"$REQUEST"
-noticed ':'
+noticed '::5'
 rm "$REQUEST"
-noticed ':'
+noticed '::5'
 sed -i.bak 's/exit 5/exit 143/' "$RUNNER"
 noticed ''
 sed -i.bak 's/exit 143/exit 5/' "$RUNNER"
@@ -898,12 +898,16 @@ awk '/^port_notice\(\) \{/,/^}/; /^uptime_now\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP
 	echo 'harbourmaster runtime_check x' >"$TMP/runtime.sh"
 	echo '110.40 1.00' >"$BIRD_UPTIME_PATH"
 	[ "$(port_notice "$TMP/plain.sh" 100.90)" = "shown $TMP/plain.sh 100.90" ]
+	[ -n "$(port_notice "$TMP/plain.sh" 100.90 1)" ]
+	[ -z "$(port_notice "$TMP/plain.sh" 100.90 76)" ]
 	[ -z "$(port_notice "$TMP/plain.sh" 90.00)" ]
 	[ -n "$(port_notice "$TMP/runtime.sh" 90.00)" ]
 	[ -z "$(port_notice "$TMP/runtime.sh" 40.00)" ]
 	[ -z "$(port_notice '' '')" ]
 	echo 'replaced PortMaster-old' >"$PORT_NOTICE"
 	[ -n "$(port_notice '' '')" ] && [ ! -e "$PORT_NOTICE" ]
+	echo 'replaced PortMaster-old' >"$PORT_NOTICE"
+	[ -n "$(port_notice "$TMP/plain.sh" 100.90 76)" ] && [ ! -e "$PORT_NOTICE" ]
 )
 # A game that failed as it started says so. One that was played, stopped, or
 # that is not a game at all returns to the menu without a word.
