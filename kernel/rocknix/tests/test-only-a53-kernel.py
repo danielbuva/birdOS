@@ -31,7 +31,7 @@ for path in sorted(TRIM.glob("expected/tier*.config")):
 for switch, step in (("only_a53", "bird-only-a53.config"), ("zstd_registers", "zstd-registers.patch"),
                      ("delay_test", "bird-delay.patch"), ("early_marks", "early-marks.patch"),
                      ("drivers_beside", "async_probe_drv_names"), ("unused_calls_off", "BPF_SYSCALL IO_URING")):
-    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0"], switch
+    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["1" if switch == "drivers_beside" else "0"], switch
     before, trial = RECIPE.split(f'if [ "${switch}" = 1 ]; then', 1)
     trial, after = trial.split("\nfi\n", 1)
     assert step in trial and step not in before + after, switch
