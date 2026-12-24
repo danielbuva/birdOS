@@ -185,6 +185,7 @@
   .q { border-bottom: 1px solid var(--line); padding: .5rem 0; } .q summary { font-weight: 500; }
   .two-links { display: flex; gap: 1.5rem; flex-wrap: wrap; }
   #make-box { margin-top: .6rem; }
+  .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .acts-row { display: flex; flex-wrap: wrap; gap: .75rem; }
   #linked .linkish { margin-right: 1.5rem; }
   #make-box progress { width: 100%; height: .4rem; accent-color: var(--accent); }
@@ -692,7 +693,7 @@
   }
   // The config is also the inventory for future add-ons. Never list a pack
   // as installed when this release cannot supply it.
-  function say(text) { $("status").textContent = $("make-status").textContent = text; }
+  function say(text) { $("status").textContent = $("make-status").textContent = text; $("status").classList.remove("unseen"); }
   // The card file is packed in the browser, so an old one can't make it.
   function cant() {
     return offer.download && !offer.parts.zip && typeof CompressionStream !== "function" ?
@@ -1278,7 +1279,7 @@
       return b;
     }
     if (!hits.length) {
-      var none = el("li", null, "Nothing called \u201c" + $("find").value.trim() + "\u201d.");
+      var none = el("li", null, "Nothing called \u201c" + $("find").value.trim() + "\u201d. Single games aren't listed: you add your own.");
       var ask = el("a", { href: "https://github.com/" + REPO + "/issues/new?template=feature.yml", target: "_blank", rel: "noopener" }, "Ask for it");
       none.append(ask);
       box.append(none);
@@ -2072,6 +2073,7 @@
       if (cancelled) throw new Error("cancelled");
       save(blob, "birdOS-" + offer.version + ".img.gz");
       say(phone ? "Saved on this phone. Next: send the link to a computer." : "Saved. Next: put it on a card.");
+      $("status").classList.add("unseen"); // read aloud; the box below shows it
       savedAs = was;
       $("done").hidden = false;
       doneText();
