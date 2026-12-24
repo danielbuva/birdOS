@@ -573,7 +573,18 @@ def finch():
         error=(mix((0, tone(90, 392, decay=35, partials=china)), (120, tone(130, 349, decay=50, partials=china))), 4400))
 
 
-LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
+def cardinal():
+    """Big cards in flight: a card sliding, and a red bird's clear whistle."""
+    return dict(
+        move=(mix((0, noise(34, 900, 4200, 2400, seed=191, swell=True)), (8, chirp(34, 2600, 3300))), 2700),
+        open=(mix((0, noise(150, 500, 1500, 5000, seed=192, swell=True)), (50, chirp(110, 3400, 2100)),
+                  (170, chirp(120, 2300, 3200))), 3800),
+        back=(mix((0, noise(130, 600, 4200, 1200, seed=193, swell=True)), (60, chirp(150, 3100, 2000))), 3400),
+        value=(chirp(55, 2900, 3500), 2400),
+        error=(mix((0, tone(80, 320, decay=35, partials=WOOD)), (110, tone(120, 270, decay=55, partials=WOOD))), 4400))
+
+
+LOOKS = {f.__name__: f for f in (cardinal, xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch, nightingale)}
 
