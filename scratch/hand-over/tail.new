@@ -1,0 +1,69 @@
+printf "bird-handoff mark=before-handoff\n" >/dev/kmsg || :
+/opt/bird/bird-hand-over /sysroot
+BIRD_HAND_OVER=$?
+if [ "$BIRD_HAND_OVER" -gt 1 ]; then
+/bird-early.sh handoff
+printf "bird-handoff mark=before-moves\n" >/dev/kmsg || :
+
+# move some special filesystems
+/usr/bin/busybox mount --move /dev /sysroot/dev
+/usr/bin/busybox mount --move /proc /sysroot/proc
+/usr/bin/busybox mount --move /sys /sysroot/sys
+/usr/bin/busybox mount --move /run /sysroot/run
+/usr/bin/busybox rm -fr /tmp
+
+fi
+# setup kernel overlays
+if [ "$BIRD_HAND_OVER" -ne 0 ]; then
+[ ! -c /sysroot/dev/kmsg ] || printf "bird-handoff mark=overlays-enter\n" >/sysroot/dev/kmsg || :
+/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup
+[ ! -c /sysroot/dev/kmsg ] || printf "bird-handoff mark=overlays-exit\n" >/sysroot/dev/kmsg || :
+fi
+
+# tell OE settings addon to disable updates
+if [ "${UPDATE_DISABLED}" = "yes" ]; then
+  echo "" > /sysroot/dev/.update_disabled
+fi
+
+if [ "${FLASH_NETBOOT}" = "yes" ]; then
+  echo "" > /sysroot/dev/.flash_netboot
+fi
+
+if [ "${KERNEL_IPCONFIG}" = "yes" ]; then
+  echo "" > /sysroot/dev/.kernel_ipconfig
+fi
+
+# swap can not be used over nfs.(see scripts/mount-swap)
+if [ "${STORAGE_NETBOOT}" = "yes" ]; then
+  echo "" > /sysroot/dev/.storage_netboot
+fi
+
+BACKUP_FILE=
+if [ -d /sysroot/storage/.restore ]; then
+  BACKUP_FILE=$(ls -1 /sysroot/storage/.restore/??????????????.tar 2>/dev/null | head -n 1)
+fi
+
+if [ -f /sysroot/storage/.please_resize_me ]; then
+  INIT_UNIT="--unit=fs-resize.target"
+elif [ -f /sysroot/storage/.cache/reset_oe -o -f /sysroot/storage/.cache/reset_xbmc ]; then
+  INIT_UNIT="--unit=factory-reset.target"
+elif [ -f "${BACKUP_FILE}" ]; then
+  INIT_UNIT="--unit=backup-restore.target"
+fi
+
+# stop output redirection
+[ -n "${TEE_PID}" ] && kill ${TEE_PID} &>/dev/null
+if [ -s /sysroot/dev/init.log ]; then
+  mv /sysroot/dev/init.log /sysroot/storage/init.log
+else
+  for BIRD_LOG in /sysroot/dev/init.log /sysroot/storage/init.log; do
+    if [ -e "$BIRD_LOG" ] || [ -L "$BIRD_LOG" ]; then rm -f "$BIRD_LOG"; fi
+  done
+fi
+
+# switch to new sysroot and start real init
+[ ! -c /sysroot/dev/kmsg ] || printf "bird-handoff mark=switch-root\n" >/sysroot/dev/kmsg || :
+[ ! -x /opt/bird/bird-hand-over ] || exec /opt/bird/bird-hand-over /sysroot /usr/lib/systemd/systemd ${INIT_ARGS} ${INIT_UNIT}
+exec /usr/bin/busybox switch_root /sysroot /usr/lib/systemd/systemd ${INIT_ARGS} ${INIT_UNIT}
+
+error "switch_root" "Error in initramfs. Could not switch to new root"
