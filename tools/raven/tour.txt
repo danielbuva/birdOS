@@ -1,0 +1,50 @@
+3500 .
+100 p 01-home
+700 r
+600 r
+600 d
+600 d
+600 l
+600 l
+1500 p 02-rooms
+600 u
+600 u
+700 a
+1500 p 03-play-inside
+600 d
+700 a
+1200 p 04-systems
+600 a
+1800 p 05-games
+300 d
+300 d
+300 d
+1500 p 06-games-scrolled
+600 b
+600 d
+600 a
+1800 p 07-pictures
+600 d
+1800 p 07b-pictures
+600 y
+1500 p 08-add-to
+700 b
+700 b
+600 b
+600 b
+900 d
+600 d
+600 r
+800 p 09-manage
+600 a
+1500 p 10-manage-inside
+700 d
+600 d
+600 d
+600 d
+600 a
+1200 p 11-deeper
+600 b
+600 b
+600 b
+4000 p 12-back
