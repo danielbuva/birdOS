@@ -31,7 +31,7 @@ def body(out):
         k = g()+every; z = now()[0]; q = time.monotonic()
         while g() < x and not out['slow']:
             if time.monotonic()-pace[0] > 8:
-                v = (now()[1]-pace[1])/(time.monotonic()-pace[0]); pace[:] = [time.monotonic(), now()[1], pace[2]+1 if v < 36 else 0]
+                v = (now()[1]-pace[1])/(time.monotonic()-pace[0]); pace[:] = [time.monotonic(), now()[1], pace[2]+1 if v < float(os.environ.get('LEAST', '36')) else 0]
                 if pace[2] > 1: out['slow'] = [round(v, 1), round(g(), 1)]; shot('slow')
             if every and g() >= k: shot('%05.1f' % g()); k += every
             if now()[0] != z: z = now()[0]; q = time.monotonic()
