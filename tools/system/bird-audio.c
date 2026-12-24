@@ -75,7 +75,7 @@ struct impl {
     char chosen[2][256];            /* default.audio.{sink,source} */
     float level;                    /* linear volume of every ACP route */
 
-    char hdmi_status[256];          /* the connector's status attribute */
+    char hdmi_status[256];          /* whether a TV takes sound */
     struct spa_source *hdmi;        /* kernel uevents, once an HDMI output exists */
     bool tv, tv_arrived;
 };
@@ -742,7 +742,7 @@ static void headset_add(struct impl *impl, struct pw_impl_device *device)
 /* ---- HDMI ---- */
 
 /* The kernel announces a connector change on the drm device. Nothing here
- * runs on the panel tree: the watch starts with the first HDMI output, and
+ * runs before the first TV: the watch starts with the HDMI output it brings, and
  * the socket wakes the daemon only for kernel device events. */
 static bool tv_attached(struct impl *impl)
 {
