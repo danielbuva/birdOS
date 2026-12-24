@@ -42,6 +42,11 @@ cmp -s "$TMP/same.h" "$ROOT/launcher/catalog.generated.h" || {
 	exit 1
 }
 
+python3 -B "$ROOT/generate-launcher-emulators.py" --check || {
+	printf '%s\n' 'committed emulator header is stale against run-content.sh' >&2
+	exit 1
+}
+
 build_and_run() {
 	NAME=$1
 	shift

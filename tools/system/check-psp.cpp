@@ -3,8 +3,10 @@
 #include "bird-psp-job.h"
 #include <cassert>
 #include <fstream>
+#include <sys/wait.h>
 
 static const char *fault;
+static int cutAt = -1;
 static int failClose = -1;
 static bool copyOnly;
 
@@ -23,6 +25,8 @@ extern "C" int __wrap_rename(const char *from, const char *to) {
         errno = EIO;
         return -1;
     }
+    if (cutAt >= 0 && !cutAt--)
+        _exit(9);
     return __real_rename(from, to);
 }
 
@@ -87,6 +91,71 @@ static void checkPoint() {
     assert(access("game_0.ppst", F_OK) && CChunkFileReader::BirdWriteSave("../../etc"));
 }
 
+// A game's own save: whole or the old one, and nothing of a broken one stays.
+static void checkFiles() {
+    assert(!mkdir("saves", 0755) && !mkdir("saves/GAME01", 0755));
+    std::ofstream("saves/GAME01/.bird-save-abcdef") << "a power cut";
+    auto save = [](const std::string &v) {
+        auto raw = [](const std::string &t) { return reinterpret_cast<const uint8_t *>(t.data()); };
+        BirdSaveFiles files("saves", "GAME01");
+        files.Add("PARAM.SFO", raw(v), v.size());
+        files.Add("DATA.BIN", raw("dropped"), 7);
+        files.Add("DATA.BIN", raw(v), v.size());
+        files.Add("ICON0.PNG", raw(v), 0);
+        return files.Publish();
+    };
+    auto count = [](const char *folder = "saves/GAME01") {
+        int n = 0;
+        DIR *d = opendir(folder);
+        while (dirent *e = readdir(d))
+            n += strcmp(e->d_name, ".") && strcmp(e->d_name, "..");
+        closedir(d);
+        return n;
+    };
+    auto holds = [&](const char *v) {
+        return count() == 3 && count("saves") == 1 && readState("saves/GAME01/PARAM.SFO") == v &&
+               readState("saves/GAME01/DATA.BIN") == v;
+    };
+    assert(save("one") && holds("one"));
+    for (const char *full : { "saves/GAME01/ICON0.PNG", "saves/GAME01/DATA.BIN" }) {
+        fault = full;
+        assert(!save("two") && holds("one"));
+    }
+    fault = nullptr;
+    assert(save("two") && holds("two"));
+    // Ended between any two of the three moves, the next start finishes them.
+    for (int moves = 0; moves < 3; moves++) {
+        pid_t pid = fork();
+        if (!pid) {
+            cutAt = moves;
+            save("cut");
+            _exit(1);
+        }
+        int status;
+        assert(waitpid(pid, &status, 0) == pid && WEXITSTATUS(status) == 9 && count("saves") == 2);
+        if (!moves) {
+            // A note that is cut short anywhere: nothing had moved.
+            std::ifstream in("saves/.bird-save-note", std::ios::binary);
+            const std::string note((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            for (size_t size = 0; size < note.size(); size++) {
+                for (size_t zeros : { size_t(0), note.size() - size }) {
+                    const std::string torn = note.substr(0, size) + std::string(zeros, 0);
+                    if (torn == note)
+                        continue;
+                    std::ofstream("saves/.bird-save-note", std::ios::binary) << torn;
+                    BirdFinishSave("saves");
+                    assert(count("saves") == 1 && count() == 6 && readState("saves/GAME01/DATA.BIN") == "two");
+                }
+            }
+            std::ofstream("saves/.bird-save-note", std::ios::binary) << note;
+        }
+        BirdFinishSave("saves");
+        assert(holds("cut") && save("two") && holds("two"));
+    }
+    BirdFinishSave("saves");
+    assert(holds("two"));
+}
+
 int main() {
     assert(BirdSlotPrefix("A/Demo.iso") != BirdSlotPrefix("B/Demo.cso"));
     assert(BirdSlotPrefix("A/Demo.iso") != BirdSlotPrefix("A/Demo.cso"));
@@ -126,4 +195,5 @@ int main() {
         }
     }
     checkPoint();
+    checkFiles();
 }

@@ -206,7 +206,6 @@ class NativeReadback(unittest.TestCase):
                 ("usr/bin/box86", armhf.read_bytes(), "incompatible provider"),
                 ("usr/config/ppsspp/assets/lang/en_US.ini", None, "PPSSPP"),
                 ("usr/config/ppsspp/assets/lang/es_LA.ini", None, "PPSSPP"),
-                ("usr/config/ppsspp/assets/lang/he_IL_invert.ini", None, "PPSSPP"),
                 ("usr/config/ppsspp/assets/lang/tg_PH.ini", None, "PPSSPP"),
                 ("usr/lib/koreader/l10n/be/koreader.lj", None, "repertoire"),
                 ("usr/lib/koreader/l10n/vi_VN/koreader.lj", b"\x1bLJ\x02different", "alias"),

@@ -1,0 +1,182 @@
+diff -ru a/Makefile b/Makefile
+--- a/Makefile	2026-12-22 23:22:58
++++ b/Makefile	2026-12-22 23:23:00
+@@ -125,7 +125,6 @@
+    endif
+    fpic = -fPIC
+ 
+-   HAVE_THR_AL=1
+    LDFLAGS += -lpthread
+    # clock_gettime (libretro-common features_cpu.c) lives in librt on
+    # pre-2.17 glibc and some cross toolchains; harmless on modern glibc
+diff -ru a/Makefile.common b/Makefile.common
+--- a/Makefile.common	2026-12-22 23:22:58
++++ b/Makefile.common	2026-12-22 23:24:28
+@@ -682,7 +682,7 @@
+ # rthreads and its eventcount: angrylion's worker pool, parallel-rdp's
+ # command ring and workers, and GLideNHQ's filter pool all park on
+ # retro_eventcount
+-ifneq ($(filter 1,$(HAVE_THR_AL) $(HAVE_PARALLEL) $(HAVE_GLIDEN64)),)
++ifneq ($(filter 1,$(HAVE_THR_AL) $(HAVE_PARALLEL) $(HAVE_GLIDEN64) $(HAVE_GLN64) $(HAVE_RICE)),)
+ SOURCES_C   += $(LIBRETRO_COMM_DIR)/rthreads/rthreads.c \
+                $(LIBRETRO_COMM_DIR)/rthreads/retro_eventcount.c
+ endif
+diff -ru a/libretro/libretro.c b/libretro/libretro.c
+--- a/libretro/libretro.c	2026-12-22 23:22:58
++++ b/libretro/libretro.c	2026-12-22 23:23:00
+@@ -2889,8 +2889,8 @@
+          {
+ #ifdef HAVE_THR_AL
+             if (gfx_plugin != GFX_ANGRYLION)
+-               CFG_HLE_GFX = 1;
+ #endif
++               CFG_HLE_GFX = 1;
+ 
+ #ifdef HAVE_PARALLEL
+             if (gfx_plugin != GFX_PARALLEL)
+diff -ru a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
+--- a/libretro/libretro_core_options.h	2026-12-22 23:22:58
++++ b/libretro/libretro_core_options.h	2026-12-22 23:23:00
+@@ -126,9 +126,13 @@
+ #ifdef HAVE_PARALLEL
+             { "parallel", "ParaLLEl" },
+ #endif
++#ifdef HAVE_THR_AL
+             { "angrylion", "Angrylion" },
+-#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
++#endif
++#ifdef HAVE_GLIDEN64
+             { "gliden64", "GLideN64" },
++#endif
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
+             { "glide64", "Glide64" },
+             { "gln64", "glN64" },
+             { "rice", "Rice" },
+@@ -137,10 +141,12 @@
+         },
+ #ifdef HAVE_PARALLEL
+         "parallel"
+-#elif defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
++#elif defined(HAVE_GLIDEN64)
+         "gliden64"
+-#else
++#elif defined(HAVE_THR_AL)
+         "angrylion"
++#else
++        "gln64"
+ #endif
+     },
+     {
+@@ -621,6 +627,7 @@
+         "0"
+     },
+ #endif
++#ifdef HAVE_THR_AL
+     {
+         CORE_NAME "-angrylion-vioverlay",
+         "Angrylion: VI Overlay",
+@@ -719,6 +726,7 @@
+         },
+         "disabled"
+     },
++#endif
+     {
+         CORE_NAME "-gfxplugin-accuracy",
+         "Glide64: GFX Accuracy",
+@@ -1481,7 +1489,7 @@
+         NULL,
+         "input",
+         { CONTROLLER_PAK_VALUES },
+-        "none"
++        "memory"
+     },
+     {
+         CORE_NAME "-pak2",
+diff -ru a/mupen64plus-core/src/device/rcp/rdp/rdp_core.c b/mupen64plus-core/src/device/rcp/rdp/rdp_core.c
+--- a/mupen64plus-core/src/device/rcp/rdp/rdp_core.c	2026-12-22 23:22:59
++++ b/mupen64plus-core/src/device/rcp/rdp/rdp_core.c	2026-12-22 23:23:00
+@@ -23,7 +23,11 @@
+ 
+ extern int g_rsp_task_consumes_dp;
+ 
++#ifdef HAVE_THR_AL
+ extern int angrylion_sync_full_seen;
++#else
++static int angrylion_sync_full_seen;
++#endif
+ 
+ #include <string.h>
+ 
+diff -ru a/mupen64plus-core/src/device/rcp/rsp/rsp_core.c b/mupen64plus-core/src/device/rcp/rsp/rsp_core.c
+--- a/mupen64plus-core/src/device/rcp/rsp/rsp_core.c	2026-12-22 23:22:59
++++ b/mupen64plus-core/src/device/rcp/rsp/rsp_core.c	2026-12-22 23:23:00
+@@ -449,9 +449,13 @@
+             l_zb_fresh_n++;
+             if ((want == 0 || l_zb_fresh_n == want)
+                 && !l_rsp_env.zb_end_set)
++#if defined(HAVE_THR_AL) || defined(HAVE_PARALLEL)
+                 angrylion_zboss_shadow((unsigned char*)sp->ri->rdram->dram,
+                                        0x800000u,
+                                        (unsigned char*)sp->mem);
++#else
++                ;
++#endif
+         }
+ 
+         /* Tell the graphics plugin's CheckInterrupts that the DP interrupt
+@@ -619,9 +623,13 @@
+             extern int angrylion_zboss_shadow(unsigned char *rdram,
+                                               unsigned int rdram_size,
+                                               unsigned char *dmem);
++#if defined(HAVE_THR_AL) || defined(HAVE_PARALLEL)
+             angrylion_zboss_shadow((unsigned char*)sp->ri->rdram->dram,
+                                    0x800000u,
+                                    (unsigned char*)sp->mem);
++#else
++            ;
++#endif
+         }
+         l_zb_shadow_armed = 1;
+     }
+diff -ru a/mupen64plus-rsp-hle/src/hle.c b/mupen64plus-rsp-hle/src/hle.c
+--- a/mupen64plus-rsp-hle/src/hle.c	2026-12-22 23:22:58
++++ b/mupen64plus-rsp-hle/src/hle.c	2026-12-22 23:23:00
+@@ -150,7 +150,11 @@
+      * seeds fog from its own (zeroed) DMEM row and every terrain vertex renders
+      * with alpha 0 -- the blown-out sand cells. */
+     if ((*dram_u32(hle, uc_start) & 0xffffffffu) == 0x40065800u)
++#if defined(HAVE_THR_AL) || defined(HAVE_PARALLEL)
+         rs_set_fog_block(uc_dstart);
++#else
++        ;
++#endif
+ 
+     bool match = false;
+     struct cached_ucodes_t * cached_ucodes = &hle->cached_ucodes;
+@@ -306,9 +310,18 @@
+  * The renderer and this plugin are statically linked into one core;
+  * the direct call mirrors the existing cxd4 forward. If the walker
+  * cannot service the task, fall back to the LLE forward. */
++#if defined(HAVE_THR_AL) || defined(HAVE_PARALLEL)
+ int angrylion_streaming_dlist(int resume);
+ int angrylion_rs_dlist(int resume);
+ int angrylion_zboss_dlist(int resume, unsigned int *sp_status);
++int angrylion_naboo_dlist(int resume, int emit);
++#else
++/* No low-level renderer: what these answer while none has registered, so the task goes to the LLE plugin. */
++#define angrylion_streaming_dlist(resume) (-1)
++#define angrylion_rs_dlist(resume) (-1)
++#define angrylion_zboss_dlist(resume, sp_status) (-1)
++#define angrylion_naboo_dlist(resume, emit) (-1)
++#endif
+ 
+ /* ZSortBOSS (World Driver Championship, Stunt Racer 64): the task
+  * carries two display lists (main at DMEM 0xff0, sub at 0xff8) and the
+@@ -388,7 +401,6 @@
+  * the CPU stops appending. The walker suspends at the live tail and
+  * the task is re-dispatched through the incomplete-return protocol
+  * until the end survives a slice. */
+-int angrylion_naboo_dlist(int resume, int emit);
+ static int l_naboo_gfx_running;
+ static int l_naboo_emit;
+ 
