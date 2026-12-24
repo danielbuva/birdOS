@@ -14,6 +14,7 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 | Menu, tapped alone (at most half a second) | The menu, and out of it again |
 | Menu + Y | The game's [guide](../apps/guide/README.md), and back to the game |
 | Menu + B | Keeps the last 30 seconds, while they are recorded. Needs no menu |
+| Menu + R3, Menu + D-pad | [Zoom](ZOOM.md), and moves the zoomed picture |
 | Menu + Select, Start, volume, L1, R1, L2, R2, A, X | As before: other game, quit, brightness, load, save, rewind, faster, pause, RetroArch's menu |
 
 Menu + Y showed RetroArch's speed before. With this menu that has a row of its own.

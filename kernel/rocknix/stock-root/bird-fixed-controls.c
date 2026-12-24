@@ -80,6 +80,10 @@ typedef signed long s64;
 #define KEY_POWER 116
 #define BTN_B 304
 #define BTN_Y 307
+#define BTN_THUMBR 318
+#define BTN_DPAD_UP 544
+#define BTN_DPAD_DOWN 545
+#define BTN_DPAD_LEFT 546
 #define BTN_SELECT 314
 #define BTN_START 315
 #define BTN_MODE 316
@@ -1171,10 +1175,27 @@ static void handle_menu(const struct input_event *event,
 }
 
 /* Any other button. They only arrive while Menu is held. */
+/* Zoom in a game (docs/ZOOM.md): R3 changes it, the D-pad moves the picture.
+ * Only RetroArch knows the words; the other players' menus have no zoom. */
+static void send_zoom(u16 code) {
+    struct player player;
+    char text[24];
+    const char *word = code == BTN_THUMBR ? "next" :
+                       code == BTN_DPAD_UP ? "up" :
+                       code == BTN_DPAD_DOWN ? "down" :
+                       code == BTN_DPAD_LEFT ? "left" :
+                       code == BTN_DPAD_RIGHT ? "right" : 0;
+
+    if (!word || !find_player(&player) || player.family != AF_INET) return;
+    tell_player(&player, text, append(append(text, "BIRD_ZOOM "), word));
+}
+
 static void handle_with_menu(const struct input_event *event,
                              struct control_state *state) {
     if (!state->menu_held || event->value != 1) return;
     state->menu_alone = 0;
+    if (state->menu_wanted)
+        send_zoom(event->code);
     if (event->code == BTN_Y && state->menu_wanted)
         open_menu(1);
     else if (event->code == BTN_B && state->clip_wanted)
