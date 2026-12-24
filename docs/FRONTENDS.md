@@ -233,6 +233,58 @@ the wrong thing, loses its place after a game or does not end when told to. Time
 
 Our own menu now uses the header too. Its programs grew by 64 and 102 bytes compressed, before the rows for pictures came in (host).
 
+## Adding a look
+
+A **look** is our own launcher with another way of drawing itself and of moving. It has the whole tree, the lists,
+search, favorites, pictures and starting things, because it is the same program. [xmbird](../apps/xmbird/README.md) is
+the first one and the worked example. Without `-DBIRD_LOOK` the programs are byte for byte what they are without
+any look.
+
+**Your files, and no one else's:**
+
+| File | What |
+| --- | --- |
+| `launcher/NAME/look.h` | Macros only: `LOOK_NAME "NAME"`, `LOOK_CODE "NAME/NAME.h"`, and where wanted `LOOK_OWNS_LEFT_RIGHT 1`, `LOOK_PICTURES 1`, `LOOK_FILM_COST(wave)` |
+| `launcher/NAME/NAME.h` | The look. It is included near the end of `bird-launcher.c`, so it sees the launcher's state and functions |
+| `tools/NAME/` | `tour.txt` for the film, your generators (fonts, icons), and nothing shared |
+| `apps/NAME/` | `app.tsv`, `build.sh` and `README.md`, as [xmbird's](../apps/xmbird/build.sh) |
+| `kernel/rocknix/tests/test-NAME.sh` | As [xmbird's](../kernel/rocknix/tests/test-xmbird.sh) |
+
+A look should not need a line in a shared file. If it does, keep it inside `#ifdef BIRD_LOOK` or `LOOK(...)` with a
+name every look can use, run [`check-default.sh`](../tools/look/check-default.sh), and push it as a small commit of its own.
+
+**The six functions** ([declared here](../launcher/bird-look.h)), all `static`:
+
+| Function | Called | Returns |
+| --- | --- | --- |
+| `look_frame()` | After anything changed: draw the whole screen (compose it in a buffer of your own) | 1, or 0 on a screen that is not the handheld's (`!look_screen()`) |
+| `look_startup()` | Once, before the buttons work | The same. It may draw nothing when `input_fd >= 0`, as the whole frame follows at once |
+| `look_press(code, &redraw)` | A button, before the menu's own handling. Not in search or on the Start page | 0 not yours, 1 done (`redraw`: the menu's place changed), 2 do what B does |
+| `look_input()` | Any key down or up | |
+| `look_poll_timeout(ms)` | Before the loop sleeps | How long it may sleep, at most `ms` |
+| `look_service()` | Each turn of the loop | Draws the frame that is due |
+
+A tick while something moves is a shorter time from `look_poll_timeout` and a frame in `look_service`. At rest,
+return `ms` unchanged: no periodic wake-ups.
+
+**Shared helpers:** `look_screen()`, and for anything that moves by itself `look_may_animate()`,
+`look_hold_timeout(now, ms)` and `look_hold_over(now)` ([bird-look-run.h](../launcher/bird-look-run.h)).
+`look_may_animate()` is true once the card is open. Built with `-DLOOK_ANIMATE_AFTER_APPS` it waits until
+applications are ready, so that both can be measured on a handheld (dani, 2026-12-24: build both, decide
+afterwards). With `LOOK_PICTURES` the launcher reads the selected game's picture (`picture_item`, `picture_width`,
+`picture_blocks`, drawn with `art_draw`). `look_read_picture(item, small, blocks, &w, &h)` reads any game's.
+The clock with time zones, the smooth letters and the icons are in xmbird's files for now: copy what you need.
+
+**Keep:** read nothing from the card between storage ready and applications ready (step 3 under
+[Adding one](#adding-one)), no libraries, no thread, no timer at rest, the default programs unchanged.
+
+```sh
+sh tools/look/build.sh NAME /tmp/out                 # both programs; add -DLOOK_ANIMATE_AFTER_APPS for the other variant
+python3 -B tools/look/demo.py NAME /tmp/out          # film it on a computer with tools/NAME/tour.txt
+sh tools/look/check-default.sh origin/main           # the default programs are unchanged
+sh tools/look/build.sh NAME /tmp/g -DLOOK_GUEST      # then tools/frontend/check.py, as under Adding one
+```
+
 ## What must stay open in the boot work
 
 For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. `dot/early-init` at `7b045290` closes nothing: it starts
@@ -282,5 +334,5 @@ open("th5.cpio.gz", "wb").write(themes.with_theme(whole, {"menu": menu, "noise":
 | What | Proof |
 | --- | --- |
 | The runs above | A |
-| [xmbird](../apps/xmbird/README.md) is the first real second menu (dani, 2026-12-24): the launcher built with `-DXMBIRD`, so it has the whole tree. The shelf lacks the [menu's work since then](../launcher/README.md#after-a-move) | TH runs with xmbird on A. It is in no build |
+| [xmbird](../apps/xmbird/README.md) is the first real second menu (dani, 2026-12-24): a [look](#adding-a-look), so it has the whole tree. The shelf lacks the [menu's work since then](../launcher/README.md#after-a-move) | TH runs with xmbird on A. It is in no build |
 | Only if wanted: the hand-over and one GPU frontend | Its start, memory and return on A, beside ours |
