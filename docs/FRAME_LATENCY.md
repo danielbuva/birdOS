@@ -58,7 +58,7 @@ flip.
 
 ### Late reading
 
-**State: in source, off. [First run on C](#trial-on-a-unit-check-b6): 2 to 5 ms sooner, a picture late now and then.** After a flip the loop now
+**State: in source, off. [First run on C](#trial-on-a-unit-check-b6): 2 to 5 ms sooner with presses that came too early, one picture late in 28,000 in play.** After a flip the loop now
 sleeps first and reads the pad when the slowest recent frame would still be
 ready for the next flip.
 [bird-pace.h](../tools/system/bird-pace.h) decides when,
@@ -216,12 +216,15 @@ the model says, and not free. No core is switched on.
 | Genesis Plus GX | 23.9, 24.8 | 21.7, 21.7 | 2.9 | Too little |
 | Snes9x | 24.9, 25.3 | 24.1, 22.4 | 2.1 | Too little, late pictures, sound count |
 
-7 of the 12 late starts showed one picture late in about 2,400, none of the 12 others did. Two things in the trial itself can explain a part, and
-both are guesses until the traces are read again:
+Read again from the traces, two things in the trial itself were wrong:
 
-- **The presses came too early.** They began 6 s into the game, and the slow pictures of a start are remembered for 17 s. So the wait was still
-  held short. The script now lets a game settle for 26 s.
-- **The listening tool starts at the first moment of the counted 40 s,** which is a burst of work of its own.
+- **The late pictures were the busy burst, not play.** Seven of the eight fall at 40.0 s, on the first picture of the eight busy processes: the
+  game had to share its core and handed over after 17.3 to 21.3 ms. They were counted as play. In play it is one picture in about 28,000 (Snes9x,
+  handed over after 14.0 ms and still shown a refresh late). The six marks above still have the old count.
+  The burst says something true all the same: there is less room when birdOS works beside a game, such as when a save is written.
+- **The presses probably came too early.** They began 6 s into the game, and the slow pictures of a start are remembered for 17 s. Later, in play,
+  the wait was as long as planned: Gambatte handed over 13.9 ms after a flip instead of 1.9, the others 13.4 to 14.0 instead of 3.3 to 10.2.
+  So a settled game should gain more than the table says. The script now lets a game settle for 26 s.
 
 `latesum.py` now prints for each launch how long after a flip the next picture was handed over, and for every late picture when it was and
 whether the game or the kernel was slow. `late6` is late reading that never waits more than 6 ms.

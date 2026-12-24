@@ -15,10 +15,10 @@ def read(d):
             s = bisect.bisect_left(wt, p); still = {h for _, h in W[max(0, s-8):s]}; c = next((a for a, h in W[s:s+30] if h not in still), None)
             if len(still) != 1 or c is None: o['unstill'] += 1
             else: o['change'].append(c-p)
-    gap = lambda a, b: [y-x for x, y in zip(f, f[1:]) if a/1e6 <= x < b/1e6]
-    g, s = gap(*d['run']), gap(*d['spike']); o['flips'] = len(g); o['late'] = sum(x > 25 for x in g); o['p99'] = sorted(g)[int(len(g)*.99)] if g else 0; o['burst'] = sum(x > 25 for x in s)
+    gap = lambda a, b: [y-x for x, y in zip(f, f[1:]) if a/1e6 <= y < b/1e6]   # by its end: a picture held up by the burst belongs to the burst
+    g, s = gap(*d['run']), gap(d['run'][1], d['spike'][1]); o['flips'] = len(g); o['late'] = sum(x > 25 for x in g); o['p99'] = sorted(g)[int(len(g)*.99)] if g else 0; o['burst'] = sum(x > 25 for x in s)
     # From a flip to handing over the next picture: the wait plus the work. A late one says whether the game was slow (over 15) or the kernel and GPU were.
-    ready = lambda a, b: [(q[k]-f[k-1], k) for k in range(1, min(len(q), len(f))) if a <= f[k-1] < b]; r = [x/1e6 for x in d['run']]
+    ready = lambda a, b: [(q[k]-f[k-1], k) for k in range(1, min(len(q), len(f))) if a <= f[k] < b]; r = [x/1e6 for x in d['run']]
     now = ready(d['presses'][0][0]/1e6, d['presses'][-1][0]/1e6), ready(*r); o['ready'] = [(S.median(v), sorted(v)[int(len(v)*.99)]) if v else (0, 0) for v in ([x for x, _ in w] for w in now)]
     o['why'] = [f'{(f[k-1]-r[0])/1e3:+.1f} s: handed over after {x:.1f}, before that {q[k-1]-f[k-2]:.1f}, shown after {f[k]-f[k-1]:.1f}' for x, k in now[1] if k > 1 and f[k]-f[k-1] > 25]
     o['sound'] = d['sound'] if isinstance(d['sound'], dict) else {}; m = re.search(r'delay (-?\d+) us, slowest frame (\d+) us, lead (\d+) us, late flips (\d+)(.*)', ' '.join(d['exec'])); o['pace'] = m and [int(x) for x in m.groups()[:4]]+[m[5].strip(', ')]
