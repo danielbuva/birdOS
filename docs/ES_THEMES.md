@@ -155,6 +155,10 @@ installed package's row on Manage > Appearance > Themes takes them. With no `sta
    our menu for good (`themes.py failed`) and says so. The file stays, so it can be chosen again. A signed theme keeps its start and
    gets ours only until the next one. After a hang with a picture L2+R2 does it.
 
+Two limits. Only `start.bird` is tried first, not `theme.bird`, which the same menu reads once storage is there: a bad one ends in
+point 4. And with only `theme.bird` on the card the start is the signed package's, so a bad file stops the menu at every start,
+with ours after it each time, until the row leads back or the file is gone.
+
 Another file on the card does not change the start by itself, but the menu after a game already draws the new one. The row then first
 asks "START WITH THE NEW THEME FILE?", which needs no restart.
 
