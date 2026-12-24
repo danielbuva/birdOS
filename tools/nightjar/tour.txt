@@ -12,14 +12,13 @@
 500 d
 600 a
 1200 p 04-systems
-400 r
-500 r
+600 r
 700 p 05-systems-moved
 500 a
 1200 p 06-games
+600 r
 500 r
 700 r
-900 d
 900 p 07-games-moved
 600 y
 1200 p 08-add-to

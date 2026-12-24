@@ -914,8 +914,8 @@ static void nj_browser(u32 t, u64 now) {
             int cy = 138 + (int)(row - nj_at.first) * 108;
             int chosen = i == selection;
             int size = chosen ? 60 + (int)(grown * 24U >> 8) : 60;
-            /* Each one turns at its own moment; the chosen one quicker, and it bobs. */
-            u32 yaw = chosen ? t * 2U / 9U : (u32)(nj_sin(t / 3U + i * 170U) * 120 >> 14);
+            /* Each one swings at its own moment; the chosen one further, and it bobs. */
+            u32 yaw = chosen ? (u32)(nj_sin(t / 3U) * 170 >> 14) : (u32)(nj_sin(t / 7U + i * 170U) * 90 >> 14);
             if (chosen) {
                 nj_light(cx, cy, 68, 0xdfeaffU, 120U * grown >> 8);
                 cy += nj_sin(t / 2U) * 5 >> 14;
@@ -967,7 +967,7 @@ static void nj_options(u32 t) {
     u32 item = view == VIEW_ADD ? add_item : choices.item, tone;
     u32 kind = nj_thing_of(item, &tone);
     nj_light(150, 220, 90, 0xdfeaffU, 80U);
-    nj_thing(kind, 150, 220, 110, t * 2U / 9U, 70U, tone, 256U);
+    nj_thing(kind, 150, 220, 110, (u32)(nj_sin(t / 3U) * 170 >> 14), 70U, tone, 256U);
     const char *name = nj_title(item, title, sizeof(title));
     int width = nj_width(&nj_mid, name);
     if (width > 260) width = 260;
