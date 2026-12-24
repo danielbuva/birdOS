@@ -198,7 +198,7 @@ and the lowest speeds of the 36 games again.
 
 ## What the games' own graphics programs do differently
 
-[parallel-commands.patch](../../system/parallel-commands.patch), last. Instead of repairing one game after the other,
+[parallel-commands.patch](../../system/parallel-commands.patch). Instead of repairing one game after the other,
 this takes over what GLideN64, in the same archive, knows about the programs the games bring along. Upstream's
 master of 2026-12-23 lacks all of it.
 
@@ -220,6 +220,37 @@ master of 2026-12-23 lacks all of it.
 Left out because few games need it: the programs of T3DUX, F3DTEXA, F3DSETA and F3DAM, lights at a place in Majora's
 Mask (it draws with Glide64), upside-down viewports, and games that draw nearer than the front of the picture. World
 Driver, Indiana Jones, Rogue Squadron and the like go to GLideN64 already.
+
+## Against the drawing chip itself
+
+[check-n64-drawing.py](../../cloud/check-n64-drawing.py) draws random shapes with random settings of the drawing chip, once
+with the renderer and once with Angrylion, which works the chip out bit by bit. Nobody has to know what should come out,
+and no game is needed. Wrong cells of 192, on x86 with OpenGL:
+
+| What varies | gln64 before | gln64 now | GLideN64 |
+| --- | --- | --- | --- |
+| How colours are mixed, one pass | 66 | 31 | 14 |
+| The same, two passes | 84 | 57 | 31 |
+| How much of a smaller copy of the texture is mixed in | 164 | 0 | 22 |
+| How a pixel goes over the picture, one pass | 77 | 51 | 69 |
+| The same, two passes | 135 | 58 | 71 |
+| Fog | 145 | 41 | 63 |
+| Texture formats | 25 | 0 | 0 |
+| How a texture goes on at its edge | 4 | 4 | 8 |
+| Flat pictures | 38 | 38 | 24 |
+| Depth | 64 | 16 | 15 |
+| Everything at once | 118 | 60 | 53 |
+
+[parallel-drawing.patch](../../system/parallel-drawing.patch) repairs this and
+[parallel-lookups.patch](../../system/parallel-lookups.patch) ends the search for a texture before every batch of triangles,
+which had never stopped after the first change. Both come last. Not run on a handheld: whether they cost or save time there
+is open.
+
+What is left: sums the chip lets run over and start from zero again, light added until it runs over, soft edges, which are
+cut at half here, unfiltered pictures half a texel off, and the fade between copies of a texture, where the largest is used.
+
+**Build the exact core from an empty tree with `HAVE_THR_AL=1`.** One built first without it still takes the name
+`angrylion` and answers with Glide64. The check now refuses such a core.
 
 ## All games at once, without a handheld
 

@@ -1,0 +1,168 @@
+Look a texture up when it changed, not for every batch of triangles.
+
+glN64 never took back its note that a texture had changed. From the first one on it summed up
+the texture's memory and searched the list again for each batch of triangles, thousands of
+times a picture. Now each of the two textures has a mark, set by whatever can change it: a
+load, a tile, the palette or its kind, the filter, a copy instead of a drawing.
+
+A texture that is dropped from the list is no longer kept as the current one either. It was
+read after it had been freed.
+
+Upstream's master of 2026-12-23 has the same. The pictures of tools/cloud/check-n64-drawing.py,
+check-n64-sprites.py, check-n64-commands.py and check-n64-microcodes.py stay the same.
+
+diff --git a/gles2n64/src/OpenGL.c b/gles2n64/src/OpenGL.c
+index d612f45..c046d16 100644
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -234,6 +234,46 @@ static void _setBlendMode(void)
+ 	}
+ }
+ 
++/* Looks up the textures again whose place or contents may have changed. That hashes up to
++ * 4 KB for each, so it isn't done again for every batch of triangles. A texture the
++ * program doesn't read stays marked until one does. */
++static void _updateTextures(void)
++{
++   static const struct gDPTile *last_tile[2];
++   static uint32_t last_mode;
++   static unsigned stale = 3;
++   const uint32_t mode = gDP.otherMode.textureFilter | gDP.otherMode.textureLUT << 2 |
++      gDP.otherMode.textureLOD << 4 | (gDP.otherMode.cycleType == G_CYC_COPY) << 5 |
++      (gSP.objRendermode & G_OBJRM_BILERP) << 6;
++   unsigned t;
++
++   if ((gSP.changed & CHANGED_TEXTURE) || (gDP.changed & (CHANGED_TILE | CHANGED_TMEM)) || mode != last_mode)
++      stale = 3;
++   last_mode = mode;
++
++   for (t = 0; t < 2; t++)
++   {
++      const struct gDPTile *tile = gSP.textureTile[t];
++
++      /* A picture drawn before may have changed without a word */
++      if (tile != last_tile[t] || (tile->textureMode != TEXTUREMODE_NORMAL && tile->textureMode != TEXTUREMODE_TEXRECT))
++         stale |= 1u << t;
++      if (!(stale & 1u << t) || !(t ? scProgramCurrent->usesT1 : scProgramCurrent->usesT0))
++         continue;
++
++      TextureCache_Update(t);
++      stale &= ~(1u << t);
++      last_tile[t] = gSP.textureTile[t];
++      SC_ForceUniform2f(uTexOffset[t], gSP.textureTile[t]->fuls, gSP.textureTile[t]->fult);
++      if (cache.current[t])
++      {
++         SC_ForceUniform2f(uCacheShiftScale[t], cache.current[t]->shiftScaleS, cache.current[t]->shiftScaleT);
++         SC_ForceUniform2f(uCacheScale[t], cache.current[t]->scaleS, cache.current[t]->scaleT);
++         SC_ForceUniform2f(uCacheOffset[t], cache.current[t]->offsetS, cache.current[t]->offsetT);
++      }
++   }
++}
++
+ static void _updateStates(void)
+ {
+    if (gDP.otherMode.cycleType == G_CYC_COPY)
+@@ -328,34 +368,8 @@ static void _updateStates(void)
+       ShaderCombiner_UpdateAlphaRef(false);
+    }
+ 
+-   if ((gSP.changed & CHANGED_TEXTURE) || (gDP.changed & CHANGED_TILE) || (gDP.changed & CHANGED_TMEM))
+-   {
+-      //For some reason updating the texture cache on the first frame of LOZ:OOT causes a NULL Pointer exception...
+-      if (scProgramCurrent)
+-      {
+-         if (scProgramCurrent->usesT0)
+-         {
+-            TextureCache_Update(0);
+-            SC_ForceUniform2f(uTexOffset[0], gSP.textureTile[0]->fuls, gSP.textureTile[0]->fult);
+-            SC_ForceUniform2f(uCacheShiftScale[0], cache.current[0]->shiftScaleS, cache.current[0]->shiftScaleT);
+-            SC_ForceUniform2f(uCacheScale[0], cache.current[0]->scaleS, cache.current[0]->scaleT);
+-            SC_ForceUniform2f(uCacheOffset[0], cache.current[0]->offsetS, cache.current[0]->offsetT);
+-         }
+-         //else TextureCache_ActivateDummy(0);
+-
+-         //Note: enabling dummies makes some F-zero X textures flicker.... strange.
+-
+-         if (scProgramCurrent->usesT1)
+-         {
+-            TextureCache_Update(1);
+-            SC_ForceUniform2f(uTexOffset[1], gSP.textureTile[1]->fuls, gSP.textureTile[1]->fult);
+-            SC_ForceUniform2f(uCacheShiftScale[1], cache.current[1]->shiftScaleS, cache.current[1]->shiftScaleT);
+-            SC_ForceUniform2f(uCacheScale[1], cache.current[1]->scaleS, cache.current[1]->scaleT);
+-            SC_ForceUniform2f(uCacheOffset[1], cache.current[1]->offsetS, cache.current[1]->offsetT);
+-         }
+-         //else TextureCache_ActivateDummy(1);
+-      }
+-   }
++   if (scProgramCurrent)
++      _updateTextures();
+ 
+    if ((gDP.changed & (CHANGED_RENDERMODE | CHANGED_CYCLETYPE)))
+    {
+@@ -363,8 +377,8 @@ static void _updateStates(void)
+       gDP.changed &= ~(CHANGED_RENDERMODE | CHANGED_CYCLETYPE);
+    }
+ 
+-   gDP.changed &= CHANGED_TILE | CHANGED_TMEM;
+-   gSP.changed &= CHANGED_TEXTURE | CHANGED_MATRIX;
++   gDP.changed = 0;
++   gSP.changed &= CHANGED_MATRIX;
+ }
+ 
+ void OGL_DrawTriangle(struct SPVertex *vertices, int v0, int v1, int v2)
+@@ -406,8 +420,7 @@ static void OGL_SetTexCoordArrays(void)
+ static void OGL_prepareDrawTriangle(bool _dma)
+ {
+    bool updateColorArrays, updateArrays;
+-   if (gSP.changed || gDP.changed)
+-      _updateStates();
++   _updateStates();
+ 
+    updateArrays = OGL.renderState != RS_TRIANGLE;
+ 
+@@ -565,8 +578,7 @@ void OGL_DrawLine(int v0, int v1, float width )
+ {
+    unsigned short elem[2];
+ 
+-   if (gSP.changed || gDP.changed)
+-      _updateStates();
++   _updateStates();
+ 
+    if (OGL.renderState != RS_LINE || scProgramChanged)
+    {
+@@ -595,8 +607,7 @@ void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color)
+    bool updateArrays;
+ 
+    gSP.changed &= ~CHANGED_GEOMETRYMODE; // Don't update cull mode
+-   if (gSP.changed || gDP.changed)
+-      _updateStates();
++   _updateStates();
+ 
+    updateArrays = OGL.renderState != RS_RECT;
+ 
+@@ -812,8 +823,7 @@ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params)
+    float scaleX, scaleY, Z, W;
+    bool updateArrays;
+ 
+-   if (gSP.changed || gDP.changed)
+-      _updateStates();
++   _updateStates();
+ 
+    updateArrays = OGL.renderState != RS_TEXTUREDRECT;
+    if (updateArrays || scProgramChanged)
+diff --git a/gles2n64/src/Textures.c b/gles2n64/src/Textures.c
+index 8b86238..c579f55 100644
+--- a/gles2n64/src/Textures.c
++++ b/gles2n64/src/Textures.c
+@@ -514,6 +514,11 @@ static void TextureCache_Unlist( CachedTexture *texture )
+       at = &(*at)->next;
+    if (*at)
+       *at = texture->next;
++
++   if (cache.current[0] == texture)
++      cache.current[0] = NULL;
++   if (cache.current[1] == texture)
++      cache.current[1] = NULL;
+ }
+ 
+ void TextureCache_RemoveBottom(void)

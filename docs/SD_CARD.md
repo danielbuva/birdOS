@@ -92,6 +92,10 @@ On A with the parts of build 19, started from memory, medians of 8, 2026-12-24: 
 menu unchanged at 92. Reads of 128 KB until 375 ms fall from 11 to 4, the whole from 3.86 to 3.23 MB. The helper itself reads one sector
 at a time for about 40 ms, which the kernel fix does not, so that should gain more (estimate, 20 to 35 ms).
 
+**No risk for data found (2026-12-24, emulator).** The patch only changes what is asked for early. Every name is still read before Linux uses it.
+[check-folder-writes.py](../tools/cloud/check-folder-writes.py) does the same work with both kernels on copies of one card: folders that grow and get holes,
+full volumes, memory dropped in between, clusters from 512 bytes to 128 KB. In 60 rounds both ended the same byte for byte, but for times.
+
 ## The FAT read for nothing
 
 **Found on 2026-12-24, fix written, off (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)). The gain is measured on A, the fix itself is on no handheld yet.** The same recording shows
@@ -111,6 +115,10 @@ medians of 8 each, alternated, 2026-12-24, in ms. The 506 KB are gone, no new ke
 
 `usefree` is not the fix: it trusts the free space noted on the
 card, which another system may have left wrong, and the updater writes there. The first `df` of BIRD after a start then takes the 21 ms.
+
+**No risk for data found**, in the same 60 rounds, where an update then wrote to BIRD, also until it was full. Linux doesn't trust the
+free space noted on the card without `usefree`: whoever asks for room makes it count then, and a full table is noticed while writing. One thing differs: a wrong
+note stays wrong until somebody asks, or until the start's `fsck.fat` corrects it after a change.
 
 **A's card is slower than a new one here.** The check of BIRD reads each folder by itself, about 0.42 ms. A has 31 folders there: 4 of build 18, 4 of 17, 3 of the
 trial, 4 above them, and 16 that macOS left (`.Spotlight-V100`, `.fseventsd`), about 7 ms.

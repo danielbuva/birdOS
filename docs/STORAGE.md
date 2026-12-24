@@ -163,9 +163,21 @@ while open files were deleted, 15 of them with two more cuts during the next sta
 nothing. The flag is set before the first write, so the first idea, to ask for it where the list is read, came too late: the
 mount itself has set it by then. These cuts keep all writes in order, which a card need not.
 
-What A still has to pass: the mount reads no block of the list after a clean power off (count in the emulator), `e2fsck -fn` is clean after
-deleting open files and cutting the power at every recorded write, and a card used that way starts with an older build and its
-kernel, which is what going back needs.
+**With writes missing, repairs, a full volume and errors** (2026-12-24, emulator, [check-storage-list.py](../tools/cloud/check-storage-list.py)): no file damaged and no space
+lost on 8,325 cards, each opened by both kernels, from 120 volumes that went through five sessions with either kernel. Up to three writes since the last flush were missing.
+A kernel that never reads the list, made for a control, was caught at once. A [model](../tools/save-model/list.blood) of the list goes through
+every order of these steps for two files, with either kernel at each start (2,724 states, three planted faults found). It holds for these reasons:
+
+- The mark is written and flushed before the first commit, and taken away after the last one. Both kernels do so, so going back is safe.
+- A volume that has the mark, a list in the superblock or a journal to replay is read as today.
+- After the patch, deleted files go to the list in the superblock. That is journaled, and it is what new cards always do.
+- An entry that stays in the file through an ext4 error can cost space until `e2fsck -f`, with or without the patch. It never deletes a file that a folder still names.
+
+Found beside it, with or without the patch: after a cut, `e2fsck -p` 1.47.0 without `-f` frees the files on the list but leaves them on it, and Linux then notes an
+error on the volume. Nothing of ours runs it on a used card. On a computer use `e2fsck -f`.
+
+Limits: the cuts are at random writes, not at every one, and the volume lay on the emulated card itself, not in a file on exFAT as on ours.
+What A still has to show: the mount reads no block of the list after a clean power off.
 
 ## Fresh-account audit
 
