@@ -282,6 +282,38 @@ registers, lists and saved states. A Dreamcast program that plays random notes a
 lists gave the same sound and the same saved state in the whole core, apart from the pointers in it that
 move at every start (all emulated). In no build yet. Owed: Soulcalibur's fight.
 
+## Copies that ask early
+
+By itself the Cortex-A53 has too few lines on their way from memory, so a long copy mostly waits. Linux's and glibc's
+copies were tuned for processors that fetch far ahead alone. A request for each line 512 bytes early keeps more of them
+coming. A page of 4 KB does best when the whole page is asked for first and then copied, because RAM is faster when it
+isn't read and written by turns. Out of 100 forms on B, the finished functions, cycles for a 64-byte line:
+
+| | Nothing in the caches | The copy is then read whole | Both in L2 |
+| --- | ---: | ---: | ---: |
+| Linux copies a page (`copy_page`) | 111.8, now **63.1** | 137.8, now 127.2 | 18.0, now 25.9 |
+| 4 KB to a program (a `read`) | 78.1, now 70.6 | 143.5, now 132.8 | 21.2, now 22.3 |
+| 64 KB to a program | 90.2, now 75.4 | 150.3, now 135.4 | 22.6, now 23.3 |
+| 4 KB from a program (a `write`) | 77.0, now 71.7 | 146.3, now 135.0 | 19.8, now 20.3 |
+| glibc's `memcpy`, 4 KB | 81.1, now 76.1 | 146.2, now 141.1 | 19.5, now 20.2 |
+| glibc's `memcpy`, 64 KB | 90.0, now 76.9 | 150.1, now 136.7 | 20.4, now 21.1 |
+| Linux clears a page | 28.0, now 27.9 | 93.3, now 93.5 | 23.2, now 17.8 |
+
+Clearing gains where a program uses a quarter of the page: 71.5, now 48.3. Copies under about 1,150 bytes are as before.
+A Nintendo 64 start spends about 70 of its 411 ms in these functions, and we expect 7 to 10 ms less (estimated).
+
+- Whole blocks of 4 KB help `memcpy` when the copy is read at once (105 instead of 146) and cost 30% when it isn't, so
+  it keeps the plain form.
+- `stnp`, `dc zva` before a copy, requests for the destination and requests into L2 only were all slower.
+
+[check-copy.sh](../tools/system/check-copy.sh) runs old and new side by side: 200,000 copies of any length and
+alignment gave the same bytes and, with a page of the program missing, the same count of bytes left. A second round with
+every request turned into a real read never touched memory outside the copy (emulated).
+
+`copy_ahead=1` in [kernel.sh](../tools/system/kernel.sh) and `libc_copy_ahead=1` in
+[compose.sh](../tools/system/compose.sh), both **off, in no build**. The second needs a fresh base volume. Owed: whole
+starts and a first game from memory on A with the kernel half, then the C library in a build.
+
 ## Programs find their libraries sooner
 
 Every program here binds all its symbols before `main`. For each one the loader asks the libraries one after the other,
