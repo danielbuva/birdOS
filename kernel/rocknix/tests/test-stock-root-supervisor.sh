@@ -1002,7 +1002,7 @@ awk '
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
-	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD)=/ {print; next}
+	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED)=/ {print; next}
 	/^(content_running|claim_running|claim_settled|claim_name|card_work|game_refused_once|tell_refused|save_notice)\(\) \{/,/^}/ {print; next}
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
@@ -1036,7 +1036,7 @@ run_shutdown_case() (
 		BIRD_CONTENT_GROUPS="$TMP/groups" BIRD_GAME_REFUSED="$TMP/refused-game" \
 		BIRD_UPTIME_PATH="$TMP/uptime"
 	BOOT_ID=deadbeef
-	export BIRD_KEPT_SAVES="$TMP/kept" BIRD_SAVE_REFUSED="$TMP/refused-save" BIRD_SAVE_TOLD="$TMP/save-told"
+	export BIRD_KEPT_SAVES="$TMP/kept" BIRD_SAVE_REFUSED="$TMP/refused-save" BIRD_SAVE_TOLD="$TMP/save-told" BIRD_SAVE_WAITED="$TMP/save-waited"
 	export BIRD_CARD_SILENT="$TMP/silent" BIRD_CARD_SILENT_LIMIT="${BIRD_CARD_SILENT_LIMIT:-1}"
 	CONTENT_STATE_DIR=$TMP
 	SHUTDOWN_LOG=$TMP/shutdown.log
@@ -1190,25 +1190,29 @@ THE CARD MAY BE FULL. MAKE ROOM.' ]
 : >"$EVENTS"
 run_shutdown_case save_notice >"$TMP/out"
 [ ! -s "$EVENTS" ]
-# The same game again, its later save still being written: nothing yet, and
-# nothing used up. When that one fails too the game is named once for both.
+# The same game again, its later save still being written: the failure waits, once.
+# That one fails too and a third is being written: now the game is named, once.
 later=$TMP/unsaved-4123456789abcdef4123456789abcdef
+third=$TMP/unsaved-5123456789abcdef5123456789abcdef
 rm "$TMP"/save-told-*
 mkdir "$later"; printf '/a/States/Zelda.state.auto' >"$later/0.path"; : >"$later/job"
 : >"$EVENTS"
 run_shutdown_case save_notice >"$TMP/out"
 [ ! -s "$EVENTS" ] && [ -z "$(ls "$TMP" | grep save-told || :)" ]
 mv "$later/job" "$later/failed"
+mkdir "$third"; cp "$later/0.path" "$third/0.path"; : >"$third/job"
 run_shutdown_case save_notice >"$TMP/out"
 [ "$(cat "$EVENTS")" = 'notice bl_power=0 A SAVE IS NOT ON THE CARD' ]
 [ "$(cat "$EVENTS.text")" = 'Zelda
 
 THE CARD MAY BE FULL. MAKE ROOM.' ]
-: >"$EVENTS"
+# The third one lands: the writer marks the others, and nothing more is said.
+: >"$full/superseded"; : >"$later/superseded"; rm -r "$third"; : >"$EVENTS"
 run_shutdown_case save_notice >"$TMP/out"
 [ ! -s "$EVENTS" ]
+rm "$full/superseded"
 # A battery save alone has no 0.path, and still has its name and waits the same.
-rm "$TMP"/save-told-* "$full/0.path"; rm -r "$later"
+rm "$TMP"/save-told-* "$TMP"/save-waited-* "$full/0.path"; rm -r "$later"
 printf '/a/Saves/Zelda.srm' >"$full/1.path"
 mkdir "$later"; printf '/a/States/Zelda.state.auto' >"$later/0.path"; : >"$later/job"
 run_shutdown_case save_notice >"$TMP/out"
@@ -1216,7 +1220,7 @@ run_shutdown_case save_notice >"$TMP/out"
 rm -r "$later"
 run_shutdown_case save_notice >"$TMP/out"
 [ "$(sed -n 1p "$EVENTS.text")" = Zelda ]
-rm -r "$full" "$TMP/unsaved-3123456789abcdef3123456789abcdef" "$TMP"/save-told-*
+rm -r "$full" "$TMP/unsaved-3123456789abcdef3123456789abcdef" "$TMP"/save-told-* "$TMP"/save-waited-*
 
 # A state still being written turns the screen off at once, then holds the
 # power on until its writer is done. A failed one that can't be kept lights the

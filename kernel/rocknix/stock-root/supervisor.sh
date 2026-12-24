@@ -322,10 +322,14 @@ tell_refused() {
 
 # A save that never reached the card, most likely a full one, would otherwise
 # only be heard of at power off, perhaps hours of play later. Said once, after a
-# game. A claim with a `job` is still the writer's, and while it has a later save
-# of the same game an earlier failure waits: that one may land. Without a failed
-# claim this starts no program and no subshell.
+# game. A claim with a `job` is still the writer's. While one has a later save of
+# the same game, an earlier failure waits, but only once: that one may land, and
+# a game played again and again always has one. Without a failed claim this
+# starts no program and no subshell.
+# Known limit: a claim with only a battery save is never marked `superseded`, so
+# it can be named once although a newer save is safe. Power off does the same.
 SAVE_TOLD=${BIRD_SAVE_TOLD:-/run/bird/save-told}
+SAVE_WAITED=${BIRD_SAVE_WAITED:-/run/bird/save-waited}
 save_notice() {
 	local claim id file name names= writing=$'\n' failed=()
 	for claim in "$CONTENT_STATE_DIR"/unsaved-*; do
@@ -343,9 +347,16 @@ save_notice() {
 		[ ! -f "$claim/job" ] || writing+=$(claim_name "$claim")$'\n'
 	done
 	for claim in "${failed[@]}"; do
+		id=${claim##*/unsaved-}
 		name=$(claim_name "$claim")
-		case "$writing" in *$'\n'"$name"$'\n'*) continue ;; esac
-		: >"$SAVE_TOLD-${claim##*/unsaved-}"
+		case "$writing" in
+			*$'\n'"$name"$'\n'*)
+				[ -e "$SAVE_WAITED-$id" ] || { : >"$SAVE_WAITED-$id"; continue; }
+				;;
+		esac
+		# The writer marks this before it drops the claim that saved it.
+		[ -d "$claim" ] && [ ! -e "$claim/superseded" ] || continue
+		: >"$SAVE_TOLD-$id"
 		case $'\n'"$names" in *$'\n'"$name"$'\n'*) ;; *) names+=$name$'\n' ;; esac
 	done
 	[ -n "$names" ] || return 0
