@@ -90,7 +90,8 @@ void unpack(u64 arrived, u64 to_come)
 				place();
 			return;
 		}
-		if (arrived - used < need)
+		/* used begins behind the mark, before anything has arrived. */
+		if (arrived < used + need)
 			return;
 		if (to_come && counter() + BLOCK_KB * UNPACKING > until)
 			return;
