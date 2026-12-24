@@ -78,7 +78,8 @@ with tempfile.TemporaryDirectory() as tmp:
             re.finditer(r"\] (\S+) +PROGBITS +\w+ (\w+) (\w+)", where)}
     assert part[".start"][1] < BLOCK < part[".text"][1] and part[".later"][1] == 4*BLOCK
     assert part[".start"][0] < part[".text"][0] < part[".later"][0] < part[".rodata"][0]
-    line, = blocks(tmp, ["/laid"])
+    line, named, comment = blocks(tmp, ["/laid", "PSP /laid", "# /laid"])
+    assert named == "PSP " + line and comment == "# /laid"
     needed = set()
     for text in line.split()[1:]:
         first, _, last = text.partition("-")

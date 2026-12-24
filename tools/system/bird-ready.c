@@ -14,7 +14,7 @@
  *   bird-ready start     prepare and finish in one go, as every start does
  *   bird-ready picture   the rest of the release check: the menu's background
  *   bird-ready unpack    the files of any first game, in memory before one is chosen
- *   bird-ready last      the core and the file of the game played last
+ *   bird-ready last      the program and the file of the game played last, then the kiosk
  *
  * test-bird-ready.py runs the scripts and this on the same card and compares. */
 #define _GNU_SOURCE
@@ -735,30 +735,44 @@ static void unpack(char *list)
             in_memory(strsep(&line, " "), 1, false, line);
 }
 
-/* What the game played last needs on top: its core, on the line of its folder
- * ("GB /usr/lib/..."), and the game itself. One above 32 MB is a disc, which a core reads
- * as it goes. None of it helps another game, so this ends when one starts. */
+/* The files on the lines that begin with this name, "GB /usr/lib/...". They only help some
+ * games, so they give way when one starts. */
+static void group(const char *list, const char *name, size_t length)
+{
+    for (size_t n; *list; list += n + !!list[n]) {
+        char line[512], *parts = line;
+        n = strcspn(list, "\n");
+        if (n > length + 1 && n - length <= sizeof line && !strncmp(list, name, length) && list[length] == ' ') {
+            snprintf(line, sizeof line, "%.*s", (int)(n - length - 1), list + length + 1);
+            in_memory(strsep(&parts, " "), 1, true, parts);
+        }
+    }
+}
+
+/* What the game played last needs on top: the program of its folder and the game itself.
+ * One above 32 MB is a disc, which a core reads as it goes. Then what all the others show
+ * their picture with: the kiosk. */
 static void last_game(char *list)
 {
     char recent[8193], *rest = recent, *game = NULL;    /* newest last, the menu's own limit */
     int file = open(path(RECENT), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
-    if (file < 0)
-        return;
-    if (lseek(file, 1 - (off_t)sizeof recent, SEEK_END) < 0)
-        lseek(file, 0, SEEK_SET);
-    ssize_t size = read(file, recent, sizeof recent - 1);
-    close(file);
+    ssize_t size = 0;
+    if (file >= 0) {
+        if (lseek(file, 1 - (off_t)sizeof recent, SEEK_END) < 0)
+            lseek(file, 0, SEEK_SET);
+        size = read(file, recent, sizeof recent - 1);
+        close(file);
+    }
     recent[size > 0 ? size : 0] = 0;
     for (char *line; (line = strsep(&rest, "\n"));)
         if (!strncmp(line, GAMES, strlen(GAMES)))
             game = line;
     size_t folder = game ? strcspn(game + strlen(GAMES), "/") : 0;
-    if (!folder)
-        return;
-    for (char *line; (line = strsep(&list, "\n"));)
-        if (!strncmp(line, game + strlen(GAMES), folder) && line[folder] == ' ')
-            in_memory(line + folder + 1, 1, true, NULL);
-    in_memory(game, 128 << 10, true, NULL);
+    if (folder) {
+        group(list, game + strlen(GAMES), folder);
+        in_memory(game, 128 << 10, true, NULL);
+    }
+    group(list, "kiosk", 5);
 }
 
 int main(int argc, char **argv)

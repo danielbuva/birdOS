@@ -274,8 +274,9 @@ class Ready(unittest.TestCase):
         one, two = made("usr/lib/one", (1 << 20) + 5), made("usr/lib/two", 3 << 17)
         core, other = made("usr/lib/libretro/a_libretro.so", 1 << 20), made("usr/lib/libretro/b_libretro.so", 1 << 20)
         game = made("storage/roms/GB/Sub (E)/A game.gb", 1 << 20)
+        kiosk, psp = made("usr/bin/bird-kiosk", 3 << 17), made("usr/bin/ppsspp", 1 << 20)
         color, disc = made("storage/roms/GBC/A game.gbc", 1 << 20), made("storage/roms/GB/Disc.gb", (32 << 20) + 1)
-        files = [one, two, core, other, game, color, disc]
+        files = [one, two, core, other, game, color, disc, kiosk, psp]
         cold = not any(any(blocks(file)) for file in files)
         order, recent = self.root/"usr/lib/bird/first-game", self.root/"storage/bird-data/Bird/state/recent.txt"
 
@@ -305,18 +306,23 @@ class Ready(unittest.TestCase):
         order.write_text("/usr/lib/one\n/usr/lib/two\nGBC /usr/lib/libretro/b_libretro.so\nGB /usr/lib/libretro/a_libretro.so")
         recent.unlink(missing_ok=True)
         check("last")       # nothing played yet
+        with order.open("a") as f:
+            f.write("\nkiosk /usr/bin/bird-kiosk\nPSP /usr/bin/ppsspp 0-3 4-7\nkiosk\nkiosk \nkiosks /usr/lib/one\n"
+                    "GB " + "/x"*300 + "\nGB /usr/lib/missing 1\nPSP /usr/bin/ppsspp 7")
+        check("last", kiosk)
         recent.parent.mkdir(parents=True, exist_ok=True)
         for text, loaded in (
                 ("", []), ("\n\napp:clock\n", []), ("/storage/roms/", []), ("/storage/roms//x\n", []),
                 ("/storage/roms/GBC/A game.gbc\n\n/storage/roms/GB/Sub (E)/A game.gb\n\napp:clock\n", [core, game]),
                 ("/storage/roms/GB/Sub (E)/A game.gb\n\n/storage/roms/GBC/A game.gbc", [other, color]),
                 ("/storage/roms/GB/Gone.gb\n", [core]), ("/storage/roms/GB/Disc.gb\n", [core]),
+                ("/storage/roms/PSP/Gone.iso\n", [psp]),
                 ("/storage/roms/G/x\n", []), ("/storage/roms/GB\n", [core]),
                 ("/storage/roms/GBC/A game.gbc\n\n" + "/storage/roms/GB/Sub (E)/A game.gb\n\n"*4000, [core, game]),
                 ("/storage/roms/GB/Sub (E)/A game.gb\n\n" + "app:clock\n\n"*4000, [])):
             with self.subTest(text):
                 recent.write_text(text)
-                check("last", *loaded)
+                check("last", kiosk, *loaded)
         # A game that starts needs the card for itself. What every game shares goes on.
         lease = self.root/"run/bird/content-runner-1-2.state"
         lease.parent.mkdir(parents=True, exist_ok=True)
@@ -325,7 +331,7 @@ class Ready(unittest.TestCase):
                             ("content-runner-1-2.tmp", False)):
             lease = lease.with_name(name)
             lease.write_text("")
-            check("last", *([] if stops else [core, game]))
+            check("last", *([] if stops else [core, game, kiosk]))
             check("unpack", one, two)
             lease.unlink()
 

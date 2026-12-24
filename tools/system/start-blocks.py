@@ -3,7 +3,8 @@
 
 start-blocks.py ROOT <first-game.txt. Only a program laid out by start-order.awk has a
 section .start; there the other code, the constants that wait (.later) and the exception
-tables stay on the card: "/usr/bin/retroarch 0-14 48-56 65". Every other line stays as it is.
+tables stay on the card: "/usr/bin/retroarch 0-14 48-56 65". A name may stand before the path,
+"PSP /usr/bin/ppsspp". Every other line stays as it is.
 """
 import pathlib
 import struct
@@ -37,8 +38,9 @@ def blocks(data):
 if __name__ == "__main__":
     root = pathlib.Path(sys.argv[1]).resolve()
     for line in sys.stdin.read().splitlines():
-        if line.startswith("/"):
-            file = pathlib.Path(str(root) + line)
+        path = line.rpartition(" ")[2]
+        if path.startswith("/") and line[0] != "#":
+            file = pathlib.Path(str(root) + path)
             if file.is_file():
                 line += "".join(f" {a}-{b}" if b > a else f" {a}" for a, b in blocks(file.read_bytes()))
         print(line)
