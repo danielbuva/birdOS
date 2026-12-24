@@ -264,6 +264,7 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
         open(L+'mode', 'w').write(''); open(L+'scene', 'w').close()
     if os.path.exists(L+'many.pcm') and not cross: o['breaks'] = breaks(L+'many.pcm')
     o['saves'] = saves(rel)
+    if arm == 'old' and not cross and 'crash' not in o and o['saves']: s = json.loads(r(L+'seeds') or '{}'); s[rel] = o['saves']; open(L+'seeds', 'w').write(json.dumps(s))   # the installed core's own, for SEED=keep
     o['kernel'] = [l[:200] for l in sp.run(['dmesg'], capture_output=True, text=True).stdout.splitlines() if re.match(r'\[ *([\d.]+)\]', l) and float(re.match(r'\[ *([\d.]+)\]', l)[1]) > float(mark) and re.search('segfault|unhandled|panfrost|gpu|oom|killed', l, re.I)][:6]
     for s, d in keep[0]: write(f'{name}-{s}', d)
     for d in keep[1]: write(f'{name}-speed', d, True)
@@ -274,7 +275,8 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
 assert not SCENES or os.path.isdir(SCENES), 'no positions'; os.makedirs(L+'shots', exist_ok=True); done = {(d['game'], d['arm']) for d in map(json.loads, open(out))} if os.path.exists(out) else set()
 for n, rel in enumerate(x.strip() for x in open(games) if x.strip()):
     if SCENES and not (rel.startswith('PSP/') and os.path.isfile(f'{SCENES}/{short(rel)}.ppst')): print('no position for', rel, short(rel), file=sys.stderr); continue
-    if os.environ.get('SEED') and (rel, 'seed') not in done: once(rel, 'old', seed=True)
+    # SEED=1: the installed core plays first. SEED=keep: only when the save here is no longer the one it left
+    if os.environ.get('SEED') and (rel, 'seed') not in done and not (os.environ['SEED'] == 'keep' and saves(rel) and json.loads(r(L+'seeds') or '{}').get(rel) == json.loads(json.dumps(saves(rel)))): once(rel, 'old', seed=True)
     for arm in arms if n % 2 == 0 or os.environ.get('SEED') else arms[::-1]:
         if not os.path.exists(f'{L}arms/{arm}/binds'): sys.exit('nothing to lay over for '+arm)
         if os.path.exists(L+'stop'): sys.exit('stopped')
