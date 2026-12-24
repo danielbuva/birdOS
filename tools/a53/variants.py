@@ -47,7 +47,7 @@ class Lab:
         self.home, self.spec = spec.resolve().parent, json.loads(spec.read_text())
         self.out, self.plugin, self.qemu = out.resolve(), Path(plugin).resolve(), Path(qemu).resolve()
         self.pool = concurrent.futures.ThreadPoolExecutor(jobs)
-        self.known, self.same = {}, {}
+        self.known, self.same, self.whole = {}, {}, {}
         self.names = [k for k in self.spec['knobs'] if k not in self.spec.get('blind', [])]
         self.start = tuple(v[0] for v in self.spec['knobs'].values())
 
@@ -80,7 +80,7 @@ class Lab:
             done = subprocess.run([self.qemu, '-plugin', f'{self.plugin},out={trace}', program, *self.spec[run]], cwd=self.home, capture_output=True, text=True)
             if done.returncode:
                 print(f'  WRONG RESULT: {self.text(form)}: {(done.stdout + done.stderr)[-300:].strip()}', file=sys.stderr)
-            self.same[code] = None if done.returncode else counted(trace, self.spec['count'])
+            self.same[code], self.whole[code] = (None, None) if done.returncode else counted(trace, self.spec['count'])
         return self.same[code]
 
     def costs(self, forms):
@@ -115,15 +115,17 @@ class Lab:
 
 
 def counted(trace, wanted):
-    total, wanted = 0, re.compile(wanted)
+    """The cycles of the wanted functions, and of the whole program."""
+    total, whole, wanted = 0, 0, re.compile(wanted)
     for path, lines in cycles.read(trace).items():
         names = cycles.functions(path)
         starts = [a for a, _ in names]
         for address, (_, some, _, _) in lines.items():
+            whole += some
             n = bisect.bisect(starts, address) - 1
             if n >= 0 and wanted.search(names[n][1]):
                 total += some
-    return total
+    return total, whole
 
 
 def history():
@@ -166,13 +168,17 @@ def search(a):
         print(f"{'?' if form in extra else ' '} " + '  '.join(f'{k} {v:+.2f}%' for k, v in change.items()) + f'  {lab.text(form)}')
     print(f'Earlier predictions were {usual:.1f} points off in the middle, {most:.1f} at most. "?" is a form the model can\'t judge.')
     # Every program that differs, the present form first. A handheld runs them all.
-    every = {}
+    # It measures all of a program, so `read` compares with the whole and not with the functions alone.
+    def whole(form):
+        program = Path(lab.spec['program'].format(out=lab.folder(form)))
+        return lab.whole[hashlib.sha256(program.read_bytes()).hexdigest(), 'run']
+    every, all_of_it = {}, whole(lab.start)
     for form in [lab.start, *extra, *lab.known]:
         if lab.known[form]:
             program = Path(lab.spec['program'].format(out=lab.folder(form)))
             every.setdefault(hashlib.sha256(program.read_bytes()).hexdigest()[:12], {
                 'form': dict(zip(lab.spec['knobs'], form)), 'text': lab.text(form), 'program': str(program),
-                'change': round(100 * (lab.known[form] / first - 1), 2), 'blind': form in extra})
+                'change': round(100 * (lab.known[form] / first - 1), 2), 'whole': round(100 * (whole(form) / all_of_it - 1), 2), 'blind': form in extra})
     (lab.out / 'result.json').write_text(json.dumps({
         'name': lab.spec['name'], 'knobs': lab.spec['knobs'], 'run': [Path(x).name for x in lab.spec['run']],
         'files': [str(lab.home / x) for x in lab.spec.get('files', [])], 'all': [{'id': k, **v} for k, v in every.items()]}, indent=1) + '\n')
@@ -235,6 +241,8 @@ def effects(forms, value, knobs):
 def read(a):
     result = json.loads((a.out / 'result.json').read_text())
     forms = {f['id']: f for f in result['all']}
+    for f in result['all']:
+        f.setdefault('whole', f['change'])       # a search before 2026-12-24
     changes, rows = measured(a.runs.read_text().splitlines(), result['all'][0]['id'])
     for row in rows:
         if 'failed' in row:
@@ -246,22 +254,22 @@ def read(a):
     print(f"{len(seen)} of {len(forms)} forms, {max(f['n'] for f in seen[1:])} runs each. The present form varies by {seen[0]['spread']:.2f}% (middle)\n")
     print('measured  estimate')
     for f in sorted(seen, key=lambda f: f['measured'])[:a.top]:
-        print(f"{f['measured']:+7.2f}%  {f['change']:+7.2f}%{'?' if f['blind'] else ' '} {f['text']}")
+        print(f"{f['measured']:+7.2f}%  {f['whole']:+7.2f}%{'?' if f['blind'] else ' '} {f['text']}")
     judged = [f for f in seen[1:] if not f['blind']]
-    wrong = sorted(abs(f['measured'] - f['change']) for f in judged)
+    wrong = sorted(abs(f['measured'] - f['whole']) for f in judged)
     if wrong:
         best = min(judged, key=lambda f: f['measured'])
-        place = 1 + sum(f['change'] < best['change'] for f in judged)
+        place = 1 + sum(f['whole'] < best['whole'] for f in judged)
         print(f'\nEstimates were {middle(wrong):.2f} points off in the middle, {wrong[-1]:.2f} at most. Of the forms it could judge, the best on the unit was number {place} for it.')
     print('\nEach choice alone, in points (middle of the pairs that differ in nothing else):\nmeasured  estimate  pairs')
-    real, thought = effects(seen, lambda f: f['measured'], result['knobs']), effects(seen, lambda f: f['change'], result['knobs'])
+    real, thought = effects(seen, lambda f: f['measured'], result['knobs']), effects(seen, lambda f: f['whole'], result['knobs'])
     for key in sorted(real, key=lambda k: middle(real[k])):
         print(f'{middle(real[key]):+8.2f}  {middle(thought[key]):+8.2f}  {len(real[key]):5}  {key[0]}={key[1]}')
     if a.save:
-        kept = sorted(seen[1:], key=lambda f: f['measured'])[:1] + sorted(judged, key=lambda f: f['change'])[:1]
+        kept = sorted(seen[1:], key=lambda f: f['measured'])[:1] + sorted(judged, key=lambda f: f['whole'])[:1]
         with HISTORY.open('a') as log:
             for f in {f['id']: f for f in kept}.values():
-                log.write(json.dumps({'what': f"{result['name']}: {f['text']}", 'unit': a.unit, 'predicted': f['change'], 'measured': round(f['measured'], 2),
+                log.write(json.dumps({'what': f"{result['name']}: {f['text']}", 'unit': a.unit, 'predicted': f['whole'], 'measured': round(f['measured'], 2),
                                       **({'blind': True} if f['blind'] else {})}) + '\n')
 
 

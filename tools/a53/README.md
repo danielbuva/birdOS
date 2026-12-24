@@ -24,7 +24,6 @@ phase lead keeps this table true.
 | Films on the video decoder ([VIDEO_DECODE](../../docs/VIDEO_DECODE.md#trial-on-b)) | `--arm decoder` | play-trace for core time and wakeups, MPV's own count of dropped pictures | The decoder's own clock and power |
 | RetroArch's cost per frame ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | [frame-cost](#cost-of-a-frame-offline): instructions and bytes, exact on any host | Time and cache misses: play-trace on B |
 | Only the pads that exist ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | frame-cost for the count. [check-input.py](../system/check-input.py): two builds read the same buttons, also with pads that come and go | Real pads: [B25](../../docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power) |
-| RetroArch's vector sound code ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | `vector_sound=1` build | frame-cost for the count. [check-vector-sound.py](../system/check-vector-sound.py): the same samples | Ears and battery: B20 |
 | Preemptive frames ([RETROARCH_LATENCY](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)) | `--arm preempt` | [check-runahead.py](../system/check-runahead.py): is the core exact. Probe for press to picture, play-trace for late pictures at a press | |
 | PipeWire and press to sound ([AUDIO_SESSION](../../docs/AUDIO_SESSION.md)) | `--arm q256` | Probe: `W`, the first buffer with sound in it that RetroArch hands to PipeWire. play-trace for the sound threads' wakeups | Underruns inside a real game: press-sound plays its own programs |
 | Buffers under 64 ms, and SDL's sound ([steps](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit)) | `audio_latency`, `SDL_AUDIO_SAMPLES` | [press-sound](#press-to-sound-isolated-lab-only): button to the speaker's monitor through the whole server, gaps, card underruns, the least that was left. In a RetroArch core and in an SDL program | Headphones on a radio link |
@@ -286,6 +285,9 @@ python3 -B tools/a53/variants.py read "$out/forms" runs.jsonl --unit B --save
 [try_all.py](try_all.py) runs a kit for hours with nobody there. It writes one line after each run, waits while the
 battery is under 22%, a sensor is over 72 °C or a game runs, goes on after a stop, holds the clock and
 puts it back. `read` compares each run with the present form in the same round, and shows what each choice alone changes.
+A unit measures the whole program, so `read` compares with the estimate for the whole and not for the counted functions
+alone. The kit must keep the search's arguments: two Dreamcast kits ran another scene and looked 6 to 19 points off, while
+the same run was 1 to 2 off.
 `--save` adds the best measured and the best estimated form to `predictions.jsonl`, so every later search
 says how far off the estimates usually are.
 
