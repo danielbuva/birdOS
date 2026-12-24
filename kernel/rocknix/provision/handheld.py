@@ -445,6 +445,9 @@ def apply(card, path, trust):
     if card.number(card.running) < desc["follows"]:
         console.tell("THIS UPDATE IS TOO NEW", "INSTALL AN EARLIER ONE FIRST")
         return 0
+    if u.start_file(card.flash) not in desc["boot"]:
+        console.tell("THIS UPDATE DOES NOT", "SUPPORT THIS SCREEN")
+        return 0
     question = "ADD THE CHOSEN PARTS?" if adding else "INSTALL THIS UPDATE?"
     # Whoever had it downloaded over Wi-Fi said yes to both, and may have walked away.
     agreed = os.environ.get("BIRD_UPDATE_AGREED") == desc["release"]

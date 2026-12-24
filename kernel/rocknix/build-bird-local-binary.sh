@@ -27,7 +27,6 @@ COMPONENT is one of:
   bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester bird-click
   bird-early-fifo bird-early-init bird-wait-tf1 bird-hand-over bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
   bird-grow
-  bird-panel
   bird-rescue (needs BIRD_RESCUE_TRUST_DIR, see provision/rescue.py)
 EOF
 }
@@ -306,11 +305,6 @@ compile_worker() {
 			STATIC_ERROR='first-start grow tool is not static AArch64'
 			INTERP_ERROR='first-start grow tool unexpectedly has an interpreter'
 			;;
-		bird-panel)
-			SOURCE_PATH=$ROOT/launcher/bird-panel.c
-			STATIC_ERROR='panel check is not static AArch64'
-			INTERP_ERROR='panel check unexpectedly has an interpreter'
-			;;
 		bird-rescue)
 			SOURCE_PATH=$ROOT/launcher/bird-rescue.c
 			INCLUDE_LAUNCHER=1
@@ -379,7 +373,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-click|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-click|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

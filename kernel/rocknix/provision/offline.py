@@ -41,7 +41,10 @@ SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
 GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
 FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer.
-PLACED = {"KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
+# The revised screen's display tree and the start file that names it (docs/UNIT_SETUP.md).
+# In update/, which no start reads whole and every earlier updater accepts.
+PANEL2, PANEL2_TREE = "update/panel2.conf", "update/panel2.img"
+PLACED = {"KERNEL", "dtb.img", "panel2.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
 # bird/ as one file with the menu's background beside it (packed.py). A release has these two or the folder.
 PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
 # Start archives with an added theme's menu in place of ours (themes.py). They
@@ -186,9 +189,36 @@ def selected(selector):
     ids = re.findall(r"\bbird_release=(\S+)", text)
     require(len(ids) == 1, "invalid selector")
     name = release_id(ids[0])
-    for directive, file in (("LINUX", "KERNEL"), ("FDT", "dtb.img"), ("INITRD", "bird-initramfs.cpio.gz")):
+    for directive, files in (("LINUX", ("KERNEL",)), ("FDT", ("dtb.img", PANEL2_TREE)),
+                             ("INITRD", ("bird-initramfs.cpio.gz",))):
         values = re.findall(rf"^\s*{directive}\s+(\S+)", text, re.M | re.I)
-        require(values == [f"/bird-releases/{name}/{file}"], "split selector")
+        require(len(values) == 1 and values[0] in [f"/bird-releases/{name}/{file}" for file in files],
+                "split selector")
+    return name
+
+
+def second_panel(text, release):
+    """A build's start file for the revised screen: the same but for the tree."""
+    tree = f"/bird-releases/{release}/dtb.img".encode()
+    require(text.count(tree) == 1, "invalid selector")
+    return text.replace(tree, f"/bird-releases/{release}/{PANEL2_TREE}".encode())
+
+
+def start_file(flash):
+    """Which start file of a build this card uses. The one it starts with is the
+    only record of its screen. Without a readable one: the original screen's, and
+    the held keys ask the screen again."""
+    try:
+        name = selected(flash/SELECTOR)
+        text = (flash/SELECTOR).read_bytes()
+    except (OSError, ValueError):
+        return SELECTOR
+    return PANEL2 if f"/bird-releases/{name}/{PANEL2_TREE}".encode() in text else SELECTOR
+
+
+def fits_screen(flash, desc):
+    name = start_file(flash)
+    require(name in desc["boot"], "this version does not support this handheld's screen")
     return name
 
 
@@ -291,6 +321,10 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
         require(files == expected["boot"] and managed == listed, "altered bundle")
     release = selected(boot/SELECTOR)
     require(plain_selector(boot/SELECTOR)[1] is None, "a build starts its own menu")
+    own = (boot/SELECTOR).read_bytes()
+    require(PANEL2_TREE.encode() not in own and (PANEL2 in files) == (PANEL2_TREE in files)
+            and (PANEL2 not in files or (boot/PANEL2).read_bytes() == second_panel(own, release)),
+            "invalid start file for the revised screen")
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
     rows = [line.split("\t") for line in (boot/manifest).read_text().splitlines()]
@@ -1249,7 +1283,7 @@ def installed_build(flash, data, public, release=None):
     require(intact, "installed files differ from their signed description: repair the build first")
     if release is None:
         plain, theme = plain_selector(flash/SELECTOR)
-        require((boot/SELECTOR).read_bytes() == plain
+        require((boot/start_file(flash)).read_bytes() == plain
                 and (theme is None or (flash/THEMES/name/f"{theme}.cpio.gz").is_file()), "damaged selector")
     return desc
 
@@ -1272,6 +1306,7 @@ def publish_description(bundle, data, desc):
 
 def select_build(flash, data, desc, public):
     boot, _ = paths(flash, data, desc["release"])
+    start = fits_screen(flash, desc)
     check_selector_scratch(flash)
     ready(flash)
     # Builds before the shared save folders write elsewhere. After any switch
@@ -1280,7 +1315,7 @@ def select_build(flash, data, desc, public):
     if os.path.lexists(marker):
         marker.unlink()
         sync_volume(marker.parent)
-    publish(boot/SELECTOR, flash/SELECTOR, desc["boot"][SELECTOR], flash/"extlinux"/SCRATCH)
+    publish(boot/start, flash/SELECTOR, desc["boot"][start], flash/"extlinux"/SCRATCH)
     require(installed_build(flash, data, public) == desc, "activation failed")
 
 
@@ -1288,6 +1323,7 @@ def install_build(flash, data, bundle, public, *, loader=None, checkpoint=lambda
                   capacity=lambda path: shutil.disk_usage(path).free):
     target = verify_build(bundle, public, loader)
     active = installed_build(flash, data, public)
+    fits_screen(flash, target)
     boot, runtime = paths(flash, data, target["release"])
     wanted = wanted_packs(data, target, paths(flash, data, active["release"])[1])
     held = present_packs(target, runtime)
@@ -1420,6 +1456,7 @@ def repair_build(flash, data, bundle, public, *, loader=None,
     """Rewrite only missing or damaged files of this exact build, then its selector."""
     target = verify_build(bundle, public, loader)
     boot, runtime = check_restore_target(flash, data, tree_of(target))
+    start = fits_screen(flash, target)
     ready(flash)
     drop_gap(boot)
     charged = {}
@@ -1447,7 +1484,7 @@ def repair_build(flash, data, bundle, public, *, loader=None,
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)
     publish_description(bundle, data, target)
-    if not (os.path.lexists(flash/SELECTOR) and record(flash/SELECTOR) == target["boot"][SELECTOR]):
+    if not (os.path.lexists(flash/SELECTOR) and record(flash/SELECTOR) == target["boot"][start]):
         select_build(flash, data, target, public)
     require(installed_build(flash, data, public) == target, "repair failed")
     return dict(action="repaired", release=target["release"], kernel_pieces=kernel_pieces(boot))
