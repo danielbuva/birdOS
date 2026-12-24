@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// A card going in and out of the second slot: the kernel's report, bird-dev watch, PID 1's
+/// restart of bird-second-card, the script itself, the index, and a game chosen meanwhile.
+/// Copied by hand from bird-dev.c (watch), bird-init.c (control, exited), bird-second-card.py
+/// (settle, attach, RENEW) and bird-owner.h (second_ready).
+namespace sm
+
+/// Someone inside bird-second-card.py. `at`: 0 not there, 1 wants the lock, 2 has it,
+/// 3 read which card is in and has detached the old one, 4 read its partitions,
+/// 5 waits for the game to end, 6 wants the index's lock, 7 has it and read the state, 8 ends.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Settle { pub at: u8, pub seq: u8, pub whole: bool }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Slot2 {
+    /// The card in the slot: 0 none, else which insertion. `scan`: its partitions are not known yet.
+    pub card: u8,
+    pub scan: bool,
+    /// Insertions so far, removals and games still to come.
+    pub puts: u8,
+    pub plays: u8,
+    /// Kernel reports bird-dev has not read, and whether it waits for PID 1's answer.
+    pub news: u8,
+    pub asking: bool,
+    /// The service: 0 waiting for the start's own work, 1 running, 2 stopping, 3 done.
+    pub st: u8,
+    pub again: bool,
+    pub ordered: bool,
+    pub s: Settle,
+    /// The launch's own attach: 0 at none. `game`: 0 none, 1 in second_ready, 2 plays.
+    pub g: Settle,
+    pub game: u8,
+    /// second-card.json: whose it is, and whether its partitions were seen. The list: the same.
+    pub known: u8,
+    pub good: bool,
+    pub list: u8,
+    pub list_good: bool,
+    pub stuck: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum K {
+    Put, Pull, Scanned, Hear, Answer, Ordered, Lock { game: bool }, Look { game: bool }, Parts { game: bool },
+    Write { game: bool }, Renew, IndexLock, IndexDone, Ended, Killed, Choose, Launched, GameEnds, Hang,
+}
+
+@derive(Copy)
+pub struct Swap {
+    pub puts: u8 = 2u8,
+    pub plays: u8 = 1u8,
+    /// Proposal: a card whose partitions changed since is looked at again.
+    pub compare_parts: bool = false,
+    /// Planted mistakes: PID 1 forgets a restart that comes while it stops the old run, and
+    /// the lock outlives the killed run.
+    pub forget_restart: bool = false,
+    pub lock_stays: bool = false,
+    /// Only look for a standstill, not at what the menu shows.
+    pub only_asleep: bool = false,
+    /// A read of a pulled card that never comes back, not even for KILL.
+    pub may_hang: bool = false,
+}
+
+pub fn nobody() -> Settle { Settle { at: 0u8, seq: 0u8, whole: false } }
+
+/// Who holds second-card.lock: from the lock to the end of settle().
+pub fn holds(x: Settle) -> bool { x.at >= 2u8 && x.at <= 4u8 }
+
+pub fn of(s: Slot2, game: bool) -> Settle { if game { s.g } else { s.s } }
+
+pub fn put_back(s: Slot2, game: bool, x: Settle) -> Slot2 {
+    let t = s
+    if game { t.g = x } else { t.s = x }
+    t
+}
+
+/// settle() is over: the launch's caller goes on, the service execs RENEW.
+pub fn settled_now(s: Slot2, game: bool) -> Slot2 {
+    let t = s
+    if game { t.g = nobody() } else { t.s.at = 5u8 }
+    t
+}
+
+/// bird-init.c, start(): a new run of the service.
+pub fn begin_run(s: Slot2) -> Slot2 {
+    let t = s
+    t.st = 1u8
+    t.again = false
+    t.s = Settle { at: 1u8, seq: 0u8, whole: false }
+    t
+}
+
+/// Nothing is on its way any more.
+pub fn quiet(s: Slot2) -> bool {
+    s.news == 0u8 && !s.asking && !s.scan && s.st == 3u8 && s.game == 0u8 && s.ordered
+}
+
+/// What the menu shows is what is in the slot.
+pub fn right(s: Slot2) -> bool {
+    s.known == s.card && s.list == s.card && (s.card == 0u8 || (s.good && s.list_good))
+}
+
+impl verify.Named<K> for Swap {
+    fn action_name(_m: Self, a: K) -> str {
+        match (a) {
+            K.Put => "a card goes in: its disk is there, its partitions not yet",
+            K.Pull => "the card is pulled",
+            K.Scanned => "the kernel knows its partitions and reports the card",
+            K.Hear => "bird-dev reads a report and asks PID 1 for a restart",
+            K.Answer => "PID 1 restarts the service and answers",
+            K.Ordered => "the start's own work is done",
+            K.Lock { game } => if game { "the launch gets the lock" } else { "the service gets the lock" },
+            K.Look { game } => if game { "the launch looks which card is in" } else { "the service looks which card is in" },
+            K.Parts { game } => if game { "the launch reads its partitions" } else { "the service reads its partitions" },
+            K.Write { game } => if game { "the launch writes down the card" } else { "the service writes down the card" },
+            K.Renew => "no game runs: the index may start",
+            K.IndexLock => "the index gets its lock and reads which card is attached",
+            K.IndexDone => "the index writes the list",
+            K.Ended => "the service ends",
+            K.Killed => "the stopped run is gone",
+            K.Choose => "a game of the second card is chosen",
+            K.Launched => "the game plays, or the screen says it is not there",
+            K.GameEnds => "the game ends",
+            K.Hang => "a read of the card never comes back",
+        }
+    }
+}
+
+impl verify.Model<Slot2, K> for Swap {
+    fn init(m: Self, mut out: Vec<Slot2>) {
+        out.push(Slot2 { card: 0u8, scan: false, puts: m.puts, plays: m.plays, news: 0u8, asking: false, st: 0u8,
+            again: false, ordered: false, s: nobody(), g: nobody(), game: 0u8, known: 0u8, good: false,
+            list: 0u8, list_good: false, stuck: false })
+    }
+
+    fn actions(m: Self, s: Slot2, mut out: Vec<K>) {
+        if s.card == 0u8 && s.puts > 0u8 { out.push(K.Put) }
+        if s.card != 0u8 && !s.scan { out.push(K.Pull) }
+        if s.scan { out.push(K.Scanned) }
+        if s.news > 0u8 && !s.asking { out.push(K.Hear) }
+        if s.asking { out.push(K.Answer) }
+        if !s.ordered { out.push(K.Ordered) }
+        let locked = holds(s.s) || holds(s.g)
+        for who: u8 in 0..2u8 {
+            let game = who == 1u8
+            let x = of(s, game)
+            // The service's hung process does nothing more.
+            if !game && (s.stuck || s.st != 1u8) { continue }
+            if x.at == 1u8 && !locked { out.push(K.Lock { game }) }
+            if x.at == 2u8 { out.push(K.Look { game }) }
+            if x.at == 3u8 { out.push(K.Parts { game }) }
+            // Mounting the disk waits for the scan: both open it.
+            if x.at == 4u8 && !(s.scan && s.card == x.seq) { out.push(K.Write { game }) }
+        }
+        if s.st == 1u8 && !s.stuck {
+            if s.s.at == 5u8 && s.game != 2u8 { out.push(K.Renew) }
+            if s.s.at == 6u8 { out.push(K.IndexLock) }
+            if s.s.at == 7u8 { out.push(K.IndexDone) }
+            if s.s.at == 8u8 { out.push(K.Ended) }
+            if m.may_hang && (s.s.at == 3u8 || s.s.at == 4u8) { out.push(K.Hang) }
+        }
+        if s.st == 2u8 && !s.stuck { out.push(K.Killed) }
+        if s.game == 0u8 && s.plays > 0u8 { out.push(K.Choose) }
+        if s.game == 1u8 && s.g.at == 0u8 { out.push(K.Launched) }
+        if s.game == 2u8 { out.push(K.GameEnds) }
+    }
+
+    fn step(m: Self, s: Slot2, a: K) -> Option<Slot2> {
+        let t = s
+        match (a) {
+            K.Put => {
+                t.puts = s.puts - 1u8
+                t.card = m.puts - t.puts
+                t.scan = true
+            },
+            K.Pull => {
+                t.card = 0u8
+                t.news = s.news + 1u8
+            },
+            K.Scanned => {
+                t.scan = false
+                t.news = s.news + 1u8
+            },
+            K.Hear => {
+                t.news = s.news - 1u8
+                t.asking = true
+            },
+            K.Answer => {
+                // control(): stop(), then start once it has ended.
+                t.asking = false
+                if s.st == 1u8 {
+                    t.st = 2u8
+                    t.again = true
+                } else if s.st == 2u8 {
+                    t.again = !m.forget_restart
+                } else if s.ordered {
+                    t = begin_run(t)
+                } else {
+                    t.st = 0u8
+                }
+            },
+            K.Ordered => {
+                t.ordered = true
+                if s.st == 0u8 { t = begin_run(t) }
+            },
+            K.Lock { game } => {
+                let x = of(s, game)
+                x.at = 2u8
+                t = put_back(t, game, x)
+            },
+            K.Look { game } => {
+                let x = of(s, game)
+                let same = s.known != 0u8 && s.known == s.card
+                // The proposal: the same card, but not what was there when it was written down.
+                if m.compare_parts && !s.good && !s.scan { same = false }
+                if s.card != 0u8 && same {
+                    t = settled_now(t, game)
+                } else {
+                    t.known = 0u8
+                    t.good = false
+                    if s.card == 0u8 {
+                        t = settled_now(t, game)
+                    } else {
+                        x.at = 3u8
+                        x.seq = s.card
+                        t = put_back(t, game, x)
+                    }
+                }
+            },
+            K.Parts { game } => {
+                let x = of(s, game)
+                x.whole = s.card == x.seq && !s.scan
+                x.at = 4u8
+                t = put_back(t, game, x)
+            },
+            K.Write { game } => {
+                let x = of(s, game)
+                t.known = x.seq
+                t.good = x.whole
+                t = settled_now(t, game)
+            },
+            K.Renew => { t.s.at = 6u8 },
+            K.IndexLock => {
+                t.s.at = 7u8
+                t.s.seq = s.known
+                t.s.whole = s.good
+            },
+            K.IndexDone => {
+                t.list = s.s.seq
+                t.list_good = s.s.whole
+                t.s.at = 8u8
+            },
+            K.Ended => {
+                t.st = 3u8
+                t.s = nobody()
+            },
+            K.Killed => {
+                t.s = nobody()
+                if m.lock_stays && holds(s.s) { t.s = s.s }
+                if s.again { t = begin_run(t) } else { t.st = 3u8 }
+                if m.lock_stays && holds(s.s) { t.stuck = true }
+            },
+            K.Choose => {
+                t.plays = s.plays - 1u8
+                t.game = 1u8
+                // Only when the path is missing and there is a disk.
+                if s.card != 0u8 && !(s.known == s.card && s.good) { t.g = Settle { at: 1u8, seq: 0u8, whole: false } }
+            },
+            K.Launched => { t.game = if s.known != 0u8 && s.good { 2u8 } else { 0u8 } },
+            K.GameEnds => { t.game = 0u8 },
+            K.Hang => { t.stuck = true },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(m: Self, s: Slot2, mut broken: Vec<verify.FailureId>) {
+        if !m.only_asleep && quiet(s) && !right(s) {
+            broken.push(verify.FailureId.invariant("wrong", verify.FailureKind.Custom("all is quiet and the menu shows another card than the one in the slot")))
+        }
+        // Nothing can move, and not because all is done.
+        let next: Vec<K> = []
+        verify.Model.actions(m, s, mut next)
+        if next.len() == 0u64 && !quiet(s) {
+            broken.push(verify.FailureId.invariant("asleep", verify.FailureKind.Custom("everything waits for something else")))
+        }
+    }
+}
+
+pub fn swap_holds(name: str, m: Swap) -> bool needs { std.test.Asserts } {
+    let sp = verify.spec<Swap, Slot2, K>(m)
+    match (sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(40000000u64) }).verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            true
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            false
+        },
+        _ => {
+            assert false
+            false
+        },
+    }
+}
+
+// As the code is: nobody waits for ever, with three cards one after another and a game.
+test "cards swapped: no standstill" { assert swap_holds("cards, standstill", .{ puts: 3u8, only_asleep: true }) }
+// A run that looks while the kernel still reads the partition table writes down
+// an unreadable card, and the kernel's report changes nothing: it is the same card.
+test "cards swapped: the menu shows the card" { assert !swap_holds("cards", .{}) }
+test "proposal: the partitions are compared too" { assert swap_holds("cards, partitions compared", .{ compare_parts: true, puts: 3u8 }) }
+// The service's hung run keeps the lock, and bird-owner.h waits for it without a limit.
+test "a read of the card that never comes back" { assert !swap_holds("a read that hangs", .{ only_asleep: true, may_hang: true }) }
+test "planted: a restart while it stops is forgotten" { assert !swap_holds("forgotten restart", .{ compare_parts: true, forget_restart: true }) }
+test "planted: a killed run keeps the lock" { assert !swap_holds("lock stays", .{ compare_parts: true, lock_stays: true }) }

@@ -122,7 +122,7 @@ the file for off, so an off chosen there has to be chosen again if a release bui
 
 One-second hold, automatic sleep and the return at start are how [MinUI](https://github.com/ProClifo/MinUI-Auto) works. The code is ours.
 
-**On a handheld**, after build 16, on B and with a copy of a save:
+**On a handheld**, on build 17 or later (A), with a copy of a save:
 
 - **H1** Tap Power in a Game Boy Advance game: dark at once, a second tap brings it back. Same time to a lit screen as before.
 - **H2** Hold it until 1 second after dark, let go. Time until the light goes out. Start: the menu shows, then the game where it was. Film it for the time.
@@ -132,7 +132,7 @@ One-second hold, automatic sleep and the return at start are how [MinUI](https:/
 
 ## PSP games go on too
 
-In the source for the build after 16, tested with the whole PPSSPP on a computer, on no unit.
+In build 17, tested with the whole PPSSPP on a computer, not tried on a unit.
 
 Leaving a PSP game, by the buttons or by Exit in its own menu, copies its state to RAM. The
 [writer behind the menu](RETURN_PATH.md#saving-behind-the-menu) compresses it to `<game>_resume.ppst` beside the slots.
@@ -153,7 +153,7 @@ The code is [bird-psp-resume.h](../tools/system/bird-psp-resume.h) and [bird-psp
 [check-psp-resume.py](../tools/cloud/check-psp-resume.py) plays a disc of our own through all of it and kills the writer
 60 times. The state is 40 MB in RAM and 0.7 MB on the card for that disc. A real game leaves more.
 
-**On a handheld**, after build 16, with a copy of the saves:
+**On a handheld**, on build 17 or later, with a copy of the saves:
 
 - **PR1** Leave and start a small and a large PSP game ten times each, with this and with the build before, ABBA: seconds from the
   buttons to the menu, and from A to the game. Leaving must not get slower: the copy costs time, but PPSSPP no longer

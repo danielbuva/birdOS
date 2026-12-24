@@ -29,7 +29,7 @@ GAME_NEEDS = {
     # An application with a window, under bird-kiosk.
     "KIOSK": ["rocknix-automount", "bird-mounts", "bird-dev", "pipewire", "seatd"],
 }
-# The code that the three models copy by hand. A change means: read the
+# The code that the four models copy by hand. A change means: read the
 # change, put it into the model, then update the mark with `gen.py --marks`.
 COPIED = {
     f"{INIT}:settled": "f", f"{INIT}:pull": "f", f"{INIT}:not_failed": "f", f"{INIT}:start": "f",
@@ -47,6 +47,8 @@ COPIED = {
     "launcher/bird-launcher.c:probe_storage": "f", "launcher/bird-launcher.c:select_current": "f",
     "kernel/rocknix/stock-root/bird-early.sh:root-ready": "c",
     "kernel/rocknix/stock-root/bird-early.sh:watchdog": "c",
+    "tools/system/bird-dev.c:second_card": "f", "tools/system/bird-dev.c:watch": "f",
+    "tools/system/bird-owner.h:second_ready": "f", "bird-second-card.py": "a",
     "kernel/rocknix/provision/two_lines.py": "a",
     "kernel/rocknix/stock-root/post-flash.sh": "a",
 }

@@ -3,8 +3,8 @@
 Which buttons save, load, speed up or rewind a game. **Manage > Hardware > Shortcuts** once the app is added.
 
 State: tested on a computer. **In no build, on no unit.** The half that reads the choice
-(`tools/system/bird-session.h`) came to main after build 16, so the app needs a later build.
-Until a build has it, the app saves choices that no game follows, so don't publish it before.
+(`tools/system/bird-session.h`) is in build 17 (on A), not tried there.
+Build 16 and older save choices that no game follows.
 
 - **A**, then the new button. A button that was taken swaps places. **X** leaves the action without a button, **Y** brings the usual ones back.
 - The button to hold is Select, L3 or R3. **Hold + Start always ends a game** and can't be given away, nor can Menu, which belongs to brightness.

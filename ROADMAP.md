@@ -12,8 +12,9 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 
 ## Available on development units
 
-- **A menu in about a second.** Development units reach a usable menu
-  about 1.1 seconds after the processor starts. You can browse and pick a game
+- **A menu in under a second.** Development units reach a usable menu
+  about 0.6 to 1 second after a restart (measured; the faster figure is one unit with a
+  newer loader on trial, and a start from switched off takes longer). You can browse and pick a game
   while the card is still mounting, and it starts as soon as storage is ready.
 - **One menu for everything**: Play, Listen, Read, Watch, Recent, Manage and
   Quit, with room for Create and Tools. Leaving a game or a book returns you to

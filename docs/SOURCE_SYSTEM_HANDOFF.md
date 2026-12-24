@@ -1,7 +1,8 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A runs build 17 and has no older build. C runs [build 15](#installed-build-v010-alpha1-i607a8df). B runs
+A runs build 17 and has no older build. C runs build 17 since 24 December, with
+[build 15](#installed-build-v010-alpha1-i607a8df) beside it until dani says keep. B runs
 PaperPlane as the baseline. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
@@ -178,7 +179,7 @@ Wi-Fi before that card goes into any computer.** macOS may check it by itself.
 saves aren't touched. The ways out are going back to the old build with L2+R2, or `offline.py build-repair` from `main`
 under Linux with a card reader. The fix is on `main` and in build 18's commits. `bird-update.py` has no repair.
 
-**Build 18 is signed and installed nowhere. Its power-cut check has not run yet** (2026-12-24, `v0.1.0-alpha.1-i52d1f6b`,
+**Build 18 is signed and installed nowhere. Its power-cut check was running on 24 December** (2026-12-24, `v0.1.0-alpha.1-i52d1f6b`,
 development key, floor 3). Its source is `52d1f6ba`: `295bf331` plus a line without which the static musl didn't build.
 The kernel, early archive, Dreamcast core and SYSTEM are compiled anew, the rest comes from 17's stages, whose sources did
 not change. In the guest it started in all three variants, with 512, 1024 and 2048 MiB, with four test games and both rows

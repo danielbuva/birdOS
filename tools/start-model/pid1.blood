@@ -68,8 +68,6 @@ pub struct R {
     /// Take one `after` out of the table: `user` no longer waits for `used`. 255: none.
     pub cut_user: u8 = 255u8,
     pub cut_used: u8 = 255u8,
-    /// The proposal: bird-readahead before bird-coldplug.
-    pub readahead_first: bool = false,
     /// The proposal: PipeWire starts when applications are ready.
     pub pipewire_late: bool = false,
     /// Planted mistake: bird-run starts without waiting for a contract.
@@ -100,11 +98,6 @@ pub fn waiting(s: S, i: u8) -> bool {
 
 pub fn after_now(r: R, i: u8) -> u64 {
     let a = after_of(i)
-    if r.readahead_first {
-        // bird-readahead takes bird-coldplug's place, and the coldplug follows it.
-        if i == BIRD_READAHEAD { a = after_of(BIRD_COLDPLUG) }
-        if i == BIRD_COLDPLUG { a = a | bit(BIRD_READAHEAD) }
-    }
     if r.pipewire_late && i == PIPEWIRE { a = a | bit(ROCKNIX_AUTOSTART) }
     if r.pipewire_alone && i == PIPEWIRE { a = a & ~bit(BIRD_MOUNTS) }
     if i == r.cut_user { a = a & ~bit(r.cut_used) }
