@@ -159,7 +159,11 @@ Play-time buffer sizes are not set here: each program asks for its own
 
 ## Start-up
 
-Powering the codec up takes 0.27 s on C and holds its PCM, which the probe
+Powering the codec up took 0.27 s on C before `h700-codec.patch` was on a unit. **On A with build 18 it takes 1 to 2 ms**
+(isolated, 2026-12-24, service stopped, codec closed for 8 s, 48 kHz, n=4 after one with library loading): from open to the
+first moving pointer 2.0 to 2.6 ms, warm 1.7 to 1.8. A change between 44.1 and 48 kHz costs 40 ms more, all in the clock search
+(n=3), and the first open after a start should pay that once (E). When the first sample can be heard was not measured: the
+pointer shows data on its way to the chip, not sound. The job holds the PCM meanwhile, which the probe
 needs. Until build 11 the whole daemon waited for that job, and applications
 waited for the daemon. Now only the probe waits:
 

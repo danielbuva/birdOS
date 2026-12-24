@@ -193,7 +193,7 @@ program plays: `bird-click` (`kernel/rocknix/stock-root/bird-click.c`, 4 KB, no 
 | --- | --- | --- |
 | `post-flash.sh` starts it | Release check passed and BIRD-DATA mounted, about 225 ms after Linux starts (estimate) | Only if `Bird/state/click-level` is there. It writes the pid file at once |
 | It takes the menu's socket | At once | Presses wait there |
-| It opens the codec without waiting, sets the mixer as last heard | About 270 ms more (measured on C) | A press that waited sounds now |
+| It opens the codec without waiting, sets the mixer as last heard | About 270 ms more (measured on C with an older kernel; on A with build 18 [2 to 45 ms](AUDIO_SESSION.md#start-up)) | A press that waited sounds now |
 | `bird-chime` asks for the socket | When the sound service is up | It lets go at the next half second without a press, 3 s at the latest |
 | PipeWire opens the card | Once `bird-click` is gone (`BIRD_CODEC_JOB`) | It stays powered, so nothing should pop |
 
