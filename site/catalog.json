@@ -473,6 +473,19 @@
     "moves": false,
     "about": "Glossy charms on a bracelet that swing and come to rest"
    },
+   "jay": {
+    "picture": "looks/jay.jpg",
+    "clip": "looks/jay.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light"
+    ],
+    "words": "mode white cream black paper",
+    "measured": null,
+    "like": "newspapers",
+    "moves": false,
+    "about": "A newspaper whose pages unfold, with your choice circled in red"
+   },
    "jotter": {
     "picture": "looks/jotter.jpg",
     "clip": "looks/jotter.mp4",
@@ -637,6 +650,20 @@
     "like": "the glowing menus of 2000s consoles",
     "moves": true,
     "about": "Lights circling in the dark and shelves of small turning things"
+   },
+   "nuthatch": {
+    "picture": "looks/nuthatch.jpg",
+    "clip": "looks/nuthatch.mp4",
+    "kind": "tiles",
+    "tags": [
+     "dark",
+     "colourful"
+    ],
+    "words": "mode red green orange blue",
+    "measured": null,
+    "like": "vending machines",
+    "moves": false,
+    "about": "A vending machine: packets on coils behind glass, and a keypad"
    },
    "owlet": {
     "picture": "looks/owlet.jpg",
@@ -846,6 +873,20 @@
     "moves": false,
     "about": "Pages of big bright icons with a clock and your last game"
    },
+   "tumbler": {
+    "picture": "looks/tumbler.jpg",
+    "clip": "looks/tumbler.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "colourful"
+    ],
+    "words": "mode purple violet orange blue pink fairground sky",
+    "measured": null,
+    "like": "a Ferris wheel",
+    "moves": false,
+    "about": "A Ferris wheel at dusk: it turns until your choice is at the bottom"
+   },
    "turnstone": {
     "picture": "looks/turnstone.jpg",
     "clip": "looks/turnstone.mp4",
@@ -941,6 +982,19 @@
     "like": "a lava lamp",
     "moves": false,
     "about": "A lava lamp whose wax moves a step with each press"
+   },
+   "weaver": {
+    "picture": "looks/weaver.jpg",
+    "clip": "looks/weaver.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark"
+    ],
+    "words": "blue white blueprint mode",
+    "measured": null,
+    "like": "technical drawings",
+    "moves": false,
+    "about": "A technical drawing of the handheld, with a numbered label for each part"
    },
    "wheelbird": {
     "picture": "looks/wheelbird.jpg",
