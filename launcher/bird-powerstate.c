@@ -424,6 +424,9 @@ static void refresh_power_state(int log_mode) {
 #define INPUT_LIMIT USB "input_current_limit"
 #define CHARGE_BEHAVIOUR BATTERY "charge_behaviour"
 #define CHARGE_FAULTS BATTERY "charge_faults"
+#define CHARGE_VOLTAGE BATTERY "voltage_max"
+#define CELL_VOLTAGE BATTERY "voltage_now"
+#define FULL_CHARGE_UV 4200000 /* the board tree's, as the driver sets it */
 #define MIN_INPUT 100000
 #define LINK_INPUT 500000
 #define POWERED_SECONDS 10
@@ -741,12 +744,31 @@ static int settings_changed(int fd) {
     return changed;
 }
 
+/* The charger enable bit resets at power off, so the cap holds while off only
+ * through the charge voltage, which the chip keeps. It only ever goes down
+ * here. A cell above 104 percent of it would be reported as over-voltage. */
+static void lower_charge_voltage(void) {
+    int target = off_charge_uv(charge.settings);
+    int now = read_integer(CHARGE_VOLTAGE), cell = read_integer(CELL_VOLTAGE);
+    if (now <= 0 || cell <= 0) return;
+    while (target < now && cell > target + 120000) target += 100000;
+    if (target < now) write_number(CHARGE_VOLTAGE, target);
+}
+
+/* The next boot's driver probe puts it back. This covers a restart of this
+ * service alone. */
+static void restore_charge_voltage(void) {
+    int now = read_integer(CHARGE_VOLTAGE);
+    if (now > 0 && now < FULL_CHARGE_UV) write_number(CHARGE_VOLTAGE, FULL_CHARGE_UV);
+}
+
 static void charge_stop(int status) __attribute__((noreturn));
 static void charge_stop(int status) {
     syscall6(35, AT_FDCWD, (long)BATTERY_NATIVE_READY, 0, 0, 0, 0);
     if (charge.saved_input && value_is(USB "online", "1"))
         apply_input(NORMAL_INPUT);
     if (flash_phase || leds_owed) restore_leds();
+    if (!status) lower_charge_voltage(); /* SIGTERM: a shutdown */
     sys_exit(status);
 }
 
@@ -870,6 +892,7 @@ static void run(u64 *stack) {
         /* Subscribe first. An invalid boot record must not silently raise a
          * saved ceiling. Leave the charger paused until a valid edit. */
         if (!reload_settings()) charge.settings.passthrough = 1;
+        restore_charge_voltage();
         log_text("charge policy=native\n");
     }
 

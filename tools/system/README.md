@@ -332,6 +332,40 @@ actual binaries took 18.64 → 18.58 ms at 24 KiB PSS (16 per arm).
 [B resumed naturally at 68%](../../docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b)
 on the independent kernel. Verify IRQ delivery and physical current separately.
 
+#### The limit while switched off
+
+dani, 2026-12-24: the charge limit holds while the handheld is off too.
+On main, host-tested only, on no handheld.
+
+Stopping the charger does not last: the [AXP717 datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf)
+gives its enable bit (REG 19H) a system reset, so it is on again at power
+off. The charge voltage (REG 64H) is kept as long as the chip has a cable or
+a cell. So on SIGTERM, which every shutdown sends, `bird-powerstate` lowers
+`battery/voltage_max`. No setting stops at a percentage.
+
+| Limit | Charge voltage left | Roughly, from [BU-808](https://batteryuniversity.com/article/bu-808-how-to-prolong-lithium-based-batteries) |
+| --- | --- | --- |
+| 50 to 85, or passthrough | 4.0 V, the lowest offered | 73% |
+| 90, 95 | 4.1 V | 85% |
+| 100 | 4.2 V, unchanged | 100% |
+
+The percentages are a general Li-ion figure, not measured on this cell. If our
+gauge reads low ([B31](../../docs/HANDHELD_CHECKS.md)), 4.0 V shows less than
+70. A flat battery still charges, up to that voltage. A cell already above it
+is left alone, never discharged. Above 104% of the setting the chip reports
+over-voltage, so a full cell gets the next setting up.
+
+The kernel's probe sets the board tree's 4.2 V at every start, as it always
+has, so nothing is added to the start. The worker also puts it back when it
+starts, for a restart of the service alone. The voltage is never raised above
+4.2 V. Power off gains two reads and one write on the chip's bus, not timed.
+
+Where the full 4.2 V stays, and a cable can charge to full while off:
+
+- The power button held 6 s, a crash followed by a forced off, or an empty
+  battery that cuts before a shutdown: no software runs.
+- A chip that lost both cable and cell forgets the setting and starts at 4.2 V.
+
 #### Fault ownership
 
 Linux [reads HEALTH while preparing a uevent](https://github.com/gregkh/linux/blob/bb532bfaf7919c7c98caab81864e9ce2646e11e3/drivers/power/supply/power_supply_sysfs.c#L528-L594).

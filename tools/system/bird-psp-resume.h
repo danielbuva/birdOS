@@ -72,7 +72,8 @@ static std::string BirdPending(const std::string &point) {
         if (strncmp(e->d_name, "unsaved-", 8) || !BirdClaimName(e->d_name + 8))
             continue;
         const std::string claim = std::string(BIRD_SAVE_RUN "/") + e->d_name;
-        if ((lstat((claim + "/job").c_str(), &st) && lstat((claim + "/failed").c_str(), &st)) ||
+        if ((lstat((claim + "/job").c_str(), &st) &&
+             (!access((claim + "/superseded").c_str(), F_OK) || lstat((claim + "/failed").c_str(), &st))) ||
             BirdClaimRead(claim + "/0.path", path, sizeof(path)) != (ssize_t)point.size() ||
             memcmp(path, point.data(), point.size()))
             continue;

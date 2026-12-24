@@ -31,6 +31,8 @@ pub struct S {
     pub charger: bool,
     pub level: u8,
     pub ps_due: bool,
+    /// The charge voltage is lowered. Unlike `charger`, the chip keeps it while off.
+    pub cv_low: bool,
     pub bad: u8,
 }
 
@@ -41,6 +43,7 @@ pub enum A {
     Start, Quit, Saved, Play, Silent, Ring, Quiet,
     Timer, TimerSaveFails, DeepCheck, DeepStop, DeepEnter, Alarm,
     Powerstate,
+    Cut,
 }
 
 /// All false is today's code with no TV, no auto sleep and lid events in order.
@@ -57,6 +60,14 @@ pub struct Rules {
     // Fixes.
     pub menu_checks_standby: bool = false,
     pub deep_rechecks: bool = false,
+    /// bird-powerstate lowers the charge voltage on its way out of a shutdown.
+    pub lower_at_off: bool = false,
+    /// The six second hold cuts power with no software running.
+    pub forced_off: bool = false,
+    /// A cable put in while off starts the handheld (unverified on a unit).
+    pub cable_starts: bool = false,
+    /// A start acts on a lid that is already shut. No code does today.
+    pub boot_reads_lid: bool = false,
     pub switch_checks_lid: bool = false,
     /// A fault: a cable does not end deep sleep.
     pub cable_wake_fails: bool = false,
@@ -65,6 +76,7 @@ pub struct Rules {
     pub no_saves_check: bool = false,
     pub no_cable_guard: bool = false,
     pub no_inhibit: bool = false,
+    pub no_restore: bool = false,
 }
 
 @derive(Copy)
@@ -74,6 +86,23 @@ pub struct M { pub r: Rules }
 pub const SELF_WAKE: u8 = 1u8
 pub const LIT_IN_BAG: u8 = 2u8
 pub const CAP_OFF: u8 = 3u8
+
+/// A cable put in while off starts the handheld. The driver sets the full charge
+/// voltage again as it probes.
+pub fn boot(m: M, s: S) -> S {
+    let t = wake(s)
+    t.cable = true
+    t.q0 = 0u8
+    t.q1 = 0u8
+    t.game = 0u8
+    t.claim = false
+    t.playing = false
+    t.ringing = false
+    t.charger = true
+    if !m.r.no_restore { t.cv_low = false }
+    if m.r.boot_reads_lid && t.lid_closed { t = queue(t, 1u8) }
+    t
+}
 
 pub fn queue(s: S, what: u8) -> S {
     let t = s
@@ -107,8 +136,11 @@ pub fn off(m: M, s: S, asked: bool) -> S {
     t.st = 3u8
     t.game = 0u8
     if !m.r.no_saves_check { t.claim = false }
-    // Nothing of ours runs any more: an enabled charger fills past the limit.
-    if t.cable && t.charger && (!asked || m.r.judge_asked_off) { t.bad = CAP_OFF }
+    // The charger enable bit resets at power off (AXP717 datasheet, REG 19H), so
+    // stopping the charger does not last. Only a lowered charge voltage does.
+    t.charger = true
+    if m.r.lower_at_off { t.cv_low = true }
+    if t.cable && !t.cv_low && (!asked || m.r.judge_asked_off) { t.bad = CAP_OFF }
     t
 }
 
@@ -191,6 +223,7 @@ impl verify.Named<A> for M {
             A.DeepEnter => "deep sleep entered",
             A.Alarm => "deep sleep: the clock wakes it",
             A.Powerstate => "bird-powerstate applies the cap",
+            A.Cut => "power held six seconds: cut",
         }
     }
 }
@@ -200,14 +233,15 @@ impl verify.Model<S, A> for M {
         out.push(S {
             lid_closed: false, cable: false, tv: false, q0: 0u8, q1: 0u8, flag_lid: false, flag_button: false,
             st: 0u8, dc: 0u8, counted: false, game: 0u8, claim: false, playing: false, ringing: false,
-            quit_menu: false, charger: true, level: 0u8, ps_due: false, bad: 0u8,
+            quit_menu: false, charger: true, level: 0u8, ps_due: false, cv_low: false, bad: 0u8,
         })
     }
 
     fn actions(m: Self, s: S, mut out: Vec<A>) {
         if s.st == 3u8 {
-            // Off. The next start is another run.
+            // Off. Only a cable brings it back here.
             out.push(A.Alarm)
+            if s.cable { out.push(A.Unplug) } else { out.push(A.Plug) }
             return
         }
         // The person. Two dispatches can be on their way at once.
@@ -248,6 +282,7 @@ impl verify.Model<S, A> for M {
         if s.dc == 2u8 { out.push(A.DeepEnter) }
         if s.st == 2u8 { out.push(A.Alarm) }
         if s.ps_due && s.st != 2u8 { out.push(A.Powerstate) }
+        if m.r.forced_off { out.push(A.Cut) }
     }
 
     fn step(m: Self, s: S, a: A) -> Option<S> {
@@ -261,6 +296,7 @@ impl verify.Model<S, A> for M {
             A.Hold => { t = queue(t, 5u8) },
             A.MenuSleep => { t = queue(t, 4u8) },
             A.Plug => {
+                if s.st == 3u8 && m.r.cable_starts { return Option.Some { value: boot(m, s) } }
                 t.cable = true
                 t.ps_due = true
                 // A wake source that is already on refuses the sleep, or ends it.
@@ -320,6 +356,13 @@ impl verify.Model<S, A> for M {
                 if s.cable && s.level == 2u8 { t.charger = false }
                 if s.cable && s.level == 0u8 { t.charger = true }
             },
+            A.Cut => {
+                t.st = 3u8
+                t.game = 0u8
+                t.claim = false
+                t.charger = true
+                if t.cable && !t.cv_low { t.bad = CAP_OFF }
+            },
         }
         Option.Some { value: t }
     }
@@ -328,7 +371,8 @@ impl verify.Model<S, A> for M {
         let idle = s.q0 == 0u8 && s.st != 3u8
         if s.bad == SELF_WAKE { broken.push(broken_rule("self-wake", move "the menu's timer woke a sleeping handheld")) }
         if s.bad == LIT_IN_BAG { broken.push(broken_rule("lit-shut", move "the screen lit behind a shut lid")) }
-        if s.bad == CAP_OFF { broken.push(broken_rule("cap-off", move "off on a cable with the charger on: charges past the limit")) }
+        if s.bad == CAP_OFF { broken.push(broken_rule("cap-off", move "off on a cable at the full charge voltage: charges past the limit")) }
+        if s.st != 3u8 && s.cv_low { broken.push(broken_rule("left-low", move "running with the charge voltage still lowered")) }
         if s.st == 3u8 && s.claim { broken.push(broken_rule("unsaved", move "switched off with a save still in RAM")) }
         if idle && !s.lid_closed && (s.st == 1u8 || s.st == 2u8) && s.flag_lid {
             broken.push(broken_rule("no-wake", move "lid open, asleep, and the power button is ignored"))

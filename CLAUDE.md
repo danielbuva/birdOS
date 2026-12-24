@@ -33,6 +33,7 @@ only what the task needs:
 | RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
+| Can a save be lost: model and exFAT power-cut test | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
@@ -55,6 +56,7 @@ only what the task needs:
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
 | The start's 70 small files as one packed file (proposal) | [BIRD_PACK](docs/BIRD_PACK.md) |
 | Converter: a card of another system to birdOS and back, on a computer | [CONVERTER](docs/CONVERTER.md) |
+| Benchmark against the other RG34XX-SP systems: method, filming, film reader, start graphic (plan) | [CFW_BENCHMARK](docs/CFW_BENCHMARK.md) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md), [one-build design](docs/ONE_BUILD_UPDATE.md) |
 | How long the power button is held to start | [POWER_KEY](docs/POWER_KEY.md) |
 | Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |

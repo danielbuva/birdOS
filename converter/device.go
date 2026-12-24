@@ -198,7 +198,8 @@ func (c *deviceCard) code() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(fmt.Appendf(b, "\n%s\n%s\n%d", c.disk.Name, c.disk.Media, c.disk.Size))
+	id, _ := whose(c, c.Size()) // two converted cards start alike
+	sum := sha256.Sum256(fmt.Appendf(b, "\n%s\n%s\n%d\n%s", c.disk.Name, c.disk.Media, c.disk.Size, id))
 	return fmt.Sprintf("%s-%x", c.disk.Name, sum[:4]), nil
 }
 

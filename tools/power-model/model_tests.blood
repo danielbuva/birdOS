@@ -2,7 +2,7 @@
 namespace pw
 
 // Today's code, no TV, no auto sleep, lid dispatches in order.
-test "today" { run("today", .{}, false) }
+test "today" { run("today", .{ lower_at_off: true }, false) }
 
 // The model is tested: each true safeguard removed has to be missed.
 test "without the lid guard" { run("no lid guard", .{ no_lid_guard: true }, true) }
@@ -20,7 +20,13 @@ test "deep sleep, cable in the gap, fixed" { run("deep gap fixed", .{ deep: true
 test "lid dispatches out of order" { run("reorder", .{ reorder: true }, true) }
 test "lid dispatches out of order, switch read" { run("reorder, switch read", .{ reorder: true, switch_checks_lid: true }, false) }
 test "TV unplugged behind a shut lid" { run("hdmi", .{ hdmi: true }, true) }
-test "switched off by hand on a cable" { run("asked off", .{ judge_asked_off: true }, true) }
+test "switched off by hand on a cable, before" { run("asked off", .{ judge_asked_off: true }, true) }
+test "switched off by hand on a cable, charge voltage lowered" { run("asked off, lowered", .{ judge_asked_off: true, lower_at_off: true }, false) }
+test "cable starts it, voltage put back" { run("cable start", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true }, false) }
+test "cable starts it, lid shut" { run("cable start, lid shut", .{ lower_at_off: true, cable_starts: true }, true) }
+test "lowered voltage that nothing puts back" { run("no restore", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true, no_restore: true }, true) }
+// Not covered: no software runs, so the full voltage stays.
+test "forced off on a cable" { run("forced off", .{ lower_at_off: true, forced_off: true }, true) }
 
-// Everything on, all fixes in: only the TV case and the asked power-off stay.
-test "all on, fixed" { run("all, fixed", .{ deep: true, auto_sleep: true, menu_checks_standby: true, deep_rechecks: true, reorder: true, switch_checks_lid: true }, false) }
+// Everything on, all fixes in: only the TV case and the forced cut stay.
+test "all on, fixed" { run("all, fixed", .{ deep: true, auto_sleep: true, menu_checks_standby: true, deep_rechecks: true, reorder: true, switch_checks_lid: true, judge_asked_off: true, lower_at_off: true }, false) }

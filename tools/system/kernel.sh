@@ -26,10 +26,10 @@ work=/work
 checks=/tmp
 panel_rates=0
 panel_light=0
-# The panel's wake at driver start, on its own thread, with both waits
-# settable on the command line for trials (docs/KERNEL_SPECIALIZATION.md#first-light).
-# Off until a unit has run it. The emulated board has (check-panel-wake.py).
-panel_early=0
+# The panel's wake at driver start, on its own thread, or taken over from the loader,
+# and the light 20 ms after the picture on the original panel, not 120. Filmed on A
+# from memory, 2026-12-24 (docs/KERNEL_SPECIALIZATION.md#first-light). For the build after 18.
+panel_early=1
 prepare_only=0
 case $# in
     0) ;;
@@ -143,6 +143,8 @@ for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
 done
 # A rename to a shorter name left a wrong checksum on the card.
 recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
+# A power cut while a save was replaced could leave no save of its name.
+recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
@@ -188,24 +190,35 @@ fi
 # Slow code in Linux's own start, written again with the same results: matching
 # drivers to devices, texts of events nobody listens to, page records, names in
 # the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).
-# start_code=1 turns all five on. Off until A has started with them.
+# start_code=1 turns all six on. Off until A has started with them.
 start_code=0
 driver_match=$start_code
 quiet_events=$start_code
 page_records=$start_code
 tree_names=$start_code
+tree_sum=$start_code
 sysfs_activate=$start_code
 [ "$driver_match" = 0 ] || recipe_patch "$recipe/driver-match.patch" -p1 --fuzz=0
 [ "$quiet_events" = 0 ] || recipe_patch "$recipe/quiet-events.patch" -p1 --fuzz=0
 [ "$page_records" = 0 ] || recipe_patch "$recipe/page-records.patch" -p1 --fuzz=0
 [ "$tree_names" = 0 ] || recipe_patch "$recipe/tree-names.patch" -p1 --fuzz=0
+[ "$tree_sum" = 0 ] || recipe_patch "$recipe/tree-sum.patch" -p1 --fuzz=0
 [ "$sysfs_activate" = 0 ] || recipe_patch "$recipe/sysfs-activate.patch" -p1 --fuzz=0
 # Two more, on their own because they change more than speed: /sys/kernel/irq is
-# gone, and a table of random numbers is filled beside the start.
-interrupt_files_off=0
+# gone (nothing of ours reads it, about 5 million instructions), and a table of random
+# numbers is filled beside the start, which pays only once the wait for the power chip is gone.
+interrupt_files_off=1
 packet_numbers=0
 [ "$interrupt_files_off" = 0 ] || recipe_patch "$recipe/no-interrupt-files.patch" -p1 --fuzz=0
 [ "$packet_numbers" = 0 ] || recipe_patch "$recipe/packet-numbers.patch" -p1 --fuzz=0
+# No search for links between devices, 4 ms sooner to the menu on A (n=5 each,
+# docs/LINUX_BEFORE_MENU.md, row 3). fw_devlink=rpm on the command line brings it back.
+links_off=1
+if [ "$links_off" = 1 ]; then
+    links=drivers/base/core.c
+    sed -i 's/^static u32 fw_devlink_flags = FW_DEVLINK_FLAGS_RPM;$/static u32 fw_devlink_flags;/' "$links"
+    grep -qx 'static u32 fw_devlink_flags;' "$links"
+fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
 joy=drivers/input/joystick

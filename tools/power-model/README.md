@@ -7,7 +7,7 @@ depends on it, and nothing in Blood ships.** It checks a model of the code, not 
 
 ## Result, 2026-12-24 (host, on no handheld)
 
-Today's code, with no TV, auto sleep off and lid events in order, breaks none of: no save left
+Today's code, with no TV, auto sleep off, lid events in order and a cable that does not start an off handheld, breaks none of: no save left
 in RAM at power-off, no timed power-off on a cable, nothing lit behind a shut lid, never awake
 or unwakeable for good, the cap held and charging resumed below it. The same holds with all the
 fixes and deep sleep on. Every state was walked: under 60,000 in each run.
@@ -21,7 +21,8 @@ and stopping the charger before deep sleep (with a cable that fails to wake).
 | A cable arriving while deep sleep was on its way in could leave it sleeping with the charger on | Deep sleep, not active anywhere | Fixed, `test-bird-standby-deep.py` |
 | Lid close and open that reach `bird-standby` the other way round leave it asleep with the lid open, the power button ignored until the lid is closed and opened again | Needs a lid bounce faster than the two dispatches. Never seen | Open. The real program does this when run in that order. Whether the order can flip on a unit is unknown |
 | Lid shut on a TV, then the TV unplugged: awake behind the shut lid, and the power button is ignored | The HDMI tree, in no installed build | Open, for the HDMI work |
-| Power held (or Quit > Shutdown) on a cable below the cap leaves the charger on | Any build. From the source; charging while off is unverified | Open. Changing it changes the 70% cap, so dani decides |
+| Power held (or Quit > Shutdown) on a cable below the cap leaves the charger on | From the source; charging while off is unverified | Fixed on main: the [charge voltage is lowered](../system/README.md#the-limit-while-switched-off). A forced off still leaves it full |
+| A cable put into an off handheld with the lid shut would start it and leave it awake: nothing reads the lid at a start | Unverified that a cable starts it | Open, [check B38](../../docs/HANDHELD_CHECKS.md) |
 
 ## Run it
 
