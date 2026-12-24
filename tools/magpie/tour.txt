@@ -1,9 +1,9 @@
 # Magpie's tour (tools/look/demo.py): the map, a thing found, the nest, a walk
 # over the map, a game reached the same way as in the plain menu, more things.
 1500 p 01-map
-900 e
+900 t
 900 p 02-found
-900 e
+900 t
 900 p 03-nest
 800 r
 900 r
@@ -35,7 +35,7 @@
 600 d
 700 d
 900 p 08-stamp
-600 e
+600 t
 1200 p 09-found-game
 600 d
 600 d
@@ -62,8 +62,8 @@
 900 p 13-hardware
 700 b
 700 b
-900 e
-900 e
+900 t
+900 t
 900 p 14-nest
 700 b
 900 p 15-map
