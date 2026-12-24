@@ -1,0 +1,36 @@
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -837,11 +837,30 @@
+             (int)(bird_pace.lead / 1000), bird_pace.late, bird_pace.blind ? ", no GPU time" : "");
+    bird_pace.period = 0;
+ 
++   /* birdOS: the program ends now. Show the menu's picture first and leave the
++    * rest to the end of the process. Taking each picture away and giving the
++    * GPU memory back here waits for up to three more refreshes. Off unless
++    * the file is there (docs/RETURN_PATH.md). */
++   if ((runloop_get_flags() & RUNLOOP_FLAG_SHUTDOWN_INITIATED)
++         && drm->fd >= 0 && g_orig_crtc && g_orig_crtc->buffer_id
++         && !access("/run/bird/quick-close", F_OK))
++   {
++      drm_restore_crtc();
++      drmDropMaster(g_drm_fd);
++      g_drm_fd         = -1;
++      drm->fd          = -1;
++      drm->gbm_surface = NULL;
++      drm->gbm_dev     = NULL;
++      drm_free();
++      frontend_driver_destroy_signal_handler_state();
++   }
++   else
++   {
+ #ifdef HAVE_EGL
+-   egl_destroy(&drm->egl);
++      egl_destroy(&drm->egl);
+ #endif
+-
+-   free_drm_resources(drm);
++      free_drm_resources(drm);
++   }
+ 
+    g_drm_mode          = NULL;
+    g_crtc_id           = 0;
