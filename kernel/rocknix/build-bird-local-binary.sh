@@ -219,8 +219,8 @@ compile_launcher() {
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
 			# +2 KB: the second card's row.
-			# +6 KB: collections.
-			MAX_BYTES=640000
+			# +14 KB: search, then collections.
+			MAX_BYTES=648000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
@@ -233,8 +233,8 @@ compile_launcher() {
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
-			# +6 KB: collections.
-			MAX_BYTES=643000
+			# +14 KB: search, then collections.
+			MAX_BYTES=652000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
