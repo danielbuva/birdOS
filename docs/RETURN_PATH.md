@@ -158,8 +158,12 @@ and Linux kept them in RAM for up to 30 s more. The same process now syncs both 
 an app has ended, once its saves are written: `/storage` first, since it is a file on the data partition, then that
 partition and the card's own cache. The second gives the menu the card first, and when the next game is starting by
 then the sync waits five more. A shutdown ends this process at once and syncs by itself. The menu does not wait, but
-every exit now starts this process, which so far only a saved state did. Host-tested, on no unit. Owed on A: exit to menu of a
-Game Boy and an arcade game, old against new, a game started right after leaving one, and the time the sync takes.
+every exit now starts this process, which so far only a saved state did.
+
+A, build 17 with this `bird-scope`, against its own, 2026-12-24, medians: exit to menu 121 ms against 122 for a Game Boy game and
+282 against 278 for an arcade game, a game started right after leaving another no slower, and a restart from the menu
+after 0.3 s no slower. Both volumes were synced 1.5 to 2.8 s after the exit, before that 5.7 to 6.9 s. With little to
+write the sync takes up to 15 ms. In no build yet.
 
 **What may run into a pending save**
 

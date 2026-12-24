@@ -686,7 +686,7 @@ the others stayed within their spread. It did not include card reads, where
 these files are now 19, 10 and 4 MB shorter to unpack. Needs a unit: cold
 first launch of an arcade and a Mega Drive game, before and after.
 
-**An address of their own (2026-12-23, on `claude/project-thread-cjmaol`, needs a new base).** Packed or
+**An address of their own (2026-12-23, on `claude/project-thread-cjmaol`, its line in the C library on main).** Packed or
 not, the same pages were still read, unpacked, changed and copied at every start. On build 15 that is
 3,350 pages of 4 KB for FBNeo, 2,964 for MAME 2003-Plus, 1,517 for Flycast and 184 to 296 for mGBA,
 Genesis Plus GX, Stella, PUAE and Beetle WonderSwan. The recipe links these eight for one address, and
