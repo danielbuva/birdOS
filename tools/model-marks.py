@@ -97,6 +97,14 @@ MODELS = {
         "tools/system/late-archive.patch": ("a", ""),
         "firmware/bird-uboot-flash.sh": ("a", ""),
     },
+    "tools/parts-model": {
+        SYSTEM + "bird-part.h": ("f", "mount_archive part_mount part_ready"),
+        SYSTEM + "bird-init.c": ("f", "unmount_packages detach_free_loops"),
+        PROVISION + "offline.py": ("p", """closure wanted_packs note_choices erase publish install_build add_packs accept_build
+            revert_build"""),
+        PROVISION + "handheld.py": ("p", "settle missing_parts apply"),
+        "launcher/bird-rescue.c": ("f", "packs_to_keep"),
+    },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
         "tools/system/kernel-split.patch": ("a", ""),

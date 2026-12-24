@@ -54,6 +54,8 @@ SOURCES = {  # colour a, b, c, d; alpha a, b, d; alpha c
     "detail": (-1, -1, 13, -1, -1, 0),
     "tex0.a": (-1, -1, 8, -1, -1, -1), "tex1.a": (-1, -1, 9, -1, -1, -1), "prim.a": (-1, -1, 10, -1, -1, -1),
     "shade.a": (-1, -1, 11, -1, -1, -1), "env.a": (-1, -1, 12, -1, -1, -1)}
+KEYS = {"k4": (-1, 7, -1, -1, -1, -1), "k5": (-1, -1, 15, -1, -1, -1), "middle": (-1, 6, -1, -1, -1, -1),
+        "scale": (-1, -1, 6, -1, -1, -1)}  # only the group "keys" draws with them
 TEXTURED = ("tex0", "0", "shade", "0"), ("0", "0", "0", "1")
 PASSED = ("0", "0", "0", "last")
 
@@ -101,7 +103,7 @@ def formula(dice, alpha, second=False, two=False):
 
 
 def combine(rgb0, alpha0, rgb1, alpha1):
-    a0, b0, c0, d0, a1, b1, c1, d1 = (SOURCES[name][place] for rgb in (rgb0, rgb1) for place, name in enumerate(rgb))
+    a0, b0, c0, d0, a1, b1, c1, d1 = ((SOURCES.get(name) or KEYS[name])[place] for rgb in (rgb0, rgb1) for place, name in enumerate(rgb))
     e0, f0, g0, h0, e1, f1, g1, h1 = (SOURCES[name][5 if place == 2 else 4]
                                       for alpha in (alpha0, alpha1) for place, name in enumerate(alpha))
     return (0xFC000000 | a0 << 20 | c0 << 15 | e0 << 12 | g0 << 9 | a1 << 5 | c1,
@@ -167,6 +169,16 @@ def mixing(dice, state):
 def mixing_twice(dice, state):
     state.update(two=True, over="cloud", mix=(formula(dice, False, two=True), formula(dice, True, two=True),
                                               formula(dice, False, True, dice.random() < .5), formula(dice, True, True)))
+
+
+def keys(dice, state):
+    """Numbers for turning film colours into others and for cutting out by colour, which any effect can use."""
+    some = "tex0", "shade", "prim", "env"
+    alpha = "0", "0", "0", "1"
+    a, c, d = dice.choice(some), dice.choice(("tex0", "k5", "scale", "shade")), dice.choice(some + ("0", "0"))
+    state.update(mix=((a, dice.choice(("k4", "middle", "0")), c, dice.choice((a, d))), alpha) * 2, over="cloud",
+                 keys=[dice.choice((dice.randrange(512), dice.randrange(256), 114, 42)) for _ in range(2)] +
+                      [dice.randrange(256) for _ in range(6)])
 
 
 def detail(dice, state):
@@ -251,13 +263,13 @@ def mixed(dice, state):
     sharp(state)
 
 
-# The groups, and how many of a hundred cells glN64 with our patches has wrong. What is left are
-# sums the chip lets run over ("mixing" and most of "mixed"), edges cut by how much of a pixel they
-# cover, light added until it runs over, and flat pictures shrunk to half and less ("scaled").
-GROUPS = {"mixing": (mixing, 17), "mixing twice": (mixing_twice, 34), "detail": (detail, 0), "laying over": (laying, 31),
-          "laying over twice": (laying_twice, 32), "fog": (fog, 32), "formats": (formats, 0), "palettes": (palettes, 0),
-          "edges": (edges, 5),
-          "flat": (flat, 0), "scaled": (scaled, 9), "depth": (None, 9), "mixed": (mixed, 35)}
+# The groups, and how many of a hundred cells glN64 with our patches has wrong. What is left are edges
+# cut by how much of a pixel they cover and light added until it runs over ("laying", "fog", most of
+# "mixed"), both meant, and flat pictures shrunk to half and less ("scaled").
+GROUPS = {"mixing": (mixing, 0), "mixing twice": (mixing_twice, 2), "keys": (keys, 0), "detail": (detail, 0),
+          "laying over": (laying, 31), "laying over twice": (laying_twice, 32), "fog": (fog, 32), "formats": (formats, 0),
+          "palettes": (palettes, 0), "edges": (edges, 5), "flat": (flat, 0), "scaled": (scaled, 9), "depth": (None, 9),
+          "mixed": (mixed, 31)}
 
 
 class Grid(commands.Scene):
@@ -338,6 +350,11 @@ class Grid(commands.Scene):
                 flags | blend(first, 0) | blend(way, 1) | state["cut"])
         if new("mix"):
             cmd(*combine(*state["mix"]))
+        if state.get("keys") and new("keys"):
+            k4, k5, *red, green, green_scale, blue, blue_scale = state["keys"]
+            cmd(0xEC000000, k4 << 9 | k5)
+            cmd(0xEB000000, red[0] << 8 | red[1])
+            cmd(0xEA000000, green << 24 | green_scale << 16 | blue << 8 | blue_scale)
         for command, name in ((0xFA000000 | state["lod"], "prim"), (0xFB000000, "env"), (0xF8000000, "haze"), (0xF9000000, "blend")):
             if new(name, "lod"):
                 cmd(command, int.from_bytes(bytes(state[name]), "big"))
