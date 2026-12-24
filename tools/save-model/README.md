@@ -77,7 +77,16 @@ so a step with many writes needs more than 16 GB.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Claims are ordered by the times of their files, so a clock set back in between could misorder them.
 - Putting back exactly the previous battery save reads as a publication that stopped halfway.
-- Not modelled, from reading the code and not tested: games that write their own save files without
-  `fsync` (arcade cores, DOSBox, ScummVM, ports) lose what was not yet written back if power goes;
-  PPSSPP writes its in-game save folders in place; two DS games of one file name on the first card
-  share a save.
+- Two DS games of one file name on the first card share a save.
+
+## Games that write their own saves
+
+Read from the pinned sources, not tested.
+
+- **PPSSPP's in-game saves are written in place** (open): each file is opened with truncate and
+  written without `fsync`, `PARAM.SFO` before the data. Power lost during a save, or before Linux
+  writes it back, can leave that save damaged, with no older copy.
+- **Arcade cores, DOSBox, ScummVM, ports** write files without `fsync`, and nothing syncs when a
+  game is left. Linux writes them back after about 30 s. A sync of the save folder would not be
+  enough: it does not write other files' data. `syncfs` on the card followed by one `fsync` (the
+  7.0.11 driver's `syncfs` does not empty the card's cache) would, run behind the menu (open).
