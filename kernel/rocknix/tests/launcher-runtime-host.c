@@ -4263,11 +4263,11 @@ static int run_setting_row_tests(void) {
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     open_test_page(BATTERY, LIMIT);
-    for (u32 i = 0U; i < 4U; i++) {
+    for (u32 i = 0U; i < 5U; i++) {
         fake_read_script[i].result = 4;
         fake_read_script[i].payload = "B1\x50\x00";
     }
-    fake_read_script_count = 4U;
+    fake_read_script_count = 5U;
     begin_fake_file_write_capture();
     (void)select_current();
     end_fake_file_write_capture();
@@ -4278,11 +4278,11 @@ static int run_setting_row_tests(void) {
                 "the charge limit was not saved with passthrough");
     reset_fake_file(FAKE_FD, 0, 0);
     open_test_page(BATTERY, PASSTHROUGH);
-    for (u32 i = 0U; i < 4U; i++) {
+    for (u32 i = 0U; i < 5U; i++) {
         fake_read_script[i].result = 4;
         fake_read_script[i].payload = "B1\x55\x00";
     }
-    fake_read_script_count = 4U;
+    fake_read_script_count = 5U;
     begin_fake_file_write_capture();
     (void)select_current();
     end_fake_file_write_capture();

@@ -687,6 +687,8 @@ awk '
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
+	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|GAME_REFUSED)=/ {print; next}
+	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
 ' "$SUPERVISOR" >"$SHUTDOWN_FUNCTIONS"
@@ -714,6 +716,8 @@ run_shutdown_case() (
 		BIRD_CONFIG_SOURCE="$TMP/system.cfg" \
 		BIRD_CPU_GOVERNOR_PATH="$TMP/governor" \
 		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" \
+		BIRD_SESSION_PID="$TMP/session.pid" BIRD_EXIT_PROGRAM="$TMP/exit-game" \
+		BIRD_CONTENT_GROUPS="$TMP/groups" BIRD_GAME_REFUSED="$TMP/refused-game" \
 		BIRD_UPTIME_PATH="$TMP/uptime"
 	BOOT_ID=deadbeef
 	CONTENT_STATE_DIR=$TMP
@@ -823,6 +827,47 @@ for action in request_reboot request_poweroff; do
 	(run_shutdown_case "$action") >/dev/null
 	[ "$(cat "$TMP/blank")" = untouched ]
 done
+
+# A game still open is ended first, as its exit buttons do, and its save is waited
+# for like any other. One that may still run refuses, the first time. A record left behind does not.
+cat >"$TMP/exit-game" <<'FAKE'
+#!/bin/sh
+printf 'exit bl_power=%s\n' "$(cat "$BIRD_TEST_BL_POWER")" >>"$BIRD_TEST_EVENTS"
+[ -z "${BIRD_TEST_CLAIM:-}" ] || { mkdir "$BIRD_TEST_CLAIM"; : >"$BIRD_TEST_CLAIM/job"; }
+exit "$BIRD_TEST_EXIT"
+FAKE
+chmod +x "$TMP/exit-game"
+GAME_GROUP=$TMP/groups/bird-content-deadbeef-1-2.scope
+mkdir -p "$GAME_GROUP"
+: >"$TMP/session.pid"
+for action in request_reboot request_poweroff; do
+	reset_shutdown_case
+	(BIRD_TEST_EXIT=0 BIRD_TEST_CLAIM=$CLAIM BIRD_TEST_WRITE=works CONTENT_CLIENT=$FAKE_BIN/writer
+	export BIRD_TEST_EXIT BIRD_TEST_CLAIM BIRD_TEST_WRITE; run_shutdown_case "$action") >/dev/null
+	[ "$(cat "$EVENTS")" = "exit bl_power=0
+write save bl_power=4
+save bl_power=4
+systemctl --force ${action#request_}" ]
+	rm -f "$TMP/refused-game"
+	for case in 0:1:0 1:1:0 2:0:0 2:1:74 2:1:0; do
+		IFS=: read -r result populated expected <<<"$case"
+		printf 'populated %s\nfrozen 0\n' "$populated" >"$GAME_GROUP/cgroup.events"
+		reset_shutdown_case
+		status=0
+		(export BIRD_TEST_EXIT=$result; run_shutdown_case "$action") >/dev/null 2>&1 || status=$?
+		[ "$status" -eq "$expected" ] || { echo "open game $action $case: $status" >&2; exit 1; }
+		if [ "$expected" -eq 0 ]; then
+			grep -Fqx "systemctl --force ${action#request_}" "$EVENTS"
+		else
+			[ "$(cat "$EVENTS")" = 'exit bl_power=0' ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+		fi
+	done
+	rm "$GAME_GROUP/cgroup.events"
+	reset_shutdown_case
+	(export BIRD_TEST_EXIT=2; run_shutdown_case "$action") >/dev/null 2>&1
+	grep -Fqx "systemctl --force ${action#request_}" "$EVENTS"
+done
+rm "$TMP/session.pid"
 
 # A failed checkpoint still powers off; the previous checkpoint is intact.
 reset_shutdown_case
