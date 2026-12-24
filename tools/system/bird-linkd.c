@@ -585,8 +585,10 @@ static int hosting(const char *line, uint8_t *address)
     return 1;
 }
 
-/* Asks the air who is there, through BlueZ as pairing does, and knocks at
- * each that is hosting. The kernel's own inquiry call hung for minutes beside the daemon. */
+/* Asks the air who is there, through BlueZ as pairing does, and knocks at a
+ * hosting one as soon as it is heard: the search takes 12 s, the knock under
+ * one. One that does not answer then is tried again once the air is quiet.
+ * The kernel's own inquiry call hung for minutes beside the daemon. */
 static int find(const char *code, int *radio)
 {
     if (test_path)
@@ -594,23 +596,24 @@ static int find(const char *code, int *radio)
     const char *program = getenv("BIRD_BLUETOOTH_PROGRAM");
     for (int round = 0; round < 3 && !ended; round++) {
         static uint8_t found[64][6];
-        int count = 0;
+        int count = 0, result = 0;
         char line[512];
         pid_t child;
         FILE *scan = search(program ? program : "/usr/bin/bird-bluetooth", &child);
-        while (scan && fgets(line, sizeof(line), scan))
+        while (!result && !ended && scan && fgets(line, sizeof(line), scan))
             if (count < 64 && hosting(line, found[count]))
-                count++;
+                result = knock(found[count++], code, radio);
         if (scan) {
+            if (result)
+                kill(child, SIGTERM);
             fclose(scan);
             waitpid(child, NULL, 0);
         }
         fprintf(stderr, "bird link heard=%d\n", count);
-        for (int i = 0; i < count && !ended; i++) {
-            int result = knock(found[i], code, radio);
-            if (result)
-                return result;
-        }
+        for (int i = 0; i < count && !result && !ended; i++)
+            result = knock(found[i], code, radio);
+        if (result)
+            return result;
     }
     return 0;
 }
