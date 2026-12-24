@@ -79,4 +79,4 @@ tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-la
 
 ## Sounds
 
-None of its own yet: it plays ours.
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

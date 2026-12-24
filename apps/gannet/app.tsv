@@ -1,0 +1,11 @@
+birdapp	1
+id	gannet
+number	1
+version	0.1
+name	Gannet
+about	A dive into the sea: every level of the menu lies deeper
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	GANNET
+menu	1
