@@ -8,7 +8,7 @@ State, 2026-12-23: **RomM is written, for no build and on no handheld.** It ran 
 made-up games. **Own cloud is written too**, and ran against a real Nextcloud 35 and Apache 2.4. Older versions, NAS boxes and
 https with a real certificate were not tried.
 **Syncthing** and **Tailscale** ran as upstream's real programs on a PC, on no handheld either.
-All of them need base pieces that wait for build 16: app rows, `bird-phone` and the hooks.
+All of them need base pieces (app rows, `bird-phone` and the hooks) that build 17 has and no unit has run.
 
 | Way | For | State |
 | --- | --- | --- |

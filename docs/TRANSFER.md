@@ -1,14 +1,14 @@
 # File transfer and the file browser
 
-Two apps and one shared piece. **State: tested on a computer, on no handheld.** The apps are in no build. `bird-phone` is in the build recipe since
-build 16 was frozen, and no build has been made with it yet. Nothing here runs, listens or
+Two apps and one shared piece. **State: tested on a computer, on no handheld.** The apps are in no build. `bird-phone` is in
+build 17 (on A since 2026-12-24) and has not run there. Nothing here runs, listens or
 takes memory until a person opens it. Without the apps, birdOS is unchanged.
 
 | | Where | What |
 | --- | --- | --- |
 | **File sharing** | [`apps/file-transfer`](../apps/file-transfer/transfer.c), Manage > Network | Drop files on a page in the phone's or computer's browser. 247 KB program, 132 KB package |
 | **Files** | [`apps/files`](../apps/files/files.c), Tools | Copy, move, rename, delete, sort downloads, with the buttons. 100 KB program, 99 KB package |
-| `bird-phone` | [`tools/phone`](../tools/phone/bird-phone.c), in the base system after build 16 | [Wi-Fi for a job](#wi-fi-for-a-job), and a form on the phone, for every app |
+| `bird-phone` | [`tools/phone`](../tools/phone/bird-phone.c), in the base system from build 17 | [Wi-Fi for a job](#wi-fi-for-a-job), and a form on the phone, for every app |
 
 All our own code (GPL-2.0-or-later). The kit's QR code is Project Nayuki's (MIT).
 

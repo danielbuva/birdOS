@@ -18,7 +18,7 @@ Every item costs nothing at boot, in the menu or in a game while nobody uses it.
 | # | Feature | Why here |
 | ---: | --- | --- |
 | 1 | [**Wi-Fi transfer**](#1-wi-fi-transfer) | Decided. Games, saves, ports and BIOS without taking the card out. 3, 5 and 7 build on it |
-| 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. **Written**, on main after build 16, on no unit |
+| 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. **Written**, in build 17 on A, not tried |
 | 3 | [**Box art**](SCRAPER.md) | Their most visible lead. Built as an app, in no build. The menu can't show it yet. Ours needs no account and no picture decoder on the handheld |
 | 4 | **Update over Wi-Fi** | Manage > Software > Updates gets "Look for a new version". Our updater already checks the signed file, so only the download is new. Needs public releases first |
 | 5 | **Files on the handheld** | Copy, move, rename, delete and see free space with the buttons. Same file rules as 1 |
