@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// One game's save here and on a server or a second card (tools/apps/sync/sync_engine.py), with another
+/// handheld that saves there too, a game that may start at any moment, and a sync that may end at any step.
+namespace saves
+
+/// One version of the save, and every version it was played on from: one bit each.
+@derive(Eq, Ord, Hash, Copy)
+pub struct V { pub id: u8, pub from: u8 }
+
+/// What the sync is doing. From Checked to Noted it holds the lock.
+@derive(Eq, Ord, Hash, Copy)
+pub enum Q { Idle, Fetching, Checked, Noted, Placed, Sending, Sent, Asking }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum G { Off, Starting, On }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Y {
+    pub card: V,
+    pub there: V,
+    /// The version both last had.
+    pub base: u8,
+    pub sync: Q,
+    /// What it saw here and there.
+    pub saw: V,
+    pub got: V,
+    /// The note of a replacement: what goes there, what stood there.
+    pub note: V,
+    pub before: u8,
+    pub game: G,
+    pub live: V,
+    /// "Older saves".
+    pub kept: u8,
+    pub made: u8,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Z { Lease, Load, Save, Quit, OtherSaves, Look, Check, Note, Place, Agree, Send, Answer { mine: bool }, Ends }
+
+@derive(Copy)
+pub struct SyncRules {
+    pub moves: u8,
+    /// A game that has its lease waits for the lock (saves_quiet(), 2026-12-24).
+    pub waits: bool = true,
+    /// No replacement beside a game.
+    pub looks: bool = true,
+    /// The save that goes is copied first.
+    pub keeps: bool = true,
+    /// Both sides changed: the person is asked.
+    pub asks: bool = true,
+    /// A replacement that was cut short is not ended over newer progress.
+    pub sees_newer: bool = true,
+}
+
+fn no_v() -> V { V { id: 0u8, from: 0u8 } }
+
+fn bit(id: u8) -> u8 {
+    let b = 1u8
+    for i: u8 in 1..id { b = b * 2u8 }
+    if id == 0u8 { 0u8 } else { b }
+}
+
+fn next_of(v: V, id: u8) -> V { V { id, from: v.from | bit(id) } }
+
+/// `old` gives way to `new`. It may only vanish if the new one was played on from it, or if a copy is somewhere.
+fn gone(t: Y, old: V, new: V) -> Y {
+    let r = t
+    let b = bit(old.id)
+    if old.id != 0u8 && (new.from & b) == 0u8 && (t.kept & b) == 0u8 && t.card.id != old.id && t.there.id != old.id { r.bad = 1u8 }
+    r
+}
+
+fn place(y: Y, v: V) -> Y {
+    let t = y
+    t.card = v
+    gone(t, y.card, v)
+}
+
+impl verify.Named<Z> for SyncRules {
+    fn action_name(_m: Self, a: Z) -> str {
+        match (a) {
+            Z.Lease => "a game is started",
+            Z.Load => "it reads its save",
+            Z.Save => "save in the game",
+            Z.Quit => "leave the game",
+            Z.OtherSaves => "another handheld plays on from the server's save and sends its own",
+            Z.Look => "the sync compares",
+            Z.Check => "it has the save, no game is open",
+            Z.Note => "the old save is kept, the new one and the note are written",
+            Z.Place => "the new save is in place",
+            Z.Agree => "it notes what both have now",
+            Z.Send => "it sends the save",
+            Z.Answer { mine } => if mine { "the person keeps the save here" } else { "the person takes the other one" },
+            Z.Ends => "the sync is ended, or the power",
+        }
+    }
+}
+
+impl verify.Model<Y, Z> for SyncRules {
+    fn init(_m: Self, mut out: Vec<Y>) {
+        out.push(Y { card: no_v(), there: no_v(), base: 0u8, sync: Q.Idle, saw: no_v(), got: no_v(), note: no_v(), before: 0u8,
+            game: G.Off, live: no_v(), kept: 0u8, made: 0u8, bad: 0u8 })
+    }
+
+    fn actions(m: Self, y: Y, mut out: Vec<Z>) {
+        if y.bad != 0u8 { return }
+        let locked = y.sync == Q.Checked || y.sync == Q.Noted
+        if y.game == G.Off { out.push(Z.Lease) }
+        if y.game == G.Starting && !(m.waits && locked) { out.push(Z.Load) }
+        if y.game == G.On {
+            out.push(Z.Quit)
+            if y.made < m.moves { out.push(Z.Save) }
+        }
+        if y.made < m.moves { out.push(Z.OtherSaves) }
+        if y.sync != Q.Idle { out.push(Z.Ends) }
+        if y.sync == Q.Idle && (y.game == G.Off || y.note.id == 0u8) { out.push(Z.Look) }
+        if y.sync == Q.Fetching && (y.game == G.Off || !m.looks) { out.push(Z.Check) }
+        if y.sync == Q.Checked { out.push(Z.Note) }
+        if y.sync == Q.Noted { out.push(Z.Place) }
+        if y.sync == Q.Placed || y.sync == Q.Sent { out.push(Z.Agree) }
+        if y.sync == Q.Sending { out.push(Z.Send) }
+        if y.sync == Q.Asking {
+            out.push(Z.Answer { mine: true })
+            out.push(Z.Answer { mine: false })
+        }
+    }
+
+    fn step(m: Self, y: Y, a: Z) -> Option<Y> {
+        let t = y
+        match (a) {
+            Z.Lease => { t.game = G.Starting },
+            Z.Load => {
+                t.game = G.On
+                t.live = y.card
+            },
+            Z.Save => {
+                t.made = y.made + 1u8
+                t.live = next_of(y.live, t.made)
+                t = place(t, t.live)
+            },
+            Z.Quit => {
+                t.game = G.Off
+                t.live = no_v()
+            },
+            Z.OtherSaves => {
+                t.made = y.made + 1u8
+                t.there = next_of(y.there, t.made)
+            },
+            Z.Look => {
+                // finish(): first what a cut left undone.
+                if y.note.id != 0u8 {
+                    if !m.sees_newer || y.card.id == 0u8 || y.card.id == y.before { t = place(t, y.note) }
+                    t.note = no_v()
+                    t.before = 0u8
+                }
+                t.saw = t.card
+                t.got = t.there
+                if t.card.id == t.there.id {
+                    t.base = t.card.id
+                } else if t.there.id == 0u8 || t.there.id == t.base {
+                    t.sync = Q.Sending
+                } else if t.card.id == 0u8 || t.card.id == t.base || !m.asks {
+                    t.sync = Q.Fetching
+                } else { t.sync = Q.Asking }
+            },
+            Z.Answer { mine } => {
+                if mine { t.kept = y.kept | bit(y.got.id) }
+                t.sync = if mine { Q.Sending } else { Q.Fetching }
+            },
+            Z.Check => { t.sync = if y.card.id == y.saw.id { Q.Checked } else { Q.Idle } },
+            Z.Note => {
+                if m.keeps { t.kept = y.kept | bit(y.card.id) }
+                t.note = y.got
+                t.before = y.card.id
+                t.sync = Q.Noted
+            },
+            Z.Place => {
+                t = place(t, y.got)
+                t.note = no_v()
+                t.before = 0u8
+                t.sync = Q.Placed
+            },
+            Z.Send => {
+                // Neither side may have changed since the look.
+                if y.card.id == y.saw.id && y.there.id == y.got.id {
+                    t.there = y.saw
+                    t = gone(t, y.there, y.saw)
+                    t.sync = Q.Sent
+                } else { t.sync = Q.Idle }
+            },
+            Z.Agree => {
+                t.base = if y.sync == Q.Placed { y.got.id } else { y.saw.id }
+                t.sync = Q.Idle
+            },
+            Z.Ends => { t.sync = Q.Idle },
+        }
+        if t.sync == Q.Idle {
+            t.saw = no_v()
+            t.got = no_v()
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, y: Y, mut broken: Vec<verify.FailureId>) {
+        if y.bad != 0u8 { broken.push(verify.FailureId.invariant("gone", verify.FailureKind.Custom("a save is nowhere any more, and nobody played on from it"))) }
+    }
+}
+
+pub fn run_sync(name: str, m: SyncRules, holds: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<SyncRules, Y, Z>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, .. } { let _x = dbg("${name}: PROVED states=${states}") }
+            assert holds
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, steps[i])}") }
+            }
+            assert !holds
+        },
+        _ => { assert false },
+    }
+}

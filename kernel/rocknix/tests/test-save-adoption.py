@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Saves stay in place through updates, going back, cuts and old folders."""
+import fcntl
 import os
 from pathlib import Path
 import re
@@ -52,6 +53,12 @@ def build(core, n):
 
 
 OLD, MID = 1, 2
+QUIET = r'''
+#define main scope_main
+#include "bird-scope.c"
+#undef main
+int main(void) { saves_quiet(); return 0; }
+'''
 CHOOSE = r'''
 #define main scope_main
 #include "bird-scope.c"
@@ -368,6 +375,23 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([client, "adopt"], check=True)
     assert not marker.exists() and not (run / "save-adoption.log").exists()
     (run / "player").unlink()
+
+    # A sync that is putting a save in place (tools/apps/sync) is waited for, once the game has its lease.
+    (tmp / "quiet.c").write_text(QUIET)
+    subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-w", f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f"-I{tmp}",
+                    f'-I{ROOT / "tools/system"}', "-o", tmp / "quiet", tmp / "quiet.c", *SYSTEMD_LIBS], check=True)
+    (run / "save-adopt.lock").unlink(missing_ok=True)
+    subprocess.run([tmp / "quiet"], check=True, timeout=5)
+    assert not (run / "save-adopt.lock").exists()
+    with open(run / "save-adopt.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        start = subprocess.Popen([tmp / "quiet"])
+        time.sleep(.3)
+        assert start.poll() is None
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        assert start.wait(5) == 0
+    text = (ROOT / "tools/system/bird-run.h").read_text()
+    assert text.index("    saves_quiet();") < text.index("? play(g, s) : 1;")
 
     # An unknown save profile is left alone. A new card only gets the marker.
     old_card()

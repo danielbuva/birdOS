@@ -41,6 +41,8 @@
 #define LB_CHOICE "/storage/bird-data/Bird/state/theme-choice-lyrebird"
 #define LB_CHOICE_TEMP "/storage/bird-data/Bird/state/theme-choice-lyrebird.tmp"
 #define LB_CHOICE_BUILT "/opt/bird/theme/choice"
+#define LB_BUILT_KEPT "/run/bird/lyrebird-built"
+#define LB_BUILT_KEPT_TEMP "/run/bird/lyrebird-built.tmp"
 /* The same text in memory, so that the menu after a game is the player's from
  * its first frame. */
 #define LB_CACHE "/run/bird/lyrebird"
@@ -82,6 +84,9 @@ static int lb_shown, lb_open, lb_row_open; /* the panel and its row */
 static int lb_shelf = -1;                  /* the lit favorite; -1: a root */
 static int lb_dirty_back = 1;              /* the picture must be drawn anew */
 static int lb_from_cache, lb_from_card, lb_apps_ready, lb_has_photo;
+/* What the next cold start shows: the defaults, unless the archive says else. */
+static u8 lb_built[LB_SETTINGS] = {LB_DECK, 6U, LB_DUSK, LB_NIGHT};
+static int lb_built_kept;
 static u64 lb_check_ms, lb_hold_end_ms;
 static struct lb_box lb_hl, lb_hl_from, lb_hl_to;
 static u64 lb_started, lb_next_ms;
@@ -108,6 +113,8 @@ static struct {
 /* Defined further down the launcher. */
 static void open_recent(void);
 static void open_place(u32 item);
+static int write_app_request(const char *address);
+static int save_ui_resume(void);
 
 /* ---- pixels ---- */
 
@@ -472,18 +479,47 @@ static __attribute__((noinline, minsize)) void lb_write(const char *temp, const 
     if (store_setting(temp, path, text)) log_text("lyrebird_save result=failed\n");
 }
 
-/* Before the card is there: the choices from the copy in memory, and on a cold
- * start from the start archive, where a value that is no choice is left out. */
-static __attribute__((noinline, minsize)) void lb_read_early(void) {
+/* The digits in a file over `value`; one that is no choice leaves its default.
+ * 0: there is no such file. */
+static __attribute__((noinline, minsize)) int lb_digits(const char *path, u8 *value) {
     static const u8 limit[LB_SETTINGS] = {LB_LAYOUTS, LB_COLOURS, LB_PICTURES, 2U};
-    u8 *const value[LB_SETTINGS] = {&lb.layout, &lb.colour, &lb.picture, &lb.shade};
     char text[10];
-    lb_from_cache = lb_read(LB_CACHE) ? 1 : -1;
-    if (lb_from_cache > 0) return;
-    long count = read_small_file(LB_CHOICE_BUILT, text, sizeof(text) - 1U);
+    long count = read_small_file(path, text, sizeof(text) - 1U);
     for (u32 i = 0U; i < LB_SETTINGS && (long)i < count; i++)
-        if (text[i] >= '0' && text[i] < (char)('0' + limit[i])) *value[i] = (u8)(text[i] - '0');
+        if (text[i] >= '0' && text[i] < (char)('0' + limit[i])) value[i] = (u8)(text[i] - '0');
+    return count >= 0;
 }
+
+static __attribute__((noinline, minsize)) void lb_digits_text(const u8 *value, char *text) {
+    for (u32 i = 0U; i < LB_SETTINGS; i++) text[i] = (char)('0' + value[i]);
+    text[LB_SETTINGS] = '\n';
+    text[LB_SETTINGS + 1U] = 0;
+}
+
+/* Before the card is there: the choices from the copy in memory, and on a cold
+ * start from the start archive. The archive's digits are remembered too: only
+ * the start's own program can read them, so it leaves them in memory. */
+static __attribute__((noinline, minsize)) void lb_read_early(void) {
+    lb_from_cache = lb_read(LB_CACHE) ? 1 : -1;
+    lb_built_kept = lb_digits(LB_BUILT_KEPT, lb_built);
+    if (!lb_built_kept) (void)lb_digits(LB_CHOICE_BUILT, lb_built);
+    if (lb_from_cache > 0) return;
+    lb.layout = lb_built[0], lb.colour = lb_built[1], lb.picture = lb_built[2], lb.shade = lb_built[3];
+}
+
+static __attribute__((noinline, minsize)) void lb_keep_built(void) {
+    char text[LB_SETTINGS + 2U];
+    lb_digits_text(lb_built, text);
+    lb_built_kept = !store_setting(LB_BUILT_KEPT_TEMP, LB_BUILT_KEPT, text);
+}
+
+/* The panel's last row is there only while the start would show something else. */
+static int lb_start_differs(void) {
+    return lb_apps_ready && (lb.layout != lb_built[0] || lb.colour != lb_built[1] ||
+                             lb.picture != lb_built[2] || lb.shade != lb_built[3]);
+}
+
+static u32 lb_panel_rows(void) { return LB_SETTINGS + (lb_start_differs() ? 1U : 0U); }
 
 static void lb_find_photo(void) {
     long fd = fixed_open(LB_PHOTO, O_RDONLY | O_CLOEXEC);
@@ -503,6 +539,7 @@ static void lb_load(void) {
         return;
     }
     lb_from_card = 1;
+    if (!lb_built_kept) lb_keep_built();
     if (lb_read(person_path(LB_STATE))) {
         lb_write(LB_CACHE_TEMP, LB_CACHE);
     } else { /* someone else's look may be in memory: this player has none yet */
@@ -696,7 +733,9 @@ static struct lb_box lb_root_box(u32 i, u32 count) {
     return (struct lb_box){24, y, 280, y + step - 1};
 }
 
-static struct lb_box lb_panel_box(void) { return (struct lb_box){392, 44, 704, 332}; }
+static struct lb_box lb_panel_box(void) {
+    return (struct lb_box){392, 44, 704, lb_start_differs() ? 378 : 332};
+}
 
 static void lb_home(void) {
     u8 row[LB_ROOTS > MENU_ROWS_MAX ? LB_ROOTS : MENU_ROWS_MAX], inner[MENU_ROWS_MAX];
@@ -797,6 +836,13 @@ static void lb_studio(void) {
                       256U, 236);
         if (lit) (void)lb_text(&lb_mid, b.x1 - 30, y + 30, ">", lb_mark(), 256U, 20);
     }
+    if (lb_start_differs()) {
+        int y = b.y0 + 64 + LB_SETTINGS * 46, lit = lb_row_open == LB_SETTINGS;
+        if (lit) lb_round(b.x0 + 10, y - 2, b.x1 - b.x0 - 20, 44, 8, lb_accent(), 70U);
+        (void)lb_text(&lb_small, b.x0 + 20, y + 11, lit ? "A to do it" : "Next time it starts",
+                      lb_faint(), 256U, 236);
+        (void)lb_text(&lb_mid, b.x0 + 40, y + 30, "Show from the start", lb_ink(), 256U, 256);
+    }
     /* The colours, as they are. */
     for (u32 i = 0U; i < LB_COLOURS; i++) {
         int x = b.x0 + 20 + (int)i * 34, lit = i == lb.colour;
@@ -848,6 +894,10 @@ static void lb_hints(int level) {
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
         x = lb_hint(x, "A", menu_word[WORD_REPLACE]);
         (void)lb_hint(x, "B", menu_word[WORD_KEEP]);
+        return;
+    }
+    if (lb_open && lb_row_open == LB_SETTINGS) {
+        (void)lb_hint(x, "A", "ask to use these from the start");
         return;
     }
     if (lb_open) {
@@ -1245,10 +1295,23 @@ static __attribute__((noinline, minsize)) void lb_close(void) {
     (void)look_frame();
     lb_write(person_path(LB_STATE_TEMP), person_path(LB_STATE));
     lb_write(LB_CACHE_TEMP, LB_CACHE);
-    char choice[] = {(char)('0' + lb.layout), (char)('0' + lb.colour), (char)('0' + lb.picture),
-                     (char)('0' + lb.shade), '\n', 0};
+    const u8 now[LB_SETTINGS] = {lb.layout, lb.colour, lb.picture, lb.shade};
+    char choice[LB_SETTINGS + 2U];
+    lb_digits_text(now, choice);
     if (store_setting(LB_CHOICE_TEMP, LB_CHOICE, choice)) log_text("lyrebird_save result=failed\n");
     if (!lb_from_card) lb_from_card = 1;
+}
+
+/* Leaves for the theme updater's question, as the theme's own row would: it
+ * asks before it writes to the boot drive. 0: the request could not be left. */
+static __attribute__((noinline, minsize)) int lb_show_from_start(void) {
+    lb_close();
+    if (write_app_request("lyrebird") < 0 || save_ui_resume() != 0) return 0;
+    /* Asked once: the row is back when the choices differ from these. */
+    lb_built[0] = lb.layout, lb_built[1] = lb.colour, lb_built[2] = lb.picture, lb_built[3] = lb.shade;
+    lb_keep_built();
+    selected_status = "OPENING";
+    return 1;
 }
 
 /* A step among the roots, in the direction pressed. 1: it moved. */
@@ -1296,13 +1359,17 @@ static int look_press(u32 code, int *redraw) {
             return 0;
         }
         if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
-            lb_row_open = (lb_row_open + (code == BTN_DPAD_UP ? LB_SETTINGS - 1U : 1U)) % LB_SETTINGS;
+            u32 rows = lb_panel_rows();
+            lb_row_open = (int)(((u32)lb_row_open + (code == BTN_DPAD_UP ? rows - 1U : 1U)) % rows);
             chime(CHIME_MOVE);
         } else if (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT) {
+            if (lb_row_open == LB_SETTINGS) return 1;
             lb_change(code == BTN_DPAD_LEFT ? -1 : 1);
             chime(CHIME_VALUE);
         } else if (code == BTN_EAST || code == BTN_SOUTH || code == BTN_START) {
             chime(code == BTN_EAST ? CHIME_SELECT : CHIME_BACK);
+            if (code == BTN_EAST && lb_row_open == LB_SETTINGS && lb_show_from_start())
+                return ACTION_OPEN_APP;
             lb_close();
             return 1;
         }
