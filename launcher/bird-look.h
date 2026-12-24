@@ -9,6 +9,9 @@
  *   LOOK_NAME              "NAME", what the menu writes into the first-frame marker
  *   LOOK_CODE              "NAME/NAME.h", the look itself
  *   LOOK_OWNS_LEFT_RIGHT   1: Left and Right go to look_press, not up and down
+ *   LOOK_OWNS_UP_DOWN      1: Up and Down go to look_press, moving no row
+ *                          Both may be expressions, for a look that wants them
+ *                          on some screens only
  *   LOOK_PICTURES          1: the look shows game pictures itself
  *   LOOK_MOVES             1: look_move says what the D-pad, L1 and R1 do (a grid)
  */
@@ -45,6 +48,9 @@ static int look_move(u32 code, int *direction, u32 *steps);
 
 #ifndef LOOK_OWNS_LEFT_RIGHT
 #define LOOK_OWNS_LEFT_RIGHT 0
+#endif
+#ifndef LOOK_OWNS_UP_DOWN
+#define LOOK_OWNS_UP_DOWN 0
 #endif
 #ifndef LOOK_PICTURES
 #define LOOK_PICTURES 0
