@@ -34,7 +34,7 @@ static void step(const char *name, const char *path)
       close(fd);
    }
    if (stop && n == atoi(stop))
-      kill(getpid(), SIGKILL);
+      kill(getpid(), getenv("CHECK_TERM") ? SIGTERM : SIGKILL);
 }
 
 static void step_fd(const char *name, int fd)

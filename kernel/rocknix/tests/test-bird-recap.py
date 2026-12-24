@@ -38,7 +38,7 @@ if not compiler:
 for name in ("recap-host", "song-host"):
     with tempfile.TemporaryDirectory(prefix="bird-recap.") as tmp:
         program = Path(tmp)/name
-        base = [compiler, "-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+        base = [compiler, "-std=gnu11", "-D_GNU_SOURCE", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
                 "-Wno-unused-parameter", f"-I{SYSTEM}", str(ROOT/f"kernel/rocknix/tests/{name}.c"), "-o", str(program)]
         libs = ["-lz", "-pthread"] if name == "song-host" else []
         if libs and subprocess.run([compiler, "-E", "-include", "zlib.h", "-xc", "/dev/null"],

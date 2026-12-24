@@ -170,6 +170,41 @@ static void list_song(void)
         waitpid(pid, &status, 0);
 }
 
+/* The films of Last time (bird-recap.h), after everything else. A shutdown never
+ * waits for them, and TERM ends their process at once. With a game open again
+ * they wait for its end, two at most. */
+static void write_films(void)
+{
+    char *names[8];
+    int status, n = 0;
+    DIR *dir = opendir(BIRD_RUN);
+    struct dirent *e;
+    while (dir && n < 8 && (e = readdir(dir)))
+        if (!strncmp(e->d_name, "film-", 5) && (names[n] = strdup(e->d_name)))
+            n++;
+    if (dir)
+        closedir(dir);
+    if (!n)
+        return;
+    if (!access(OSD, F_OK)) {
+        for (; n > 2; n--) {
+            char path[320];
+            int oldest = 0;
+            for (int i = 1; i < n; i++)
+                if (strcmp(names[i], names[oldest]) < 0)
+                    oldest = i;
+            snprintf(path, sizeof(path), BIRD_RUN "/%s", names[oldest]);
+            unlink(path);
+            names[oldest] = names[n - 1];
+        }
+        return;
+    }
+    oom_score("0");     /* no save is left here */
+    pid_t pid = spawn((char *const[]){ SAVE_PROGRAM, "--bird-write-save", "films", NULL });
+    if (pid > 0)
+        waitpid(pid, &status, 0);
+}
+
 /* Never wait here: the menu is next. The group keeps the writer out of the
  * menu's service and out of the game that may start meanwhile. `played` says
  * that a game or an app has just ended. */
@@ -215,6 +250,7 @@ static void start_saves(bool played)
             sleep(5);               /* and so does a game that is starting already */
         if (!sync_volumes())
             perror("Bird sync after a game");
+        write_films();
         if (!unlink(BIRD_RUN "/song-kept"))
             list_song();
     }

@@ -241,41 +241,79 @@ def film(game):
     return state, [struct.unpack_from("<H", data, 24 + 4 * FILM + 64 * i)[0] for i in range(count)]
 
 
+def films(game, stop=None, term=False):
+    """The films' own process, which a power off ends with TERM."""
+    env = dict(PATH="/usr/bin:/bin", CHECK_ROOT="/", CHECK_LOG=str(game.steps))
+    game.steps.unlink(missing_ok=True)
+    if stop:
+        env["CHECK_STOP"] = str(stop)
+    if term:
+        env["CHECK_TERM"] = "1"
+    p = subprocess.run([*game.command, "--bird-write-save", "films"], env=env, cwd=game.folder,
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    assert p.returncode == (-signal.SIGKILL if stop and not term else 0), (p, stop)
+    return len(game.steps.read_text().splitlines()) if game.steps.exists() else 0
+
+
+def waiting():
+    return sorted(RUN.glob("film-*"))
+
+
 def check_film(game):
-    """The film lands after its state, and no fault of it costs the state."""
+    """The film lands after its state, on its own, and no fault of it costs the state."""
     named = lambda data: struct.unpack_from("<I", data, len(data) - 16)[0]
     game.put({})
     one, _ = leave(game)
     first = (one / "0.data").read_bytes()
     (one / "recap").write_bytes(ring(0, 45))
     write(game, one)
-    assert film(game) == (named(first), list(range(45)))
+    # The claim is gone, which is all that a power off waits for.
+    assert not claims() and len(waiting()) == 1 and not (game.save / "Pair.state.auto.film").exists()
+    films(game)
+    assert not waiting() and film(game) == (named(first), list(range(45)))
     two, _ = leave(game)
     left = game.files()
     state = (two / "0.data").read_bytes()
     handed = dict(snapshot(two), recap=(ring(named(first), 5), 1))
+    old = named(first), list(range(45))
     both = named(state), list(range(2, 45)) + list(range(5))
     steps = game.steps_of(game, two, left, handed)
-    assert film(game) == both
     for n in range(1, steps + 1):
+        for path in waiting():
+            path.unlink()
         game.put(left)
         restore(two, handed)
         write(game, two, stop=n)
-        assert plain(game.auto) in (first, state), n
-        # Between the two the film still names the state that has gone.
-        assert film(game) in ((named(first), list(range(45))), both), n
+        assert plain(game.auto) in (first, state) and film(game) == old, n
         if claims():
             write(game, two)
-        assert not claims() and plain(game.auto) == state and film(game) == both, n
+        assert not claims() and plain(game.auto) == state and len(waiting()) == 1, n
         settled(game)
+    ready, = waiting()
+    data, after = ready.read_bytes(), game.files()
+    ends = films(game)
+    assert film(game) == both
+    for term in (False, True):
+        for n in range(1, ends + 1):
+            for path in waiting():
+                path.unlink()
+            game.put(after)
+            ready.write_bytes(data)
+            films(game, n, term)
+            assert plain(game.auto) == state and film(game) in (old, both), (n, term)
+            # A power off leaves nothing half written on the card.
+            assert not term or not list(game.save.glob(".bird-save-*")), n
+            films(game)
+            assert plain(game.auto) == state and film(game) == both, (n, term)
     # Damaged, cut short or not ours: the state lands without it.
     for bad in (b"", ring(0, 9)[:-1], b"X" + ring(0, 9)[1:], ring(0, 0)):
         game.put(left)
         restore(two, dict(handed, recap=(bad, 1)))
         write(game, two)
-        assert not claims() and plain(game.auto) == state
-        assert film(game) == (named(first), list(range(45)))
-    print("PASS", steps, "stops with a film", flush=True)
+        films(game)
+        assert not claims() and not waiting() and plain(game.auto) == state
+        assert film(game) == old
+    print("PASS", steps, "stops with a film,", ends, "in it, each by a kill and by a power off", flush=True)
 
 
 def plain_of(game, files):

@@ -14,6 +14,7 @@ CC, SYSTEMD_CFLAGS, SYSTEMD_LIBS = systemd_flags()
 
 WRITER = r'''#!/bin/sh
 [ "$1" = --bird-write-save ] || exit 99
+if [ "$2" = films ]; then echo films >>@RUN@/order; rm @RUN@/film-*; exit; fi
 claim=@RUN@/unsaved-$2
 echo "$2" >>@RUN@/calls
 case $(cat "$claim/job") in
@@ -150,6 +151,20 @@ int main(int argc, char **argv)
     (run / "osd-target").write_text("retroarch\n")     # the next game is already starting
     subprocess.run([Path(tmp) / "sync", "played"], check=True)
     assert order.read_text().split("\n") == ["menu ", "game ", *synced]
+    # Films come last and only without a game. Then the newest two wait.
+    films = [run / f"film-{n:020d}" for n in (3, 1, 2)]
+    for film in films:
+        film.touch()
+    order.unlink()
+    subprocess.run([Path(tmp) / "sync", "played"], check=True)
+    assert order.read_text().split("\n") == ["menu ", "game ", *synced]
+    assert [film.exists() for film in films] == [True, False, True]
+    (run / "osd-target").unlink()
+    order.unlink()
+    save()                         # what a power off waits for
+    assert not order.exists() and films[0].exists()
+    subprocess.run([Path(tmp) / "sync", "played"], check=True)
+    assert order.read_text().split("\n") == ["menu ", *synced[:-1], "films", ""] and not films[0].exists()
     assert calls() == [12] and (Path(tmp) / "slice/bird-save.scope").is_dir()
 
     # Out of memory, the game goes first and the writer behind the menu last.
