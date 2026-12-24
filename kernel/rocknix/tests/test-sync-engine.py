@@ -14,6 +14,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock
 from urllib.parse import parse_qs, urlsplit
@@ -253,6 +254,11 @@ class Replace(Base):
             path = folder/f"20260101-0000{n:02}-here-{engine.md5(save(n))[:8]}.srm"
             path.write_bytes(save(n))
             os.utime(path, (1e9 + n, 1e9 + n))
+        time.sleep(0.02)                    # games with such names only: by date, as before
+        (card.kept/OTHER).mkdir(parents=True)
+        (card.kept/OTHER/f"20260101-000000-here-{engine.md5(save(1))[:8]}.srm").write_bytes(save(1))
+        self.assertEqual(card.kept_titles(), [OTHER, GAME])
+        shutil.rmtree(card.kept/OTHER)
         self.put(card, GAME, save(50))
         os.utime(self.path(card, GAME), (5e8, 5e8))
         card.replace(card.look(card.item(GAME, ".srm")), save(51), 2e9)

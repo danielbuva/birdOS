@@ -474,7 +474,7 @@ class Card:
         for path in ios.walk(self.kept):
             if path.suffix in KINDS:
                 title = path.parent.relative_to(self.kept).as_posix()
-                when[title] = max(when.get(title, 0), self.replaced(path))
+                when[title] = max(when.get(title, (0, 0)), (self.replaced(path), path.stat().st_ctime))
         return sorted((t for t in when if t.split("/")[0] in self.routes), key=when.get, reverse=True)
 
     def copies(self, title):
