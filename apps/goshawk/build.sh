@@ -14,6 +14,8 @@ mv "$out/.build/bird-launcher" "$out/bin/menu"
 mv "$out/.build/bird-launcher-early" "$out/early/menu"
 rmdir "$out/.build"
 cp "$root/LICENSE" "$out/LICENSES/GPL-2.0.txt"
+# The CC BY-SA 4.0 art is compiled into the program, which is then shared under GPL 3.
+cp "$root/LICENSES/GPL-3.0.txt" "$out/LICENSES/GPL-3.0.txt"
 cp "$root/tools/goshawk/chakrapetch-OFL.txt" "$out/LICENSES/ChakraPetch-OFL.txt"
 # The machines are drawn from other people's models: who, and on what terms.
 cp "$here/CREDITS.txt" "$out/LICENSES/Machines-CC-BY-SA-4.0.txt"

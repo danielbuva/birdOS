@@ -70,6 +70,7 @@
   .lookcard label input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
   .lookcard .about { color: var(--muted); }
   .lookcard button.shot { width: 100%; }
+  .lookcard a.art { display: block; font-size: .75rem; }
   .lookcard.big { grid-column: 1 / -1; }
   .lookcard.big .shot { max-width: 36rem; }
   #look-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
@@ -1037,6 +1038,8 @@
     label.append(el("span", { "class": "about" }, (look.about || a.about).replace(/\.+$/, "") + "."),
       el("span", null, facts.charAt(0).toUpperCase() + facts.slice(1)));
     card.append(shot(a.name, look.picture, look.clip), label);
+    // Other people's art in the picture: who made it, outside the tick's label.
+    if (look.art) card.append(el("a", { "class": "art", href: look.art_url }, "Art: " + look.art));
     if (untriedLook(id)) label.append(el("span", { "class": "pill soon" }, "untested"));
     else COSTS.forEach(function (c) { label.append(el("span", null, c[1] + ": " + look.measured[c[0]])); });
     return card;
