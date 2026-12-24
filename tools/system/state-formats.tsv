@@ -21,7 +21,7 @@ fmsx	1	-	604695a92a77d27dd914efc194e038e86b14962b65e5e67c96961d70c70cfd97
 freechaf	1	-	b27d652244ba3a3d04298db0f4b12e2272c1fe579ef8e96f90b68bae58dae32d
 freeintv	1	-	f2b432ee3509b979b1e74b3ffbc8c27eb9b3e0845fbdd583ce8a19e9f42d7ee3
 fuse	1	fuse-state.patch	aab00267c614ca5864bbf41236f823729a463d3e74aaed44bb0b0db19df6b0c5
-gambatte	1	gambatte-refuse.patch,gambatte-state.patch,gambatte-link.patch	c460a30bec4f1855f2a019afbb59c393d3ed7abbf2131c8df7ce140c4ea3e03c
+gambatte	1	gambatte-refuse.patch,gambatte-state.patch,gambatte-clock.patch,gambatte-link.patch	be31aa8820ce060e8ef246db25ea583156ac7c24e82511d5ad8a3fdaca80190d
 gearcoleco	1	-	8e95290ee15e4551137c300a95e6eea52aa3a9122dadc33ca6b5614d17624d3d
 gearsystem	1	gearsystem-start.patch,gearsystem-state.patch	dd2845c3e7ee5cfa6e306092ed37d5729cbe6a37d6ab3c24a6886aefefe04b55
 genesis_plus_gx	1	genesis-state.patch,genesis-pixels.patch,genesis-start.patch	d4730ebb35636c3dec1e6c51dd026be9a74192fd617edba3722b4e1edf7164d1
@@ -30,8 +30,8 @@ handy	1	handy-battery.patch	70253ef6b957d8a24e26a29d6b097087d8a7960665ed7eec62ac
 hatari	1	-	ce0029e70ebacbb3320d07f50801729064f77a61f0368dc21b464a849e02a47c
 jaxe	1	-	5b0e52c2d71b7534403b94ba87d9cfce4a749e9d7b8e8aad19e60ded512b0e2e
 mame2003_plus	1	mame-start.patch	687373f5a4365ec325eb4fe7974925e9d2cc59d023b1f3e8567d8cfa28f42631
-mgba	1	mgba-bank.patch,mgba-settle.patch,mgba-arrive.patch,mgba-fast.patch,mgba-mbc2.patch	cdc9fd90fa1e7bc5eaf8473f691f5ea8f049c4515a4a7b53f6ba6560aee7f613
-mupen64plus_next	2	parallel-angrylion.patch,parallel-aside.patch,parallel-backgrounds.patch,parallel-colours.patch,parallel-commands.patch,parallel-direct.patch,parallel-drawing.patch,parallel-files.patch,parallel-gamma.patch,parallel-lookups.patch,parallel-memory.patch,parallel-microcode.patch,parallel-programs.patch,parallel-readback.patch,parallel-rectangles.patch,parallel-renderer.patch,parallel-repeat.patch,parallel-small.patch,parallel-start.patch,parallel-textures.patch	bc5475addc5ce9e191b4fb09bf0ccce1e1f9a293ceadc6049485b581e85beadf
+mgba	1	mgba-bank.patch,mgba-settle.patch,mgba-arrive.patch,mgba-fast.patch,mgba-small-save.patch	c20c0601d3ec75a803c2be754683794267b589a24d142ee7831eb504b7e3510d
+mupen64plus_next	2	parallel-angrylion.patch,parallel-aside.patch,parallel-backgrounds.patch,parallel-colours.patch,parallel-commands.patch,parallel-direct.patch,parallel-drawing.patch,parallel-files.patch,parallel-gamma.patch,parallel-lookups.patch,parallel-memory.patch,parallel-microcode.patch,parallel-programs.patch,parallel-readback.patch,parallel-rectangles.patch,parallel-renderer.patch,parallel-repeat.patch,parallel-screen.patch,parallel-small.patch,parallel-start.patch,parallel-textures.patch	4b57849db070cc147a69bd94e798eae8f5c56eac6df64e8744158fdd8cce5821
 neocd	1	-	3cdb9b654a8ea6dec0216c5ce4ca687898a39b3e8f8a7d795c495fc780141402
 nestopia	1	nestopia-state.patch,nestopia-pixels.patch,nestopia-start.patch	c4ae08a6c5d8b1e8e31a9d5e8687f76999460de4ceda66572c94cd32ff0701f1
 nxengine	1	-	09ff841e4463f3dfc47cea5e2aadd9ce627c815b5a4f0a4f00193f2e58214162

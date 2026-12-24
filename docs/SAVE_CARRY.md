@@ -111,8 +111,11 @@ B always returns to the menu and changes nothing, so the question comes again. D
 
 ## Two faults found on the way
 
+Both are fixed on `main`, for the build after 20.
+
 - **mGBA crashes with our MBC2 test cartridge** (header `0x05` or `0x06`), upstream's code at our revision too. By its code every such game is affected.
   `GBMBCSwitchSramBank` returns early because the save is smaller than one bank, and `sramBank` stays NULL.
-  [mgba-mbc2.patch](../tools/system/mgba-mbc2.patch) fixes it, passed the round trip and leaves states as they were.
+  [mgba-small-save.patch](../tools/system/mgba-small-save.patch) fixes it, and the round trips pass with it.
 - **gambatte freezes in a game with a clock if the saved time lies in the future**, as after a handheld's own clock went back.
-  Seen with a file one hour ahead: still frozen after ten seconds. Not fixed. It needs no emulator switch.
+  Seen with a file one hour ahead: still frozen after ten seconds. It needs no emulator switch.
+  [gambatte-clock.patch](../tools/system/gambatte-clock.patch) fixes it.

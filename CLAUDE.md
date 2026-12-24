@@ -131,6 +131,7 @@ only what the task needs:
 | How long the power button is held to start | [POWER_KEY](docs/POWER_KEY.md) |
 | Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |
 | Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
+| The end of the battery: what happens today, and a design to save and switch off first (not built) | [LOW_BATTERY](docs/LOW_BATTERY.md) |
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | Idle and menu power: what still runs, how to measure | [IDLE_POWER](docs/IDLE_POWER.md) |
 | Which of the two screens a unit has: how a card finds out and keeps it (off), what only such a unit can show | [UNIT_SETUP](docs/UNIT_SETUP.md) |

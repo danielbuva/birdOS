@@ -6,6 +6,7 @@ themes.py ID       Manage > Appearance > Themes: ask, then change the start
 themes.py picture  Manage > Appearance > Start picture
 themes.py renew    after the chosen theme was updated or removed
 themes.py failed   the menu stopped: leave a theme of one's own, 0 when it did
+themes.py start    at the first power off or restart: the look chosen with the card
 
 A theme is an app package (docs/APPS.md) with the line "menu 1". Its folder
 early/ holds the menu for the start: the program `menu` and its files, listed in
@@ -62,6 +63,9 @@ SCOPE = "/usr/bin/bird-scope"
 # would be, so the updater and the cleaning up treat it like one.
 PICTURE = "start-picture"
 STATE = "Bird/state"
+# The look the page wrote to start with (docs/CHOICES.md): its id, in a file of
+# spaces that card_parts.py reserves. It is applied once, then it is gone.
+CHOSEN_LOOK = f"{STATE}/start-look"
 STAGED = f"{STATE}/{PICTURE}-new.rgb"  # What the Photos app leaves: the screen as RGB.
 WALL = "opt/bird/launcher-base.xrgb"
 # A theme the person converted themselves, for the package that draws such files.
@@ -699,6 +703,25 @@ def back_to_ours(flash, data, release, work):
     forget(data)
 
 
+def start_look(card):
+    """Start with the look chosen on the page, from the next start on. Without a
+    word on the screen: it is off by now, and nobody is asked anything."""
+    from handheld import check_files, check_loader
+    pending = card.data/CHOSEN_LOOK
+    theme = u.regular(pending).read_bytes()[:64].decode("ascii", "replace").strip()
+    # A theme or picture chosen on the handheld wins over the card's.
+    if theme and not chosen(card.flash) and installed(card.data, theme):
+        if not card.charged() or u.selected(card.flash/u.SELECTOR) != card.running:
+            return  # Or an update waits for this restart: the next one has a go.
+        u.erase([pending])  # First: what fails here is not tried again.
+        check_files(card.volume, card.data)
+        check_loader(card.disk)
+        card.change(use, card.running, theme, card.work)
+        print(f"bird theme: {theme} from the next start on", flush=True)
+    elif os.path.lexists(pending):
+        u.erase([pending])
+
+
 def run(card, argv):
     from handheld import RESTART, check_files, check_loader
     console, work = card.console, card.work
@@ -709,6 +732,12 @@ def run(card, argv):
             print(f"bird theme: renewed: {why or 'fits'}", flush=True)
             return 0
         theme, = argv
+        if theme == "start":
+            start_look(card)
+            return 0
+        # Choosing on the handheld replaces what the card was made with.
+        if theme != "failed" and os.path.lexists(card.data/CHOSEN_LOOK):
+            u.erase([card.data/CHOSEN_LOOK])
         now = chosen(card.flash)
         if theme == "failed":
             if not now or now[0] != OWN:
@@ -759,7 +788,7 @@ def run(card, argv):
     except (OSError, ValueError, KeyError, UnicodeError, StopIteration, json.JSONDecodeError,
             subprocess.SubprocessError) as error:
         print(f"bird theme: {error}", flush=True)
-        if argv not in (["renew"], ["failed"]):
+        if argv not in (["renew"], ["failed"], ["start"]):
             console.tell(f"{name} CAN NOT BE USED", str(error))
         return 1
 

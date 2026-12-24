@@ -175,6 +175,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-aside.patch").write_text(diff("notes.txt", direct, aside))
     small = before.replace("stage=raw", "stage=small")
     (recipe / "parallel-small.patch").write_text(diff("notes.txt", aside, small))
+    screen = before.replace("stage=raw", "stage=screen")
+    (recipe / "parallel-screen.patch").write_text(diff("notes.txt", small, screen))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
     (recipe / "disc").mkdir()
     (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
@@ -251,7 +253,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "src/dep/generated/driverlist.h").read_text() == before.replace("stage=raw", "stage=numbered")
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "notes.txt").read_text() == small
+    assert (work / "notes.txt").read_text() == screen
     assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()
     assert (work / GLIDEN / "PluginAPI.c").read_bytes() == files.encode()
     assert sorted(p.name for p in work.glob("mupen64plus-*")) == [
