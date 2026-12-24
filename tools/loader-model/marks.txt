@@ -6,7 +6,7 @@ a41e59164d6f5cf5  kernel/bird-boot/boot.c:uboot
 a13c0c6c9f882011  kernel/bird-boot/card.c:card_leave
 87533ab3653670fe  kernel/bird-boot/card.c:card_read_slowly
 8ddcbc7a48bb0b37  kernel/bird-boot/pair.c
-feea9f80763adc85  kernel/bird-boot/halves.h
+ccb93c62807c72f8  kernel/bird-boot/halves.h
 b16bbe1bf8ebe5db  kernel/bird-boot/start.S
 b5d39b8b18661947  tools/system/late-archive.patch
 b4bbaa79dc36d7ac  firmware/bird-uboot-flash.sh
