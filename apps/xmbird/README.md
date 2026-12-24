@@ -49,10 +49,10 @@ would start it about 13 ms sooner (estimate, not counting what drawing costs).
 
 **Start times** (A or B, no hands, the card untouched): [`tools/look/trial.py`](../../tools/look/trial.py) starts our
 menu, xmbird and xmbird with the wave after applications ready from memory, eight times each in turns, and writes
-the medians. It needs a build made from the same source as these programs.
+a table of the medians, memory among them. It needs a build made from the same source as these programs.
 
 ```sh
-BIRDJUMP_KO=... python3 -B tools/look/trial.py xmbird BOOT PAYLOAD OUT      # BOOT and PAYLOAD as for trial.py
+BIRDJUMP_KO=... python3 -B tools/look/trial.py BOOT PAYLOAD OUT xmbird      # without a name: every look
 ```
 
 **Onto a handheld** as a theme, once a build holds an apps key (`apps.pub` beside the build's key,

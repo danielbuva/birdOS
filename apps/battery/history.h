@@ -170,7 +170,7 @@ static inline void history_half_hours(char *out, size_t size, long seconds)
 {
     long halves = (seconds + 900) / 1800;
     if (halves < 2)
-        snprintf(out, size, halves ? "30 MIN" : "UNDER 30 MIN");
+        snprintf(out, size, "%s", kit_word(halves ? "30 MIN" : "UNDER 30 MIN"));
     else
         snprintf(out, size, halves % 2 ? "%ld H 30" : "%ld H", halves / 2);
 }
@@ -187,9 +187,9 @@ static inline void history_range(char *out, size_t size, struct use use, int per
     history_half_hours(low, sizeof(low), least);
     history_half_hours(high, sizeof(high), most);
     if (strcmp(low, high))
-        snprintf(out, size, "%s TO %s", low, high);
+        snprintf(out, size, kit_word("%s TO %s"), low, high);
     else
-        snprintf(out, size, "ABOUT %s", low);
+        snprintf(out, size, kit_word("ABOUT %s"), low);
 }
 
 /* Keeps the newer half of a journal that has grown too long. A mark appended

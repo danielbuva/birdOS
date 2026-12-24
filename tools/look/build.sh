@@ -3,7 +3,8 @@
 # Builds a look's two menu programs, the one for the early start and the one for
 # after a game, with the flags kernel/rocknix/build-bird-local-binary.sh uses
 # (docs/FRONTENDS.md, Adding a look).
-# usage: tools/look/build.sh LOOK OUT [extra flags...]. CC can be set.
+# usage: tools/look/build.sh LOOK OUT [extra flags...]. CC can be set, and
+# BIRD_LOOK_FLAGS adds flags when this is called from apps/LOOK/build.sh.
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 look=${1:?usage: build.sh LOOK OUT [flags...]}
@@ -12,6 +13,8 @@ shift 2
 [ -f "$root/launcher/$look/look.h" ] || { echo "no launcher/$look/look.h" >&2; exit 2; }
 mkdir -p "$out"
 CC=${CC:-clang}
+# shellcheck disable=SC2086
+set -- "$@" ${BIRD_LOOK_FLAGS:-}
 # shellcheck disable=SC2086
 compile() {
 	output=$1

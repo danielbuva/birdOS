@@ -78,7 +78,7 @@ class Plain:
         try:
             with self.open() as data:
                 return data.read(count)
-        except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError):
+        except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, zipfile.zlib.error):
             return b""
 
 

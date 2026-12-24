@@ -30,7 +30,18 @@ import zlib
 
 import offline as u
 
-CONTRACTS = ("1",)  # What a menu may expect of this build's start.
+# What a menu may expect of this build. A theme is a whole launcher, so beside the
+# start's contract (the number in app.tsv's menu line) it has to be made from the
+# same menu tree: its rows and their actions. generate-launcher-menu.py keeps
+# MENU_TREE; a theme from another tree gets our menu and the reason.
+MENU_TREE = "e3fb4518"
+
+
+def contract(menu):
+    return f"{menu}.{MENU_TREE}"
+
+
+CONTRACTS = (contract("1"),)
 ARCHIVE = "bird-initramfs.cpio.gz"
 MENU = "opt/bird/bird-launcher"
 FILES = "opt/bird/theme"
