@@ -7,7 +7,7 @@ interchangeable, the early menu included, and whether that needs `switch_root`.
 configurator. There is no separate build for a theme.
 
 **State: in the source, on no unit.** Themes can be added, [chosen](#choosing-one-and-keeping-it), updated and removed. The
-[check for any menu](#adding-one) and a test menu exist, a second real menu does not. No build holds the
+[check for any menu](#adding-one) and a test menu exist, and one real second menu, [xmbird](../apps/xmbird/README.md). No build holds the
 [app store](APPS.md) yet. The start times on A are [still to be measured](#on-a-handheld).
 Labels: **device**, **guest** (emulated, order and function only), **host** and **estimate**.
 
@@ -282,5 +282,5 @@ open("th5.cpio.gz", "wb").write(themes.with_theme(whole, {"menu": menu, "noise":
 | What | Proof |
 | --- | --- |
 | The runs above | A |
-| A real second menu. Its look is dani's to choose. The shelf lacks the [menu's work since then](../launcher/README.md#after-a-move) and the menu tree | The same checks, then A |
+| [xmbird](../apps/xmbird/README.md) is the first real second menu (dani, 2026-12-24): the launcher built with `-DXMBIRD`, so it has the whole tree. The shelf lacks the [menu's work since then](../launcher/README.md#after-a-move) | TH runs with xmbird on A. It is in no build |
 | Only if wanted: the hand-over and one GPU frontend | Its start, memory and return on A, beside ours |

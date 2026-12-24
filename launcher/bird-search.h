@@ -184,6 +184,7 @@ static __attribute__((noinline, minsize)) void search_update(u32 old_selection,
                                                              u32 old_key,
                                                              int typed) {
     struct launcher_palette palette;
+    XMB(if (xmb_frame()) return;)
     u32 old_first = old_selection / SEARCH_ROWS, first = selection / SEARCH_ROWS;
     load_launcher_palette(&palette);
     reset_selected_text_scroll();

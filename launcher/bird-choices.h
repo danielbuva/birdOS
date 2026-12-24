@@ -212,6 +212,7 @@ static __attribute__((noinline, minsize)) void choices_draw(
 
 static __attribute__((noinline, minsize)) void choices_redraw(void) {
     struct launcher_palette palette;
+    XMB(if (xmb_frame()) return;)
     load_launcher_palette(&palette);
     pending_render_invalid |= RENDER_INVALID_PENDING_STATUS | RENDER_INVALID_HELP;
     redraw_content_region(&palette);
