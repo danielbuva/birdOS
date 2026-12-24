@@ -78,21 +78,25 @@ with tempfile.TemporaryDirectory() as temp:
             (temp/"catalog.tsv").write_text("\t".join(("GB", "Big.gb", "100000",
                 hashlib.sha256((temp/"big.gb").read_bytes()).hexdigest(), "MIT", "Big", "someone",
                 (temp/"big.gb").as_uri(), "-")) + "\n")
-            app = kit.App([temp/"games"], cwd=temp, env={
-                "BIRD_ROMS": str(full), "BIRD_CHANGED": str(changed), "BIRD_GAMES_ONLINE": "1"})
-            for button in ("a", "a"):
-                app.press(button, settle=0.5)
-            assert not list((full/"GB").iterdir())
-            app.shot(temp/"full.png")
-            # Not the words for a download that failed for another reason.
-            (temp/"catalog.tsv").write_text((temp/"catalog.tsv").read_text().replace("100000", "1", 1))
-            for button in ("b", "a", "a"):
-                app.press(button, settle=0.5)
-            app.shot(temp/"failed.png")
-            assert (temp/"full.png").read_bytes() != (temp/"failed.png").read_bytes()
-            for button in ("b", "b"):
-                app.press(button, settle=0.3)
-            assert app.end() == 0
+            shots = []
+            for name, folder, url in (("full", full, (temp/"big.gb").as_uri()),
+                                      ("failed", temp/"other", (temp/"gone.gb").as_uri())):
+                (temp/"catalog.tsv").write_text("\t".join(("GB", "Big.gb", "100000",
+                    hashlib.sha256((temp/"big.gb").read_bytes()).hexdigest(), "MIT", "Big",
+                    "someone", url, "-")) + "\n")
+                app = kit.App([temp/"games"], cwd=temp, env={
+                    "BIRD_ROMS": str(folder), "BIRD_CHANGED": str(changed),
+                    "BIRD_GAMES_ONLINE": "1"})
+                for button in ("a", "a"):
+                    app.press(button, settle=0.5)
+                assert not list((folder/"GB").iterdir())
+                app.shot(temp/(name + ".png"))
+                shots.append((temp/(name + ".png")).read_bytes())
+                for button in ("b", "b"):
+                    app.press(button, settle=0.3)
+                assert app.end() == 0
+            # A full card does not get the words for any other failed download.
+            assert shots[0] != shots[1]
         finally:
             subprocess.run(["umount", full], check=True)
 print("PASS free games: the list, a checked download, and a wrong file is not kept")
