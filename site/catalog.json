@@ -358,6 +358,14 @@
     "moves": true,
     "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
    },
+   "roadrunner": {
+    "picture": "looks/roadrunner.jpg",
+    "clip": "looks/roadrunner.mp4",
+    "measured": null,
+    "like": "neon sunset themes",
+    "moves": false,
+    "about": "A road into a neon sunset that rolls as you move"
+   },
    "robin": {
     "picture": "looks/robin.jpg",
     "clip": "looks/robin.mp4",
@@ -462,6 +470,14 @@
     "like": "music players on 1990s computers",
     "moves": true,
     "about": "A small yellow bird on a music player with green digits"
+   },
+   "waxwing": {
+    "picture": "looks/waxwing.jpg",
+    "clip": "looks/waxwing.mp4",
+    "measured": null,
+    "like": "a lava lamp",
+    "moves": false,
+    "about": "A lava lamp whose wax moves a step with each press"
    },
    "wheelbird": {
     "picture": "looks/wheelbird.jpg",
