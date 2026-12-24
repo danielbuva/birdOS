@@ -84,7 +84,9 @@ a saved position keeps the language it was made in.
 
 ## Not yet
 
-- Fetching and removing a language on the handheld, and the signature on a fetched file.
+- Fetching and removing a language on the handheld, and the signature on a fetched file. It goes the app store's
+  way (the same signed package and catalogue), and the store is switched off. Until then a language is added by
+  copying its file into `Bird/languages` and removed by deleting it.
 - Screen and app translations for the seven hidden languages. Spanish and Brazilian Portuguese have them, unread.
 - Texts a program puts together before drawing them (messages about a game that didn't start, the button test's live
   lines, a few menu status lines) stay English.
