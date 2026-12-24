@@ -55,6 +55,7 @@ d391b2ad34f6685a  tools/system/bird-save-queue.h:requeue_failed
 1e2baa8e18546745  tools/system/bird-save-queue.h:nobody_plays
 141e4c5c92813806  tools/system/bird-save-queue.h:drain_saves
 97c4c5656396cbc4  tools/system/bird-handover.patch
+d0f5196264a5c69f  tools/system/ext4-closed-list.patch
 9c936ded74cf019f  tools/system/bird-run.h:drop_claim
 04e6d26f64c1ceba  tools/system/bird-run.h:recover
 824376e9f03b05d8  kernel/rocknix/stock-root/supervisor.sh:claim_running

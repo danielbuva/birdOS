@@ -9,6 +9,8 @@ of the code, not the code. The loaders' own checks run the built files ([uboot-f
   behind it, the shared count of unfinished starts, the watchdog and the archive that arrives after the jump.
 - [writes.blood](writes.blood): a loader file being written, the power cut anywhere and the write tried again.
 - [cores.blood](cores.blood): two cores that unpack the kernel. It follows `pair.c` and `start.S`, which are off.
+- [bytes.blood](bytes.blood): one core that unpacks what has arrived (`unpack.c`), with a mark in front that counts before the first byte is there.
+  The subtraction that went below zero then, and started U-Boot (fixed 2026-12-24), is found in one step.
 
 ## Result, 2026-12-24 (on paper, no handheld and no loader file)
 

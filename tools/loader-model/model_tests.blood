@@ -41,3 +41,9 @@ test "write, the first time on A" { writes("first time on A", .{ under: 1u8, mus
 test "write, the first time on A, U-Boot too" { writes("first time on A, U-Boot too", .{ under: 1u8 }, true) }
 test "write, the first time over fe50103b" { writes("first time over fe50103b", .{ under: 2u8, must_start: false, must_fall_back: false }, false) }
 test "write, the first time over fe50103b, always starts" { writes("over fe50103b, always starts", .{ under: 2u8, must_fall_back: false }, true) }
+
+// One core unpacking (kernel/bird-boot/unpack.c).
+test "bytes" { eats("bytes", .{}, false) }
+test "bytes, with a mark in front" { eats("bytes, with a mark in front", .{ mark: 1u8 }, false) }
+test "bytes, below zero" { eats("bytes, below zero", .{ mark: 1u8, adds: false }, true) }
+test "bytes, below zero but no mark" { eats("bytes, below zero but no mark", .{ adds: false }, false) }

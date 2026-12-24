@@ -152,6 +152,12 @@ again with the 7.0.11 one birdOS builds, with the same result.
   waits for them: a state that did not fit at a start, the save before leaving when there is no
   writer, and the two ways a conflicting battery file is set aside.
 
+## Files deleted while open, on `/storage`
+
+[list.blood](list.blood): ext4's list of them, in a file and in the superblock, with [ext4-closed-list.patch](../system/ext4-closed-list.patch) and without in any order, cuts, a freeze,
+errors and repairs. No space is lost and no error appears that nothing brought in (2,724 states). Never reading the list, writing its mark late
+and taking the mark away early are each found. The real code: [STORAGE.md](../../docs/STORAGE.md#storage-without-orphan_file).
+
 ## Run it
 
 Blood 0.0.21 (tag `v0.0.21`), in a container or throwaway directory:
