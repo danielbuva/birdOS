@@ -21,7 +21,8 @@ alone_prepare() {
     (
         cd /tmp/musl-alone
         for file in /work/fresh/package/musl/*.patch; do patch -s -p1 --fuzz=0 <"$file"; done
-        CC="$alone_gcc" CFLAGS='-mcpu=cortex-a53 -Os -fno-lto -ffunction-sections -fdata-sections' \
+        # A static library needs the compiler's own ar: there is none under musl's name.
+        CC="$alone_gcc" AR="${alone_gcc%gcc}ar" RANLIB="${alone_gcc%gcc}ranlib" CFLAGS='-mcpu=cortex-a53 -Os -fno-lto -ffunction-sections -fdata-sections' \
             ./configure --target=aarch64-linux-musl --enable-wrapper=gcc --disable-shared --prefix="$alone_musl"
         make -s -j4
         make -s install
