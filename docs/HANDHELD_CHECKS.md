@@ -173,6 +173,7 @@ Watch for these:
   5. Behind: how long from rest to a changed screen, and is B out of the list as fast as with Pictures off? In rows: a step and a page turn against off.
   6. Start with and without `launcher/bird-pictures.h` in the early menu: about 0.35 ms is expected.
 - **M6 Chevrons around values:** Manage > Content, Battery and Home tiles show `<` and `>` around each value, clear at arm's length, also on the longest row in each language.
+- **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game.
 - **M5 Languages:** [the rules](MENU.md#languages).
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
@@ -347,6 +348,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
+| New x86 bash and libraries under Box64 and Box86 (build 20): run both shells, and Deponia or Airline Tycoon if bought | [ALPHA_SOURCE_OFFER](ALPHA_SOURCE_OFFER.md#box64-and-box86) | Checked as files only |
 | Licenses screen (in no build): Manage > System > Information > Licenses, page one long text, B back | [ALPHA_SOURCE_OFFER](ALPHA_SOURCE_OFFER.md#to-run-on-the-mac) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |

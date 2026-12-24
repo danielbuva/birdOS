@@ -45,6 +45,7 @@ if [[ $1 == providers ]]; then
     cp box64/x64lib/* "$dest/share/box64/lib/"
     cp box64/build/box64 "$dest/bin/"
     cp box64/tests/box64-bash "$dest/bin/bash-x64"
+    bash /recipe/x86-libs.sh x86-64 "$dest/bin" "$dest/share/box64/lib"
     cp box64/system/box64.box64rc "$dest/config/"
     ln -s /storage/.config/box64.box64rc root/etc/box64.box64rc
     cp compat/box64/config/box64.conf root/etc/binfmt.d/

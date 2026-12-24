@@ -145,7 +145,7 @@ def compat_notice(path):
 
 
 def compat_parts(folder, recipe, inputs, require, missing):
-    """One part for each source of the old port libraries (compat.tsv)."""
+    """One part for each source of the prebuilt files (compat.tsv, x86.tsv)."""
     libraries, sources = locked.compat(recipe)
     parts = {}
     for row in libraries:
@@ -168,9 +168,9 @@ def compat_parts(folder, recipe, inputs, require, missing):
             continue
         head = ["License: see below. Where it names /usr/share/common-licenses, those are the",
                 "GNU and Apache licenses printed in other files here.",
-                f"Old port libraries: {', '.join(names)}",
+                f"Files: {', '.join(names)}",
                 f"Source: {source} {version}, "+sources[files[0]]["url"].rsplit("/", 1)[0]]
-        folder.add(f"{source} (old port libraries)", head, notices)
+        folder.add(f"{source} (prebuilt files)", head, notices)
 
 
 class Folder:

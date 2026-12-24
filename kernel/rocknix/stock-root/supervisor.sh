@@ -226,19 +226,28 @@ claim_running() {
 # Work on a card that may no longer answer. A program stuck in the card's driver
 # can't be killed, and whoever waits for it is stuck too. With KILL as its first
 # signal `timeout` ends with the group and waits for nobody. Once a card was
-# silent the next request doesn't wait that long again.
+# silent, a small file shows whether it answers again: then the work gets its
+# full time, as a slow card is not a dead one. If not, the request goes on at once.
 CARD_SILENT=${BIRD_CARD_SILENT:-/run/bird/shutdown-card-silent}
 CARD_SILENT_LIMIT=${BIRD_CARD_SILENT_LIMIT:-5}
+CARD_GIVEN_UP=
 card_work() {
 	local limit=$1 result=0
 	shift
-	[ ! -e "$CARD_SILENT" ] || limit=$CARD_SILENT_LIMIT
-	/usr/bin/timeout --signal=KILL "${limit}s" "$@" || result=$?
-	if [ "$result" -eq 137 ]; then
-		: >"$CARD_SILENT"
-	elif [ -e "$CARD_SILENT" ]; then
+	[ -z "$CARD_GIVEN_UP" ] || return 1
+	if [ -e "$CARD_SILENT" ]; then
+		# shellcheck disable=SC2016
+		/usr/bin/timeout --signal=KILL "${CARD_SILENT_LIMIT}s" /bin/sh -c '
+			echo >"$1"; sync "$1"; rm -f "$1"' probe "${KEPT_SAVES%/*}/.card-answers" || result=$?
+		if [ "$result" -eq 137 ]; then
+			CARD_GIVEN_UP=1
+			return 1
+		fi
 		rm -f "$CARD_SILENT"
+		result=0
 	fi
+	/usr/bin/timeout --signal=KILL "${limit}s" "$@" || result=$?
+	[ "$result" -ne 137 ] || : >"$CARD_SILENT"
 	return "$result"
 }
 
@@ -433,14 +442,15 @@ after_game_stop() {
 # check refuses and lights the panel again.
 WRITE_LIMIT=${BIRD_WRITE_LIMIT:-100}
 finish_saves() {
-	local job
+	local job waiting=0
 	for job in "$CONTENT_STATE_DIR"/unsaved-*/job; do
-		[ -f "$job" ] || continue
-		# The writer gives up on a save after two tries of 45 s.
-		card_work "$WRITE_LIMIT" "$CONTENT_CLIENT" save
-		uptime_now 'bird background saves finished uptime='
-		break
+		[ ! -f "$job" ] || waiting=$((waiting + 1))
 	done
+	if [ "$waiting" -gt 0 ]; then
+		# The writer gives up on a save after two tries of 45 s.
+		card_work "$((WRITE_LIMIT * waiting))" "$CONTENT_CLIENT" save
+		uptime_now 'bird background saves finished uptime='
+	fi
 	select_shutdown_mode
 }
 
@@ -553,7 +563,7 @@ close_game() {
 	if game_refused_once; then
 		rm -f "$SWITCH_STOP"
 		return 74
-	elif [ -e "$GAME_REFUSED" ]; then
+	elif [ -e "$GAME_REFUSED" ] && content_running; then
 		printf 'bird shutdown goes on, refused once open game=%s\n' "$RUNNING_GROUP"
 	fi
 	return 0
@@ -561,6 +571,7 @@ close_game() {
 
 request_reboot() {
 	local result
+	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
 	uptime_now "bird reboot requested mode=$SHUTDOWN_MODE uptime="
@@ -590,6 +601,7 @@ request_reboot() {
 
 request_poweroff() {
 	local result
+	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.

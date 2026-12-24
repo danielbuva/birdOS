@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import io
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -175,6 +176,27 @@ class SourceBundle(Repo):
 
 
 class Apps(unittest.TestCase):
+    def test_every_replaced_x86_file_has_its_package(self):
+        debs = {name for _, name, _ in locked.rows((SYSTEM/"x86.lock").read_text())}
+        rows = [line.split("\t") for line in (SYSTEM/"x86.tsv").read_text().splitlines()
+                if line and not line.startswith("#")]
+        replaced = [row for row in rows if row[2] != "-"]
+        self.assertEqual({row[2] for row in replaced}, debs)
+        names = {row[0] for row in replaced}
+        for folder, program in (("x86-64", "bash-x64"), ("i386", "bash-x86")):
+            self.assertIn(f"{folder}/{program}", names)
+            for library in ("libstdc++.so.6", "libstdc++.so.5", "libgcc_s.so.1"):
+                self.assertIn(f"{folder}/{library}", names)
+
+    def test_box_programs_without_source_are_not_passed_on(self):
+        pattern = bundle.STRIP["box86.tgz"]
+        for name in ("box86-1/tests/bash", "box86-1/x86lib/libstdc++.so.5", "box86-1/x86lib/libgcc_s.so.1",
+                     "box64-1/tests/box64-bash", "box64-1/x64lib/libstdc++.so.6"):
+            self.assertTrue(re.search(pattern, "/"+name), name)
+        for name in ("box86-1/tests/test01", "box86-1/x86lib/libpng12.so.0", "box86-1/src/libstdc.c"):
+            self.assertFalse(re.search(pattern, "/"+name), name)
+
+
     def test_go_modules_follow_go_mod(self):
         mod = ("module x\nrequire a.org/b v1.2.0\nrequire (\n\tc.org/d v1.0.0 // indirect\n)\n"
                "replace a.org/b v1.1.0 => e.org/f v1.1.1\nreplace c.org/d => ./local\n")
