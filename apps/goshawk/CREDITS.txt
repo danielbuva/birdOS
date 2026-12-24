@@ -1,3 +1,6 @@
+The pictures are compiled into the menu program, so the built program as a whole
+is shared under GPL version 3 (GPL-3.0.txt). The pictures stay CC BY-SA 4.0.
+
 The machines of the Goshawk theme are drawn from these 3D models. birdOS
 changed them: new colours, cel shading with ink lines, one fixed view each,
 shown as flat pictures. The pictures made here (tools/goshawk/art) are shared

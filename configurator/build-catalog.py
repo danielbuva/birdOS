@@ -246,7 +246,11 @@ def offer(model: dict) -> dict:
     # Until then measured is null and the page says so. Never an estimate.
     for name, look in src["looks"].items():
         # "easy" marks a look made to be read with poor eyes, "ages" one made for those years.
-        if not LOOK <= set(look) <= LOOK | {"easy", "ages"} or look["moves"] not in (True, False, None) or not all(
+        # A look with other people's art (apps/ID/CREDITS*) names them beside its picture,
+        # "art" the words and "art_url" where the work and its license are.
+        if any((ROOT / "apps" / name).glob("CREDITS*")) and not (look.get("art") and look.get("art_url")):
+            raise SystemExit(f"offer: the look {name} needs art and art_url, its art is someone else's")
+        if not LOOK <= set(look) <= LOOK | {"easy", "ages", "art", "art_url"} or look["moves"] not in (True, False, None) or not all(
                 (ROOT / "site" / look[k]).is_file() for k in ("picture", "clip") if look[k]) or not (
                 look["measured"] is None or set(look["measured"]) == MEASURES):
             raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))

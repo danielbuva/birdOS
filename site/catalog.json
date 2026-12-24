@@ -404,7 +404,9 @@
     "measured": null,
     "like": "action anime",
     "moves": false,
-    "about": "An action anime, with slanted slashes and a masked bird"
+    "about": "An action anime, with slanted slashes and a masked bird",
+    "art": "Morevna Project, changed, CC BY-SA 4.0",
+    "art_url": "https://morevnaproject.org/"
    },
    "stopover": {
     "picture": "looks/stopover.jpg",
