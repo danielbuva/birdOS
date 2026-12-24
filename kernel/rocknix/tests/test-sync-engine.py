@@ -509,8 +509,10 @@ class Lab:
 
     def add(self, rom, data, device, slot="autosave", core="mgba", suffix=".srm", name=None, digest=True):
         number = len(self.saves) + 1
-        self.saves.append({"id": number, "rom_id": rom, "slot": slot, "emulator": core, "file_name": name or f"x{suffix}",
-                           "file_extension": suffix[1:], "file_size_bytes": len(data), "missing_from_fs": False,
+        name = name or f"x{suffix}"
+        self.saves.append({"id": number, "rom_id": rom, "slot": slot, "emulator": core, "file_name": name,
+                           # Its own pattern, backend/models/base.py: "mgba.srm" of Game.mgba.srm.
+                           "file_extension": re.search(r"\.(([a-z]+\.)*\w+)$", name)[1], "file_size_bytes": len(data), "missing_from_fs": False,
                            "content_hash": engine.digest(suffix, data) if digest else None,
                            "updated_at": f"2026-02-01T00:{number // 60:02}:{number % 60:02}Z"})
         self.bytes[number] = data
@@ -558,7 +560,7 @@ class Server(Emulators, Base):
         self.assertEqual(self.path(self.two, GAME).read_bytes(), save(1))
         self.assertEqual(self.path(self.two, CLOCKED).with_suffix(".rtc").read_bytes(), b"clock")
         # The clock must never look like a save to another client.
-        self.assertEqual({s["slot"] for s in self.lab.saves if s["file_extension"] == "rtc"}, {"birdos-clock"})
+        self.assertEqual({s["slot"] for s in self.lab.saves if s["file_name"].endswith(".rtc")}, {"birdos-clock"})
         self.put(self.two, GAME, save(3))
         self.assertEqual(self.run_(self.two, [GAME]), (1, 0, 0, 0))
         self.assertEqual(self.run_(self.one), (0, 1, 0, 1))
@@ -579,6 +581,14 @@ class Server(Emulators, Base):
         sync.answer(sync.run().asked[0], False)
         self.lab.add(3, save(4), "phone", core="sameboy", slot="birdos-save-mgba")
         self.assertEqual([i.why for i in self.sync(self.one).run().asked], ["other core"])
+
+    def test_a_name_with_two_dots(self):
+        """RomM 5.5.2 puts its date before .srm. A server that leaves the name whole
+        calls all of "mgba.srm" the extension."""
+        save_ = self.lab.add(3, save(1), "phone", slot="birdos-save-mgba", name="Block Drop.mgba.srm")
+        self.assertEqual(save_["file_extension"], "mgba.srm")
+        self.assertEqual(self.run_(self.one), (0, 1, 0, 0))
+        self.assertEqual(self.path(self.one, CLOCKED, MGBA).read_bytes(), save(1))
 
     def test_both_changed(self):
         for mine in (True, False):

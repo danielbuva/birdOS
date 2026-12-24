@@ -276,7 +276,8 @@ class Romm:
         beside its own: two emulators can hold the same save."""
         out, clocks = {}, []
         for save in sorted(saves, key=lambda s: (stamp(s["updated_at"]), s["id"])):
-            suffix = "." + (save["file_extension"] or "").lower()
+            # RomM names all of "mgba.srm" the extension of Game.mgba.srm.
+            suffix = "." + (save["file_extension"] or "").rpartition(".")[2].lower()
             if save.get("missing_from_fs"):
                 continue
             if suffix == ".rtc":
