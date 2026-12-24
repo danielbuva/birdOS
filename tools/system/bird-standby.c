@@ -893,6 +893,14 @@ static bool forget_asked(void)
     return false;
 }
 
+/* However an empty battery's run ends, if it did not switch off the file goes,
+ * so bird-powerstate says it again. */
+static void unsaid(void)
+{
+    if (empty && !exists(GOING))
+        unlink(ASKED);
+}
+
 /* What Quit > Shutdown copies to Bird/unsaved (claim_settled in supervisor.sh),
  * without its refusals. A copy that fails leaves a line behind. */
 static void keep_saves(void)
@@ -929,12 +937,22 @@ static bool poweroff(enum policy policy, struct settings s)
         saving = false;
         return forget_asked();
     }
+    bool left = false;
     if ((ok || empty) && exists(SESSION) && !waking())
+        left = true,
         /* Longer than the 21 seconds bird-scope allows a live save. */
         ok = !run(26000, false, "/flash/bird/bird-fixed-control-exit.sh") && !exists(SESSION);
     /* The game leaves its state to a writer. Waking cancels only the wait. */
     if ((ok || empty) && !waking() && (empty || !exists(SESSION)))
         run(100000, true, SCOPE, "save");
+    hear();
+    /* "Empty" may have come behind a press that had already stopped the exit. */
+    if (empty && !left && exists(SESSION)) {
+        run(26000, false, "/flash/bird/bird-fixed-control-exit.sh");
+        run(100000, true, SCOPE, "save");
+    }
+    /* Said during the save: a TV that came meanwhile does not hold it up. */
+    off = off || empty;
     /* Staying on with an empty battery would lose what is only in RAM, and
      * cut the card off hard: keep what can be kept and go. */
     if (empty && !saves_complete())
@@ -954,6 +972,7 @@ static bool poweroff(enum policy policy, struct settings s)
         if (released)
             run(1500, true, GAIN, "mute", saved.sink);
     }
+    saving = false;
     if (!off && !waking()) {
         pause_app();
         park();
@@ -1106,6 +1125,7 @@ int main(int argc, char **argv)
     setenv("PULSE_SERVER", "unix:/run/0-runtime-dir/pulse/native", 1);
     if (mkdir(RUN, 0700) && errno != EEXIST)
         return 1;
+    atexit(unsaid);
     int dispatch = lock(RUN "/standby.lock", 0);
     if (dispatch < 0)
         return 1;
@@ -1124,7 +1144,8 @@ int main(int argc, char **argv)
         owner = lock(RUN "/standby.owner", 0);
         if (owner < 0)
             return 1;
-        if (exists(GOING))
+        /* Switched off by the other one, or cancelled by a cable there. */
+        if (exists(GOING) || !exists(ASKED))
             return 0;
     }
     if ((button && exists(BUTTON)) || (lid && !strcmp(argv[3], "open")))
@@ -1167,6 +1188,7 @@ int main(int argc, char **argv)
     report();
     /* The lid may have been shut meanwhile, and nothing would say so again. */
     if (failed && exists(LID))
+        unsaid(),
         execl("/usr/bin/bird-standby", argv[0], argv[1], "lid", "still", NULL);
     return 0;
 }

@@ -14,7 +14,7 @@ import tempfile
 import time
 
 
-def check(root, binary, wrapper):
+def check(root, binary, wrapper, powerstate=None):
     run = root / "run"
     bird = run / "bird"
     ready = bird / "bird-suspend-resume-ready"
@@ -86,6 +86,7 @@ echo "${0##*/} $*" >>/run/calls
 # A step a test holds open until it writes to the pipe.
 if [ -p "/run/slow-${0##*/}" ]; then read -r line <"/run/slow-${0##*/}"; fi
 [ "${0##*/}" != supervisor.sh ] || [ ! -e /run/card-full ] || exit 1
+[ "${0##*/}" != systemctl ] || [ "$1" = is-active ] || [ ! -e /run/no-poweroff ] || exit 1
 if [ -f /run/cut ]; then
     IFS= read -r at </run/cut
     [ "$at" != "${0##*/} $1" ] || { /usr/bin/busybox rm /run/cut; kill -9 $PPID; exit 0; }
@@ -155,8 +156,9 @@ fi
             time.sleep(.01)
 
     def asleep():
-        until(lambda: state.exists() and read(light) == "4" and read(cores[2]) == "0")
-        assert read(cpu_gov) == read(gpu_gov) == "powersave" and read(led) == "0"
+        # The governors are written after the cores: wait for all of it.
+        until(lambda: state.exists() and read(light) == "4" and read(cores[2]) == "0"
+              and read(cpu_gov) == read(gpu_gov) == "powersave" and read(led) == "0")
         assert not ready.exists()
 
     def awake(child):
@@ -585,13 +587,72 @@ fi
         if stay:
             stay.close()
             (bird / "stay-awake").unlink()
+    # A switch-off that systemd refuses: the file goes, so it is said again.
+    put(run / "no-poweroff", "")
+    put(asked, "")
+    play()
+    run_action("native", "power", "empty")
+    assert not asked.exists()
+    (run / "no-poweroff").unlink()
+    (bird / "standby.going").unlink(missing_ok=True)
+    # The timer's own switch-off is saving when the word comes, and a TV goes in.
+    put(config, boot_config.replace("=900", "=1"))
+    (chosen / "off-after").unlink(missing_ok=True)
+    os.mkfifo(slow)
+    play()
+    with action("native", "lid", "close") as child:
+        in_the_exit()
+        put(asked, "")
+        with action("native", "power", "empty") as other:
+            time.sleep(.2)
+            put(hdmi, "connected")
+            release_step()
+            assert child.wait(timeout=6) == 0 and other.wait(timeout=6) == 0
+    assert "start poweroff.target" in read(calls), read(calls)
+    put(hdmi, "disconnected")
+    put(config, boot_config)
+    (bird / "standby.going").unlink(missing_ok=True)
+    run_action("native", "lid", "open")
     session.unlink(missing_ok=True)
     print("PASS empty battery: cable, hung game, full card, words during a save, closed lid", flush=True)
+    if powerstate:
+        # From a reading to the switch-off, both programs as built: powerstate
+        # built with the switch on, under a game, on a battery that is empty.
+        install(powerstate, root / "usr/bin/bird-powerstate")
+        # The wrapper's own choice of provider is checked above.
+        (root / "flash/bird/bird-suspend.sh").write_text(
+            '#!/bin/sh\nexec /usr/bin/bird-standby native "$@"\n')
+        put(usb, 0)
+        put(status, "Discharging")
+        put(capacity, 4)
+        put(supply / "battery/voltage_now", 3500000)
+        calls.write_text("")
+        note.unlink(missing_ok=True)
+        play()
+        mark = bird / "battery-empty"
+        began = time.monotonic()
+        with subprocess.Popen(["/usr/bin/bird-powerstate"], cwd=root, preexec_fn=isolate,
+                              env={"PATH": "/usr/bin:/bin"}) as worker:
+            try:
+                until(mark.exists)
+                assert "poweroff.target" not in read(calls) and session.exists()
+                while "start poweroff.target" not in read(calls):
+                    assert time.monotonic() - began < 90 and worker.poll() is None, read(calls)
+                    time.sleep(.2)
+                took = time.monotonic() - began
+                assert took > 35, took
+                until(lambda: (bird / "standby.going").exists())
+                assert not session.exists() and note.read_text() == game + "\n"
+                assert "bird-scope save" in read(calls)
+            finally:
+                worker.kill()
+        print(f"PASS a battery run down under a game: saved and off after {took:.0f} s", flush=True)
     print("PASS powered delay, uncertain telemetry, failed save and ordered mock shutdown", flush=True)
 
 
 if __name__ == "__main__":
-    if not __debug__ or os.geteuid() or len(sys.argv) != 3:
-        raise SystemExit("use the disposable AArch64 guest with the worker and wrapper")
+    if not __debug__ or os.geteuid() or len(sys.argv) not in (3, 4):
+        raise SystemExit("use the disposable AArch64 guest with the worker, the wrapper"
+                         " and, for the empty battery, bird-powerstate built with its switch on")
     with tempfile.TemporaryDirectory(prefix="standby-") as directory:
         check(Path(directory), *map(Path, sys.argv[1:]))
