@@ -17,7 +17,8 @@
  *   bird-linkd guest CODE DIR    find that host, listen for our own game
  *
  * DIR, in RAM, gets one file per thing that happened: locked, up, refused,
- * none, ready-netplay, ready-cable.
+ * none, ready-netplay, ready-cable. "linked" goes again when the guest is lost
+ * before its game came: the host then waits for it as before.
  */
 #define _GNU_SOURCE
 #include "bird-mgmt.h"
@@ -63,7 +64,8 @@ static const char *folder, *test_path; /* a Unix socket stands in for the radio 
 static int adapter; /* hci0; tests with two adapters in one machine say otherwise */
 static volatile sig_atomic_t ended;
 
-static void end(int signal) { (void)signal; ended = 1; }
+/* Again every second: the first may come just before a wait without an end. */
+static void end(int signal) { (void)signal; ended = 1; alarm(1); }
 
 static int64_t now_ms(void)
 {
@@ -79,6 +81,13 @@ static void note(const char *name)
     int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
     if (fd >= 0)
         close(fd);
+}
+
+static void unnote(const char *name)
+{
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", folder, name);
+    unlink(path);
 }
 
 static void read_ports(const char *name)
@@ -98,10 +107,11 @@ static int visible(int on)
     int status;
     if (on) {
         /* The name to put back afterwards, once the adapter can say it. */
-        for (int tries = 0; !named && tries < 50; tries++, usleep(100000))
+        for (int tries = 0; !named && !ended && tries < 50; tries++, usleep(100000))
             named = !mgmt_info(adapter, &before) && (before.settings & MGMT_POWERED);
         status = mgmt_show(adapter, BIRD_LINK_NAME);
     } else {
+        alarm(0);
         status = mgmt_visible(adapter, 0);
         if (named && strncmp(before.name, BIRD_LINK_NAME, MGMT_NAME))
             mgmt_name(adapter, before.name, before.short_name);
@@ -154,7 +164,7 @@ static int radio_connect(const uint8_t *address)
     int failed;
     if (test_path) {
         struct sockaddr_un there = {.sun_family = AF_UNIX};
-        snprintf(there.sun_path, sizeof(there.sun_path), "%s", test_path);
+        snprintf(there.sun_path, sizeof(there.sun_path), address ? "%s.%d" : "%s", test_path, address ? address[0] : 0);
         failed = connect(fd, (struct sockaddr *)&there, sizeof(there));
     } else {
         struct l2 here = {.family = BLUETOOTH}, there = {.family = BLUETOOTH, .psm = PSM};
@@ -236,10 +246,11 @@ static int game_connect(int port)
  * connection. One such byte would put every later one a place too late, in a
  * trade too, so the guest numbers its 'O's and drops all until the host has
  * answered the last one.
- * One message waits in each direction at most, so neither can hold up the other. */
-static void carry(int radio, const int *listeners)
+ * One message waits in each direction at most, so neither can hold up the other.
+ * Returns whether the games ever met. */
+static int carry(int radio, const int *listeners)
 {
-    int game = -1, answered = 1;
+    int game = -1, answered = 1, met = 0;
     uint8_t number = 0, out[CHUNK + 1], in[CHUNK + 1];
     ssize_t out_size = 0, in_size = 0, in_done = 0;
     int64_t asked = 0;
@@ -287,6 +298,7 @@ static void carry(int radio, const int *listeners)
                 if (game >= 0)
                     close(game);
                 game = game_connect(ports[in[1]]);
+                met |= game >= 0;
                 out[0] = 'O', out[1] = game < 0 ? GAMES : in[1], out[2] = in[2], out_size = 3;
             } else if (n == 3 && in[0] == 'O' && listeners && game >= 0 && in[2] == number) {
                 answered = 1;
@@ -321,6 +333,7 @@ static void carry(int radio, const int *listeners)
     }
     if (game >= 0)
         close(game);
+    return met;
 }
 
 /* nl80211, by hand. In tests a Unix socket stands in for the kernel. */
@@ -489,6 +502,7 @@ static int host(const char *code)
     int server = radio_listen(), wrong = 0;
     if (server < 0) {
         perror("bluetooth");
+        note("none");
         return 1;
     }
     if (visible(1)) {
@@ -516,9 +530,18 @@ static int host(const char *code)
             visible(0);
             close(server);
             server = -1;
-            carry(guest, NULL);
+            int met = carry(guest, NULL);
             close(guest);
-            break;
+            if (met || ended)
+                break;
+            /* Lost before its game came. The code still stands on the screen,
+             * and perhaps the host's game runs already: let it come again. */
+            unnote("linked");
+            if ((server = radio_listen()) < 0 || visible(1)) {
+                note("locked");
+                break;
+            }
+            continue;
         }
         wrong += n > 0 && !right;
         if (guest >= 0)
@@ -585,32 +608,46 @@ static int hosting(const char *line, uint8_t *address)
     return 1;
 }
 
-/* Asks the air who is there, through BlueZ as pairing does, and knocks at
- * each that is hosting. The kernel's own inquiry call hung for minutes beside the daemon. */
+/* Asks the air who is there, through BlueZ as pairing does, and knocks at a
+ * hosting one as soon as it is heard: the search takes 12 s, the knock under
+ * one. One that does not answer then is tried again once the air is quiet.
+ * One with another code may be of two other players: it is not asked twice, and
+ * the search goes on to its end before the code is called wrong.
+ * The kernel's own inquiry call hung for minutes beside the daemon. */
 static int find(const char *code, int *radio)
 {
-    if (test_path)
-        return knock(NULL, code, radio);
     const char *program = getenv("BIRD_BLUETOOTH_PROGRAM");
+    if (test_path && !program)
+        return knock(NULL, code, radio);
     for (int round = 0; round < 3 && !ended; round++) {
-        static uint8_t found[64][6];
-        int count = 0;
+        static uint8_t found[64][6], no[64];
+        int count = 0, result = 0, refused = 0;
         char line[512];
         pid_t child;
         FILE *scan = search(program ? program : "/usr/bin/bird-bluetooth", &child);
-        while (scan && fgets(line, sizeof(line), scan))
-            if (count < 64 && hosting(line, found[count]))
-                count++;
+        while (result != 1 && !ended && scan && fgets(line, sizeof(line), scan))
+            if (count < 64 && hosting(line, found[count])) {
+                int known = 0;
+                for (int i = 0; i < count; i++)
+                    known |= !memcmp(found[i], found[count], 6);
+                if (known)
+                    continue;
+                result = knock(found[count], code, radio);
+                no[count++] = result < 0;
+                refused |= result < 0;
+            }
         if (scan) {
+            if (result == 1 || ended)
+                kill(child, SIGTERM);
             fclose(scan);
             waitpid(child, NULL, 0);
         }
         fprintf(stderr, "bird link heard=%d\n", count);
-        for (int i = 0; i < count && !ended; i++) {
-            int result = knock(found[i], code, radio);
-            if (result)
-                return result;
-        }
+        for (int i = 0; i < count && result != 1 && !ended; i++)
+            if (!no[i] && (result = knock(found[i], code, radio)) < 0)
+                refused = 1;
+        if (result == 1 || refused)
+            return result == 1 ? 1 : -1;
     }
     return 0;
 }
@@ -624,6 +661,7 @@ static int guest(const char *code)
         setsockopt(listeners[i], SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
         if (bind(listeners[i], (struct sockaddr *)&here, sizeof(here)) || listen(listeners[i], 1)) {
             perror("listen");
+            note("none");
             return 1;
         }
     }
@@ -655,6 +693,7 @@ int main(int argc, char **argv)
     struct sigaction stop = {.sa_handler = end};
     sigaction(SIGTERM, &stop, NULL);
     sigaction(SIGINT, &stop, NULL);
+    sigaction(SIGALRM, &stop, NULL);
     if (!strcmp(argv[1], "host")) {
         read_ports("BIRD_BTLINK_GAME");
         return host(argv[2]);
