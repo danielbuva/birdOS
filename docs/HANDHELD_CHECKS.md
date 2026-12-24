@@ -411,6 +411,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Time left: unplugged play until a number shows, compare it with what the battery then lasts, gone on the cable, not moved by a sleep, the same in a game (for build 20) | [MENU](MENU.md#time-left) | Host-tested, on no unit |
 | Zoom in a game (Z1 to Z4, needs the next RetroArch) | [ZOOM](ZOOM.md#on-a-handheld) | Patch compiles on a computer, on no unit |
 | Closed to the network (for build 20): with Wi-Fi on and a RetroArch game running, nothing answers a computer on UDP 55355, 5355 or 5353; the in-game menu still controls RetroArch, Moonlight still finds a PC, and sending a file from a phone works | [SECURITY](SECURITY.md) | Host-tested, on no unit |
+| Books after the reader's change (the first build with it): a book already begun opens at its page with its font size and highlights, as fast as before, twice; a new book keeps its place; the reader's own settings and gestures are as they were | [SECURITY](SECURITY.md#fixed) | Changed files tested on a computer, on no unit |
 | Start picture (SP1 to SP4, for build 20) | [START_PICTURE](START_PICTURE.md#on-a-handheld) | Host-tested, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |

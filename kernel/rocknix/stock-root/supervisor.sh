@@ -1072,6 +1072,7 @@ run_players() {
 	stop_save_adoption
 	"$PLAYERS" || printf 'bird players screen failed; returning to launcher\n'
 	player_enter
+	tidy_link # what was put aside for whoever plays now
 	start_save_adoption
 	return 0
 }
@@ -1125,9 +1126,11 @@ run_together() {
 # What Play > Together had changed when the power went: a resume point put
 # aside, Bluetooth switched on, PPSSPP's network lines.
 tidy_link() {
-	local state=${PLAYER_CHOICE%/*}
+	local state=${PLAYER_CHOICE%/*} own
 	[ -z "$PLAYER_LOST" ] || return 0
-	if [ -e "$state/link-resume" ] || [ -e "$state/link-bt-was-off" ] || 
+	own=$state
+	[ -z "$PLAYER" ] || own=${state%/*}/players/$PLAYER
+	if [ -e "$own/link-resume" ] || [ -e "$state/link-bt-was-off" ] || 
 		[ -e /storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini.bird-link ]; then
 		"$LINK" tidy </dev/null &
 	fi

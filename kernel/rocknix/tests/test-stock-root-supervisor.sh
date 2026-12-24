@@ -403,8 +403,10 @@ sleep 30 &
 ADOPTION_PID=$!
 WAS=$ADOPTION_PID
 : >"$CALLS"
+tidy_link() { echo 'tidy link' >>"$CALLS"; }
 run_players >/dev/null
 [ "$(cat "$CALLS")" = 'players 
+tidy link
 adoption' ] && [ -z "$PLAYER$PLAYER_LOST$ADOPTION_PID" ] && ! kill -0 "$WAS" 2>/dev/null
 rm -f "$PLAY_LOG"
 # The menu's row reaches it by both ways.
@@ -433,6 +435,14 @@ grep -Eq '^		10\|.*\|27\|28\) return 0 ;;' "$SUPERVISOR"
 	tidy_link; wait
 	[ ! -s "$CALLS" ]
 	: >"$TMP/link/state/link-resume"
+	tidy_link; wait
+	[ "$(cat "$CALLS")" = 'link tidy' ]
+	# The first person's record is not another player's.
+	: >"$CALLS"
+	PLAYER=2
+	tidy_link; wait
+	[ ! -s "$CALLS" ]
+	mkdir -p "$TMP/link/players/2" && : >"$TMP/link/players/2/link-resume"
 	tidy_link; wait
 	[ "$(cat "$CALLS")" = 'link tidy' ]
 )
