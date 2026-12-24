@@ -81,6 +81,7 @@ manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
+manage.system.gamelanguage	USE IN GAMES	setting	game-language
 manage.system.lock	LOCK MODE	setting	lock-mode
 manage.system.code	UNLOCK CODE	setting	lock-code
 manage.system.information	INFORMATION	page
@@ -129,6 +130,8 @@ lock-code	code	ON	-	UNLOCKING ASKS FOR 4 BUTTONS
 language	word	ENGLISH		THE MENU'S OWN WORDS
 language	word	ESPAÑOL	es	EL MENÚ EN ESPAÑOL
 language	word	BRASIL	pt	MENU EM PORTUGUÊS DO BRASIL
+game-language	word	ON		GAMES FOLLOW WHERE THEY CAN
+game-language	word	OFF	off	GAMES KEEP THEIR OWN LANGUAGE
 low-light	word	35%		GREEN ABOVE IT, RED FROM IT
 low-light	word	40%	40	GREEN ABOVE IT, RED FROM IT
 low-light	word	45%	45	GREEN ABOVE IT, RED FROM IT

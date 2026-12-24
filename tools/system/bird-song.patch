@@ -1,0 +1,163 @@
+diff --git a/content.h b/content.h
+index c172fcc..89b75d6 100644
+--- a/content.h
++++ b/content.h
+@@ -74,6 +74,25 @@ static inline bool bird_resume_waiting(void)
+    return bird_resume == BIRD_RESUME_READING || bird_resume == BIRD_RESUME_READY;
+ }
+ 
++/* Last time: a short film before a game that was left alone (bird-recap.h). */
++extern int bird_recap_due;
++void bird_recap_take(const void *data, unsigned w, unsigned h, size_t pitch,
++      unsigned bytes, bool rgb1555);
++void bird_recap_drop(void);
++void bird_recap_read(const char *path, const void *state, size_t size);
++void bird_recap_ready(bool resumed);
++bool bird_recap_on(void);
++const void *bird_recap_step(retro_time_t now, unsigned buttons, unsigned w, unsigned h,
++      unsigned bytes, bool rgb1555, bool upright, unsigned *wait);
++
++/* Keep this song, and playing one (bird-song.h). */
++bool bird_song_can(void);
++bool bird_song_keep(void);
++void bird_song_wait(void);
++bool bird_song_on(void);
++bool bird_song_turn(unsigned buttons, uint64_t frames);
++bool bird_song_picture(const void **data, unsigned w, unsigned h, size_t *pitch, unsigned bytes);
++
+ /* Load a state from disk to memory. */
+ bool content_load_state(const char* path, bool autoload, int slot);
+ bool bird_resume_state(const char *path);
+diff --git a/gfx/video_driver.c b/gfx/video_driver.c
+index b6f555d..088e28a 100644
+--- a/gfx/video_driver.c
++++ b/gfx/video_driver.c
+@@ -65,6 +65,7 @@
+ #include "../driver.h"
+ #include "../file_path_special.h"
+ #include "../list_special.h"
++#include "../content.h"
+ #include "../retroarch.h"
+ #include "../verbosity.h"
+ #include "../command.h"
+@@ -4424,6 +4425,17 @@ void video_driver_frame(const void *data, unsigned width,
+    if (!video_driver_active)
+       return;
+ 
++   /* birdOS: a small copy every few seconds (bird-recap.h). */
++   if (--bird_recap_due <= 0 && data && data != RETRO_HW_FRAME_BUFFER_VALID
++         && !bird_recap_on())
++      bird_recap_take(data, width, height, pitch,
++            video_driver_pix_fmt == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2,
++            video_driver_pix_fmt == RETRO_PIXEL_FORMAT_0RGB1555);
++   /* A song shows one still picture (bird-song.h). */
++   if (bird_song_on() && !bird_song_picture(&data, width, height, &pitch,
++            video_driver_pix_fmt == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2))
++      return;
++
+    new_time                      = cpu_features_get_time_usec();
+    runloop_st->core_run_time     = new_time - runloop_st->core_run_time;
+ 
+diff --git a/retroarch.c b/retroarch.c
+index d47a237..a571c7a 100644
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -8606,6 +8606,8 @@ bool retroarch_ctl(enum rarch_ctl_state state, void *data)
+             runloop_path_deinit_subsystem();
+             path_deinit_savefile();
+             bird_exit_wait();
++            bird_recap_drop();
++            bird_song_wait();
+             /* The core has closed its files, the display is released and
+              * the state is in its claim. Only memory is left to free. */
+             if (bird_save_handed())
+diff --git a/runloop.c b/runloop.c
+index 897260c..6d84936 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -6888,7 +6888,15 @@ static enum runloop_state_enum runloop_check_state(
+    HOTKEY_CHECK(RARCH_RECORDING_TOGGLE, CMD_EVENT_RECORDING_TOGGLE, true, NULL);
+ 
+    /* Check streaming hotkey */
+-   HOTKEY_CHECK(RARCH_STREAMING_TOGGLE, CMD_EVENT_STREAMING_TOGGLE, true, NULL);
++   {
++      /* birdOS: "song" in Bird/state/shortcuts (bird-session.h). */
++      static bool old_pressed = false;
++      bool pressed            = BIT256_GET(current_bits, RARCH_STREAMING_TOGGLE);
++      if (pressed && !old_pressed && bird_song_keep())
++         runloop_msg_queue_push("Song kept", STRLEN_CONST("Song kept"), 1, 120, true, NULL,
++               MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_INFO);
++      old_pressed             = pressed;
++   }
+ 
+    /* Check Run-Ahead hotkey */
+    HOTKEY_CHECK(RARCH_RUNAHEAD_TOGGLE, CMD_EVENT_RUNAHEAD_TOGGLE, true, NULL);
+@@ -7683,6 +7691,40 @@ int runloop_iterate(void)
+       bird_autosave_resume();
+    }
+ 
++   /* birdOS: the game only plays its tune (bird-song.h). */
++   if (bird_song_on() && !bird_song_turn((uint16_t)input_driver_state_wrapper(0,
++               RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK), video_st->frame_count))
++   {
++      runloop_st->flags &= ~RUNLOOP_FLAG_CORE_RUNNING;
++      command_event(CMD_EVENT_QUIT, NULL);
++      return -1;
++   }
++
++   /* birdOS: how it ended last time (bird-recap.h). The game waits. */
++   if (bird_recap_on())
++   {
++      unsigned wait = 0, width = 0, height = 0;
++      enum retro_pixel_format format = video_st->pix_fmt;
++      const void *frame;
++      bool pixels = false;
++      input_driver_poll();
++      video_driver_cached_frame_info(&width, &height, NULL, &pixels);
++      frame = bird_recap_step(cpu_features_get_time_usec(),
++            (uint16_t)input_driver_state_wrapper(0, RETRO_DEVICE_JOYPAD, 0,
++               RETRO_DEVICE_ID_JOYPAD_MASK),
++            pixels ? width : 0, pixels ? height : 0,
++            format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2,
++            format == RETRO_PIXEL_FORMAT_0RGB1555,
++            retroarch_get_rotation() == 0, &wait);
++      if (frame)
++         video_driver_frame(frame, width, height,
++               (size_t)width * (format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2));
++      if (wait)
++         retro_sleep(wait);
++      if (bird_recap_on())
++         return 1;
++   }
++
+ #ifdef HAVE_THREADS
+    if (runloop_st->flags & RUNLOOP_FLAG_AUTOSAVE)
+       autosave_lock();
+diff --git a/save.c b/save.c
+index c0e2aa1..b956c39 100644
+--- a/save.c
++++ b/save.c
+@@ -471,6 +471,8 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
+ 
+ static bool dump_to_file_desperate(const void *data, size_t len, unsigned type);
+ #include "bird-pair.h"
++#include "bird-recap.h"
++#include "bird-song.h"
+ #include "bird-handover.h"
+ 
+ /**
+diff --git a/tasks/task_save.c b/tasks/task_save.c
+index e875a88..6e6680d 100644
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -712,7 +712,10 @@ static void task_load_handler(retro_task_t *task)
+    if (state->bytes_read == state->size)
+    {
+       if (state->pair)
++      {
+          bird_pair_check(state->pair, state->data, state->size);
++         bird_recap_read(state->path, state->data, state->size);
++      }
+       /* Keep the title. Without one the box on screen is never told that the
+        * load finished, so it stays and outlives this task. */
+       task_load_handler_finished(task, state);

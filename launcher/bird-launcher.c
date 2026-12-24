@@ -6122,7 +6122,9 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
                                              : battery.passthrough;
     }
     count = read_small_file(setting->path, text, sizeof(text));
-    if (count > 0 && text[count - 1] == '\n') text[count - 1] = 0;
+    /* The configurator fills a file it can't shorten with spaces. */
+    for (long end = count; end > 0 && (text[end - 1] == '\n' || text[end - 1] == ' '); end--)
+        text[end - 1] = 0;
     for (u32 i = 0U; count > 0 && i < setting->count; i++)
         if (string_equal(text, setting->choice[i].value)) return i;
     /* Otherwise the first choice is the one without a file. */

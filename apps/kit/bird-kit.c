@@ -186,7 +186,7 @@ static void words_start(void)
             fclose(file);
         }
     }
-    code[strcspn(code, "\r\n")] = 0;
+    code[strcspn(code, "\r\n ")] = 0;
     if (!*code || strchr(code, '/') || strchr(code, '.'))
         return;
     snprintf(path, sizeof(path), "%s/%s.birdlang", folder, code);
