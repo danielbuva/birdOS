@@ -33,6 +33,7 @@ only what the task needs:
 | Art Book Next as a look: layouts, the art pack made from the author's files, credits and terms | [artbook](apps/artbook/README.md) |
 | Lifelist, the bird book theme: plates, sightings from Playtime, its legal points | [lifelist](apps/lifelist/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
+| ES-DE and Batocera themes converted ahead of time: what is kept and lost, speed, safety, licenses | [ES_THEMES](docs/ES_THEMES.md) |
 | tern, the endless strip theme: buttons, what a scrolling frame costs, why the panel is not panned | [tern](apps/tern/README.md) |
 | Halcyon, the floating island theme: how it moves, its cost, credit | [halcyon](apps/halcyon/README.md) |
 | Treecreeper, the bonsai theme in text characters: it grows as the person plays, its cost | [treecreeper](apps/treecreeper/README.md) |
@@ -112,6 +113,7 @@ only what the task needs:
 | Wi-Fi: Manage > Network > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
 | How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
+| The small player for light consoles (off): what it lacks, its tests | [player](apps/player/README.md) |
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
 | One press from the button to the picture and the sound: every stage, what can go, ranked, and the film that would settle it | [PRESS_PATH](docs/PRESS_PATH.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |

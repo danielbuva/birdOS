@@ -45,7 +45,6 @@ static struct {
     int x, y, vw, vh;
     uint16_t column[SCREEN_MOST];
     /* one or two lines of text over it */
-    uint32_t say[SAY_W * SAY_H];
     int say_w, say_h;
     int64_t say_until;
     /* what a trial wants to know */
@@ -54,6 +53,8 @@ static struct {
     int64_t made;                       /* when the queued picture was finished */
     struct bird_pace pace;
 } screen = { .fd = -1, .lit = -1, .queued = -1 };
+
+static uint32_t screen_say[SAY_W * SAY_H];      /* its text. Out here it takes no room in the file */
 
 static int64_t now_ns(clockid_t clock)
 {
@@ -79,7 +80,7 @@ static void rectangle(int x, int y, int w, int h, u32 color)
     for (int j = y; j < y + h; j++)
         for (int i = x; i < x + w; i++)
             if (i >= 0 && j >= 0 && i < SAY_W && j < SAY_H)
-                screen.say[j * SAY_W + i] = color;
+                screen_say[j * SAY_W + i] = color;
 }
 #include "bird-label.h"
 
@@ -306,7 +307,7 @@ static void draw(struct picture *p, const uint8_t *frame, unsigned w, unsigned h
             p->shape = 0;       /* clean next time */
             for (int y = 0; y < screen.say_h; y++)
                 memcpy(p->map + (screen.height - 20 - screen.say_h + y) * screen.pitch + 32 * 4,
-                       screen.say + y * SAY_W, (size_t)screen.say_w * 4);
+                       screen_say + y * SAY_W, (size_t)screen.say_w * 4);
         }
     }
 }
