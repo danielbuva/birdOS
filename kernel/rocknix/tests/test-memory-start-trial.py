@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""The feeder trial.py leaves on the handheld: a lease nobody renews ends in an orderly restart."""
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import time
+
+TRIAL = runpy.run_path(str(Path(__file__).resolve().parents[2] / "uboot-fast/jump/trial.py"), run_name="trial")
+
+
+def feeder(tmp, uptime, lease=None):
+    """FEEDER with /proc, /run and the two programs in tmp, and time ten times as fast."""
+    text = TRIAL["FEEDER"]
+    for where in ("/proc/", "/run/", "/dev/kmsg", "/sys/class/watchdog"):
+        assert where in text, where
+        text = text.replace(where, f"{tmp}{where}")
+    (tmp / "proc/uptime").write_text(f"{uptime}.00 0.00\n")
+    env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"}
+    return subprocess.run(["sh", "-c", text], env=env, capture_output=True, text=True, timeout=10)
+
+
+def program(tmp, name, text):
+    (tmp / name).write_text("#!/bin/sh\n" + text)
+    (tmp / name).chmod(0o755)
+
+
+def until(what, limit=10):
+    end = time.monotonic() + limit
+    while time.monotonic() < end:
+        if what():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+with tempfile.TemporaryDirectory() as name:
+    tmp = Path(name)
+    for folder in ("proc/sys/kernel", "run/bird-data/Bird/lab", "dev", "sys/class"):
+        (tmp / folder).mkdir(parents=True)
+    log, sysrq = tmp / "log", tmp / "proc/sysrq-trigger"
+    log.write_text("")
+    program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\necho feed >>{log}\n')
+    program(tmp, "systemctl", f'echo "$*" >>{log}\n')
+    program(tmp, "sleep", "exec /bin/sleep 0.0$1\n")
+    (tmp / "timer").write_text("0x0\n")
+    assert feeder(tmp, 100).returncode == 4, "a timer that doesn't run would never restart"
+    (tmp / "timer").write_text("0xB1\n")
+    (tmp / "sys/class/watchdog/watchdog0").mkdir(parents=True)
+    assert feeder(tmp, 100).returncode == 3, "Linux's driver has the timer"
+    (tmp / "sys/class/watchdog/watchdog0").rmdir()
+
+    done = feeder(tmp, 100)
+    assert done.returncode == 0, done.stderr
+    lease = tmp / "run/bird-trial"
+    assert int(lease.read_text()) == 100 + TRIAL["FEED"]
+    assert until(lambda: log.read_text().count("feed") > 5)
+    assert "reboot" not in log.read_text()
+    assert feeder(tmp, 130).returncode == 0 and int(lease.read_text()) == 130 + TRIAL["FEED"]
+    time.sleep(0.2)
+    lease.write_text("")        # a lease nobody can read is not one that is over
+    (tmp / "proc/uptime").write_text("150.00 0.00\n")
+    time.sleep(0.2)
+    lease.unlink()
+    time.sleep(0.2)
+    assert "reboot" not in log.read_text(), "a renewed lease ended early"
+
+    assert feeder(tmp, 130).returncode == 0
+    (tmp / "proc/uptime").write_text("176.00 0.00\n")
+    assert until(sysrq.exists) and until(lambda: sysrq.read_text() == "u\n")
+    lines = log.read_text().splitlines()
+    at = lines.index("--no-block start reboot.target")
+    assert lines[at + 1:] == ["feed"] * 10, "the shutdown needs time, then the timer has to end it"
+    assert "uptime 176, lease 175" in (tmp / "run/bird-data/Bird/lab/trial-ended").read_text()
+    assert (tmp / "proc/sys/kernel/sysrq").read_text() == "1\n"
+print("ok - a lease that ends restarts in order, a hanging shutdown leaves the card read-only")

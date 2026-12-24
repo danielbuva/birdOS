@@ -1,0 +1,156 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * bird-boot's first and last instructions. BL31 enters at EL2 with the MMU and
+ * the data cache off. Linux and U-Boot are entered the same way.
+ */
+	.section .start, "ax"
+	.globl	_start
+_start:
+	b	begin
+	.balign	8
+	/* BL31 looks for these two words and finds the device tree behind the image. */
+	.quad	BASE
+	.quad	image_bytes
+
+begin:
+	msr	daifset, #0xf
+	adr	x0, vectors
+	msr	vbar_el2, x0
+	mrs	x20, cntpct_el0
+
+	/* Lines from before this program was read. */
+	adr	x0, _start
+	ldr	x1, =image_end
+1:	dc	civac, x0
+	add	x0, x0, #64
+	cmp	x0, x1
+	b.lo	1b
+	dsb	sy
+	ic	iallu
+	tlbi	alle2
+	dsb	sy
+	isb
+
+	/* 1 GiB of devices, then 2 GiB of RAM, mapped where they are. */
+	ldr	x0, =0xff00			/* 0: device nGnRnE, 1: write-back */
+	msr	mair_el2, x0
+	ldr	x0, =0x80813519			/* 39 bits, 4 KiB, write-back walks, 36 bits out */
+	msr	tcr_el2, x0
+	adr	x0, map
+	msr	ttbr0_el2, x0
+	isb
+	ldr	x0, =0x30c51835			/* RES1 bits, MMU, both caches */
+	msr	sctlr_el2, x0
+	isb
+
+	ldr	x0, =stack_end
+	mov	sp, x0
+	ldr	x0, =image_end
+	ldr	w21, [x0]			/* the tree BL31 read, before it goes */
+	ldr	x0, =bss_start
+	ldr	x1, =bss_end
+2:	stp	xzr, xzr, [x0], #16
+	cmp	x0, x1
+	b.lo	2b
+	mov	x0, x20
+	mov	w1, w21
+	bl	boot
+	b	.
+
+	/* Any exception is a fault. The watchdog is running: restart now. */
+	.balign	2048
+vectors:
+	.rept	16
+	.balign	128
+	b	fault
+	.endr
+fault:
+	ldr	x0, =0x030090a0
+	mov	w1, #1
+	str	w1, [x0, #0x14]
+	str	w1, [x0, #0x18]
+	mov	w1, #0x14af
+	str	w1, [x0, #0x10]
+	b	.
+
+/*
+ * leave(entry, tree, to, from, bytes): write the caches back, switch them and
+ * the MMU off, move bytes and enter. It is copied to LEAVE and runs there, so
+ * it may overwrite the program that called it. No stack, no literals.
+ */
+	.balign	64
+	.globl	leave, leave_end
+leave:
+	mov	x20, x0
+	mov	x21, x1
+	mov	x22, x2
+	mov	x23, x3
+	mov	x24, x4
+	mrs	x0, sctlr_el2
+	bic	x0, x0, #(1 << 0)		/* MMU */
+	bic	x0, x0, #(1 << 2)		/* data cache */
+	bic	x0, x0, #(1 << 12)		/* instruction cache */
+	msr	sctlr_el2, x0
+	isb
+	/* Every line of every level, as the architecture manual does it. */
+	dsb	sy
+	mrs	x0, clidr_el1
+	ubfx	x3, x0, #24, #3			/* levels to the point of coherency */
+	lsl	x3, x3, #1
+	mov	x10, #0				/* level * 2 */
+1:	cmp	x10, x3
+	b.hs	5f
+	add	x2, x10, x10, lsr #1
+	lsr	x1, x0, x2
+	and	x1, x1, #7
+	cmp	x1, #2
+	b.lo	4f
+	msr	csselr_el1, x10
+	isb
+	mrs	x1, ccsidr_el1
+	and	x2, x1, #7
+	add	x2, x2, #4			/* log2 of the line */
+	ubfx	x4, x1, #3, #10			/* ways - 1 */
+	clz	w5, w4
+	ubfx	x7, x1, #13, #15		/* sets - 1 */
+2:	mov	x9, x4
+3:	lsl	x6, x9, x5
+	orr	x11, x10, x6
+	lsl	x6, x7, x2
+	orr	x11, x11, x6
+	dc	cisw, x11
+	subs	x9, x9, #1
+	b.ge	3b
+	subs	x7, x7, #1
+	b.ge	2b
+4:	add	x10, x10, #2
+	b	1b
+5:	msr	csselr_el1, xzr
+	dsb	sy
+	tlbi	alle2
+	dsb	sy
+	isb
+	cbz	x24, 7f
+6:	ldp	x0, x1, [x23], #16
+	stp	x0, x1, [x22], #16
+	subs	x24, x24, #16
+	b.gt	6b
+	dsb	sy
+7:	ic	iallu
+	dsb	sy
+	isb
+	mov	x0, x21
+	mov	x1, xzr
+	mov	x2, xzr
+	mov	x3, xzr
+	br	x20
+	.balign	64
+leave_end:
+
+	.section .rodata.map, "a"
+	.balign	4096
+map:
+	.quad	0x0040000000000000 | 0x441	/* devices: never executed */
+	.quad	0x40000000 | 0x745		/* RAM: write-back, inner shareable */
+	.quad	0x80000000 | 0x745
+	.fill	509, 8, 0

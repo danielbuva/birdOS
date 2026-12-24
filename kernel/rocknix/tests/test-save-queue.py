@@ -32,11 +32,15 @@ with tempfile.TemporaryDirectory() as tmp:
     writer = Path(tmp) / "writer"
     writer.write_text(WRITER.replace("@RUN@", str(run)))
     writer.chmod(0o755)
+    psp = Path(tmp) / "psp"
+    psp.write_text(f'#!/bin/sh\necho 99 >>{run}/calls\nexec {writer} "$@"\n')
+    psp.chmod(0o755)
     client = Path(tmp) / "bird-scope"
     # The launch table does not matter here. Build with an empty one.
     (Path(tmp) / "content-tuples.h").write_text('{"GB", "gb", "gambatte", "retroarch", "gambatte_p2", "gambatte_p2_s1"},\n')
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-Wall", "-Wextra",
-                    "-Werror", "-Wno-format-truncation", f'-DBIRD_RUN="{run}"', f'-DSAVE_PROGRAM="{writer}"', "-DSAVE_SECONDS=1",
+                    "-Werror", "-Wno-format-truncation", f'-DBIRD_RUN="{run}"', f'-DSAVE_PROGRAM="{writer}"',
+                    f'-DSAVE_PSP="{psp}"', "-DSAVE_SECONDS=1",
                     f"-I{tmp}", "-o", client, ROOT / "tools/system/bird-scope.c", *SYSTEMD_LIBS], check=True)
 
     def claim(number, job):
@@ -66,6 +70,11 @@ with tempfile.TemporaryDirectory() as tmp:
     save()
     assert calls() == [9, 3, 5, 5]
     assert [p for p in run.iterdir() if p.is_dir()] == [playing]
+
+    # PPSSPP writes what PPSSPP left.
+    claim(2, "BIRDPSP1" + "\1" * 16), claim(3, "ok")
+    save()
+    assert calls() == [0x99, 2, 3]
 
     # A failed save keeps its files, ends the wait and does not stop the next.
     for number, job, tries in ((4, "crash", 2), (6, "hang", 2), (7, "full", 1)):

@@ -20,28 +20,53 @@ raconf="--config /storage/.config/retroarch/retroarch.cfg"
 param_device="rg552"
 LOWRES="N"
 
-# The answers of device_info.txt 0.1.15. It returns at once when they are set.
+# The answers of the two versions of device_info.txt we know: 0.1.15 comes with
+# the build, 0.2.9 with the update PortMaster offers since December 2026. That one
+# looks at every driver and library on its first run, which its authors time at
+# 10 to 15 s on some handhelds, and starts about 20 programs on each later one.
 # Any other version works them out itself.
 bird_device_info() {
-    local line kb
+    local line kb version= ram=1 swap=0
     while IFS= read -r line; do
-        [[ $line != DEVICE_INFO_VERSION=* ]] || break
+        [[ $line =~ ^(export\ )?DEVICE_INFO_VERSION=\"(.*)\"$ ]] || continue
+        version=${BASH_REMATCH[2]}
+        break
     done <"$controlfolder/device_info.txt"
-    [[ $line == 'DEVICE_INFO_VERSION="0.1.15"' ]] || return
+    [[ $version == 0.1.15 || $version == 0.2.9 ]] || return
     while read -r line kb _; do
-        [[ $line != MemTotal: ]] || break
+        case $line in
+            MemTotal:) ram=$(((kb + 524288) / 1048576)) ;;
+            SwapTotal:) swap=$kb; break ;;
+        esac
     done </proc/meminfo
-    export DEVICE_INFO_VERSION=0.1.15 PM_VERSION= CFW_NAME=ROCKNIX CFW_VERSION="$OS_VERSION" \
+    export DEVICE_INFO_VERSION=$version PM_VERSION= CFW_NAME=ROCKNIX CFW_VERSION="$OS_VERSION" \
         CFW_GLIBC=241 DEVICE_NAME=RG34XX-SP DEVICE_CPU=h700 DEVICE_ARCH=aarch64 \
-        DEVICE_RAM=$(((kb + 524288) / 1048576)) DEVICE_HAS_ARMHF=N DEVICE_HAS_AARCH64=Y \
+        DEVICE_RAM=$ram DEVICE_HAS_ARMHF=N DEVICE_HAS_AARCH64=Y \
         DEVICE_HAS_X86=N DEVICE_HAS_X86_64=N DISPLAY_WIDTH=720 DISPLAY_HEIGHT=480 \
         DISPLAY_ORIENTATION=0 ASPECT_X=3 ASPECT_Y=2
     [[ ! -f /lib/ld-linux-armhf.so.3 ]] || DEVICE_HAS_ARMHF=Y
+    [[ $version != 0.1.15 ]] || return 0
+    # New in 0.2. Without the list of abilities PortMaster calls every port incompatible.
+    IFS= read -r PM_VERSION <"$controlfolder/version" || PM_VERSION=${PM_VERSION:-Unknown}
+    IFS=- read -r DEVICE_KERNEL_VERSION _ </proc/sys/kernel/osrelease
+    export DEVICE_KERNEL_VERSION GPU_DRIVER=panfrost GPU_DRIVER_VERSION=Unknown \
+        DEVICE_RAM_MB=$((ram * 1024)) DEVICE_HAS_SWAP=N DEVICE_HAS_ZRAM=N DEVICE_REFRESH_RATE=60 \
+        ANALOG_TRIGGERS=N DEVICE_TOUCH=N DEVICE_HAS_RUMBLE=Y \
+        DEVICE_CAPABILITIES="1gb 3:2 720x480 aarch64 analog_0 analog_1 analog_2 opengl power restore rumble wide"
+    # The only swap here is zram.
+    [[ $swap == 0 ]] || DEVICE_HAS_SWAP=Y DEVICE_HAS_ZRAM=Y
+    [[ $ram -lt 2 ]] || DEVICE_CAPABILITIES+=" 2gb"
+    [[ $DEVICE_HAS_ARMHF == N ]] || DEVICE_CAPABILITIES+=" armhf"
 }
-[[ -n ${DEVICE_INFO_VERSION-} || ! -f $controlfolder/device_info.txt ]] || bird_device_info
-[[ -f "$controlfolder/device_info.txt" ]] && source $controlfolder/device_info.txt
+[[ ! -f $controlfolder/device_info.txt ]] || bird_device_info || source "$controlfolder/device_info.txt"
 [[ -f "$controlfolder/funcs.txt" ]] && source $controlfolder/funcs.txt
 export ANALOG_STICKS=2
+# PortMaster's .NET stops at once without the ICU library, which nothing else
+# here would use. 54 of its 1553 ports and the tool that prepares 59 GameMaker
+# games run on it. Fixed English formats need no library, and the second
+# setting keeps a program that asks for another language from stopping.
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+export DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=0
 
 # Give the port the mappings of the pads that are connected. The whole
 # database does not fit in a variable.
@@ -64,7 +89,8 @@ get_controls() {
     done <"$SDLDBUSERFILE"
     export SDL_GAMECONTROLLERCONFIG_FILE="/tmp/gamecontrollerdb.txt"
     printf '%s' "$sdl_controllerconfig" >"$SDL_GAMECONTROLLERCONFIG_FILE"
-    export LD_LIBRARY_PATH=${clibs}
+    # funcs.txt 5 and later name PortMaster's own libraries, for what we lack.
+    export LD_LIBRARY_PATH=${clibs}${PM_LIBRARY_PATH:+:$PM_LIBRARY_PATH}
 }
 
 GPTOKEYB2="$ESUDO env LD_PRELOAD=$controlfolder/libinterpose.${DEVICE_ARCH}.so $controlfolder/gptokeyb2 $ESUDOKILL"

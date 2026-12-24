@@ -27,6 +27,8 @@ TRACE_TIMEOUT = 90
 # QEMU -d exec log: Trace <vcpu>: <host address> [<cs base>/<guest PC>/...]
 TRACE_LINE = re.compile(rb"^Trace\s+\d+:\s+\S+\s+\[[0-9a-fA-F]+/([0-9a-fA-F]+)/")
 MARKERS = ("measure_begin", "measure_end")
+DISPATCH_PREFIX = b"bird-action-dispatch:"
+DISPATCH_RESULT = re.compile(rb"^bird-action-dispatch: 1 1 ([0-9]{1,8}) (-|[0-9]{1,8})\n$")
 
 
 def run(args, **kwargs):
@@ -81,13 +83,38 @@ def trace_count(source, marks, barrier=None):
     return instructions, to_barrier
 
 
+def dispatch_count(source, marks, barrier=None):
+    """Require one bounded plugin report from the single ordinary fixture action."""
+    del marks  # The plugin receives the same distinct nm addresses at launch.
+    result = None
+    for line in source:
+        if not line.startswith(DISPATCH_PREFIX):
+            continue
+        match = DISPATCH_RESULT.fullmatch(line)
+        if not match or result is not None:
+            raise ValueError("invalid or multiple marked dispatch reports")
+        count = int(match[1])
+        before = None if match[2] == b"-" else int(match[2])
+        if not 0 < count < MAX_TRACE_RECORDS:
+            raise ValueError("marked dispatch count outside record limit")
+        if ((barrier is None) != (before is None) or
+                (before is not None and not 0 <= before < count)):
+            raise ValueError("invalid barrier dispatch count")
+        result = count, before
+    if result is None:
+        raise ValueError("missing marked dispatch report")
+    return result
+
+
 def stream_trace(command, marks, barrier=None, *, timeout=TRACE_TIMEOUT,
-                 max_bytes=MAX_TRACE_BYTES, max_records=MAX_TRACE_RECORDS):
+                 max_bytes=MAX_TRACE_BYTES, max_records=MAX_TRACE_RECORDS,
+                 parser=trace_count, cwd=None, env=None):
     """Read QEMU stderr incrementally; require complete output and child exit."""
     deadline = time.monotonic() + timeout
     stdout = bytearray()
     stderr_tail = bytearray()
-    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          cwd=cwd, env=env) as child:
         try:
             with selectors.DefaultSelector() as selector:
                 selector.register(child.stdout, selectors.EVENT_READ, "stdout")
@@ -129,7 +156,7 @@ def stream_trace(command, marks, barrier=None, *, timeout=TRACE_TIMEOUT,
                     if pending:
                         raise ValueError("incomplete QEMU trace record")
 
-                result = trace_count(records(), marks, barrier)
+                result = parser(records(), marks, barrier)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise subprocess.TimeoutExpired(command, timeout)
@@ -149,7 +176,9 @@ def main():
     parser.add_argument("--cc", default=os.environ.get("CC", "clang"),
                         help="compiler and target options, shell-like quoting")
     parser.add_argument("--cflags", default="", help="additional compiler flags")
-    parser.add_argument("--qemu", help="QEMU user binary supporting -one-insn-per-tb")
+    parser.add_argument("--qemu", help="QEMU user binary supporting the selected trace or dispatch plugin")
+    parser.add_argument("--dispatch-plugin", type=Path,
+                        help="locally built launcher-action-dispatch.so from matching QEMU header")
     parser.add_argument("--nm", default="nm")
     parser.add_argument("--action", choices=ACTIONS, action="append",
                         help="measure only selected actions (default: all five)")
@@ -158,6 +187,12 @@ def main():
     args = parser.parse_args()
     if args.barrier_proxy and not args.qemu:
         parser.error("--barrier-proxy requires --qemu")
+    if args.dispatch_plugin:
+        if not args.qemu:
+            parser.error("--dispatch-plugin requires --qemu")
+        args.dispatch_plugin = args.dispatch_plugin.resolve()
+        if not args.dispatch_plugin.is_file() or "," in str(args.dispatch_plugin):
+            parser.error("--dispatch-plugin requires an existing path without commas")
     cc = shlex.split(args.cc)
     flags = ["-std=c11", "-O1", "-Wno-unused-function", "-Wno-unused-variable",
              *shlex.split(args.cflags)]
@@ -182,6 +217,14 @@ def main():
             proxy_marks = marker_addresses(
                 args.nm, proxy, (*MARKERS, "bird_profile_note_barrier"))
         def trace_action(exe, action, output, symbols, barrier=None):
+            if args.dispatch_plugin:
+                options = (f"{args.dispatch_plugin},begin={symbols[MARKERS[0]]:#x},"
+                           f"end={symbols[MARKERS[1]]:#x}")
+                if barrier is not None:
+                    options += f",barrier={barrier:#x}"
+                return stream_trace([args.qemu, "-plugin", options, exe, action, output],
+                                    symbols, barrier, parser=dispatch_count,
+                                    max_bytes=MAX_STDOUT_BYTES, max_records=32)
             return stream_trace([args.qemu, "-one-insn-per-tb", "-d", "exec,nochain",
                                  exe, action, output], symbols, barrier)
         for action in args.action or ACTIONS:

@@ -1,0 +1,26 @@
+first	depth	caller	site	type	callee	target	wait_us	inclusive	own	outcome	repeat	span
+1	1	request:smc64	0x41000000	smc	bl31:sync_exception_aarch64	0x40008c00	0	45187	14	handoff to hardware:reset	1	1
+2	2	bl31:sync_exception_aarch64	0x40008c08	call	bl31:save_and_update_ptw_el1_sys_regs	0x40000d0c	0	13	13	returns	1	1
+3	2	bl31:save_and_update_ptw_el1_sys_regs	0x40000d3c	return	bl31:sync_exception_aarch64	0x40008c0c	0	0	0		1	1
+4	2	bl31:sync_exception_aarch64	0x40008c38	tail	bl31:sync_exception_handler	0x40000d6c	0	45160	34	handoff to hardware:reset	1	1
+5	3	bl31:sync_exception_handler	0x40000d6c	call	bl31:prepare_el3_entry	0x40000b4c	0	33	33	returns	1	1
+6	3	bl31:prepare_el3_entry	0x40000bcc	return	bl31:sync_exception_handler	0x40000d70	0	0	0		1	1
+7	3	bl31:sync_exception_handler	0x40000df0	indirect	bl31:std_svc_smc_handler	0x40007134	0	45093	11	handoff to hardware:reset	1	1
+8	4	bl31:std_svc_smc_handler	0x4000715c	call	bl31:psci_smc_handler	0x40006854	0	45082	25	handoff to hardware:reset	1	1
+9	5	bl31:psci_smc_handler	0x40006938	call	bl31:psci_system_reset	0x400069fc	0	45057	11	handoff to hardware:reset	1	1
+10	6	bl31:psci_system_reset	0x40006a04	call	bl31:psci_print_power_domain_map	0x40006384	0	1	1	returns	1	1
+11	6	bl31:psci_print_power_domain_map	0x40006384	return	bl31:psci_system_reset	0x40006a08	0	0	0		1	1
+12	6	bl31:psci_system_reset	0x40006a20	call	bl31:console_flush	0x40001c40	0	17	17	returns	1	1
+13	6	bl31:console_flush	0x40001c64	return	bl31:psci_system_reset	0x40006a24	0	0	0		1	1
+14	6	bl31:psci_system_reset	0x40006a30	indirect	bl31:sunxi_system_reset	0x40007ca4	0	45028	12	handoff to hardware:reset	1	1
+15	7	bl31:sunxi_system_reset	0x40007cac	call	bl31:gicv2_cpuif_disable	0x40004254	0	8	8	returns	1	1
+16	7	bl31:gicv2_cpuif_disable	0x40004270	return	bl31:sunxi_system_reset	0x40007cb0	0	0	0		1	1
+17	7	bl31:sunxi_system_reset	0x40007cd0	call	bl31:mdelay	0x40004be8	0	45008	3	handoff to hardware:reset	1	1
+18	8	bl31:mdelay	0x40004bf0	tail	bl31:udelay	0x40007de0	1000000	45005	30007	handoff to hardware:reset	1	1
+19	9	bl31:udelay	0x40007e00	indirect	bl31:generic_delay_get_timer_value	0x40004014	0	3	3	returns	1	1
+20	9	bl31:generic_delay_get_timer_value	0x4000401c	return	bl31:udelay	0x40007e04	0	0	0		1	1
+21	9	bl31:udelay	0x40007e28	indirect	bl31:generic_delay_get_timer_value	0x40004014	0	3	3	returns	1	1
+22	9	bl31:generic_delay_get_timer_value	0x4000401c	return	bl31:udelay	0x40007e2c	0	0	0		1	1
+23	9	bl31:udelay	0x40007e28	replay	bl31:generic_delay_get_timer_value	21					4997	2
+10017	9	bl31:udelay	0x40007e28	indirect	bl31:generic_delay_get_timer_value	0x40004014	0	1	1	handoff to hardware:reset	1	1
+10018	10	bl31:generic_delay_get_timer_value	0x40004014	watchdog	hardware:reset	unknown	0	0	0	handoff to hardware:reset	1	1

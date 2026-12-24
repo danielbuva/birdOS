@@ -7,6 +7,8 @@ signed installer. The [public page](https://danielbuva.github.io/birdOS/)
 can differ from this checkout. See the separate private build and
 [offline update contract](../docs/OFFLINE_UPDATE.md).
 
+For switching from another CFW, the experimental [desktop migration utility](../tools/migration/README.md) separately inventories and verifies user data before a simulated restore. It does not write real media or authenticate production releases.
+
 The RG34XX-SP panel, controls and boot slot are fixed build inputs. Keep
 per-unit variation out of the picker. The [loader](../kernel/uboot-fast/README.md)
 detects RAM at every start. SD card power-up and identity checks
@@ -21,7 +23,7 @@ stays complete, so switching something on is one line there.
 | --- | --- |
 | `download` | `null` until dani says go: the page says the version isn't out and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
-| `parts` | `zip`, the older ZIP of packs, and `add`, `source`, `background` and `styles`, which need it. All off |
+| `parts` | `zip`, the older ZIP of packs, and `add`, `source` and `background`, which need it. Those are off. `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on |
 | `hidden` | Option and the reason. It leaves the list, the presets, old links and opened files |
 | `tried` | Options tried on a console with birdOS's own build. The rest show as untested |
 
@@ -36,9 +38,30 @@ version online, cut the finished image with
 release named after the build, and set `download`. The workflow copies them to the
 site and `check-card.py` refuses a missing, changed or oversized file.
 
+Under the choices, "How installing works" gives the four steps of
+[INSTALL.md](../docs/INSTALL.md), and on a phone it says that writing a card needs a
+computer. Change both together. A download shows its progress, asks before the page is
+closed, and tries a part again after a dropped connection or a server error.
+
+Apps in the image ([APPS](../docs/APPS.md)) are listed while `parts.apps` is on. A
+package with a `menu` line is a theme and gets a section of its own. It goes onto the
+card the same way, and the person picks it on the handheld.
+
 Unhide an option only when it changes what ends up on the card. The
 release page workflow leaves out the files of parts that are off. The
 page never reads GitHub's latest release, so publishing one announces nothing.
+
+## Home tiles and menu rows
+
+`build-catalog.py` copies the roots and rows of [menu.tsv](../launcher/menu.tsv) into the
+catalog, so a new row appears here by itself. The page sets the nine tiles and leaves out
+rows, which end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
+([what they mean](../docs/MENU.md#tiles)). The link and `bird-config.json` (`tiles`, `hide`)
+carry them too. The older ZIP only has them in that file.
+
+- Manage and Quit keep a tile. Updates and Shutdown, and the pages above them, can't be hidden.
+- A row of a part in `hidden`, such as Wi-Fi, isn't listed.
+- Tested on a host only, like the menu itself. `"menu": false` in `parts` takes it off the page.
 
 ## Which choices belong here
 
@@ -185,6 +208,8 @@ and exit to menu.
 | NEOGEO | Neo Geo (arcade group) | fbneo (already in base) | neogeo.zip |
 | NEOCD | Neo Geo CD | neocd | bios/neocd/ |
 | NGP, WS, LYNX, VB, POKEMINI | Neo Geo Pocket, WonderSwan, Lynx, Virtual Boy, Pokémon Mini | beetle_ngp, beetle_wswan, handy, beetle_vb, pokemini | lynxboot.img for Lynx |
+| SGB | Super Game Boy: the Game Boy games a person puts in this folder, with their border | mgba (already in base for GBA) | none |
+| SUPERVISION | Watara Supervision | potator | none |
 | A5200, A7800, COLECO, INTV, VECTREX | Atari 5200/7800, ColecoVision, Intellivision, Vectrex | a5200, prosystem, gearcoleco, freeintv, vecx | 5200.rom, colecovision.rom, exec.bin + grom.bin |
 | SATURN | Saturn | yabasanshiro (libretro) | optional; most games too slow on the H700 |
 | AMIGA, C64, ZXS, CPC, TIC80 | Amiga, C64, ZX Spectrum, Amstrad CPC, TIC-80 (computers group) | puae2021, vice_x64, fuse, cap32, tic80 | kick34005.A500 for most Amiga games |
@@ -324,8 +349,8 @@ precedence. Local measurements never make a pack available for download.
 
 Without a valid manifest, only a plan is available (null release and no
 packs). With one, **Download packs** checks the supported selection and
-prepares files. Untested routes, unavailable packs or a games-only shelf
-paired with media block the pack download. **Save choices** always writes
+prepares files. Untested routes, unavailable packs
+block the pack download. **Save choices** always writes
 a plan, not an inventory. The browser makes a store-only ZIP:
 
     README.txt                      what to do, what's included
@@ -341,8 +366,8 @@ pack, FBNeo, is 72 MB before compression).
 
 The share link encodes options as `#p=<preset>&add=a,b&del=c`, not
 pictures or menu style. For exact choices across preset changes, reopen
-the JSON. New settings retain solid colors and the full shelf variant.
-Old shape-only IDs need an explicit menu choice. Pictures remain separate:
+the JSON. New settings retain solid colors.
+Menu themes are packages in the image, not a choice in this file. Pictures remain separate:
 keep the ZIP and reselect the image or choose another background.
 ZIP dates use 1980-01-01 instead of the computer clock. A repeated
 Ultra minimal export after reopening its JSON matched byte-for-byte

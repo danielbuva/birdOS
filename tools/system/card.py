@@ -1,5 +1,6 @@
 """Private source test fixture. No signing authority, card access or deployment."""
 from pathlib import Path
+import json
 import runpy
 import shutil
 import subprocess
@@ -30,6 +31,16 @@ dev["EXPECTED_INPUTS"].clear()
 dev["EXPECTED_INPUTS"].update(INPUT_PATHS)
 dev["OPTIONAL_SOURCE_KERNEL_INPUTS"].clear()
 digest = dev["sha256_file"]
+# 1 leaves out of dtb.img what Linux only reads to skip it (small_tree.py). Has run on no handheld.
+SMALL_TREE = 0
+
+
+def source_input_header():
+    """Immutable C inventory from the same tracked source-build input set."""
+    return ("/* generated from card.INPUT_PATHS; do not edit */\n"
+            "static const char *const REQUIRED[] = {\n" +
+            "".join(f"    {json.dumps(name)},\n" for name in sorted(INPUT_PATHS)) +
+            "};\n")
 
 
 def bind_inputs(hook):
@@ -66,6 +77,9 @@ def display(card, dtb, hdmi):
     # The audio session routes HDMI sound itself (docs/HDMI.md).
     if hdmi == "on":
         install(dtb, target)
+    if SMALL_TREE:
+        import small_tree
+        target.write_bytes(small_tree.shrink(target.read_bytes())[0])
 
 
 def native_player(path):
@@ -77,6 +91,26 @@ def native_player(path):
     path.write_text(script.replace(adapter, "--bird-positions"))
 
 
+def manifest_rows(work, release, profile, identity):
+    """Manifest rows after composition; also used by ordinary host fixtures."""
+    card = work / "fixture/card"
+    bird = card / "bird"
+    lines = ["schema\tbird-deploy-v1", f"release\t{release}", "target-mode-policy\tfat-capability",
+             f"source-commit\t{identity.commit}\t{identity.state}",
+             "artifact\tdevice-contract\tbird/bird-device-contract.tsv\t" + digest(bird / "bird-device-contract.tsv"),
+             "artifact\tcatalog\tlauncher/catalog.generated.h\t" + digest(ROOT / "launcher/catalog.generated.h")]
+    for name, template in sorted(INPUT_PATHS.items()):
+        path = work / template.format(profile=profile)
+        dev["require_regular"](path, name)
+        fields = [f"{path.stat().st_mode & 0o777:o}", str(path.stat().st_size), digest(path),
+                  "source-test/" + str(path.relative_to(work))]
+        lines.append("\t".join(["input", name, *fields]))
+    for path in sorted(card.rglob("*")):
+        if path.is_file():
+            lines.append("\t".join(["file", str(path.relative_to(card)), f"{path.stat().st_mode & 0o777:o}",
+                                    str(path.stat().st_size), digest(path)]))
+    return lines
+
 def compose(work, release, hdmi, profile="console-full"):
     if profile not in ("console-full", "console-native", "console-multilib"):
         raise ValueError("unknown boot fixture")
@@ -85,14 +119,14 @@ def compose(work, release, hdmi, profile="console-full"):
     card.mkdir(parents=True)
     bird = card / "bird"
     bird.mkdir()
-    for name in (*dev["RUNTIME_FILES"], "bird-hwdb.sh", "portmaster-provider.manifest.tsv"):
-        install(STOCK / name, bird / name, name in dev["SCRIPT_RUNTIME_FILES"] or name == "bird-hwdb.sh")
+    for name in (*dev["RUNTIME_FILES"], "portmaster-provider.manifest.tsv"):
+        install(STOCK / name, bird / name, name in dev["SCRIPT_RUNTIME_FILES"])
     native_player(bird / "bird-mpv-player.sh")
     for name in ("mount-storage.sh", "post-flash.sh"):
         install(STOCK / name, card / name, True)
     bind_inputs(card / "post-flash.sh")
-    for name in ("bird-log-prune.py", "bird-library-index.py", "generate-launcher-catalog.py",
-                 "bird-device-contract.tsv"):
+    for name in ("bird-log-prune.py", "bird-port-notice.py", "bird-library-index.py", "bird-second-card.py",
+                 "generate-launcher-catalog.py", "bird-device-contract.tsv"):
         install(ROOT / name, bird / name, name.startswith("bird-") and name.endswith(".py"))
     # Tools > Update. Outside bird/, so no boot reads or hashes it.
     (card / "update").mkdir()
@@ -109,7 +143,7 @@ def compose(work, release, hdmi, profile="console-full"):
         raise ValueError("unexpected supervisor release")
     supervisor.write_text(supervisor.read_text().replace(default, f"RELEASE_ID={release}\n"))
     dev["verify_selector_for_release"]((card / "extlinux/extlinux.conf").read_bytes(), release)
-    for name in ("bird-launcher", "bird-pidwait", "bird-policy-check", "bird-fixed-controls",
+    for name in ("bird-launcher", "bird-pidwait", "bird-fixed-controls",
                  "bird-powerstate", "bird-input-tester", "bird-mpv-controls"):
         subprocess.run(["sh", INTEGRATION / "build-bird-local-binary.sh", "--build",
                         "final-launcher" if name == "bird-launcher" else name,
@@ -119,27 +153,14 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/card/bird/boot-frame.contract", bird / "boot-frame.contract")
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
-    install(work / "linux/Image.lz4", card / "KERNEL", True)
+    install(work / "linux/Image.zst", card / "KERNEL", True)
     display(card, work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
     (card / "SYSTEM").touch()
     base = (work / "early/base.cpio.gz").read_bytes()
     overlay = (work / "overlay/card/bird-initramfs.cpio.gz").read_bytes()
     (card / "bird-initramfs.cpio.gz").write_bytes(base + bytes(-len(base) % 512) + overlay)
 
-    lines = ["schema\tbird-deploy-v1", f"release\t{release}", "target-mode-policy\tfat-capability",
-             f"source-commit\t{identity.commit}\t{identity.state}",
-             "artifact\tdevice-contract\tbird/bird-device-contract.tsv\t" + digest(bird / "bird-device-contract.tsv"),
-             "artifact\tcatalog\tlauncher/catalog.generated.h\t" + digest(ROOT / "launcher/catalog.generated.h")]
-    for name, template in sorted(INPUT_PATHS.items()):
-        path = work / template.format(profile=profile)
-        dev["require_regular"](path, name)
-        fields = [f"{path.stat().st_mode & 0o777:o}", str(path.stat().st_size), digest(path),
-                  "source-test/" + str(path.relative_to(work))]
-        lines.append("\t".join(["input", name, *fields]))
-    for path in sorted(card.rglob("*")):
-        if path.is_file():
-            lines.append("\t".join(["file", str(path.relative_to(card)), f"{path.stat().st_mode & 0o777:o}",
-                                    str(path.stat().st_size), digest(path)]))
+    lines = manifest_rows(work, release, profile, identity)
     manifest = card / "deploy-manifest.tsv"
     manifest.write_text("\n".join(lines) + "\n")
     (card / ".complete").write_text(digest(manifest) + "\n")
@@ -149,4 +170,7 @@ def compose(work, release, hdmi, profile="console-full"):
 
 
 if __name__ == "__main__":
-    compose(Path(sys.argv[1]), "source-test", *sys.argv[2:])
+    if sys.argv[1:] == ["--input-header"]:
+        print(source_input_header(), end="")
+    else:
+        compose(Path(sys.argv[1]), "source-test", *sys.argv[2:])

@@ -25,9 +25,9 @@ Judged by what ends up on the card, not by what the page can export.
 | --- | --- | --- |
 | GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them: everyone gets all of them |
 | Every other game system and OpenBOR | Yes, never tried on a console with our own build | A try on a console, and choosing them |
-| Wi-Fi | Drivers, NetworkManager and [Tools > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
+| Wi-Fi | Drivers, NetworkManager and [Manage > Network > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
 | PortMaster, 32-bit ports | Yes | Wi-Fi |
-| Bluetooth | Yes, with a Tools > Bluetooth screen | A try on a console |
+| Bluetooth | Yes, with a Manage > Network > Bluetooth screen | A try on a console |
 | TV output | No. The panel's display tree switches HDMI off | A second display tree and a test on a TV |
 | USB pads, drives and sound | Drivers | A try on a console |
 | Books unpacked ahead, homebrew games | No | Building them |
@@ -49,30 +49,40 @@ A pack saves download and storage, the lowest priority. It costs a mount before
 its first launch, the highest one. So a pack must be big, and nothing small
 leaves SYSTEM:
 
-| Part | LZ4 pack, bytes | Notes |
-| --- | ---: | --- |
-| Books (KOReader) | 47,534,080 | |
-| PortMaster | 41,222,144 | 111 MB more on first use |
-| Arcade: FBNeo, MAME 2003-Plus | 34,963,456 | |
-| PSP | 27,684,864 | |
-| 32-bit ports (Box86 and Box64 only) | 18,001,920 | Needs PortMaster |
-| DS (`ds`, DraStic today) | 8,069,120 | Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
-| Import saves (`save-import`) | 16,384 | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
+| Part | Pack, bytes | Codec | Notes |
+| --- | ---: | --- | --- |
+| Books (KOReader) | 38,105,088 | zstd 19 | 47,534,080 with LZ4 HC |
+| PortMaster | 31,866,880 | zstd 19 | 37,978,112 with LZ4 HC. 111 MB more on first use |
+| Arcade: FBNeo, MAME 2003-Plus | 22,765,568 | zstd 19 | 34,963,456 with LZ4 HC. About 2 MB less again with [packed relocations](../tools/system/README.md#second-pass-measured-on-build-15) |
+| PSP | 22,380,544 | zstd 19 | 27,684,864 with LZ4 HC |
+| 32-bit ports (Box86 and Box64 only) | 18,001,920 | LZ4 HC | Needs PortMaster |
+| DS (`ds`, DraStic today) | 8,069,120 | LZ4 HC | Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
+| Import saves (`save-import`) | 16,384 | LZ4 HC | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
+
+**What leaving the first four out saves** (host, build 15's SYSTEM without the x86-64
+PortMaster files): SYSTEM goes from 294,731,776 to 183,242,752 bytes, 111 MB less to
+download and to keep on a card. All four packs together are 115,118,080 bytes, so a card
+with everything holds 3.6 MB more than today.
+
+**A start from a part must not be slower than from SYSTEM.** Two things make the reads
+the same: the four parts use SYSTEM's codec (zstd 19, 128 KiB blocks), and the mount
+turns read-ahead off on its loop device, as bird-init does for SYSTEM
+([bird-part.h](../tools/system/bird-part.h)). With LZ4 HC the arcade pack alone was
+12 MB more to read from the card. What is left is the one mount before the first
+launch, not yet timed on a handheld.
 
 **Built on the Mac from `5b2f174`, installed nowhere.** The full SYSTEM is
 302,567,424 bytes and the base without the first six parts is 171,024,384. The split
 matched the full tree (11,792 entries, 2,307 of them packed), and the only
 dangling links in the base were the 15 declared mount links (`save-import` adds one). Base and those six
 together are 348,499,968 bytes, 46 MB more than the full SYSTEM. SYSTEM uses
-zstd level 19 and the packs use LZ4 HC, which is the likely cause (inferred from
-the recipes, not tested). Step 5 should compare both on C.
+zstd level 19 and the packs then used LZ4 HC, which is the likely cause.
 
 To compare a part on C, change only its compression word in
-`tools/system/alpha-parts.py` from `lz4` (LZ4 HC, the default) to `zstd`
-(level 19), and rebuild with `BIRD_ALPHA_PARTS=1 tools/system/build.sh system-multilib`.
-Compare archive bytes and first and repeat launch for the same content after
-the launch and signed-install steps land. The codec does not change the part
-ID, dependencies or base link paths. Do not change the default on size alone.
+`tools/system/alpha-parts.py` and rebuild with
+`BIRD_ALPHA_PARTS=1 tools/system/build.sh system-multilib`.
+Compare archive bytes and first and repeat launch for the same content against the
+whole SYSTEM. The codec does not change the part ID, dependencies or base link paths.
 
 `usr/lib32` stays in the base for the first alpha, for Box86 and 32-bit
 ports. 32-bit RetroArch, gpSP, DeSmuME and the 32-bit PCSX are no longer
@@ -114,13 +124,13 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   background after the menu is up, and wait only if a launch comes first.
   Check the memory each mount holds before choosing that.
 - Selecting a game whose pack is missing says so in the menu.
-- **Tools rows follow the card.** Import saves (the last row) and PortMaster have
-  no row on a card whose `Bird/choices.txt` leaves their part out. The menu reads
-  that file only after it has drawn Tools, so boot, drawing and starting a game
-  read nothing extra. Before the first visit after a start every row is assumed.
-  The answer is kept in `/run`, so later visits are right from the first frame.
+- **Menu rows follow the card.** [menu.tsv](../launcher/menu.tsv) names the part a row needs.
+  On a card whose `Bird/choices.txt` leaves it out, the row is not there, and a page
+  without rows goes with it. The menu reads that file once a start, behind the first
+  picture, and the answer travels in `/run`. A line such as `-menu-manage-system-benchmarks`
+  leaves out one row or page ([addresses](MENU.md#tiles)).
   A missing or damaged file shows every row, since such a card has every part.
-  If a part was chosen but Tools > Update has not added it yet, its row shows
+  If a part was chosen but Manage > Software > Updates has not added it yet, its row shows
   and returns to the menu. The mount at the press is part of the launch work
   (step 3). Until it lands, a `BIRD_ALPHA_PARTS=1` build can't run Import saves.
 - **Wi-Fi and Bluetooth** are in the same table (`tool_part` in
@@ -160,15 +170,21 @@ A full image is built once, with every pack in one piece on BIRD-DATA.
 gzip parts. [compose.js](../site/compose.js) checks and joins them:
 
 - A chosen pack is copied as it is. An omitted one becomes zeros.
-- Only the clusters that list the packs, mark used space or hold the choices are
-  edited. Omitted packs become ordinary free space. No file system code runs in
+- Only the clusters that list the packs, mark used space or hold the choices and
+  home tiles are edited. Omitted packs become ordinary free space. No file system code runs in
   the browser and nothing is recompressed.
 - The choices go into `Bird/choices.txt` on BIRD-DATA: a first line `bird-choices 1`,
   then one line for every part in the image, sorted by part name: its name when
   chosen, `-name` when left out. A chosen part's needs are chosen too. An update
   installs a part with no line
   ([the rule](#what-an-update-keeps)). Spaces fill the rest of the reserved 4 KiB, so
-  ignore trailing space.
+  ignore trailing space. Lines for [hidden menu rows](MENU.md#tiles) follow the parts.
+- The nine home tiles go into `Bird/state/home-tiles`, in a reserved 128 bytes. The full
+  image must hold both files as spaces and a newline before it is cut.
+- Apps ([APPS](APPS.md)) work the same way: every app the page may offer lies in the full image as
+  `Bird/apps/ID-NUMBER.birdapp`, beside an `installed.tsv` of 8192 bytes, spaces and a newline. `card_parts.py`
+  reads name, sizes and list lines from each package into `card.json`, so the page needs no other
+  source. The page writes the list for the chosen ones. Switch: `offer.parts.apps`, off.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the
@@ -270,7 +286,7 @@ a part that can be left out becomes a choice.
 | 1 | Cut and join the image | Alpha thread | Done on a host |
 | 2 | Change the updater and rescue tool to accept any signed set | Update thread | Done in the emulated console, not on a unit |
 | 3 | Build SYSTEM without the packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
-| 4 | Launch path: mount without hashing, a message for a missing pack | Dot, then Mac on C | Step 3 |
+| 4 | Launch path: mount without hashing, a message for a missing pack | Written and host-tested, then Mac on C | Step 3 |
 | 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |
 | 6 | Full image with every pack, cut into parts, written to card A with a few sets | Mac | Steps 2 to 4 |
 | 7 | Connect the page to the parts | Alpha thread | Done with a made-up build, in Chromium. Turned on with one entry in `options.json` once step 6 exists |
@@ -289,29 +305,30 @@ that.
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
 
-### Launch integrity boundary (task 44, owner decision / implementation open)
+### The launch path (task 44, built, on no unit)
 
-The owner decided optional parts should have the same
-install/repair/Keep verification policy as SYSTEM, with no new
-trust model and no whole-archive launch read. The older
-selected-core mount path and its existing full integrity check
-remain unchanged. The unsigned choice file selects a subset,
-not executable authority.
+[`bird-part.h`](../tools/system/bird-part.h) mounts a part in `bird-scope`, at
+the first launch that needs it, before anything looks for its files. It stays
+mounted until power-off. A build that isn't split pays one `lstat` when such a
+game or tool starts, and nothing at boot or in the menu.
 
-The signed part description and ordinary selection/install/add-later
-fixture now verify on the host. The new launch route is not yet
-implemented here. Its proposed size/header-only check does not
-independently establish the executable bytes currently presented
-by mutable media, so retain existing integrity checks; do not
-trade verification or recovery for latency. The previously
-suggested authenticated backing is not an adopted architecture,
-and no kernel, signing, partition, launcher or verification change
-follows from this note.
+| Start | Parts |
+| --- | --- |
+| A book | `koreader` |
+| PSP, DS | `ppsspp`, `ds` |
+| FBNeo, MAME 2003-Plus | `arcade` |
+| A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it |
+| Manage > Content > Saves | `save-import` |
 
-Measure matched first-use/reuse behavior, preserved provider
-identity and metadata, shared dependencies, ordinary omissions,
-error reporting and offline repair with the launch owner.
-No new boot/menu work, production signature or handheld claim.
+A part gets the same guarantee as SYSTEM: install, repair and Keep verify it,
+and launch checks only that it is a regular file of the signed size whose
+`pack.tsv` names this part and build. A change to its bytes that keeps the size
+and header is not caught at launch. A missing or damaged part says so on the
+screen until A or B, and the game doesn't start. Import saves only returns to
+the menu and logs why.
+
+The host test (`test-bird-part.py`) replaces the loop mount, so a real mount
+and each part's first launch are still owed on a Mac build and C.
 
 ### Browser choice checks (task 80, host)
 
@@ -331,3 +348,45 @@ name queries exercise accessibility-tree semantics, not a real
 screen-reader session. The synthetic published-release fixture does
 not publish, authorize installation or replace signed-build checks.
 Production choices and held options unchanged.
+
+**Expanded host browser coverage, `9625435`:** in a clean x86-64 cloud
+VM, Playwright 1.62 WebKit 26.5 and signed Debian Chromium
+156.0.8078.149 ran the full 17-test offline chooser suite. WebKit's
+first run was 16/17: unlike Chromium, it routes the user-selected
+local PNG's `blob:http://localhost/…` image request through the test
+fixture. The fixture returned HTTP 404, before its real decoder could
+read the file. A focused re-run captured the local image-route event
+and selected 434,155-byte PNG. Corrected only the fixture routing for
+same-origin browser-local image blobs, keeping all HTTP/other resource
+requests fixture-fulfilled or refused. Existing color/shelf round-trip
+then passed with the expected background-kind marker and static-base
+length. Full reruns both
+17/17 (WebKit 28.030 s, Chromium 13.627 s), including choice matrix,
+keyboard and accessibility snapshot, source-plan/pack composition,
+and joined download. Current synthetic joined gzip 426 compressed /
+25,208 raw bytes; bsdcat byte comparison passed (last member ISIZE
+3000). No site production code, download policy or deployment changed.
+Firefox's prior SWGL launch limitation remains, and real Safari/card
+writing and assistive-device trials remain separate.
+
+**Source-plan matrix (task 80, host, `3b6fe97`):** independent from
+the seven card-part choices above, all 25 currently supported source
+checkboxes are selected individually, plus none, all and three seeded
+mixed sets. Every real browser download is compared with the canonical
+Python `tools/system/build.sh check-selection` output, exact sorted
+options, shared pack union, unchanged language/profile/schema, and
+reference compressed-size/count display. All 25 share 17 distinct
+providers; no claim of 65 general catalog options being configurable in
+this route. The three fixed profiles export empty option/pack lists with
+all languages; returning to the selectable profile preserves the last
+selection. This is 30 valid matrix cases plus four profile/return
+exports, not constructed source SYSTEM images or release inputs.
+
+The first WebKit aggregate exceeded its History API rate limit when all
+30 independent cases were rapidly replayed in one document. Each case
+now starts with a fresh normal page and tests actual user selection,
+leaving the browser's limit and production history behavior intact.
+Full current chooser runs: WebKit 26.5 **18/18 in 39.442 s**; Chromium
+156.0.8078.149 **18/18 in 24.429 s**. Both also pass joined gzip and
+libarchive byte checks. No production website or default changed;
+Firefox and real assistive-technology/device interaction remain open.

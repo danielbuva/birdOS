@@ -77,6 +77,13 @@ class Chooser(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def route(self, route):
+        # WebKit routes the user-selected local image's generated blob URL;
+        # Chromium may decode it without routing. It is browser-local data,
+        # not an HTTP request. Leave only this same-origin image decode to
+        # the engine; every network URL is still fixture-fulfilled or refused.
+        if (route.request.resource_type == "image" and
+                route.request.url.startswith("blob:" + BASE)):
+            return route.continue_()
         # Fulfill only named, local fixtures. Even release metadata never leaves the browser.
         u = urlsplit(route.request.url)
         if u.hostname == "localhost":
@@ -86,7 +93,7 @@ class Chooser(unittest.TestCase):
                 return route.fulfill(json=self.catalog)
             if path in ("index.html", "plans.js", "compose.js", "themes.json"):
                 return route.fulfill(path=SITE / path)
-            if path == "default-background.png" or path == "shelves/demo.png":
+            if path == "default-background.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
             if path in self.files:
                 data = self.files[path]
@@ -215,6 +222,88 @@ class Chooser(unittest.TestCase):
             saved.write_text(json.dumps(VECTORS["legacy-addon"]))
             self.assertNotEqual(subprocess.run([CHECK, "check-selection", saved], capture_output=True).returncode, 0)
 
+    def test_source_choice_matrix_matches_canonical_checker(self):
+        # Source choices are separate from the seven published-card parts.
+        # Exercise real checkbox selection and download, not fabricated plans.
+        ids = self.catalog["source"]["options"]
+        opts = {o["id"]: o for o in self.catalog["options"]}
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(all(opts[name]["status"] == "supported" for name in ids))
+        self.open("#source=packs&languages=all&options=")
+        self.assertCountEqual(self.page.locator("#groups input").evaluate_all(
+            "elements => elements.map(e => e.value)"), ids)
+        rng = random.Random(80)
+        cases = [set(), set(ids)] + [{i} for i in ids]
+        cases += [{i for i in ids if rng.getrandbits(1)} for _ in range(3)]
+
+        def closure(requested):
+            selected = set(requested)
+            while True:
+                required = selected | {d for i in selected for d in opts[i]["requires"]}
+                self.assertLessEqual(required, set(ids))
+                if required == selected:
+                    return selected
+                selected = required
+
+        def size_text(n):
+            if not n:
+                return "0 B"
+            if n >= 1_000_000_000:
+                d = (n + 50_000_000) // 100_000_000
+                return f"{d//10}.{d%10} GB"
+            if n >= 100_000_000:
+                return f"{(n + 500_000)//1_000_000} MB"
+            if n >= 1_000_000:
+                d = (n + 50_000) // 100_000
+                return f"{d//10}.{d%10} MB"
+            return f"{max(1, (n + 500)//1000)} KB"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = Path(tmp) / "bird-selection.json"
+            def check_download(profile, selected, packs):
+                saved.write_bytes(self.download("bird-selection.json"))
+                expected = dict(schema=self.catalog["source"]["schema"], profile=profile,
+                                options=sorted(selected), languages="all")
+                self.assertEqual(json.loads(saved.read_bytes()), expected)
+                result = json.loads(subprocess.check_output([CHECK, "check-selection", saved]))
+                self.assertEqual(result["plan"], expected)
+                self.assertEqual(result["packs"], sorted(packs))
+
+            for requested in cases:
+                with self.subTest(requested=sorted(requested)):
+                    # Independent scenarios start from a fresh document.
+                    # Rapidly replaying all 30 scenarios in one document can
+                    # exceed WebKit's History API rate limit, unlike one plan.
+                    self.page.goto("about:blank")
+                    self.open("#source=packs&languages=all&options=")
+                    expect(self.page.locator("#groups input:checked")).to_have_count(0)
+                    for name in sorted(requested):
+                        self.option(name).check()
+                    selected = closure(requested)
+                    self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
+                        "elements => elements.map(e => e.value)")), selected)
+                    packs = {part for name in selected for part in opts[name]["packs"]}
+                    # Shared providers count once. Catalog sizes are reference
+                    # estimates, not an actual constructed source image.
+                    n = sum(self.catalog["packs"][p].get("download_bytes") or
+                            (42 * self.catalog["packs"][p]["bytes"] + 50)//100 for p in packs)
+                    expect(self.page.locator("#sum-size")).to_have_text(f"About {size_text(n)} of packs")
+                    expect(self.page.locator("#sum-detail")).to_have_text(
+                        f"{len(selected)} choices · {len(packs)} packs · excludes base system")
+                    check_download("packs", selected, packs)
+
+            # All fixed profiles export their explicit fixed plan rather than
+            # silently importing optional choices; returning preserves the UI.
+            for profile in self.catalog["source"]["profiles"]:
+                if profile != "packs":
+                    self.page.locator(f'[data-profile="{profile}"]').click()
+                    expect(self.page.locator("#groups")).to_be_hidden()
+                    check_download(profile, set(), set())
+            self.page.locator('[data-profile="packs"]').click()
+            self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
+                "elements => elements.map(e => e.value)")), selected)
+            check_download("packs", selected, packs)
+
     def test_settings_without_a_zip_and_keyboard_focus(self):
         self.open()
         self.page.locator("#omit-untested").click()
@@ -288,14 +377,6 @@ class Chooser(unittest.TestCase):
             expect(self.page.locator("#download")).to_be_disabled()
             expect(self.page.locator("#status")).to_contain_text("require birdOS v1")
         self.assertNotIn("packs/mpv.birdpack", self.requests)
-        self.upload(dict(OLD, menu="cart-bird", options=["sys-gbc"]), "#addon-file")
-        # Both cards have release v1 and one choice. A checked, disabled
-        # option unique to each card proves that async import has rendered.
-        expect(self.option("sys-gbc")).to_be_disabled()
-        expect(self.option("sys-gbc")).to_be_checked()
-        self.option("movies").check()
-        expect(self.page.locator("#status")).to_contain_text("only shows games")
-        expect(self.page.locator("#download")).to_be_disabled()
         self.upload(OLD, "#addon-file")
         expect(self.option("sys-gb")).to_be_disabled()
         expect(self.option("sys-gb")).to_be_checked()
@@ -366,33 +447,16 @@ class Chooser(unittest.TestCase):
             self.assertIsNone(json.loads(z.read("BIRD/bird-config.json"))["release"])
         self.assertFalse(any(p.endswith(".birdpack") for p in self.requests))
 
-    def test_color_and_shelf_round_trip(self):
-        data = b"synthetic shelf"
-        variant = dict(id="gameboy", label="classic", name="Variant", preview="demo.png",
-                       **asset("demo-gameboy.birdtheme", data))
-        self.files["shelves/index.json"] = dict(schema=1, shelves=[dict(id="demo", name="Demo",
-            licence="fixture only", variants=[variant], preview="demo.png", **asset("demo.birdtheme", data))])
-        self.files["shelves/demo-gameboy.birdtheme"] = data
+    def test_background_round_trip(self):
         self.open()
-        self.page.locator('input[name=shelf][value="demo"]').check()
-        self.page.locator('input[name=shelf-shape][value="gameboy"]').check()
         self.page.locator('input[name=bg][value="color"]').check()
         with ZipFile(io.BytesIO(self.download())) as z:
-            self.assertEqual(z.read("BIRD-DATA/Bird/themes/cart.birdtheme"), data)
             cfg = json.loads(z.read("BIRD/bird-config.json"))
             self.assertEqual(cfg["backgroundColor"], "#1f3a5f")
             self.assertIn(b"color #1f3a5f", z.read("BIRD/bird-theme/theme.tsv"))
-            self.assertEqual(cfg["menu"], "demo-gameboy")
         self.page.locator('input[name=bg][value="none"]').check()
-        self.page.locator('input[name=shelf][value="list"]').check()
         self.upload(cfg)
         expect(self.page.locator('input[name=bg][value="color"]')).to_be_checked()
-        expect(self.page.locator('input[name=shelf-shape][value="gameboy"]')).to_be_checked()
-        self.upload(dict(OLD, menu="gameboy"))
-        expect(self.page.locator("#status")).to_contain_text("cartridge shape")
-        expect(self.page.locator("#download")).to_be_disabled()
-        self.page.locator('input[name=shelf][value="list"]').check()
-        expect(self.page.locator("#download")).to_be_enabled()
         self.upload(dict(OLD, background="bird-theme"))
         expect(self.page.locator("#download")).to_be_disabled()
         self.page.locator('input[name=bg][value="default"]').check()
@@ -407,7 +471,7 @@ class Chooser(unittest.TestCase):
     def test_public_page_offers_only_what_is_ready(self):
         self.offer.update(self.public)
         self.assertIsNone(self.offer["download"], "dani decides when the download goes up")
-        self.assertFalse(any(self.offer["parts"].values()))
+        self.assertEqual([part for part, on in self.offer["parts"].items() if on], ["menu"])
         raw = (SITE / "index.html").read_text()
         self.assertIn("Not out yet", raw)  # also without JavaScript
         # Presets, links from before with hidden choices, and hidden parts.
@@ -423,7 +487,7 @@ class Chooser(unittest.TestCase):
                 expect(self.page.locator("#status")).to_contain_text(status)
                 for name in self.offer["hidden"]:
                     expect(self.option(name)).to_have_count(0)
-                for part in ("#download", "#restore", "#modes", "#addon-load", "#background", "#shelf",
+                for part in ("#download", "#restore", "#modes", "#addon-load", "#background",
                              "#lede-new", "#card-note", "#preview-only", "#languages"):
                     expect(self.page.locator(part)).to_be_hidden()
                 text = self.page.locator("main").inner_text().lower()
@@ -475,7 +539,7 @@ class Chooser(unittest.TestCase):
             self.files["card/" + row["file"]] = data
             at += len(body)
         ids = [c["part"] for c in self.offer["choices"]]
-        # Edited cluster: a bitmap byte, one directory entry per part, 200 bytes for the choices.
+        # Edited cluster: a bitmap byte, one directory entry per part, 1000 bytes for the choices, 128 for the tiles.
         add(b"base" * 1000)
         # The matrix needs distinguishable download sizes even after KB
         # rounding. Keep the small original fixture for the PSP/retry check.
@@ -484,10 +548,11 @@ class Chooser(unittest.TestCase):
                   for n, pack in enumerate(ids)}
         for n, pack in enumerate(ids):
             packs[pack] = dict(bytes=len(bodies[pack]), entries=[4001 + n], bits=[4000, n, 1])
-        add(b"\xff" + b"\x85" * len(ids) + b" " * 199 + b"\n", plain=True)
+        add(b"\xff" + b"\x85" * len(ids) + b" " * 999 + b"\n" + b" " * 127 + b"\n", plain=True)
         for pack in ids:
             add(bodies[pack], pack=pack)
-        plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4001 + len(ids), 200], parts=parts, packs=packs)
+        plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4001 + len(ids), 1000],
+                    tiles=[5001 + len(ids), 128], parts=parts, packs=packs)
         data = json.dumps(plan).encode()
         self.files["card/card.json"] = data
         self.offer.update(self.public, download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
@@ -539,7 +604,131 @@ class Chooser(unittest.TestCase):
                 wanted = {choices[name]["part"] for name in selected}
                 self.assert_choice_download(ids, plan, wanted)
 
-    def assert_choice_download(self, ids, plan, wanted):
+    def test_apps_reach_the_card(self):
+        """Off until apps are out. Then only what a person ticks is fetched and listed."""
+        ids = self.card()
+        plan = json.loads(self.files["card/card.json"])
+        self.assertFalse(self.offer["parts"]["apps"])
+        at, raw = plan["raw"], b"\x85\x85\x85\xff" + b" " * 1000
+        plan.update(raw=at + len(raw), list=[at + 4, 1000], apps={})
+        self.files["card/list"] = raw
+        plan["parts"].append(dict(file="list", bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), raw=len(raw), at=at))
+        for n, (app, name, more) in enumerate((("tiny", "Tiny Web", {"pick": "FAST, BUT NO VIDEO", "later": 5_000_000}),
+                                               ("aweb", "A Web", {"pick": "OPENS EVERY PAGE"}),
+                                               ("night", "Night", {"menu": "1", "job": None, "needs": []}))):
+            body = gzip.compress(app.encode() * 1000, mtime=0)
+            self.files["card/" + app] = body
+            plan["parts"].append(dict(file=app, bytes=len(body), sha256=hashlib.sha256(body).hexdigest(),
+                                      raw=len(app) * 1000, pack="app:" + app))
+            plan["raw"] += len(app) * 1000
+            plan["apps"][app] = {"bytes": len(app) * 1000, "entries": [at + n], "bits": [at + 3, n, 1], "name": name,
+                                 "about": "A browser", "needs": ["wifi"], "later": 0, "job": "web",
+                                 "lines": [f"app\t{app}\t1\t1.0\t{len(app) * 1000}\t{name.upper()}", f"row\t{app}\ttools\tWEB"], **more}
+        data = json.dumps(plan).encode()
+        self.files["card/card.json"] = data
+        self.offer["download"]["sha256"] = hashlib.sha256(data).hexdigest()
+        self.open()
+        expect(self.page.locator("#apps")).to_be_hidden()
+        self.offer["parts"] = dict(self.offer["parts"], apps=True)
+        self.page.goto("about:blank")
+        self.open("#apps=tiny,gone")
+        expect(self.page.locator("#apps")).to_be_visible()
+        boxes = self.page.locator("#app-list input")
+        self.assertEqual(boxes.evaluate_all("els => els.map(e => [e.value, e.checked])"), [["aweb", False], ["tiny", True]])
+        expect(self.page.locator("#app-list")).to_contain_text("Pick it for this: fast, but no video")
+        expect(self.page.locator("#app-list")).to_contain_text("Fetches another 5.0 MB on the handheld")
+        expect(self.page.locator("#sum-detail")).to_contain_text("1 app")
+        if os.environ.get("BIRD_SHOTS"):
+            self.page.locator("#apps").screenshot(path=os.environ["BIRD_SHOTS"] + "/page-apps.png")
+        self.requests.clear()
+        out = gzip.decompress(self.download(".img.gz"))
+        self.assertIn("card/tiny", self.requests)
+        self.assertNotIn("card/aweb", self.requests)
+        self.assertEqual(out[at:at + 4], b"\x85\x05\x05\xf9")
+        text = out[at + 4:at + 1004].decode()
+        self.assertTrue(text.startswith("bird-apps 1\napp\ttiny\t1\t1.0\t4000\tTINY WEB\nrow\ttiny\ttools\tWEB\npad\t"))
+        self.assertTrue(text.endswith("  \nend\t3\n"))
+        self.assertEqual(out[at + 1004:], b"tiny" * 1000 + bytes(4000) + bytes(5000))
+        # A theme stands apart and is counted as one.
+        theme = self.page.locator("#theme-list input")
+        self.assertEqual(theme.evaluate_all("els => els.map(e => e.value)"), ["night"])
+        theme.check()
+        expect(self.page.locator("#sum-detail")).to_contain_text("1 app · 1 theme")
+        theme.uncheck()
+        boxes.nth(1).uncheck()
+        self.assertNotIn("apps=", self.page.url)
+
+    def test_menu_reaches_the_card(self):
+        ids = self.choice_fixture()
+        plan = json.loads(self.files["card/card.json"])
+        self.open()
+        section = self.page.locator("#menu-layout")
+        tiles = section.locator("select")
+
+        def order():
+            return tiles.evaluate_all("els => els.map(e => e.value)")
+        usual = order()
+        expect(self.page.locator("#tile-spare")).to_contain_text("Favorites has no tile")
+        # The one waiting takes a tile. One that has a tile swaps.
+        tiles.nth(4).select_option("favorites")
+        expect(self.page.locator("#tile-spare")).to_contain_text("Create has no tile. You find it at the end of Manage")
+        tiles.nth(0).select_option("quit")
+        wanted = ["quit", *usual[1:4], "favorites", *usual[5:8], "play"]
+        self.assertEqual(order(), wanted)
+        # Manage and Quit can move, but not lose their tile.
+        self.assertEqual(tiles.nth(0).locator("option:disabled").evaluate_all("els => els.map(e => e.value)"), ["create"])
+        self.assertEqual(tiles.nth(8).locator("option:disabled").count(), 0)
+
+        section.locator("summary").click()
+        def row(name):
+            return section.locator(f'input[value="{name}"]')
+        row("menu-manage-hardware-tester").uncheck()
+        row("menu-manage-hardware").uncheck()
+        row("menu-quit-sleep").uncheck()
+        expect(row("menu-manage-hardware-battery")).to_be_disabled()
+        expect(section.locator("summary")).to_have_text("Menu rows (2 hidden)")
+        expect(self.page.locator("#sum-detail")).to_contain_text("own menu")
+        self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth"))
+        hidden = ["menu-manage-hardware", "menu-quit-sleep"]
+        checked = set(self.page.locator("#groups input:checked").evaluate_all("els => els.map(e => e.value)"))
+        parts = {c["part"] for c in self.offer["choices"] if c["id"] in checked}
+        self.assert_choice_download(ids, plan, parts, hidden, " ".join(wanted))
+
+        # The link carries it, a broken one is refused, and a row that is gone is skipped.
+        link = self.page.evaluate("location.hash")
+        for fragment, tile_order, status in (
+                (link, wanted, ""), ("#p=full&tiles=play,listen", usual, "Unknown home tiles in this link"),
+                ("#p=full&hide=menu-gone,menu-quit-sleep", usual, "")):
+            self.page.goto("about:blank")
+            self.open(fragment)
+            self.assertEqual(order(), tile_order)
+            expect(self.page.locator("#status")).to_contain_text(status)
+        self.assertFalse(row("menu-quit-sleep").is_checked())
+        tiles.nth(1).select_option("read")
+        self.page.locator("#menu-usual").click()
+        self.assertEqual(order(), usual)
+        expect(self.page.locator("#menu-usual")).to_be_hidden()
+
+    def test_menu_in_saved_settings(self):
+        tiles = "manage listen read watch favorites tools recent play quit".split()
+        self.open()
+        self.upload(dict(OLD, tiles=tiles, hide=["menu-play-ports"]))
+        expect(self.page.locator("#plan-status")).to_contain_text("Loaded settings")
+        expect(self.page.locator("#plan-diff")).to_contain_text("Same features")
+        self.assertEqual(self.page.locator("#tiles select").evaluate_all("els => els.map(e => e.value)"), tiles)
+        with self.page.expect_download() as event:
+            self.page.locator("#save-settings").click()
+        saved = json.loads(event.value.path().read_bytes())
+        self.assertEqual((saved["tiles"], saved["hide"]), (tiles, ["menu-play-ports"]))
+        self.page.locator("#menu-usual").click()
+        expect(self.page.locator("#plan-diff")).to_contain_text("Menu changed.")
+        for bad in (dict(tiles=tiles[:8]), dict(tiles=["create", *tiles[1:]]), dict(tiles=[*tiles[:8], "play"]),
+                    dict(hide=["menu-quit-shutdown"]), dict(hide=["menu-play-ports"] * 2), dict(hide="menu-play-ports")):
+            self.upload(dict(OLD, **bad))
+            expect(self.page.locator("#plan-status")).to_contain_text("Couldn't open this file")
+
+    def assert_choice_download(self, ids, plan, wanted, hidden=(),
+                               tiles="play listen read watch create tools recent manage quit"):
         # The browser only assembles the selected fixture bytes; this does not
         # establish an installable image or replace signed-build verification.
         parts = [p for p in plan["parts"] if not p.get("pack") or p["pack"] in wanted]
@@ -564,8 +753,11 @@ class Chooser(unittest.TestCase):
             0x85 if part in wanted else 0x05 for part in ids))
         text = "bird-choices 1\n" + "".join(
             f"{'' if part in wanted else '-'}{part}\n" for part in sorted(ids))
+        text += "".join(f"-{row}\n" for row in hidden)
         start, length = plan["choices"]
         self.assertEqual(raw[start:start+length], text.ljust(length-1).encode() + b"\n")
+        start, length = plan["tiles"]
+        self.assertEqual(raw[start:start+length], (tiles + "\n").ljust(length-1).encode() + b"\n")
         at = start + length
         for row in plan["parts"]:
             pack = row.get("pack")
@@ -579,6 +771,24 @@ class Chooser(unittest.TestCase):
             [r for r in self.requests if r.startswith("card/")],
             ["card/" + row["file"] for row in parts])
 
+    def assert_choice_tree(self, choices, selected):
+        # Compare roles, name prefixes and checked states from the actual
+        # ARIA snapshot, not presentation text, layout or heading nesting.
+        # Names include dynamic size/description text which may differ.
+        snapshot = self.page.locator("#groups").aria_snapshot()
+        rows = [line.strip() for line in snapshot.splitlines()
+                if re.match(r"^\s*- checkbox(?:\s|$)", line)]
+        self.assertEqual(len(rows), len(choices), snapshot)
+        for choice in choices:
+            prefix = '- checkbox "' + choice["name"]
+            matching = [line for line in rows if line.startswith(prefix)]
+            self.assertEqual(len(matching), 1, snapshot)
+            attrs = matching[0].rsplit('"', 1)[-1]
+            self.assertEqual("[checked]" in attrs, choice["id"] in selected, snapshot)
+        action = "None" if len(selected) == len(choices) else "All"
+        self.assertIn(f'- button "{action}"', [line.strip() for line in snapshot.splitlines()],
+                      snapshot)
+
     def test_public_download_all_still_omits_held_parts(self):
         # Unlike the all-seven fixture, this keeps the real public visibility
         # mask. A made-up published release must not fetch hidden packs.
@@ -590,10 +800,13 @@ class Chooser(unittest.TestCase):
         self.open()
         self.assertEqual(set(self.page.locator("#groups input").evaluate_all(
             "els => els.map(e => e.value)")), visible)
+        visible_choices = [c for c in choices if c["id"] in visible]
         self.clear_choices()
+        self.assert_choice_tree(visible_choices, set())
         self.page.locator("#groups").get_by_role("button", name="All", exact=True).click()
         self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
             "els => els.map(e => e.value)")), visible)
+        self.assert_choice_tree(visible_choices, visible)
         self.assert_choice_download(ids, json.loads(self.files["card/card.json"]), wanted)
 
     def test_choices_are_operable_by_keyboard_with_accessible_names(self):
@@ -604,6 +817,8 @@ class Chooser(unittest.TestCase):
         group = self.page.locator("#groups")
         button = group.get_by_role("button", name="All", exact=True)
         button.focus()
+        selected = set()
+        self.assert_choice_tree(choices, selected)
         # Tab moves through real labeled checkboxes in visible order; Space
         # toggles the focused option without losing focus. Role/name and
         # checked queries use the browser's accessibility semantics.
@@ -616,15 +831,20 @@ class Chooser(unittest.TestCase):
             self.page.keyboard.press("Space")
             expect(checkbox).to_be_focused()
             expect(group.get_by_role("checkbox", name=name, checked=True)).to_have_count(1)
+            selected.add(choice["id"])
+            self.assert_choice_tree(choices, selected)
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(len(choices))
         group.get_by_role("button", name="None", exact=True).focus()
         self.page.keyboard.press("Space")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
+        self.assert_choice_tree(choices, set())
         group.get_by_role("button", name="All", exact=True).focus()
         self.page.keyboard.press("Enter")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(len(choices))
+        self.assert_choice_tree(choices, {c["id"] for c in choices})
         self.page.keyboard.press("Space")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
+        self.assert_choice_tree(choices, set())
         # Selecting only the dependent by keyboard pulls in its required part;
         # removing the requirement also clears the dependent.
         compat = group.get_by_role("checkbox", name=re.compile("^32-bit ports"))
@@ -633,10 +853,13 @@ class Chooser(unittest.TestCase):
         self.page.keyboard.press("Space")
         expect(compat).to_be_checked()
         expect(portmaster).to_be_checked()
+        self.assert_choice_tree(choices, {"port-compat", "portmaster"})
         portmaster.focus()
         self.page.keyboard.press("Space")
         expect(compat).not_to_be_checked()
         expect(portmaster).not_to_be_checked()
+        self.assert_choice_tree(choices, set())
+        self.assertIn('- button "Download"', self.page.locator("#download").aria_snapshot().splitlines())
         # The ready-to-download action must also have an accessible name and
         # be activatable by keyboard in the offline fixture.
         with self.page.expect_download() as event:
@@ -672,9 +895,9 @@ class Chooser(unittest.TestCase):
         n = ids.index("ppsspp")
         self.assertEqual(image[4000], 1 << n | 0xff << len(ids) & 0xff)  # other files keep their space
         self.assertEqual([b >> 7 for b in image[4001:4001+len(ids)]], [int(i == n) for i in range(len(ids))])
-        self.assertEqual(image[4001+len(ids):][:200], ("bird-choices 1\n" + "".join(f"{'' if p == 'ppsspp' else '-'}{p}\n" for p in sorted(ids)))
-                         .ljust(199).encode() + b"\n")
-        body = image[4201+len(ids):]
+        self.assertEqual(image[4001+len(ids):][:1000], ("bird-choices 1\n" + "".join(f"{'' if p == 'ppsspp' else '-'}{p}\n" for p in sorted(ids)))
+                         .ljust(999).encode() + b"\n")
+        body = image[5129+len(ids):]
         for i, pack in enumerate(ids):
             self.assertEqual(body[3000*i:3000*(i+1)], (pack.encode()*3000)[:3000] if i == n else bytes(3000))
         fetched = [r for r in self.requests if r.startswith("card/0")]
@@ -688,6 +911,13 @@ class Chooser(unittest.TestCase):
         self.files[name] = good
         with self.page.expect_download():
             self.page.locator("#download").click()
+        # A dropped connection is tried again before the download gives up.
+        self.files[name] = None
+        before = self.requests.count(name)
+        self.page.locator("#download").click()
+        expect(self.page.locator("#status")).to_contain_text("Download failed", timeout=8000)
+        self.assertEqual(self.requests.count(name) - before, 3)
+        expect(self.page.locator("#progress")).to_be_hidden()
 
     def test_no_download_when_the_build_list_is_wrong(self):
         self.card()

@@ -10,6 +10,7 @@ RUNNER=/flash/bird/run-content.sh
 CONTENT_CLIENT=${BIRD_CONTENT_CLIENT:-/usr/bin/bird-scope}
 CONTENT_DECLINED=75
 INPUT_TESTER=/flash/bird/bird-input-tester
+SUSPEND=/flash/bird/bird-suspend.sh
 BLUETOOTH=/usr/bin/bird-bluetooth
 CRASHLOG=/usr/bin/bird-crashlog
 IMPORT_SAVES=/usr/lib/bird-import/import_screen.py
@@ -174,6 +175,83 @@ select_shutdown_mode() {
 	fi
 }
 
+# The playtime journal (docs/PLAYTIME.md): "g" a start, "e" its end, "q" a
+# shutdown. Written only while an installed app says "use play-log", and with
+# builtins, so no launch waits for another program. Without apps it is one
+# failed open. /run/bird/playing holds the address while something runs.
+APPS_LIST=${BIRD_APPS_LIST:-/storage/bird-data/Bird/apps/installed.tsv}
+PLAY_LOG=${BIRD_PLAY_LOG:-/storage/bird-data/Bird/state/play-log}
+PLAYING=${BIRD_PLAYING:-/run/bird/playing}
+# The installed list is read once for each start of something: without apps
+# that is the one failed open it costs.
+APPS_TEXT=
+read_apps() {
+	APPS_TEXT=
+	{ IFS= read -r -d '' APPS_TEXT <"$APPS_LIST"; } 2>/dev/null || :
+}
+play_enabled() {
+	case "$APPS_TEXT" in *$'\tplay-log\n'*) return 0 ;; esac
+	return 1
+}
+play_note() {
+	local up= ignored
+	play_enabled || return 0
+	IFS='. ' read -r up ignored <"${BIRD_UPTIME_PATH:-/proc/uptime}" || return 0
+	{ printf '\n%s %s %s %(%s)T%s\n' "$1" "$BOOT_ID" "$up" -1 "${2:+ $2}" >>"$PLAY_LOG"; } 2>/dev/null || :
+	case "$1" in
+		g) printf '%s\n' "$2" >"$PLAYING" || : ;;
+		e) : >"$PLAYING" || : ;;
+	esac
+}
+
+# Screen limits, only with that app and a limit set. The gate may refuse a
+# start; the watcher sleeps beside it until the limit is near. No game is ever
+# closed. After it, finished days move into the app's totals.
+PLAY_LIMIT=${BIRD_PLAY_LIMIT:-/storage/bird-data/Bird/state/play-limit}
+PLAY_LIMITER=${BIRD_PLAY_LIMITER:-/usr/bin/bird-playlimit}
+PLAY_WATCH=
+play_limit_begin() {
+	local result=0
+	PLAY_WATCH=
+	play_enabled && [ -f "$PLAY_LIMIT" ] && [ -x "$PLAY_LIMITER" ] || return 0
+	"$PLAY_LIMITER" gate || result=$?
+	# A gate that failed for any other reason locks nobody out.
+	[ "$result" -ne 10 ] || return 1
+	"$PLAY_LIMITER" watch </dev/null >/dev/null 2>&1 &
+	PLAY_WATCH=$!
+}
+play_limit_end() {
+	[ -n "$PLAY_WATCH" ] || return 0
+	kill "$PLAY_WATCH" 2>/dev/null || :
+	wait "$PLAY_WATCH" 2>/dev/null || :
+	PLAY_WATCH=
+	nice -n 19 "$PLAY_LIMITER" fold </dev/null >/dev/null 2>&1 &
+}
+
+# What installed apps do after a game, such as syncing saves (docs/APPS.md,
+# "on after-game"). Started once the next menu is up and stopped before
+# anything else runs. Standby stops it too (bird-standby.c).
+AFTER_GAME=
+AFTER_PID=
+after_game_start() {
+	local address=$AFTER_GAME
+	AFTER_GAME=
+	[ -n "$address" ] && [ -x "$CONTENT_CLIENT" ] || return 0
+	case "$APPS_TEXT" in *$'\tafter-game\t'*) ;; *) return 0 ;; esac
+	"$CONTENT_CLIENT" hook after-game "$address" </dev/null >/dev/null 2>&1 &
+	AFTER_PID=$!
+}
+after_game_stop() {
+	[ -n "$AFTER_PID" ] || return 0
+	if kill -0 "$AFTER_PID" 2>/dev/null; then
+		# The starter first, so it can't start anything behind the stop.
+		kill "$AFTER_PID" 2>/dev/null || :
+		wait "$AFTER_PID" 2>/dev/null || :
+		"$CONTENT_CLIENT" hook stop after-game || :
+	fi
+	AFTER_PID=
+}
+
 # A game that just closed may still be writing its state behind the menu. The
 # screen is already dark. A save that failed keeps its claim, so the second
 # check refuses and lights the panel again.
@@ -245,6 +323,8 @@ request_reboot() {
 		backlight_power 4
 		transition_boost
 	fi
+	read_apps
+	play_note q
 	finish_saves || return $?
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
@@ -269,6 +349,8 @@ request_poweroff() {
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
 	[ "$SHUTDOWN_MODE" = ordered ] || transition_boost
+	read_apps
+	play_note q
 	finish_saves || return $?
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_poweroff_client
@@ -453,12 +535,56 @@ wait_content_cleanup() {
 	fi
 }
 
+# Say on the screen why a port did not run (bird-port-notice.py): it closed at
+# once without its game files, its runtime is missing, or prepare-ports.sh left
+# word. A port that ran, or that the player left, returns straight to the menu.
+PORT_NOTICE=${BIRD_PORT_NOTICE:-/run/bird/port-notice}
+PORT_NOTICE_PROGRAM=${BIRD_PORT_NOTICE_PROGRAM:-/flash/bird/bird-port-notice.py}
+port_notice() {
+	local port=$1 started=$2 now elapsed
+	if [ ! -s "$PORT_NOTICE" ]; then
+		[ -n "$port" ] && [ -n "$started" ] || return 0
+		now=$(uptime_now)
+		case "$now$started" in *[!0-9.]*) return 0 ;; esac
+		elapsed=$((${now%.*} - ${started%.*}))
+		# PortMaster's own attempt to fetch a runtime can take a while.
+		[ "$elapsed" -le 10 ] || {
+			[ "$elapsed" -le 60 ] && grep -qs runtime_check "$port"
+		} || return 0
+	fi
+	python3 -B "$PORT_NOTICE_PROGRAM" "$port" "$started" ||
+		printf 'bird port notice failed; returning to launcher\n'
+	rm -f "$PORT_NOTICE"
+}
+
 run_content() {
-	local result
+	local result kind= port= started= ignored address=
+	if [ "$1" = "$REQUEST" ]; then
+		{
+			IFS= read -r kind
+			IFS= read -r ignored
+			IFS= read -r ignored
+			IFS= read -r port
+		} 2>/dev/null <"$REQUEST"
+		address=$port
+		if [ "$kind" = 3 ]; then started=$(uptime_now); else port=; fi
+	fi
+	[ "$1" != --portmaster ] || address=app:portmaster
+	read_apps
+	if [ -n "$address" ]; then
+		play_limit_begin || return 0
+		play_note g "$address"
+	fi
 	transition_boost
 	# The source system starts games and ports in one process. It
 	# declines anything else before changing it.
 	result=$CONTENT_DECLINED
+	# Tools > PortMaster runs the script alone, so its part is mounted here.
+	if [ "$1" = --portmaster ] && [ -x "$CONTENT_CLIENT" ]; then
+		"$CONTENT_CLIENT" part ports
+		# 1 means it cannot start, and the screen has said why.
+		[ "$?" -ne 1 ] || return 0
+	fi
 	if [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ]; then
 		"$CONTENT_CLIENT" run "$REQUEST"
 		result=$?
@@ -473,10 +599,26 @@ run_content() {
 	# reconcile the exact scope and display resources.  Its atomic state file is
 	# the foreground lease and the guard removes it only after cleanup completes.
 	wait_content_cleanup
+	if [ -n "$address" ]; then
+		play_note e "$result"
+		play_limit_end
+	fi
+	# A game or a port that ended by itself. 129, 130 and 143: something ended
+	# the session, such as a shutdown.
+	case "$result:$address" in
+		129:*|130:*|143:*) ;;
+		*:/storage/roms/*) AFTER_GAME=$address ;;
+	esac
 	classify_exit_status "$result"
 	printf 'bird content result=%s class=%s uptime=' \
 		"$result" "$CONTENT_EXIT_CLASS"
 	uptime_now
+	[ ! -e "$LIBRARY_CHANGED" ] || renew_library app
+	# 129, 130 and 143: something ended the session, such as a shutdown.
+	case "$result" in
+		129|130|143) ;;
+		*) port_notice "$port" "$started" ;;
+	esac
 	return "$result"
 }
 
@@ -528,7 +670,9 @@ run_bluetooth() {
 # Tools > Import saves (docs/DATA_V1.md#saves-from-muos-knulli-or-rocknix).
 # A card made without that choice has no program, and the menu comes back.
 run_import_saves() {
-	if [ ! -r "$IMPORT_SAVES" ]; then
+	if [ -x "$CONTENT_CLIENT" ] && ! "$CONTENT_CLIENT" part save-import; then
+		printf 'bird import saves part unavailable\n'
+	elif [ ! -r "$IMPORT_SAVES" ]; then
 		printf 'bird import saves not on this card\n'
 	elif ! python3 -B "$IMPORT_SAVES"; then
 		printf 'bird import saves failed; returning to launcher\n'
@@ -565,6 +709,60 @@ run_wifi() {
 	return 0
 }
 
+# Quit > Sleep: the same standby as the power button. It returns once the button
+# or the lid has woken the handheld, or at once where standby is off, and the
+# menu comes back on the same row.
+run_sleep() {
+	"$SUSPEND" power || printf 'bird sleep failed; returning to launcher\n'
+	return 0
+}
+
+# A theme's row (docs/FRONTENDS.md): start with its menu from now on, or with
+# ours again. It asks, writes the start file and wants a restart.
+THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
+run_theme() {
+	local result=0
+	python3 -B "$THEMES" "$1" || result=$?
+	printf 'bird theme=%s result=%s uptime=' "$1" "$result"
+	uptime_now
+	[ "$result" -ne 10 ] || request_reboot || :
+	return 0
+}
+
+# A row of an installed app, or the store itself (docs/APPS.md). The request is
+# the address the menu wrote.
+APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
+run_app() {
+	local address= result=0
+	IFS= read -r address 2>/dev/null <"$REQUEST" || :
+	if [ "$address" = store ]; then
+		rm -f "$REQUEST"
+		"$APP_STORE" || result=$?
+		# What it added may have something to wait for.
+		"$CONTENT_CLIENT" hook waiting </dev/null &
+		settle_launcher
+		# 23: open the app whose address it left.
+		if [ "$result" -ne 23 ]; then
+			printf 'bird app store result=%s\n' "$result"
+			return 0
+		fi
+		result=0
+		IFS= read -r address 2>/dev/null <"$REQUEST" || :
+	fi
+	transition_boost
+	"$CONTENT_CLIENT" app "$REQUEST" || result=$?
+	if [ "$result" -eq 24 ]; then
+		run_theme "$address"
+		return 0
+	fi
+	transition_boost
+	wait_content_cleanup
+	printf 'bird app result=%s uptime=' "$result"
+	uptime_now
+	[ ! -e "$LIBRARY_CHANGED" ] || renew_library app
+	return 0
+}
+
 consume_handoff_action() {
 	if rm -f "$HANDOFF_ACTION"; then
 		return 0
@@ -586,7 +784,7 @@ dispatch_handoff_action() {
 	case "$ACTION" in
 		10) consume_handoff_action && run_content "$REQUEST" ;;
 		11) consume_handoff_action && request_poweroff ;;
-		12) consume_handoff_action && run_content --portmaster ;;
+		12) consume_handoff_action && run_portmaster ;;
 		13) consume_handoff_action ;;
 		14) consume_handoff_action && request_reboot ;;
 		15) consume_handoff_action && run_input_tester ;;
@@ -596,6 +794,8 @@ dispatch_handoff_action() {
 		19) consume_handoff_action && run_import_saves ;;
 		20) consume_handoff_action && run_problem_report ;;
 		21) consume_handoff_action && run_wifi ;;
+		22) consume_handoff_action && run_sleep ;;
+		23) consume_handoff_action && run_app ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -608,7 +808,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -634,6 +834,39 @@ service_handoff_action() {
 	# Preserve the existing behavior for a runner or poweroff-client failure:
 	# those results resume the launcher rather than becoming health failures.
 	return 0
+}
+
+# Another menu than ours (docs/FRONTENDS.md) writes its name into the marker of
+# its first frame. If it left with an action, its own program for later follows.
+# After a crash, or without that program, it is ours. Ours writes no name.
+OUR_LAUNCHER=$LAUNCHER
+MENU_NAME=
+MENU_PROGRAM=
+choose_launcher() {
+	[ -s "$FIRST_FRAME" ] && read_completed_handoff_action &&
+		read_single_line_file "$FIRST_FRAME" || return 0
+	case "$SINGLE_LINE_VALUE" in *[!a-z0-9-]*) return 0 ;; esac
+	MENU_NAME=$SINGLE_LINE_VALUE
+	printf 'bird menu=%s\n' "$MENU_NAME"
+	# An added theme. Its package is mounted beside what was just opened.
+	exec {MENU_PROGRAM}< <("$CONTENT_CLIENT" menu "$MENU_NAME" 2>/dev/null </dev/null)
+}
+
+# Before a menu starts again: the theme's own program, or ours when the theme
+# was updated or removed since the start. Then the next start is put right too.
+settle_launcher() {
+	local program=
+	if [ -n "$MENU_PROGRAM" ]; then
+		IFS= read -r program <&"$MENU_PROGRAM" || :
+		exec {MENU_PROGRAM}<&-
+		MENU_PROGRAM=
+		LAUNCHER=$program
+	fi
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] && [ ! -x "$LAUNCHER" ] || return 0
+	python3 -B "$THEMES" renew || :
+	LAUNCHER=$("$CONTENT_CLIENT" menu "$MENU_NAME" 2>/dev/null </dev/null) || LAUNCHER=
+	[ -x "$LAUNCHER" ] || LAUNCHER=$OUR_LAUNCHER
+	printf 'bird menu=%s next=%s\n' "$MENU_NAME" "$LAUNCHER"
 }
 
 archive_early_launcher() {
@@ -824,7 +1057,9 @@ stop_and_reap_launcher() {
 LIBRARY_INDEX=${BIRD_LIBRARY_INDEX_PROGRAM:-/flash/bird/bird-library-index.py}
 LIBRARY_INDEX_LOG=$LOG_DIR/library-index.log
 LIBRARY_INDEX_DELAY=${BIRD_LIBRARY_INDEX_DELAY:-8}
+CARD_MAP=${BIRD_CARD_MAP:-/flash/bird-releases/$RELEASE_ID/update/card_map.py}
 LIBRARY_INDEX_DISABLE=/storage/bird-data/Bird/dev/no-library-index
+PORTS_FOLDER=${BIRD_PORTS_FOLDER:-/storage/roms/Ports}
 
 library_index_content_running() {
 	local state
@@ -859,9 +1094,50 @@ start_library_index() {
 		# One attempt only. Leave a busy or late boot for the next pass.
 		[ -f "$CONTENT_STATE_DIR/application-contract-ready" ] || exit 0
 		library_index_content_running && exit 0
+		# Deleting a log whose block another file uses too would free it under
+		# that file (docs/ONE_BUILD_UPDATE.md). A fault leaves every log.
+		nice -n 19 python3 -B "$CARD_MAP" /dev/mmcblk0p2 heal /storage/bird-data \
+			>"$LOG_DIR/card-check.log" 2>&1 || exit 0
+		library_index_content_running && exit 0
 		# It runs as SCHED_IDLE, which also makes its card access idle.
 		exec nice -n 19 python3 /flash/bird/bird-log-prune.py
 	) >"$LIBRARY_INDEX_LOG" 2>&1 </dev/null &
+}
+
+# An installed app's own work: an alarm to set again, a timer to wait for. A
+# card without apps pays one lookup. It runs at idle priority, so it does not
+# wait for a game to end.
+INSTALLED_APPS=${BIRD_INSTALLED_APPS:-/storage/bird-data/Bird/apps/installed.tsv}
+start_app_hooks() {
+	[ -s "$INSTALLED_APPS" ] || return 0
+	(
+		trap - TERM HUP INT
+		sleep "$LIBRARY_INDEX_DELAY"
+		exec "$CONTENT_CLIENT" hook start
+	) >/dev/null 2>&1 </dev/null &
+}
+
+# The menu reads the catalogue as it starts, so this comes before it (0.54 s
+# on C) and only when something changed. An app says so with one file.
+LIBRARY_CHANGED=${BIRD_LIBRARY_CHANGED:-/run/bird/library-changed}
+renew_library() {
+	rm -f "$LIBRARY_CHANGED"
+	[ -r "$LIBRARY_INDEX" ] && [ ! -e "$LIBRARY_INDEX_DISABLE" ] || return 0
+	timeout 10 python3 "$LIBRARY_INDEX" /storage/bird-data \
+		>"$LIBRARY_INDEX_LOG" 2>&1 </dev/null
+	printf 'bird library index after=%s result=%s uptime=' "$1" "$?"
+	uptime_now
+}
+
+# PortMaster adds and removes ports. When the folder's names changed, bring the
+# catalogue up to date first. Otherwise the menu waits for nothing.
+run_portmaster() {
+	local before after result=0
+	before=$(ls -A "$PORTS_FOLDER" 2>/dev/null)
+	run_content --portmaster || result=$?
+	after=$(ls -A "$PORTS_FOLDER" 2>/dev/null)
+	[ "$before" = "$after" ] || renew_library portmaster
+	return "$result"
 }
 
 # A restarted supervisor must honor an armed crash guard from its predecessor
@@ -869,6 +1145,7 @@ start_library_index() {
 wait_content_cleanup
 start_save_adoption
 start_library_index
+start_app_hooks
 
 if load_early_launcher; then
 	if accept_early_frame "$EARLY_LAUNCHER_PID"; then
@@ -894,7 +1171,52 @@ if load_early_launcher; then
 else
 	archive_early_launcher
 fi
+choose_launcher
 service_handoff_action
+settle_launcher
+
+# A menu that crashed or never drew starts again. The third time in a row ends
+# in a message and a power off, never in a loop. A minute of use or a normal
+# choice starts the count again.
+MENU_CRASHES=0
+MENU_CRASHED_AT=0
+menu_crashed() {
+	local now
+	# Something ended it on purpose, such as a shutdown. A menu that never
+	# drew got its signal from here.
+	case "$HEALTH_REASON:$LAUNCHER_RESULT" in
+		first-frame-timeout:*) ;;
+		*:129|*:130|*:143) exit 1 ;;
+	esac
+	# Another menu gets one crash. Ours stays until the next start.
+	if [ "$LAUNCHER" != "$OUR_LAUNCHER" ]; then
+		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
+		LAUNCHER=$OUR_LAUNCHER
+		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
+			'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
+		return 0
+	fi
+	now=$(uptime_now)
+	now=${now%%.*}
+	case "$now" in *[!0-9]*|'') now=$MENU_CRASHED_AT ;; esac
+	# HEALTH_REASON is empty once a menu has drawn. Waiting for one that never
+	# does is no time without a crash.
+	[ -n "$HEALTH_REASON" ] || [ $((now - MENU_CRASHED_AT)) -le 60 ] ||
+		MENU_CRASHES=0
+	MENU_CRASHED_AT=$now
+	MENU_CRASHES=$((MENU_CRASHES + 1))
+	printf 'bird menu crash=%s uptime=%s\n' "$MENU_CRASHES" "$now"
+	[ "$MENU_CRASHES" -ge 3 ] || return 0
+	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU KEEPS STOPPING' \
+		"$MENU_CRASH_TEXT" || :
+	# Refused while a save is unfinished: then the menu gets another try.
+	request_poweroff || :
+}
+MENU_CRASH_TEXT='BIRDOS WILL SWITCH OFF NOW.
+TURN IT ON TO TRY AGAIN.
+
+IF THIS COMES BACK HOLD L2 AND R2
+WHILE YOU TURN IT ON TO REPAIR IT.'
 
 while :; do
 	# A launcher that left for a game has removed its own marker. A crash, the
@@ -908,20 +1230,24 @@ while :; do
 		else
 			stop_and_reap_launcher "$LAUNCHER_PID"
 		fi
-		printf 'bird launcher startup failure reason=%s result=%s; stopping uptime=' \
+		printf 'bird launcher startup failure reason=%s result=%s uptime=' \
 			"$HEALTH_REASON" "$LAUNCHER_RESULT"
 		uptime_now
-		exit 1
+		menu_crashed
+		continue
 	fi
+	after_game_start
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
+	case "$RESULT" in 1[0-9]|2[0-3]) MENU_CRASHES=0 ;; esac
+	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
 	case "$RESULT" in
 		10) run_content "$REQUEST" ;;
 		11) request_poweroff ;;
-		12) run_content --portmaster ;;
+		12) run_portmaster ;;
 		13)
 			printf 'bird launcher user-requested reload\n'
 			;;
@@ -933,10 +1259,11 @@ while :; do
 		19) run_import_saves ;;
 		20) run_problem_report ;;
 		21) run_wifi ;;
+		22) run_sleep ;;
+		23) run_app ;;
 		*)
-			printf 'bird launcher unexpected post-frame exit=%s; stopping\n' \
-				"$RESULT"
-			exit 1
+			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
+			menu_crashed
 			;;
 	esac
 done

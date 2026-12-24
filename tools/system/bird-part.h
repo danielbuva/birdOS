@@ -1,0 +1,214 @@
+/* Optional parts of a card (docs/CHOICES.md). A build split into parts links
+ * their SYSTEM paths into PART_MOUNTS/<name>. The first launch that needs a
+ * part mounts its pack, which stays mounted until power-off. Nothing here
+ * runs at boot or in the menu, and a whole build pays one lstat.
+ *
+ * As with SYSTEM, a pack's bytes are checked when it is installed, repaired or
+ * kept, not at launch: it must be a regular file of the signed size whose
+ * header names this part and this build. */
+#include <linux/loop.h>
+#include <sys/ioctl.h>
+#include <sys/mount.h>
+
+#ifndef PART_MOUNTS
+#define PART_MOUNTS BIRD_RUN "/packs"
+#endif
+#ifndef PART_SYSTEM
+#define PART_SYSTEM ""
+#endif
+#ifndef PART_CMDLINE
+#define PART_CMDLINE "/proc/cmdline"
+#endif
+#ifndef PART_SCREEN
+#define PART_SCREEN "/flash/bird/bird-input-tester"
+#endif
+
+enum { PART_DAMAGED = -1, PART_READY, PART_ABSENT };
+
+/* One path of each part in tools/system/alpha-parts.py, and what to call it. */
+static const struct part { const char *name, *path, *title; } parts[] = {
+    { "koreader", "/usr/lib/koreader", "BOOKS" },
+    { "compat32", "/usr/bin/box86", "32-BIT PORTS" },
+    { "portmaster-runtime", "/usr/config/PortMaster", "PORTS" },
+    { "ppsspp", "/usr/bin/ppsspp", "PSP" },
+    { "arcade", "/usr/lib/libretro/fbneo_libretro.so", "ARCADE" },
+    { "ds", "/usr/config/drastic", "DS" },
+    { "save-import", "/usr/lib/bird-import", "SAVE IMPORT" },
+};
+
+/* As bird-init does for SYSTEM's loop: squashfs reads whole blocks itself, so
+ * read-ahead only queues blocks nobody asked for (docs/SUPERVISOR.md). Left
+ * on, a start from a part would be slower than the same start from SYSTEM. */
+static void no_read_ahead(int number)
+{
+    char path[64];
+    snprintf(path, sizeof(path), "/sys/block/loop%d/queue/read_ahead_kb", number);
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0 || write(fd, "0", 1) != 1)
+        printf("Bird part read-ahead stays on loop=%d\n", number);
+    if (fd >= 0)
+        close(fd);
+}
+
+static bool mount_archive(int fd, const char *dir)
+{
+    int control = open("/dev/loop-control", O_RDWR | O_CLOEXEC);
+    if (control < 0)
+        return false;
+    int number = ioctl(control, LOOP_CTL_GET_FREE);
+    close(control);
+    if (number < 0)
+        return false;
+    char path[40];
+    snprintf(path, sizeof(path), "/dev/loop%d", number);
+    int loop = open(path, O_RDONLY | O_CLOEXEC);
+    if (loop < 0)
+        return false;
+    struct loop_config setup = { .fd = fd, .info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR };
+    bool ok = !ioctl(loop, LOOP_CONFIGURE, &setup) &&
+              !mount(path, dir, "squashfs", MS_RDONLY | MS_NODEV | MS_NOSUID, NULL);
+    close(loop);
+    if (ok)
+        no_read_ahead(number);
+    return ok;
+}
+
+#ifndef PART_MOUNT
+#define PART_MOUNT mount_archive
+#define PART_UNMOUNT umount
+#endif
+
+/* The first lines of pack.tsv. The rest lists every file and can be large. */
+static bool part_header(const char *dir, const char *name, const char *release)
+{
+    char path[256], want[192], got[192];
+    int n = snprintf(want, sizeof(want), "birdpack\t1\nid\t%s\nrelease\t%s\n", name, release);
+    snprintf(path, sizeof(path), "%s/pack.tsv", dir);
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0)
+        return false;
+    bool ok = n > 0 && n < (int)sizeof(want) && read(fd, got, n) == n && !memcmp(got, want, n);
+    close(fd);
+    return ok;
+}
+
+static bool part_release(char *release, size_t size)
+{
+    char line[4096], *next = line, *arg;
+    if (load(PART_CMDLINE, line, sizeof(line)) < 0)
+        return false;
+    while ((arg = strsep(&next, " \n"))) {
+        if (strncmp(arg, "bird_release=", 13))
+            continue;
+        arg += 13;
+        if (arg[0] != 'v' || strlen(arg) >= size || strstr(arg, "..") ||
+            strspn(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != strlen(arg))
+            return false;
+        strcpy(release, arg);
+        return true;
+    }
+    return false;
+}
+
+/* The size the build's signed description gives this pack. Its signature was
+ * checked when the build was installed; it is compact JSON with sorted keys. */
+static long long part_size(const char *release, const char *name)
+{
+    static char text[1 << 18];
+    char path[256], key[128];
+    snprintf(path, sizeof(path), DATA "/Bird/runtime/%s.build.json", release);
+    snprintf(key, sizeof(key), "\"packs/%s.birdpack\":[", name);
+    if (load(path, text, sizeof(text)) < 0)
+        return -1;
+    const char *at = strstr(text, key);
+    return at ? strtoll(at + strlen(key), NULL, 10) : -1;
+}
+
+static int part_mount(const char *name)
+{
+    char release[64], dir[128], path[256];
+    struct stat file;
+    if (!part_release(release, sizeof(release)))
+        return PART_DAMAGED;
+    snprintf(dir, sizeof(dir), PART_MOUNTS "/%s", name);
+    if (part_header(dir, name, release))
+        return PART_READY;
+    snprintf(path, sizeof(path), DATA "/Bird/runtime/%s/packs/%s.birdpack", release, name);
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0)
+        return errno == ENOENT ? PART_ABSENT : PART_DAMAGED;
+    int result = PART_DAMAGED;
+    if (!fstat(fd, &file) && S_ISREG(file.st_mode) && file.st_size > 0 &&
+        file.st_size == part_size(release, name) &&
+        (!mkdir(dir, 0755) || errno == EEXIST) && PART_MOUNT(fd, dir)) {
+        if (part_header(dir, name, release))
+            result = PART_READY;
+        else
+            PART_UNMOUNT(dir);
+    }
+    close(fd);
+    return result;
+}
+
+/* Mount one part if this build keeps it outside SYSTEM. */
+static int part_ready(const char *name)
+{
+    const struct part *part = NULL;
+    for (size_t i = 0; i < sizeof(parts) / sizeof(*parts); i++)
+        if (!strcmp(parts[i].name, name))
+            part = &parts[i];
+    if (!part)
+        return PART_DAMAGED;
+    char path[256], target[256], prefix[192];
+    snprintf(path, sizeof(path), PART_SYSTEM "%s", part->path);
+    snprintf(prefix, sizeof(prefix), PART_MOUNTS "/%s/", name);
+    ssize_t n = readlink(path, target, sizeof(target) - 1);
+    if (n < 0 || (size_t)n < strlen(prefix) || strncmp(target, prefix, strlen(prefix)))
+        return PART_READY;
+    if (mkdir(PART_MOUNTS, 0755) && errno != EEXIST)
+        return PART_DAMAGED;
+    /* Two launches of one part must not mount it twice. */
+    int lock = open(PART_MOUNTS "/.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (lock < 0 || flock(lock, LOCK_EX)) {
+        if (lock >= 0)
+            close(lock);
+        return PART_DAMAGED;
+    }
+    int result = part_mount(name);
+    close(lock);
+    return result;
+}
+
+/* Say on the screen why nothing starts, until A or B. */
+static void part_screen(const char *name, int why)
+{
+    const char *title = "THIS PART";
+    for (size_t i = 0; i < sizeof(parts) / sizeof(*parts); i++)
+        if (!strcmp(parts[i].name, name))
+            title = parts[i].title;
+    printf("Bird part unavailable name=%s reason=%s\n", name, why == PART_ABSENT ? "absent" : "damaged");
+    fflush(stdout);
+    pid_t pid = fork();
+    if (!pid) {
+        execl(PART_SCREEN, PART_SCREEN, why == PART_ABSENT ? "--part-missing" : "--part-damaged",
+              title, (char *)NULL);
+        _exit(127);
+    }
+    if (pid > 0)
+        waitpid(pid, NULL, 0);
+}
+
+/* PortMaster's own files, and the 32-bit libraries if the card has them. */
+static bool ports_ready(void)
+{
+    int result = part_ready("portmaster-runtime");
+    if (result != PART_READY) {
+        part_screen("portmaster-runtime", result);
+        return false;
+    }
+    if (part_ready("compat32") == PART_DAMAGED) {
+        part_screen("compat32", PART_DAMAGED);
+        return false;
+    }
+    return true;
+}

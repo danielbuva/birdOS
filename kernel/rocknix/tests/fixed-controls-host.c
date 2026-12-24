@@ -41,6 +41,7 @@ static int fake_event_present[FAKE_EVENTS];
 static int fake_foreign_open;
 static unsigned fake_discovery_open_calls;
 static unsigned fake_discovery_ioctl_calls;
+static long fake_lid_switch = -1; /* the switches, or -1 for no answer */
 static unsigned fake_discovery_close_calls;
 static unsigned fake_mask_calls;
 static int fake_mask_refused;
@@ -263,6 +264,11 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         }
         return (long)read((int)a0, (void *)a1, (size_t)a2);
     }
+    if (number == 29 && (u64)a1 == EVIOCGSW_8) {
+        if (fake_lid_switch < 0) return -EBADF_LINUX;
+        *(u64 *)a2 = (u64)fake_lid_switch;
+        return 0;
+    }
     if (number == 29 && fake_discovery && a0 >= 1000) {
         int index = (int)a0 - 1000;
         if ((u64)a1 == EVIOCSMASK) {
@@ -317,7 +323,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         fake_standby_attempted = 1;
         if (fake_standby_state == 2 || !args[0] || strcmp(args[0], STANDBY_PROGRAM) ||
             !args[1] || strcmp(args[1], "stock") || !args[2] ||
-            !((!strcmp(args[2], "power") && !args[3]) ||
+            !((!strcmp(args[2], "power") &&
+               (!args[3] || (!strcmp(args[3], "hold") && !args[4]))) ||
               (!strcmp(args[2], "lid") && args[3] &&
                !strcmp(args[3], "open") && !args[4])))
             return -ENOENT_LINUX;
@@ -325,8 +332,9 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     if (number == 221 && !strcmp((const char *)a0, SUSPEND_PROGRAM)) {
         char *const *args = (char *const *)a1;
-        if (!fake_standby_attempted || !args[1] || strcmp(args[1], "lid") ||
-            !args[2] || strcmp(args[2], "open") || args[3])
+        if (!args[1] || strcmp(args[1], "lid") || !args[2] || args[3] ||
+            (strcmp(args[2], "close") &&
+             (!fake_standby_attempted || strcmp(args[2], "open"))))
             return -ENOENT_LINUX;
         return (long)execve("/usr/bin/true", args, (char *const *)a2);
     }
@@ -352,7 +360,7 @@ int main(int argc, char **argv) {
         {103, LID_NODE},
     };
     struct control_state state = {0};
-    struct suspend_state suspend = {0, 0, 0};
+    struct suspend_state suspend = {0};
     struct input_source read_source = {100, GAMEPAD_NODE};
     u64 delay;
     unsigned step;
@@ -603,6 +611,50 @@ int main(int argc, char **argv) {
                 "resume completion lost its bounded transition poll");
     suspend.resume_in_flight = 0;
 
+    /* A press that is held on for a second switches off, once. */
+    {
+        struct input_event key = {0};
+        const u64 second = 1000000000UL;
+
+        key.type = EV_KEY;
+        key.code = KEY_POWER;
+        fake_trace_snapshot = 1;
+        fake_trace_clock_ns = 5 * second;
+        fake_standby_state = 1;
+        key.value = 1;
+        handle_power(&key, &suspend);
+        ok &= check(suspend.power_off_at_ns == 6 * second,
+                    "a press that sleeps did not start the hold");
+        key.value = 2;
+        handle_power(&key, &suspend);
+        ok &= check(suspend.power_off_at_ns == 6 * second, "a repeat moved the hold");
+        ok &= check(poll_timeout(sources, &state, &suspend, 0,
+                                 &discovery_timeout) == &discovery_timeout &&
+                        discovery_timeout.sec == 1 && !discovery_timeout.nsec,
+                    "the wait ignores the held button");
+        fake_trace_clock_ns = 6 * second - 1;
+        process_power_hold(&suspend);
+        ok &= check(suspend.power_off_at_ns == 6 * second,
+                    "the hold came early");
+        fake_trace_clock_ns = 6 * second;
+        process_power_hold(&suspend);
+        ok &= check(!suspend.power_off_at_ns &&
+                        dispatch_action(argv[1], "power", "hold", THEN_RESUME) ==
+                            SPAWN_DISPATCHED,
+                    "the hold did not reach the sleeping worker once");
+        suspend.power_off_at_ns = 7 * second;
+        key.value = 0;
+        handle_power(&key, &suspend);
+        ok &= check(!suspend.power_off_at_ns, "a release kept the hold");
+        suspend.power_off_at_ns = 7 * second;
+        key.type = EV_SYN;
+        key.code = SYN_DROPPED;
+        handle_power(&key, &suspend);
+        ok &= check(!suspend.power_off_at_ns, "lost events kept the hold");
+        fake_standby_state = 0;
+        fake_trace_snapshot = 0;
+    }
+
     reset_discovery_fixture();
     for (step = 0; step < 8U; step++) fake_event_present[step] = 1;
     discover_inputs(discovery_sources);
@@ -667,6 +719,45 @@ int main(int argc, char **argv) {
                     discovery_timeout.sec == 0 &&
                     discovery_timeout.nsec == DISCOVERY_RETRY_NS,
                 "inotify failure lost bounded polling fallback");
+    /* A start with the lid already shut: one look, after the start. */
+    {
+        struct suspend_state boot = {0};
+        const u64 second = 1000000000UL;
+        fake_trace_snapshot = 1;
+        discovery_sources[SOURCE_LID].fd = 1003;
+        boot.boot_lid_at_ns = 10 * second;
+        fake_lid_switch = 1;
+        fake_trace_clock_ns = 9 * second;
+        process_boot_lid(discovery_sources, &boot);
+        ok &= check(boot.boot_lid_at_ns && poll_timeout(discovery_sources,
+                        &discovery_state, &boot, 0, &discovery_timeout) ==
+                        &discovery_timeout && discovery_timeout.sec == 1,
+                    "the lid was looked at before the start was over");
+        fake_trace_clock_ns = 10 * second;
+        boot.resume_in_flight = 1;
+        process_boot_lid(discovery_sources, &boot);
+        ok &= check(!boot.boot_lid_at_ns &&
+                        boot.pending_suspend == PENDING_SUSPEND_LID_CLOSE,
+                    "a shut lid at start was not put to sleep");
+        /* Awake, it goes to the suspend program as a lid close does. */
+        ok &= check(dispatch_action(SUSPEND_PROGRAM, "lid", "close", 0) ==
+                        SPAWN_DISPATCHED, "a lid close was not dispatched");
+        boot = (struct suspend_state){0};
+        boot.resume_in_flight = 1;
+        boot.boot_lid_at_ns = second;
+        fake_lid_switch = 0;
+        process_boot_lid(discovery_sources, &boot);
+        ok &= check(boot.pending_suspend == PENDING_SUSPEND_NONE,
+                    "an open lid was put to sleep");
+        boot.boot_lid_at_ns = second;
+        fake_lid_switch = -1;
+        process_boot_lid(discovery_sources, &boot);
+        ok &= check(boot.pending_suspend == PENDING_SUSPEND_NONE &&
+                        !boot.boot_lid_at_ns,
+                    "an unreadable switch was taken as shut");
+        fake_trace_snapshot = 0;
+        discovery_sources[SOURCE_LID].fd = -1;
+    }
     /* A dimmed menu: the first press starts from the user's own level. */
     {
         struct control_state keys = {0};

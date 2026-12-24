@@ -28,6 +28,12 @@ mkdir -p "$CARD/MEDIA/LISTEN/aw"
 : >"$CARD/MEDIA/LISTEN/Album/Song.mp3"
 python3 "$ROOT/bird-library-index.py" --no-normalize \
 	--catalog "$TMP/card.catalog" "$CARD" >/dev/null
+# The same card after two games were added, one of them above the others.
+: >"$CARD/ROMS/SNES/Aardvark.sfc"
+mkdir "$CARD/ROMS/GB"
+: >"$CARD/ROMS/GB/Tiny.gb"
+python3 "$ROOT/bird-library-index.py" --no-normalize --force \
+	--catalog "$TMP/grown.catalog" "$CARD" >/dev/null
 python3 "$ROOT/generate-launcher-catalog.py" \
 	--from-inventory "$ROOT/launcher/library.inventory.tsv" \
 	--output "$TMP/same.h" --binary-output "$TMP/same.catalog" >/dev/null
@@ -42,6 +48,7 @@ build_and_run() {
 	"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
 		-Wno-unused-function -Wno-unused-variable "$@" \
 		-DBIRD_TEST_CARD_CATALOG=\"$TMP/card.catalog\" \
+		-DBIRD_TEST_GROWN_CATALOG=\"$TMP/grown.catalog\" \
 		-DBIRD_TEST_SAME_CATALOG=\"$TMP/same.catalog\" \
 		"$ROOT/kernel/rocknix/tests/launcher-runtime-host.c" \
 		-o "$TMP/launcher-runtime-host-$NAME"
@@ -51,6 +58,7 @@ build_and_run() {
 # The whole event loop, as the early and the returning launcher.
 for START in early return; do
 	set --
+	[ "$START" = early ] || set -- -DBIRD_TEST_LIST=\"$TMP/grown.catalog\"
 	[ "$START" = return ] || set -- \
 		-DSTORAGE_READY_SIGNAL='"/run/bird/bird-storage-ready"' \
 		-DHANDOFF_ACTION_PATH='"/run/bird/bird-launch-action"'
@@ -59,16 +67,25 @@ for START in early return; do
 		"$ROOT/kernel/rocknix/tests/menu-dim-host.c" \
 		-o "$TMP/menu-dim-host-$START"
 	"$TMP/menu-dim-host-$START"
+	# The same menu as people get it: it sleeps until someone turns that off.
+	"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_RELEASE_BUILD=1 \
+		-Wno-unused-function -Wno-unused-variable "$@" \
+		"$ROOT/kernel/rocknix/tests/menu-dim-host.c" \
+		-o "$TMP/menu-dim-host-$START-people"
+	"$TMP/menu-dim-host-$START-people"
 done
 
 # Recent games from play to resume, over several menus and power cuts.
+python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 "$CC" -std=c11 -O1 -Wall -Wextra -Werror \
 	-Wno-unused-function -Wno-unused-variable \
+	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host"
 "$TMP/recent-games-host"
 
 build_and_run release
+build_and_run people -DBIRD_RELEASE_BUILD=1
 build_and_run profile -DBIRD_PROFILE
 build_and_run deep -DBIRD_PROFILE_DEEP
 build_and_run boot-frame -DBIRD_PROFILE \

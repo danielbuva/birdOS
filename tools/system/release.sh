@@ -4,20 +4,27 @@
 #   release.sh OUT NUMBER FOLLOWS KEYS [STEP]
 #
 # Run it from a clean checkout of a pushed commit. OUT gets one log per stage,
-# times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub.
+# times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub,
+# and apps.pub once there is a key for apps: without it the store adds none.
+# An empty file named release beside them makes a release build, where Auto sleep
+# starts at 10 minutes. Without it the build is a development build and starts
+# with it off. Two keys in key.pub are release keys, so they need that file.
 # FOLLOWS is the lowest build number this one may replace. With an unused
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
 # run: prepare fetch base boot cores apps providers system sign.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# = 4 || $# = 5 ]] || { sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# = 4 || $# = 5 ]] || { sed -n '2,16s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
 out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}
 case $from in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) exit 2 ;; esac
 [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
+if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
+    echo "release keys without the file $keys/release"; exit 2
+fi
 export BIRD_SOURCE_VOLUME=${BIRD_SOURCE_VOLUME:?name the volume pair to build in}
 image=bird-source:2025.02.20
 cd "$repo"
@@ -86,7 +93,11 @@ import updates
 out, release, number, follows, keys = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], Path(sys.argv[5])
 build = out/("b" + number)
 updates.specialize(out/"guest", out/"scratch", release, build/"boot", build/"runtime",
-                   image="console-multilib", rescue_key=keys/"key.pub")
+                   image="console-multilib", rescue_key=keys/"key.pub",
+                   apps_key=apps if (apps := keys/"apps.pub").is_file() else None,
+                   release_build=(keys/"release").is_file())
+# Start the exact files about to be signed, with their real storage mount.
+updates.start_release(out/"guest", out/"scratch/start", build/"boot", build/"runtime")
 updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows))
 desc = updates.offline.verify_build(build, keys/"key.pub")
 print("signed", desc["release"], "build", desc["build"])

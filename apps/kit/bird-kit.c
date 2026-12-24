@@ -1,0 +1,1456 @@
+/* The birdOS app kit (bird-kit.h, apps/kit/README.md).
+ *
+ * It draws the way birdOS's own screens do: straight to the panel's memory,
+ * with the letters of launcher/bird-label.h and the keyboard of the Wi-Fi
+ * screen. An app has no compositor under it, so there is nothing to start. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include "bird-kit.h"
+#include "qrcodegen.h"
+#include "../../launcher/bird-device-contract.h"
+#include "../../launcher/bird-menu-dim.h"
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/inotify.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+
+/* A test build takes a file and a pipe instead of the panel and the pad. */
+#ifndef KIT_FB
+#define KIT_FB (getenv("KIT_FB") ? getenv("KIT_FB") : "/dev/fb0")
+#endif
+#ifndef KIT_RUN
+#define KIT_RUN (getenv("KIT_RUN") ? getenv("KIT_RUN") : "/run/bird")
+#endif
+#ifndef KIT_LIGHT               /* the panel's brightness */
+#define KIT_LIGHT (getenv("KIT_LIGHT") ? getenv("KIT_LIGHT") : BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness")
+#endif
+#ifndef KIT_DIMMING             /* the person's choice, Manage > Hardware > Display */
+#define KIT_DIMMING (getenv("KIT_DIMMING") ? getenv("KIT_DIMMING") : MENU_DIM_SETTING)
+#endif
+#ifndef KIT_DIM_AFTER
+#define KIT_DIM_AFTER (getenv("KIT_DIM_AFTER") ? atoi(getenv("KIT_DIM_AFTER")) : (int)MENU_DIM_AFTER_MS)
+#endif
+#define QR_DIM_AFTER 5          /* times that: a phone reads it from a lit panel */
+#define PAD_NAME "H700 Gamepad"
+#define PAD_EVENT 4             /* where it is unless the kernel changes */
+#define REPEAT_DELAY 350
+#define REPEAT_EVERY 70
+#define KEYBOARDS 4
+
+static uint32_t canvas[KIT_W * KIT_H];
+static volatile uint32_t *panel;
+static short dirty_from[KIT_H], dirty_to[KIT_H];
+static bool dirty, qr_shown;
+
+/* ---- Drawing ---- */
+
+uint32_t *kit_canvas(void)
+{
+    return canvas;
+}
+
+void kit_changed(int x, int y, int w, int h)
+{
+    int right = x + w, bottom = y + h;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (right > KIT_W) right = KIT_W;
+    if (bottom > KIT_H) bottom = KIT_H;
+    if (x >= right)
+        return;
+    for (; y < bottom; y++) {
+        if (dirty_from[y] >= dirty_to[y]) {
+            dirty_from[y] = (short)x;
+            dirty_to[y] = (short)right;
+        } else {
+            if (x < dirty_from[y]) dirty_from[y] = (short)x;
+            if (right > dirty_to[y]) dirty_to[y] = (short)right;
+        }
+        dirty = true;
+    }
+}
+
+void kit_show(void)
+{
+    if (!dirty || !panel)
+        return;
+    for (int y = 0; y < KIT_H; y++) {
+        int from = dirty_from[y], n = dirty_to[y] - from;
+        if (n > 0)
+            memcpy((uint32_t *)panel + y * KIT_W + from, canvas + y * KIT_W + from, (size_t)n * 4);
+        dirty_from[y] = dirty_to[y] = 0;
+    }
+    __sync_synchronize();
+    dirty = false;
+}
+
+bool kit_damage(int *x, int *y, int *w, int *h)
+{
+    int left = KIT_W, right = 0, top = KIT_H, bottom = 0;
+    if (!dirty)
+        return false;
+    for (int row = 0; row < KIT_H; row++) {
+        if (dirty_from[row] < dirty_to[row]) {
+            if (dirty_from[row] < left) left = dirty_from[row];
+            if (dirty_to[row] > right) right = dirty_to[row];
+            if (row < top) top = row;
+            bottom = row + 1;
+        }
+        dirty_from[row] = dirty_to[row] = 0;
+    }
+    dirty = false;
+    *x = left, *y = top, *w = right - left, *h = bottom - top;
+    return true;
+}
+
+static void paint(int x, int y, int w, int h, uint32_t color)
+{
+    int right = x + w, bottom = y + h;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (right > KIT_W) right = KIT_W;
+    if (bottom > KIT_H) bottom = KIT_H;
+    for (; y < bottom; y++)
+        for (int i = x; i < right; i++)
+            canvas[y * KIT_W + i] = color;
+}
+
+void kit_fill(int x, int y, int w, int h, uint32_t color)
+{
+    paint(x, y, w, h, color);
+    kit_changed(x, y, w, h);
+}
+
+/* The letters, shared with the Wi-Fi screen. */
+typedef uint8_t u8;
+typedef uint32_t u32;
+#define rectangle paint
+#define string_length(s) ((int)strlen(s))
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "../../launcher/bird-label.h"
+#pragma GCC diagnostic pop
+#undef rectangle
+#undef string_length
+
+/* One character of UTF-8, and past it. Broken bytes count one each. */
+static uint32_t decode(const char **text)
+{
+    const unsigned char *s = (const unsigned char *)*text;
+    int more = s[0] >= 0xf0 && s[0] < 0xf8 ? 3 : s[0] >= 0xe0 ? 2 : s[0] >= 0xc2 ? 1 : 0;
+    uint32_t c = more ? s[0] & (0x3f >> more) : s[0] < 0x80 ? s[0] : 0xfffd;
+    if (s[0] >= 0xf8)
+        more = 0, c = 0xfffd;
+    for (int i = 1; i <= more; i++) {
+        if ((s[i] & 0xc0) != 0x80) {
+            *text += 1;
+            return 0xfffd;
+        }
+        c = c << 6 | (s[i] & 0x3f);
+    }
+    *text += 1 + more;
+    return c;
+}
+
+/* The letter drawn for a character, or 0 for one that takes no room. */
+static int letter(uint32_t c)
+{
+    static const char latin[] = /* U+00C0 to U+017F */
+        "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy"
+        "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiIiJjKkkLlLlLlLlLlNnNnNnnNnOoOoOoOo"
+        "RrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+    if (c >= 0x20 && c < 0x7f)
+        return (int)c;
+    if (c >= 0xc0 && c < 0xc0 + sizeof(latin) - 1)
+        return latin[c - 0xc0];
+    if ((c >= 0x300 && c < 0x370) || c == 0xfe0f || c == 0x200d || c == 0xad)
+        return 0;               /* accents of their own, as macOS writes names */
+    switch (c) {
+    case 0xa0: case 0x2009: case 0x202f: return ' ';
+    case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: case 0x2212: return '-';
+    case 0x2018: case 0x2019: case 0x2032: return '\'';
+    case 0x201c: case 0x201d: case 0x201e: return '"';
+    case 0xb7: case 0x2022: case 0x2026: return '.';
+    case '\n': case '\t': return ' ';
+    }
+    return '?';
+}
+
+static int letters(const char *text)
+{
+    int n = 0;
+    while (*text)
+        n += letter(decode(&text)) != 0;
+    return n;
+}
+
+int kit_text_width(const char *text, int scale)
+{
+    return letters(text) * 6 * scale;
+}
+
+/* At most n letters. Returns the x after them. */
+static int draw_letters(int x, int y, int scale, uint32_t color, const char *text, int n)
+{
+    int from = x;
+    while (*text && n > 0) {
+        int c = letter(decode(&text));
+        if (!c)
+            continue;
+        if (c != ' ')
+            label_character(x, y, (u8)c, scale, color);
+        x += 6 * scale;
+        n--;
+    }
+    kit_changed(from, y, x - from, 9 * scale);
+    return x;
+}
+
+void kit_text(int x, int y, int scale, uint32_t color, const char *text)
+{
+    draw_letters(x, y, scale, color, text, KIT_W);
+}
+
+void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *text)
+{
+    int room = (w + scale) / (6 * scale), all = letters(text);
+    if (all <= room) {
+        draw_letters(x, y, scale, color, text, all);
+    } else if (room > 3) {
+        x = draw_letters(x, y, scale, color, text, room - 3);
+        draw_letters(x, y, scale, color, "...", 3);
+    }
+}
+
+void kit_text_right(int right, int y, int scale, uint32_t color, const char *text)
+{
+    kit_text(right - kit_text_width(text, scale) + scale, y, scale, color, text);
+}
+
+void kit_text_center(int y, int scale, uint32_t color, const char *text)
+{
+    kit_text((KIT_W - kit_text_width(text, scale) + scale) / 2, y, scale, color, text);
+}
+
+/* Bytes and letters of the line that starts at text and has room for n letters. */
+static int line_end(const char *text, int room, int *shown)
+{
+    const char *at = text, *word = NULL;
+    int n = 0, at_word = 0;
+    while (*at && *at != '\n') {
+        const char *before = at;
+        bool space = *at == ' ';
+        int one = letter(decode(&at)) != 0;
+        if (space) {
+            word = at;
+            at_word = n;
+        }
+        if (n + one > room) {
+            if (space) {        /* the space falls off the edge */
+                *shown = n;
+                return (int)(at - text);
+            }
+            if (word) {
+                *shown = at_word;
+                return (int)(word - text);
+            }
+            *shown = n;
+            return (int)(before - text);
+        }
+        n += one;
+    }
+    *shown = n;
+    return (int)(at - text) + (*at == '\n');
+}
+
+int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
+{
+    int room = (w + scale) / (6 * scale);
+    if (room < 1)
+        room = 1;
+    while (*text) {
+        int shown, bytes = line_end(text, room, &shown);
+        draw_letters(x, y, scale, color, text, shown);
+        text += bytes;
+        y += 11 * scale;
+    }
+    return y;
+}
+
+void kit_image(int x, int y, int w, int h, const uint32_t *pixels, int stride, int scale)
+{
+    if (scale < 1)
+        scale = 1;
+    for (int row = 0; row < h; row++)
+        for (int column = 0; column < w; column++) {
+            uint32_t p = pixels[row * stride + column];
+            if (p >> 24)
+                paint(x + column * scale, y + row * scale, scale, scale, p & 0xffffff);
+        }
+    kit_changed(x, y, w * scale, h * scale);
+}
+
+bool kit_qr(int x, int y, int size, const char *text)
+{
+    static uint8_t code[qrcodegen_BUFFER_LEN_FOR_VERSION(20)];
+    uint8_t work[sizeof(code)];
+    /* A phone reads this from a bright panel: spend no room on repair. */
+    if (!qrcodegen_encodeText(text, work, code, qrcodegen_Ecc_LOW, 1, 20, qrcodegen_Mask_AUTO, true))
+        return false;
+    int n = qrcodegen_getSize(code), dot = size / (n + 8);
+    if (dot < 2)
+        return false;
+    int edge = (size - n * dot) / 2;
+    paint(x, y, size, size, 0xffffff);
+    for (int row = 0; row < n; row++)
+        for (int column = 0; column < n; column++)
+            if (qrcodegen_getModule(code, column, row))
+                paint(x + edge + column * dot, y + edge + row * dot, dot, dot, 0);
+    kit_changed(x, y, size, size);
+    qr_shown = true;
+    return true;
+}
+
+/* ---- Light ----
+ *
+ * After a quiet minute the panel goes to the lowest level, by the menu's own rules
+ * (bird-menu-dim.h): the record holds the level to go back to, and whoever unlinks it
+ * writes that level. So the volume keys, standby, bird-dim and the menu, when it comes
+ * back after a crash, all know what to do with a panel that an app has dimmed. */
+
+static enum { LIT, DIMMED, RESTING } light;     /* RESTING: nothing to do before a press */
+static int64_t quiet_since;
+
+static const char *dim_record(void)
+{
+    static char path[256];
+    snprintf(path, sizeof(path), "%s/" MENU_DIM_NAME, KIT_RUN);
+    return path;
+}
+
+static long read_text(const char *path, char *text, size_t size)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    long n = fd < 0 ? -1 : read(fd, text, size - 1);
+    if (fd >= 0)
+        close(fd);
+    text[n > 0 ? n : 0] = 0;
+    return n;
+}
+
+static bool write_level(const char *path, int flags, int level)
+{
+    char text[16];
+    int fd = open(path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW | flags, 0600);
+    int n = snprintf(text, sizeof(text), "%d\n", level);
+    bool ok = fd >= 0 && write(fd, text, (size_t)n) == n;
+    if (fd >= 0)
+        close(fd);
+    return ok;
+}
+
+static void dim(void)
+{
+    char text[16];
+    light = RESTING;
+    if (menu_dim_turned_off(text, read_text(KIT_DIMMING, text, sizeof(text))) ||
+        read_text(KIT_LIGHT, text, sizeof(text)) <= 0)
+        return;
+    int level = atoi(text);
+    /* The record first: a killed app must not leave a dark panel nobody can explain. */
+    if (level <= (int)MENU_DIM_RAW || !write_level(dim_record(), O_CREAT | O_EXCL, level))
+        return;
+    if (write_level(KIT_LIGHT, 0, MENU_DIM_RAW))
+        light = DIMMED;
+    else
+        unlink(dim_record());
+}
+
+void kit_light(void)
+{
+    char text[16];
+    if (light == DIMMED && read_text(dim_record(), text, sizeof(text)) > 0 &&
+        atoi(text) > 0 && !unlink(dim_record()))
+        write_level(KIT_LIGHT, 0, atoi(text));
+    light = LIT;
+    quiet_since = kit_now();
+}
+
+/* ---- Buttons ---- */
+
+static int pad = -1, keyboards[KEYBOARDS], plugs = -1, standby_watch = -1;
+static bool wants_keyboard, held[KIT_BUTTONS], shift, ctrl, caps, dropped;
+static int repeat_code, center[4], reach[4];
+static bool repeat_char;
+static int64_t repeat_at;
+static volatile sig_atomic_t quit, posted;
+static struct pollfd *watched;
+static int watched_count;
+static void (*watched_ready)(void *);
+static void *watched_data;
+static struct input_event queue[64];
+static int queued, queue_at, queue_source;
+static struct kit_event pending[8];     /* one input event can mean several */
+static int pendings;
+
+static struct kit_event (*outer_wait)(int, void *);
+static void *outer_data;
+
+void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
+{
+    outer_wait = wait;
+    outer_data = data;
+    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+}
+
+int64_t kit_now(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static void on_signal(int number)
+{
+    (void)number;
+    quit = 1;
+}
+
+static bool device_name(int event, char *name, size_t size)
+{
+    char path[64];
+    snprintf(path, sizeof(path), "/sys/class/input/event%d/device/name", event);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? -1 : read(fd, name, size - 1);
+    if (fd >= 0)
+        close(fd);
+    if (n <= 0)
+        return false;
+    name[n - (name[n - 1] == '\n')] = 0;
+    return true;
+}
+
+static int open_event(int event)
+{
+    char path[32];
+    snprintf(path, sizeof(path), "/dev/input/event%d", event);
+    return open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+}
+
+/* Names come from sysfs: opening and closing a device waits for its readers. */
+static int open_pad(void)
+{
+    const char *test = getenv("KIT_PAD");
+    char name[128];
+    if (test)
+        return open(test, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    for (int i = -1; i < 32; i++) {
+        int event = i < 0 ? PAD_EVENT : i;
+        if (device_name(event, name, sizeof(name)) && !strcmp(name, PAD_NAME))
+            return open_event(event);
+    }
+    return -1;
+}
+
+/* A keyboard has the letters. Its key bits are words of hex, highest first. */
+static bool is_keyboard(int event)
+{
+    char path[80], bits[512];
+    snprintf(path, sizeof(path), "/sys/class/input/event%d/device/capabilities/key", event);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? -1 : read(fd, bits, sizeof(bits) - 1);
+    if (fd >= 0)
+        close(fd);
+    if (n <= 0)
+        return false;
+    bits[n] = 0;
+    char *last = strrchr(bits, ' ');
+    unsigned long low = strtoul(last ? last + 1 : bits, NULL, 16);
+    return low >> KEY_Q & 1 && low >> KEY_A & 1 && low >> KEY_ENTER & 1;
+}
+
+static void open_keyboards(void)
+{
+    int n = 0;
+    for (int i = 0; i < KEYBOARDS; i++) {
+        if (keyboards[i] >= 0)
+            close(keyboards[i]);
+        keyboards[i] = -1;
+    }
+    for (int event = 0; event < 32 && n < KEYBOARDS; event++)
+        if (is_keyboard(event) && (keyboards[n] = open_event(event)) >= 0)
+            n++;
+    shift = ctrl = false;
+}
+
+bool kit_open(int flags)
+{
+    struct sigaction action = { .sa_handler = on_signal };
+    int fd = open(KIT_FB, O_RDWR | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    void *map = mmap(NULL, sizeof(canvas), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (map == MAP_FAILED)
+        return false;
+    pad = open_pad();
+    if (pad < 0) {
+        munmap(map, sizeof(canvas));
+        return false;
+    }
+    panel = map;
+    for (int i = 0; i < 4; i++) {
+        static const int axis[4] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
+        struct input_absinfo info = { .minimum = -32768, .maximum = 32767 };
+        ioctl(pad, EVIOCGABS(axis[i]), &info);
+        center[i] = (info.minimum + info.maximum) / 2;
+        reach[i] = (info.maximum - info.minimum) / 2;
+    }
+    for (int i = 0; i < KEYBOARDS; i++)
+        keyboards[i] = -1;
+    wants_keyboard = flags & KIT_KEYBOARD;
+    if (wants_keyboard) {
+        plugs = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        if (plugs >= 0)
+            inotify_add_watch(plugs, "/dev/input", IN_CREATE | IN_DELETE);
+        open_keyboards();
+    }
+    light = access(dim_record(), F_OK) ? LIT : DIMMED;
+    quiet_since = kit_now();
+    quit = posted = 0;
+    sigaction(SIGTERM, &action, NULL);
+    sigaction(SIGINT, &action, NULL);
+    sigaction(SIGHUP, &action, NULL);
+    signal(SIGPIPE, SIG_IGN);
+    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    return true;
+}
+
+void kit_close(void)
+{
+    kit_show();
+    if (panel)
+        kit_light();
+    outer_wait = NULL;
+    if (panel)
+        munmap((void *)panel, sizeof(canvas));
+    panel = NULL;
+    for (int i = 0; i < KEYBOARDS && wants_keyboard; i++)
+        if (keyboards[i] >= 0)
+            close(keyboards[i]);
+    wants_keyboard = false;
+    int *all[] = { &pad, &plugs, &standby_watch };
+    for (int i = 0; i < 3; i++) {
+        if (*all[i] >= 0)
+            close(*all[i]);
+        *all[i] = -1;
+    }
+}
+
+bool kit_held(enum kit_button button)
+{
+    return held[button];
+}
+
+void kit_post(void)
+{
+    posted = 1;
+}
+
+void kit_watch(struct pollfd *files, int count, void (*ready)(void *), void *data)
+{
+    watched = files;
+    watched_count = files && ready ? count : 0;
+    watched_ready = ready;
+    watched_data = data;
+}
+
+static void push(enum kit_type type, int code)
+{
+    if (type != KIT_RELEASE)
+        kit_light();
+    if (pendings < (int)(sizeof(pending) / sizeof(*pending)))
+        pending[pendings++] = (struct kit_event){ (int)type, code };
+}
+
+static void set_button(int button, bool down)
+{
+    if (held[button] == down)
+        return;
+    held[button] = down;
+    push(down ? KIT_PRESS : KIT_RELEASE, button);
+    if (down) {
+        repeat_code = button;
+        repeat_char = false;
+        repeat_at = kit_now() + REPEAT_DELAY;
+    } else if (!repeat_char && repeat_code == button)
+        repeat_code = 0;
+}
+
+int kit_button_of(int code)
+{
+    switch (code) {
+    case BTN_DPAD_UP: return KIT_UP;
+    case BTN_DPAD_DOWN: return KIT_DOWN;
+    case BTN_DPAD_LEFT: return KIT_LEFT;
+    case BTN_DPAD_RIGHT: return KIT_RIGHT;
+    case BTN_EAST: return KIT_A;
+    case BTN_SOUTH: return KIT_B;
+    /* Printed letters, not the kernel's idea of them (REGRESSION_BASELINES.md, Favorites).
+     * The input tester says the opposite: HANDHELD_CHECKS.md, app kit. */
+    case BTN_WEST: return KIT_X;
+    case BTN_NORTH: return KIT_Y;
+    case BTN_TL: return KIT_L1;
+    case BTN_TR: return KIT_R1;
+    case BTN_TL2: return KIT_L2;
+    case BTN_TR2: return KIT_R2;
+    case BTN_THUMBL: return KIT_L3;
+    case BTN_THUMBR: return KIT_R3;
+    case BTN_SELECT: return KIT_SELECT;
+    case BTN_START: return KIT_START;
+    case BTN_MODE: return KIT_MENU;
+    }
+    return KIT_NO_BUTTON;
+}
+
+/* A stick is a button past two thirds of its way, until it is back at half. */
+static void stick(int axis, int value)
+{
+    static const int less[4] = { KIT_STICK_LEFT, KIT_STICK_UP, KIT_STICK2_LEFT, KIT_STICK2_UP };
+    static const int more[4] = { KIT_STICK_RIGHT, KIT_STICK_DOWN, KIT_STICK2_RIGHT, KIT_STICK2_DOWN };
+    int64_t far = (int64_t)(value - center[axis]) * 6;
+    set_button(less[axis], far < -(int64_t)reach[axis] * (held[less[axis]] ? 3 : 4));
+    set_button(more[axis], far > (int64_t)reach[axis] * (held[more[axis]] ? 3 : 4));
+}
+
+/* A US keyboard. The kernel's codes for the main block are in rows. */
+static int character_of(int code)
+{
+    static const char plain[] = "\0\0331234567890-=\b\tqwertyuiop[]\n\0asdfghjkl;'`\0\\zxcvbnm,./";
+    static const char shifted[] = "\0\033!@#$%^&*()_+\b\tQWERTYUIOP{}\n\0ASDFGHJKL:\"~\0|ZXCVBNM<>?";
+    switch (code) {
+    case KEY_BACKSPACE: return KIT_KEY_DELETE;
+    case KEY_ENTER: case KEY_KPENTER: return KIT_KEY_ENTER;
+    case KEY_TAB: return KIT_KEY_TAB;
+    case KEY_ESC: return KIT_KEY_ESCAPE;
+    case KEY_SPACE: return ' ';
+    case KEY_UP: return KIT_KEY_UP;
+    case KEY_DOWN: return KIT_KEY_DOWN;
+    case KEY_LEFT: return KIT_KEY_LEFT;
+    case KEY_RIGHT: return KIT_KEY_RIGHT;
+    case KEY_HOME: return KIT_KEY_HOME;
+    case KEY_END: return KIT_KEY_END;
+    case KEY_PAGEUP: return KIT_KEY_PAGE_UP;
+    case KEY_PAGEDOWN: return KIT_KEY_PAGE_DOWN;
+    case KEY_DELETE: return KIT_KEY_FORWARD_DELETE;
+    }
+    if (code <= 0 || code >= (int)sizeof(plain) - 1)
+        return 0;
+    int c = plain[code];
+    bool letter_key = c >= 'a' && c <= 'z';
+    if (ctrl)
+        return letter_key ? c - 'a' + 1 : c == '[' ? 27 : c == '\\' ? 28 : c;
+    return shift != (caps && letter_key) ? shifted[code] : c;
+}
+
+static void keyboard_event(const struct input_event *e)
+{
+    if (e->type != EV_KEY)
+        return;
+    switch (e->code) {
+    case KEY_LEFTSHIFT: case KEY_RIGHTSHIFT: shift = e->value; return;
+    case KEY_LEFTCTRL: case KEY_RIGHTCTRL: ctrl = e->value; return;
+    case KEY_CAPSLOCK: caps ^= e->value == 1; return;
+    }
+    if (e->value == 2)
+        return;                 /* the kit repeats by itself */
+    int c = character_of(e->code);
+    if (e->value && c) {
+        push(KIT_CHAR, c);
+        repeat_code = c;
+        repeat_char = true;
+        repeat_at = kit_now() + REPEAT_DELAY;
+    } else if (!e->value && repeat_char)
+        repeat_code = 0;
+}
+
+static void pad_event(const struct input_event *e)
+{
+    if (e->type == EV_SYN && e->code == SYN_DROPPED) {
+        dropped = true;         /* events were lost: let go of everything */
+        for (int i = 0; i < KIT_BUTTONS; i++)
+            held[i] = false;
+        repeat_code = 0;
+    } else if (e->type == EV_SYN)
+        dropped = false;
+    else if (dropped)
+        return;
+    else if (e->type == EV_KEY && e->value != 2) {
+        int button = kit_button_of(e->code);
+        if (button)
+            set_button(button, e->value);
+    } else if (e->type == EV_ABS) {
+        int axis = e->code == ABS_X ? 0 : e->code == ABS_Y ? 1 : e->code == ABS_RX ? 2 :
+                   e->code == ABS_RY ? 3 : -1;
+        if (axis >= 0)
+            stick(axis, e->value);
+    }
+}
+
+/* Reads one device's next events. False: it is gone. */
+static bool fill_queue(int fd, int source)
+{
+    ssize_t n = read(fd, queue, sizeof(queue));
+    if (n < 0)
+        return errno == EAGAIN || errno == EINTR;
+    if (n == 0)
+        return false;
+    queued = (int)(n / (ssize_t)sizeof(*queue));
+    queue_at = 0;
+    queue_source = source;
+    return true;
+}
+
+static bool in_standby(void)
+{
+    char path[256];
+    snprintf(path, sizeof(path), "%s/standby.state", KIT_RUN);
+    return !access(path, F_OK);
+}
+
+/* Tells when standby ends, or when something else lit the panel. */
+static bool watch_run(void)
+{
+    if (standby_watch < 0) {
+        standby_watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        inotify_add_watch(standby_watch, KIT_RUN, IN_DELETE | IN_MOVED_FROM);
+    }
+    return standby_watch >= 0;
+}
+
+/* Milliseconds until the panel dims, or -1. Dims it when that is now. */
+static int rest_light(void)
+{
+    if (light != LIT)
+        return -1;
+    int64_t left = quiet_since + (int64_t)KIT_DIM_AFTER * (qr_shown ? QR_DIM_AFTER : 1) - kit_now();
+    if (left > 0)
+        return (int)left;
+    /* Watch first, so that nobody can light it unseen. Standby owns the light
+     * while it lasts, and its end starts a new minute. */
+    if (watch_run() && in_standby())
+        light = RESTING;
+    else
+        dim();
+    return -1;
+}
+
+struct kit_event kit_wait(int limit_ms)
+{
+    int64_t end = limit_ms < 0 ? INT64_MAX : kit_now() + limit_ms;
+    bool asleep = false;
+    if (outer_wait)
+        return outer_wait(limit_ms, outer_data);
+    kit_show();
+    for (;;) {
+        if (quit)
+            return (struct kit_event){ KIT_QUIT, 0 };
+        if (posted) {
+            posted = 0;
+            return (struct kit_event){ KIT_POSTED, 0 };
+        }
+        while (!pendings && queue_at < queued) {
+            const struct input_event *e = &queue[queue_at++];
+            queue_source ? keyboard_event(e) : pad_event(e);
+        }
+        if (pendings) {
+            struct kit_event event = pending[0];
+            memmove(pending, pending + 1, (size_t)--pendings * sizeof(*pending));
+            return event;
+        }
+        int rest = asleep ? -1 : rest_light();
+        int64_t now = kit_now();
+        int64_t until = repeat_code && repeat_at < end ? repeat_at : end;
+        struct pollfd files[3 + KEYBOARDS + 32];
+        int n = 0, extra = watched_count > 32 ? 32 : watched_count;
+        files[n++] = (struct pollfd){ .fd = pad, .events = POLLIN };
+        files[n++] = (struct pollfd){ .fd = (asleep || light != LIT) && watch_run() ? standby_watch : -1, .events = POLLIN };
+        files[n++] = (struct pollfd){ .fd = plugs, .events = POLLIN };
+        for (int i = 0; i < KEYBOARDS; i++)
+            files[n++] = (struct pollfd){ .fd = wants_keyboard ? keyboards[i] : -1, .events = POLLIN };
+        for (int i = 0; i < extra; i++) {
+            files[n] = watched[i];
+            files[n++].revents = 0;
+        }
+        int wait = asleep || until == INT64_MAX ? -1 : until <= now ? 0 :
+                   until - now > 1000000000 ? 1000000000 : (int)(until - now);
+        bool for_light = rest >= 0 && (wait < 0 || rest < wait);
+        if (for_light)
+            wait = rest;
+        int ready = poll(files, (nfds_t)n, wait);
+        if (ready < 0) {
+            if (errno == EINTR)
+                continue;
+            return (struct kit_event){ KIT_QUIT, 0 };
+        }
+        if (files[0].revents && !fill_queue(pad, 0))
+            return (struct kit_event){ KIT_QUIT, 0 };
+        if (files[1].revents) {
+            char drop[1024];
+            while (read(standby_watch, drop, sizeof(drop)) > 0) {}
+            asleep = asleep && in_standby();
+            if (light != LIT && !in_standby() && access(dim_record(), F_OK)) {
+                light = LIT;
+                quiet_since = kit_now();
+            }
+        }
+        if (files[2].revents) {
+            char drop[1024];
+            while (read(plugs, drop, sizeof(drop)) > 0) {}
+            usleep(100000);     /* sysfs and the node's rights */
+            open_keyboards();
+            continue;
+        }
+        for (int i = 0; i < KEYBOARDS && queue_at >= queued; i++)
+            if (files[3 + i].revents && !fill_queue(keyboards[i], 1)) {
+                close(keyboards[i]);
+                keyboards[i] = -1;
+            }
+        if (extra) {
+            bool any = false;
+            for (int i = 0; i < extra && i < watched_count; i++) {
+                watched[i].revents = files[3 + KEYBOARDS + i].revents;
+                any |= watched[i].revents != 0;
+            }
+            if (any) {
+                watched_ready(watched_data);
+                kit_show();
+            }
+        }
+        if (asleep || queue_at < queued)
+            continue;
+        /* A file that is ready all the time may not hold up a repeat or a time limit. */
+        now = kit_now();
+        if (repeat_code && now >= repeat_at && repeat_at < end) {
+            repeat_at = now + REPEAT_EVERY;
+            quiet_since = now;
+            return (struct kit_event){ repeat_char ? KIT_CHAR : KIT_REPEAT, repeat_code };
+        }
+        if (now >= end) {
+            /* Nobody sees a clock that ticks with the lid closed. */
+            if (!in_standby())
+                return (struct kit_event){ KIT_TIME, 0 };
+            /* It may have ended between the look and the watch. */
+            asleep = watch_run() && in_standby();
+            if (!asleep)
+                return (struct kit_event){ KIT_TIME, 0 };
+        }
+    }
+}
+
+struct kit_event kit_wait_press(int limit_ms)
+{
+    int64_t end = kit_now() + limit_ms;
+    for (;;) {
+        int left = limit_ms;
+        if (limit_ms > 0) {
+            int64_t rest = end - kit_now();
+            left = rest > 0 ? (int)rest : 0;
+        }
+        struct kit_event e = kit_wait(left);
+        bool direction = (e.code >= KIT_UP && e.code <= KIT_RIGHT) || e.code >= KIT_STICK_UP;
+        if (e.type != KIT_RELEASE && (e.type != KIT_REPEAT || direction))
+            return e;
+    }
+}
+
+/* ---- The usual screen ---- */
+
+void kit_page(const char *title)
+{
+    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    qr_shown = false;
+    kit_fill(50, 18, 620, 46, KIT_BAR);
+    kit_text_cut(66, 26, 590, 3, KIT_BAR_TEXT, title);
+}
+
+static void one_line(int y, uint32_t color, const char *text)
+{
+    kit_fill(0, y - 4, KIT_W, 26, KIT_BACK);
+    kit_text_cut(50, y, 620, 2, color, text);
+}
+
+void kit_status(const char *text)
+{
+    one_line(404, KIT_QUIET, text);
+}
+
+void kit_help(const char *text)
+{
+    one_line(440, KIT_BAR, text);
+}
+
+void kit_progress(int y, int done, int all)
+{
+    int w = all > 0 ? (int)((int64_t)620 * (done < 0 ? 0 : done > all ? all : done) / all) : 0;
+    kit_fill(50, y, w, 20, KIT_ACTIVE);
+    kit_fill(50 + w, y, 620 - w, 20, KIT_PANEL);
+}
+
+static void list_defaults(struct kit_list *l)
+{
+    if (!l->y) l->y = 80;
+    if (!l->scale) l->scale = 3;
+    if (!l->rows) l->rows = (396 - l->y) / (l->scale == 3 ? 44 : 32);
+    if (l->selected >= l->count) l->selected = l->count - 1;
+    if (l->selected < 0) l->selected = 0;
+    if (l->top > l->count - l->rows) l->top = l->count - l->rows;
+    if (l->top < 0) l->top = 0;
+    if (l->selected < l->top) l->top = l->selected;
+    if (l->selected >= l->top + l->rows) l->top = l->selected - l->rows + 1;
+}
+
+void kit_list_row(struct kit_list *l, int row)
+{
+    list_defaults(l);
+    if (row < l->top || row >= l->top + l->rows)
+        return;
+    int height = l->scale == 3 ? 44 : 32, y = l->y + (row - l->top) * height;
+    if (row >= l->count) {
+        kit_fill(50, y, 632, height, KIT_BACK);
+        return;
+    }
+    bool on = row == l->selected;
+    int room = 596, text_y = y + (height - 4 - 7 * l->scale) / 2;
+    kit_fill(50, y, 620, height - 4, on ? KIT_ACTIVE : KIT_BACK);
+    const char *value = l->value ? l->value(l->data, row) : NULL;
+    if (value && *value) {
+        char copy[64];          /* label() may reuse value()'s buffer */
+        snprintf(copy, sizeof(copy), "%s", value);
+        kit_text_right(658, text_y, l->scale, on ? KIT_BAR_TEXT : KIT_QUIET, copy);
+        room -= kit_text_width(copy, l->scale) + 6 * l->scale;
+    }
+    kit_text_cut(62, text_y, room, l->scale, on ? KIT_BAR_TEXT : KIT_TEXT, l->label(l->data, row));
+}
+
+void kit_list_draw(struct kit_list *l)
+{
+    list_defaults(l);
+    for (int i = 0; i < l->rows; i++)
+        kit_list_row(l, l->top + i);
+    /* Where this page is in a longer list. */
+    int height = l->rows * (l->scale == 3 ? 44 : 32) - 4;
+    kit_fill(676, l->y, 6, height, l->count > l->rows ? KIT_PANEL : KIT_BACK);
+    if (l->count > l->rows) {
+        int size = height * l->rows / l->count;
+        if (size < 12)
+            size = 12;
+        kit_fill(676, l->y + (height - size) * l->top / (l->count - l->rows), 6, size, KIT_QUIET);
+    }
+}
+
+bool kit_list_event(struct kit_list *l, struct kit_event e)
+{
+    if ((e.type != KIT_PRESS && e.type != KIT_REPEAT) || l->count < 1)
+        return false;
+    list_defaults(l);
+    int was = l->selected, top = l->top, now = was;
+    switch (e.code) {
+    case KIT_UP: case KIT_STICK_UP: now--; break;
+    case KIT_DOWN: case KIT_STICK_DOWN: now++; break;
+    case KIT_LEFT: case KIT_STICK_LEFT: now -= l->rows; break;
+    case KIT_RIGHT: case KIT_STICK_RIGHT: now += l->rows; break;
+    default: return false;
+    }
+    /* A new press at an end goes round. Holding stops there. */
+    bool step = e.code == KIT_UP || e.code == KIT_DOWN || e.code == KIT_STICK_UP || e.code == KIT_STICK_DOWN;
+    if (now < 0)
+        now = step && e.type == KIT_PRESS ? l->count - 1 : 0;
+    if (now >= l->count)
+        now = step && e.type == KIT_PRESS ? 0 : l->count - 1;
+    if (!step && now / l->rows != was / l->rows)
+        l->top = now / l->rows * l->rows;
+    l->selected = now;
+    list_defaults(l);
+    if (l->top != top)
+        kit_list_draw(l);
+    else if (now != was) {
+        kit_list_row(l, was);
+        kit_list_row(l, now);
+    }
+    return true;
+}
+
+/* ---- Text that grows ---- */
+
+#define LOG_BYTES 65536
+#define LOG_LINES 8192
+
+static int log_rows(const struct kit_log *l)
+{
+    return l->h / (11 * l->scale);
+}
+
+static int log_room(const struct kit_log *l)
+{
+    int room = (l->w + l->scale) / (6 * l->scale);
+    return room < 1 ? 1 : room;
+}
+
+/* Finds the lines again from one on, which is where new text went. */
+static void log_wrap(struct kit_log *l, int from)
+{
+    int at = l->line[from], shown;
+    l->lines = from;
+    while (l->lines < LOG_LINES - 1) {
+        l->line[l->lines++] = at;
+        int n = line_end(l->text + at, log_room(l), &shown);
+        at += n;
+        if (at >= l->length && (n == 0 || l->text[at - 1] != '\n'))
+            break;
+    }
+    l->line[l->lines] = l->length;
+}
+
+static void log_line(struct kit_log *l, int row, int line)
+{
+    int y = l->y + row * 11 * l->scale, shown;
+    kit_fill(l->x, y, l->w, 11 * l->scale, KIT_BACK);
+    if (line >= l->lines)
+        return;
+    line_end(l->text + l->line[line], log_room(l), &shown);
+    draw_letters(l->x, y, l->scale, l->color, l->text + l->line[line], shown);
+}
+
+static int log_top(struct kit_log *l)
+{
+    int most = l->lines - log_rows(l);
+    if (most < 0)
+        most = 0;
+    if (l->back > most)
+        l->back = most;
+    return most - l->back;
+}
+
+void kit_log_draw(struct kit_log *l)
+{
+    l->shown = l->text ? log_top(l) : 0;
+    for (int row = 0; row < log_rows(l); row++)
+        log_line(l, row, l->shown + row);
+}
+
+void kit_log_add(struct kit_log *l, const char *text)
+{
+    int more = (int)strlen(text);
+    if (!l->scale) l->scale = 2;
+    if (!l->color) l->color = KIT_TEXT;
+    if (!l->text) {
+        l->text = malloc(LOG_BYTES + 1);
+        l->line = malloc(LOG_LINES * sizeof(int));
+        if (!l->text || !l->line) {
+            kit_log_free(l);
+            return;
+        }
+        l->text[0] = 0;
+        l->length = l->lines = l->line[0] = 0;
+    }
+    if (more > LOG_BYTES / 2) {
+        text += more - LOG_BYTES / 2;
+        more = LOG_BYTES / 2;
+    }
+    bool moved = false;
+    if (l->length + more > LOG_BYTES || l->lines > LOG_LINES - 1024) {
+        /* Forget the older half, from the start of a line. */
+        int cut = l->line[l->lines / 2];
+        memmove(l->text, l->text + cut, (size_t)(l->length - cut + 1));
+        l->length -= cut;
+        l->line[0] = 0;
+        l->lines = 0;
+        moved = true;
+    }
+    memcpy(l->text + l->length, text, (size_t)more + 1);
+    l->length += more;
+    int from = moved || !l->lines ? 0 : l->lines - 1, before = l->lines;
+    log_wrap(l, from);
+    if (l->back) {              /* the person is reading further up */
+        l->back += l->lines - before;
+        if (moved)
+            kit_log_draw(l);
+        return;
+    }
+    int top = log_top(l), rows = log_rows(l), up = top - l->shown;
+    if (moved || up >= rows || up < 0) {
+        kit_log_draw(l);
+        return;
+    }
+    if (up > 0) {               /* move what stays, draw what is new */
+        int step = up * 11 * l->scale, height = rows * 11 * l->scale;
+        for (int y = l->y; y < l->y + height - step; y++)
+            memmove(canvas + y * KIT_W + l->x, canvas + (y + step) * KIT_W + l->x, (size_t)l->w * 4);
+        kit_changed(l->x, l->y, l->w, height);
+    }
+    l->shown = top;
+    for (int line = from; line < l->lines || line - top < rows; line++) {
+        if (line - top >= rows)
+            break;
+        if (line >= top && (line < l->lines || line - top >= rows - up))
+            log_line(l, line - top, line);
+        else if (line >= l->lines)
+            break;
+    }
+}
+
+bool kit_log_event(struct kit_log *l, struct kit_event e)
+{
+    if ((e.type != KIT_PRESS && e.type != KIT_REPEAT) || !l->text)
+        return false;
+    int step = e.code == KIT_UP || e.code == KIT_STICK_UP ? 1 :
+               e.code == KIT_DOWN || e.code == KIT_STICK_DOWN ? -1 :
+               e.code == KIT_LEFT ? log_rows(l) - 1 : e.code == KIT_RIGHT ? 1 - log_rows(l) : 0;
+    if (!step)
+        return false;
+    l->back += step;
+    if (l->back < 0)
+        l->back = 0;
+    if (log_top(l) != l->shown)
+        kit_log_draw(l);
+    return true;
+}
+
+void kit_log_free(struct kit_log *l)
+{
+    free(l->text);
+    free(l->line);
+    l->text = NULL;
+    l->line = NULL;
+    l->length = l->lines = l->back = l->shown = 0;
+}
+
+/* ---- Boxes ---- */
+
+#define BOX_X 90
+#define BOX_W 540
+
+static uint32_t *box_open(int y, int h)
+{
+    uint32_t *under = malloc(sizeof(canvas));
+    if (under)
+        memcpy(under, canvas, sizeof(canvas));
+    kit_fill(BOX_X - 4, y - 4, BOX_W + 8, h + 8, KIT_BAR);
+    kit_fill(BOX_X, y, BOX_W, h, KIT_PANEL);
+    return under;
+}
+
+static void box_close(uint32_t *under)
+{
+    if (!under)
+        return;
+    memcpy(canvas, under, sizeof(canvas));
+    kit_changed(0, 0, KIT_W, KIT_H);
+    free(under);
+}
+
+/* KIT_QUIT must reach the app's own wait as well. */
+static bool leave(struct kit_event e)
+{
+    return e.type == KIT_QUIT;
+}
+
+static int text_height(const char *text, int w, int scale)
+{
+    int h = 0, shown;
+    while (*text) {
+        text += line_end(text, (w + scale) / (6 * scale), &shown);
+        h += 11 * scale;
+    }
+    return h;
+}
+
+static bool box_ask(const char *title, const char *text, const char *yes, const char *no)
+{
+    char line[64];
+    int h = 46 + text_height(title, BOX_W - 48, 3) + text_height(text, BOX_W - 48, 2) + 46;
+    int y = h < KIT_H - 20 ? (KIT_H - h) / 2 : 10;
+    uint32_t *under = box_open(y, h);
+    int at = kit_text_wrap(BOX_X + 24, y + 24, BOX_W - 48, 3, KIT_TEXT, title) + 6;
+    kit_text_wrap(BOX_X + 24, at, BOX_W - 48, 2, KIT_QUIET, text);
+    if (no)
+        snprintf(line, sizeof(line), "A %s   B %s", yes, no);
+    else
+        snprintf(line, sizeof(line), "A OK");
+    kit_text(BOX_X + 24, y + h - 34, 2, KIT_ACTIVE, line);
+    bool answer = false;
+    for (;;) {
+        struct kit_event e = kit_wait(-1);
+        if (leave(e) || (e.type == KIT_PRESS && e.code == KIT_B) || (e.type == KIT_CHAR && e.code == KIT_KEY_ESCAPE))
+            break;
+        if ((e.type == KIT_PRESS && e.code == KIT_A) || (e.type == KIT_CHAR && e.code == KIT_KEY_ENTER)) {
+            answer = true;
+            break;
+        }
+    }
+    box_close(under);
+    return answer;
+}
+
+bool kit_confirm(const char *title, const char *text, const char *yes, const char *no)
+{
+    return box_ask(title, text, yes, no);
+}
+
+void kit_message(const char *title, const char *text)
+{
+    box_ask(title, text, "OK", NULL);
+}
+
+int kit_choose(const char *title, const char *const *items, int count)
+{
+    int rows = count < 8 ? count : 8, selected = 0, top = 0, h = 66 + rows * 36 + 10;
+    int y = (KIT_H - h) / 2;
+    uint32_t *under = box_open(y, h);
+    kit_text_cut(BOX_X + 24, y + 20, BOX_W - 48, 3, KIT_QUIET, title);
+    for (;;) {
+        for (int i = 0; i < rows; i++) {
+            bool on = top + i == selected;
+            kit_fill(BOX_X + 12, y + 60 + i * 36, BOX_W - 24, 34, on ? KIT_ACTIVE : KIT_PANEL);
+            kit_text_cut(BOX_X + 24, y + 66 + i * 36, BOX_W - 48, 3, on ? KIT_BAR_TEXT : KIT_TEXT,
+                         items[top + i]);
+        }
+        struct kit_event e = kit_wait_press(-1);
+        if (leave(e) || (e.type == KIT_PRESS && e.code == KIT_B)) {
+            selected = -1;
+            break;
+        }
+        if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
+            continue;
+        if (e.code == KIT_A && count)
+            break;
+        if (e.code == KIT_UP && count)
+            selected = (selected + count - 1) % count;
+        if (e.code == KIT_DOWN && count)
+            selected = (selected + 1) % count;
+        if (e.code == KIT_LEFT && count)
+            selected = selected > rows ? selected - rows : 0;
+        if (e.code == KIT_RIGHT && count)
+            selected = selected + rows < count ? selected + rows : count - 1;
+        if (selected < top) top = selected;
+        if (selected >= top + rows) top = selected - rows + 1;
+    }
+    box_close(under);
+    return selected;
+}
+
+/* ---- The keyboard: the Wi-Fi screen's ---- */
+
+#define KEY_WIDE 56
+#define KEY_GAP 6
+#define KEYS_X 53
+#define KEYS_W 614
+
+static const char key_page[3][41] = {
+    "1234567890qwertyuiopasdfghjkl-zxcvbnm_.@",
+    "1234567890QWERTYUIOPASDFGHJKL-ZXCVBNM_.@",
+    "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~        ",
+};
+static const char *const next_page[3] = { "ABC", "#+=", "abc" };
+
+static char key_of(const struct kit_keys *k, int row, int column)
+{
+    return (k->pages ? k->pages[k->page] : key_page[k->page])[row * 10 + column];
+}
+
+static int key_height(const struct kit_keys *k)
+{
+    return k->row_height ? k->row_height : 42;
+}
+
+void kit_keys_key(struct kit_keys *k, int row, int column)
+{
+    int h = key_height(k), y = k->y + row * (h + KEY_GAP), x, w;
+    bool on = row == k->row && column == k->column;
+    uint32_t ink = on ? KIT_BAR_TEXT : KIT_TEXT;
+    if (row < 4) {
+        w = KEY_WIDE;
+        x = KEYS_X + column * (w + KEY_GAP);
+    } else {
+        w = (KEYS_W - k->actions * KEY_GAP) / (k->actions + 1);
+        x = KEYS_X + column * (w + KEY_GAP);
+    }
+    kit_fill(x, y, w, h, on ? KIT_ACTIVE : KIT_PANEL);
+    if (row < 4) {
+        char c[2] = { key_of(k, row, column), 0 };
+        int scale = h < 34 ? 2 : 3;
+        kit_text(x + (w - 5 * scale) / 2, y + (h - 9 * scale) / 2 + scale / 2, scale, ink, c);
+    } else {
+        const char *name = column ? k->action[column - 1] : next_page[k->page];
+        kit_text(x + (w - kit_text_width(name, 2)) / 2, y + (h - 14) / 2, 2, ink, name);
+    }
+}
+
+void kit_keys_draw(struct kit_keys *k)
+{
+    for (int row = 0; row < 5; row++)
+        for (int column = 0; column < (row < 4 ? 10 : k->actions + 1); column++)
+            kit_keys_key(k, row, column);
+}
+
+int kit_keys_event(struct kit_keys *k, struct kit_event e)
+{
+    if (e.type == KIT_CHAR)
+        return e.code;
+    if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
+        return 0;
+    int row = k->row, column = k->column, wide = row < 4 ? 10 : k->actions + 1;
+    switch (e.code) {
+    case KIT_LEFT: k->column = (column + wide - 1) % wide; break;
+    case KIT_RIGHT: k->column = (column + 1) % wide; break;
+    case KIT_UP: case KIT_DOWN:
+        k->row = (row + (e.code == KIT_UP ? 4 : 1)) % 5;
+        /* Keep the place on the screen between ten keys and a few wide ones. */
+        if (row == 4)
+            k->column = (2 * column + 1) * 10 / (2 * wide);
+        else if (k->row == 4)
+            k->column = (2 * column + 1) * (k->actions + 1) / 20;
+        break;
+    case KIT_A:
+        if (row < 4) {
+            int c = key_of(k, row, column);
+            return c == ' ' ? KIT_KEY_MOVED : c;
+        }
+        if (e.type == KIT_REPEAT && (!column || k->code[column - 1] != KIT_KEY_DELETE))
+            return KIT_KEY_MOVED;
+        if (column)
+            return k->code[column - 1];
+        /* fall through */
+    case KIT_Y:
+        if (e.type == KIT_REPEAT)
+            return KIT_KEY_MOVED;
+        k->page = (k->page + 1) % 3;
+        kit_keys_draw(k);
+        return KIT_KEY_PAGE;
+    case KIT_B:
+        return KIT_KEY_DELETE;
+    default:
+        return 0;
+    }
+    kit_keys_key(k, row, column);
+    kit_keys_key(k, k->row, k->column);
+    return KIT_KEY_MOVED;
+}
+
+/* Bytes of the character before and at a place. */
+static int before(const char *text, int at)
+{
+    int n = 0;
+    while (at - n > 0 && (n == 0 || (text[at - n] & 0xc0) == 0x80))
+        n++;
+    return n;
+}
+
+static int after(const char *text, int at)
+{
+    int n = text[at] != 0;
+    while (n && (text[at + n] & 0xc0) == 0x80)
+        n++;
+    return n;
+}
+
+static void draw_field(const char *text, int at, bool hidden)
+{
+    enum { ROOM = 33 };
+    char shown[ROOM * 4 + 1];
+    int first = 0, letters_before = 0, n = 0, count = 0;
+    for (int i = 0; i < at; i += after(text, i))
+        letters_before++;
+    for (; letters_before - count > ROOM - 1; count++)
+        first += after(text, first);
+    letters_before -= count;
+    for (int i = first, k = 0; text[i] && k < ROOM; k++) {
+        int bytes = after(text, i);
+        if (hidden)
+            shown[n++] = '*';
+        else {
+            memcpy(shown + n, text + i, (size_t)bytes);
+            n += bytes;
+        }
+        i += bytes;
+    }
+    shown[n] = 0;
+    kit_fill(50, 104, 620, 46, KIT_PANEL);
+    kit_text(62, 112, 3, KIT_TEXT, shown);
+    kit_fill(60 + letters_before * 18, 110, 3, 31, KIT_ACTIVE);
+}
+
+bool kit_ask(const char *title, const char *hint, char *text, size_t size, int flags)
+{
+    struct kit_keys keys = { .y = 160, .action = { "SPACE", "DELETE", "DONE" },
+                             .code = { ' ', KIT_KEY_DELETE, KIT_KEY_ENTER }, .actions = 3 };
+    int length = (int)strlen(text), at = length;
+    bool hidden = false, full = false;
+    kit_page(title);
+    kit_text_cut(50, 76, 620, 2, KIT_QUIET, hint ? hint : "");
+    kit_keys_draw(&keys);
+    kit_help(flags & KIT_SECRET ? "A TYPE  B DELETE  Y PAGE  X HIDE  START DONE"
+                                : "A TYPE  B DELETE  Y PAGE  X SPACE  START DONE");
+    for (;;) {
+        draw_field(text, at, hidden);
+        kit_status(full ? "THERE IS NO ROOM FOR MORE" : length ? "L1 AND R1 MOVE IN THE TEXT" : "B GOES BACK");
+        full = false;
+        struct kit_event e = kit_wait(-1);
+        int c = kit_keys_event(&keys, e);
+        if (leave(e))
+            return false;
+        if (e.type == KIT_PRESS || e.type == KIT_REPEAT) {
+            if (e.code == KIT_L1)
+                c = KIT_KEY_LEFT;
+            if (e.code == KIT_R1)
+                c = KIT_KEY_RIGHT;
+            if (e.code == KIT_X && !(flags & KIT_SECRET))
+                c = ' ';
+        }
+        if (e.type == KIT_PRESS) {
+            if (e.code == KIT_START)
+                c = KIT_KEY_ENTER;
+            if (e.code == KIT_SELECT || (e.code == KIT_B && !length))
+                return false;
+            if (e.code == KIT_X && flags & KIT_SECRET)
+                hidden = !hidden;
+        }
+        int bytes = 0;
+        if (c == KIT_KEY_ENTER)
+            return true;
+        if (c == KIT_KEY_ESCAPE)
+            return false;
+        if (c == KIT_KEY_LEFT)
+            at -= before(text, at);
+        else if (c == KIT_KEY_RIGHT)
+            at += after(text, at);
+        else if (c == KIT_KEY_HOME)
+            at = 0;
+        else if (c == KIT_KEY_END)
+            at = length;
+        else if (c == KIT_KEY_DELETE && (bytes = before(text, at))) {
+            memmove(text + at - bytes, text + at, (size_t)(length - at + 1));
+            at -= bytes;
+            length -= bytes;
+        } else if (c >= ' ' && c < 127) {
+            if ((size_t)length + 1 >= size) {
+                full = true;
+                continue;
+            }
+            memmove(text + at + 1, text + at, (size_t)(length - at + 1));
+            text[at++] = (char)c;
+            length++;
+        }
+    }
+}

@@ -89,6 +89,14 @@ if [ "$DIRECT_FAT" = yes ]; then
     read -r _ _ after _ </sys/block/loop1/stat
     [ "$((after - before))" -ge 4096 ]
     [ "$((after - before))" -lt 5120 ]
+    if "$B" grep -q BIRDFATSEAL /usr/sbin/fsck.vfat; then
+        # That clean check left a seal. An unchanged BIRD must cost one
+        # table (2048), the folders and a little read-ahead, not the full check.
+        /usr/sbin/fsck.vfat -p -a /dev/mmcblk0p1 >/tmp/sealed 2>&1
+        "$B" grep -q 'fsck.fat skipped' /tmp/sealed
+        read -r _ _ again _ </sys/block/loop1/stat
+        [ "$((again - after))" -lt 3072 ]
+    fi
 fi
 if [ -x /lib/ld-musl-aarch64.so.1 ]; then
     # Exercise the fallback separately from the direct-path I/O check.
@@ -171,33 +179,14 @@ fi
 [ -s /flash/mount-storage.sh ]
 [ -s /flash/SYSTEM ]
 [ ! -f /flash/bird-loader-failure.txt ]
-if [ -e /check-storage ]; then
-    # Exercise first setup and the already-configured path.
-    # Only the physical mount operations are stubbed here.
-    (
-        mount_part() { :; }
-        mount() { :; }
-        mkdir -p /storage/.config/system/configs
-        echo test=keep >/storage/.config/system/configs/system.cfg
-        for pass in first configured; do
-            . /check-storage
-            [ -s /storage/.config/sleep.conf.d/sleep.conf ]
-            [ -s /storage/.config/retroarch/retroarch.cfg ]
-            "$B" grep -qx 'system.suspendmode=off' /storage/.config/system/configs/system.cfg
-            [ -z "${LD_LIBRARY_PATH:-}" ]
-            if [ -x /flash/bird/bird-policy-check ]; then
-                /flash/bird/bird-policy-check /flash/bird/bird-sleep.conf /storage/.config/sleep.conf.d/sleep.conf
-                if [ "$pass" = first ]; then
-                    # A configured boot must work without loading the SYSTEM
-                    # executable or its libraries. Check the target ABI too.
-                    "$B" ln -s /storage/.config/sleep.conf.d/sleep.conf /tmp/sleep-link
-                    if /flash/bird/bird-policy-check /flash/bird/bird-sleep.conf /tmp/sleep-link; then exit 1; fi
-                    "$B" rm /sysroot/usr/bin/busybox
-                fi
-            fi
-        done
-    )
-fi
+# The storage step only mounts. Those operations are stubbed here, so it must
+# work with the archive's own tools and leave no library path behind.
+(
+    mount_part() { :; }
+    mount() { :; }
+    . /check-storage
+    [ -z "${LD_LIBRARY_PATH:-}" ]
+)
 umount /flash/SYSTEM
 umount /flash/mount-storage.sh
 umount /flash/bird
@@ -228,7 +217,7 @@ exec "$B" poweroff -f
 """
 
 
-def make_overlay(root, *, zstd=False, system_root=None, handoff=None):
+def make_overlay(root, *, zstd=False, handoff=None):
     card = root / "card"
     manifest = (root / "deploy-manifest.tsv").read_bytes()
     release, = re.findall(rb"^release\t([A-Za-z0-9._-]+)$", manifest, re.M)
@@ -244,16 +233,8 @@ def make_overlay(root, *, zstd=False, system_root=None, handoff=None):
     for path in [card / "post-flash.sh", card / "mount-storage.sh", *(card / "bird").rglob("*")]:
         if path.is_file():
             files[f"{base}/{path.relative_to(card)}"] = path.read_bytes()
-    if system_root:
-        # SYSTEM's BusyBox runs before switch_root. Keep its libraries
-        # under /sysroot so the guest really uses the initramfs loader.
-        policy, _ = (card / "mount-storage.sh").read_bytes().split(b"# The manifest-bound hermetic SYSTEM")
-        files["check-storage"] = policy
-        files["birddata/Bird/namespace-v1.tsv"] = b"revision\tbird-canonical-namespace-v1\nstate\tcommitted\n"
-        for name in ("usr/bin/busybox", "usr/lib/libm.so.6", "usr/lib/libc.so.6"):
-            files["sysroot/" + name] = (system_root / name).read_bytes()
-        for name in ("retroarch-core-options.cfg", "retroarch.cfg"):
-            files["sysroot/usr/config/retroarch/" + name] = b"test configuration\n"
+    files["check-storage"] = (card / "mount-storage.sh").read_bytes()
+    files["birddata/Bird/namespace-v1.tsv"] = b"revision\tbird-canonical-namespace-v1\nstate\tcommitted\n"
     contract = (card / "bird/bird-device-contract.tsv").read_bytes().splitlines()
     if b"storage.root_device\tstring\t/birddata/Bird/runtime/storage.ext4" in contract:
         files["birddata/Bird/runtime/storage.ext4"] = files.pop("birddata/MUOS/runtime/ROCKNIX-STORAGE")
@@ -262,7 +243,15 @@ def make_overlay(root, *, zstd=False, system_root=None, handoff=None):
     # Run the packaged PID 1 code through command-line parsing. Stop before
     # recovery and disk operations that require the physical SD controller.
     # QEMU lacks the panel. Substitute its sysfs path only.
-    prefix, _ = extract(overlay, "init").split(b"# main boot sequence\n")
+    entry = extract(overlay, "init")
+    native = entry.startswith(b"\x7fELF")
+    shell = extract(overlay, "bird-init-shell") if native else entry
+    prefix, _ = shell.split(b"# main boot sequence\n")
+    if native:
+        anchor = b"\nunset BIRD_NATIVE_STAGE\n"
+        if prefix.count(anchor) != 1:
+            raise ValueError("missing native startup sentinel")
+        prefix = prefix.replace(anchor, b'\n[ "$BIRD_NATIVE_STAGE" = ready ] || exit 1\nunset BIRD_NATIVE_STAGE\n')
     # Keep older releases testable, but fail if a new release silently
     # takes the slower fstab fallback under normal guest conditions.
     prefix = prefix.replace(b"\nunset BIRD_FRESH_FIFO\n",
@@ -290,7 +279,7 @@ echo "$$" >/run/bird/started
     for directory in sorted(dirs):
         data.extend(record(directory, mode=0o040755))
     for name, payload in files.items():
-        data.extend(record(name, payload, 0o100755 if name == "sysroot/usr/bin/busybox" else 0o100644))
+        data.extend(record(name, payload, 0o100644))
     data.extend(record("test.img", fat32_prefix(b"BIRD")))
     data.extend(record("other.img", fat32_prefix(b"OTHER")))
     data.extend(record("test-panel", mode=0o040755))
@@ -298,9 +287,10 @@ echo "$$" >/run/bird/started
     data.extend(record("test-panel/bl_power", b"4\n"))
     if handoff is not None:
         # A timeout must never masquerade as the final success poweroff.
-        if early.count(b"$BUSYBOX poweroff -f") != 1:
+        # The exit also keeps the guest from reaching the restart after it.
+        early, count = re.subn(rb"\$BUSYBOX poweroff (?:-n -f &|-f)(?=\n)", b"exit 1", early)
+        if count != 1 or b"poweroff" in early:
             raise ValueError("unexpected watchdog shutdown path")
-        early = early.replace(b"$BUSYBOX poweroff -f", b"exit 1")
         launcher += b"""read -r signal </run/bird/bird-storage-ready
 [ "$signal" = ready ] || exit 1
 echo ready >/run/bird/bird-storage-anchor-ready
@@ -321,7 +311,19 @@ echo ready >/run/bird/bird-storage-anchor-ready
         check = check[:start] + prepare + check[end:finish] + enter
     if b"storage.content_device\tstring\t/dev/mmcblk0p2" in contract:
         check = check.replace(b"/dev/mmcblk0p6", b"/dev/mmcblk0p2")
-    data.extend(record("bird-check", prefix + fixed + check, 0o100755))
+    if native:
+        # Run the real packaged executable, with our usual disposable
+        # synthetic storage/launcher oracle as its shell continuation.
+        # Hardware backlight does not exist in QEMU: the synthetic panel
+        # must stay unchanged if the native dispatch really ran.
+        check = check.replace(b'[ "$(cat /test-panel/brightness)" = 250 ]',
+                              b'[ "$(cat /test-panel/brightness)" = 0 ]')
+        check = check.replace(b'[ "$(cat /test-panel/bl_power)" = 0 ]',
+                              b'[ "$(cat /test-panel/bl_power)" = 4 ]')
+        data.extend(record("bird-check", entry, 0o100755))
+        data.extend(record("bird-init-shell", prefix + fixed + check, 0o100755))
+    else:
+        data.extend(record("bird-check", prefix + fixed + check, 0o100755))
     data.extend(record("TRAILER!!!"))
     data.extend(bytes(-len(data) % 512))
     return release, data
@@ -343,11 +345,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="uncompressed kernel Image")
     parser.add_argument("root", type=Path, help="build containing card/ and deploy-manifest.tsv")
-    parser.add_argument("--system-root", type=Path, help="exercise storage setup with the extracted SYSTEM BusyBox and libraries")
     parser.add_argument("--zstd", action="store_true", help="test a temporary zstd overlay in the guest")
     parser.add_argument("--ram-mib", type=int, choices=(512, 1024, 2048), default=512)
     args = parser.parse_args()
-    release, data = make_overlay(args.root, zstd=args.zstd, system_root=args.system_root)
+    release, data = make_overlay(args.root, zstd=args.zstd)
     with tempfile.TemporaryDirectory() as tmp:
         overlay = Path(tmp) / "release.cpio"
         overlay.write_bytes(data)
@@ -358,7 +359,5 @@ if __name__ == "__main__":
              "-append", "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE "
                         f"quiet bird_release={release}"],
             check=True, timeout=15, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
-    if args.system_root:
-        print("ok - first and configured storage policies ran with SYSTEM BusyBox before switch_root")
     print(f"ok - {release} dispatched the launcher, checked and mounted FAT, bound the verified runtime "
           "and rejected same-size damage in QEMU")

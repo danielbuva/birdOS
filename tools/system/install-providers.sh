@@ -30,6 +30,7 @@ ln -s /storage/.config/ppsspp/assets "$dest/bin/assets"
 optional=()
 if [[ $1 == providers ]]; then
     install -m755 /recipe/start_drastic.sh /recipe/start_portmaster.sh "$dest/bin/"
+    install -Dm644 /recipe/portmaster-sitecustomize.py "$dest/lib/bird-portmaster/sitecustomize.py"
     python3 -B /recipe/check-drastic.py "$dest/bin/start_drastic.sh"
     nds=$dest/config/drastic
     mkdir -p "$nds"/{config,microphone}

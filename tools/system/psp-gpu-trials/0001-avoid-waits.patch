@@ -1,0 +1,102 @@
+From: nuubOS Project <noreply@nuubos.invalid>
+Subject: [PATCH] GL: avoid selected Mesa Panfrost waits (birdOS trial adaptation)
+
+Derived from nuubOS Project (GPL-2.0-or-later, PPSSPP), commit
+7be237d327576ab97c873c89740e2e602ea515cb:
+https://github.com/baf93/nuubOS/blob/7be237d327576ab97c873c89740e2e602ea515cb/package/libretro/libretro-ppsspp/0001-gl-avoid-gpu-waits-on-mesa-panfrost.patch
+Original change: d045939710bb0b382bf87b689055db137a4b36c9.
+Adapted by birdOS for PPSSPP afbc66a318b86432642b532c575241f3716642ef
+after the pinned standalone vendor and birdOS patches.
+
+Upstream-Status: Experimental, not enabled
+---
+diff --git a/Common/GPU/OpenGL/GLFeatures.h b/Common/GPU/OpenGL/GLFeatures.h
+--- a/Common/GPU/OpenGL/GLFeatures.h
++++ b/Common/GPU/OpenGL/GLFeatures.h
+@@ -39,6 +39,7 @@
+ 	int gpuVendor;
+ 	char model[128];
+ 	int modelNumber;
++	bool isMesaPanfrost;  // Scoped trial gate; do not alter global vendor policies.
+ 
+ 	bool IsGLES;
+ 	bool IsCoreContext;
+diff --git a/Common/GPU/OpenGL/GLFeatures.cpp b/Common/GPU/OpenGL/GLFeatures.cpp
+--- a/Common/GPU/OpenGL/GLFeatures.cpp
++++ b/Common/GPU/OpenGL/GLFeatures.cpp
+@@ -163,6 +163,7 @@
+ 	// TODO: move this stuff to gpu_features.cpp
+ 	if (cvendor) {
+ 		const std::string vendor(StripSpaces(cvendor));
++		gl_extensions.isMesaPanfrost = vendor == "Mesa" && strstr(renderer, "Mali") != nullptr;
+ 		if (vendor == "NVIDIA Corporation"
+ 			|| vendor == "Nouveau"
+ 			|| vendor == "nouveau") {
+diff --git a/Common/GPU/OpenGL/GLRenderManager.cpp b/Common/GPU/OpenGL/GLRenderManager.cpp
+--- a/Common/GPU/OpenGL/GLRenderManager.cpp
++++ b/Common/GPU/OpenGL/GLRenderManager.cpp
+@@ -91,7 +91,13 @@
+ 		//	break;
+ 
+ 		default:
+-			bufferStrategy_ = GLBufferStrategy::SUBDATA;
++			// Mesa's Panfrost (Mali) waits for the GPU on glBufferSubData into a
++			// buffer that the previous frame still reads; an invalidating map
++			// can receive a fresh buffer object instead of waiting on old reads.
++			if (gl_extensions.isMesaPanfrost && gl_extensions.IsGLES && gl_extensions.GLES3)
++				bufferStrategy_ = GLBufferStrategy::INVALIDATE_UNMAP;
++			else
++				bufferStrategy_ = GLBufferStrategy::SUBDATA;
+ 		}
+ 	} else {
+ 		bufferStrategy_ = GLBufferStrategy::SUBDATA;
+@@ -505,8 +511,13 @@
+ 	}
+ 
+ 	if (!skipGLCalls_) {
++		// A SYNC task can remap a live write pointer inside the same frame;
++		// preserve earlier ranges rather than invalidating that buffer.
++		GLBufferStrategy strategy = bufferStrategy_;
++		if (task.runType == GLRRunType::SYNC && strategy == GLBufferStrategy::INVALIDATE_UNMAP)
++			strategy = GLBufferStrategy::FRAME_UNMAP;
+ 		for (auto iter : frameData.activePushBuffers) {
+-			iter->MapDevice(bufferStrategy_);
++			iter->MapDevice(strategy);
+ 		}
+ 	}
+ 
+diff --git a/Common/GPU/OpenGL/thin3d_gl.cpp b/Common/GPU/OpenGL/thin3d_gl.cpp
+--- a/Common/GPU/OpenGL/thin3d_gl.cpp
++++ b/Common/GPU/OpenGL/thin3d_gl.cpp
+@@ -586,6 +586,11 @@
+ 	caps_.anisoSupported = gl_extensions.EXT_texture_filter_anisotropic;
+ 	caps_.framebufferCopySupported = gl_extensions.OES_copy_image || gl_extensions.NV_copy_image || gl_extensions.EXT_copy_image || gl_extensions.ARB_copy_image;
+ 	caps_.framebufferBlitSupported = gl_extensions.NV_framebuffer_blit || gl_extensions.ARB_framebuffer_object || gl_extensions.GLES3;
++	// Mesa 24.0.9 Panfrost copies via CPU mappings; keep the existing
++	// blit/raster alternatives and only decline image copy when GLES3
++	// provides the actual blit path on this device.
++	if (gl_extensions.isMesaPanfrost && gl_extensions.IsGLES && gl_extensions.GLES3 && caps_.framebufferBlitSupported)
++		caps_.framebufferCopySupported = false;
+ 	caps_.framebufferDepthBlitSupported = caps_.framebufferBlitSupported;
+ 	caps_.framebufferStencilBlitSupported = caps_.framebufferBlitSupported;
+ 	caps_.depthClampSupported = gl_extensions.ARB_depth_clamp || gl_extensions.EXT_depth_clamp;
+@@ -1184,10 +1189,17 @@
+ 		Crash();
+ 	}
+ 
++	if (gl_extensions.isMesaPanfrost && (flags & UPDATE_DISCARD) && offset == 0 && size < buf->totalSize_) {
++		// The ordinary presentation uses four of twelve vertices; the
++		// remainder is unused. Full-range discard can let Panfrost replace
++		// the BO rather than wait. Other ranges/drivers retain their path.
++		uint8_t *dataCopy = new uint8_t[buf->totalSize_]();
++		memcpy(dataCopy, data, size);
++		renderManager_.BufferSubdata(buf->buffer_, 0, buf->totalSize_, dataCopy);
++		return;
++	}
+ 	uint8_t *dataCopy = new uint8_t[size];
+ 	memcpy(dataCopy, data, size);
+-	// if (flags & UPDATE_DISCARD) we could try to orphan the buffer using glBufferData.
+-	// But we're much better off using separate buffers per FrameData...
+ 	renderManager_.BufferSubdata(buf->buffer_, offset, size, dataCopy);
+ }
+ 

@@ -22,6 +22,10 @@ def check(folder: Path, offer: dict) -> dict:
         raise SystemExit("card.json is for another build")
     if set(plan["packs"]) != {c["part"] for c in offer["choices"]}:
         raise SystemExit("the build has other parts than the page offers")
+    if "tiles" not in plan:
+        raise SystemExit("the card has no room for the home tiles")
+    if offer.get("parts", {}).get("apps") and not plan.get("apps"):
+        raise SystemExit("the page offers apps and the card has none")
     wanted = {p["file"] for p in plan["parts"]} | {"card.json"}
     have = {p.name for p in folder.iterdir()}
     if wanted != have:

@@ -1,4 +1,4 @@
-/* The recent games list, end to end: the launcher's real event loop against a
+/* The Recent list, end to end: the launcher's real event loop against a
  * pretend card, one process for each menu, as on the handheld. The card keeps
  * its files between menus, /run is lost at a restart, and the power can go at
  * any write. Docs: docs/RECENT_GAMES.md. */
@@ -38,6 +38,7 @@ static struct card {
     struct file file[16];
     /* What the last menu did to the card, by file operation. */
     u32 log_opens, log_reads, log_writes, renames, syncs, setting_reads;
+    u32 picture_opens, picture_reads, language_opens;
     int cut_at, mutations; /* lose power after this many changes */
     u32 torn;              /* and keep only this much of the last write */
     int garbage;           /* fill the lost part with old card contents */
@@ -52,7 +53,7 @@ static u32 pad_count, pad_at, wakeups;
 static char power[128];
 static u64 power_bytes;
 static u32 pixels[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT];
-static int brightness;
+static int brightness, button_held;
 static u64 position[16];
 static int appending[16];
 
@@ -114,7 +115,9 @@ static long open_card(const char *path, long flags, int in_run) {
     struct file *f;
     int is_log = !strcmp(name, LOG);
     if (is_log) card->log_opens++;
+    if (!strcmp(name, "language") || !strcmp(name, "en")) card->language_opens++;
     if (!strcmp(name, "recent-games")) card->setting_reads += !(flags & O_CREAT);
+    if (strstr(path, "/scraper/")) card->picture_opens++;
     f = find(name, (flags & O_CREAT) != 0);
     if (!f) return -ENOENT;
     f->volatile_run = (u32)in_run;
@@ -140,7 +143,7 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         if (!strcmp(path, "/storage") || !strcmp(base(path), "roms") ||
             !strcmp(path, BIRD_DEVICE_BACKLIGHT_DIRECTORY) || !strcmp(base(path), "bird-data") ||
             !strcmp(base(path), "state")) return DIRECTORY;
-        if (strstr(path, "roms/")) return GAME;
+        if (strstr(path, "roms/") || strstr(path, "media/")) return GAME;
         return open_card(path, a2, a0 == RUN_DIRECTORY);
     case 35:
         f = find(base(path), 0);
@@ -162,6 +165,7 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
     case 29:
         if ((u64)a1 == FBIOGET_VSCREENINFO) *(struct fb_var_screeninfo *)a2 = fb_var;
         else if ((u64)a1 == FBIOGET_FSCREENINFO) *(struct fb_fix_screeninfo *)a2 = fb_fix;
+        else if (a0 == PAD && (u64)a1 == EVIOCGKEY_HELD) memset((void *)a2, button_held, 96);
         else return -22;
         return 0;
     case 222: return a4 == FB ? (long)pixels : -ENOENT;
@@ -195,6 +199,7 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         if (a0 == LIGHT) return snprintf((char *)a1, (size_t)a2, "%d\n", brightness) > 0 ? 4 : 0;
         if (!f) return 0;
         if (!strcmp(f->name, LOG)) card->log_reads++;
+        if (strstr(f->name, ".pix")) card->picture_reads++;
         left = (u64)a3 < f->size ? f->size - (u64)a3 : 0;
         if (left > (u64)a2) left = (u64)a2;
         memcpy((void *)a1, f->data + a3, left);
@@ -260,11 +265,32 @@ static void list_open(void) {
     expect(view == VIEW_RECENT && selection == 0U, "the list isn't open on its first game");
     expect(recent_loaded && recent_shown() == wanted_count, "the list has the wrong length");
     for (u32 i = 0; i < wanted_count; i++)
-        expect(recent_games[i] == wanted[i], "the list has the wrong game or order");
+        expect(recent_items[i] == wanted[i], "the list has the wrong thing or order");
 }
 static void in_games(void) { expect(view == VIEW_GAMES, "not back in the game's own list"); }
-static void at_home(void) { expect(view == VIEW_MAIN && selection == 0U, "not at Home"); }
-static void on_tools(void) { expect(view == VIEW_TOOLS, "not in Tools"); }
+static void at_home(void) { expect(view == VIEW_MENU && !menu_page && selection == 0U, "not at Home"); }
+static void on_recent_tile(void) {
+    expect(view == VIEW_MENU && !menu_page && selected_node() == MENU_NODE_RECENT, "not on the Recent tile");
+}
+/* The tips of < and > around the value of the selected row, and nothing on a
+ * row that opens something. */
+static int chevrons(u32 row, u32 letters, u32 value_at) {
+    int y = MENU_CONTENT_Y + (int)row * MENU_ROW_SPACING + 5 + 10;
+    u32 back = pixels[(u32)(y - 9) * RG34XX_FB_WIDTH + (u32)MENU_ROW_LEFT + 2U];
+    return (pixels[(u32)y * RG34XX_FB_WIDTH + (u32)MENU_TEXT_X + (value_at - 1U) * 18U + 4U] != back) +
+           (pixels[(u32)y * RG34XX_FB_WIDTH + (u32)MENU_TEXT_X + letters * 18U + 10U] != back);
+}
+static void value_marked(void) {
+    const char *text = current_selected_text();
+    expect(chevrons(selection, (u32)strlen(text), (u32)strlen(menu_node[selected_node()].label) + 2U) == 2,
+           "no chevrons around the value");
+}
+static void on_page(void) {
+    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_CONTENT, "not back on the page it was opened from");
+}
+static void on_hardware(void) {
+    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_HARDWARE, "not back on the page of the app");
+}
 static void nothing_read(void) { expect(!card->log_opens, "the log was opened, although the list came along"); }
 static void read_once(void) { expect(card->log_opens == 1 && card->log_reads == 1, "not one read of the log"); }
 static void one_append(void) {
@@ -279,14 +305,28 @@ static void compacted(void) {
     wakeups = 0;
 }
 static void stays_quiet(void) { expect(wakeups <= 1, "the idle menu woke up"); }
-static void at_recent_row(void) { view = VIEW_TOOLS; selection = TOOL_RECENT; }
-static void one_page(void) { expect(recent_shown() == 9U && !recent_pages(), "not one screen"); }
-static void two_pages(void) { expect(recent_shown() == 18U && recent_pages(), "not two screens"); }
+static void at_recent_row(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, MENU_NODE_MANAGE_CONTENT_RECENT);
+}
+static void at_tester(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_HARDWARE, MENU_NODE_MANAGE_HARDWARE_TESTER);
+}
+static void at_wifi(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI);
+}
+static void at_song(void) {
+    view = VIEW_MEDIA_ENTRIES;
+    media_section = CATALOG_MEDIA_SECTION_LISTEN;
+    active_media_category = 0U;
+    selection = 1U;
+}
+static void one_page(void) { expect(recent_shown() == 9U && !view_has_pages(), "not one screen"); }
+static void two_pages(void) { expect(recent_shown() == 18U && view_has_pages(), "not two screens"); }
 static void four_pages(void) { expect(recent_shown() == 36U, "not four screens"); }
-static void label_off(void) { expect(!strcmp(tools_item[TOOL_RECENT], "RECENT GAMES: OFF"), "wrong label"); }
-static void label_9(void) { expect(!strcmp(tools_item[TOOL_RECENT], "RECENT GAMES: 9"), "wrong label"); }
-static void label_18(void) { expect(!strcmp(tools_item[TOOL_RECENT], "RECENT GAMES: 18"), "wrong label"); }
-static void label_36(void) { expect(!strcmp(tools_item[TOOL_RECENT], "RECENT GAMES: 36"), "wrong label"); }
+static void label_off(void) { expect(!strcmp(current_selected_text(), "RECENT LIST  OFF"), "wrong label"); }
+static void label_9(void) { expect(!strcmp(current_selected_text(), "RECENT LIST  9"), "wrong label"); }
+static void label_18(void) { expect(!strcmp(current_selected_text(), "RECENT LIST  18"), "wrong label"); }
+static void label_36(void) { expect(!strcmp(current_selected_text(), "RECENT LIST  36"), "wrong label"); }
 
 #define RUN(want, ...) run((const struct step[]){ __VA_ARGS__, { (u64)-1, done } }, want)
 
@@ -296,6 +336,7 @@ static void run(const struct step *script, int want) {
     pid_t pid;
     card->log_opens = card->log_reads = card->log_writes = card->renames = 0;
     card->syncs = card->setting_reads = 0;
+    card->picture_opens = card->picture_reads = card->language_opens = 0;
     card->mutations = 0;
     fflush(stdout);
     pid = fork();
@@ -337,8 +378,8 @@ static void want(u32 count, const u32 *list) {
 static void from_play_to_resume(void) {
     scenario = "a new card";
     new_card();
-    wanted_count = 0;
-    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, press_menu}, {6003, at_home}, {6004, done});
+    /* Nothing was opened yet, so there is no list to show. */
+    RUN(0, {6000, press_menu}, {6001, at_home}, {6004, done});
 
     scenario = "playing";
     play(0);
@@ -356,18 +397,36 @@ static void from_play_to_resume(void) {
     WANT(1, 2, 0);
     RUN(ACTION_LAUNCH, {6000, press_menu}, {6001, press_down}, {6002, press_a});
     one_append();
-    RUN(0, {5000, list_open}, {6001, nothing_read}, {6002, press_b}, {6003, at_home}, {6004, done});
+    RUN(0, {5000, list_open}, {6001, nothing_read}, {6002, press_b}, {6003, on_recent_tile}, {6004, done});
 
     scenario = "after a restart";
     restart();
     RUN(0, {6000, read_once}, {6001, press_menu}, {6002, list_open}, {6003, read_once}, {6004, done});
 
-    scenario = "after a tool";
+    scenario = "an app, a song and the games in one list";
     RUN(ACTION_INPUT_TESTER, {6000, at_recent_row}, {6001, press_menu}, {6002, list_open},
-        {6003, press_menu}, {6004, on_tools}, {6005, press_down}, {6006, press_down}, {6007, press_a});
+        {6003, press_menu}, {6004, on_page}, {6005, at_tester}, {6006, press_a});
+    RUN(ACTION_LAUNCH, {6000, on_hardware}, {6001, at_song}, {6002, press_a});
+    wanted_count = 5;
+    wanted[0] = ITEM_MEDIA | 1U;
+    wanted[1] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
+    for (u32 i = 0; i < 3U; i++) wanted[i + 2U] = games[(const u32[]){1, 2, 0}[i]];
+    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, nothing_read}, {6003, done});
+    restart();
+    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
+    /* Opened from the list, the app moves up and is there once. */
+    RUN(ACTION_INPUT_TESTER, {6000, list_open}, {6001, press_down}, {6002, press_a});
+    wanted[0] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
+    wanted[1] = ITEM_MEDIA | 1U;
+    RUN(0, {5000, list_open}, {6000, done});
+    /* A settings screen is not activity. */
+    RUN(ACTION_WIFI, {6000, at_wifi}, {6001, press_a});
+    restart();
+    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
+    restart();
     put("recent-games", "2\n");
-    want(2, (u32[]){1, 2});
-    RUN(0, {6000, on_tools}, {6001, press_menu}, {6002, list_open}, {6003, done});
+    wanted_count = 2;
+    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
 }
 
 static void on_the_handheld(void) {
@@ -382,9 +441,9 @@ static void on_the_handheld(void) {
         f->size += (u32)strlen(line);
     }
     RUN(0, {6000, press_menu}, {6001, one_page}, {6002, press_menu}, {6003, at_recent_row},
-        {6004, press_a}, {6005, label_18}, {6006, press_menu}, {6007, two_pages}, {6008, press_menu},
-        {6009, on_tools}, {6010, press_a}, {6011, label_36}, {6012, press_menu}, {6013, four_pages},
-        {6014, press_menu}, {6015, press_a}, {6016, label_off}, {6017, press_menu}, {6018, on_tools},
+        {6004, press_a}, {6005, label_18}, {6005, value_marked}, {6006, press_menu}, {6007, two_pages}, {6008, press_menu},
+        {6009, on_page}, {6010, press_a}, {6011, label_36}, {6012, press_menu}, {6013, four_pages},
+        {6014, press_menu}, {6015, press_a}, {6016, label_off}, {6017, press_menu}, {6018, on_page},
         {6019, done});
     f = find("recent-games", 0);
     expect(f && f->size == 1 && f->data[0] == '0', "off was not saved");
@@ -413,8 +472,9 @@ static void on_the_handheld(void) {
 static void brightness_chord(void) {
     scenario = "Menu and a volume key";
     new_card();
-    put(LOG, "");
-    wanted_count = 0;
+    play(0);
+    restart();
+    WANT(0);
     RUN(0, {6000, hold_menu}, {6001, list_open}, {6100, backlight_moved}, {6101, at_home},
         {6200, backlight_moved}, {6201, at_home}, {6300, release_menu}, {6301, at_home},
         {6400, press_menu}, {6401, list_open}, {6500, backlight_moved}, {6501, list_open},
@@ -547,6 +607,559 @@ static void power_cuts(void) {
     printf("ok - %u power cuts kept every earlier game\n", cuts);
 }
 
+/* The early menu does this when the card is ready, see
+ * launcher-runtime-host.c. */
+static void card_ready(void) { take_resume_note(); }
+static void card_ready_while_held(void) { button_held = 1; take_resume_note(); }
+static void note_gone(void) { expect(!find("resume", 0), "the note is still there"); }
+static void on_game(void) {
+    expect(view == VIEW_GAMES && item_on_row(selection) == games[start_row], "not on the game's row");
+}
+
+static void go_on_after_power_off(void) {
+    char note[256];
+    scenario = "a game saved at power off";
+    for (u32 i = 0; i < 8U; i++) {
+        new_card();
+        play(i ? 0 : 1);
+        restart();
+        start_row = i;
+        snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[i]));
+        put("resume", note);
+        RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+        note_gone();
+        /* Leaving it ends on its row, and it was opened like any other. */
+        want(2, (const u32[]){ i, i ? 0 : 1 });
+        RUN(0, {5000, on_game}, {6000, press_menu}, {6001, list_open}, {6002, done});
+        restart();
+        RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    }
+    scenario = "someone is at the buttons";
+    put("resume", note);
+    RUN(0, {6000, press_a}, {6001, press_b}, {6002, card_ready}, {6003, at_home}, {6004, done});
+    note_gone();
+    put("resume", note);
+    RUN(0, {6000, card_ready_while_held}, {6001, at_home}, {6002, done});
+    note_gone();
+    scenario = "a note cut short by a power cut";
+    snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
+    for (size_t length = strlen(note) - 1U; length; length--) {
+        note[length] = 0;
+        put("resume", note);
+        RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+        note_gone();
+    }
+    scenario = "a note nobody can use";
+    for (u32 i = 0; i < 5; i++) {
+        put("resume", (const char *[]){ "", "\n", "/storage/roms/GB/Gone.gb\n", "system:GB\n", "menu-quit-sleep\n" }[i]);
+        RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+        note_gone();
+    }
+}
+
+static void jump_next(void) { key(H700_BTN_TR2, 1); key(H700_BTN_TR2, 0); }
+static void jump_back(void) { key(H700_BTN_TL2, 1); key(H700_BTN_TL2, 0); }
+static u32 row_before;
+static void list_top(void) {
+    view = VIEW_GAMES;
+    selection = row_before = 0U;
+    for (u32 i = 0; i < catalog.system_count; i++)
+        if (catalog_system_entry_count(i) > catalog_system_entry_count(active_system)) active_system = i;
+}
+static int starts_group(u32 row) { return !row || letter_on_row(row) != letter_on_row(row - 1U); }
+static void jumped_next(void) {
+    expect(starts_group(selection), "not on the first game of a letter");
+    for (u32 row = row_before + 1U; row < (selection ? selection : current_count()); row++)
+        expect(!starts_group(row), "a letter was skipped");
+    row_before = selection;
+}
+static void jumped_back(void) {
+    expect(starts_group(selection), "not back on the first game of a letter");
+    for (u32 row = selection + 1U; row < (row_before ? row_before : current_count()); row++)
+        expect(!starts_group(row), "a letter was skipped on the way back");
+    row_before = selection;
+}
+static void inside_letter(void) {
+    while (starts_group(selection)) selection++;
+    row_before = selection;
+}
+static void menu_stays(void) { expect(view == VIEW_MENU && !selection, "the shoulder button moved the menu"); }
+
+static void by_letter(void) {
+    static struct step script[140];
+    u32 n = 0;
+    scenario = "by letter";
+    new_card();
+    RUN(0, {6000, jump_next}, {6001, menu_stays}, {6002, jump_back}, {6003, menu_stays}, {6004, done});
+    script[n++] = (struct step){6000, list_top};
+    for (u32 i = 0; i < 60; i++) {
+        script[n] = (struct step){6001 + n, i < 30 ? jump_next : jump_back}; n++;
+        script[n] = (struct step){6001 + n, i < 30 ? jumped_next : jumped_back}; n++;
+    }
+    script[n] = (struct step){6001 + n, inside_letter}; n++;
+    script[n] = (struct step){6001 + n, jump_back}; n++;
+    script[n] = (struct step){6001 + n, jumped_back}; n++;
+    script[n] = (struct step){6001 + n, done};
+    run(script, 0);
+}
+
+/* Rows that installed apps bring (docs/MENU.md). */
+#define APPS "installed.tsv"
+static void on_row(u32 page, const char *label) {
+    expect(view == VIEW_MENU && menu_page == page && !strcmp(current_selected_text(), label),
+           label);
+}
+static u32 app(const char *address) {
+    return find_item(address, (u32)strlen(address));
+}
+static void open_page(u32 page) { (void)go_to_menu_page(page, 0U); }
+static void at_tools(void) { open_page(MENU_NODE_TOOLS); }
+static void at_music(void) { open_page(MENU_NODE_CREATE_MUSIC); }
+static void at_favorites(void) { view = VIEW_FAVORITES; selection = 0U; }
+static void press_y(void) { key(BTN_NORTH, 1); key(BTN_NORTH, 0); }
+static void press_r1(void) { key(H700_BTN_TR, 1); key(H700_BTN_TR, 0); }
+static void on_clock(void) {
+    on_row(MENU_NODE_TOOLS, "CLOCK");
+    expect(!chevrons(selection, 5U, 7U), "chevrons on a row that opens an app");
+}
+static void on_timer(void) { on_row(MENU_NODE_TOOLS, "TIMER"); }
+static void on_kerf(void) { on_row(MENU_NODE_CREATE_MUSIC, "KERF"); }
+static void music_gone(void) { expect(view == VIEW_MENU && !menu_page && selected_node() == MENU_NODE_CREATE,
+                                      "an emptied page did not lead back to its root"); }
+static void no_apps(void) {
+    expect(menu_node_count == MENU_NODE_COUNT, "a row without an app");
+    expect(!menu_node_leads_somewhere(MENU_NODE_TOOLS) && !menu_node_leads_somewhere(MENU_NODE_CREATE) &&
+               !menu_node_leads_somewhere(MENU_NODE_CREATE_MUSIC), "a page without anything on it");
+}
+static void rows_in_place(void) {
+    u32 clock = app("app:clock"), radio = app("app:radio"), manager = app("app:manager");
+    expect(menu_node_count == MENU_NODE_COUNT + 6U, "the wrong number of app rows");
+    expect(app("app:clock/timer") != ITEM_NONE && app("app:broken") == ITEM_NONE, "the wrong rows");
+    /* A page this build does not have, and one nothing may be put on. */
+    expect(menu_node[app("app:kerf") & ITEM_INDEX].parent == MENU_NODE_CREATE_MUSIC &&
+               menu_node[app("app:later") & ITEM_INDEX].parent == MENU_NODE_TOOLS &&
+               menu_node[manager & ITEM_INDEX].parent == MENU_NODE_MANAGE_CONTENT, "on the wrong page");
+    expect(item_can_be_recent(clock) && item_can_be_favorite(clock) && item_can_be_favorite(radio) &&
+               !item_can_be_recent(manager) && !item_can_be_favorite(manager), "wrong lists");
+}
+/* An app on Listen comes before the albums, and the albums still open. */
+static void listen_starts_with_radio(void) {
+    media_section = CATALOG_MEDIA_SECTION_LISTEN;
+    view = VIEW_MEDIA_CATEGORIES;
+    selection = 0U;
+    expect(!strcmp(current_selected_text(), "RADIO") && current_count() == 1U + catalog.listen_count &&
+               item_on_row(1U) == (ITEM_CATEGORY | catalog.listen_first) &&
+               item_on_row(current_count()) == ITEM_NONE, "Listen has the wrong rows");
+}
+static void first_album(void) {
+    expect(view == VIEW_MEDIA_CATEGORIES && selection == 1U, "not back on the album");
+}
+static void in_album(void) {
+    expect(view == VIEW_MEDIA_ENTRIES && active_media_category == catalog.listen_first, "the wrong album opened");
+}
+static void on_radio(void) {
+    expect(view == VIEW_MEDIA_CATEGORIES && selection == 0U, "not back on RADIO");
+}
+static void like_a_full_picture(void) {
+    static u32 now[sizeof(pixels) / 4U];
+    memcpy(now, pixels, sizeof(pixels));
+    draw_screen();
+    expect(!memcmp(now, pixels, sizeof(pixels)), "the screen differs from a full picture");
+}
+static void on_tenth(void) { on_row(MENU_NODE_TOOLS, "APP 9"); expect(view_has_pages(), "no second page"); }
+static void on_last(void) { on_row(MENU_NODE_TOOLS, "APP 31"); }
+static void favorite_clock(void) {
+    expect(favorites_loaded && favorite_rows() == 1U && favorite_item(0U) == app("app:clock"), "CLOCK is no favorite");
+}
+static void press_up(void) { key(BTN_DPAD_UP, 1); key(BTN_DPAD_UP, 0); }
+static void redraw(void) { draw_screen(); }
+static void nothing_left_but_games(void) {
+    expect(favorites_loaded && !favorite_rows() && recent_count == 2U, "a removed app is still in a list");
+}
+static void nothing_left(void) {
+    expect(favorites_loaded && !favorite_rows() && recent_loaded && recent_count == 1U,
+           "a removed app is still in a list");
+}
+static int holds(const char *name, const char *text) {
+    struct file *f = find(name, 0);
+    if (!f || f->size >= sizeof(f->data)) return 0;
+    f->data[f->size] = 0;
+    return strstr(f->data, text) != 0;
+}
+static void app_line(char *text, size_t size, const char *address, const char *page, const char *label) {
+    size_t used = strlen(text);
+    snprintf(text + used, size - used, "row\t%s\t%s\t%s\n", address, page, label);
+}
+
+static void installed_apps(void) {
+    static const char apps[] =
+        "bird-apps 1\n"
+        "app\tclock\t1.0\tsomething the menu does not read\n"
+        "row\tclock\ttools.clock\tCLOCK\n"
+        "row\tclock/timer\ttools\tTIMER\n"
+        "on\tboot\tclock\n"
+        "row\tkerf\tcreate.music.trackers\tKERF\n"
+        "row\tradio\tlisten\tRADIO\n"
+        "row\tmanager\tmanage.content\tMANAGER\n"
+        "row\tlater\tquit\tLATER\n";
+    static const char *const broken[] = {
+        "row\tclock\ttools\tTWICE\n", "row\tportmaster\ttools\tA FIXED NAME\n",
+        "row\tBroken\ttools\tX\n", "row\tbroken\ttools\n", "row\tbroken\ttools\t\n",
+        "row\tbroken\ttools\tsmall\n", "row\tbroken\ttools\tMORE THAN 18 LETTERS\n",
+        "row\tbroken\ttools\tX\tY\n", "row\tbroken/\ttools\tX\n", "row\t/broken\ttools\tX\n",
+        "row\tbroken/a/b\ttools\tX\n", "row\t\ttools\tX\n", "row\n", "\n",
+        "row\tbroken-broken-broken-broken-broken-broken\ttools\tX\n",
+    };
+    static char text[8193];
+    size_t used;
+    u32 lines = 8U;
+
+    scenario = "no app";
+    new_card();
+    RUN(0, {5000, no_apps}, {6000, no_apps}, {6001, done});
+
+    scenario = "installed apps";
+    snprintf(text, sizeof(text), "%s", apps);
+    for (u32 i = 0; i < sizeof(broken) / sizeof(broken[0]); i++, lines++)
+        strcat(text, broken[i]);
+    used = strlen(text);
+    snprintf(text + used, sizeof(text) - used, "end\t%u\n", lines);
+    put(APPS, text);
+    RUN(ACTION_OPEN_APP, {5000, rows_in_place}, {6000, at_tools}, {6001, on_clock}, {6002, press_y},
+        {6003, favorite_clock}, {6004, press_down}, {6005, on_timer}, {6006, press_a});
+    expect(holds("bird-launch-request", "clock/timer\n") && find("bird-launch-request", 0)->size == 12U,
+           "the request does not say which app");
+    expect(holds("favorites.txt", "app:clock\n") && holds(LOG, "app:clock/timer\n"), "not saved by address");
+    RUN(ACTION_OPEN_APP, {5000, on_timer}, {5001, like_a_full_picture}, {5002, favorite_clock},
+        {6000, at_music}, {6001, on_kerf}, {6002, press_a});
+    expect(holds("bird-launch-request", "kerf\n"), "the wrong app was asked for");
+    RUN(ACTION_OPEN_APP, {5000, on_kerf}, {6000, listen_starts_with_radio}, {6001, press_down},
+        {6002, press_a}, {6003, in_album}, {6004, press_b}, {6005, first_album},
+        {6006, listen_starts_with_radio}, {6007, press_a});
+    RUN(0, {5000, on_radio}, {6000, press_b}, {6001, press_menu}, {6002, done});
+    play(0);
+
+    scenario = "half a list of apps";
+    text[used] = 0;
+    for (u32 i = 0; i < 5U; i++) {
+        text[used] = 0;
+        strcat(text, (const char *[]){ "", "end\t", "end\t99\n", "end\t23", "end\t23\nrow\n" }[i]);
+        put(APPS, text);
+        restart();
+        RUN(0, {6000, no_apps}, {6001, done});
+    }
+
+    /* The app is gone, and so are its row and entries. Its lines stay. */
+    scenario = "a removed app";
+    put(APPS, "bird-apps 1\nend\t0\n");
+    restart();
+    RUN(0, {6000, nothing_left}, {6001, at_favorites}, {6002, press_b}, {6003, done});
+    play(1);
+    expect(holds("favorites.txt", "app:clock\n") && holds(LOG, "app:clock/timer\n"), "a line of the person is lost");
+    snprintf(text, sizeof(text), "%send\t8\n", apps);
+    put(APPS, text);
+    RUN(0, {6000, favorite_clock}, {6001, done});
+
+    /* Removed while its menu was away, as the store does. */
+    scenario = "an app removed from its own page";
+    RUN(ACTION_OPEN_APP, {6000, at_music}, {6001, press_a});
+    put(APPS, "bird-apps 1\nend\t0\n");
+    RUN(0, {5000, music_gone}, {5001, like_a_full_picture}, {6000, no_apps}, {6001, nothing_left_but_games},
+        {6002, done});
+    put(APPS, text);
+    RUN(ACTION_OPEN_APP, {6000, at_tools}, {6001, press_down}, {6002, press_a});
+    put(APPS, "bird-apps 1\nrow\tkerf\tcreate.music\tKERF\nrow\tclock\ttools\tCLOCK\nend\t2\n");
+    /* The star comes with the next move, as for every other row. */
+    RUN(0, {5000, on_clock}, {6000, favorite_clock}, {6001, press_down}, {6002, like_a_full_picture},
+        {6003, done});
+
+    scenario = "more apps than fit a page";
+    snprintf(text, sizeof(text), "bird-apps 1\n");
+    for (u32 i = 0; i < 40U; i++) {
+        char address[16], label[16];
+        snprintf(address, sizeof(address), "app-%u", i);
+        snprintf(label, sizeof(label), "APP %u", i);
+        app_line(text, sizeof(text), address, "tools", label);
+    }
+    strcat(text, "end\t40\n");
+    put(APPS, text);
+    RUN(ACTION_OPEN_APP, {6000, at_tools}, {6001, press_r1}, {6002, on_tenth}, {6004, press_a});
+    RUN(0, {5000, on_tenth}, {5001, like_a_full_picture}, {6000, press_down}, {6001, like_a_full_picture},
+        {6002, at_tools}, {6003, redraw}, {6004, press_r1}, {6005, like_a_full_picture}, {6006, at_tools},
+        {6007, redraw}, {6008, press_up}, {6009, on_last}, {6010, like_a_full_picture}, {6011, done});
+    printf("ok - installed apps bring their rows, and leave nothing in the menu when they go\n");
+}
+
+/* A game's picture beside the list (docs/MENU.md). Four games in a row: a
+ * large picture with details, none, a small one, and one that is not listed. */
+static u32 shelf;
+static u32 kept_screen[sizeof(pixels) / 4U];
+static void on_shelf(u32 row) {
+    view = VIEW_GAMES;
+    active_system = catalog_entry_system(shelf);
+    selection = shelf - catalog_system_first(active_system) + row;
+    draw_interactive_screen();
+    key(0x2ff, 1); /* no button of ours: only ends the wait */
+}
+static void at_shelf(void) { on_shelf(0U); }
+static void at_shelf_none(void) { on_shelf(1U); }
+static void keep_screen(void) { memcpy(kept_screen, pixels, sizeof(pixels)); }
+static void same_screen(void) {
+    expect(!memcmp(kept_screen, pixels, sizeof(pixels)), "the closed menu left something behind");
+}
+static void at_home_again(void) {
+    view = VIEW_MENU;
+    menu_page = 0U;
+    selection = 0U;
+    draw_interactive_screen();
+}
+static void closed(void) { expect(beside == BESIDE_CLOSED && frame_x == FRAME_HOME_X, "the list is not in the middle"); }
+static void nothing_opened(void) { expect(!card->picture_opens, "a picture file was opened"); }
+static void sliding(void) { expect(beside == BESIDE_SLIDING, "the list is not moving"); }
+static u32 at_pixel(int x, int y) { return pixels[y * (int)RG34XX_FB_WIDTH + x]; }
+static void open_large(void) {
+    expect(beside == BESIDE_OPEN && picture_width == 288U && picture_height == 272U, "the large picture is not open");
+    expect(at_pixel(BESIDE_X + 8, PICTURE_TOP) == 0xff0000U && at_pixel(BESIDE_X + 295, PICTURE_TOP + 271) == 0xff0000U,
+           "the picture is not where it belongs");
+    like_a_full_picture();
+}
+static void open_none(void) {
+    expect(beside == BESIDE_OPEN && !picture_width && picture_item == shelf + 1U, "the list did not stay at the left");
+    like_a_full_picture();
+}
+static void open_small(void) {
+    expect(beside == BESIDE_OPEN && picture_width == 100U && picture_item == shelf + 2U, "the small picture is not open");
+    like_a_full_picture();
+}
+static void still_large(void) { expect(picture_item == shelf, "a picture was read before the highlight rested"); }
+static void open_empty(void) { expect(beside == BESIDE_OPEN && picture_item != shelf, "not open from its first picture"); }
+static void cut_short(void) {
+    expect(beside == BESIDE_OPEN && selection + catalog_system_first(active_system) == shelf + 1U,
+           "a press did not end the slide and move at once");
+}
+static void one_read_each(void) { expect(card->picture_reads == 2U, "more than two reads for a picture"); }
+static void quiet(void) { wakeups = 0; }
+static void pictures_row(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_PICTURES);
+    expect(!strncmp(current_selected_text(), "PICTURES  ", 10), "no row for the pictures");
+}
+static void no_pictures_row(void) {
+    expect(node_is_hidden(MENU_NODE_MANAGE_APPEARANCE_PICTURES), "a setting without its app");
+}
+static void pictures_are_off(void) { expect(!strcmp(current_selected_text(), "PICTURES  OFF"), "not off"); }
+
+static void pictures_behind(void) { expect(!strcmp(current_selected_text(), "PICTURES  BEHIND"), "not behind"); }
+static void pictures_in_rows(void) { expect(!strcmp(current_selected_text(), "PICTURES  IN ROWS"), "not in rows"); }
+static int is_red(int x, int y) { return (at_pixel(x, y) & 0xffffU) == 0U && at_pixel(x, y) >> 16 > 80U; }
+static void large_behind(void) {
+    expect(beside == BESIDE_CLOSED && behind && is_red(0, 0) && is_red(719, 479) && is_red(300, 90) &&
+               is_red(159, 200) && is_red(165, MENU_HELP_Y) && !is_red(300, 200), "the picture is not behind the menu");
+    like_a_full_picture();
+}
+static void none_behind(void) {
+    expect(!behind && picture_item == shelf + 1U && !is_red(0, 0) && !is_red(165, MENU_HELP_Y), "the wallpaper is not back");
+    like_a_full_picture();
+}
+static int thumbs(void) {
+    int count = 0;
+    for (u32 row = 0; row < MENU_PAGE_ROWS; row++)
+        count += at_pixel(MENU_ROW_LEFT + ROW_PICTURE_X + ROW_PICTURE_WIDTH / 2,
+                          MENU_CONTENT_Y + (int)row * MENU_ROW_SPACING + 16) == 0xff0000U;
+    return count;
+}
+static void no_small_ones(void) { expect(!thumbs() && row_text_x() > MENU_TEXT_X, "small pictures before the rest"); }
+static void two_small_ones(void) {
+    expect(thumbs() == 2 && !beside && !behind, "not the two small pictures");
+    like_a_full_picture();
+}
+static void read_no_more(void) { expect(card->picture_reads == 2U, "a small picture was read twice"); }
+
+static void put_pictures(const char *system, u64 serial, int copy) {
+    static u64 table[64];
+    struct art_head *head = (struct art_head *)table;
+    struct art_entry *entry = (struct art_entry *)(head + 1);
+    struct art_about about = { .year = 2001, .players = 2, .genre = "Puzzle", .developer = "Somebody" };
+    char name[48];
+    struct file *f;
+    memset(table, 0, sizeof(table));
+    *head = (struct art_head){ .magic = ART_MAGIC, .serial = serial, .count = 3U };
+    entry[0] = (struct art_entry){ .game = art_hash(catalog_entry_path(shelf)), .at = 1U, .width = 288U,
+                                   .height = 272U, .about = 0x58U };
+    entry[1] = (struct art_entry){ .game = art_hash(catalog_entry_path(shelf + 1U)) };
+    entry[2] = (struct art_entry){ .game = art_hash(catalog_entry_path(shelf + 2U)), .at = 0x59U, .width = 100U,
+                                   .height = 60U };
+    for (u32 i = 0; i < 3U; i++)
+        for (u32 k = i + 1U; k < 3U; k++)
+            if (entry[k].game < entry[i].game) {
+                struct art_entry other = entry[i];
+                entry[i] = entry[k];
+                entry[k] = other;
+            }
+    head->sum = art_sum(head);
+    snprintf(name, sizeof(name), "%s.%c", system, copy ? 'b' : 'a');
+    f = find(name, 1);
+    f->size = f->synced = sizeof(*head) + 3U * sizeof(*entry);
+    memcpy(f->data, table, f->size);
+    snprintf(name, sizeof(name), "%s.pix", system);
+    f = find(name, 1);
+    f->size = f->synced = 60000U;
+    memset(f->data, 0, f->size);
+    for (u32 i = 512U; i < f->size; i += 8U) f->data[i + 1U] = (char)0xf8; /* red */
+    memcpy(f->data + 0x58 * 512, &about, sizeof(about));
+    expect(art_offset(&(struct art_entry){ .at = 0x59U, .width = 100U, .height = 60U }, 1) + 300U < f->size, "short");
+}
+
+static void game_pictures(void) {
+    static const char scraper[] = "bird-apps 1\nrow\tscraper\tmanage.content\tSCRAPER\nend\t1\n";
+    char system[32], name[48];
+    struct file *f;
+    for (shelf = 0U; catalog_entry_system(shelf) != catalog_entry_system(shelf + 5U); shelf++) {}
+    snprintf(system, sizeof(system), "%s", catalog_entry_path(shelf) + sizeof(CATALOG_GAME_ROOT));
+    *strchr(system, '/') = 0;
+
+    scenario = "pictures without the scraper";
+    new_card();
+    put_pictures(system, 1U, 0);
+    RUN(0, {6000, at_shelf}, {6500, closed}, {6501, no_pictures_row}, {6502, nothing_opened}, {6503, done});
+
+    scenario = "a card without pictures";
+    new_card();
+    put(APPS, scraper);
+    RUN(0, {6000, at_home_again}, {6001, nothing_opened}, {6002, at_shelf}, {6003, keep_screen}, {6900, closed},
+        {6901, same_screen}, {6902, press_down}, {8000, closed}, {8001, done});
+
+    scenario = "the list slides";
+    new_card();
+    put(APPS, scraper);
+    put_pictures(system, 1U, 0);
+    RUN(0, {6000, at_home_again}, {6001, keep_screen}, {6002, at_shelf}, {6003, press_down},
+        {6004, press_up}, {6100, nothing_opened}, {6101, closed}, {6200, sliding}, {6500, open_large},
+        {6501, one_read_each}, {6502, press_down}, {6600, still_large}, {6700, open_none}, {6701, press_down},
+        {6900, open_small}, {6901, press_down}, {7200, like_a_full_picture}, {7201, at_home_again}, {7202, closed},
+        {7203, same_screen}, {7204, at_shelf}, {7205, press_down}, {7206, press_up}, {7400, sliding},
+        {7401, press_down}, {7402, cut_short}, {7403, like_a_full_picture}, {7700, open_none}, {7701, quiet},
+        {90000, press_down}, {90010, done});
+    scenario = "back from a game with the list at the left";
+    RUN(ACTION_LAUNCH, {6000, at_shelf}, {7000, open_large}, {7001, press_a});
+    RUN(0, {5000, open_empty}, {5001, like_a_full_picture}, {6000, open_large}, {6001, at_home_again},
+        {6002, keep_screen}, {6003, redraw}, {6004, same_screen}, {6005, closed}, {6006, done});
+
+    scenario = "the newest whole table";
+    put_pictures(system, 2U, 1);
+    snprintf(name, sizeof(name), "%s.b", system);
+    f = find(name, 0);
+    f->data[60] ^= 1;
+    restart();
+    RUN(0, {6000, at_shelf}, {7000, open_large}, {7001, done});
+    f->size = 40U;
+    RUN(0, {6000, at_shelf}, {7000, open_large}, {7001, done});
+    snprintf(name, sizeof(name), "%s.a", system);
+    find(name, 0)->data[60] ^= 1;
+    RUN(0, {6000, at_shelf}, {7000, closed}, {7001, done});
+    put_pictures(system, 3U, 0);
+
+    scenario = "pictures behind the menu";
+    RUN(0, {6000, pictures_row}, {6001, press_a}, {6002, pictures_behind}, {6003, at_home_again},
+        {6003, redraw}, {6004, keep_screen}, {6005, at_shelf}, {6100, closed}, {6300, large_behind}, {6301, press_down},
+        {6350, like_a_full_picture}, {6500, none_behind}, {6501, press_up}, {6700, large_behind},
+        {6701, at_home_again}, {6702, same_screen}, {6703, redraw}, {6704, same_screen}, {6705, done});
+    RUN(ACTION_LAUNCH, {6000, at_shelf}, {7000, large_behind}, {7001, press_a});
+    RUN(0, {5000, closed}, {6000, large_behind}, {6001, at_home_again}, {6002, keep_screen}, {6003, redraw},
+        {6004, same_screen}, {6005, done});
+
+    scenario = "small pictures in the rows";
+    restart();
+    RUN(0, {6000, pictures_row}, {6001, press_a}, {6002, pictures_in_rows}, {6003, at_shelf}, {6004, redraw}, {6004, no_small_ones},
+        {6100, no_small_ones}, {6300, two_small_ones}, {6301, press_down}, {6302, two_small_ones}, {6303, press_down},
+        {6304, press_down}, {6700, two_small_ones}, {6701, read_no_more}, {9500, like_a_full_picture},
+        {9501, at_home_again}, {9502, closed}, {9503, done});
+    RUN(ACTION_LAUNCH, {6000, at_shelf}, {7000, two_small_ones}, {7001, press_a});
+    RUN(0, {5000, no_small_ones}, {5000, like_a_full_picture}, {6000, two_small_ones}, {6001, done});
+
+    scenario = "pictures switched off";
+    restart();
+    RUN(0, {6000, pictures_row}, {6001, press_a}, {6002, pictures_are_off}, {6003, at_shelf_none},
+        {6004, press_up}, {7000, closed}, {7001, nothing_opened}, {7002, done});
+    restart();
+    RUN(0, {6000, at_shelf}, {7000, closed}, {7001, nothing_opened}, {7002, done});
+    printf("ok - a game's picture opens beside the list, and costs nothing without one\n");
+}
+
+/* The menu in another language (docs/MENU.md, Languages). */
+static void put_languages(void) {
+    static const char *const names[] = {"en", "es", "pt"};
+    for (u32 i = 0U; i < 3U; i++) {
+        char path[512];
+        struct file *f = find(names[i], 1);
+        FILE *file;
+        snprintf(path, sizeof(path), "%s/%s", BIRD_TEST_LANGUAGES, names[i]);
+        file = fopen(path, "rb");
+        expect(file != 0, "no language file");
+        f->size = f->synced = (u32)fread(f->data, 1, sizeof(f->data), file);
+        fclose(file);
+    }
+}
+static void at_language(void) { (void)go_to_menu_page(MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_LANGUAGE); draw_screen(); }
+static void at_dimming(void) { (void)go_to_menu_page(MENU_NODE_MANAGE_HARDWARE_DISPLAY, MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING); draw_screen(); }
+static void speaks(const char *play, const char *back) {
+    expect(!strcmp(menu_node[MENU_NODE_PLAY].label, play) && !strcmp(menu_word[WORD_BACK], back), "the wrong language");
+    like_a_full_picture();
+}
+static void in_english(void) { speaks("PLAY", "BACK"); }
+static void in_spanish(void) { speaks("JUGAR", "VOLVER"); }
+static void in_brazil(void) { speaks("JOGAR", "VOLTAR"); }
+static void english_row(void) { expect(!strcmp(current_selected_text(), "LANGUAGE  ENGLISH"), "wrong label"); }
+static void spanish_row(void) { expect(!strcmp(current_selected_text(), "IDIOMA  ESPA" "lOL"), "wrong label"); }
+static void spanish_off(void) { expect(!strcmp(current_selected_text(), "ATENUAR MENk  NO"), "wrong value"); }
+static void saved_spanish(void) { expect(holds("language", "es"), "the language was not saved"); }
+static void nothing_saved(void) { expect(!find("language", 0), "English needs no file"); }
+static void no_language_read(void) { expect(!card->language_opens, "a menu after an app asked for its language"); }
+static void not_saved(void) {
+    expect(setting_failed && !strcmp(selected_note(), "SETTING NOT SAVED"), "a language that can't be read was taken");
+}
+
+static void languages(void) {
+    struct file *f;
+    scenario = "languages";
+    new_card();
+    put_languages();
+    RUN(0, {6000, in_english}, {6001, at_language}, {6002, english_row}, {6003, press_a}, {6004, spanish_row},
+        {6005, in_spanish}, {6006, saved_spanish}, {6007, press_b}, {6008, in_spanish}, {6009, press_b}, {6010, in_spanish},
+        {6011, at_dimming}, {6012, press_a}, {6013, spanish_off}, {6014, in_spanish}, {6015, done});
+    /* After an app it is right from the first picture, without asking the card. */
+    RUN(ACTION_INPUT_TESTER, {6000, at_tester}, {6001, press_a});
+    RUN(0, {0, in_spanish}, {6000, in_spanish}, {6001, no_language_read}, {6002, at_language}, {6003, press_a},
+        {6004, in_brazil}, {6005, press_a}, {6006, in_english}, {6007, english_row}, {6008, nothing_saved}, {6009, done});
+    RUN(ACTION_INPUT_TESTER, {6000, at_tester}, {6001, press_a});
+    RUN(0, {0, in_english}, {6000, no_language_read}, {6001, done});
+    /* A cold start draws first and asks the card behind the picture. */
+    put("language", "pt");
+    restart();
+    RUN(0, {0, in_english}, {6000, in_brazil}, {6001, done});
+    restart();
+    RUN(0, {0, at_dimming}, {6000, in_brazil}, {6001, done});
+    /* A word nobody knows, a file of another build, half a file and none. */
+    put("language", "xx");
+    restart();
+    RUN(0, {6000, in_english}, {6001, done});
+    for (u32 damage = 0U; damage < 3U; damage++) {
+        put_languages();
+        put("language", "es");
+        f = find("es", 0);
+        if (damage == 0U) f->data[9] ^= 1;
+        else if (damage == 1U) f->size /= 2U;
+        else f->name[0] = 0;
+        restart();
+        RUN(0, {6000, in_english}, {6001, at_language}, {6003, press_a}, {6004, in_brazil}, {6005, done});
+    }
+    f = find("language", 0);
+    f->name[0] = 0;
+    restart();
+    RUN(0, {6000, at_language}, {6001, press_a}, {6002, not_saved}, {6003, english_row}, {6004, in_english},
+        {6005, nothing_saved}, {6006, done});
+    printf("ok - the menu changes its language at once, and an odd language file changes nothing\n");
+}
+
 int main(void) {
     u32 i;
     card = shared_memory(sizeof(*card));
@@ -558,7 +1171,13 @@ int main(void) {
     brightness_chord();
     damaged_logs();
     long_log();
+    installed_apps();
+    game_pictures();
+    languages();
     power_cuts();
+    go_on_after_power_off();
+    by_letter();
+    printf("ok - goes on with the game saved at power off, and jumps by letter\n");
     printf("ok - recent games: one write at a launch, none twice, no read after a game\n");
     return 0;
 }

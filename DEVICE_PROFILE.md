@@ -74,40 +74,35 @@ memory and idle energy of warm services before changing their lifetime.
 
 ## Launcher menu
 
-The permanent fixed shell starts with exactly:
-
-1. Play
-2. Listen
-3. Read
-4. Watch
-5. Tools
-6. Quit
+The permanent fixed shell starts with nine roots, in this order: Play, Listen,
+Read, Watch, Create, Tools, Recent, Manage, Quit. [MENU](docs/MENU.md) owns
+the whole tree, its settings and the home tiles a person can change.
 
 It embeds only its English bitmap glyphs, draws directly to the Linux
 framebuffer, reads evdev directly, and remains the permanent shell. B from Home
-refreshes that frame in-process and is not a UI route into the boot fallback.
+returns to the first row and is not a UI route into the boot fallback.
 
-Play contains Systems and Favorites. Systems opens the
+Play contains Systems, Ports and Favorites. Systems opens the
 embedded game catalogue. It is browsable before ROM
 storage mounts; storage readiness and individual ROM availability remain
 separate.
 
-**Input Tester** appears before PortMaster under Tools. It is a direct,
+**Input Tester** is under Manage > Hardware. It is a direct,
 event-driven visual check of all 17 gamepad controls, both analog sticks,
 L3/R3, volume, power and vibration. It remains idle without a frame loop; Menu
 gives a short rumble test and holding B exits. The first 400 ms are drained but
 not counted, and holding L1+R1 for one second clears the session and repeats
 that guard. Its 29/29 RG34XX-SP gate passed.
-Quit contains Reload, Reboot and
+Quit contains Sleep, Restart and
 Shutdown. These remain explicit launcher handoffs rather than direct power or
 process-management syscalls from the UI.
 
 Favorites is an exact-path cache, not a scan. Y adds or removes the selected
-title, an atomic text file persists the selection across boots and catalogue
+title, album, system, app or page, an atomic text file persists the selection across boots and catalogue
 reordering, and the cache is loaded only after ROM storage becomes ready.
 
-Menu opens the [recent games](docs/RECENT_GAMES.md) from any page, unless Tools >
-RECENT GAMES hides them. Menu with a volume key stays the brightness chord.
+Menu opens [Recent](docs/RECENT_GAMES.md) from any page, unless Manage > Content >
+RECENT LIST hides it or nothing was opened yet. Menu with a volume key stays the brightness chord.
 
 Ready titles use their compiled launch mappings, including RetroArch cores,
 standalone PPSSPP, DraStic, OpenBOR and Port scripts. The custom launcher
@@ -148,9 +143,11 @@ PortMaster is an explicit network boundary: its selected session may acquire
 Wi-Fi, resolver and time services, then release them before returning. Saved
 network configuration is used only by that direct scoped session; network setup
 never enters offline boot. The currently accepted provider is the official
-`2026.07.28-1212` managed inventory. Its runtime-generated Python caches are
-never trusted as provider code: every PortMaster, Port and KOReader execution
-uses a fresh tmpfs `PYTHONPYCACHEPREFIX` and disables bytecode writes. Shutdown
+`2026.07.28-1212` managed inventory. Python caches found on the games partition
+are never trusted as provider code: every Port and KOReader execution uses a
+fresh tmpfs `PYTHONPYCACHEPREFIX` and disables bytecode writes. PortMaster
+itself keeps its compiled files in `/storage/.cache/portmaster-pycache`, on the
+system's own partition, and starts them afresh after a power cut. Shutdown
 from the birdOS menu follows the normal [shutdown path](ACTIVE_PATH.md#boot-and-runtime-sequence).
 
 The active boot path has no animation or startup sound while earliest

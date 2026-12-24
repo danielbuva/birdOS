@@ -2232,6 +2232,33 @@ normal guest trace and matched first picture/audio/selection bytes
 before owner changes; internal closed-provider file traces remain
 unmeasured.
 
+### Managed libretro route review (task 75, analysis)
+
+Source at `083523d`; no new guest trace or physical measurement.
+The native and compatibility routes have different work, so count them
+separately rather than attributing all wrapper work to every launch.
+
+| Stage | Ownership and work |
+| --- | --- |
+| Menu request | [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh) calls the native owner, then the compatibility runner only on a declined request. |
+| Resolve provider | [bird-run.h](../tools/system/bird-run.h) resolves the compiled content tuple, checks current readiness, user settings and profile, and retains the existing pack verification route for split builds. |
+| Start managed session | The native owner uses direct KMS, publishes OSD state, checks live audio, prepares the selected save/state directories, admits a gated child to its owned scope and executes the frontend with selected provider and save paths. Volume restoration is separate. |
+| Frontend entry | [bird-session.h](../tools/system/bird-session.h) reads the current settings, checks the selected provider contract, sets the governor and supplies the actual core/config arguments. Compatibility is allowed before opening the core/display, not as a retry of an already launched game. |
+
+One warm-launch measurement candidate is the existing directory-preparation
+loop in `folders()`: for a normal one-level GB title the save and state
+paths contain four components each beneath DATA. The current implementation
+attempts one mkdir and then reads directory metadata per component, so
+there are eight attempts and eight metadata checks if all directories
+already exist. This is a source count, not a syscall trace. Measure actual
+warm and first-use costs in the existing [check-run.py](../tools/system/check-run.py)
+fixture before proposing any change. Retain directory identity checks,
+first-use creation, error handling, and save ownership. Also count both
+governor requests from the supervisor and frontend: duplicate requests
+are not evidence of redundancy, since the first write may not succeed.
+No implementation or defaults changed. Needs owner review and a matched
+guest route trace before either candidate becomes an optimization.
+
 ### Film and port ownership review (task 75, source)
 
 **Analysis** at `a89d571a`; prior recorded native port/media timings
@@ -2305,3 +2332,216 @@ snapshot, not exact page touches, initialized table bytes, file
 reads, elapsed runtime or physical RG34XX-SP memory. Those remain
 separate measurements. No core or launcher production behavior
 changed.
+
+#### Additional authored fantasy controls (task 78, ARM64 system guest)
+
+The same independently checked Linux 7.0.11 AArch64 4 KiB guest Image
+and ordinary versus memory-observed callback comparison ran Fake-08,
+TIC-80 volatile and TIC-80 persistent fixtures. Each completed all
+720 calls with exact ordinary/observed normalized callback digest and
+reached first software picture and 600 calls. Rootless Debian AArch64
+GCC/G++14.2, QEMU system TCG 10.0.13; the installed frontend is absent.
+
+| Fixture | Metadata PSS/RSS KiB | Init PSS/RSS | Loaded PSS/RSS | First picture PSS/RSS | 600 calls PSS/RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fake-08 | 3946/3948 | 4594/4596 | 4594/4596 | 4630/4632 | 4630/4632 |
+| TIC-80 volatile | 1634/1636 | 1830/1832 | 3546/3548 | 4430/4432 | 4430/4432 |
+| TIC-80 persistent | 1614/1616 | 1810/1812 | 3526/3528 | 4410/4412 | 4410/4412 |
+
+The anonymous PSS sequences were 376/704/704/740/740 KiB; 156/160/1748/2184/2184 KiB;
+and 152/156/1744/2180/2180 KiB respectively. The observed TIC-80
+persistent counter advanced while the volatile fixture's persistent
+word remained zero. All three memory fixtures are silent; separate
+active Fake-08 input/audio controls are in RETROARCH_LATENCY.md.
+These are whole-process initramfs-backed accounting snapshots, not
+initialized table bytes, actual files read, physical memory or
+per-frame hardware performance. No production changes or save-state
+allowlist decision follow. Needs Mac: repeat on the exact integrated
+build, matched foreground route and meaningful non-silent workload.
+
+
+#### Nestopia baked database lifetime (task 78, analysis and rootless ARM64 QEMU-user)
+
+Exact prepared pin `5deada54077fae87e2873f5ad9ef77e3ab7af5e1`,
+including selected core-options and state-continuity patches, and pinned
+frontend `libretro.h` SHA-256 `d45613a8f10b57171aae70ff3a2016d2084802a8bbe8c659b84dac958faa3379`.
+`libretro/nstdatabase.hpp` contains 995,104 bytes of baked XML (SHA-256
+`6b953640ddf4472c1e0f998dd7e24b2c60153ae2a3dcfde4cea292fce8b6def4`).
+This is compiled data, not by itself a measure of resident RAM.
+`libretro/libretro.cpp:1524–1569` probes `NstDatabase.xml`; on the baked
+path it copies the entire blob into a string, copies that into an
+allocated `istringstream`, and synchronously calls `database.Load` but
+never deletes the stream. `source/core/NstXml.cpp:80–110,301–380`
+constructs another 995,108-byte input array and reserves 995,104
+wide-character elements before parsing. `NstImageDatabase.cpp:973–997,
+1184–1226,1557–1595` constructs decoded records, sorted pointers and a
+string pool. The retained database serves the cartridge loader's mapper,
+RAM, region, peripheral and battery decisions (`NstCartridge.cpp:58–89`),
+so neither the database nor the user's external override should be
+removed. A build-time compiled database is a separate architectural
+proposal, not selected. The small deterministic 4,096-byte PPU lookup
+(`NstPpu.cpp:91–100,1216–1217,1238–1239`) is a much smaller candidate.
+
+**Experimental unselected patch:**
+[`nestopia-db-lifetime.patch`](../tools/system/nestopia-db-lifetime.patch)
+only gives the baked stream automatic lifetime. It preserves the input
+bytes, parser, database enablement and external XML path. Strict scratch
+patch dry run passed. Two independent rootless AArch64 GCC/G++14.2
+builds with the same Cortex-A53 recipe flags and pinned explicit Git
+version produced stripped ELFs of 2,436,216 and 2,436,224 B, control
+SHA `4b68d4c98272f990633036e9a7ad52b975c16e581796caf2d131faed2a104709`,
+candidate `dbcf6407c2298c90903169ff4107b086178bafb1b2dc7ca1b391e66eff1b3ad8`.
+Not the canonical Buildroot SDK files.
+
+On Debian AArch64 glibc 2.41 and QEMU-user 10.0.13, original
+`Frame.nes` with a normal joypad pulse reached 720 callbacks, 664
+distinct picture digests, 711 audible observations, 81 pressed
+observations. Every row (including video/audio digests and input) of
+the ordinary control/candidate and both allocator observers matched.
+The new optional allocator observer in `core-observe.c` samples
+`mallinfo2()` at the existing five ordinary-play stages; no host `/proc`
+or process stop. Values are allocator-managed bytes, not RSS/PSS,
+rendered-frame timing or the handheld's memory.
+
+| Stage | Live default / candidate B | Mmap default / candidate B | Mmap count default / candidate |
+| --- | ---: | ---: | ---: |
+| Metadata | 128544 / 128544 | 1716224 / 1716224 | 1 / 1 |
+| Initialized | 134224 / 134224 | 1716224 / 1716224 | 1 / 1 |
+| Loaded, first picture and call 600 | 2454704 / 2454064 | 2711552 / 1716224 | 2 / 1 |
+
+Approx. 995,328 fewer allocator mmap bytes plus 640 fewer in-use
+arena bytes from load through nominal ten emulated seconds. Arena
+capacity is unchanged (7,340,032 B). Independent fresh writer/reader
+ordinary probes compared with separate scratch allocator observers:
+all 240-frame picture/audio digests, counts and genuine 21,616-byte
+states were equal in both baked and external branches. The external
+branch used a byte-identical copy of the real baked XML as a valid
+user override; both arms had exactly the same allocator values there.
+All eight write/read pairs accepted; raw state SHA-256
+`bf15f697209569d7c1cf74ec0ff55f80bd01dc77f5a83bc902b7def236c8bbe0`.
+Ordinary unload/reload also produced 240/240 exact callback rows
+(231 distinct pictures and 231 audible observations). The ordinary
+session-memory guard rejects reload; no observed second-load heap
+claim. No timing was taken with the memory observers.
+
+**Needs-owner-review / no selected build change.** This single authored
+cartridge is not broad cartridge-database compatibility. Verify a
+representative legitimate matching cartridge and unknown title, a
+user-modified valid XML override, region/mapper/controller choices,
+input, battery saves, state and repeated normal reopening, and matched
+startup/latency and PSS on the canonical build before wiring the patch.
+The synchronous read-only stream lifecycle can be corrected without
+removing useful database semantics or changing the save format. The
+larger temporary-copy and build-time parsing opportunities remain
+separate. No hardware claim or default change.
+
+
+#### WonderSwan tile decoding table (task 78, host and ARM64 QEMU-user)
+
+Selected Beetle WonderSwan pin `2aeb47d3a58bf0360c686f842d9bb5bd201306fe`.
+`mednafen/wswan/tcache.c:26,71–96` allocates a 1,048,576-byte zero-backed
+array and fills all 65,536 pairs of 2-bitplane bytes, each containing
+8 forward and 8 reversed indices. `libretro.c:549–559` calls this before
+reset on each game load. `tcache.c:177–192,276–291` use it on cache fills
+for both banks; 4bpp decoding is separate. Four mutable 32 KiB tile
+caches, flags, invalidation and mode changes are not this lookup table.
+
+**Experimental host:** made one disposable variant with an immutable
+build-time table and empty `wsMakeTiles` (no production patch or
+recipe change). A host oracle executed the exact original loop and
+compared every byte to the generated table: all 1,048,576 matched.
+Generator takes bits 7→0 of the two bytes, combines each pair as
+`x_bit | (y_bit << 1)` and adds the reverse row. No runtime decoding,
+mutable cache, controller, save or renderer paths were otherwise edited.
+
+Both exact prepared ARM64 source roots compiled under Debian GCC/G++14.2,
+matching Cortex-A53 flags and explicit pinned revision; not the canonical
+SDK. The build-time table moves storage from BSS to read-only file data.
+
+| Output | Default | Static-table experiment | Delta |
+| --- | ---: | ---: | ---: |
+| Stripped core ELF | 1,173,872 B | 2,222,448 B | +1,048,576 B |
+| `.rodata` | 38,760 B | 1,087,336 B | +1,048,576 B |
+| `.bss` | 1,274,536 B | 225,960 B | −1,048,576 B |
+| `.text` | 122,336 B | 126,192 B | +3,856 B |
+| Individual ELF LZ4 (`-9 -T1`) | 161,256 B | 493,159 B | +331,903 B |
+
+Stripped control SHA-256
+`056ea9b6f6baae729a615b00a957f84a02994031a7bfd98ed323b4b7475a514c`,
+candidate `8e5c847d025ab51eb1ab60272859078e8b83e3a65b1ca125a668eb90c5984030`.
+Single-file compression is not a SYSTEM/image-size measurement.
+The table avoids the ordinary eager 1 MiB initialization writes; actual
+resident-page and cold-card read savings/costs remain unmeasured.
+
+**Ordinary guest-user results:** same QEMU-user 10.0.13 and pinned
+frontend header, exact 720 SWANFRAME callbacks (201 distinct pictures,
+717 sound-active, 96 pressed observations) and 900 callbacks of
+144p Test Suite (35 distinct pictures, silent, 104 pressed observations).
+The test sequence waited for the menu, moved down seven times, selected
+with A, then moved right. Separate scratch tracing logged only first
+ordinary tile path per mode/bank/flip and produced exact callback rows
+and trace parity with both uninstrumented arms. SWANFRAME reached
+mode 4 (2bpp); 144p reached mode 0 (mono) then mode 6 (4bpp), with both
+banks and all four flip combinations observed (bank 1 without flips).
+No claim of every mode or all bank/flip permutations. Genuine state
+read/write comparisons and remaining ordinary sound gap are in
+[the replay notes](RETROARCH_LATENCY.md#ordinary-wonderswan-active-content-task-69).
+
+**Decision: retain default, needs owner review.** Saving an eager RAM
+write is not proof of lower launch latency, especially with +332 kB
+single-ELF compressed payload and more potential cold-card reads. An
+immutable table may demand-page and share, but no PSS or actual page
+faults were measured. A compact two-plane expansion table is a distinct
+idea that would trade storage/startup for instructions during cache
+fills; do not introduce that cost without normal frame-path evidence.
+The full immutable table experiment is disposable; preserve only the
+source rationale and measurements, no generated initializer/ROM/binary
+or selected recipe change. Before reconsidering, compare matched
+cold/warm card launches, residency and late pictures on the native
+system, including ordinary controls, music, save continuity and the
+actual 2bpp/4bpp consumers. No hardware or installed-state claim.
+
+
+#### Virtual Boy allocator baseline (task 78, ARM64 QEMU-user)
+
+The real selected Beetle VB ran the creator's active Virtualcraft
+workload ([ordinary scene and state evidence](RETROARCH_LATENCY.md#ordinary-virtual-boy-gameplay-task-69)).
+The normal and separate glibc allocator observer outputs match all 720
+rows; local frame capture confirms entry into gameplay. `mallinfo2()`:
+metadata live 95,344 B/mmap 0, init 96,352 B/mmap 0; load, first
+software frame and call 503 (nominal 10 seconds at 50.27 fps) all live
+892,944 B and mmap 5,582,848 B (three mappings), arena capacity 1,048,576 B.
+This is target allocator accounting, not PSS/RSS, mapped core static
+data or physical timing. It does not locate a removable allocation;
+retain behavior and measure actual resident pages on native SYSTEM
+before proposing an optimization. No production change.
+
+
+#### Neo Geo Pocket allocator baseline (task 78, ARM64 QEMU-user)
+
+The actual selected NGP core ran the new geometrical/input/audio
+[original diagnostic](RETROARCH_LATENCY.md#original-active-ngp-diagnostic-task-69)
+for 720 ordinary active callbacks. Separate glibc allocator observation
+matched every ordinary row. Metadata live 95,392 B; initialized 95,584 B;
+loaded, first software picture and call 603 (nominal ten seconds at
+60.25 fps) all 648,848 B, 1,048,576 B arena capacity, zero allocator
+mmap bytes at all five stages. Not PSS/RSS or static mapped bytes, not
+proof of savings. No production change or hardware result.
+
+#### Lynx allocator baseline (task 78, ARM64 QEMU-user)
+
+Actual selected Handy with the [original active diagnostic](RETROARCH_LATENCY.md#original-active-lynx-diagnostic-task-69).
+The separate glibc allocator observer matches all 720 ordinary active
+rows. Metadata live 82,768 B; initialized 83,840 B; loaded 1,170,816 B
+and first picture/600 calls 1,170,944 B. From load, allocator mmap
+266,240 B (one mapping) and arena capacity 2,097,152 B.
+Not PSS/RSS, cold-card reads or device timing; no demonstrated removable
+allocation. Needs Mac: matched resident memory on native SYSTEM.
+
+#### PokeMini allocator baseline (task 78, ARM64 QEMU-user)
+
+Actual selected PokeMini with [creator's active graphics workload](RETROARCH_LATENCY.md#ordinary-pokemini-gameplay-task-69-partial).
+Separate allocator observer matches 720 ordinary active rows. Metadata
+live 8,928 B, initialized 11,520 B, loaded/first software picture/600
+calls all 799,632 B, arena 1,048,576 B, zero allocator mmap bytes.
+Not PSS/RSS or hardware timing. Active sound still needs measurement.

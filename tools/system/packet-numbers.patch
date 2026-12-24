@@ -1,0 +1,43 @@
+Subject: fill the table of packet numbers beside the start
+
+128 KB of random numbers, 2,048 rounds of ChaCha, on the core that starts Linux.
+Now another core makes them. The table is as large and as random as before and
+complete before the first program runs.
+
+diff -Nru a/net/ipv4/route.c b/net/ipv4/route.c
+--- a/net/ipv4/route.c
++++ b/net/ipv4/route.c
+@@ -60,6 +60,7 @@
+ 
+ #define pr_fmt(fmt) "IPv4: " fmt
+ 
++#include <linux/async.h>
+ #include <linux/module.h>
+ #include <linux/bitops.h>
+ #include <linux/kernel.h>
+@@ -3719,6 +3720,16 @@
+ 	 .doit = inet_rtm_getroute, .flags = RTNL_FLAG_DOIT_UNLOCKED},
+ };
+ 
++/*
++ * birdOS: 128 KB of random numbers, made beside the other start steps. They are
++ * there before the first program: kernel_init() waits for all such work. Until
++ * then no network interface is up.
++ */
++static void __init ip_idents_fill(void *data, async_cookie_t cookie)
++{
++	get_random_bytes(ip_idents, (ip_idents_mask + 1) * sizeof(*ip_idents));
++}
++
+ int __init ip_rt_init(void)
+ {
+ 	void *idents_hash;
+@@ -3737,7 +3748,7 @@
+ 
+ 	ip_idents = idents_hash;
+ 
+-	get_random_bytes(ip_idents, (ip_idents_mask + 1) * sizeof(*ip_idents));
++	async_schedule(ip_idents_fill, NULL);
+ 
+ 	ip_tstamps = idents_hash + (ip_idents_mask + 1) * sizeof(*ip_idents);
+ 

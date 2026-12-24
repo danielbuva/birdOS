@@ -97,8 +97,12 @@ install -m755 /recipe/early-fsck.sh usr/sbin/fsck
 "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
     -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start \
     /recipe/early-blkid.c -o usr/sbin/blkid
-ln -s fsck.fat usr/sbin/fsck.vfat
-"${CROSS_COMPILE}strip" usr/lib/libc.so usr/sbin/{fsck.fat,blkid}
+# fsck.vfat is the check /init runs on every start. It runs fsck.fat only
+# when BIRD's tables or folders differ from the last clean check's.
+"${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
+    -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start \
+    /recipe/early-fatseal.c -o usr/sbin/fsck.vfat
+"${CROSS_COMPILE}strip" usr/lib/libc.so usr/sbin/{fsck.fat,fsck.vfat,blkid}
 for f in usr/lib/libc.so usr/bin/busybox usr/sbin/fsck.fat; do
     elf=$(readelf -W -l -d --dyn-syms "$f")
     grep -q 'GNU_RELRO' <<<"$elf"

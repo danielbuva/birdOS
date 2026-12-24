@@ -55,6 +55,7 @@ struct bird_pace
    unsigned refreshes;  /* each picture is shown this often; 0: not waiting */
    unsigned block, frames, seen;
    unsigned late;       /* flips missed because of the delay */
+   unsigned repeats;    /* runs without a new picture since the last one queued */
    bool flipped;        /* a flip since the last read */
    bool blind;          /* the kernel gives no GPU finish time: never delay */
 };
@@ -76,12 +77,31 @@ static inline void bird_pace_idle(struct bird_pace *p)
 }
 
 /* The earliest time to queue a flip, so that the picture before it stays for
- * all its refreshes. 0: at once. */
+ * all its refreshes, those of its repeats included. 0: at once. */
 static inline int64_t bird_pace_gate(const struct bird_pace *p)
 {
-   if (!p->period || p->refreshes < 2 || !p->flip)
+   int64_t shown = (int64_t)p->refreshes * (1 + p->repeats);
+   if (!p->period || shown < 2 || !p->flip)
       return 0;
-   return p->flip + (p->refreshes - 1) * p->period + BIRD_PACE_GUARD;
+   return p->flip + (shown - 1) * p->period + BIRD_PACE_GUARD;
+}
+
+/* The core ran and its picture is still the one before: nothing is drawn or
+ * queued, the gate keeps that picture lit instead. Returns when to go on, so
+ * that a loop that sound doesn't hold stays at most two pictures ahead. 0: at
+ * once. */
+static inline int64_t bird_pace_repeat(struct bird_pace *p)
+{
+   p->repeats++;
+   if (!p->period || !p->refreshes || !p->flip || p->repeats < 3)
+      return 0;
+   return p->flip + (int64_t)(p->repeats - 2) * p->refreshes * p->period;
+}
+
+/* A picture was queued. */
+static inline void bird_pace_new(struct bird_pace *p)
+{
+   p->repeats = 0;
 }
 
 /* How long the slowest frame in memory took, from its read to a finished

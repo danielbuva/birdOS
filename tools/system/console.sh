@@ -310,6 +310,11 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
+# Manage > Software > Applications (docs/APPS.md). Idle until it is opened.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
 # bird-init's table starts "pipewire -c bird.conf", the one audio process.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
@@ -327,10 +332,17 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 # system's python3; a card made without that choice leaves the folder out.
 install -d usr/lib/bird-import
 install -m644 /import/import_os_saves.py /import/import_screen.py /import/relocate.py usr/lib/bird-import/
+# The menu's words in other languages, read by the menu when one is chosen (docs/MENU.md).
+python3 -B /kit/generate-launcher-menu.py --languages usr/share/bird-menu
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -I/contract -o usr/bin/bird-standby /recipe/bird-standby.c
+# Screen limits (docs/PLAYTIME.md). Runs only with that app and a limit set.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/apps/playtime -o usr/bin/bird-playlimit \
+    /recipe/bird-playlimit.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
@@ -339,23 +351,34 @@ install -m644 /import/import_os_saves.py /import/import_screen.py /import/reloca
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -I/contract -o usr/bin/bird-dim /recipe/bird-dim.c
+# One file each, without shared libraries.
+source /recipe/alone.sh
+alone_prepare
+# Their only library goes with them.
+install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
+alone -Os -o usr/bin/bird-ready /recipe/bird-ready.c
+# Wi-Fi for an app's job and the form on the phone (docs/TRANSFER.md). An idle
+# file: no app, no run.
+mkdir -p /tmp/phone
+python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -fno-asynchronous-unwind-tables -fno-unwind-tables \
-    -o usr/bin/bird-ready /recipe/bird-ready.c
+    -fno-asynchronous-unwind-tables -fno-unwind-tables -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -I/tmp/phone -I/phone -I/kit/apps/kit -o usr/bin/bird-phone /phone/bird-phone.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
-pid1_flags=(-mcpu=cortex-a53 -O2 -std=gnu11 -Wall -Wextra -Werror
-    -Wno-missing-field-initializers -s -fpie -pie -Wl,-z,relro,-z,now)
-"$host/aarch64-birdos-linux-gnu-gcc" "${pid1_flags[@]}" \
-    -o usr/lib/systemd/systemd /recipe/bird-init.c
+alone -O2 -o usr/lib/systemd/systemd /recipe/bird-init.c
 for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
     rm -f "$link"
     ln -s ../lib/systemd/systemd "$link"
 done
-"$host/aarch64-birdos-linux-gnu-gcc" "${pid1_flags[@]}" \
-    -o usr/bin/bird-dev /recipe/bird-dev.c
+alone -O2 -o usr/bin/bird-dev /recipe/bird-dev.c
+for file in usr/lib/systemd/systemd usr/bin/bird-ready usr/bin/bird-dev; do
+    segments=$("$host/aarch64-birdos-linux-gnu-readelf" -lW "$file")
+    if [[ $segments = *INTERP* ]]; then exit 1; fi
+done
 # Never advertise the profile shortcut with a pre-integration SDK volume.
 # Check before moving the frontend into an optional pack.
 check_session() {
@@ -386,6 +409,12 @@ if [[ $2 != console && $2 != console-packs ]]; then
         # Only explicit legacy library users see these versions. Never add
         # compat to the global loader cache or the base SDK.
         cp -a --no-preserve=ownership /work/port-libs/lib/. usr/lib/compat/
+        # A port that sets its own library path leaves out compat, so what
+        # ports expect everywhere is in the base. No birdOS program loads it.
+        for file in bin/zip lib/{libopenal.so.1,libSDL2_gfx-1.0.so.0}; do
+            test ! -e "usr/$file"
+            cp --no-preserve=ownership "/work/port-libs/base/$file" "usr/$file"
+        done
         for name in libcom_err.so.2 liblzma.so.5 libogg.so.0 libopus.so.0; do
             test "$(readlink "usr/lib/compat/$name")" = "../$name"
             test "usr/lib/compat/$name" -ef "usr/lib/$name"

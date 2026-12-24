@@ -4,12 +4,41 @@
 #define BIRD_CORE_CALLBACKS
 #include "core-probe.c"
 
+#ifdef BIRD_CORE_FRAME_DISPATCH
+/* Opt-in only, for the authored ordinary PGO fixture at one observed frame.
+ * Marker entry PCs are obtained from the non-PIE executable, never from a
+ * core or runtime discovery. The guest dispatch counter excludes entries.
+ */
+#ifdef BIRD_CORE_SESSION_MEMORY
+#error frame dispatch and session memory observers must remain separate
+#endif
+__attribute__((noinline,used)) void measure_begin(void) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline,used)) void measure_end(void) { __asm__ volatile("" ::: "memory"); }
+#endif
+
 #define SEED UINT64_C(14695981039346656037)
 static unsigned step, mask, queries, down;
 static bool pulse, stopped;
 static uint64_t left_head, left_tail, right, nonzero;
 
+#if defined(BIRD_CORE_ALLOCATOR_MEMORY) && !defined(BIRD_CORE_SESSION_MEMORY)
+#error allocator observations require the ordinary session memory guard
+#endif
+
 #ifdef BIRD_CORE_SESSION_MEMORY
+#ifdef BIRD_CORE_ALLOCATOR_MEMORY
+/* Per-target glibc allocator accounting. This is not RSS/PSS, and is
+ * meaningful even in user emulation without interpreting host /proc. */
+#include <malloc.h>
+#define observe_session_memory observe_allocator_memory
+static void observe_allocator_memory(const char *stage, unsigned calls)
+{
+    struct mallinfo2 m = mallinfo2();
+    fprintf(stderr, "bird-allocator %s calls=%u arena_bytes=%zu live_bytes=%zu mmap_bytes=%zu mmap_count=%zu free_bytes=%zu\n",
+            stage, calls, m.arena, m.uordblks, m.hblkhd, m.hblks, m.fordblks);
+    fflush(stderr);
+}
+#else
 /* Optional ordinary-play observer. The calling environment must establish
  * whether this is a real ARM64 system guest; /proc/self under qemu-user
  * instead describes the host emulator. Never infer guest status here. */
@@ -54,6 +83,7 @@ static void observe_session_memory(const char *stage, unsigned calls)
     fputc('\n', stderr);
     fflush(stderr);
 }
+#endif
 #else
 #define observe_session_memory(stage, calls) ((void)0)
 #endif
@@ -133,7 +163,7 @@ static void witness(__typeof__(&retro_get_memory_data) get,
 int main(int argc, char **argv)
 {
     if (argc != 2 && argc != 7 && argc != 8) {
-        fputs("core-observe CORE [ROM play|reset|reload|write|read WARM COUNT MASK|pulse [STATE]]\n", stderr);
+        fputs("core-observe CORE [ROM play|reset|reload|write|read WARM COUNT MASK|pulse|pulse:MASK [STATE]]\n", stderr);
         return 2;
     }
     bool write = argc == 8 && !strcmp(argv[3], "write");
@@ -143,6 +173,11 @@ int main(int argc, char **argv)
     CHECK(argc == 2 || write || read || restarting || reload || (argc == 7 && !strcmp(argv[3], "play")));
 #ifdef BIRD_CORE_SESSION_MEMORY
     CHECK(argc == 7 && !strcmp(argv[3], "play") && number(argv[4], 1000000) == 0);
+#endif
+#ifdef BIRD_CORE_FRAME_DISPATCH
+    /* Reject all other modes before loading the core. Warm-up remains outside
+     * the interval, in the same ordinary play path as a normal replay. */
+    CHECK(argc == 7 && !strcmp(argv[3], "play") && number(argv[5], 1000000) == 1);
 #endif
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 1; }
@@ -180,8 +215,15 @@ int main(int argc, char **argv)
     unsigned warm = number(argv[4], 1000000);
     unsigned count = number(argv[5], 1000000);
     CHECK(count);
-    pulse = !strcmp(argv[6], "pulse");
-    mask = pulse ? 1u << RETRO_DEVICE_ID_JOYPAD_A : number(argv[6], 65535);
+    if (!strcmp(argv[6], "pulse")) {
+        pulse = true;
+        mask = 1u << RETRO_DEVICE_ID_JOYPAD_A;
+    } else if (!strncmp(argv[6], "pulse:", 6)) {
+        pulse = true;
+        mask = number(argv[6] + 6, 65535);
+    } else {
+        mask = number(argv[6], 65535);
+    }
     struct retro_game_info game = {.path = argv[2]};
     if (!info.need_fullpath) game.data = read_file(game.path, &game.size);
     CHECK(load_game(&game) && !stopped);
@@ -215,6 +257,15 @@ int main(int argc, char **argv)
         CHECK(!stopped);
     }
     if (write) {
+        const char *requery = getenv("BIRD_CORE_REQUERY_STATE");
+        if (requery && !strcmp(requery, "1")) {
+            // Some cores change the requested state capacity during warm-up.
+            // Observe this separately from the initial bird-loaded report.
+            size = serialize_size();
+            CHECK(size && size <= 64 * 1024 * 1024);
+            printf("bird-capture-capacity %zu\n", size);
+            fflush(stdout);
+        }
         void *state = calloc(1, size);
         CHECK(state && serialize(state, size));
         FILE *f = fopen(argv[7], "wbx");
@@ -246,7 +297,13 @@ int main(int argc, char **argv)
         queries = down = 0;
         pixels = samples = nonzero = 0;
         video = audio = left_head = left_tail = right = SEED;
+#ifdef BIRD_CORE_FRAME_DISPATCH
+        measure_begin();
+#endif
         run_frame(run);
+#ifdef BIRD_CORE_FRAME_DISPATCH
+        measure_end();
+#endif
         CHECK(!stopped);
         printf("bird-frame %u %u %u %" PRIu64 " %016" PRIx64 " %" PRIu64
                " %" PRIu64 " %016" PRIx64 " %016" PRIx64 " %016" PRIx64 " %016" PRIx64,

@@ -1,0 +1,413 @@
+/* One way to change the person's files, for the transfer page and the file
+ * browser (docs/TRANSFER.md#writing-a-file).
+ *
+ * A new file is written into Bird/incoming and gets its real name only after
+ * its bytes are on the card. A file already there is moved aside first and is
+ * put back if the change can't finish, also when the power goes. Whoever asks
+ * says which old file they saw. If it is another one by now, nothing changes.
+ * An old save always stays, beside the new one, as NAME.bird-N.
+ *
+ * exFAT has no journal, so every step reaches the card before the next one
+ * that depends on it. The number of syncs is the same for 1 and 500 files. */
+#ifndef BIRD_FILES_H
+#define BIRD_FILES_H
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+
+#define FILES_PATH 1024
+#define FILES_SPARE (16ULL << 20) /* always left free, for saves */
+
+/* The only top folders anything here may change. States belong to one exact
+ * emulator build, and Bird is the system's own. */
+static const char *const files_tops[] = {"ROMS", "MEDIA", "Saves", "Downloads"};
+
+struct files {
+    int root;     /* the games drive */
+    int incoming; /* Bird/incoming, locked by us */
+    unsigned next;
+};
+
+/* What the asker saw under that name: nothing, or a size and a time. */
+struct files_seen {
+    bool there;
+    uint64_t size;
+    int64_t time;
+};
+
+enum files_result { FILES_OK, FILES_CHANGED, FILES_FULL, FILES_BAD_NAME, FILES_BUSY, FILES_FAILED };
+static const char *const files_words[] = {"ok", "changed", "full", "name", "busy", "failed"};
+
+struct files_item {
+    char *path;
+    unsigned stage; /* its name in Bird/incoming */
+    struct files_seen seen;
+    enum files_result result;
+    char *kept; /* where the old one went, or NULL */
+};
+
+static bool files_utf8(const unsigned char *s)
+{
+    while (*s) {
+        int more = *s < 0x80 ? 0 : *s >= 0xc2 && *s < 0xe0 ? 1 : (*s & 0xf0) == 0xe0 ? 2 : *s >= 0xf0 && *s < 0xf5 ? 3 : -1;
+        unsigned lead = *s++;
+        if (more < 0)
+            return false;
+        for (int i = 0; i < more; i++, s++) {
+            if ((*s & 0xc0) != 0x80)
+                return false;
+            if (!i && ((lead == 0xe0 && *s < 0xa0) || (lead == 0xed && *s >= 0xa0) ||
+                       (lead == 0xf0 && *s < 0x90) || (lead == 0xf4 && *s >= 0x90)))
+                return false;
+        }
+    }
+    return true;
+}
+
+/* Everything written so far is on the card. On exFAT syncfs does not empty the
+ * card's own write cache; fsync does. */
+static int files_settle(int root)
+{
+    return syncfs(root) || fsync(root) ? -1 : 0;
+}
+
+/* A plain relative path of names exFAT can hold. Never "..", never one of
+ * our own scratch names. */
+static bool files_path_ok(const char *path)
+{
+    size_t length = strlen(path);
+    if (!length || length >= FILES_PATH || !files_utf8((const unsigned char *)path))
+        return false;
+    for (const char *part = path;;) {
+        size_t n = strcspn(part, "/");
+        if (!n || n > 250 || part[n - 1] == '.' || part[n - 1] == ' ' || !strncmp(part, ".bird", 5))
+            return false;
+        for (size_t i = 0; i < n; i++)
+            if ((unsigned char)part[i] < 32 || part[i] == 127 || strchr("\\:*?\"<>|", part[i]))
+                return false;
+        if (!part[n])
+            return true;
+        part += n + 1;
+    }
+}
+
+static const char *files_top(const char *path)
+{
+    size_t n = strcspn(path, "/");
+    for (size_t i = 0; i < sizeof(files_tops) / sizeof(*files_tops); i++)
+        if (strlen(files_tops[i]) == n && !strncasecmp(path, files_tops[i], n))
+            return files_tops[i];
+    return NULL;
+}
+
+/* May something be written here? The top folders themselves stay. */
+static bool files_may_change(const char *path)
+{
+    return files_path_ok(path) && files_top(path) && strchr(path, '/') &&
+           strncasecmp(path, "ROMS/savestates/", 16);
+}
+
+static bool files_is_save(const char *path)
+{
+    return !strncasecmp(path, "Saves/", 6);
+}
+
+/* The folder of path, one name at a time and never through a link. */
+static int files_folder(int root, const char *path, bool make, const char **leaf)
+{
+    int fd = fcntl(root, F_DUPFD_CLOEXEC, 0);
+    const char *part = path;
+    char name[256];
+    for (size_t n; fd >= 0 && part[n = strcspn(part, "/")]; part += n + 1) {
+        int next;
+        if (n >= sizeof(name)) {
+            close(fd);
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        memcpy(name, part, n);
+        name[n] = 0;
+        if (make && mkdirat(fd, name, 0755) && errno != EEXIST)
+            next = -1;
+        else
+            next = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        int saved = errno;
+        close(fd);
+        errno = saved;
+        fd = next;
+    }
+    *leaf = part;
+    return fd;
+}
+
+static int files_stat(int root, const char *path, struct stat *info)
+{
+    const char *leaf;
+    int fd = files_folder(root, path, false, &leaf);
+    if (fd < 0)
+        return -1;
+    int result = fstatat(fd, leaf, info, AT_SYMLINK_NOFOLLOW), saved = errno;
+    close(fd);
+    errno = saved;
+    return result;
+}
+
+/* Rename, but never over something. exFAT can't promise that by itself, and
+ * the lock keeps our own programs apart. */
+static int files_move(int root, const char *from, const char *to)
+{
+    const char *a, *b;
+    struct stat info;
+    int result = -1, source = files_folder(root, from, false, &a);
+    int target = source < 0 ? -1 : files_folder(root, to, true, &b);
+    if (target >= 0) {
+        /* Another spelling of one name is the same file on exFAT. */
+        struct stat self;
+        if (!fstatat(target, b, &info, AT_SYMLINK_NOFOLLOW) &&
+            (fstatat(source, a, &self, AT_SYMLINK_NOFOLLOW) || self.st_ino != info.st_ino || self.st_dev != info.st_dev))
+            errno = EEXIST;
+        else
+            result = renameat(source, a, target, b);
+    }
+    int saved = errno;
+    if (target >= 0)
+        close(target);
+    if (source >= 0)
+        close(source);
+    errno = saved;
+    return result;
+}
+
+static int files_remove_tree(int folder, const char *name)
+{
+    if (!unlinkat(folder, name, 0))
+        return 0;
+    if (errno != EISDIR && errno != EPERM)
+        return -1;
+    int fd = openat(folder, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    DIR *dir = fd < 0 ? NULL : fdopendir(fd);
+    int result = 0;
+    if (!dir) {
+        if (fd >= 0)
+            close(fd);
+        return -1;
+    }
+    for (struct dirent *entry; (entry = readdir(dir));)
+        if (strcmp(entry->d_name, ".") && strcmp(entry->d_name, "..") &&
+            files_remove_tree(fd, entry->d_name))
+            result = -1;
+    closedir(dir);
+    return result ? result : unlinkat(folder, name, AT_REMOVEDIR);
+}
+
+static int files_remove(int root, const char *path)
+{
+    const char *leaf;
+    int fd = files_folder(root, path, false, &leaf);
+    if (fd < 0)
+        return -1;
+    int result = files_remove_tree(fd, leaf), saved = errno;
+    close(fd);
+    errno = saved;
+    return result;
+}
+
+/* Finish what a power cut interrupted. The journal names each old file that
+ * was moved aside. If nothing took its place, it goes back. */
+static void files_recover(struct files *files)
+{
+    FILE *in = NULL;
+    char *line = NULL;
+    size_t room = 0;
+    int fd = openat(files->incoming, "journal", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd >= 0 && !(in = fdopen(fd, "r")))
+        close(fd);
+    for (ssize_t n; in && (n = getline(&line, &room, in)) > 0;) {
+        char *kept = strchr(line, '\t');
+        struct stat info;
+        if (!kept || line[n - 1] != '\n')
+            break;
+        *kept++ = 0;
+        line[n - 1] = 0;
+        if (!files_may_change(line) || !files_may_change(kept) || files_stat(files->root, kept, &info))
+            continue;
+        if (files_stat(files->root, line, &info) && errno == ENOENT)
+            files_move(files->root, kept, line);
+        else if (!files_is_save(line))
+            files_remove(files->root, kept);
+    }
+    free(line);
+    if (in)
+        fclose(in);
+    files_settle(files->root);
+    fd = fcntl(files->incoming, F_DUPFD_CLOEXEC, 0);
+    DIR *dir = fd < 0 ? NULL : fdopendir(fd);
+    if (dir)
+        rewinddir(dir);
+    for (struct dirent *entry; dir && (entry = readdir(dir));)
+        if (strcmp(entry->d_name, ".") && strcmp(entry->d_name, ".."))
+            files_remove_tree(files->incoming, entry->d_name);
+    if (dir)
+        closedir(dir);
+    else if (fd >= 0)
+        close(fd);
+}
+
+/* False with EWOULDBLOCK when another of our programs is at work. */
+static bool files_open(struct files *files, const char *root)
+{
+    const char *leaf;
+    files->next = 1;
+    files->root = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    files->incoming = files->root < 0 ? -1 : files_folder(files->root, "Bird/incoming/x", true, &leaf);
+    if (files->incoming < 0 || flock(files->incoming, LOCK_EX | LOCK_NB))
+        return false;
+    files_recover(files);
+    return true;
+}
+
+static uint64_t files_free(const struct files *files)
+{
+    struct statvfs info;
+    uint64_t room = fstatvfs(files->root, &info) ? 0 : (uint64_t)info.f_bavail * info.f_frsize;
+    return room > FILES_SPARE ? room - FILES_SPARE : 0;
+}
+
+/* A new place to write to. Close it, then name it in files_commit. */
+static int files_stage(struct files *files, unsigned *stage)
+{
+    char name[16];
+    *stage = files->next++;
+    snprintf(name, sizeof(name), "%u", *stage);
+    return openat(files->incoming, name, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+}
+
+static void files_drop(const struct files *files, unsigned stage)
+{
+    char name[16];
+    snprintf(name, sizeof(name), "%u", stage);
+    unlinkat(files->incoming, name, 0);
+}
+
+static bool files_as_seen(const struct stat *info, int missing, const struct files_seen *seen)
+{
+    if (missing)
+        return missing == ENOENT && !seen->there;
+    return seen->there && S_ISREG(info->st_mode) && (uint64_t)info->st_size == seen->size &&
+           info->st_mtime == seen->time;
+}
+
+static char *files_kept_name(int root, const char *path)
+{
+    char *name;
+    struct stat info;
+    for (int i = 1; i < 10000; i++) {
+        if (asprintf(&name, "%s.bird-%d", path, i) < 0)
+            return NULL;
+        if (files_stat(root, name, &info) && errno == ENOENT)
+            return name;
+        free(name);
+    }
+    return NULL;
+}
+
+/* A test stands in for the power going away at each step. */
+#ifndef FILES_STEP
+#define FILES_STEP(name) ((void)0)
+#endif
+
+static void files_commit(struct files *files, struct files_item *items, int count)
+{
+    bool replacing = false, saved = true;
+    for (int i = 0; i < count; i++) {
+        struct files_item *item = &items[i];
+        struct stat info;
+        if (item->result != FILES_OK)
+            continue;
+        int missing = files_stat(files->root, item->path, &info) ? errno : 0;
+        if (!files_may_change(item->path))
+            item->result = FILES_BAD_NAME;
+        else if (missing && missing != ENOENT)
+            item->result = FILES_FAILED; /* a file where a folder should be */
+        else if (!files_as_seen(&info, missing, &item->seen))
+            item->result = FILES_CHANGED;
+        else if (item->seen.there && !(item->kept = files_kept_name(files->root, item->path)))
+            item->result = FILES_FAILED;
+        /* Two files for one name in one go: the second waits for an answer. */
+        for (int j = 0; j < i && item->result == FILES_OK; j++)
+            if (items[j].result == FILES_OK && !strcasecmp(items[j].path, item->path))
+                item->result = FILES_CHANGED;
+        if (item->result != FILES_OK) {
+            free(item->kept);
+            item->kept = NULL;
+        }
+        replacing |= item->kept != NULL;
+    }
+    if (replacing) {
+        int fd = openat(files->incoming, "journal", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        saved = fd >= 0;
+        for (int i = 0; i < count && saved; i++)
+            if (items[i].kept)
+                saved = dprintf(fd, "%s\t%s\n", items[i].path, items[i].kept) > 0;
+        if (fd >= 0 && close(fd))
+            saved = false;
+    }
+    FILES_STEP("written");
+    if (!saved || files_settle(files->root)) {
+        for (int i = 0; i < count; i++)
+            if (items[i].result == FILES_OK)
+                items[i].result = errno == ENOSPC ? FILES_FULL : FILES_FAILED;
+        return;
+    }
+    FILES_STEP("synced");
+    if (replacing) {
+        for (int i = 0; i < count; i++)
+            if (items[i].result == FILES_OK && items[i].kept &&
+                files_move(files->root, items[i].path, items[i].kept))
+                items[i].result = FILES_FAILED;
+        FILES_STEP("moved aside");
+        files_settle(files->root);
+        FILES_STEP("aside synced");
+    }
+    for (int i = 0; i < count; i++) {
+        char stage[48];
+        if (items[i].result != FILES_OK)
+            continue;
+        snprintf(stage, sizeof(stage), "Bird/incoming/%u", items[i].stage);
+        if (files_move(files->root, stage, items[i].path)) {
+            items[i].result = errno == ENOSPC ? FILES_FULL : FILES_FAILED;
+            if (items[i].kept && !files_move(files->root, items[i].kept, items[i].path)) {
+                free(items[i].kept);
+                items[i].kept = NULL;
+            }
+        }
+    }
+    FILES_STEP("named");
+    if (files_settle(files->root)) {
+        for (int i = 0; i < count; i++)
+            if (items[i].result == FILES_OK)
+                items[i].result = FILES_FAILED;
+        return;
+    }
+    FILES_STEP("names synced");
+    if (replacing) {
+        for (int i = 0; i < count; i++)
+            if (items[i].result == FILES_OK && items[i].kept && !files_is_save(items[i].path)) {
+                files_remove(files->root, items[i].kept);
+                free(items[i].kept);
+                items[i].kept = NULL;
+            }
+        unlinkat(files->incoming, "journal", 0);
+        FILES_STEP("cleaned");
+    }
+}
+#endif

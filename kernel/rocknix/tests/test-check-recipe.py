@@ -69,7 +69,8 @@ class RecipeAudit(unittest.TestCase):
             got = apply(first, second)
             self.assertNotEqual(got.returncode, 0)
             self.assertIn("Applying patch: " + str(second), got.stdout)
-            self.assertRegex(got.stdout, "(?i)hunk #1 failed")
+            # GNU patch: "Hunk #1 FAILED". macOS words it differently.
+            self.assertRegex(got.stdout, "(?i)hunks? .*fail|fail.* hunk")
             self.assertEqual(notes.read_text(), middle)
 
     def test_cache_fails_closed(self):

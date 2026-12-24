@@ -1,0 +1,292 @@
+# The menu's structure
+
+One tree of rows for every frontend: [launcher/menu.tsv](../launcher/menu.tsv). It decides
+which rows exist, what they are called, where they are and what A does. How they look and
+how a person moves between them stays each frontend's own.
+
+State: in the source, host-tested, on no unit. dani set the nine roots and the trails on
+2026-12-23. Checks: [M1](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+
+## Home
+
+| Play | Listen | Read |
+| --- | --- | --- |
+| **Watch** | **Create** | **Tools** |
+| **Recent** | **Manage** | **Quit** |
+
+Our menu lists them from top to bottom in that order, nine rows on one screen.
+
+- **Nothing opens an empty page.** A page or list without rows is not shown. A root keeps
+  its place so the others don't move: it is drawn quietly and A does nothing. Create and
+  Tools are like that until their first app exists.
+- **A list still being read says LOADING.** If it turns out empty, the menu steps back.
+
+## The file
+
+Tabs between columns: `id label kind target part recent`. Order in the file is order on
+screen. A dot in the id puts a row on the page before it.
+
+| Kind | A does |
+| --- | --- |
+| `page` | Opens the rows below it |
+| `list` | Opens a list from the card: systems, ports, favorites, recent, listen, read, watch |
+| `open` | Ends the menu with an [action](SUPERVISOR.md); the supervisor runs the app and comes back |
+| `setting` | Changes the value in place |
+| `info` | Nothing. The row shows a fact |
+| `power` | Restart or shut down |
+| `apps` | A page that has no rows of its own and shows once an [installed app](#rows-of-installed-apps) is on it |
+| `later` | Not built yet. Kept here as the agreed place, never shown |
+
+`part` names the [optional part](CHOICES.md) a row needs. `recent` means opening it counts
+as activity.
+
+After a change run `./generate-launcher-menu.py`. It writes `launcher/menu.generated.h` and
+refuses a label that would not fit, a tenth row on a page, an unknown action or a row
+without its page. The menu parses nothing at run time.
+
+- **An app a person installs** needs no line here: [it brings its own](#rows-of-installed-apps).
+- **A new app in the base system:** give its `later` row a kind, a target and, if it needs one, a part. Add the
+  action's number in the generator and its line in
+  [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh). The pages above it appear by
+  themselves.
+- **A new setting** that is one word in a file: a `setting` row and one line per choice in
+  the second half of the file. No code.
+- **A new category** under Listen, Read or Watch is a folder on the card. A new system is a
+  ROM folder. Neither needs this file.
+
+## Rows of installed apps
+
+State: on main after build 16, host-tested, in no installed build. The store's own row stays `later` until dani opens it.
+
+The rows come from `Bird/apps/installed.tsv`, so an app needs no rebuild and no action number.
+`launcher/menu.tsv` stays the only place for fixed rows. A `later` row such as `tools.clock`
+stays there as a plan; the app that fills it brings the real row.
+
+- **Where:** any page, and Listen, Read and Watch. Not Quit, Home or Home tiles. A page name this
+  build doesn't have leads to the nearest page above it, otherwise to Tools. Create has the pages
+  Art, Music and Writing for this, hidden while empty.
+- **Order:** after a page's fixed rows, in the order of the file. On Listen, Read and Watch apps
+  come first, before the albums, because there can be many of those. Past nine rows L1 and R1 turn pages.
+- **When it is read:** once a start, behind the first picture, together with the other card files.
+  Coming back from a game or an app the card is there already, so the file is read before the picture and the
+  row is right at once. Without apps that is one failed open. It is never read while the menu is on the
+  screen, so only something that runs in place of the menu may change it.
+- **A** writes the app's address and a newline to `/run/bird/bird-launch-request` and leaves with
+  action 23, the same for every app. A fixed row does that too with the kind `open` and a target such as `app:store`.
+- **Recent and Favorites** hold `app:` and the address. Under Manage neither does, as for settings.
+- **A removed app** takes its row, its Recent and Favorites entries and a page it leaves empty with it.
+  The lines stay in the person's files and count again after a reinstall.
+- **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 32 rows and 8 KB.
+
+## Game pictures
+
+Host-tested, on no unit (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
+
+**Beside** is the default. Once the highlight has rested for 120 ms on a game that has a picture,
+the list slides to the left in 180 ms and a panel opens at its right with the picture, the name and what the
+[scraper](SCRAPER.md) knows: year, maker, genre, players.
+
+- **It stays left** for a game without a picture, which shows its name and system instead. It goes back when the
+  person leaves the game lists. After a game the first picture already has the list at the left, and the game's picture follows.
+- **Where:** in a system's games, Favorites and Recent. A song, an app or a system there leaves the panel empty.
+- **Any press ends the slide at once** and counts as always. A picture that belongs to the last game stays
+  until the highlight rests again, with its own name under it.
+
+**Behind:** the picture fills the screen behind the menu, dark enough for the help line to stand out. A game without
+one brings the wallpaper back, and so does leaving the lists.
+
+**In rows:** each name has a small picture at its left and two letters less room. The names stand there before the
+pictures do, so nothing jumps. Each picture is a read of up to 2.5 KB, one for each turn of the event loop, so a press never
+waits for a page of them.
+
+For all of them:
+
+- **The row of the setting** is there only with the scraper installed.
+  Its `part` is `app:scraper`: such a row needs that installed app. The menu reads the setting with the rows of installed apps.
+- **The files** are the scraper's, read with [bird-art.h](../apps/scraper/bird-art.h) and drawn as they are
+  beside the list: at most 288 by 272. A larger one counts as none. So does a system whose table is over 512 KB (16,000 games).
+- **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
+
+## Settings are rows, not apps
+
+A setting that is a choice belongs in the tree. The menu draws it like every other row, so
+it lines up, costs no start of a program, and A or left and right change it while the page
+stays open. The value stands between chevrons, `< 9 >`, on every setting whose value is known. Both are
+always there, because every setting goes round from its last value to its first. The line under the list says what the value does. The value shows first and
+the card is written after it. If that fails the old value comes back.
+
+L2 and R2 go to the first game of the last or next letter in a list of games, songs, books or films.
+L1 and R1 turn a page.
+
+An app is for what needs its own screen: typing a Wi-Fi password, pairing, testing buttons,
+an update. The battery app is no longer used by this menu. Its two settings moved into the tree
+and still write the same `battery-policy` record.
+
+## Addresses
+
+Anything that can be opened has one address, a line of text. Recent and Favorites both keep
+these, so a rescan can move every index, and something missing keeps its line and returns
+when the file does.
+
+| Line | Means |
+| --- | --- |
+| `/storage/roms/...`, `/storage/media/...` | A game, a song, a book, a film |
+| `system:GBA` | A system |
+| `listen:Name`, `read:Name`, `watch:Name` | An album or category |
+| `app:portmaster`, `app:clock/timer` | An app, or one of several rows of an installed one |
+| `menu-play-ports` | A page of this tree |
+
+Playlists will get a line of their own once the catalogue has them. It has none today.
+
+**Recent** ([its page](RECENT_GAMES.md)): opening a game, song, book, film or app puts it
+first. It is never there twice. Moving through menus and changing settings don't count.
+
+**Favorites:** Y adds or removes the selected row, on a game, song, book, film, album,
+system, app or page. Not on the roots, and under Manage and Quit only on the
+input tester. Places come first in the order they were added, then games in library
+order. Up to 128 places, any number of games. B from something opened there leads back to it.
+
+## Themes
+
+**Manage > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
+A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
+show this page like any other.
+
+## Tiles
+
+**Manage > Appearance > Home tiles** changes any of the nine. There are ten roots: the nine
+above and Favorites. A tile that takes a root another tile has swaps with it.
+
+- **The root without a tile stays in reach.** Favorites is then the last row of Play, any
+  other root the last row of Manage.
+- **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
+- `Bird/state/home-tiles` holds the nine ids on one line, such as
+  `play listen read watch favorites tools recent manage quit`. Anything else in it is
+  ignored whole, and the nine above are used.
+
+`Bird/choices.txt` can also leave out a row or page below the roots: `-menu-` and its id with
+dashes, such as `-menu-manage-system-diagnostics`. An update keeps such lines.
+
+Both files are read once a start, behind the first picture, because the first picture doesn't
+wait for the card.
+
+So changed tiles appear a moment after a cold start, when the card is there. After a game or an
+app they are right from the first picture.
+
+The [release page](../configurator/README.md#home-tiles-and-menu-rows) sets both files for a new card.
+
+### The first picture
+
+Built and host-tested, **in no build** (`BIRD_TILE_WORD` in the launcher): keep the order a second
+time in the clock block of the chip, whose registers keep their content while it has power, and
+read it before the first picture. It costs one small kernel file read and no card write. It is
+left out because nobody has shown that the boot ROM ignores that register, and a clash there could
+stop a start before any code of ours runs.
+
+The register is **0x07000100**, the first of the clock's 16 general-purpose words (Linux `nvmem0`,
+offset 0, which reaches the first eight). Who else uses that block, read in the sources on 2026-12-23:
+
+| Who | What it uses there |
+| --- | --- |
+| Boot ROM | **Unknown.** Its CPU wake-up flag and address are outside the block, at 0x070005c0 and 0x070005c4 (U-Boot 2026.01, `fel_utils.S`, H616). No listing or register list of the H616 ROM was found, so nothing shows that it leaves these words alone |
+| Allwinner's own first stage (stock firmware) | 0x108 on an older chip, the A23: 0x5aa5a55a there starts USB recovery ([Chen-Yu Tsai](https://www.mail-archive.com/linux-sunxi@googlegroups.com/msg34500.html)). Not read for the H700, so other words are open |
+| PaperPlane and other firmware | Not checked. A card of theirs in the same handheld could read or change the word |
+| BL31 (upstream, H616 port) | None. CPU entry and power are at 0x07000400 and up, 0x08100000 and 0x09010000 |
+| Our U-Boot | 0x118 counts unfinished starts, 0x11c is the one-use trial. Upstream U-Boot has no other use on H616 |
+| bird-boot | 0x118 |
+| birdjump, `bird-fel.sh`, sunxi-fel | None. Returning to USB recovery uses 0x070005c0 |
+| Deep sleep stub | 0x10c to 0x114 and 0x120 to 0x13c, and the RAM pad hold at 0x1f4 |
+| Crash log and restart cause | None. Reserved RAM and the power chip |
+| Linux clock driver | Offers the words as `nvmem0` and uses none itself. The kernel has the reboot-mode driver built in, but no device tree of ours has a node for it |
+
+A wrong value can't lose Manage or Quit: anything but nine different roots with both among them
+is ignored and Home starts with the usual order. A valid but old order, from another card for example,
+shows for one start until the card's file corrects it.
+
+**Before it may go into a build:** copy the boot ROM out of a handheld, which only reads, search it
+for uses of 0x07000100 to 0x0700013c, and look at what the stock firmware's first stage does there
+([M2](HANDHELD_CHECKS.md)).
+
+Rejected: a line for the kernel in `extlinux.conf` or a last piece of the early archive (each
+change on the handheld would rewrite a start-up file), and reading the card before the picture
+(it is first there about 20 ms after the menu, its files much later).
+
+## Languages
+
+Host-tested, on no unit ([M5](HANDHELD_CHECKS.md)). **Manage > System > Language**: English, Spanish or Brazilian Portuguese.
+The whole menu changes with the press. Names of games, folders and installed apps stay as they are, and so do
+the screens outside the menu: Wi-Fi, Bluetooth, the input tester, updates, messages and the apps.
+
+- **English costs nothing.** The program holds English only. Another language is one file of 2 KB in SYSTEM,
+  `/usr/share/bird-menu/es`, read once the card is there. The menu after a game knows the language from the menu before it: in
+  English it reads nothing more, in another language it reads that file before its first picture.
+- **A cold start draws its first picture in English**, because no file can be read yet, and changes when the card is there, like
+  changed [tiles](#tiles). On A that is about 0.3 s later, and the screen lights in between (estimate). [The register](#the-first-picture) that would
+  cure the tiles has room for a language too.
+- **The texts** are in [launcher/menu-text](../launcher/menu-text), one file for each language: the English text, a tab, the translation. The words the
+  menu says besides its rows are the last part of `menu.tsv`. The generator refuses a missing text, one that doesn't fit, one the menu no longer has, and a mark on
+  a word in the help line, which has no room for it.
+- **To add a language:** its file, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the launcher's font.
+  The console build writes the files with `generate-launcher-menu.py --languages`.
+- **A file of another build** changes nothing: it carries the identity of the English texts. The menu then stays as it was and says that the setting was not saved.
+- **Chinese is not possible this way.** Its characters don't fit five by seven dots, so it needs a second way to draw text and a font.
+- Both translations are ours and no native speaker has read them.
+
+## For another frontend
+
+Include the generated header and [bird-menu-tree.h](../launcher/bird-menu-tree.h), which works out the rows of
+a page on this card and holds the rules of point 1. Read the `.tsv` when it isn't C. How to add a frontend and check it:
+[FRONTENDS](FRONTENDS.md#adding-one). Keep these the same:
+
+1. Labels, order and trails, the hidden rows, and the rule for the root without a tile.
+2. Addresses in `favorites.txt` and `recent.txt`, and lines you don't know stay in the file.
+3. The files of the settings.
+4. The rows of installed apps, with their rules.
+5. The language, with `read_menu_language()` in the tree's header. The letters with a mark are small letters in the texts.
+6. Exit status as the action. Node numbers hold within one build only: keep them in `/run`,
+   never on the card.
+
+The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the tree yet.
+
+## Where things went
+
+| Before | Now |
+| --- | --- |
+| Play > Systems > Ports | Play > Ports > Installed |
+| Play > Favorites | The same, or a tile |
+| Tools > PortMaster | Play > Ports > PortMaster |
+| Tools > Input tester | Manage > Hardware |
+| Tools > Battery, Power | Manage > Hardware > Battery |
+| Tools > Menu dimming | Manage > Hardware > Display |
+| Tools > Bluetooth, Wi-Fi | Manage > Network |
+| Tools > Update | Manage > Software > Updates |
+| Tools > Import saves | Manage > Content > Saves |
+| Tools > Recent games | Manage > Content > Recent list |
+| Tools > Problem report | Manage > System > Diagnostics |
+| Tools > RAM reserve | Manage > System > Information |
+| Quit > Reload | Gone. It restarted the menu to pick up new lists, which now happens by itself |
+| | Quit > Sleep: the same standby as the power button |
+
+Builds up to 15 have the old places.
+
+## What it costs
+
+Host figures against the menu before, dc14c0e. The menu program is 3.1 KB larger compressed.
+One step in a list writes the same pixels with the same two system calls. Opening Home
+writes three more rows. A start reads two small files behind the first picture, and no game
+start or return reads more than before.
+
+Game pictures with all four choices, against 5ac01f29: the early menu grows by 8.4 KB compressed (13 KB uncompressed) and the
+other by 8.3 KB. At the [measured 42 ms for each MB](BOOT_STAGES.md#the-initramfs) of early archive that is about 0.35 ms
+of every start, an estimate until M4 measures it. Without the scraper no file is opened, nothing wakes the menu and a
+step in a list writes the same pixels as before. With it, one more small file is read with the rows of installed apps, for the
+setting. A game costs one read of up to 39 KB and, beside, one of 512 bytes, after the highlight rests. A system's first game
+costs its table. Memory touched while pictures show: up to 2 MB beside, 1.8 MB behind, 0.6 MB in rows. Most of
+it is given back when the lists are left. These are host counts.
+
+Languages, against 8704acf2: the early menu grows by 1.6 KB compressed, about 0.07 ms of a start by the same rate (estimate), and the
+other by 1.8 KB. In English a cold start tries to open one more file behind the first picture and a return reads nothing more. Each letter drawn costs one more comparison.
+
+Rows of installed apps, against 9e6d9a00: the early menu grows by 0.9 KB compressed and the other by
+1.3 KB, 3 KB of each uncompressed, and 8 KB of memory is touched only by a card with a list of apps. A cold start
+does nothing more before its first picture. A return from a game does one more file open before it.

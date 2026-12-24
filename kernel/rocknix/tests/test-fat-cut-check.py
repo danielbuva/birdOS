@@ -2,6 +2,7 @@
 """Real disposable clean/dirty images; reject extra normalization changes."""
 import shutil
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 from unittest.mock import patch
@@ -67,6 +68,37 @@ with tempfile.TemporaryDirectory(prefix="fat-cut-check-test-") as d:
     assert digest(flash) == dirty and digest(data) == base[1]
     assert check_cut((flash, data), normalize=True) == "FAT dirty bit only"
     assert (digest(flash), digest(data)) == base
+
+    # A block marked used that no file owns, as a cut between the two leaves it.
+    if shutil.which("mcopy"):
+        (Path(d)/"file").write_bytes(b"kept" * 1000)
+        subprocess.run(["mmd", "-i", flash, "::/dir"], check=True)
+        subprocess.run(["mcopy", "-i", flash, Path(d)/"file", "::/dir/file"], check=True)
+        boot = flash.read_bytes()[:512]
+        reserved = struct.unpack_from("<H", boot, 14)[0]
+        length, = struct.unpack_from("<I", boot, 36)
+
+        def mark(clusters, value):
+            with flash.open("r+b") as f:
+                f.seek(65)
+                f.write(b"\x01")
+                for table in (reserved, reserved + length):
+                    for cluster in clusters:
+                        f.seek(table*512 + cluster*4)
+                        f.write(struct.pack("<I", value))
+
+        mark([5000], 0x0fffffff)
+        lost = digest(flash)
+        reject(check_cut, "unhandled FAT32 changes", (flash, data))
+        assert check_cut((flash, data), allow_lost=True) == "FAT dirty bit and 1 lost cluster"
+        assert digest(flash) == lost
+        mark(range(5001, 5100), 0x0fffffff)
+        reject(check_cut, "unhandled FAT32 changes", (flash, data), allow_lost=True)
+        mark(range(5001, 5100), 0)
+        first = next(c for c in range(3, 100) if flash.read_bytes()[reserved*512 + c*4:][:4] != bytes(4)
+                     and struct.unpack_from("<I", flash.read_bytes(), reserved*512 + c*4)[0] == c + 1)
+        mark([first], 0x0fffffff)  # A file that lost its end is damage.
+        reject(check_cut, "unhandled FAT32 changes", (flash, data), allow_lost=True)
     link = Path(d)/"link"
     link.symlink_to(flash)
     reject(check_cut, "not a regular disposable image", (link, data))

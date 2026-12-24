@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
+import themes
 import components
 import trial_update
 import kernel_trial
@@ -26,17 +27,29 @@ def put(root, name, data):
     path.write_bytes(data)
 
 
+def archive(version):
+    """Two parts in a row, as a build's: the common tools, then our scripts and menu."""
+    base = themes.packed([themes.entry("usr/bin/busybox", 0o100755, b"busybox"+version.encode())])
+    ours = [themes.entry("init", 0o100755, b"#!/bin/sh\n"), themes.entry("opt/bird", 0o40755),
+            themes.entry("bird-release-loader.sh", 0o100644, f"BIRD_LOADER_RELEASE={version}\n".encode()),
+            themes.entry("opt/bird/bird-launcher", 0o100755, b"our menu"*99),
+            themes.entry("opt/bird/launcher-base.xrgb", 0o100644, b"our picture"*99),
+            themes.entry("opt/bird/bird-card-keys", 0o100755, b"keys")]
+    return base + bytes(-len(base) % 512) + themes.packed(ours)
+
+
 def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS):
     root = f"/bird-releases/{version}"
     selector = (f"LABEL BIRD\n  LINUX {root}/KERNEL\n  INITRD {root}/bird-initramfs.cpio.gz\n"
                 f"  FDT {root}/dtb.img\n  APPEND bird_release={version}\n")
     put(boot, u.SELECTOR, selector.encode())
-    for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh", "mount-storage.sh",
+    for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh",
                  "bird/bird-launcher", "bird/run-content.sh"):
         put(boot, path, (path+version).encode())
     if kernel is not None:
         put(boot, "KERNEL", kernel)
-    put(boot, "bird-initramfs.cpio.gz", u.gzip.compress(f"BIRD_LOADER_RELEASE={version}\n".encode(), mtime=0))
+    put(boot, "bird-initramfs.cpio.gz", archive(version))
+    put(boot, "mount-storage.sh", f"# {version}\nSTORAGE_IMAGE=/birddata/{u.STORAGE}\n".encode())
     put(boot, "bird/supervisor.sh", f"RELEASE_ID={version}\n".encode())
     put(boot, "bird/bird-device-contract.tsv",
         b"dtb.compatible\tstring\tanbernic,rg34xx-sp\nkernel.release\tstring\t7.0.11\n"
@@ -101,6 +114,22 @@ class UpdateFixture(unittest.TestCase):
 
 
 class Update(UpdateFixture):
+    def test_storage_image_must_be_the_cards(self):
+        # A trial packed by hand once kept the source path. It started to a
+        # menu that opened nothing.
+        for line in ("STORAGE_IMAGE=/birddata/MUOS/runtime/ROCKNIX-STORAGE", "# none",
+                     f"STORAGE_IMAGE=/birddata/{u.STORAGE}\nSTORAGE_IMAGE=/dev/mmcblk0p5"):
+            boot = self.bundle/"boot"
+            old = u.record(boot/"mount-storage.sh")
+            put(boot, "mount-storage.sh", (line + "\n").encode())
+            size, sha = u.record(boot/"mount-storage.sh")
+            manifest = (boot/"deploy-manifest.tsv").read_text().replace(
+                f"mount-storage.sh\t644\t{old[0]}\t{old[1]}", f"mount-storage.sh\t644\t{size}\t{sha}")
+            put(boot, "deploy-manifest.tsv", manifest.encode())
+            put(boot, ".complete", u.record(boot/"deploy-manifest.tsv")[1].encode())
+            with self.assertRaisesRegex(ValueError, "wrong storage image"):
+                u.validate(boot, self.bundle/"runtime")
+
     def test_dependencies(self):
         new = u.verify(self.bundle, self.pub)["target"]
         self.assertIn("wifi", new["options"])
@@ -244,12 +273,13 @@ class Update(UpdateFixture):
     def test_ambiguous_scratch_and_directories_never_become_owned(self):
         boot, runtime = u.paths(self.flash, self.data, "v2")
         selector_dir = self.flash/"extlinux"
-        for alias in (u.SCRATCH.upper(), u.SCRATCH+"."):
-            put(selector_dir, alias, b"keep")
-            self.assertRaisesRegex(ValueError, "ambiguous", u.install, *self.args)
-            self.assertFalse(u.staging(runtime).exists())
-            self.assertEqual((selector_dir/alias).read_bytes(), b"keep")
-            (selector_dir/alias).unlink()
+        for directory in (selector_dir, boot.parent):
+            for alias in (u.SCRATCH.upper(), u.SCRATCH+"."):
+                put(directory, alias, b"keep")
+                self.assertRaisesRegex(ValueError, "ambiguous", u.install, *self.args)
+                self.assertFalse(u.staging(runtime).exists())
+                self.assertEqual((directory/alias).read_bytes(), b"keep")
+                (directory/alias).unlink()
         (selector_dir/u.SCRATCH).symlink_to(self.data/"ROMS/GB/Test.sav")
         self.assertRaises(ValueError, u.install, *self.args)
         (selector_dir/u.SCRATCH).unlink()
@@ -566,7 +596,12 @@ class Update(UpdateFixture):
         self.assertRaisesRegex(ValueError, "signed target", u.revert, *self.args)
         self.assertEqual(selector.read_bytes(), b"other")
         selector.write_bytes(active)
-        with self.assertRaises(InterruptedError), patch.object(u, "sync_dir", side_effect=InterruptedError):
+        replace = os.replace
+
+        def interrupted(*names):
+            replace(*names)
+            raise InterruptedError
+        with self.assertRaises(InterruptedError), patch.object(os, "replace", interrupted):
             u.revert(*self.args)
         u.revert(*self.args)
         self.assertEqual(u.current(self.flash, self.data), self.base)

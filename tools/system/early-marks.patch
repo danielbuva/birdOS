@@ -1,0 +1,184 @@
+Subject: test kernel only: where the time before Linux's clock goes
+
+Linux's messages begin at 0 only once its clock runs, about 27 ms after the
+loader's jump. This keeps the hardware counter at thirteen places before that
+and prints one line, "bird_marks:", in microseconds since the first instruction.
+
+diff -Nru a/arch/arm64/include/asm/bird_marks.h b/arch/arm64/include/asm/bird_marks.h
+--- a/arch/arm64/include/asm/bird_marks.h
++++ b/arch/arm64/include/asm/bird_marks.h
+@@ -0,0 +1,16 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef __ASM_BIRD_MARKS_H
++#define __ASM_BIRD_MARKS_H
++
++#include <asm/barrier.h>
++#include <asm/sysreg.h>
++
++extern u64 bird_marks[16];
++
++static inline __attribute__((always_inline)) void bird_mark(int i)
++{
++	isb();
++	bird_marks[i] = read_sysreg(cntpct_el0);
++}
++
++#endif
+diff -Nru a/arch/arm64/kernel/head.S b/arch/arm64/kernel/head.S
+--- a/arch/arm64/kernel/head.S
++++ b/arch/arm64/kernel/head.S
+@@ -83,6 +83,7 @@
+ 	 *  x21        primary_entry() .. start_kernel()        FDT pointer passed at boot in x0
+ 	 */
+ SYM_CODE_START(primary_entry)
++	mrs	x28, cntpct_el0		// bird_marks[0], kept until the MMU is on
+ 	bl	record_mmu_state
+ 	bl	preserve_boot_args
+ 
+@@ -229,6 +230,7 @@
+ 	mov	x29, sp
+ 
+ 	str_l	x21, __fdt_pointer, x5		// Save FDT pointer
++	str_l	x28, bird_marks, x5
+ 
+ 	adrp	x4, _text			// Save the offset between
+ 	sub	x4, x4, x0			// the kernel virtual and
+diff -Nru a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
+--- a/arch/arm64/kernel/setup.c
++++ b/arch/arm64/kernel/setup.c
+@@ -34,6 +34,7 @@
+ #include <linux/mm.h>
+ 
+ #include <asm/acpi.h>
++#include <asm/bird_marks.h>
+ #include <asm/fixmap.h>
+ #include <asm/cpu.h>
+ #include <asm/cputype.h>
+@@ -290,6 +291,7 @@
+ 	early_ioremap_init();
+ 
+ 	setup_machine_fdt(__fdt_pointer);
++	bird_mark(2);
+ 
+ 	/*
+ 	 * Initialise the static keys early as they may be enabled by the
+@@ -330,8 +332,10 @@
+ 	}
+ 
+ 	arm64_memblock_init();
++	bird_mark(3);
+ 
+ 	paging_init();
++	bird_mark(4);
+ 
+ 	acpi_table_upgrade();
+ 
+@@ -340,8 +344,10 @@
+ 
+ 	if (acpi_disabled)
+ 		unflatten_device_tree();
++	bird_mark(5);
+ 
+ 	bootmem_init();
++	bird_mark(6);
+ 
+ 	kasan_init();
+ 
+diff -Nru a/init/main.c b/init/main.c
+--- a/init/main.c
++++ b/init/main.c
+@@ -116,6 +116,7 @@
+ #include <trace/events/initcall.h>
+ 
+ #include <kunit/test.h>
++#include <asm/bird_marks.h>
+ 
+ static int kernel_init(void *);
+ 
+@@ -1003,6 +1004,29 @@
+ 		pr_notice("%s%s\n", KERNEL_CMDLINE_PREFIX, cmdline);
+ }
+ 
++/*
++ * Counter values from the first instruction of Linux to its own clock, for the
++ * test kernel's line "bird_marks:". Microseconds since that instruction.
++ */
++u64 bird_marks[16] __initdata = { 1 };
++
++static void __init bird_marks_print(void)
++{
++	static const char * const name[] __initconst = {
++		"start_kernel", "tree_checked", "blocks", "paging", "unflatten",
++		"zones", "setup_arch", "page_records", "percpu", "early_params",
++		"free_memory", "interrupts", "clock",
++	};
++	u64 f = read_sysreg(cntfrq_el0) / 1000000;
++	char line[320];
++	int i, n = 0;
++
++	for (i = 0; i < ARRAY_SIZE(name); i++)
++		n += scnprintf(line + n, sizeof(line) - n, " %s %llu", name[i],
++			       (bird_marks[i + 1] - bird_marks[0]) / f);
++	pr_info("bird_marks:%s\n", line);
++}
++
+ asmlinkage __visible __init __no_sanitize_address __noreturn __no_stack_protector
+ void start_kernel(void)
+ {
+@@ -1015,6 +1039,7 @@
+ 	init_vmlinux_build_id();
+ 
+ 	cgroup_init_early();
++	bird_mark(1);
+ 
+ 	local_irq_disable();
+ 	early_boot_irqs_disabled = true;
+@@ -1027,7 +1052,9 @@
+ 	page_address_init();
+ 	pr_notice("%s", linux_banner);
+ 	setup_arch(&command_line);
++	bird_mark(7);
+ 	mm_core_init_early();
++	bird_mark(8);
+ 	/* Static keys and static calls are needed by LSMs */
+ 	jump_label_init();
+ 	static_call_init();
+@@ -1039,6 +1066,7 @@
+ 	smp_prepare_boot_cpu();	/* arch-specific boot-cpu hooks */
+ 	early_numa_node_init();
+ 	boot_cpu_hotplug_init();
++	bird_mark(9);
+ 
+ 	print_kernel_cmdline(saved_command_line);
+ 	/* parameters may set static keys */
+@@ -1062,11 +1090,13 @@
+ 	 * These use large bootmem allocations and must precede
+ 	 * initalization of page allocator
+ 	 */
++	bird_mark(10);
+ 	setup_log_buf(0);
+ 	vfs_caches_init_early();
+ 	sort_main_extable();
+ 	trap_init();
+ 	mm_core_init();
++	bird_mark(11);
+ 	maple_tree_init();
+ 	poking_init();
+ 	ftrace_init();
+@@ -1112,6 +1142,7 @@
+ 	/* init some links before init_ISA_irqs() */
+ 	early_irq_init();
+ 	init_IRQ();
++	bird_mark(12);
+ 	tick_init();
+ 	rcu_init_nohz();
+ 	timers_init();
+@@ -1120,6 +1151,8 @@
+ 	softirq_init();
+ 	timekeeping_init();
+ 	time_init();
++	bird_mark(13);
++	bird_marks_print();
+ 
+ 	/* This must be after timekeeping is initialized */
+ 	random_init();

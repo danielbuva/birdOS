@@ -21,15 +21,44 @@ only what the task needs:
 | Launcher, readiness and runtime contracts | [ACTIVE_PATH.md](ACTIVE_PATH.md) |
 | PID 1, services, device events | [SUPERVISOR](docs/SUPERVISOR.md) |
 | The public alpha: decisions, checklist, known problems | [ALPHA](docs/ALPHA.md) |
+| Making the menu interchangeable: the contract, adding a frontend and its check, what is still a proposal | [FRONTENDS](docs/FRONTENDS.md) |
 | Configurator, packs, a card made from choices | [CHOICES](docs/CHOICES.md), [configurator](configurator/README.md) |
+| Apps: package format, starting, data, the app store (draft) | [APPS](docs/APPS.md) |
+| App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
+| Clock, alarms and timer; the command line; the photo viewer; button shortcuts; game picture | [clock](apps/clock/README.md), [terminal](apps/terminal/README.md), [photos](apps/photos/README.md), [shortcuts](apps/shortcuts/README.md), [picture](apps/picture/README.md) |
+| File transfer, the file browser, and Wi-Fi or a phone form for an app's job | [TRANSFER](docs/TRANSFER.md) |
+| Web browser: WPE WebKit, its buttons and its closed box | [browser](apps/browser/README.md) |
+| Moonlight: PC games over Wi-Fi, delay part by part, what others ship | [MOONLIGHT](docs/MOONLIGHT.md) |
+| Playtime and screen time: the journal, what is counted, limits | [PLAYTIME](docs/PLAYTIME.md) |
+| RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
+| Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
+| A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
+| Can a save be lost: model and exFAT power-cut test | [tools/save-model](tools/save-model/README.md) |
+| Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
-| Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [LPDDR3 units](docs/LPDDR3.md) |
-| The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md) |
+| Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [bird-boot](kernel/bird-boot/README.md) (experiment), [LPDDR3 units](docs/LPDDR3.md) |
+| The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md), [brief for the Codex run](docs/FIRST_STAGE_BRIEF.md) |
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
+| Every instruction from reset to a ready app, counted, with ranked findings (audit) | [BOOT_AUDIT](docs/BOOT_AUDIT.md) |
+| Who calls what in Loader 2, BL31 and bird-boot, with counts: ask the map instead of reading the code | [LOADER_WEB](docs/LOADER_WEB.md) |
+| What in the loader can overlap, move or be rethought, with a timeline and the lowest time in reach (study) | [LOADER_STUDY](docs/LOADER_STUDY.md) |
+| How much of Linux has to arrive before the menu, and the rest after the jump (study) | [KERNEL_SPLIT](docs/KERNEL_SPLIT.md) |
+| Each piece of Linux's work between the jump and the menu, ranked cuts, and whether a game within one second is possible (study) | [LINUX_BEFORE_MENU](docs/LINUX_BEFORE_MENU.md) |
+| Could the loader show a working menu, or only its background, before Linux? No, and why (study) | [MENU_BEFORE_LINUX](docs/MENU_BEFORE_LINUX.md) |
+| Who waits for whom between the usable menu and applications, when a person could first need each step, and ranked changes (study) | [APPS_READY_PATH](docs/APPS_READY_PATH.md) |
+| From A on a game to its first picture, piece by piece, with ranked ideas (study, checked against the recordings) | [GAME_LAUNCH](docs/GAME_LAUNCH.md) |
+| What another firmware for this handheld does at start, ranked for us | [PAPERPLANE_BOOT](docs/PAPERPLANE_BOOT.md) |
+| Its emulators measured against ours, and where we are behind | [PAPERPLANE_GAMES](docs/PAPERPLANE_GAMES.md) |
+| What a person can do there and not here, ranked, with Wi-Fi transfer designed (plan) | [PAPERPLANE_FEATURES](docs/PAPERPLANE_FEATURES.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
+| Owning the whole stack: every inherited part, its verdict and the ranked order (plan) | [OWN_STACK](docs/OWN_STACK.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
+| The start's 70 small files as one packed file (proposal) | [BIRD_PACK](docs/BIRD_PACK.md) |
+| Converter: a card of another system to birdOS and back, on a computer | [CONVERTER](docs/CONVERTER.md) |
+| Benchmark against the other RG34XX-SP systems: method, filming, film reader, start graphic (plan) | [CFW_BENCHMARK](docs/CFW_BENCHMARK.md) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md), [one-build design](docs/ONE_BUILD_UPDATE.md) |
+| How long the power button is held to start | [POWER_KEY](docs/POWER_KEY.md) |
 | Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |
 | Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
@@ -42,18 +71,21 @@ only what the task needs:
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
-| Recent games on the Menu button, and their setting | [RECENT_GAMES](docs/RECENT_GAMES.md) |
+| The menu's tree: roots, rows, settings, home tiles, favorites, for every frontend | [MENU](docs/MENU.md) |
+| Recent, from its root and the Menu button | [RECENT_GAMES](docs/RECENT_GAMES.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
-| Wi-Fi: Tools > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
+| Wi-Fi: Manage > Network > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
 | How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
 | Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
 | From a program to the panel: every copy and redraw, and what can go | [FRAME_PATH](docs/FRAME_PATH.md) |
+| Fixes from ROCKNIX, nuubOS and the original projects: take, measure or leave | [UPSTREAM_FIXES](docs/UPSTREAM_FIXES.md) |
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |
+| How the Cortex-A53 runs code: pairing, delays, branches, caches, and what it changed | [CORTEX_A53](docs/CORTEX_A53.md) |
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
 | Cloud VM builds and tests | [tools/cloud](tools/cloud/README.md) |
 | Behavior that must not regress | [DEVICE_PROFILE.md](DEVICE_PROFILE.md), [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
@@ -199,7 +231,8 @@ configurator live in `site/` and `configurator/`.
 ## Launcher
 
 Active path: `launcher/bird-launcher.c`, `launcher/catalog.generated.h`
-(from `generate-launcher-catalog.py`), `firmware/generate-launcher-bootlogo.py`,
+(from `generate-launcher-catalog.py`), `launcher/menu.generated.h` (from
+`generate-launcher-menu.py`), `firmware/generate-launcher-bootlogo.py`,
 the two builders in `kernel/rocknix/` and `launcher-runtime-host.c`.
 
 Architecture:
@@ -222,7 +255,9 @@ Readiness:
   are different contracts. Never infer one from another.
 
 Keep this behavior:
-- Play, Listen, Read and Watch. D-pad navigation, wrapping and paging. A
+- The nine roots and their trails from `launcher/menu.tsv`. A simple setting is a
+  row there, never an app of its own. No page that only says it is empty.
+- D-pad navigation, wrapping and paging. A
   selects. B goes back and reloads the main page.
 - Favorites persistence, cached browsing before storage, pending launch.
 - Exact page and selection after content. Game and media request handoff.

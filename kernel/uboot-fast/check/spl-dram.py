@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Run linked SPLs up to the end of DRAM setup and compare their hardware traces.
 
-Builds three SPLs from the pinned U-Boot: today's LPDDR4 one, U-Boot's own
-LPDDR3-only one, and the strap build (optional/0110). A CPU emulator runs the
+Builds the pinned U-Boot with LPDDR4, LPDDR3 and two versions of the strap
+build (0110 with and without 0103). A CPU emulator runs the
 linked code from _main. Registers, the RAM's address wiring, the strap and the
 PMIC are models, so this proves which writes happen in which order. It proves
 nothing about signal quality, voltages, real delays or a real RAM chip.
 
 Needs an AArch64 GCC (CROSS_COMPILE), fdtget and the Python package unicorn.
+Alternatively compare two jump/build.sh package directories with --compare.
+This uses their exact packaged SPLs and matching ELF files (unicorn, nm, objcopy).
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +18,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 
@@ -37,6 +40,9 @@ CTL, PHY, PIO = 0x047FB000, 0x04800000, 0x0300B000
 PLLS = (0x03001000, 0x03001010, 0x03001020)
 PH = PIO + 7 * 0x24
 DRAM = 0x40000000
+TWSI = 0x07081400
+SHAPES = [(10, 16, 2, 1), (10, 15, 2, 1), (10, 16, 1, 1), (10, 14, 1, 1), (10, 15, 1, 1),
+          (9, 15, 2, 1), (10, 15, 2, 0)]
 
 
 def build(archive, work, name):
@@ -70,22 +76,29 @@ def build(archive, work, name):
 class Board:
     """One simulated power-on. trace holds writes, PMIC writes and delays."""
 
-    def __init__(self, tree, cols=10, rows=16, ranks=2, full=1, low=False, settle=0, pmic_fails=False):
+    def __init__(self, tree, cols=10, rows=16, ranks=2, full=1, low=False, settle=0,
+                 pmic_fails=False, idle=False):
         import unicorn
         from unicorn import arm64_const as reg
         self.real = (cols, rows, ranks, full)
+        self.idle = idle
+        self.accesses = []
         self.low, self.settle, self.pmic_fails = low, settle, pmic_fails
         self.trace, self.regs, self.ram, self.pmic, self.text = [], {}, {}, {}, ""
         self.now = self.reads = self.instructions = 0
         self.pulled = None
         self.config = None
         self.result = None
-        nm = subprocess.check_output([CROSS + "nm", tree / "spl/u-boot-spl"], text=True)
-        sym = {f[2]: int(f[0], 16) for f in (l.split() for l in nm.splitlines()) if len(f) == 3}
+        if isinstance(tree, Path):
+            nm = subprocess.check_output([CROSS + "nm", tree / "spl/u-boot-spl"], text=True)
+            sym = {f[2]: int(f[0], 16) for f in (l.split() for l in nm.splitlines()) if len(f) == 3}
+            spl = bytes(96) + (tree / "spl/u-boot-spl.bin").read_bytes()
+        else:
+            sym, spl = tree.sym, tree.spl
         self.uc = uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
         self.reg = reg
         uc.mem_map(0, 0x100000)
-        uc.mem_write(0x20060, (tree / "spl/u-boot-spl.bin").read_bytes())
+        uc.mem_write(0x20000, spl)
         uc.mmio_map(0x01000000, 0x09000000, self.read, None, self.write, None)
         uc.mmio_map(DRAM, 1 << 32, self.ram_read, None, self.ram_write, None)
         calls = {"udelay": self.udelay, "i2c_write": self.i2c_write, "i2c_read": self.i2c_read,
@@ -94,13 +107,17 @@ class Board:
         self.calls = {sym[k]: v for k, v in calls.items()}
         for address in self.calls:
             uc.hook_add(unicorn.UC_HOOK_CODE, self.call, begin=address, end=address)
-        uc.hook_add(unicorn.UC_HOOK_CODE, self.count)
+        self.count_hook = uc.hook_add(unicorn.UC_HOOK_CODE, self.count)
         self.sym = sym
+        self.instrument()
         try:
             uc.emu_start(sym["_main"], 0, count=30_000_000)
         except unicorn.UcError as error:
             raise SystemExit(f"{error} at {uc.reg_read(reg.UC_ARM64_REG_PC):#x} {self.text!r}")
         assert self.result, f"never finished, pc {uc.reg_read(reg.UC_ARM64_REG_PC):#x}"
+
+    def instrument(self):
+        """Install extra observers before the first instruction of _main."""
 
     def x(self, n):
         return self.uc.reg_read(getattr(self.reg, f"UC_ARM64_REG_X{n}"))
@@ -141,6 +158,7 @@ class Board:
 
     def i2c_write(self):
         address, value = self.x(1), self.uc.mem_read(self.x(3), 1)[0]
+        self.accesses.append((len(self.trace), "pmic-w", self.x(0), address, value))
         self.now += 73  # 29 bits at 400 kHz
         if self.pmic_fails and address == 0x85:
             return self.leave(1)
@@ -149,6 +167,7 @@ class Board:
         self.leave()
 
     def i2c_read(self):
+        self.accesses.append((len(self.trace), "pmic-r", self.x(0), self.x(1)))
         self.now += 98
         self.uc.mem_write(self.x(3), bytes([self.pmic.get(self.x(1), 0)]))
         self.leave()
@@ -179,10 +198,14 @@ class Board:
             value = 0
         elif address == 0x05000014 or address == 0x0500007C:
             value = 0x60  # UART idle
+        elif address == TWSI + 0x10 and self.idle:
+            value = 0xf8  # MVTWSI_STATUS_IDLE after STOP
+        self.accesses.append((len(self.trace), "read", address, size, value))
         return value
 
     def write(self, uc, offset, size, value, _):
         address = offset + 0x01000000
+        self.accesses.append((len(self.trace), "write", address, size, value))
         self.regs[address] = value
         if address == PH + 0x1C:
             pull = value >> 12 & 3
@@ -202,9 +225,11 @@ class Board:
         return offset
 
     def ram_read(self, uc, offset, size, _):
+        self.accesses.append((len(self.trace), "probe-r", offset, size))
         return int.from_bytes(bytes(self.ram.get(self.cell(offset + i), 0) for i in range(size)), "little")
 
     def ram_write(self, uc, offset, size, value, _):
+        self.accesses.append((len(self.trace), "probe-w", offset, size, value))
         for i, byte in enumerate(value.to_bytes(size, "little")):
             self.ram[self.cell(offset + i)] = byte
 
@@ -234,9 +259,7 @@ def check(trees):
     volts = [subprocess.check_output(["fdtget", dtb, rail, f"regulator-{x}-microvolt"], text=True).strip()
              for x in ("min", "max")]
     assert volts == ["1100000", "1200000"], volts
-    shapes = [(10, 16, 2, 1), (10, 15, 2, 1), (10, 16, 1, 1), (10, 14, 1, 1), (10, 15, 1, 1),
-              (9, 15, 2, 1), (10, 15, 2, 0)]
-    for shape in shapes:
+    for shape in SHAPES:
         old = Board(trees["lpddr4"], *shape)
         new = Board(trees["strap"], *shape)
         assert old.detected == new.detected == shape, (old.detected, new.detected)
@@ -278,11 +301,149 @@ def check(trees):
     print(f"quiet: {len(loud.text)} -> {len(quiet.text)} serial characters by the end of DRAM setup")
 
 
+class TwsiBoard(Board):
+    """Exercise mvtwsi itself, including a bus error before the first PMIC read."""
+
+    def __init__(self, *args, recover=False, **kwargs):
+        self.recover = recover
+        self.target = None
+        super().__init__(*args, **kwargs)
+
+    def i2c_read(self):
+        if self.recover:
+            self.regs[TWSI + 0x10] = 0  # BUS_ERROR, prompts a fresh reset
+            self.recover = False
+        # Run the linked routine, including its regular status polls.
+
+    def i2c_write(self):
+        pass  # also run the linked routine
+
+    def write(self, uc, offset, size, value, data):
+        super().write(uc, offset, size, value, data)
+        if offset + 0x01000000 != TWSI + 0xc:
+            return
+        status, byte = TWSI + 0x10, TWSI + 8
+        last = self.regs.get(status)
+        self.regs[TWSI + 0xc] = 0x48  # enabled, transfer complete
+        if value == 0x58:             # STOP
+            self.regs[status] = 0xf8
+            self.target = None
+        elif value == 0x68:           # START or repeated START
+            assert last in (0xf8, 0x28)
+            self.regs[status] = 8 if last == 0xf8 else 0x10
+        elif last in (8, 0x10):      # AXP address, write then optional read
+            assert value == 0x48 and self.regs[byte] == (0x68 if last == 8 else 0x69)
+            self.regs[status] = 0x18 if last == 8 else 0x40
+        elif last == 0x18:           # register address
+            assert value == 0x48
+            self.target = self.regs[byte]
+            self.regs[status] = 0x28
+        elif last == 0x28:           # write one byte
+            assert value == 0x48 and self.target is not None
+            if self.pmic_fails and self.target == 0x85:
+                self.regs[status] = 0x30  # NACK
+            else:
+                self.pmic[self.target] = self.regs[byte]
+                self.trace.append(("pmic", self.target, self.regs[byte]))
+        else:                        # read one byte, master NACK
+            assert value == 0x48 and last == 0x40 and self.target is not None
+            self.regs[byte] = self.pmic.get(self.target, 0)
+            self.regs[status] = 0x58
+
+
+def reset_sites(package, us):
+    """Both inlined twsi_reset instances with the pinned toolchain, including recovery."""
+    from spl_image import BASE
+
+    words = struct.unpack(f"<{len(package.spl) // 4}I", package.spl)
+    found = []
+    for i, (store, mov, call) in enumerate(zip(words, words[1:], words[2:])):
+        pc = BASE + 4 * i
+        delta = (package.sym["udelay"] - (pc + 8)) // 4
+        if ((store & ~0x3e0) == 0xb900181f and mov == (0xd2800000 | us << 5)
+                and call == (0x94000000 | (delta & 0x3ffffff))):
+            found.append(hex(pc + 4))
+    assert len(found) == 2, (us, found)
+    print(f"{package.digest[:8]}: str wzr, [Xn, #24] / mov x0, #{us} / bl udelay. "
+          f"Delay arguments at {', '.join(found)}.")
+
+
+def without_banner(trace, accesses):
+    """The same traces without the first stage's one line, which spl:quiet-spl leaves out.
+
+    The line must be there once, in one piece, as polls and writes of the serial port only."""
+    send, poll = 0x05000000, 0x05000014
+    sent = "".join(chr(event[1]) if event[0] == send else "\0" for event in trace)
+    lines = list(re.finditer(r"\r\nU-Boot SPL [ -~]{1,60}\r\n", sent))
+    assert len(lines) == 1, "one start line"
+    first, end = lines[0].span()
+    line = [event for i, byte in enumerate(lines[0][0], first)
+            for event in ((i, "read", poll, 1, 0x60), (i, "write", send, 1, ord(byte)))]
+    at = accesses.index(line[0])
+    assert accesses[at:at + len(line)] == line, "the start line's own port accesses"
+    rest = accesses[:at] + [(event[0] - (end - first), *event[1:]) for event in accesses[at + len(line):]]
+    return trace[:first] + trace[end:], rest
+
+
+def compare(reference, candidate):
+    from spl_image import ACCEPTED_SPL, Package
+
+    old, new = Package(reference), Package(candidate)
+    if old.digest != ACCEPTED_SPL:
+        raise ValueError("the reference must contain the accepted fe50103b SPL")
+    if old.spl[:12] != new.spl[:12] or old.spl[16:96] != new.spl[16:96]:
+        raise ValueError("changed eGON header apart from checksum")
+    reset_sites(old, 20000)
+    items = (candidate / "items").read_text().strip().split(",")
+    quiet = "spl:quiet-spl" in items
+    reset = 5 if "spl:twsi-reset-5us" in items else 2000
+    reset_sites(new, reset)
+    # Check STOP both immediately idle and stuck through the full timeout.
+    cases = [(shape, {"low": low}) for shape in SHAPES for low in (False, True)]
+    cases += [(SHAPES[0], {"settle": us}) for us in (300, 2000, 4900)]
+    cases.append((SHAPES[0], {"low": True, "pmic_fails": True}))
+    checks = [(Board, shape, dict(options, idle=idle))
+              for idle in (True, False) for shape, options in cases]
+    # Also let the linked bus driver run. Exercise both inlined reset sites.
+    checks += [(TwsiBoard, SHAPES[0], dict(low=low, pmic_fails=fail, recover=recover))
+               for recover in (False, True) for low, fail in ((False, False), (True, False), (True, True))]
+    for model, shape, options in checks:
+        a, b = (model(pkg, *shape, **options) for pkg in (old, new))
+        expected, accesses = without_banner(a.trace, a.accesses) if quiet else (list(a.trace), a.accesses)
+        points = [i + 1 for i, event in enumerate(expected) if event == (TWSI + 0x18, 0)]
+        assert len(points) == (2 if options.get("recover") else 1)
+        for at in points:
+            assert expected[at] == ("delay", 20000)
+            expected[at] = ("delay", reset)
+        assert b.trace == expected, (shape, options, "register, geometry or delay sequence")
+        assert b.accesses == accesses, (shape, options, "bus or address probe sequence")
+        assert a.pmic == b.pmic and a.text == b.text and a.now - b.now == (20000 - reset) * len(points)
+        if options.get("pmic_fails"):
+            assert a.result == b.result == "panic" and a.detected is b.detected is None
+        else:
+            assert a.detected == b.detected == shape and a.result == b.result == "done"
+            assert b.pmic[0x85] == (70 if options.get("low") else 60)
+            size = a.uc.mem_read(0x20024, 4)  # eGON dram_size in MiB
+            assert any(size) and b.uc.mem_read(0x20024, 4) == size
+    print(f"PASS SPL {new.digest[:8]}, {new.used}/{len(new.spl)} bytes, {len(checks)} traces. "
+          "LPDDR4/3, strap, bus recovery and refused supply. Only TWSI reset 20000 -> "
+          f"{reset} us"
+          + (" and no start line." if quiet else "."))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("archive", type=Path, help="pinned u-boot v2026.01 tar.gz")
+    parser.add_argument("archive", nargs="?", type=Path, help="pinned u-boot v2026.01 tar.gz")
     parser.add_argument("--trees", type=Path, help="keep the builds here, or reuse them")
+    parser.add_argument("--compare", nargs=2, type=Path, metavar=("REFERENCE", "CANDIDATE"),
+                        help="compare the accepted SPL with a package using spl:twsi-reset-2ms or -5us")
     args = parser.parse_args()
+    if args.compare:
+        if args.archive or args.trees:
+            parser.error("--compare uses existing packages only")
+        return compare(*args.compare)
+    if not args.archive:
+        parser.error("supply the archive or --compare")
     if hashlib.sha256(args.archive.read_bytes()).hexdigest() != SHA:
         raise SystemExit("wrong U-Boot archive")
     with tempfile.TemporaryDirectory() as tmp:

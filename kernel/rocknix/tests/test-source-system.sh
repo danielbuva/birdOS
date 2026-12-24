@@ -15,7 +15,7 @@ awk '
 awk '
     NF != 2 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ { exit 1 }
     $2 !~ /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+$/ || seen[$2]++ { exit 1 }
-    END { if (NR != 13) exit 1 }
+    END { if (NR != 15) exit 1 }
 ' "$dir/ports.sha256"
 for option in PACKAGE_SEATD_DAEMON SYSTEM_BIN_SH_BASH PACKAGE_ALSA_UTILS_APLAY PACKAGE_JQ PACKAGE_XMLSTARLET PACKAGE_SDL2_X11 aarch64 cortex_a53 TOOLCHAIN_BUILDROOT_GLIBC TOOLCHAIN_BUILDROOT_CXX \
     DOWNLOAD_FORCE_CHECK_HASHES REPRODUCIBLE INIT_SYSTEMD PACKAGE_XKEYBOARD_CONFIG \
@@ -335,9 +335,11 @@ EOF
 #include <string.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #define CONFIG "./system.cfg"
+#define STAY_ON "./stay-on"
 #define POWER "/mock"
 #define SYSTEMCTL "systemctl"
 static const char *status, *tv;
@@ -347,7 +349,10 @@ static bool exists(const char *path) {
     assert(!strcmp(path, "/run/bird-powerstate/charge-ready"));
     return native;
 }
+static int charge = 50;
 static int value(const char *path) {
+    if (!strcmp(path, "/mock/battery/capacity"))
+        return charge;
     assert(!strcmp(path, "/mock/axp20x-usb/online"));
     return online;
 }
@@ -364,7 +369,7 @@ EOF
     sed -n -e '/^enum policy /,/^};/p' -e '/^static int number(/,/^}/p' \
         -e '/^struct snapshot {/,/^};/p' -e '/^static bool wake_input(/,/^}/p' \
         -e '/^static struct settings settings(/,/^}/p' -e '/^static bool protected(/,/^}/p' \
-        -e '/^static bool hdmi(/,/^}/p' "$worker" >>standby.c
+        -e '/^static bool hdmi(/,/^}/p' -e '/^static bool stay_on(/,/^}/p' "$worker" >>standby.c
     cat >>standby.c <<'EOF'
 static struct snapshot saved, disk;
 static int pad_index = -1, grabs[64], retries;
@@ -396,6 +401,19 @@ static void interval(int expected, const char *replace) {
         assert(write(fd, replace, strlen(replace)) == (ssize_t)strlen(replace));
     }
     close(fd);
+}
+/* An app holds the lock, shared with others, and only while it lives. */
+static void check_stay_on(void) {
+    assert(!stay_on());
+    int fd = open(STAY_ON, O_RDWR | O_CREAT, 0600);
+    assert(fd >= 0 && !stay_on() && !flock(fd, LOCK_SH) && stay_on());
+    charge = 10;
+    assert(!stay_on());
+    charge = -1;
+    assert(!stay_on());
+    charge = 50;
+    close(fd);
+    assert(!stay_on());
 }
 static void check_sticks(void) {
     assert(wake_input("axp20x-pek") && wake_input("gpio-keys-lid"));
@@ -431,6 +449,7 @@ static void check_sticks(void) {
     interval(0, NULL); /* a different controller at the same index */
 }
 int main(void) {
+    check_stay_on();
     check_sticks();
     assert(!hdmi()); /* the panel's display tree has no connector */
     tv = "disconnected";
@@ -486,7 +505,7 @@ static const char bird_no_analog[] = "n64", bird_no_runahead[] = "n64", bird_no_
 static const char *const bird_ratios[] = {"4/3", "16/9", "", "", "", "", "", "", "", "", "",
                                            "", "", "", "", "", "", "", "", "", "", "", "core"};
 EOF
-    cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-session.c" -o session
+    cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. -I"$OLDPWD/apps/achievements/emulator" "$OLDPWD/$dir/check-session.c" -o session
     ./session
     sed -n '/^+enum bird_resume_phase$/,/^+}$/s/^+//p' "$OLDPWD/$dir/bird-resume.patch" >resume-api.h
     sed -n '/^+enum bird_pair_result$/,/^+void bird_slot_end/s/^+//p' "$OLDPWD/$dir/bird-pair.patch" >pair-api.h
@@ -500,6 +519,19 @@ EOF
             "$OLDPWD/$dir/drastic-save.c" "$OLDPWD/$dir/check-drastic-save.c" -ldl -lz -o check-drastic
         mkdir drastic
         (cd drastic && ../check-drastic)
+        cc -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -Werror -Wno-unused-function \
+            -Wno-missing-field-initializers "$OLDPWD/$dir/check-claims.c" -lz -o claims
+        mkdir claimed
+        (cd claimed && ../claims)
+        sed -n '/^static std::string BirdPending(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-pending.h
+        mkdir -p Common/Crypto   # BirdPending asks nothing of the hash
+        printf '%s\n' '#include <cstdint>' 'struct sha256_context {};' \
+            'void sha256_starts(sha256_context *), sha256_update(sha256_context *, const uint8_t *, size_t),' \
+            '    sha256_finish(sha256_context *, uint8_t *);' >Common/Crypto/sha256.h
+        c++ -std=gnu++17 -Wall -Wextra -Werror -Wno-unused-function -I. -I"$OLDPWD/$dir" \
+            "$OLDPWD/$dir/check-claims-psp.cpp" -o claims-psp
+        mkdir claimed-psp
+        (cd claimed-psp && ../claims-psp)
     else
         echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
     fi
@@ -629,7 +661,7 @@ done
         PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\// {print $2}' >"$stub/$mode"
     done
     awk '{print "providers/" $2}' "$dir/providers.sources" | cmp - "$stub/providers"
-    grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip)$' \
+    grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip|openal-soft.tgz)$' \
         "$stub/providers" | cmp - "$stub/native-apps"
 )
 # A defconfig request silently ignored by Kconfig is not a build.
@@ -862,7 +894,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert img.read_bytes() == data + bytes(512)
 packs = runpy.run_path(str(root / "packs.py"))
 providers = packs["split"].providers()
-assert len(providers) == 71 and providers["usr/bin/mpv"] == "mpv"
+assert len(providers) == 73 and providers["usr/bin/mpv"] == "mpv"
 assert packs["components"].resolve(["movies", "music"])[1] == ["mpv"]
 for options in (["hdmi"], ["sys-unknown"]):
     try:
@@ -1008,7 +1040,8 @@ done
     fill() {
         rm -rf "$tree"/*
         mkdir -p etc "$lib" usr/bin usr/sbin usr/lib/udev/rules.d \
-            usr/share/keymaps/i386 usr/share/consoletrans usr/share/unimaps usr/share/consolefonts/partialfonts
+            usr/share/keymaps/i386 usr/share/consoletrans usr/share/unimaps usr/share/consolefonts/partialfonts \
+            usr/lib/python3.12/{ensurepip,turtledemo} usr/share/{hwdata,fonts/dejavu}
         for file in usr/bin/{udevadm,systemd-hwdb,journalctl,loginctl,busctl,systemd-cat,systemd-id128,systemd-notify} \
             "$lib"/systemd-{resolved,timesyncd,rfkill,journald,logind,sysctl,shutdown,executor}; do
             echo " 0x1 (NEEDED)             Shared library: [libsystemd-shared-256.so]" >"$file"
@@ -1030,6 +1063,8 @@ done
         touch usr/share/consolefonts/{default8x16.psfu.gz,partialfonts/none.psfu.gz,other.psfu.gz}
         touch usr/bin/{chvt,kbdinfo,psfxtable,rctest,spa-inspect,pw-cat,bsdtar,socat} usr/sbin/{genl,tc,iw} \
             usr/lib/libnl-{3,genl-3}.so.200
+        touch usr/lib/python3.12/{turtle.pyc,ensurepip/bundled.whl} usr/share/hwdata/{pci,pnp,usb}.ids \
+            usr/share/fonts/dejavu/DejaVu{Serif,Serif-Bold,Sans,SansMono,Sans-ExtraLight}.ttf
         ln -s pw-cat usr/bin/pw-play
     }
     prune() { sh "$recipe" "$BIRD_SOURCE_DIR/readelf"; }
@@ -1040,10 +1075,12 @@ done
     test "$(ls usr/bin | tr '\n' ' ')" = 'other systemctl systemd-hwdb udevadm unrelated '
     test "$(sed 's/:  */:/' etc/nsswitch.conf | head -3 | tr '\n' ' ')" = 'passwd:files group:files shadow:files '
     grep -qF 'resolve [!UNAVAIL=return] files myhostname dns' etc/nsswitch.conf
-    test "$(ls usr/lib)" = "$(printf 'libnss_resolve.so.2\nsystemd\nudev')"
+    test "$(ls usr/lib)" = "$(printf 'libnss_resolve.so.2\npython3.12\nsystemd\nudev')"
+    test -z "$(ls usr/lib/python3.12)"
     test "$(ls usr/lib/udev | tr '\n' ' ')" = 'ata_id rules.d scsi_id '
     test "$(ls usr/lib/udev/rules.d)" = 60-evdev.rules
-    test "$(find usr/share -type f)" = usr/share/consolefonts/default8x16.psfu.gz
+    test "$(find usr/share -type f | LC_ALL=C sort)" = "$(printf 'usr/share/%s\n' consolefonts/default8x16.psfu.gz \
+        fonts/dejavu/DejaVuSans.ttf fonts/dejavu/DejaVuSansMono.ttf hwdata/pnp.ids)"
     test -z "$(ls usr/sbin)"
     # Something left still links to a library that goes, or a set has no file left.
     fill; echo ' 0x1 (NEEDED) Shared library: [libnl-3.so.200]' >usr/lib/libuser.so.1
@@ -1194,6 +1231,7 @@ bash -n "$dir/portmaster-control.txt"
 sed -e '/^\. \/etc\/profile$/d' -e "s|^controlfolder=.*|controlfolder=$fixture|" -e "s|/proc/meminfo|$fixture/meminfo|" \
     -e "s|^SDLDBUSERFILE=.*|SDLDBUSERFILE=$fixture/db|" -e "s|/dev/input/js|$fixture/js|" \
     -e "s|/usr/bin/list-guid|$fixture/list-guid|" -e "s|/tmp/gamecontrollerdb.txt|$fixture/out|" \
+    -e "s|/proc/sys/kernel/osrelease|$fixture/osrelease|" \
     "$dir/portmaster-control.txt" >"$fixture/control.txt"
 for version in 0.1.15 0.2.0; do
     printf '%s\n' '[ -z "$DEVICE_INFO_VERSION" ] || return' "DEVICE_INFO_VERSION=\"$version\"" \
@@ -1207,6 +1245,22 @@ for version in 0.1.15 0.2.0; do
           sed -n "2,$((pads + 1))p" "$fixture/db"; } | cmp - "$fixture/seen"
         sed -n "2,$((pads + 1))p" "$fixture/db" | cmp - "$fixture/out"
     done
+done
+# The version PortMaster updates itself to looks at the whole system when it is
+# sourced, and calls every port incompatible when the abilities are missing.
+printf '%s\n' '# text' 'export DEVICE_INFO_VERSION="0.2.9"' 'touch "$controlfolder/probed"' >"$fixture/device_info.txt"
+echo 'PM_LIBRARY_PATH=$controlfolder/libs.aarch64' >"$fixture/funcs.txt"
+printf 2026.12.16-1557 >"$fixture/version"
+echo 7.0.11-bird >"$fixture/osrelease"
+for swap in 0 498000; do
+    printf 'MemTotal:  997356 kB\nSwapTotal: %s kB\n' "$swap" >"$fixture/meminfo"
+    env -u DEVICE_INFO_VERSION bash -c ". '$fixture/control.txt'; get_controls
+        echo \"\$DEVICE_INFO_VERSION \$PM_VERSION \$DEVICE_KERNEL_VERSION \$DEVICE_RAM_MB \$DEVICE_HAS_ZRAM \$LD_LIBRARY_PATH\"
+        printenv DEVICE_CAPABILITIES" >"$fixture/seen"
+    [ "$swap" = 0 ] && zram=N || zram=Y
+    printf '%s\n' "0.2.9 2026.12.16-1557 7.0.11 1024 $zram /usr/lib/compat/:$fixture/libs.aarch64" \
+        '1gb 3:2 720x480 aarch64 analog_0 analog_1 analog_2 opengl power restore rumble wide' | cmp - "$fixture/seen"
+    test ! -e "$fixture/probed"
 done
 
 # Only prepare-ports owns installation. Even a broken local directory must
@@ -1233,6 +1287,14 @@ done
 mv "$fixture/disabled" "$fixture/pugwash"
 if bash "$fixture/start"; then exit 1; else test "$?" = 19; fi
 test "$(cat "$fixture/seen")" = launched
+# PortMaster's own restart of the menu is left out; its other calls are not.
+mkdir "$fixture/bin"
+printf '#!/bin/sh\necho "$*" >>"%s/calls"\n' "$fixture" >"$fixture/bin/systemctl"
+printf '#!/bin/bash\n$ESUDO systemctl restart oga_events\n$ESUDO systemctl restart ${UI_SERVICE}\n' \
+    >"$fixture/PortMaster.sh"
+chmod +x "$fixture/bin/systemctl" "$fixture/PortMaster.sh"
+PATH=$fixture/bin:$PATH UI_SERVICE=essway.service ESUDO= bash "$fixture/start"
+test "$(cat "$fixture/calls")" = 'restart oga_events'
 
 awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }

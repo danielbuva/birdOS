@@ -9,64 +9,17 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 MOUNT_STORAGE=$ROOT/kernel/rocknix/stock-root/mount-storage.sh
 SUPERVISOR=$ROOT/kernel/rocknix/stock-root/supervisor.sh
 EARLY_BUILDER=$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh
-INIT_BUSYBOX=$ROOT/kernel/work/rocknix-official-initramfs-20260701/ramdisk/usr/bin/busybox
-SYSTEM_UNITS=$ROOT/kernel/work/rocknix-system-exact-20260701/usr/lib/systemd/system
 JOURNAL_POLICY=$ROOT/kernel/rocknix/stock-root/bird-journald.conf
-SLEEP_POLICY=$ROOT/kernel/rocknix/stock-root/bird-sleep.conf
 SYSTEM_MASK_POLICY=$ROOT/kernel/rocknix/hermetic-system-masks.tsv
 SYSTEM_OVERRIDE_POLICY=$ROOT/kernel/rocknix/hermetic-system-overrides.tsv
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-mount-storage.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 
-CHECK=$TMP/bird-policy-check
-"${CC:-cc}" -DBIRD_POLICY_CHECK_HOST -Wall -Wextra -Werror \
-	"$ROOT/kernel/rocknix/stock-root/bird-policy-check.c" -o "$CHECK"
-# Refuse non-regular copies, truncation, appended data, same-size damage,
-# and stale mode even when every byte matches.
-CANDIDATE=$TMP/check.conf
-cp "$SLEEP_POLICY" "$CANDIDATE"
-chmod 0644 "$CANDIDATE"
-"$CHECK" "$SLEEP_POLICY" "$CANDIDATE"
-reject_copy() {
-	if "$CHECK" "$SLEEP_POLICY" "$1"; then
-		printf 'accepted invalid copy: %s\n' "$1" >&2
-		exit 1
-	fi
-}
-chmod 0600 "$CANDIDATE"
-reject_copy "$CANDIDATE"
-chmod 0644 "$CANDIDATE"
-printf 'X' | dd of="$CANDIDATE" bs=1 count=1 conv=notrunc 2>/dev/null
-reject_copy "$CANDIDATE"
-cat "$SLEEP_POLICY" "$SLEEP_POLICY" >"$CANDIDATE"
-reject_copy "$CANDIDATE"
-head -c 40 "$SLEEP_POLICY" >"$CANDIDATE"
-reject_copy "$CANDIDATE"
-reject_copy "$TMP"
-reject_copy "$TMP/missing"
-ln -s "$SLEEP_POLICY" "$TMP/link"
-reject_copy "$TMP/link"
-mkfifo "$TMP/fifo"
-reject_copy "$TMP/fifo"
-
-PREFIX_RAW=$TMP/mount-storage-prefix-raw.sh
 PREFIX=$TMP/mount-storage-prefix.sh
-awk '
-	/^# The selected release is verified before \/flash\/bird is published/ { exit }
-	{ print }
-' "$MOUNT_STORAGE" >"$PREFIX_RAW"
 sed \
 	-e 's#>/dev/kmsg#>>"$TMP/storage-kmsg"#g' \
-	-e 's#^SUSPEND_CONFIG=.*#SUSPEND_CONFIG=$TEST_SUSPEND_CONFIG#' \
-	-e 's#^SUSPEND_SLEEP_CONFIG=.*#SUSPEND_SLEEP_CONFIG=$TEST_SLEEP_CONFIG#' \
-	-e 's#^FIXED_SLEEP_CONFIG=.*#FIXED_SLEEP_CONFIG=$TEST_FIXED_SLEEP_CONFIG#' \
-	-e 's#^FIXED_SUSPEND_POLICY=.*#FIXED_SUSPEND_POLICY=$TEST_FIXED_SUSPEND_POLICY#' \
-	-e 's#/flash/bird/bird-policy-check#"$CHECK"#' \
-	-e 's#^SYSTEM_BUSYBOX=.*#SYSTEM_BUSYBOX=$TEST_SYSTEM_BUSYBOX#' \
-	-e 's#^RETROARCH_CONFIG_DIR=.*#RETROARCH_CONFIG_DIR=$TEST_RETROARCH_CONFIG_DIR#' \
-	-e 's#^FIXED_RETROARCH_CONFIG_DIR=.*#FIXED_RETROARCH_CONFIG_DIR=$TEST_FIXED_RETROARCH_CONFIG_DIR#' \
 	-e 's#/birddata/Bird/namespace-v1.tsv#$TEST_NAMESPACE#g' \
-	"$PREFIX_RAW" >"$PREFIX"
+	"$MOUNT_STORAGE" >"$PREFIX"
 
 grep -q '^STORAGE_IMAGE=/birddata/MUOS/runtime/ROCKNIX-STORAGE$' "$PREFIX"
 grep -q '^mount --move /birddata /run/bird-data || {$' "$PREFIX"
@@ -88,37 +41,11 @@ if grep -Eq '^mount --move [^ ]+ /storage(/|[[:space:]])' "$PREFIX"; then
 	exit 1
 fi
 
-# Nothing reads ROCKNIX's swap and memory-manager policy under bird-init, so
-# boot must not write it.
-if grep -Eq 'swap\.conf|bird-swap|/proc/sys/vm' "$MOUNT_STORAGE"; then
-	printf '%s\n' 'mount-storage writes a memory policy nothing reads' >&2
-	exit 1
-fi
-
-# The pinned initramfs has no chmod applet. Only the mutable sleep
-# policy still needs mode normalization through the pinned final-root BusyBox.
-# kernel/work holds the pinned ROCKNIX trees and only exists on the Mac.
-if [ -f "$INIT_BUSYBOX" ]; then
-	if strings -a -n 2 "$INIT_BUSYBOX" | grep -Fqx chmod; then
-		printf '%s\n' 'pinned initramfs unexpectedly gained chmod' >&2
-		exit 1
-	fi
-else
-	printf 'skip - pinned initramfs chmod check: missing %s\n' "$INIT_BUSYBOX"
-fi
-if grep -Eq '^[[:space:]]*chmod[[:space:]]' "$MOUNT_STORAGE"; then
-	printf '%s\n' 'mount-storage still invokes unavailable chmod' >&2
-	exit 1
-fi
-if grep -Fq 'chmod 0755' "$MOUNT_STORAGE"; then
-	printf '%s\n' 'immutable executable chmod transaction remained' >&2
-	exit 1
-fi
-grep -Fq 'system_busybox chmod 0644' "$MOUNT_STORAGE"
-grep -Fq 'ensure_policy "$FIXED_SLEEP_CONFIG" "$SUSPEND_SLEEP_CONFIG"' \
-	"$MOUNT_STORAGE"
-if grep -Fq '"/storage/.config/bird/$FILE"' "$MOUNT_STORAGE"; then
-	printf '%s\n' 'immutable final-root publication remained' >&2
+# Mounts only, on every start: no settings, no unit files, no program of the
+# SYSTEM image, nothing from the release's bird/ folder.
+if grep -Ev '^[[:space:]]*#' "$MOUNT_STORAGE" |
+	grep -E '/flash|/sysroot|/storage/[.]config|/run/(systemd|udev)|/proc/sys|busybox|chmod|(^|[[:space:]])cp[[:space:]]'; then
+	printf '%s\n' 'mount-storage does more than mount' >&2
 	exit 1
 fi
 grep -Fq 'LAUNCHER=/flash/bird/bird-launcher' "$SUPERVISOR"
@@ -135,29 +62,10 @@ watchdog = source.index('/bird-early.sh watchdog >/dev/null 2>&1 &')
 launcher = source.index('"$LAUNCHER" >>"$LOG" 2>&1 &')
 assert watchdog < launcher < source.index('\nesac\n') < source.index('log_leds()')
 assert '\n\t\texit\n' in source[launcher:source.index('\nesac\n')]
-assert 'storage-anchor-ready >"$WATCHDOG_DISARM"' in source
+assert 'storage-anchor-ready >' not in source  # init does, after prepare_sysroot
 assert 'status=fatal reason=storage-readiness-timeout' in source
 assert 'launcher_exit=detected' not in source
 PY
-if grep -Fq '/usr/lib/autostart' "$MOUNT_STORAGE"; then
-	printf '%s\n' 'per-script autostart bind replacement remained' >&2
-	exit 1
-fi
-if grep -Eq 'mount --bind .*/flash/bird/(rocknix-automount|rocknix-autostart|bird-fixed-controls|bird-powerstate|bird-save-config|NetworkManager|iwd|systemd-resolved|systemd-timesyncd|systemd-rfkill|rocknix-report-stats|bird-journald|essway|rocknix[.]target)' \
-	"$MOUNT_STORAGE"; then
-	printf '%s\n' 'fixed SYSTEM file replacement bind remained' >&2
-	exit 1
-fi
-[ "$(grep -Fc 'mount --bind /dev/null' "$MOUNT_STORAGE")" -eq 1 ]
-for DEFERRED_UNIT in hdmi-hotplug.path video.service sixaxis@.service \
-	systemd-rfkill.socket; do
-	grep -Fq "$DEFERRED_UNIT" "$MOUNT_STORAGE"
-	if grep -Fq "$(printf 'mask\tusr/lib/systemd/system/%s' "$DEFERRED_UNIT")" \
-		"$SYSTEM_MASK_POLICY"; then
-		printf 'deferred hardware policy was baked: %s\n' "$DEFERRED_UNIT" >&2
-		exit 1
-	fi
-done
 [ "$(wc -l <"$SYSTEM_OVERRIDE_POLICY" | tr -d ' ')" -eq 14 ]
 for OVERRIDE in \
 	'rocknix-automount.service usr/lib/systemd/system/rocknix-automount.service' \
@@ -187,84 +95,13 @@ for MASKED_UNIT in systemd-journal-flush.service \
 		"$SYSTEM_MASK_POLICY"
 done
 
-# Every unit bind target must already exist in the immutable stock root. A bind
-# mount cannot create a new pathname; missing this check strands Bird in the
-# early launcher with no final-root controls or content runtime.
-if [ -d "$SYSTEM_UNITS" ]; then
-	sed -n 's#^[[:space:]]*/sysroot/usr/lib/systemd/system/\([^[:space:]]*\).*#\1#p' \
-		"$MOUNT_STORAGE" | while IFS= read -r UNIT; do
-		[ -e "$SYSTEM_UNITS/$UNIT" ] || {
-			printf 'missing stock unit bind target: %s\n' "$UNIT" >&2
-			exit 1
-		}
-	done
-else
-	printf 'skip - stock unit bind targets: missing %s\n' "$SYSTEM_UNITS"
-fi
-
 EVENTS=$TMP/events
 FAIL_OPERATION=
-TEST_SUSPEND_CONFIG=$TMP/storage/system.cfg
-TEST_SLEEP_CONFIG=$TMP/storage/sleep.conf.d/sleep.conf
-TEST_LOGIND_CONFIG=$TMP/storage/logind.conf.d/login.conf
-TEST_FIXED_SLEEP_CONFIG=$ROOT/kernel/rocknix/stock-root/bird-sleep.conf
-TEST_FIXED_SUSPEND_POLICY=$ROOT/kernel/rocknix/stock-root/bird-suspend-policy.generated.sh
-TEST_RETROARCH_CONFIG_DIR=$TMP/storage/retroarch
-TEST_FIXED_RETROARCH_CONFIG_DIR=$TMP/fixed-retroarch
-TEST_SYSTEM_BUSYBOX=$TMP/system-busybox-policy
 TEST_NAMESPACE=$TMP/namespace-v1.tsv
-POLICY_EVENTS=$TMP/policy-events
-/bin/mkdir -p "${TEST_SUSPEND_CONFIG%/*}" \
-	"${TEST_SLEEP_CONFIG%/*}" "${TEST_LOGIND_CONFIG%/*}" \
-	"$TEST_RETROARCH_CONFIG_DIR" "$TEST_FIXED_RETROARCH_CONFIG_DIR"
 printf 'revision\tbird-canonical-namespace-v1\nstate\tcommitted\n' \
 	>"$TEST_NAMESPACE"
-printf '%s\n' 'fixed core options' \
-	>"$TEST_FIXED_RETROARCH_CONFIG_DIR/retroarch-core-options.cfg"
-printf '%s\n' 'fixed retroarch config' \
-	>"$TEST_FIXED_RETROARCH_CONFIG_DIR/retroarch.cfg"
-cat >"$TEST_SUSPEND_CONFIG" <<'EOF'
-system.suspendmode=mem
-system.suspendmode=off
-system.suspend.enable=1
-system.suspend.enable=0
-system.suspend.enable_timed_shutdown=0
-system.suspend.enable_timed_shutdown=1
-system.suspend.park_cores=1
-system.suspend.park_cores=0
-system.hostname=H700
-unrelated.setting=preserved
-EOF
-printf '%s\n' stale-sleep >"$TEST_SLEEP_CONFIG"
-printf '%s\n' stale-logind >"$TEST_LOGIND_CONFIG"
-printf '%s\n' '[Sleep]' 'AllowSuspend=yes' \
-	>"${TEST_SLEEP_CONFIG%/*}/zz-override.conf"
-printf '%s\n' '[Login]' 'HandleLidSwitch=suspend' \
-	>"${TEST_LOGIND_CONFIG%/*}/zz-override.conf"
-printf '%s\n' 'must remain' >"$TMP/outside-policy-target"
-ln -s "$TMP/outside-policy-target" \
-	"${TEST_LOGIND_CONFIG%/*}/zzz-symlink.conf"
-cat >"$TEST_SYSTEM_BUSYBOX" <<'EOF'
-#!/bin/bash
-[ "${LD_LIBRARY_PATH:-}" = /sysroot/usr/lib ] || exit 99
-printf '%s\n' "$*" >>"$POLICY_EVENTS"
-APPLET=$1
-shift
-case "$APPLET" in
-	awk) exec /usr/bin/awk "$@" ;;
-	cp) exec /bin/cp "$@" ;;
-	chmod) exec /bin/chmod "$@" ;;
-	mv) exec /bin/mv "$@" ;;
-	rm) exec /bin/rm "$@" ;;
-	*) exit 2 ;;
-esac
-EOF
-/bin/chmod 0755 "$TEST_SYSTEM_BUSYBOX"
-export POLICY_EVENTS
-
 mkdir() {
 	printf 'mkdir|%s\n' "$*" >>"$EVENTS"
-	case "$*" in *"$TMP"*) /bin/mkdir "$@" ;; esac
 }
 
 mount_part() {
@@ -302,7 +139,6 @@ run_prefix() {
 # initramfs name. The real p6 mount then moves outside /storage, its bind alias
 # is published below /storage, and only then may ROM and BIOS aliases appear.
 FAIL_OPERATION=
-: >"$POLICY_EVENTS"
 FD3_SENTINEL=$TMP/upstream-fd3
 exec 3>"$FD3_SENTINEL"
 run_prefix
@@ -310,30 +146,6 @@ run_prefix
 printf '%s\n' 'fd3-preserved' >&3
 exec 3>&-
 grep -Fxq 'fd3-preserved' "$FD3_SENTINEL"
-grep -Fxq 'system.suspendmode=off' "$TEST_SUSPEND_CONFIG"
-grep -Fxq 'system.suspend.enable=1' "$TEST_SUSPEND_CONFIG"
-grep -Fxq 'system.suspend.enable_timed_shutdown=1' "$TEST_SUSPEND_CONFIG"
-grep -Fxq 'system.suspend.park_cores=0' "$TEST_SUSPEND_CONFIG"
-[ "$(grep -c '^system\.suspendmode=' "$TEST_SUSPEND_CONFIG")" -eq 1 ]
-[ "$(grep -c '^system\.suspend\.enable=' "$TEST_SUSPEND_CONFIG")" -eq 1 ]
-[ "$(grep -c '^system\.suspend\.enable_timed_shutdown=' "$TEST_SUSPEND_CONFIG")" -eq 1 ]
-[ "$(grep -c '^system\.suspend\.park_cores=' "$TEST_SUSPEND_CONFIG")" -eq 1 ]
-grep -Fxq 'unrelated.setting=preserved' "$TEST_SUSPEND_CONFIG"
-cmp "$TEST_FIXED_SLEEP_CONFIG" "$TEST_SLEEP_CONFIG"
-[ "$(cat "$TEST_LOGIND_CONFIG")" = stale-logind ]
-cmp "$TEST_FIXED_RETROARCH_CONFIG_DIR/retroarch-core-options.cfg" \
-	"$TEST_RETROARCH_CONFIG_DIR/retroarch-core-options.cfg"
-cmp "$TEST_FIXED_RETROARCH_CONFIG_DIR/retroarch.cfg" \
-	"$TEST_RETROARCH_CONFIG_DIR/retroarch.cfg"
-# These are the exact three retained chksysconfig prerequisites. With all of
-# them present, common/001 must not enter its broad stock-tree restore branch.
-[ -s "$TEST_RETROARCH_CONFIG_DIR/retroarch-core-options.cfg" ]
-[ -s "$TEST_RETROARCH_CONFIG_DIR/retroarch.cfg" ]
-grep -q '^system[.]hostname=' "$TEST_SUSPEND_CONFIG"
-[ ! -e "${TEST_SLEEP_CONFIG%/*}/zz-override.conf" ]
-[ -e "${TEST_LOGIND_CONFIG%/*}/zz-override.conf" ]
-[ -L "${TEST_LOGIND_CONFIG%/*}/zzz-symlink.conf" ]
-[ "$(cat "$TMP/outside-policy-target")" = 'must remain' ]
 cat >"$TMP/expected-success" <<'EOF'
 loop|/birddata/MUOS/runtime/ROCKNIX-STORAGE|/storage|loop,rw,noatime|ext4
 mkdir|-p /run/bird-data /storage/bird-data /storage/roms /storage/media
@@ -343,58 +155,6 @@ mount|--bind /storage/bird-data/ROMS /storage/roms
 mount|--bind /storage/bird-data/MEDIA /storage/media
 EOF
 cmp "$TMP/expected-success" "$EVENTS"
-
-# Reverse the duplicate order to prove the canonical transaction agrees with
-# ROCKNIX's first-match get_setting semantics in either corruption pattern.
-cat >"$TEST_SUSPEND_CONFIG" <<'EOF'
-system.suspendmode=off
-system.suspendmode=mem
-system.suspend.enable=0
-system.suspend.enable=1
-system.suspend.enable_timed_shutdown=1
-system.suspend.enable_timed_shutdown=0
-system.suspend.park_cores=0
-system.suspend.park_cores=1
-system.hostname=H700
-unrelated.setting=preserved
-EOF
-# Equal bytes with stale modes must still take the replacement transaction.
-/bin/chmod 0600 "$TEST_SLEEP_CONFIG" "$TEST_LOGIND_CONFIG"
-: >"$POLICY_EVENTS"
-run_prefix
-[ "$STATUS" -eq 0 ]
-for SETTING in \
-	'system.suspendmode=off' \
-	'system.suspend.enable=1' \
-	'system.suspend.enable_timed_shutdown=1' \
-	'system.suspend.park_cores=0'; do
-	grep -Fxq "$SETTING" "$TEST_SUSPEND_CONFIG"
-	[ "$(grep -Fxc "$SETTING" "$TEST_SUSPEND_CONFIG")" -eq 1 ]
-done
-[ "$(/usr/bin/stat -c %a "$TEST_SLEEP_CONFIG" 2>/dev/null || /usr/bin/stat -f %Lp "$TEST_SLEEP_CONFIG")" = 644 ]
-[ "$(/usr/bin/stat -c %a "$TEST_LOGIND_CONFIG" 2>/dev/null || /usr/bin/stat -f %Lp "$TEST_LOGIND_CONFIG")" = 600 ]
-grep -q '^awk ' "$POLICY_EVENTS"
-[ "$(grep -c '^chmod 0644 ' "$POLICY_EVENTS")" -eq 2 ]
-
-# No SYSTEM applet should run on an already-configured card.
-cp "$TEST_SUSPEND_CONFIG" "$TMP/system.cfg.accepted"
-: >"$POLICY_EVENTS"
-run_prefix
-[ "$STATUS" -eq 0 ]
-cmp "$TMP/system.cfg.accepted" "$TEST_SUSPEND_CONFIG"
-[ ! -s "$POLICY_EVENTS" ]
-
-# Missing accepted-state directories retain the original repair behavior, but
-# existing directories no longer launch two unconditional mkdir children.
-/bin/mv "${TEST_SLEEP_CONFIG%/*}" "$TMP/sleep-policy.saved"
-/bin/mv "$TEST_RETROARCH_CONFIG_DIR" "$TMP/retroarch.saved"
-run_prefix
-[ "$STATUS" -eq 0 ]
-grep -Fxq "mkdir|-p ${TEST_SLEEP_CONFIG%/*}" "$EVENTS"
-grep -Fxq "mkdir|-p $TEST_RETROARCH_CONFIG_DIR" "$EVENTS"
-cmp "$TEST_FIXED_SLEEP_CONFIG" "$TEST_SLEEP_CONFIG"
-cmp "$TEST_FIXED_RETROARCH_CONFIG_DIR/retroarch.cfg" \
-	"$TEST_RETROARCH_CONFIG_DIR/retroarch.cfg"
 
 # The built-in namespace reader remains strict: order, cardinality and both
 # newline-terminated authority records are required before any mount move.
@@ -410,22 +170,6 @@ for BAD_NAMESPACE in reversed extra truncated; do
 	! grep -Fq 'mount|--move /birddata /run/bird-data' "$EVENTS"
 done
 printf 'revision\tbird-canonical-namespace-v1\nstate\tcommitted\n' >"$TEST_NAMESPACE"
-
-# A competing *.conf that cannot be removed must fail before final-root policy
-# can become ambiguous. In particular, rm -f must not turn an unexpected
-# directory into a silently accepted override boundary.
-/bin/mkdir "${TEST_SLEEP_CONFIG%/*}/zzz-directory.conf"
-: >"$POLICY_EVENTS"
-FAIL_OPERATION=
-run_prefix 2>"$TMP/expected-policy-directory-failure.err"
-[ "$STATUS" -eq 1 ]
-[ -s "$TMP/expected-policy-directory-failure.err" ]
-grep -Fxq "rm -f ${TEST_SLEEP_CONFIG%/*}/zzz-directory.conf" "$POLICY_EVENTS"
-if grep -Fq 'mount|--move /birddata /run/bird-data' "$EVENTS"; then
-	printf '%s\n' 'ambiguous sleep policy continued into final-root setup' >&2
-	exit 1
-fi
-/bin/rmdir "${TEST_SLEEP_CONFIG%/*}/zzz-directory.conf"
 
 # A failed move must stop before any data, ROM, or BIOS bind is attempted.
 FAIL_OPERATION=move
@@ -453,110 +197,13 @@ error|bird-data-bind|Could not publish the large Bird data volume
 EOF
 cmp "$TMP/expected-bind-failure" "$EVENTS"
 
-# Immutable programs and provider data stay at their verified release paths:
-# the storage-services block publishes nothing to writable storage. The one
-# mutable policy goes through ensure_policy, exercised here on a temporary
-# tree with the same functions sourced above.
-PUBLISH=$TMP/runtime-publish.sh
-awk '
-	/^# The selected release is verified before \/flash\/bird is published/ { copy=1 }
-	/^# The manifest-bound hermetic SYSTEM/ { exit }
-	copy { print }
-' "$MOUNT_STORAGE" >"$PUBLISH"
-[ -s "$PUBLISH" ]
-if grep -Ev '^[[:space:]]*(#|$)' "$PUBLISH"; then
-	printf '%s\n' 'storage-services block publishes to writable storage' >&2
-	exit 1
-fi
-COPY_BLOCK=$TMP/runtime-copy.sh
-printf '%s\n' 'ensure_policy "$SOURCE_BIRD/bird-sleep.conf" "$DEST_POLICY"' >"$COPY_BLOCK"
-
-SOURCE_BIRD=$TMP/source-bird
-DEST_BIRD=$TMP/dest-bird
-DEST_POLICY=$TMP/dest-sleep.conf
-SYSTEM_BUSYBOX=$TMP/system-busybox
-MODE_EVENTS=$TMP/mode-events
-/bin/mkdir -p "$SOURCE_BIRD" "$DEST_BIRD"
-IMMUTABLE_FILES='bird-pidwait bird-fixed-controls bird-powerstate bird-fixed-control-exit.sh bird-save-config.sh prepare-ports.sh verify-portmaster-provider.sh portmaster-provider.manifest.tsv fixed-storage.sh capture-boot-state.sh capture-requested-diagnostics.sh capture-stage5-state.sh capture-stage5-window-counters.sh capture-stage5-window.sh bird-network.sh bird-suspend.sh bird-volume.sh bird-control-osd.sh bird-launcher run-content.sh supervisor.sh first-frame-prep.sh'
-for FILE in $IMMUTABLE_FILES; do
-	printf 'immutable fixture %s\n' "$FILE" >"$SOURCE_BIRD/$FILE"
-done
-printf '%s\n' 'fixture policy' >"$SOURCE_BIRD/bird-sleep.conf"
-/bin/chmod 0644 "$SOURCE_BIRD"/*
-cat >"$SYSTEM_BUSYBOX" <<'EOF'
-#!/bin/bash
-[ "${LD_LIBRARY_PATH:-}" = /sysroot/usr/lib ] || exit 99
-case "$1" in
-	rm|cp|mv) applet=$1; shift; exec "/bin/$applet" "$@" ;;
-	chmod) printf '%s\n' "$*" >>"$MODE_EVENTS" ;;
-	*) exit 2 ;;
-esac
-shift
-case "${CHMOD_BEHAVIOR:-apply}" in
-	apply) exec /bin/chmod "$@" ;;
-	fail) exit 1 ;;
-	noop) exit 0 ;;
-	*) exit 2 ;;
-esac
-EOF
-/bin/chmod 0755 "$SYSTEM_BUSYBOX"
-export MODE_EVENTS CHMOD_BEHAVIOR
-CHMOD_CALLED=$TMP/chmod-called
-chmod() {
-	printf '%s\n' "$*" >>"$CHMOD_CALLED"
-	return 127
-}
-: >"$MODE_EVENTS"
-CHMOD_BEHAVIOR=apply
-set +e
-# shellcheck source=/dev/null
-. "$COPY_BLOCK"
-STATUS=$?
-set -e
-[ "$STATUS" -eq 0 ]
-[ ! -e "$CHMOD_CALLED" ]
-EXPECTED_MODE_EVENTS=$TMP/expected-mode-events
-printf 'chmod 0644 %s.bird-new\n' "$DEST_POLICY" >"$EXPECTED_MODE_EVENTS"
-cmp "$EXPECTED_MODE_EVENTS" "$MODE_EVENTS"
-
-file_mode() {
-	stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"
-}
-for FILE in $IMMUTABLE_FILES; do
-	[ ! -e "$DEST_BIRD/$FILE" ]
-done
-[ -r "$DEST_POLICY" ]
-[ "$(file_mode "$DEST_POLICY")" = 644 ]
-cmp "$SOURCE_BIRD/bird-sleep.conf" "$DEST_POLICY"
-
-# A matching policy stays on the same inode with no applet invocations.
-ln "$DEST_POLICY" "$TMP/policy-original"
-: >"$MODE_EVENTS"
-. "$COPY_BLOCK"
-[ ! -s "$MODE_EVENTS" ]
-[ "$DEST_POLICY" -ef "$TMP/policy-original" ]
-# Failed chmod leaves the original file in place and no partial copy.
-printf 'stale policy\n' >"$DEST_POLICY"
-: >"$MODE_EVENTS"
-CHMOD_BEHAVIOR=fail
-set +e
-# shellcheck source=/dev/null
-. "$COPY_BLOCK"
-STATUS=$?
-set -e
-[ "$STATUS" -eq 1 ]
-[ "$(wc -l <"$MODE_EVENTS" | tr -d ' ')" -eq 1 ]
-[ ! -e "$CHMOD_CALLED" ]
-[ ! -e "$DEST_POLICY.bird-new" ]
-grep -Fxq 'stale policy' "$DEST_POLICY"
-
 # Exercise the exact init-rewrite AWK program against a minimal pinned-init
 # fixture. A failed storage step must enter the fatal wait before any later
 # boot step, root-ready notification, final handoff, or stock startup marker.
 INIT_REWRITE=$TMP/init-rewrite.awk
 awk '
 	BEGIN { quote = sprintf("%c", 39) }
-	$0 == "awk " quote { copy = 1; next }
+	$0 == "awk -v source_overlay=\"${SOURCE_OVERLAY:-0}\" " quote { copy = 1; next }
 	copy && index($0, quote " \"$OFFICIAL_INIT\" >") == 1 { exit }
 	copy { print }
 ' "$EARLY_BUILDER" >"$INIT_REWRITE"
@@ -584,6 +231,8 @@ EOF
 awk -f "$INIT_REWRITE" "$OFFICIAL_INIT_FIXTURE" >"$GENERATED_INIT_RAW"
 sed -e 's#/bird-early\.sh#"$BIRD_EARLY"#g' \
 	-e 's#>/dev/kmsg#>>"$KMSG"#g' \
+	-e 's#>/run/bird/boot-watchdog-disarmed#>"$TMP/disarmed"#' \
+	-e 's#/sysroot/storage/#"$TMP/moved"/#' \
 	-e 's#in /run/bird-data /birddata#in "$LOG_ROOT_A" "$LOG_ROOT_B"#g' \
 	"$GENERATED_INIT_RAW" >"$GENERATED_INIT"
 
@@ -595,7 +244,10 @@ BIRD_EARLY=$TMP/bird-early-mock
 /bin/mkdir -p "$LOG_ROOT_A/Bird/log"
 cat >"$BIRD_EARLY" <<'EOF'
 #!/bin/bash
+# The menu's answer comes after init's next step and before the mount moves.
+[ "$1" != root-ready ] || while ! grep -q check_update "$INIT_EVENTS"; do :; done
 printf 'bird-early:%s\n' "$1" >>"$INIT_EVENTS"
+[ "$1" != root-ready ] || exit "${ANCHOR_RESULT:-0}"
 EOF
 /bin/chmod 0755 "$BIRD_EARLY"
 export INIT_EVENTS
@@ -607,7 +259,11 @@ mount_storage() {
 	return "$MOUNT_RESULT"
 }
 check_update() { printf '%s\n' check_update >>"$INIT_EVENTS"; }
-prepare_sysroot() { printf '%s\n' prepare_sysroot >>"$INIT_EVENTS"; }
+prepare_sysroot() {
+	printf '%s\n' prepare_sysroot >>"$INIT_EVENTS"
+	[ "${MOVE_RESULT:-0}" != 0 ] || /bin/mkdir -p "$TMP/moved/bird-data/Bird"
+	return "${PREPARE_RESULT:-0}"
+}
 error() { printf 'error:%s:%s\n' "$1" "$2" >>"$INIT_EVENTS"; }
 sleep() {
 	printf 'fatal-sleep:%s\n' "$1" >>"$INIT_EVENTS"
@@ -657,21 +313,41 @@ bird-early:init-start
 load_modules
 mount_storage
 check_update
-prepare_sysroot
 bird-early:root-ready
+prepare_sysroot
 bird-early:handoff
 stock-handoff
 EOF
 cmp "$TMP/expected-init-success" "$INIT_EVENTS"
+[ "$(/bin/cat "$TMP/disarmed")" = storage-anchor-ready ]
 cat >"$TMP/expected-kmsg" <<'EOF'
 bird-init step=load_modules
 bird-init step=mount_storage
 bird-init step=check_update
 bird-init step=prepare_sysroot
 bird-init step=done
+bird-handoff mark=before-handoff
+bird-handoff mark=before-moves
 EOF
 cmp "$TMP/expected-kmsg" "$KMSG"
 [ ! -e "$LOG_ROOT_A/Bird/log/mount-storage-latest.log" ]
+
+# A menu that never answers, a SYSTEM without PID 1 and a storage mount that
+# did not move: the start goes on and the watchdog stays armed.
+for FAILED in ANCHOR_RESULT PREPARE_RESULT MOVE_RESULT; do
+	: >"$INIT_EVENTS"
+	/bin/rm -rf "$TMP/disarmed" "$TMP/moved"
+	(
+		export "$FAILED=1"
+		# shellcheck source=/dev/null
+		. "$GENERATED_INIT"
+	)
+	cmp "$TMP/expected-init-success" "$INIT_EVENTS"
+	[ ! -e "$TMP/disarmed" ] || {
+		printf 'disarmed after a failed %s\n' "$FAILED" >&2
+		exit 1
+	}
+done
 
 # Execute the real watchdog case with only fixed paths and BusyBox operations
 # redirected into a private fixture. This proves the failure capture, healthy

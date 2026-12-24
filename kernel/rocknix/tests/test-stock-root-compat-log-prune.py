@@ -116,24 +116,46 @@ class LogPrune(unittest.TestCase):
         self.assertNotIn("ionice", supervisor)
         nice = self.root / "nice"
         # printf: dash's echo eats a leading -n.
-        nice.write_text('#!/bin/sh\nprintf "%s\\n" "$*"\n')
+        nice.write_text('#!/bin/sh\nprintf "%s\\n" "$*"\n'
+                        'if [ -n "${LATE_CONTENT_MARKER:-}" ] && [ "$4" = "$LIBRARY_INDEX" ]; then\n'
+                        '    : >"$LATE_CONTENT_MARKER"\n'
+                        'fi\n'
+                        '[ "$4" != -B ] || exit "$FAULT"\n')
         nice.chmod(0o755)
         log = self.root / "calls"
 
-        def calls():
+        def calls(*, late=False, missing=False, fault=0):
+            log.unlink(missing_ok=True)
             subprocess.run(["bash", "-uc", hook + "\nstart_library_index\nwait"],
                            check=True, env=dict(
                                PATH=f"{self.root}:/usr/bin:/bin", CONTENT_STATE_DIR=str(self.run),
-                               LIBRARY_INDEX_LOG=str(log), LIBRARY_INDEX_DELAY="0",
+                               LIBRARY_INDEX_LOG=str(log), LIBRARY_INDEX_DELAY="0", CARD_MAP="/map.py",
+                               LOG_DIR=str(self.root), FAULT=str(fault),
                                LIBRARY_INDEX_DISABLE=str(self.root / "disabled"),
-                               LIBRARY_INDEX=str(ROOT / "bird-library-index.py")))
-            return log.read_text().splitlines()
+                               LIBRARY_INDEX=str((self.root / "missing.py") if missing
+                                                 else (ROOT / "bird-library-index.py")),
+                               LATE_CONTENT_MARKER=str(self.runner) if late else ""))
+            return log.read_text().splitlines() if log.exists() else []
 
         index, prune = calls()
         self.assertIn("bird-library-index.py --pause-while", index)
         self.assertEqual(prune, "-n 19 python3 /flash/bird/bird-log-prune.py")
+        self.assertEqual((self.root / "card-check.log").read_text(),
+                         "-n 19 python3 -B /map.py /dev/mmcblk0p2 heal /storage/bird-data\n")
+        # Two files on one block, or a card that could not be read: keep every log.
+        self.assertEqual(calls(fault=1), [index])
+        self.assertEqual(calls(fault=2), [index])
         self.ready.unlink()
         self.assertEqual(calls(), [index])
+        self.ready.touch()
+        # A game starts normally while the index is returning. Do not prune.
+        self.assertEqual(calls(late=True), [index])
+        self.assertTrue(self.runner.is_file())
+        self.runner.unlink()
+        (self.root / "disabled").touch()
+        self.assertEqual(calls(), [])
+        (self.root / "disabled").unlink()
+        self.assertEqual(calls(missing=True), [])
 
 
 if __name__ == "__main__":

@@ -222,6 +222,142 @@ The first version of this table was too low for hotkeys and the pad: the lab's
 pad was refused by RetroArch, so it measured a handheld without buttons. Gambatte's
 core was 1,555,000 then, for a reason nobody looked for.
 
+**Analysis, task 91:** the published Gambatte rows are not a matched
+regression pair. Between `31234fd` and `6d332ab`, the Gambatte archive lock,
+its source-option generation and build flags, and the authored Game Boy
+source and embedded fixture generator are unchanged in the repository.
+The QEMU frame-cost script and plugin are byte-identical; their defaults
+are 120 skipped and 120 measured frames. These are repository facts, not
+proof of the actual binary, settings or frame range used by either run.
+The recorded frontend differs (patches through bird-pipewire versus
+bird-exact), and the latter measurement repaired the lab pad's refusal
+by reporting a device number (`frame-unit.c`). The two summaries name
+the same substitute GCC 14.2, Mesa 24.0.9, 48 kHz and two-image unthreaded
+path, but contain no matched core/ROM digest, final effective settings,
+per-frame raw counts or callback digest. The core increase of 494,000
+(about 31.8%) instructions per frame is unexplained; neither the pad
+correction nor the frontend patches alone establish its cause.
+
+To reconcile, use one identical core and one authored ROM with recorded
+SHA-256s, one compiler/flags/library set, a fresh disposable profile and
+identical frame windows. Compare old/new frontend with the old/new pad
+shim as separate factors, keeping the configured input and run-ahead
+settings explicit. Repeat each arm, retain raw frame counts and symbol
+attribution, record the actual accepted pad state and independently
+check same video/audio/RAM evolution with the existing core observer.
+If content or frame evolution differs, do not attribute the difference
+to instruction efficiency. If necessary vary core binaries or flags
+separately after reproducing both measurements; current main also has
+a later Gambatte state-continuity patch (`ae751bc`) that was not part
+of these rows. These are translated guest instruction counts, not
+physical timing. No new run in this analysis.
+
+**Verified core-only matched slice, task 91 (2026-12-22).** This
+does not reproduce the older full-front-end rows above. Exact locked
+current Gambatte and Genesis Plus GX source preparations at `d42ef12`;
+independent pre-continuity roots differed from them only in the
+25 and 13 respective continuity patch files. The earlier Gambatte
+refused-state handling and generated options stayed identical.
+Debian AArch64 GCC14.2, same rootless flags/headers, dynamic source-built
+QEMU-user10.0.13 and [single-frame ordinary dispatch observer](CORE_COMPILER_FLAGS.md#matched-normal-core-dispatch-not-full-frontend-timing-task-41).
+Current ELF digests match the baseline outputs in that PGO section;
+old Gambatte SHA-256 `0e831eec8e8f6f876a3507d760c4dd710b6fea618e1f3f8b1256e95e1b3c7757`,
+old Genesis `02d50a70f1bd5c6e1e12fb521f4c826b13c0751276d89d2296cfa253c5588bce`.
+
+Each arm ran the same original held-out program normally for 120 warm
+and 240 observed calls, identical pulse schedule, no save/read in the
+ordinary comparison. Only count the single calls at indices 120/135
+where the complete ordinary reference matched. The Color program did
+**not** match: picture 240/240, audio and all rows 190/240, so no matched
+dispatch comparison is accepted for that scene. The other three
+ordinary rows match in every picture, sound and observed callback field
+for all 240 calls. The actual marked counts include core and callback
+digest work, not a frontend or hardware instruction retirement count.
+
+| Core diagnostic / frame index | Pre-continuity | Current | Delta |
+| --- | ---: | ---: | ---: |
+| Gambatte Pair 120 | 1,582,337 | 1,582,333 | -4 |
+| Gambatte Pair 135 | 1,581,936 | 1,581,932 | -4 |
+| Genesis SMS 120 | 2,809,918 | 2,809,918 | 0 |
+| Genesis SMS 135 | 2,811,157 | 2,811,157 | 0 |
+| Genesis GG 120 | 1,439,403 | 1,439,403 | 0 |
+| Genesis GG 135 | 1,439,958 | 1,439,958 | 0 |
+
+Source attribution: the Gambatte continuity patch does change some
+ordinary work, including `libretro.cpp`'s frame-balance arithmetic,
+the 15-bit noise LFSR catch-up correction in `channel4.cpp` and
+preserving the pending LYC interrupt when rebasing the cycle counter
+in `video.cpp`. Other changes record/restore state and initialization.
+Those correctness changes can change audio even without saving; the
+Color mismatch is not an efficiency comparison or a reason to revert
+them. Genesis's normal core-frame body is unchanged: its patch changes
+state/audio-buffer bookkeeping and layout/init/shutdown; ordinary
+matched counts do not show a per-frame cost in these two diagnostics.
+This does not attribute effects in other games, nor explain the prior
+1.555M→2.049M unmatched full-frontend numbers. Keep all correctness
+changes. Matched full frontend, remaining cores and broader ordinary
+scenes still open; no production or hardware change.
+
+**Further matched slice:** exact independently prepared Gearsystem/PCE
+Fast roots differ by just the nine files of their respective state
+patches. The rebuilt current ELF hashes match the earlier builds in
+[the core continuity evidence](RETROARCH_LATENCY.md#task-90-multiple-ordinary-inputstarting-scene-controls-qemu-user).
+Pre-continuity Gearsystem SHA-256
+`62b7e72798413558149b5d6be970e07548a1154e4a797bba925c40d90a572fab`;
+pre-continuity PCE Fast
+`6071338626c536d66d5c9546f1633516c9c5c423fbd073b540ff43adf40d700c`.
+Same rootless compiler, original Sega SMS/GG and PCE diagnostics,
+ordinary play 120 warm + 240 observed calls. All three current versus
+old ordinary picture/audio/full-row comparisons are 240/240.
+
+| Core diagnostic / frame index | Pre-continuity | Current | Delta |
+| --- | ---: | ---: | ---: |
+| PCE 120 | 3,057,155 | 3,057,155 | 0 |
+| PCE 135 | 3,050,351 | 3,050,351 | 0 |
+| Gearsystem SMS/GG | not accepted | not accepted | — |
+
+The first Gearsystem marked SMS run returned an invalid dispatch
+report; the counter refused it. The cause (single-vCPU/interval/count
+requirement) is not isolated. No retry around the marked scope, no
+raised limit or partial count. GG's independently completed ordinary
+output comparison remains valid, but no dispatch number inferred.
+Gearsystem's patch adds state-size counting and audio/PSG/filter-tail
+restore methods; PCE adds PSG/CD/ADPCM/blip-tail continuity and keeps
+the state-layout allocation after a size query. Neither patch changes
+the ordinary frame execution bodies. The exact paired PCE counts
+therefore add a useful normal-work control, distinct from a measured
+save/query cost or any device timing. Snes9x/Yabasanshiro and full
+frontend comparison remain unmeasured.
+
+**Snes9x selected build and Saturn scope.** The current Snes9x recipe
+selects a ROM-load patch, not a state-continuity patch; ordinary frame
+bodies are not changed by that selected patch. A fresh verified
+current-source rootless AArch64 GCC14.2 link needed the target zlib
+headers/library (Debian signed ARM64 1.3.1), which were absent in the
+first build attempt. The actual selected build then linked, SHA-256
+`a8e84c5a9e3383fd3a36d6ca3d61dad14efe0fb47af903376052c4064b189ed1`.
+Original `Frame.sfc`, SHA-256
+`24a01d0fc5a461f703e51e8aa28a408dacdcb6b8c6c2a4c9537856e2dae2cd3f`,
+120 warm/240 normal calls, pulse input: 240 distinct picture digests,
+240 sound-active observations and 32 pressed replies. The selected
+current build's confirmed ordinary marked rows at indices 120/135
+count 6,888,413 and 6,886,073 guest dispatches. This is an unpaired
+current baseline, not a before/after continuity claim. Keep the
+selected load checks; no old load regression reproduced here.
+
+The Saturn/Yabasanshiro state change does affect ordinary work (the
+default follow sound thread polls during normal play, and cold/new
+dynamic compilation preserves the emulated memory-cycle counter).
+Other changes restore interrupt and sound continuation. The separate
+sound-thread patch must remain in both arms of any comparison.
+The existing authored headless CPU/sound probe uses dummy display
+callbacks; the selected recipe's ARM64 dynarec/GLES renderer and real
+frontend context are not established by that probe. A headless
+ordinary CPU/audio comparison has a useful but narrower contract:
+same follow mode, separate cold/warm execution and exact output,
+no pretend full-frame rendering or device-timing claim. Matched
+Saturn runtime and full frontend remain open.
+
 The frontend is small. At one instruction per cycle 200,000 of them are 0.14 ms at
 1416 MHz (**model**), so none of this is worth a millisecond. It is worth battery,
 because it runs 60 times a second in every game.
@@ -343,6 +479,9 @@ refresh: up to **33.3 ms** for a game that hands over right after frame-done.
 The simple structure was why it existed: it can never commit while a flip is
 pending and needs no timing.
 
+**Off on `main` since 2026-12-23, on in builds 12 and 13.** The change below is
+right with a test program and [showed no clear gain in games](#the-kiosk-that-waits-only-while-it-helps-a-build-13).
+
 **After (source, host).** A finished flip still sends frame-done at once, so
 games get the whole refresh to draw. The commit now waits until 3 ms before
 the next predicted refresh, taken from the last presentation time
@@ -364,7 +503,7 @@ So the kiosk path loses **one refresh, 16.7 ms**, for every game that draws in
 time. The model replays both policies for every hand-over time in 0.1 ms steps
 ([check-kiosk-pace.c](../kernel/rocknix/tests/check-kiosk-pace.c)): no buffer
 is shown later, and every buffer before the deadline is shown one refresh
-sooner. None of this is measured on a unit yet.
+sooner.
 
 **Costs and risks.**
 
@@ -379,10 +518,8 @@ sooner. None of this is measured on a unit yet.
   every picture, not only while a bar is up. [FRAME_PATH](FRAME_PATH.md) has a
   change that ends that. The lead is provisional until measured.
 
-This is not an option in the configurator: no user loses anything by it. For
-the device comparison only, `BIRD_KIOSK_COMMIT_LEAD_MS` set on a kiosk
-started by hand picks another lead, and `0` restores commit-at-once. The
-launch path passes a fixed environment and never sets it.
+For trials only, `BIRD_KIOSK_COMMIT_LEAD_MS=3` set on a kiosk started by hand
+turns the waiting on. The launch path passes a fixed environment and never sets it.
 
 ## Device checks
 
@@ -394,7 +531,7 @@ with a build that has this kiosk. Keep the CPU at 1416 MHz.
    its smoke client, from `tools/a53/kiosk-latency.c` plus the sysroot's
    `gen/xdg-shell-protocol.c`. It never goes into SYSTEM.
 2. Start `bird-kiosk` by hand with the launch environment from `kiosk_start`
-   in bird-run.h, once with `BIRD_KIOSK_COMMIT_LEAD_MS=0` and once without.
+   in bird-run.h, once with `BIRD_KIOSK_COMMIT_LEAD_MS=3` and once without.
    Under each, run `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`
    and `15`, alternating old and new. It prints one JSON line.
    - Expect `commit_to_presented_ms` p50 near 33 minus the work before and
@@ -433,19 +570,64 @@ new): 1, 0 / 1, 6 at 0 ms, 0, 0 / 5, 1 at 8 ms, 0, 0 / 28, 26 at 12 ms, and 14, 
 / 218, 229 at 15 ms. A program that hands over near the deadline is sometimes in
 time and sometimes not, and each change repeats or drops a picture.
 
-**Written, not run on a unit:** a kiosk that waits only while pictures make it, and
-goes back to committing at once when one lands a refresh late (branch
-`claude/project-thread-cjmaol`, host tests pass). Its run is
-[the next step](GAMING_STACK.md#resume-here). If it does not pass, the lead goes
-back to 0. **Builds 12 and 13 and `main` have the fixed lead of 3**, so a kiosk
-game that needs 12 ms or more can repeat pictures under load. For comparison,
-Mario Kart DS at lead 0: press to picture 39.5 and 39.8 ms (40 presses each), 13
-and 39 pictures shown twice in 30 s. No game has been measured at lead 3. Steps 4
-to 6 are open.
+Builds 12 and 13 have this fixed lead of 3, so a kiosk game that needs 12 ms or
+more can repeat pictures under load there. For comparison, Mario Kart DS at lead
+0: press to picture 39.5 and 39.8 ms (40 presses each), 13 and 39 pictures shown
+twice in 30 s.
+
+### The kiosk that waits only while it helps (A, build 13)
+
+In source, switched off (`KIOSK_COMMIT_LEAD_MS` 0). The kiosk waits only while pictures
+make the deadline, and goes back to committing at once when one lands a refresh
+late. Run from memory on A, 1416 MHz, 1200 pictures a run, two runs each. Lost is
+repeats plus discards.
+
+| Drawing time | Hand-over to scanout, lead 0 | Adaptive | Lost, lead 0 | Adaptive |
+| --- | ---: | ---: | --- | --- |
+| At rest, 0 ms | 33.0, 33.0 ms | 16.6, 16.6 ms | 0, 0 | 0, 1 |
+| 8 ms | 25.0, 25.0 ms | 8.6, 8.6 ms | 0, 0 | 1, 1 |
+| 12 ms | 21.0, 21.0 ms | 4.6, 4.6 ms | 0, 0 | 1, 0 |
+| 15 ms | 18.0, 18.0 ms | 2.8, 18.0 ms | 0, 0 | 0, 0 |
+| Four busy loops, 0 ms | 32.9, 32.9 ms | 32.9, 32.9 ms | 0, 0 | 3, 1 |
+| 8 ms | 24.9, 24.8 ms | 24.7, 23.9 ms | 0, 0 | 0, 3 |
+| 12 ms | 18.8, 20.0 ms | 18.0, 20.8 ms | 0, 0 | 0, 0 |
+| 15 ms | 13.6, 12.3 ms | 13.7, 12.7 ms | 16, 17 | 13, 11 |
+
+It keeps the whole gain at rest up to 12 ms, and under full load gives it up
+instead of losing pictures: at most 3 in 1200, where the fixed lead lost up to 363.
+Real-time priority 1 changed nothing at rest and was worse at 15 ms under load
+(27 and 25 lost against 19 and 22), so the kiosk stays at normal priority. With the
+volume bar moving at 12 ms of drawing it lost 0 and 8, against 0 and 0.
+
+**In real games it gains too little to ship.** Same race, accelerator held, 40
+presses a launch, on A, 2026-12-23. Press is the button to the first picture handed
+over after it.
+
+| Launch | Press, median | Slowest tenth from | Worst | Pictures in 30 s | Shown for 1 / 2 / 3 / 4 refreshes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Mario Kart DS, lead 0 | 40.3 ms | 47.6 ms | 50.7 ms | 1,638 | 1477 / 161 / 0 / 0 |
+| | 40.3 ms | 52.1 ms | 58.1 ms | 1,437 | 1079 / 354 / 4 / 0 |
+| | 33.9 ms | 66.3 ms | 71.8 ms | 1,394 | 1045 / 294 / 55 / 0 |
+| Mario Kart DS, adaptive | 35.4 ms | 71.0 ms | 84.7 ms | 1,189 | 745 / 283 / 158 / 3 |
+| | 30.3 ms | 52.6 ms | 61.5 ms | 1,550 | 1308 / 235 / 7 / 0 |
+| | 35.2 ms | 49.3 ms | 61.4 ms | 1,412 | 1025 / 387 / 0 / 0 |
+| WipEout Pulse, lead 0 | 134.6 ms | 157.6 ms | 170.5 ms | 444 | 0 / 0 / 19 / 388, 37 longer |
+| WipEout Pulse, adaptive | 136.4 ms | 170.9 ms | 181.6 ms | 449 | 0 / 0 / 48 / 354, 47 longer |
+
+Mario Kart DS may gain about 5 ms, but one launch varies more than that, and the
+slowest presses are no better. WipEout gains nothing. A game that gains needs a
+steady drawing time under one refresh, which neither has. So the wait is off, and
+the next try is a port that draws a steady 60 a second, then the camera check
+above. The menu came back after every launch.
+
+**Two bigger problems showed up.** WipEout Pulse draws about 15 pictures a second in
+this race, and Mario Kart DS 40 to 55 with the CPU about 75% idle. Both cost more
+than any kiosk timing can win back. They are
+[on the list after the next install](GAMING_STACK.md#resume-here).
 
 ## What is left, in order
 
-1. Install this kiosk and run the checks above.
+1. Why WipEout Pulse and Mario Kart DS miss pictures (above). Then the kiosk's wait with a steady port.
 2. RetroArch: the [late reading trial](#trial-on-b-check-b6),
    then the same queue test for the cores not yet measured. The
    [plane driver](PLANE_DISPLAY.md) removes the GPU's share of each frame, which

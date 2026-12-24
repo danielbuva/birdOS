@@ -21,7 +21,7 @@ compose)
     from() { docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" bird-source:2025.02.20 tar cf - "$@" | tar --ignore-zeros -xf - -C "$guest"; }
     # Keep the boot-test oracle with this exact fixture.
     from -C /work/root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
-        -C /work/boot firmware linux/{Image,Image.lz4,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} \
+        -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} \
         early/{busybox,base.cpio.gz}
     from -C /work "$profile"/{SYSTEM,STORAGE} -C apps/root/usr/bin bird-kiosk
     BIRD_RELEASE_ID=source-test sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"

@@ -1,0 +1,50 @@
+From: Chi Zhiling <chizhiling@kylinos.cn>
+Subject: [PATCH] exfat: take bitmap_lock at the start of exfat_alloc_cluster()
+
+Source: Linux 48acff2eedef7fecdfbd39be1b6f4463a9e43e3e (GPL-2.0-only source).
+Adapt older success path without newer done label; preserve common unlock.
+
+Signed-off-by: Chi Zhiling <chizhiling@kylinos.cn>
+Signed-off-by: Namjae Jeon <linkinjeon@kernel.org>
+---
+--- a/fs/exfat/fatent.c
++++ b/fs/exfat/fatent.c
+@@ -373,19 +373,22 @@
+ 	struct super_block *sb = inode->i_sb;
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+ 
++	mutex_lock(&sbi->bitmap_lock);
++
+ 	total_cnt = EXFAT_DATA_CLUSTER_COUNT(sbi);
+ 
+ 	if (unlikely(total_cnt < sbi->used_clusters)) {
+ 		exfat_fs_error_ratelimit(sb,
+ 			"%s: invalid used clusters(t:%u,u:%u)\n",
+ 			__func__, total_cnt, sbi->used_clusters);
+-		return -EIO;
++		ret = -EIO;
++		goto unlock;
+ 	}
+ 
+-	if (num_alloc > total_cnt - sbi->used_clusters)
+-		return -ENOSPC;
+-
+-	mutex_lock(&sbi->bitmap_lock);
++	if (num_alloc > total_cnt - sbi->used_clusters) {
++		ret = -ENOSPC;
++		goto unlock;
++	}
+ 
+ 	hint_clu = p_chain->dir;
+ 	/* find new cluster */
+@@ -456,8 +459,8 @@
+ 		if (p_chain->size == num_alloc) {
+ 			sbi->clu_srch_ptr = hint_clu;
+ 
+-			mutex_unlock(&sbi->bitmap_lock);
+-			return 0;
++			ret = 0;
++			goto unlock;
+ 		}
+ 
+ 		hint_clu = new_clu + 1;

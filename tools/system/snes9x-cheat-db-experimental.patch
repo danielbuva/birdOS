@@ -1,0 +1,53 @@
+diff --git a/memmap.cpp b/memmap.cpp
+--- a/memmap.cpp
++++ b/memmap.cpp
+@@ -2334,7 +2334,9 @@
+ 	if (!Settings.BS || Settings.BSXItself) // Not BS Dump
+ 	{
+ 		ROMCRC32 = caCRC32(ROM, CalculatedSize);
++#ifndef __LIBRETRO__
+ 		sha256sum(ROM, CalculatedSize, ROMSHA256);
++#endif
+ 	}
+ 	else // Convert to correct format before scan
+ 	{
+@@ -2347,7 +2349,9 @@
+ 		ROM[offset + 23] = 0x00;
+ 		// Calc
+ 		ROMCRC32 = caCRC32(ROM, CalculatedSize);
++#ifndef __LIBRETRO__
+ 		sha256sum(ROM, CalculatedSize, ROMSHA256);
++#endif
+ 		// Convert back
+ 		ROM[offset + 22] = BSMagic0;
+ 		ROM[offset + 23] = BSMagic1;
+diff --git a/cheats.h b/cheats.h
+--- a/cheats.h
++++ b/cheats.h
+@@ -87,7 +87,10 @@
+ bool8 S9xLoadCheatFile(const std::string &filename);
+ bool8 S9xSaveCheatFile(const std::string &filename);
+ void S9xUpdateCheatsInMemory(void);
++// The standalone database importer owns the ROM SHA-256, not libretro cheats.
++#ifndef __LIBRETRO__
+ int S9xImportCheatsFromDatabase(const std::string &filename);
++#endif
+ void S9xCheatsDisable(void);
+ void S9xCheatsEnable(void);
+ std::string S9xCheatValidate(const std::string &cheat);
+diff --git a/cheats2.cpp b/cheats2.cpp
+--- a/cheats2.cpp
++++ b/cheats2.cpp
+@@ -758,6 +758,7 @@
+     }
+ }
+ 
++#ifndef __LIBRETRO__
+ int S9xImportCheatsFromDatabase(const std::string &filename)
+ {
+     char sha256_txt[65];
+@@ -791,3 +792,4 @@
+ 
+     return -2; /* No codes */
+ }
++#endif

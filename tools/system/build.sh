@@ -139,7 +139,8 @@ case "$cmd" in
         while read -r hash file url; do
             # Existing boot-test volumes already carry their linked archive.
             case "$file" in
-                musl-*|fortify-headers-*) [[ $cmd = fetch-boot || $cmd = early ]] || continue ;;
+                musl-*) [[ $cmd = fetch-boot || $cmd = early || $cmd = system* ]] || continue ;;
+                fortify-headers-*) [[ $cmd = fetch-boot || $cmd = early ]] || continue ;;
             esac
             archive "$hash" "boot/$file" "$url"
         done <"$here/boot.sources"
@@ -160,15 +161,26 @@ if [[ -n ${BIRD_ALPHA_PARTS:-} ]]; then
 fi
 case "$cmd" in
     saves) extra+=(--tmpfs /run/bird:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
+    # check-psp leaves a game's state there, as a closing PPSSPP does.
+    providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
         contract="$repo/launcher/bird-device-contract.h"
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
         extra+=(-v "$contract:/contract/bird-device-contract.h:ro"
-                -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro")
+                -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro"
+                -v "$repo/launcher/bird-playlog.h:/contract/bird-playlog.h:ro")
+        # The app store draws with the app kit (docs/APPS.md), and so does
+        # bird-playlimit, which counts with the playtime app's code.
+        extra+=(-v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro"
+                -v "$repo/apps/playtime:/kit/apps/playtime:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")
-        done ;;
+        done
+        # Wi-Fi for a job and the phone form (docs/TRANSFER.md).
+        extra+=(-v "$repo/tools/phone:/phone:ro")
+        # The menu's words in other languages (docs/MENU.md).
+        extra+=(-v "$repo/generate-launcher-menu.py:/kit/generate-launcher-menu.py:ro") ;;
 esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in
@@ -208,10 +220,8 @@ extract_guest() {
 init_check() {
     docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
         -v "$here:/recipe:ro" "$image" bash -ec '
-            /work/root/host/bin/aarch64-birdos-linux-gnu-gcc -mcpu=cortex-a53 -O2 -std=gnu11 \
-                -Wall -Wextra -Werror -Wno-missing-field-initializers -s -fpie -pie \
-                -Wl,-z,relro,-z,now -DBIRD_INIT_CHECK="\"/run/bird/check\"" \
-                -o /tmp/probe /recipe/bird-init.c
+            source /recipe/alone.sh
+            alone -O2 -DBIRD_INIT_CHECK="\"/run/bird/check\"" -o /tmp/probe /recipe/bird-init.c
             cat /tmp/probe' >"$guest/bird-init-check"
 }
 if [[ $cmd = system*-test ]]; then
@@ -294,7 +304,7 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
         "$image" bash -ec 'cd /work
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
-            -C /work/boot firmware linux/{Image,Image.lz4,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
+            -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
         extract_guest
     init_check
     if [[ $# = 1 ]]; then
@@ -366,7 +376,7 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         exit 0
     fi
     for ram in 512 1024 2048; do
-        python3 -B "$here/check-boot.py" "$guest" "$fixture" --system "$guest" --ram "$ram"
+        python3 -B "$here/check-boot.py" "$guest" "$fixture" --ram "$ram"
     done
     python3 -B "$repo/kernel/rocknix/tests/test-hdmi-off-dtb.py" "$guest"
     python3 -B "$repo/kernel/rocknix/tests/test-boot-terminals.py" --guest "$guest" "$fixture"
@@ -391,6 +401,7 @@ fi
 docker run --platform linux/arm64 --rm --pull never --network "$network" --init \
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" \
+    -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     -v "$repo/tools/a53/bluez-probe.c:/tools/a53/bluez-probe.c:ro" \
     -v "$repo/tools/a53/core-probe.c:/tools/a53/core-probe.c:ro" \

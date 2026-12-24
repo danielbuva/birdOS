@@ -36,6 +36,8 @@ put = importlib.import_module("test-offline").put
 fixture = importlib.import_module("test-offline").fixture
 MIB = 1 << 20
 FAT_AT, FAT_SIZE, DATA_SIZE = 16*MIB, 128*MIB, 480*MIB
+CARD_SIZE = 1024*MIB  # QEMU's SD card needs a power of two.
+MEMORY = 1024  # MiB
 
 INIT = r"""#!/bin/busybox sh
 b=/bin/busybox
@@ -44,7 +46,8 @@ export PATH=/bin
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mkdir -p /run /mnt/f /mnt/d
 mount -t tmpfs run /run; mkdir -p /run/bird
 for m in /modules/*; do [ ! -e "$m" ] || insmod "$m" || echo "GUEST insmod $m"; done
-i=0; until [ -b /dev/mmcblk0p2 ]; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST no card"; poweroff -f; }; usleep 100000; done
+named() { [ -b /dev/mmcblk0p2 ] || { [ -b /dev/vda2 ] && for n in "" 1 2; do mv /dev/vda$n /dev/mmcblk0${n:+p$n}; done; }; }
+i=0; until named; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST no card"; poweroff -f; }; usleep 100000; done
 stage= at=
 for a in $(cat /proc/cmdline); do case $a in stage=*) stage=${a#*=};; at=*) at=${a#*=};; esac; done
 : >/dev/fb0
@@ -216,7 +219,7 @@ class Guest:
         return out
 
     def boot(self, card, stage, initrd="initrd", at="", release="v1", *, label=None):
-        args = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", "1024",
+        args = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", MEMORY,
                 "-nographic", "-no-reboot", "-net", "none", "-kernel", self.kernel, "-initrd", self.work/initrd,
                 "-append", f"console=ttyAMA0 quiet panic=-1 bird_release={release} stage={stage} at={at}",
                 "-device", "sdhci-pci", "-drive", f"if=none,id=card,format=raw,file={card}",
@@ -252,15 +255,16 @@ class Guest:
         mbr[510:] = b"\x55\xaa"
         with path.open("wb") as f:
             f.write(mbr)
-            f.truncate(1024*MIB)  # QEMU's SD card needs a power of two.
+            f.truncate(CARD_SIZE)
         for part, at in ((fat, FAT_AT), (data, FAT_AT+FAT_SIZE)):
             run("dd", f"if={part}", f"of={path}", "bs=1M", f"seek={at//MIB}", "conv=notrunc,sparse", "status=none")
             part.unlink()
         assert "PREPARED" in self.boot(path, "prepare", self.archive(tree, name+".initrd").name)
         return path
 
-    def punch(self, card, fits):
-        """Fill BIRD, then free 256 KiB holes, and one that takes a kernel if asked."""
+    def punch(self, card, fits, kernel=2*MIB, room=0):
+        """Fill BIRD, then free 256 KiB holes, and one that takes a kernel if asked.
+        room: how much is free then, at least."""
         image, block = f"{card}@@{FAT_AT}", 256 << 10
         free = int(re.search(r"([\d ]+) bytes free", run("mdir", "-i", image, "::", stdout=subprocess.PIPE)
                              .stdout.decode())[1].replace(" ", ""))
@@ -270,7 +274,11 @@ class Guest:
                 (Path(d)/name).write_bytes(bytes(block))
             run("mmd", "-i", image, "::/holes")
             run("mcopy", "-i", image, *(Path(d)/n for n in names), "::/holes")
-        opened = names[20:100:2] + (names[301:310] if fits else names[301:319:2])
+        whole = kernel//block + 1
+        single = max(40, -(-room//block) - whole)
+        start = max(301, 22 + 2*single)
+        assert start + 2*whole <= len(names), "BIRD is too small for this"
+        opened = names[20:20 + 2*single:2] + (names[start:start + whole] if fits else names[start:start + 2*whole:2])
         run("mdel", "-i", image, *("::/holes/"+n for n in opened))
 
     def kernel_pieces(self, card, release):
@@ -376,11 +384,24 @@ def main(kernel, busybox, *modules):
         after_update = expected(tree)
         went_back = {**after_update, "f/"+u.SELECTOR: intact["f/"+u.SELECTOR]}
 
+        # The same card with an added theme chosen: that is asked about first.
+        with_theme = work/"with-theme"
+        shutil.copytree(updated, with_theme, ignore=shutil.ignore_patterns("storage.ext4"))
+        put(with_theme/"data", u.STORAGE, bytes(1080)+b"\x53\xef"+bytes(3000))
+        put(with_theme/"boot", f"{u.THEMES}/v2/plain-1.cpio.gz", b"an archive")
+        selector = with_theme/"boot"/u.SELECTOR
+        signed = selector.read_bytes()
+        selector.write_bytes(re.sub(rb"(?m)^( *INITRD) \S+$", rb"\1 /bird-menu/v2/plain-1.cpio.gz", signed))
+        assert u.plain_selector(selector) == (signed, "plain-1")
+        chosen = expected(with_theme)
+        our_menu = {**chosen, "f/"+u.SELECTOR: after_update["f/"+u.SELECTOR]}
+
         guest = Guest(work, kernel, busybox, modules, public)
         broken = guest.card("broken", damaged)
         newer = guest.card("newer", updated)
         stranger = guest.card("stranger", foreign)
         no_tool = guest.card("no-tool", toolless)
+        themed = guest.card("themed", with_theme)
 
         def finish(name, source, stage, result, want, cut=None):
             card = work/name
@@ -393,7 +414,7 @@ def main(kernel, busybox, *modules):
             release = "v2" if stage in ("A", "B") else "v1"
             if cut is not None:
                 text = guest.cut(fresh, "cut", cut, release)
-                assert "sysrq: Resetting" in text and "LEAVE" not in text, text
+                assert "LEAVE" not in text, text  # Linux 7 resets before it says so.
             text = guest.boot(card, stage, release=release)
             found, log = files(text)
             if cut:  # Without its description a leftover signature is not a bundle.
@@ -417,6 +438,8 @@ def main(kernel, busybox, *modules):
                 ("repair-without-tool", no_tool, "repair", repaired, intact),
                 ("go-back", newer, "A", ("reboot", "previous build selected"), went_back),
                 ("keep-new", newer, "B", ("poweroff", "leaving: unplugged"), after_update),
+                ("our-menu", themed, "A", ("reboot", "previous build selected"), our_menu),
+                ("keep-theme", themed, "B", ("poweroff", "leaving: unplugged"), chosen),
                 ("foreign-key", stranger, "repair", ("poweroff", "card update: 1"), untouched)]
         # One stop inside each write and after each point of no return.
         cuts = {"system-writing": "+data/Bird/runtime/v1/.bird-write", "system-renamed": f"+data/Bird/runtime/v1/{u.SYSTEM}",

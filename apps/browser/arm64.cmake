@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Clang and lld for the RG34XX-SP, against the libraries that sysroot.sh unpacks.
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(CMAKE_SYSROOT $ENV{SYSROOT})
+set(CMAKE_FIND_ROOT_PATH $ENV{SYSROOT})
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+set(CMAKE_LIBRARY_ARCHITECTURE aarch64-linux-gnu)
+set(ENV{PKG_CONFIG_SYSROOT_DIR} $ENV{SYSROOT})
+set(ENV{PKG_CONFIG_LIBDIR} $ENV{SYSROOT}/usr/lib/aarch64-linux-gnu/pkgconfig:$ENV{SYSROOT}/usr/share/pkgconfig)
+foreach(LANG C CXX ASM)
+    set(CMAKE_${LANG}_COMPILER_TARGET aarch64-linux-gnu)
+endforeach()
+set(CMAKE_C_COMPILER clang)
+set(CMAKE_CXX_COMPILER clang++)
+set(CMAKE_ASM_COMPILER clang)
+# Size before speed only where it is free: a smaller engine is read and mapped sooner.
+set(BIRD_FLAGS "-mcpu=cortex-a53 -ffunction-sections -fdata-sections")
+set(CMAKE_C_FLAGS_INIT "${BIRD_FLAGS}")
+set(CMAKE_CXX_FLAGS_INIT "${BIRD_FLAGS}")
+# Relative relocations packed: 1/60 of the size, and birdOS's C library (2.41) reads them.
+foreach(KIND SHARED MODULE EXE)
+    set(CMAKE_${KIND}_LINKER_FLAGS_INIT "-fuse-ld=lld -Wl,--gc-sections,--icf=safe,-z,pack-relative-relocs")
+endforeach()

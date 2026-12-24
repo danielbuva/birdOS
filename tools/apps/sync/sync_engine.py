@@ -1,0 +1,772 @@
+#!/usr/bin/env python3
+"""The rules every way to sync shares: what moves, what waits for the person,
+and how a save is replaced. docs/SYNC.md explains them.
+
+A store (sync_romm.py) only lists, fetches and sends. It never decides. For
+each game there are three facts: the save here, the save there, and the one
+both sides last agreed on. Clocks never decide, because a handheld's clock
+can be wrong. Dates are only shown.
+"""
+from dataclasses import dataclass, field
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import time
+
+import import_os_saves as ios
+import sync_cards as cards
+from sync_cards import md5
+
+# The one battery file of a game. A clock (.rtc) alone is no progress, and it
+# changes at every start, so it only travels along with its save.
+MAIN = tuple(s for s in ios.BATTERY if s != ".rtc")
+# Systems whose saves lie elsewhere: {folder: (suffix, emulator)}.
+OTHERS = {"NDS": (".dsv", "drastic"), "PSP": (".zip", "ppsspp"), "DREAMCAST": (".dci", "flycast")}
+KINDS = MAIN + tuple(suffix for suffix, _ in OTHERS.values())
+VMU = "ROMS/bios/dc/vmu_save_A1.bin"
+PSP_SAVES = "ROMS/PSP/PSP/SAVEDATA"      # ms0:/PSP/SAVEDATA, its memory stick being ROMS/PSP
+DRASTIC = Path("/storage/.config/drastic/backup")
+FOOTER = b"|-DESMUME SAVE-|"        # ends the 122 bytes DraStic puts after a DS cartridge
+KEEP = 20                       # replaced saves kept for each game
+LARGEST = cards.MOST            # only PSP saves come near this
+RUN = Path("/run/bird")
+
+SEND, FETCH, ASK, SAME, REST = "send", "fetch", "ask", "same", "rest"
+
+
+class Busy(Exception):
+    """A game is open or its save is still being written."""
+
+
+def suffixes(folder):
+    return (OTHERS[folder][0],) if folder in OTHERS else MAIN
+
+
+def suffix_of(folder, name):
+    """The suffix of a save of this system in a store, or None."""
+    found = next((s for s in suffixes(folder) if name.endswith(s) and len(name) > len(s)), None)
+    return found and (found if folder in OTHERS else ios.save_suffix(name))
+
+
+def digest(suffix, data):
+    """What tells two saves apart. A packed one counts by what is in it."""
+    if suffix == ".zip":
+        try:
+            return cards.tree_digest(cards.unpack(data))
+        except ValueError:
+            pass            # damaged: unlike any save, and refused when it is fetched
+    return md5(data)
+
+
+def blank(data):
+    """Unused cartridge memory. A game opened once without its save leaves it."""
+    if data[-16:] == FOOTER:
+        data = data[:-122]
+    return not data or (data[0] in (0, 255) and data.count(data[:1]) == len(data))
+
+
+@dataclass
+class There:
+    """The newest save a store has for one game."""
+    key: str                    # the store's own name for this version
+    digest: str | None          # MD5 of the bytes, or None when it can't say
+    when: float = 0.0
+    device: str = ""            # who sent it, to show to the person
+    core: str = ""              # the emulator that wrote it, as the store says
+    size: int = -1
+    clock: object = None        # the store's clock file that belongs to it
+    rival: bool = False         # a second version the store itself put aside
+
+
+@dataclass
+class Item:
+    title: str                  # GBA/Folder/Game.gba
+    suffix: str
+    path: str                   # Saves/mgba_p2/GBA/Folder/Game.gba/Game.srm
+    core: str
+    here: str | None = None     # MD5, or None without a save or with a blank one
+    when: float = 0.0
+    size: int = -1
+    there: There | None = None
+    action: str = REST
+    why: str = ""
+    remote: object = None       # the store's own handle on this game
+    note: str = ""              # why a store can't take it
+    label: str = ""             # what a person calls it, where the name is a code
+
+    @property
+    def name(self):
+        """The save's name in a store. A PSP or Dreamcast one has no ending to drop."""
+        last = self.title.rpartition("/")[2]
+        return last if self.system in ("PSP", "DREAMCAST") else Path(last).stem
+
+    @property
+    def said(self):
+        return self.label or self.name
+
+    @property
+    def system(self):
+        return self.title.split("/")[0]
+
+
+def decide(here, there, base, other_core=False):
+    """(action, why) from three digests. None means there is no save.
+
+    Only the side that did not change since both agreed may be replaced
+    without asking. Nothing is ever deleted on either side."""
+    if there is None:
+        if here is None:
+            return REST, ""
+        # It was there once and somebody removed it. Leave both as they are
+        # until there is something new to send.
+        return (REST, "removed there") if here == base else (SEND, "")
+    if here == there:
+        return SAME, ""
+    if here is not None and there == base:
+        return SEND, ""
+    if other_core:
+        return ASK, "other core"
+    if here is None or here == base:
+        return FETCH, ""
+    return ASK, "both changed" if base else "both have one"
+
+
+# ---- the card ----
+def sync_dir(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def write_new(path, data, when=None, mode=0o644):
+    """A complete, synced file, or none. The caller owns the name."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, mode)
+    try:
+        view = memoryview(data)
+        while view:
+            view = view[os.write(fd, view):]
+        if when and when > 0:
+            os.utime(fd, (when, when))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def write_state(path, value):
+    """Settings and records live on ext4, where a rename replaces in one step."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name("." + path.name + ".new")
+    write_new(tmp, json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode(), mode=0o600)
+    os.replace(tmp, path)
+    sync_dir(path.parent)
+
+
+def read_state(path, default):
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+    return value if isinstance(value, type(default)) else default
+
+
+def playing(run=RUN, own=()):
+    """A game is open, or its save is still on the way to the card. `own` is
+    the lease of the app that asks."""
+    try:
+        names = os.listdir(run)
+    except FileNotFoundError:
+        return False
+    return any((n.startswith("content-runner-") and n not in own) or
+               (n.startswith("unsaved-") and os.path.exists(run/n/"job")) for n in names)
+
+
+class Card:
+    """The games and saves on the birdOS card."""
+
+    def __init__(self, data, routes, index, home, run=RUN, own=(), drastic=DRASTIC):
+        ios.profile(data)
+        self.own, self.drastic = own, drastic
+        self.routes = {**routes, **{f: (core, None) for f, (_, core) in OTHERS.items()}}
+        self.data, self.index, self.home, self.run = data, index, home, run
+        self.trouble = {}       # {system or title: why its saves stay as they are}
+        self._games = None
+        self.library = ios.Library(data, index)
+        self.kept = data/"Bird/sync/kept"
+        self.stage = data/"Bird/sync/stage"
+        self.journal = home/"replacing.json"
+        self._titles = None
+        self.second = {}        # {title: where a game on the second card is}
+
+    # -- games
+    def titles(self, folder):
+        """{stem: [title]} from the list birdOS already made, else from the card."""
+        if self._titles is None:
+            self._titles = {}
+            try:
+                lines = (self.data/"Bird/library/inventory.tsv").read_text().split("\n")[1:]
+            except (OSError, ValueError):
+                lines = []
+            for line in lines:
+                row = line.split("\t")
+                if len(row) == 6:
+                    path = ios.plain_title(row[3].removeprefix("ROMS/"))
+                    if path != row[3].removeprefix("ROMS/"):
+                        self.second.setdefault(path, Path("/storage/roms", row[3].removeprefix("ROMS/")))
+                    top, _, rest = path.partition("/")
+                    if rest and top in self.routes:
+                        found = self._titles.setdefault(top, {}).setdefault(ios.nfc(Path(path).stem), [])
+                        if path not in found:
+                            found.append(path)
+        if folder not in self._titles:
+            self._titles[folder] = self.library.games(folder)
+        return self._titles[folder]
+
+    def find(self, folder, stem):
+        """The one game with this name, or None without one or with several."""
+        table = self.titles(folder)
+        found = table.get(ios.nfc(stem))
+        if found is None:
+            want = ios.nfc(stem).casefold()
+            found = [t for k, v in table.items() if k.casefold() == want for t in v]
+        return found[0] if len(found) == 1 else None
+
+    def entry(self, folder, name):
+        """The save a file in a store belongs to, or None. PSP saves carry the
+        disc's code and Dreamcast ones a name of their own, so those need no game."""
+        if folder == "PSP":
+            title = f"PSP/{name}" if cards.DISC.fullmatch(name) else None
+        elif folder == "DREAMCAST":
+            title = f"DREAMCAST/{name}" if cards.vmu_raw(name) else None
+        else:
+            title = self.find(folder, name)
+        return None if self.shut(folder) or title in self.trouble else title
+
+    def entries(self, game):
+        """The saves a game may have changed while it ran."""
+        folder = game.split("/")[0]
+        if folder not in OTHERS or folder == "NDS":
+            return [game]
+        if self.shut(folder):
+            return []
+        if folder == "PSP":
+            self.titles(folder)
+            disc = cards.disc_id(self.second.get(game) or ios.safe(self.data, "ROMS/" + game))
+            if disc and self.folders().get(disc):
+                return [f"PSP/{disc}"]
+            return [f"PSP/{disc}" for disc in self.folders()] or ([f"PSP/{disc}"] if disc else [])
+        return self.vmu_titles()
+
+    def psp_games(self):
+        """{game on the card: its disc's code}. Each file is opened once."""
+        if self._games is None:
+            old, new = read_state(self.home/"psp-games.json", {}), {}
+            for title in (t for found in self.titles("PSP").values() for t in found):
+                known = old.get(title)
+                try:
+                    path = self.second.get(title) or ios.safe(self.data, "ROMS/" + title)
+                    info = path.stat()
+                except (OSError, ValueError):
+                    if known and title in self.second:
+                        new[title] = known      # a backup has the card just now
+                    continue
+                mark = [info.st_size, int(info.st_mtime)]
+                new[title] = known if known and known[:2] == mark else mark + [cards.disc_id(path)]
+            if new != old:
+                write_state(self.home/"psp-games.json", new)
+            self._games = {title: known[2] for title, known in new.items() if known[2]}
+        return self._games
+
+    def shut(self, folder):
+        """Why the saves of a whole system can't be touched, or None."""
+        if folder not in self.trouble:
+            why = None
+            try:
+                if folder == "DREAMCAST":
+                    self.vmu()
+                elif folder == "NDS" and os.path.lexists(self.drastic):
+                    top = self.data/"ROMS/NDS"
+                    ios.check(top.is_dir() and self.drastic.is_dir() and os.path.samefile(top, self.drastic) or
+                              not any(p.suffix == ".dsv" for p in self.drastic.glob("*")),
+                              "DraStic keeps its saves in another folder here")
+            except (OSError, ValueError) as error:
+                why = str(error)
+            if folder not in ("DREAMCAST", "NDS"):
+                return None
+            self.trouble[folder] = why
+        return self.trouble[folder]
+
+    def item(self, title, suffix):
+        folder, _, name = title.partition("/")
+        core, owner = self.routes[folder]
+        path = {"NDS": f"ROMS/NDS/{Path(title).stem}{suffix}", "PSP": f"{PSP_SAVES}/{name}", "DREAMCAST": VMU}.get(
+            folder, f"Saves/{owner}/{title}/{Path(title).stem}{suffix}")
+        return Item(title, suffix, path, core)
+
+    # -- PSP: every folder of a game
+    def folders(self):
+        """{disc code: [folder]}. A folder counts when it says it is a save, so
+        games, homebrew and data a game installed are left out."""
+        out, top = {}, self.data/PSP_SAVES
+        for path in sorted(top.iterdir()) if top.is_dir() else ():
+            code = path.name[:9]
+            if not cards.DISC.fullmatch(code) or path.is_symlink() or not path.is_dir():
+                continue
+            try:
+                about = cards.sfo((path/"PARAM.SFO").read_bytes()[:1 << 16])
+            except (OSError, ValueError):
+                continue
+            if about.get("CATEGORY") == "MS":
+                out.setdefault(code, []).append((path, about.get("TITLE") or ""))
+        return out
+
+    def tree(self, code, only=None):
+        """{"ULUS10064DATA00/PARAM.SFO": (bytes, date)} and the game's name."""
+        files, label, room = {}, "", LARGEST
+        for path, called in self.folders().get(code, ()):
+            if only and path.name not in only:
+                continue
+            label = label or " ".join(called.split())
+            for part in sorted(path.iterdir()):
+                if part.name.startswith(".") or part.is_symlink() or not part.is_file():
+                    continue
+                info = part.stat()
+                room -= info.st_size
+                ios.check(room >= 0, "the saves of this game are too big")
+                files[f"{path.name}/{part.name}"] = (part.read_bytes(), info.st_mtime)
+        return files, label
+
+    # -- Dreamcast: one card for all games
+    def vmu(self):
+        try:
+            return cards.Vmu(ios.safe(self.data, VMU).read_bytes())
+        except FileNotFoundError:
+            return cards.Vmu(cards.vmu_blank())
+
+    def vmu_titles(self):
+        # The icon file is the console's, and no progress.
+        return ["DREAMCAST/" + cards.vmu_name(raw) for raw in sorted(self.vmu().files) if raw != b"ICONDATA_VMS"]
+
+    def current(self, item):
+        """(the save's bytes or None, its date) as a store has it."""
+        if item.system == "PSP":
+            files, item.label = self.tree(item.name)
+            return (cards.pack(files), max(when for _, when in files.values())) if files else (None, 0.0)
+        if item.system == "DREAMCAST":
+            card, raw = self.vmu(), cards.vmu_raw(item.name)
+            if raw not in card.files:
+                return None, 0.0
+            data = card.get(raw)
+            item.label = cards.vmu_title(data)
+            return data, cards.vmu_when(data)
+        path = ios.safe(self.data, item.path)
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return None, 0.0
+        ios.check(path.is_file() and info.st_size <= LARGEST, "unexpected save file")
+        return path.read_bytes(), info.st_mtime
+
+    # -- saves
+    def look(self, item):
+        """Fill in the save here. A blank one counts as none."""
+        item.here, item.when, item.size = None, 0.0, -1
+        data, when = self.current(item)
+        if data and not blank(data):
+            item.here, item.when, item.size = digest(item.suffix, data), when, len(data)
+        return item
+
+    def saved(self):
+        """Every game with a battery file, in the folders birdOS uses today."""
+        for folder, (_, owner) in sorted(self.routes.items()):
+            if folder in OTHERS:
+                yield from self.others(folder)
+                continue
+            top = self.data/"Saves"/owner/folder
+            if not top.is_dir():
+                continue
+            for path in ios.walk(top):
+                title = path.parent.relative_to(self.data/"Saves"/owner).as_posix()
+                suffix = ios.save_suffix(path.name)
+                if suffix in MAIN and path.name == Path(title).stem + suffix:
+                    yield self.look(self.item(title, suffix))
+
+    def others(self, folder):
+        if self.shut(folder):
+            return
+        suffix, titles = OTHERS[folder][0], []
+        if folder == "NDS":
+            top = self.data/"ROMS/NDS"
+            for path in sorted(top.iterdir()) if top.is_dir() else ():
+                if path.name.endswith(suffix) and path.name[0] != "." and path.is_file():
+                    stem = path.name.removesuffix(suffix)
+                    titles.append(self.find(folder, stem) or f"NDS/{stem}.nds")
+        elif folder == "PSP":
+            titles = [f"PSP/{code}" for code in self.folders()]
+        else:
+            titles = self.vmu_titles()
+        for title in titles:
+            try:
+                yield self.look(self.item(title, suffix))
+            except ValueError as error:
+                self.trouble[title] = str(error)
+
+    def read(self, item, suffix=None):
+        if item.system in OTHERS:
+            return (None, 0.0) if suffix and suffix != item.suffix else self.current(item)
+        path = ios.safe(self.data, item.path if suffix is None else item.path.removesuffix(item.suffix) + suffix)
+        try:
+            return path.read_bytes(), path.stat().st_mtime
+        except FileNotFoundError:
+            return None, 0.0
+
+    def keep(self, item, suffix, data, when, who):
+        """A copy of a save that is about to stop being the current one."""
+        folder = self.kept/item.title
+        folder.mkdir(parents=True, exist_ok=True)
+        mark = md5(data)[:8]
+        # Named by its content, so doing it twice keeps one.
+        for old in folder.iterdir():
+            if old.name.endswith(f"-{mark}{suffix}") and old.read_bytes() == data:
+                return old
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(when or time.time()))
+        tmp = folder/".new"
+        write_new(tmp, data, when)
+        path = folder/f"{stamp}-{who}-{mark}{suffix}"
+        os.rename(tmp, path)
+        at = folder
+        while at != self.data:
+            sync_dir(at)
+            at = at.parent
+        return path
+
+    def kept_titles(self):
+        """Games with older saves, the last one replaced first."""
+        if not self.kept.is_dir():
+            return []
+        when = {}
+        for path in ios.walk(self.kept):
+            if path.suffix in KINDS:
+                title = path.parent.relative_to(self.kept).as_posix()
+                when[title] = max(when.get(title, 0), path.stat().st_ctime)
+        return sorted((t for t in when if t.split("/")[0] in self.routes), key=when.get, reverse=True)
+
+    def copies(self, title):
+        """[(name, date, "here" or "there")] of one game, newest first."""
+        found = [(p.name, p.stat().st_mtime, p.stem.split("-")[-2]) for p in ios.walk(ios.safe(self.kept, title))
+                 if p.suffix in KINDS]
+        return sorted(found, key=lambda c: c[1], reverse=True)
+
+    def called(self, title):
+        """A game's name for the person, also when only older saves are left."""
+        item = Item(title, "", "", "")
+        if item.system == "PSP":
+            _, item.label = self.tree(item.name)
+        elif item.system == "DREAMCAST":
+            item.label = cards.vmu_title(self.current(item)[0] or b"")
+        return item.said
+
+    def restore(self, title, name):
+        """An older save becomes the current one, and the current one is kept."""
+        ios.check("/" not in name, "bad name")
+        path = ios.safe(self.kept, f"{title}/{name}")
+        item = self.look(self.item(title, path.suffix))
+        self.replace(item, path.read_bytes(), path.stat().st_mtime)
+
+    def prune(self, item):
+        """Old copies go only after the new ones are on the card."""
+        folder = self.kept/item.title
+        if folder.is_dir():
+            for suffix in (item.suffix, ".rtc"):
+                files = sorted((p for p in folder.iterdir() if p.name.endswith(suffix) and p.name[0] != "."),
+                               key=lambda p: p.stat().st_mtime_ns)
+                for path in files[:-KEEP]:
+                    path.unlink()
+
+    def replace(self, item, data, when, clock=None):
+        """Make `data` the save of this game, if the save is still the one seen.
+
+        exFAT can't swap two files in one step. So the old save is copied
+        first, the new one is complete under another name, and a note on ext4
+        says what is going on. finish() ends it after a power cut."""
+        ios.check(data and len(data) <= LARGEST and not blank(data), "not a usable save")
+        with open(self.run/"save-adopt.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if playing(self.run, self.own):
+                raise Busy
+            before = item.here
+            if self.look(item).here != before:
+                raise Busy
+            parts = self.parts(item, data, when)        # refuses before anything is written
+            for suffix in (item.suffix, ".rtc") if clock else (item.suffix,):
+                old, old_when = self.read(item, suffix)
+                if old:
+                    self.keep(item, suffix, old, old_when, "here")
+            if clock:
+                parts.append((item.path.removesuffix(item.suffix) + ".rtc", *clock))
+            self.stage.mkdir(parents=True, exist_ok=True)
+            note = []
+            for n, (dest, new, stamp) in enumerate(parts):
+                staged = self.stage/f"{n}"
+                self.clear(staged)
+                if isinstance(new, dict):
+                    staged.mkdir()
+                    for name, (content, at) in new.items():
+                        write_new(staged/name, content, at)
+                    sync_dir(staged)
+                else:
+                    write_new(staged, new, stamp)
+                note.append([str(n), dest, self.state(staged), self.state(ios.safe(self.data, dest))])
+            sync_dir(self.stage)
+            write_state(self.journal, note)
+            self.settle(note)
+        self.look(item)
+        self.prune(item)
+
+    def parts(self, item, data, when):
+        """[(path, bytes or a folder's files, date)] that make `data` the save."""
+        if item.system == "PSP":
+            folders = {}
+            for name, (content, at) in cards.unpack(data, when).items():
+                folder, _, name = name.partition("/")
+                ios.check(folder.startswith(item.name), "the save of another game")
+                ios.safe(self.data, f"{PSP_SAVES}/{folder}/{name}")
+                if not name.startswith("."):
+                    folders.setdefault(folder, {})[name] = (content, at or when)
+            ios.check(folders and all("PARAM.SFO" in files for files in folders.values()), "not a PSP save")
+            # A folder only this handheld has stays, and goes along next time.
+            old, _ = self.tree(item.name)
+            old = {f: {n.partition("/")[2]: d for n, (d, _) in old.items() if n.startswith(f + "/")} for f in folders}
+            return [(f"{PSP_SAVES}/{f}", files, when) for f, files in sorted(folders.items())
+                    if {n: d for n, (d, _) in files.items()} != old[f]]
+        if item.system == "DREAMCAST":
+            ios.check(data[4:16] == cards.vmu_raw(item.name), "the save of another game")
+            card, _ = self.whole(item)
+            if card:            # the whole card too: it is every game's progress
+                all_ = Item("DREAMCAST/card", ".bin", "", "")
+                self.keep(all_, ".bin", card, time.time(), "here")
+                self.prune(all_)
+            return [(VMU, cards.with_save(card or cards.vmu_blank(), data), time.time())]
+        return [(item.path, data, when)]
+
+    def whole(self, item):
+        try:
+            path = ios.safe(self.data, item.path)
+            return path.read_bytes(), path.stat().st_mtime
+        except FileNotFoundError:
+            return None, 0.0
+
+    @staticmethod
+    def state(path):
+        """What is at a place: a file, a folder with files, or nothing."""
+        if path.is_dir():
+            return cards.tree_digest({p.name: (p.read_bytes(), 0) for p in path.iterdir() if p.is_file()}) or "empty"
+        try:
+            return md5(path.read_bytes()) if path.stat().st_size else None
+        except FileNotFoundError:
+            return None
+
+    @staticmethod
+    def clear(path):
+        if path.is_dir():
+            shutil.rmtree(path)
+        elif path.exists():
+            path.unlink()
+
+    def settle(self, note):
+        """Put staged saves in place. The staged copy goes last, so a cut at any
+        point leaves either the old save or everything needed to do it again."""
+        for name, dest, new, before in note:
+            staged, target = self.stage/name, ios.safe(self.data, dest)
+            now = self.state(target)
+            # Played on after the cut: that is newer progress, so leave it. The
+            # next comparison sees both and asks.
+            if (now not in (None, new, before) and (target.is_dir() or not blank(target.read_bytes()))) or \
+                    self.state(staged) != new:
+                continue
+            if staged.is_dir():
+                # A folder is swapped whole. A cut in between leaves no folder
+                # for a moment, never one with files of both saves.
+                if now != new:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if target.is_dir():
+                        self.clear(self.stage/(name + "-old"))
+                        os.rename(target, self.stage/(name + "-old"))
+                        sync_dir(target.parent)
+                    os.rename(staged, target)
+            elif now != new:
+                tmp = target.with_name(".bird-sync-new")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                write_new(tmp, staged.read_bytes(), staged.stat().st_mtime)
+                os.replace(tmp, target)
+            at = target.parent
+            while at != self.data:
+                sync_dir(at)
+                at = at.parent
+        self.journal.unlink(missing_ok=True)
+        sync_dir(self.home)
+        for name, *_ in note:
+            self.clear(self.stage/name)
+            self.clear(self.stage/(name + "-old"))
+
+    def finish(self):
+        """The first thing every run does: end a replacement a power cut left."""
+        note = read_state(self.journal, [])
+        if note:
+            with open(self.run/"save-adopt.lock", "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                if playing(self.run, self.own):
+                    raise Busy
+                self.settle(note)
+
+
+# ---- one run ----
+@dataclass
+class Result:
+    sent: list = field(default_factory=list)
+    fetched: list = field(default_factory=list)
+    asked: list = field(default_factory=list)       # waiting for the person
+    failed: list = field(default_factory=list)      # (item, reason)
+    left: list = field(default_factory=list)        # nothing to do, with the reason in .why
+    same: int = 0
+    note: str = ""              # one more thing to say
+
+
+def agreed(home, item):
+    """What this game's save was when both sides last had the same, or None."""
+    return read_state(home/"agreed.json", {}).get("saves", {}).get(item.title + "|" + item.suffix)
+
+
+class Sync:
+    def __init__(self, card, store, home):
+        self.card, self.store, self.home = card, store, home
+        self.path = home/"agreed.json"
+        # {"GBA/Game.gba|.srm": MD5}. It belongs to one server and one sign-in.
+        record = read_state(self.path, {})
+        self.base = record.get("saves", {}) if record.get("server") == store.identity else {}
+        self.trusted = read_state(home/"cores.json", [])
+
+    def agree(self, item, both):
+        key = item.title + "|" + item.suffix
+        if self.base.get(key) == both:
+            return False
+        self.base[key] = both
+        write_state(self.path, {"server": self.store.identity, "saves": self.base})
+        return True
+
+    def judge(self, item):
+        if item.remote is None:
+            item.action, item.why = REST, "not on the server"
+            return item
+        there = item.there
+        base = self.base.get(item.title + "|" + item.suffix)
+        other = bool(there) and not self.same_core(item)
+        if there and there.rival:
+            item.action, item.why = ASK, "both changed"
+            return item
+        item.action, item.why = decide(item.here, there and (there.digest or "?"), base, other)
+        return item
+
+    def same_core(self, item):
+        """Written by birdOS's own core, or by one the person said yes to for
+        this system, as long as the size matches the save here."""
+        wrote = ios.canonical(item.there.core)
+        if wrote == ios.canonical(item.core):
+            return True
+        return [item.system, wrote] in self.trusted and (item.suffix == ".zip" or item.size in (-1, item.there.size))
+
+    def plan(self, titles=None, note=lambda text: None):
+        """Every game either side has a save for. One game after playing it."""
+        self.card.finish()
+        items = {}
+        if titles is None:
+            for item in self.card.saved():
+                items[item.title, item.suffix] = item
+        else:
+            titles = [t for game in titles if game.split("/")[0] in self.card.routes for t in self.card.entries(game)]
+            for title in titles:
+                if not self.card.shut(title.split("/")[0]):
+                    for suffix in suffixes(title.split("/")[0]):
+                        try:
+                            item = self.card.look(self.card.item(title, suffix))
+                        except ValueError as error:
+                            self.card.trouble[title] = str(error)
+                            continue
+                        if item.here:
+                            items[title, suffix] = item
+        note("compare")
+        for item in self.store.attach(self.card, items, titles):
+            yield self.judge(item)
+
+    def fetch(self, item):
+        data = self.store.get(item.there)
+        got = digest(item.suffix, data)
+        ios.check(item.there.digest in (None, got), "the save arrived damaged")
+        clock = self.store.get_clock(item.there)
+        self.card.replace(item, data, item.there.when, clock)
+        self.agree(item, got)
+        self.store.have(item.there, got)
+
+    def send(self, item, over=False):
+        """`over`: the person chose this save. Keep a copy of the other one."""
+        if over and item.there:
+            data = self.store.get(item.there)
+            self.card.keep(item, item.suffix, data, item.there.when, "there")
+        data, when = self.card.read(item)
+        ios.check(data and digest(item.suffix, data) == item.here, "the save changed meanwhile")
+        clock = self.card.read(item, ".rtc")
+        self.store.put(item, data, when, clock[0], over)
+        self.agree(item, item.here)
+
+    def answer(self, item, mine):
+        """The person looked at both. The other one is kept either way."""
+        if mine:
+            self.send(item, over=True)
+        else:
+            if item.why == "other core":
+                self.trusted.append([item.system, ios.canonical(item.there.core)])
+                write_state(self.home/"cores.json", self.trusted)
+            self.fetch(item)
+
+    def run(self, titles=None, note=lambda *a: None):
+        result = Result()
+        items = list(self.plan(titles, note))
+        for what, why in self.card.trouble.items():
+            if why:
+                result.failed.append((Item(what if "/" in what else f"{what}/{what}", "", "", ""), why))
+        work = [i for i in items if i.action in (SEND, FETCH)]
+        for item in items:
+            if item.action == ASK:
+                result.asked.append(item)
+            elif item.action == SAME:
+                result.same += 1
+                if self.agree(item, item.here):
+                    self.store.have(item.there, item.here)
+            elif item.why:
+                result.left.append(item)
+        for n, item in enumerate(work, 1):
+            note(item.action, n, len(work), item.said)
+            try:
+                if item.action == SEND:
+                    self.send(item)
+                    result.sent.append(item)
+                else:
+                    self.fetch(item)
+                    result.fetched.append(item)
+            except Moved:
+                # Another device was quicker. Look again, once.
+                self.store.refresh(item)
+                if self.judge(self.card.look(item)).action == ASK:
+                    result.asked.append(item)
+                else:
+                    result.failed.append((item, "it changed meanwhile, sync again"))
+            except (ValueError, Busy) as error:
+                result.failed.append((item, str(error) or "a game is open"))
+        return result
+
+
+class Moved(Exception):
+    """The store has something newer than what was compared."""

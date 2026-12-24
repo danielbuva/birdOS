@@ -82,6 +82,10 @@ def check(root, binary, wrapper):
         stub = root / ("flash/bird" if cmd.endswith(".sh") else "usr/bin") / cmd
         stub.write_text("""#!/bin/sh
 echo "${0##*/} $*" >>/run/calls
+if [ -f /run/cut ]; then
+    IFS= read -r at </run/cut
+    [ "$at" != "${0##*/} $1" ] || { /usr/bin/busybox rm /run/cut; kill -9 $PPID; exit 0; }
+fi
 case "$1" in
     audible)
         if [ -p /run/stall ]; then read -r line </run/stall; fi
@@ -358,6 +362,105 @@ fi
              release, "systemctl --no-block start poweroff.target"]
     positions = [steps.index(name) for name in order]
     assert sorted(positions) == positions and not session.exists()
+    run_action("native", "lid", "open")
+    # The rows in the menu win over the config, which says at once.
+    chosen = root / "storage/bird-data/Bird/state"
+    note = chosen / "resume"
+    osd = bird / "osd-target"
+    game = "/storage/roms/GBA/A game & more.gba"
+
+    def play(line=game, target="retroarch"):
+        put(chosen / "recent.txt", "/storage/roms/NES/before.nes\n" + line)
+        put(osd, target)
+        put(session, "active")
+        note.unlink(missing_ok=True)
+        calls.write_text("")
+
+    # Held at a cable, with a TV and a day of standby still to go: the first
+    # press sleeps, the hold saves, notes the game and switches off.
+    put(config, boot_config.replace("=900", "=0"))
+    put(chosen / "off-after", 1440)
+    put(usb, 1)
+    play()
+    with action("native", "power") as child:
+        asleep()
+        time.sleep(.1)
+        assert child.poll() is None and "poweroff.target" not in read(calls)
+        put(hdmi, "connected")
+        run_action("wrapper", "power", "hold")
+        assert child.wait(timeout=6) == 0
+        steps = read(calls)
+        order = ["bird-fixed-control-exit.sh", release, "start poweroff.target"]
+        positions = [steps.index(name) for name in order]
+        assert sorted(positions) == positions and not session.exists()
+        assert note.read_text() == game + "\n" and note.stat().st_mode & 0o777 == 0o600
+    run_action("native", "power")
+    # With sleep switched off in the settings the press alone did nothing.
+    put(config, boot_config.replace("suspend.enable=1", "suspend.enable=0"))
+    play()
+    run_action("native", "power", "hold")
+    assert "start poweroff.target" in read(calls) and note.read_text() == game + "\n"
+    run_action("native", "power")
+    put(hdmi, "disconnected")
+    # A PSP game goes on too.
+    psp = "/storage/roms/PSP/A game.cso"
+    play(psp, "kiosk")
+    run_action("native", "power", "hold")
+    assert "start poweroff.target" in read(calls) and note.read_text() == psp + "\n"
+    run_action("native", "power")
+    # Nothing to go on with: the menu, a port, a film, DOS, and the row.
+    for line, target, choice in ((None, "", "on"), (game, "kiosk", "on"),
+                                 ("/storage/videos/a.mkv", "retroarch", "on"),
+                                 ("/storage/roms/DOS/a.zip", "retroarch", "on"),
+                                 (game, "retroarch", "off")):
+        play(line or game, target)
+        put(chosen / "resume-game", choice)
+        if not line:
+            session.unlink()
+        run_action("native", "power", "hold")
+        assert "start poweroff.target" in read(calls) and not note.exists(), line
+        run_action("native", "power")
+    (chosen / "resume-game").unlink()
+    # A game that could not be saved keeps running, and the screen shows it.
+    put(run / "failed", "")
+    play()
+    with action("native", "power", "hold") as child:
+        assert child.wait(timeout=6) == 0
+    assert "poweroff.target" not in read(calls) and not note.exists() and session.exists()
+    assert read(light) == "0" and not power.exists() and not state.exists()
+    (run / "failed").unlink()
+    # A state that is still only in RAM: the unit stays on and says so.
+    incomplete.mkdir()
+    play()
+    run_action("native", "power", "hold")
+    assert "poweroff.target" not in read(calls) and not note.exists() and read(light) == "0"
+    # The power goes at every step. Until all saves are on the card there is no
+    # note, so the next start can't open a game that has none.
+    for at in ("bird-scope pause", "bird-scope resume", "bird-fixed-control-exit.sh ",
+               "bird-scope save", "systemctl --no-block"):
+        if at == "bird-scope save":
+            incomplete.rmdir()
+        play()
+        put(run / "cut", at)
+        with action("native", "power", "hold") as child:
+            assert child.wait(timeout=6) == -9, at
+        late = at == "systemctl --no-block"
+        assert note.exists() == late and session.exists() == (at in (
+            "bird-scope pause", "bird-scope resume", "bird-fixed-control-exit.sh ")), at
+        assert not late or note.read_text() == game + "\n"
+        run_action("native", "power")
+    # A lid that closed during the hold only sleeps.
+    put(config, boot_config)
+    play()
+    with action("native", "lid", "close") as child:
+        asleep()
+        run_action("native", "power", "hold")
+        time.sleep(.1)
+        assert child.poll() is None and "poweroff.target" not in read(calls)
+        run_action("native", "lid", "open")
+        awake(child)
+    session.unlink()
+    print("PASS held power button, note for the next start and menu rows", flush=True)
     print("PASS powered delay, uncertain telemetry, failed save and ordered mock shutdown", flush=True)
 
 

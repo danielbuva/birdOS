@@ -93,7 +93,8 @@ bird_prepare_provider() {
     subprocess.run(["bash", "-n", runner], check=True)
 
 
-def specialize(source, scratch, release, boot, runtime, *, image=None, selection=None, rescue_key=None):
+def specialize(source, scratch, release, boot, runtime, *, image=None, selection=None, rescue_key=None,
+               apps_key=None, release_build=False):
     original = source / "fixture/card"
     dev["verify_release"](original, "source-test", False)
     scratch.mkdir()
@@ -123,7 +124,8 @@ def specialize(source, scratch, release, boot, runtime, *, image=None, selection
     row[3:] = [str(system.stat().st_size), digest(system), f"source-test/{root.name}/SYSTEM"]
     payload.finalize_layout(scratch, boot, rows, layout.geometry("A", 32 * 1024 * layout.MIB),
                             (original / "bird-initramfs.cpio.gz").stat().st_size,
-                            base=(source / "early/base.cpio.gz").read_bytes(), rescue_key=rescue_key)
+                            base=(source / "early/base.cpio.gz").read_bytes(), rescue_key=rescue_key, apps_key=apps_key,
+                            release_build=release_build)
     dev["verify_release"](boot, release, False)
 
 
@@ -163,6 +165,35 @@ def boot_target(source, work, card, providers, storage, release):
     shutil.copyfile(source / "bird-init-check", work / "bird-init-check")
     subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"),
                     work, "--handoff", "--packs" if release == SPLIT else "--native"], check=True)
+
+
+def start_release(source, work, card, runtime, *, storage=None):
+    """Start a finished release in the guest: its own early archive, hooks and
+    SYSTEM, with STORAGE where a card has it. The other start checks run before
+    finalize_layout and cannot see a fault it leaves in these files."""
+    release = offline.selected(card / offline.SELECTOR)
+    fixture = work / "fixture"
+    fixture.mkdir(parents=True)
+    (fixture / "card").symlink_to(card.resolve())
+    (fixture / "deploy-manifest.tsv").symlink_to((card / "deploy-manifest.tsv").resolve())
+    for name in ("early", "linux", "bird-init-check"):
+        (work / name).symlink_to((source / name).resolve())
+    root = work / "console-multilib"
+    root.mkdir()
+    (root / "SYSTEM").symlink_to((runtime / offline.SYSTEM).resolve())
+    (root / "STORAGE").symlink_to((storage or source / "console-multilib/STORAGE").resolve())
+    archive = (card / "bird-initramfs.cpio.gz").read_bytes()
+    base = (source / "early/base.cpio.gz").read_bytes()
+    prefix = base + bytes(-len(base) % 512)
+    if not archive.startswith(prefix):
+        raise ValueError("unexpected early archive")
+    overlay = work / "overlay/card"
+    overlay.mkdir(parents=True)
+    (overlay / "bird-initramfs.cpio.gz").write_bytes(archive[len(prefix):])
+    # A card with files of its owner's, then the usual one without.
+    for card_kind in ([], ["--clean"]):
+        subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"),
+                        work, "--handoff", "--multilib", "--release", release, *card_kind], check=True)
 
 
 def native_boot(source, tmp, *, request=None):

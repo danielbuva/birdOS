@@ -102,9 +102,9 @@ A [proposed loader](LOADER_START.md) puts them behind the FIT header instead.
 
 The fixture allocates the FIT at 0x4fd00000 with an existing device.
 Creating the card first uses 512 bytes and moves that buffer to
-0x4fd00200. In 17
-cases, 11 loads placed all three components byte for byte, five failed with
-the entry unset and one stopped at card initialization. The scripted host
+0x4fd00200. The [expanded replay](FIRST_STAGE_RESULTS.md#direct-reads) now fails
+each read in every mode, including a warm reset with an old control DTB header
+when the images are external. The scripted host
 exercises these
 decisions in the linked SPL.
 
@@ -132,9 +132,19 @@ still leaves 69 ms of one earlier restart unexplained under the
 4096-sector pause model. Run the SPL test with
 `python3 -B kernel/uboot-fast/check/spl-read.py kernel/work/loader/loader.bin`.
 
+For the [first-stage proposals](FIRST_STAGE_RESULTS.md), `--linked`
+instead binds the ELF to the packaged SPL and starts at `_main`. It
+models the PMIC, RAM and MMC registers, including the
+[DMA engine](FIRST_STAGE_RESULTS.md#card-controller-reads) when present.
+The [quiet BL31](FIRST_STAGE_RESULTS.md#quiet-bl31) check runs separately
+on the actual FIT payloads. The installed loader and update contract
+remain unchanged.
+
 ### Kernel representation and limits (Verified)
 
-* KERNEL is one LZ4 frame. The frame used today is lz4 level 9 with
+* KERNEL is one LZ4 or zstd frame, and the loader reads both. The next build
+  stores zstd level 19 with a checksum ([why](BOOT_STAGES.md#next-boot-work)).
+  Installed builds up to 13 store lz4 level 9 with
   4 MiB blocks (the "B7" frame, 10,209,151 bytes for
   the 17,637,384-byte Image).
 * The loader stages the frame at 0x44000000 and decodes straight to
@@ -206,6 +216,8 @@ fixed. The address map and capacity calculation both assume eight banks.
 With neither sizing probe seeing an alias, the full-width, two-rank
 model returned 16 GiB. The later 4 GiB limit in U-Boot proper cannot
 establish that this memory exists. None of these failures was seen on B.
+
+(`spl:dram-known`, in no loader, [trains once and checks the mapping](LPDDR3.md#trained-once).)
 
 For a future SPL decision, keep the initial geometry search. Require
 each subsequent initialization to succeed before accessing DRAM or
@@ -282,6 +294,16 @@ Instrumented U-Boot builds can publish ARM counter readings and file
 sizes in `/chosen` via `bird,boot-ticks`, `bird,boot-file-bytes` and
 `bird,boot-detail`. `bird-bench.py boot` reads them when present.
 These properties are optional. The OS must behave the same without them.
+
+The [first-stage proposal](FIRST_STAGE_RESULTS.md#six-stage-marks) adds
+an optional `bird,spl-ticks` to this node. Its six big-endian 64-bit
+physical counter readings are SPL entry (the first instruction after
+the two entry branches), rails ready, RAM ready, card ready, last
+successful block read and jump to BL31. The frequency and the next
+sample still come from `bird,boot-ticks`. The bench accepts the six
+only in increasing order between zero and proper's first reading at
+24 MHz. The intervals subdivide the time to that reading. The final
+interval also includes early code in proper.
 
 ## Cold start of the candidate on B (Experimental)
 

@@ -1,0 +1,495 @@
+/* Starting installed apps and their hooks (docs/APPS.md). Part of bird-scope.
+ *
+ * An app runs like a game: one owner, one exact scope, the kiosk if it asked for
+ * it, and the same exit chord, standby and crash recovery. The package is
+ * mounted at its first start and stays until power-off or an update. As with
+ * SYSTEM and the parts, its bytes were checked when it was added. */
+#include "bird-app.h"
+#include <sched.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+
+#define APP_CHANGED BIRD_RUN "/library-changed"
+#define APP_OPEN BIRD_RUN "/app-open"
+#ifndef APP_PHONE
+#define APP_PHONE "/usr/bin/bird-phone"
+#endif
+
+struct package {
+    struct app_package file;
+    char id[APP_ID + 1], word[APP_ADDRESS + 1], name[20], dir[160], home[160], program[220];
+    bool window, sound;
+};
+
+enum { PACKAGE_READY, PACKAGE_ABSENT, PACKAGE_DAMAGED, PACKAGE_PART, PACKAGE_UNFINISHED };
+
+/* Mount one installed app. word is NULL for a hook or a file, without a row. */
+static int package_open(struct package *p, const char *id, const char *word)
+{
+    static char list[APP_LIST_TEXT + 1];
+    char path[256], line[1200], address[APP_ID + APP_ADDRESS + 2], *f[APP_FIELDS];
+    unsigned long number = 0;
+    uint64_t bytes = 0;
+    const char *at;
+    int n;
+    snprintf(p->id, sizeof(p->id), "%s", id);
+    snprintf(p->word, sizeof(p->word), "%s", word ? word : "");
+    for (n = 0; id[n] && n < (int)sizeof(p->name) - 1; n++)
+        p->name[n] = (char)toupper((unsigned char)id[n]);
+    p->name[n] = 0;
+    if (!app_id_ok(id) || !app_list(list) || !app_find(list, id, &number, &bytes))
+        return PACKAGE_ABSENT;
+    app_file(path, sizeof(path), id, number);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0)
+        return errno == ENOENT ? PACKAGE_ABSENT : PACKAGE_DAMAGED;
+    int result = PACKAGE_DAMAGED;
+    if (!app_read(fd, &p->file) || p->file.file_bytes != bytes ||
+        !app_value(p->file.text, "id", line, sizeof(line)) || strcmp(line, id) ||
+        !app_value(p->file.text, "number", line, sizeof(line)) || app_number(line) != number)
+        goto out;
+    if (app_value(p->file.text, "name", p->name, sizeof(p->name)))
+        for (char *c = p->name; *c; c++)
+            *c = (char)toupper((unsigned char)*c);
+    if (word) {
+        bool row = false;
+        snprintf(address, sizeof(address), "%s%s%s", id, *word ? "/" : "", word);
+        for (at = p->file.text; (n = app_line(&at, "row", line, sizeof(line), f)); )
+            row |= !strcmp(n == 4 ? f[3] : "", word);
+        if (!row) {
+            result = PACKAGE_ABSENT;
+            goto out;
+        }
+    }
+    at = p->file.text;
+    if (app_line(&at, "start", line, sizeof(line), f) != 3 || !app_path_ok(f[2]))
+        goto out;
+    p->window = !strcmp(f[1], "window");
+    snprintf(p->program, sizeof(p->program), "%s", f[2]);
+    p->sound = false;
+    for (at = p->file.text; (n = app_line(&at, "needs", line, sizeof(line), f)); ) {
+        p->sound |= !strcmp(f[1], "sound");
+        if (n == 3 && !strcmp(f[1], "part") && part_ready(f[2]) != PART_READY) {
+            result = PACKAGE_PART;
+            goto out;
+        }
+    }
+    snprintf(p->home, sizeof(p->home), APP_HOMES "/%s", id);
+    snprintf(p->dir, sizeof(p->dir), APP_MOUNTS "/%s-%lu", id, number);
+    snprintf(path, sizeof(path), "%s/app.tsv", p->dir);
+    if ((mkdir(APP_MOUNTS, 0755) && errno != EEXIST))
+        goto out;
+    /* A hook and a press can come together. */
+    int lock = open(APP_MOUNTS "/.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (lock >= 0 && !flock(lock, LOCK_EX) &&
+        (!access(path, F_OK) || ((!mkdir(p->dir, 0755) || errno == EEXIST) && PART_MOUNT(fd, p->dir) &&
+                                 !access(path, F_OK))))
+        result = PACKAGE_READY;
+    if (lock >= 0)
+        close(lock);
+out:
+    close(fd);
+    return result;
+}
+
+/* bird-scope menu ID: a theme's menu for after the start (docs/FRONTENDS.md).
+ * Mounts the package and prints the program. Any other app is refused. */
+static bool package_menu(const struct package *p)
+{
+    char contract[8];
+    return app_value(p->file.text, "menu", contract, sizeof(contract));
+}
+
+static int menu_program(const char *id)
+{
+    static struct package p;
+    if (package_open(&p, id, NULL) != PACKAGE_READY || !package_menu(&p))
+        return 1;
+    return printf("%s/%s\n", p.dir, p.program) < 0 || fflush(stdout);
+}
+
+/* A file in Listen, Watch or Read that an installed app opens. Without such an
+ * app this is one missing file or a short read. */
+static char package_opener[APP_ID + 1];
+static bool package_opens(const char *title)
+{
+    static char list[APP_LIST_TEXT + 1];
+    char line[600], *f[APP_FIELDS];
+    const char *at = list;
+    if (!app_list(list))
+        return false;
+    while (app_line(&at, "opens", line, sizeof(line), f)) {
+        size_t n = f[2] ? strlen(f[2]) : 0;
+        if (n && app_id_ok(f[1]) && !strncmp(title, f[2], n) && title[n] == '/') {
+            snprintf(package_opener, sizeof(package_opener), "%s", f[1]);
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Its private folder, and those of the person it named. */
+static bool package_folders(const struct package *p)
+{
+    char path[512], line[600], *f[APP_FIELDS];
+    const char *at = p->file.text;
+    if ((mkdir(APP_HOMES, 0700) && errno != EEXIST) || (mkdir(p->home, 0700) && errno != EEXIST))
+        return false;
+    snprintf(path, sizeof(path), APP_FILES "/%s", p->id);
+    if (!folders(path))
+        return false;
+    while (app_line(&at, "folder", line, sizeof(line), f) == 2) {
+        snprintf(path, sizeof(path), DATA "/%s%s", strncmp(f[1], "ROMS/", 5) ? "MEDIA/" : "", f[1]);
+        if (!app_path_ok(f[1]) || !folders(path))
+            return false;
+    }
+    return true;
+}
+
+/* Every group of big downloads needs one of its files. */
+static bool package_whole(const struct package *p)
+{
+    char line[1200], other[1200], path[512], *f[APP_FIELDS], *g[APP_FIELDS];
+    const char *at = p->file.text, *next;
+    struct stat st;
+    while (app_line(&at, "get", line, sizeof(line), f) == 7) {
+        bool there = false;
+        for (next = p->file.text; !there && app_line(&next, "get", other, sizeof(other), g) == 7; ) {
+            snprintf(path, sizeof(path), APP_FILES "/%s/%s", p->id, g[3]);
+            there = !strcmp(f[1], g[1]) && !stat(path, &st) && st.st_size == atoll(g[4]);
+        }
+        if (!there)
+            return false;
+    }
+    return true;
+}
+
+static void package_say(const struct package *p, const char *title, const char *text)
+{
+    char line[64];
+    snprintf(line, sizeof(line), title, p->name);
+    printf("Bird app id=%s says=%s\n", p->id, line);
+    fflush(stdout);
+    pid_t pid = spawn((char *const[]){ PART_SCREEN, "--notice", line, (char *)text, NULL });
+    if (pid > 0)
+        waitpid(pid, NULL, 0);
+}
+
+/* Replace this process with one program of the package. */
+static _Noreturn void package_exec(const struct package *p, const char *program, const char *argument,
+                                   const char *invocation)
+{
+    static const char *const own[] = { "HOME=", "PATH=" };
+    static const char *const display[] = { "WAYLAND_DISPLAY=", "SDL_VIDEODRIVER=", "SWAYSOCK=" };
+    const char *env[sizeof(profile) / sizeof(*profile) + 12];
+    char extra[10][400], path[380];
+    size_t n = 0, m = 0;
+    for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++) {
+        bool skip = false;
+        for (size_t j = 0; j < sizeof(own) / sizeof(*own); j++)
+            skip |= !strncmp(profile[i], own[j], strlen(own[j]));
+        for (size_t j = 0; !p->window && j < sizeof(display) / sizeof(*display); j++)
+            skip |= !strncmp(profile[i], display[j], strlen(display[j]));
+        if (!skip)
+            env[n++] = profile[i];
+    }
+#define SET(...) (snprintf(extra[m], sizeof(*extra), __VA_ARGS__), env[n++] = extra[m++])
+    SET("HOME=%s", p->home);
+    SET("BIRD_HOME=%s", p->home);
+    SET("BIRD_APP=%s", p->dir);
+    SET("BIRD_FILES=" APP_FILES "/%s", p->id);
+    SET("PATH=%s/bin:/usr/bin:/usr/sbin", p->dir);
+    if (invocation)
+        SET("INVOCATION_ID=%s", invocation);
+    snprintf(path, sizeof(path), "%s/lib", p->dir);
+    if (!access(path, F_OK))
+        SET("LD_LIBRARY_PATH=%s", path);
+#undef SET
+    env[n++] = "BIRD_MEDIA=" DATA "/MEDIA";
+    env[n++] = "BIRD_ROMS=" DATA "/ROMS";
+    env[n++] = "BIRD_CHANGED=" APP_CHANGED;
+    env[n] = NULL;
+    snprintf(path, sizeof(path), "%s/%s", p->dir, program);
+    umask(022);
+    if (chdir(p->dir))
+        _exit(125);
+    execve(path, (char *const[]){ path, argument && *argument ? (char *)argument : NULL, NULL }, (char **)env);
+    perror(path);
+    _exit(127);
+}
+
+/* ---- hooks: what an installed app may do while nobody looks at it ---- */
+
+/* A group of our own beside the content scopes. Everything a hook starts is in
+ * it, so ending the group ends the hook. */
+static void hook_path(char *path, size_t size, const char *name, const char *file)
+{
+    snprintf(path, size, CGROUP_SLICE "bird-hook-%s.scope%s%s", name, file ? "/" : "", file ? file : "");
+}
+
+static bool hook_write(const char *name, const char *file, const char *text)
+{
+    char path[200];
+    hook_path(path, sizeof(path), name, file);
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    bool ok = fd >= 0 && write(fd, text, strlen(text)) == (ssize_t)strlen(text);
+    if (fd >= 0)
+        close(fd);
+    return ok;
+}
+
+static bool hook_running(const char *name)
+{
+    char path[200], text[128];
+    hook_path(path, sizeof(path), name, "cgroup.events");
+    return load(path, text, sizeof(text)) > 0 && strstr(text, "populated 1");
+}
+
+/* True for the one caller that may run it now. */
+static bool hook_group(const char *name)
+{
+    char path[200];
+    hook_path(path, sizeof(path), name, NULL);
+    mkdir("/sys/fs/cgroup/system.slice", 0755);
+    if (hook_running(name))
+        return false;
+    rmdir(path);
+    return !mkdir(path, 0755);
+}
+
+static void hook_remove(const char *name)
+{
+    char path[200];
+    hook_path(path, sizeof(path), name, NULL);
+    for (int i = 0; i < 200 && rmdir(path) && errno == EBUSY; i++)
+        usleep(5000);
+}
+
+/* SIGTERM, then SIGKILL after a second, two for a connection's program, which
+ * may have to say goodbye. Returns when it is gone. */
+static void hook_stop(const char *name)
+{
+    char path[200];
+    int pid;
+    if (hook_running(name)) {
+        hook_path(path, sizeof(path), name, "cgroup.procs");
+        FILE *f = fopen(path, "re");
+        while (f && fscanf(f, "%d", &pid) == 1)
+            kill(pid, SIGTERM);
+        if (f)
+            fclose(f);
+        /* Often a press waits for this. */
+        for (int i = 0; i < (strncmp(name, "wifi-", 5) ? 1000 : 2000) && hook_running(name); i++)
+            usleep(1000);
+        if (hook_running(name))
+            hook_write(name, "cgroup.kill", "1");
+        for (int i = 0; i < 200 && hook_running(name); i++)
+            usleep(5000);
+    }
+    hook_remove(name);
+}
+
+static void hook_child(const char *name, bool idle)
+{
+    char pid[16];
+    sigset_t none;
+    snprintf(pid, sizeof(pid), "%d", getpid());
+    if (!hook_write(name, "cgroup.procs", pid))
+        _exit(125);
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    int null = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (null >= 0 && (dup2(null, 0) < 0 || dup2(null, 1) < 0 || dup2(null, 2) < 0))
+        _exit(125);
+    if (!idle)
+        return;
+    setpriority(PRIO_PROCESS, 0, 19);
+    syscall(SYS_ioprio_set, 1, 0, 3 << 13); /* idle */
+    sched_setscheduler(0, SCHED_IDLE, &(struct sched_param){ 0 });
+}
+
+/* Programs that stay. Each has a group of its own, and nobody waits for them.
+ *   on ID waiting FILE PROGRAM   while HOME/FILE exists and the app itself
+ *                                can't run. It sleeps on a kernel timer
+ *   on ID wifi FILE PROGRAM      while HOME/FILE exists and Wi-Fi is on. What
+ *                                the foreground sends goes through it, so it
+ *                                isn't kept to idle time */
+static void hook_stay(const char *event, const char *only)
+{
+    char open_app[APP_ID + 2] = "";
+    static char list[APP_LIST_TEXT + 1];
+    static struct package p;
+    char line[600], path[300], name[64], *f[APP_FIELDS];
+    const char *at = list;
+    if (!app_list(list))
+        return;
+    bool waiting = !strcmp(event, "waiting");
+    if (!only && waiting)
+        load(APP_OPEN, open_app, sizeof(open_app));
+    while (app_line(&at, "on", line, sizeof(line), f)) {
+        if (!f[4] || strcmp(f[2], event) || (only && strcmp(f[1], only)))
+            continue;
+        /* Open right now, so it needs no stand-in until standby says so. */
+        if (!only && !strcmp(f[1], open_app))
+            continue;
+        snprintf(path, sizeof(path), APP_HOMES "/%s/%s", f[1], f[3]);
+        snprintf(name, sizeof(name), "%s-%s", event, f[1]);
+        if (!app_path_ok(f[3]) || access(path, F_OK) || !app_path_ok(f[4]) ||
+            package_open(&p, f[1], NULL) != PACKAGE_READY || !package_folders(&p) || !hook_group(name))
+            continue;
+        fflush(stdout);
+        pid_t pid = fork();
+        if (!pid) {
+            setsid();
+            hook_child(name, waiting);
+            package_exec(&p, f[4], NULL, NULL);
+        }
+        if (pid < 0)
+            hook_remove(name);
+    }
+}
+
+static void hook_waiting(const char *only)
+{
+    hook_stay("waiting", only);
+}
+
+/* Ends every group whose name begins like this. */
+static void hook_stop_all(const char *prefix)
+{
+    DIR *dir = opendir(CGROUP_SLICE);
+    struct dirent *e;
+    char name[64];
+    int length;
+    while (dir && (e = readdir(dir)))
+        if (!strncmp(e->d_name, "bird-hook-", 10) && !strncmp(e->d_name + 10, prefix, strlen(prefix)) &&
+            (length = (int)strlen(e->d_name) - 16) > 0 && length < (int)sizeof(name)) {
+            snprintf(name, sizeof(name), "%.*s", length, e->d_name + 10);
+            hook_stop(name);
+        }
+    if (dir)
+        closedir(dir);
+}
+
+static void hook_quiet(const char *id)
+{
+    char name[64];
+    snprintf(name, sizeof(name), "waiting-%s", id);
+    hook_stop(name);
+}
+
+/* One program after the other, each with its own limit. In the group. */
+static _Noreturn void hook_programs(const char *event, const char *argument, int seconds)
+{
+    static char list[APP_LIST_TEXT + 1];
+    static struct package p;
+    char line[600], path[300], *f[APP_FIELDS];
+    const char *at = list;
+    bool flagged = strcmp(event, "after-game");
+    if (!app_list(list))
+        _exit(0);
+    while (app_line(&at, "on", line, sizeof(line), f)) {
+        const char *program = flagged ? f[4] : f[3];
+        if (strcmp(f[2], event) || !program || !app_path_ok(program))
+            continue;
+        snprintf(path, sizeof(path), APP_HOMES "/%s/%s", f[1], f[3]);
+        if ((flagged && (!app_path_ok(f[3]) || access(path, F_OK))) ||
+            package_open(&p, f[1], NULL) != PACKAGE_READY || !package_folders(&p))
+            continue;
+        pid_t pid = fork();
+        if (!pid) {
+            setpgid(0, 0);
+            package_exec(&p, program, argument, NULL);
+        }
+        int fd = pid > 0 ? pidfd_open(pid, 0) : -1;
+        struct pollfd wait = { .fd = fd, .events = POLLIN };
+        if (fd >= 0 && poll(&wait, 1, seconds * 1000) == 0) {
+            kill(-pid, SIGTERM);
+            if (poll(&wait, 1, 1000) == 0)
+                kill(-pid, SIGKILL);
+        }
+        if (pid > 0) {
+            waitpid(pid, NULL, 0);
+            kill(-pid, SIGKILL);
+        }
+        if (fd >= 0)
+            close(fd);
+    }
+    _exit(0);
+}
+
+/* bird-scope hook start|online|after-game [ADDRESS]|waiting|wifi, or hook stop EVENT, where
+ * the store says app-ID for the programs of one app that stay.
+ * Without an installed app this opens one missing file. */
+static int hook(const char *event, const char *argument)
+{
+    static char list[APP_LIST_TEXT + 1];
+    static const struct { const char *name; int seconds; } known[] = {
+        { "start", 10 }, { "online", 60 }, { "after-game", 60 },
+    };
+    char line[600], *f[APP_FIELDS];
+    const char *at = list;
+    bool wanted = false;
+    int seconds = 0;
+    if (!strcmp(event, "stop")) {
+        for (size_t i = 0; argument && i < sizeof(known) / sizeof(*known); i++)
+            if (!strcmp(argument, known[i].name)) {
+                hook_stop(argument);
+                return 0;
+            }
+        if (argument && !strcmp(argument, "wifi")) {
+            hook_stop_all("wifi-");
+            return 0;
+        }
+        if (argument && !strncmp(argument, "app-", 4) && app_id_ok(argument + 4)) {
+            char name[64];
+            hook_quiet(argument + 4);
+            snprintf(name, sizeof(name), "wifi-%s", argument + 4);
+            hook_stop(name);
+            return 0;
+        }
+        return 2;
+    }
+    if (!strcmp(event, "waiting") || !strcmp(event, "wifi")) {
+        hook_stay(event, argument);
+        return 0;
+    }
+    for (size_t i = 0; i < sizeof(known) / sizeof(*known); i++)
+        if (!strcmp(event, known[i].name))
+            seconds = known[i].seconds;
+    if (!seconds)
+        return 2;
+    if (!app_list(list))
+        return 0;
+    if (!strcmp(event, "start"))
+        hook_waiting(NULL);
+    while (app_line(&at, "on", line, sizeof(line), f))
+        wanted |= !strcmp(f[2], event);
+    if (!wanted || !hook_group(event))
+        return 0;
+    fflush(stdout);
+    pid_t pid = fork();
+    if (!pid) {
+        hook_child(event, true);
+        hook_programs(event, argument, seconds);
+    }
+    if (pid > 0)
+        waitpid(pid, NULL, 0);
+    hook_write(event, "cgroup.kill", "1");
+    hook_remove(event);
+    return 0;
+}
+
+/* Standby froze or is about to release the foreground. If that is an app with
+ * a waiting program, the program runs exactly while the app can't. For a
+ * game this is one failed open. */
+static void hook_paused(bool paused)
+{
+    char id[APP_ID + 2];
+    if (load(APP_OPEN, id, sizeof(id)) <= 0 || !app_id_ok(id))
+        return;
+    if (paused)
+        hook_waiting(id);
+    else
+        hook_quiet(id);
+}

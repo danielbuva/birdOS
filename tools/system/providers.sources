@@ -26,3 +26,4 @@ cc1c5439d29031477868bdea25b68b4210dc8ed018bb63a65e708afe405db4e1 psp-filesystem.
 f91007ec5cd5380184678cb282353a6b97b6ba2278ef4911e217472186a31762 psp-OpenXR-SDK.tgz https://codeload.github.com/KhronosGroup/OpenXR-SDK/tar.gz/be392bf6949adeeabad5082aa79d12aacbda781f
 63c48a44f4f93150997c1b4b327bab351b7a2b59e39859ad3b69b7d0e9ce62ec koreader.zip https://github.com/PortsMaster/PortMaster-New/releases/download/2025-08-21_2306/koreader.zip
 4eba88bf7fef74489fc7d113005aec5b335519a8901e776f7d6203bbcc58b791 compat.tar.gz https://raw.githubusercontent.com/ROCKNIX/packages/691f24bceb72228f20d41ddb4a1e76ed76a1b0b8/compat.tar.gz
+fb27e5839aa11f0e5b9d33756965291fad5d6909ab928ea1f796f4a1a6877894 openal-soft.tgz https://codeload.github.com/kcat/openal-soft/tar.gz/refs/tags/1.25.2

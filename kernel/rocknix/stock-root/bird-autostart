@@ -51,11 +51,15 @@ run_step() {
 # tree, so no other profile or settings writers may race this group.
 prepare_profiles() {
 	PREP_OK=1
+	# Before setup, whose recovery replaces the settings when a RetroArch
+	# file is missing, and after it, for settings it has just put back.
+	run_step storage-policy "$FLASH_ROOT/bird-storage-policy.sh"
 	run_step fixed-platform "$FLASH_ROOT/bird-fixed-platform.sh"
 	run_step ui-selection "$FLASH_ROOT/090-ui_service"
 	run_step gpu-overclock "$FLASH_ROOT/bird-fixed-gpu-overclock.sh"
 	run_step controller "$FLASH_ROOT/bird-fixed-controller.sh"
 	run_step setup "$FLASH_ROOT/bird-fixed-setup.sh"
+	run_step storage-policy "$FLASH_ROOT/bird-storage-policy.sh"
 	run_step logging "$FLASH_ROOT/bird-fixed-logging.sh"
 }
 
@@ -128,13 +132,6 @@ fi
 # after it returns to the menu.
 set -- "$RUNNER_STATES"*.state
 [ -e "$1" ] || run_step cpu-governor "$FLASH_ROOT/bird-fixed-performance.sh" governor
-
-# Only a stock rebuild leaves a pinned database to compress. Defer that
-# one-off write until after the contract and skip it during content.
-if [ -f /run/bird/hwdb.pending ]; then
-	(sleep 5 && exec nice -n 19 "$FLASH_ROOT/bird-hwdb.sh" store) \
-		</dev/null >/dev/null 2>&1 &
-fi
 
 # Optional first-launch readiness probe (A/B via the developer flag): page the
 # RetroArch and Mesa images into cache so the first game of the boot does not

@@ -139,6 +139,26 @@ for (const diff of [
             self.assertNotIn("hdmi", presets[small])
         self.assertIn("hdmi", presets["full"])
 
+    def test_menu_rows_are_ones_the_launcher_can_hide(self):
+        catalog = json.loads((ROOT / "site/catalog.json").read_text())
+        menu, header = catalog["menu"], (ROOT / "launcher/menu.generated.h").read_text()
+        ids = [r["id"] for r in menu["rows"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        for row in ids:
+            self.assertIn(f'"{row}"', header)
+            # The rules of the rescue tool and the updater for a line of choices.txt.
+            self.assertRegex(row, r"^[a-z0-9-]{1,40}$")
+        self.assertEqual(len(menu["tiles"]), 9)
+        self.assertEqual(len(menu["roots"]), 10)
+        self.assertLess(set(menu["fixed"]), set(menu["tiles"]))
+        # Nothing here may take away updating or switching off.
+        for kept in ("menu-manage-software-updates", "menu-quit-shutdown"):
+            self.assertIn(f'"{kept}"', header)
+            self.assertFalse([r for r in ids if kept == r or kept.startswith(r + "-")])
+        # Nor speak of what the page doesn't offer yet.
+        if "wifi" in catalog["offer"]["hidden"]:
+            self.assertNotIn("menu-manage-network-wifi", ids)
+
     def test_card_parts_are_checked_before_the_site_serves_them(self):
         check = runpy.run_path(str(ROOT / "configurator/check-card.py"))["check"]
         with tempfile.TemporaryDirectory() as tmp:
@@ -146,7 +166,7 @@ for (const diff of [
             choices = json.loads((ROOT / "site/catalog.json").read_text())["offer"]["choices"]
             body = b"part"
             (folder / "000.gz").write_bytes(body)
-            plan = dict(schema=1, name="v1", packs={c["part"]: {} for c in choices},
+            plan = dict(schema=1, name="v1", tiles=[0, 128], packs={c["part"]: {} for c in choices},
                         parts=[dict(file="000.gz", bytes=4, sha256=hashlib.sha256(body).hexdigest())])
             (folder / "card.json").write_text(json.dumps(plan))
             digest = hashlib.sha256((folder / "card.json").read_bytes()).hexdigest()

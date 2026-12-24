@@ -738,10 +738,20 @@ int main(int argc, char **argv)
     bool run = argc >= 4 && !strcmp(argv[1], "launch");
     bool pause = argc == 2 && !strcmp(argv[1], "pause");
     if (argc == 2 && !strcmp(argv[1], "resume"))
-        return standby_lock() >= 0 && thaw(NULL) ? ACTIVE : UNKNOWN;
+        return hook_paused(false), standby_lock() >= 0 && thaw(NULL) ? ACTIVE : UNKNOWN;
     native = native_detect();
     if (argc == 3 && !strcmp(argv[1], "run"))
         return run_game(argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "app"))
+        return run_app(argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "menu"))
+        return menu_program(argv[2]);
+    if ((argc == 3 || argc == 4) && !strcmp(argv[1], "hook"))
+        return hook(argv[2], argc == 4 ? argv[3] : NULL);
+    /* For the supervisor, before a script that uses a part's files. Ports say
+     * on the screen what is missing; save import only returns to the menu. */
+    if (argc == 3 && !strcmp(argv[1], "part"))
+        return !strcmp(argv[2], "ports") ? !ports_ready() : part_ready(argv[2]) != PART_READY;
     if (argc == 2 && !strcmp(argv[1], "recover"))
         return recover();
     if (argc == 2 && !strcmp(argv[1], "save"))
@@ -754,6 +764,9 @@ int main(int argc, char **argv)
                 return !adopted(&tuples[i], argv[3]);
         return 1;
     }
+    /* For the script: the title a game's saves go by, and what to open. */
+    if (argc == 3 && !strcmp(argv[1], "owner"))
+        return print_owner(argv[2]);
     if (argc == 2 && !strcmp(argv[1], "environment")) {
         for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++)
             puts(profile[i]);
@@ -767,8 +780,10 @@ int main(int argc, char **argv)
     native = native_detect();
     if (!native && (sd_bus_open_system(&s.bus) < 0 || sd_bus_set_method_call_timeout(s.bus, SECOND) < 0))
         goto out;
-    if (pause)
-        result = pause_foreground(&s);
+    if (pause) {
+        if ((result = pause_foreground(&s)) == ACTIVE)
+            hook_paused(true);
+    }
     else if (run)
         result = launch(&s);
     else if (identity(&s, argv[2], argv[3])) {

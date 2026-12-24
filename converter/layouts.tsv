@@ -1,0 +1,93 @@
+# How to recognise another system's card, and where it keeps a person's things.
+#
+# system	what	where
+#
+# "is" names files or folders (with a slash) that must all be there. The first
+# system that fits wins. The other rows are tried from the top, capital letters
+# don't count, and the first match decides. {system} is a game folder, {known}
+# one whose console we know, {media} a music, book or film folder, {rest}
+# everything below. "any" rows come last
+# for every card, also for a system this list doesn't know.
+#
+# games      copy, with saves beside a game treated as saves
+# loose      games without a folder, by their ending. stray: only the sure ones
+# saves      battery saves by game folder      coresaves  by emulator name
+# states     save states: only the same emulator build can read them
+# boxart     pictures named like the game, sorted by any names
+# own        belongs to the old system: stays in the backup
+# The rest are lists of games: esgames, escollection, mucollection, txtcollection.
+# Sources: docs/CONVERTER.md.
+birdos	is	Bird/layout
+birdos	same	Bird/state/{rest}
+birdos	same	Saves/{rest}
+birdos	same	States/{rest}
+birdos	same	MEDIA/{rest}
+birdos	own	Bird/{rest}
+muos	is	MUOS/info/
+muos	is	MUOS/save/
+muos	is	MUOS/pickles/
+muos	bios	MUOS/bios/{rest}
+muos	coresaves	MUOS/save/file/{core}/{rest}
+muos	coresaves	MUOS/pickles/sram/{core}/{rest}
+muos	states	MUOS/save/state/{rest}
+muos	states	MUOS/pickles/{rest}
+muos	boxart	MUOS/info/catalogue/{set}/box/{rest}
+muos	mucollection	MUOS/info/collection/{rest}
+muos	mucollection	MUOS/info/favourite/{rest}
+muos	screenshots	MUOS/screenshot/{rest}
+muos	ports	ports/{rest}
+muos	own	MUOS/{rest}
+knulli	is	system/knulli.conf
+knulli	is	system/batocera.conf
+knulli	config	system/batocera.conf
+knulli	config	system/knulli.conf
+knulli	esgames	system/configs/emulationstation/gamelists/{system}/gamelist.xml
+knulli	escollection	system/configs/emulationstation/collections/{rest}
+knulli	own	system/{rest}
+rocknix	is	.config/emulationstation/,.config/retroarch/
+rocknix	is	roms/,.config/system/
+rocknix	config	.config/system/configs/system.cfg
+rocknix	esgames	.config/emulationstation/gamelists/{system}/gamelist.xml
+rocknix	escollection	.config/emulationstation/collections/{rest}
+rocknix	own	.config/{rest}
+paperplane	is	PaperPlane/settings.txt
+paperplane	own	PaperPlane/{rest}
+plorpos	is	plorpOS/
+plorpos	own	plorpOS/{rest}
+minui	is	.system/,.userdata/
+minui	txtcollection	Collections/{rest}
+minui	states	.userdata/{rest}
+minui	own	.system/{rest}
+stock	is	Roms/,saves_RA/
+stock	is	Roms/,anbernic/
+stock	saves	saves_RA/Roms/{system}/{rest}
+stock	states	states_RA/{rest}
+stock	own	anbernic/{rest}
+any	bios	bios/{rest}
+any	states	states/{rest}
+any	states	roms/savestates/{rest}
+any	bios	roms/bios/{rest}
+any	screenshots	roms/screenshots/{rest}
+any	ports	roms/ports/{rest}
+any	media	roms/{media}/{rest}
+any	games	roms/{system}/{rest}
+any	loose	roms/{rest}
+any	bios	retropie/bios/{rest}
+any	ports	retropie/roms/ports/{rest}
+any	games	retropie/roms/{system}/{rest}
+any	bios	batocera/bios/{rest}
+any	saves	batocera/saves/{system}/{rest}
+any	ports	batocera/roms/ports/{rest}
+any	games	batocera/roms/{system}/{rest}
+any	ports	games/ports/{rest}
+any	games	games/{known}/{rest}
+any	loose	games/{rest}
+any	saves	saves/{system}/{rest}
+any	screenshots	screenshots/{rest}
+any	photos	photos/{rest}
+any	photos	pictures/{rest}
+any	media	{media}/{rest}
+any	media	media/{media}/{rest}
+any	ports	ports/{rest}
+any	games	{known}/{rest}
+any	stray	{rest}

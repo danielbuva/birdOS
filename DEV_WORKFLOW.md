@@ -173,7 +173,8 @@ and let the limiter run. Tap Power again with the lid open, or open a closed
 lid, to restore the menu. The normal fake-suspend timeout waits while USB
 power and the limiter are both active, then returns to the usual timeout
 handling after USB power is removed. Quit → Shutdown still requests hardware
-power-off, where the PMIC manages charging independently.
+power-off, where the PMIC manages charging independently
+([the limit while off](tools/system/README.md#the-limit-while-switched-off)).
 
 Setup generates the policy from the pinned ROCKNIX suspend helper. A
 low-priority service activates it under `/run` after normal boot and control
@@ -203,7 +204,7 @@ with `./bird-usb.sh setup-battery-settings`. On independent systems
 `powerstate.service` owns the same settings unless a local charge-limit
 unit already exists, including a mask. Check `limiter_unit` in the
 snapshot. The installer leaves an active native owner alone.
-**Tools > Battery** adjusts the charge
+**Manage > Hardware > Battery** adjusts the charge
 limit in 5% steps and can inhibit charging whenever USB power is connected.
 Switching USB passthrough off resumes the saved limit. A 100% limit leaves
 charging under the normal hardware policy. Battery assist is automatic in
@@ -286,10 +287,14 @@ the menu accepts input. Use 0 for an immediate selection. Each boot contributes
 the wait for the later of storage and application readiness, floored at zero.
 Actual game startup comes after those gates.
 
-The `bird-prepare-profiles` service prepares application profiles early.
-`rocknix-autostart` waits for it before loading the profile. A missing or
-failed handoff reruns preparation inline. Only `999-export`
-can publish readiness, after checking the generated files.
+`rocknix-autostart` runs `bird-ready start`: the profiles, their contract, the
+controls, then application readiness. Its steps are in `/var/log/boot.log` with
+their time since the kernel started. When a file or setting differs it runs the
+start-up scripts, where only `999-export` publishes readiness, after checking
+the generated files. `fixed-storage.sh` and its `Bird/log/fixed-storage-latest.log`
+only come into play when a folder is not where the early start put it, so that
+log is usually an old one. Up to build 16 the profiles were a service of their
+own, `bird-prepare-profiles`, so `autostart` times don't compare across that.
 
 The `pipewire` service powers the speaker up while the sound process loads:
 an `aplay` with empty input opens the internal playback device, and the
@@ -373,7 +378,7 @@ rechecks the block node and label before deciding which path to use.
 The storage image mounts on loop1. Within `init_storage_image`,
 `init_storage_to_loop` ends when loop1 reports its capacity,
 `init_storage_loop_to_ext4` ends at the writable ext4 mount message and
-`init_storage_ext4_to_policy` ends when policy setup starts. These three
+`init_storage_ext4_to_next` ends when the next step starts. These three
 intervals share the parent step's time. The middle interval includes
 filesystem identification and I/O. It does not isolate ext4 CPU time.
 

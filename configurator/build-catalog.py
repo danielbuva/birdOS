@@ -14,6 +14,7 @@ Use `--measure-packs packs-manifest.json` for the built download sizes.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import pathlib
 import re
@@ -52,7 +53,7 @@ BIOS = {
 }
 # Systems wired up after the first device-tested set. They show an "untested"
 # pill until a device run confirms launch, input, audio, save and exit.
-UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "C64", "COLECO", "CPC", "INTV", "LYNX", "MS", "NEOCD", "NEOGEO", "NGP", "PCECD", "POKEMINI", "PS", "SATURN", "SEGACD", "SG1000", "TIC80", "VB", "VECTREX", "WS", "ZXS"}
+UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "C64", "COLECO", "CPC", "INTV", "LYNX", "MS", "NEOCD", "NEOGEO", "NGP", "PCECD", "POKEMINI", "PS", "SATURN", "SEGACD", "SG1000", "SGB", "SUPERVISION", "TIC80", "VB", "VECTREX", "WS", "ZXS"}
 # Honest per-system notes, shown instead of the generic core line.
 NOTES = {
     "PS": "PCSX ReARMed with its ARM64 dynarec. A real BIOS (scph1001.bin) is optional.",
@@ -60,13 +61,18 @@ NOTES = {
     "NEOCD": "NeoCD. Needs the Neo Geo CD BIOS in bios/neocd/.",
     "AMIGA": "PUAE 2021. Most games need a Kickstart ROM (kick34005.A500).",
     "SEGACD": "Genesis Plus GX. Needs the Sega CD BIOS (bios_CD_U.bin, plus _E/_J for other regions).",
+    "SGB": "mGBA as a Super Game Boy, with the border and colours a game brings. Copy those Game Boy games here.",
     "VB": "Beetle VB, shown in red and black on the normal screen.",
 }
 # Non-RetroArch dispatcher folders and the hand-authored option that owns each.
 STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portmaster"}
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
-PARTS = {"zip", "add", "source", "background", "styles"}
+PARTS = {"zip", "add", "source", "background", "menu", "apps"}
+MENU_TOOL = ROOT / "generate-launcher-menu.py"
+# Without these rows a card could no longer be updated or switched off, and the
+# page is the only place that brings a hidden row back.
+MENU_KEEP = {"manage.software.updates", "quit.shutdown"}
 
 
 def dispatcher_tuples() -> dict[str, tuple[str, str, str]]:
@@ -200,7 +206,7 @@ def offer(model: dict) -> dict:
     parts, hidden, tried, download = src["parts"], src["hidden"], src["tried"], src["download"]
     if set(parts) != PARTS or any(type(on) is not bool for on in parts.values()):
         raise SystemExit("offer: parts must be true or false for " + ", ".join(sorted(PARTS)))
-    if not parts["zip"] and any(parts.values()):
+    if not parts["zip"] and any(on for part, on in parts.items() if part not in ("menu", "apps")):
         raise SystemExit("offer: the older parts need zip, the older download they belong to")
     unknown = [i for i in [*hidden, *tried] if i not in by_id]
     if unknown or set(hidden) & set(tried):
@@ -321,6 +327,44 @@ def pack_catalog(model: dict, sizes: dict) -> dict:
     return packs
 
 
+def menu(offered: dict) -> dict:
+    """The tiles and rows of launcher/menu.tsv that a card can change."""
+    spec = importlib.util.spec_from_file_location("launcher_menu", MENU_TOOL)
+    tool = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = tool
+    spec.loader.exec_module(tool)
+    nodes = tool.live(*tool.parse(tool.SOURCE.read_text())[:2])[1:]
+    if not MENU_KEEP <= {n.id for n in nodes}:
+        raise SystemExit("menu: a row that must stay is gone")
+
+    def name(label: str) -> str:
+        return {"WI-FI": "Wi-Fi", "RAM RESERVE": "RAM reserve"}.get(label, label.capitalize())
+
+    # A row about something the page doesn't offer yet stays out as well.
+    untold = set(offered["hidden"]) | {c["part"] for c in offered["choices"] if c["id"] in offered["hidden"]}
+
+    def rows(root: str, page: str, depth: int = 0) -> list:
+        found = []
+        for n in nodes:
+            if n.id.rpartition(".")[0] != page or n.part and (
+                    n.part in untold or n.part.startswith("app:")):
+                continue
+            stays = any(k == n.id or k.startswith(n.id + ".") for k in MENU_KEEP)
+            own = [] if stays else [{"id": n.key, "name": name(n.label), "root": root, "depth": depth}]
+            # The nine rows of Home tiles are the tiles above: its page or nothing.
+            if n.kind == "page" and n.id != "manage.appearance.tiles":
+                inner = rows(root, n.id, depth + len(own))
+                found += own + inner if inner else []
+            else:
+                found += own
+        return found
+
+    roots = [n for n in nodes if "." not in n.id]
+    return {"roots": [{"id": n.id, "name": name(n.label)} for n in roots],
+            "tiles": [n.id for n in roots[:tool.TILES]], "fixed": ["manage", "quit"],
+            "rows": [row for n in roots for row in rows(n.id, n.id)]}
+
+
 def source_choices(model: dict) -> dict:
     """The lab profiles are separate from the release pack inventory."""
     # Only the Pages generator needs the source recipe. Some pack builders
@@ -365,6 +409,7 @@ def main() -> int:
         "sizes": {"system_total": sizes["@system-total"], "never_shipped": sizes["@never-shipped"],
                   "base": sizes["@base"]},
         "offer": offer(model),
+        "menu": menu(offer(model)),
         "groups": model["groups"],
         "options": model["options"],
         "packs": pack_catalog(model, sizes),

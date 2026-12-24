@@ -24,6 +24,40 @@
 #define FD_IN_READ 42
 #define FD_IN_WRITE 43
 #define PID 4242
+#define FD_COMMAND 60
+#define FD_EVENTS 61
+#define FD_CONTROL 62
+#define FD_RFKILL 63
+
+/* A small stand-in for the kernel's Wi-Fi side. Each scan stage hears its
+ * networks over three waits, then reports its end. */
+struct air {
+    const char *name;
+    int mbm;
+    int kind;    /* WIFI_*, or 9 for WEP, 10 for enterprise */
+    int status;  /* 1: joined */
+    int when;    /* heard after this many waits */
+};
+static const struct air *air;
+static int air_count;
+static int radio_present;
+static int waits;
+static int stage_left;
+static int triggers;
+static int busy_answers;
+static int first_channel[8];
+static int sockets;
+static int interface_there;
+static int interfaces_made;
+static int start_count;
+static int start_waited;
+static int start_picked;
+static u8 reply[4][4096];
+static int reply_size[4];
+static int reply_count;
+static int reply_next;
+static u64 clock_ns;
+static int press_after[128]; /* deliver this press only after so many waits */
 
 static u32 host_frame[BIRD_DEVICE_FB_WIDTH * BIRD_DEVICE_FB_HEIGHT];
 static u16 presses[128];
@@ -35,6 +69,9 @@ static int scan_status;
 static int join_status;
 static int join_count;
 static int scan_count;
+static const char *saved_answer = "";
+static int forget_count;
+static char forgot[80];
 static char stdin_seen[256];
 static int stdin_length;
 static char argv_seen[8][80];
@@ -62,6 +99,108 @@ static void shot(void) {
     fclose(file);
 }
 
+static int put_ie(u8 *p, int id, const void *data, int size) {
+    p[0] = (u8)id;
+    p[1] = (u8)size;
+    memcpy(p + 2, data, (size_t)size);
+    return size + 2;
+}
+
+static int put_bss(u8 *m, const struct air *a) {
+    static const u8 psk[] = {1, 0, 0, 15, 172, 4, 1, 0, 0, 15, 172, 4, 1, 0, 0, 15, 172, 2, 0, 0};
+    static const u8 mixed[] = {1, 0, 0, 15, 172, 4, 1, 0, 0, 15, 172, 4, 2, 0, 0, 15, 172, 2, 0, 15, 172, 8, 0, 0};
+    static const u8 sae[] = {1, 0, 0, 15, 172, 4, 1, 0, 0, 15, 172, 4, 1, 0, 0, 15, 172, 8, 0, 0};
+    static const u8 eap[] = {1, 0, 0, 15, 172, 4, 1, 0, 0, 15, 172, 4, 1, 0, 0, 15, 172, 1, 0, 0};
+    u8 ies[256];
+    u8 bss[512];
+    u16 capability = a->kind == WIFI_OPEN ? 0x401 : 0x411;
+    u32 status = 1;
+    int n = put_ie(ies, 0, a->name, (int)strlen(a->name));
+    int b = 0;
+    int length;
+    n += put_ie(ies + n, 1, "\x82\x84\x8b\x96", 4);
+    if (a->kind == WIFI_PSK) n += put_ie(ies + n, 48, psk, sizeof(psk));
+    if (a->kind == 11) n += put_ie(ies + n, 48, mixed, sizeof(mixed));
+    if (a->kind == WIFI_SAE) n += put_ie(ies + n, 48, sae, sizeof(sae));
+    if (a->kind == 10) n += put_ie(ies + n, 48, eap, sizeof(eap));
+    b = radio_add(bss, b, 1, "\1\2\3\4\5\6", 6);
+    b = radio_add(bss, b, BSS_CAPABILITY, &capability, 2);
+    b = radio_add(bss, b, BSS_IES, ies, n);
+    b = radio_add(bss, b, BSS_SIGNAL_MBM, &a->mbm, 4);
+    if (a->status) b = radio_add(bss, b, BSS_STATUS, &status, 4);
+    length = radio_begin(m, 28, 2, NL80211_NEW_SCAN_RESULTS);
+    length = radio_add(m, length, NL80211_BSS | 0x8000U, bss, b);
+    radio_put(m, (u32)length, 4);
+    return length;
+}
+
+static void answer_ack(int error) {
+    memset(reply[0], 0, 36);
+    radio_put(reply[0], 36, 4);
+    radio_put(reply[0] + 4, NL_ERROR, 2);
+    radio_put(reply[0] + 16, (u32)error, 4);
+    reply_size[0] = 36;
+    reply_count = 1;
+    reply_next = 0;
+}
+
+static void kernel_request(const u8 *m, int length) {
+    int size;
+    int index;
+    const u8 *value;
+    if (radio_u16(m + 4) == NL_CTRL) {
+        u8 group[64];
+        u8 groups[128];
+        u16 family = 28;
+        u32 id = 7;
+        int n = radio_begin(reply[0], NL_CTRL, 0, 1);
+        int g = radio_add(group, 0, CTRL_MCAST_NAME, "config", 7);
+        int all;
+        g = radio_add(group, g, CTRL_MCAST_ID, &id, 4);
+        all = radio_add(groups, 0, 1, group, g);
+        g = radio_add(group, 0, CTRL_MCAST_NAME, "scan", 5);
+        g = radio_add(group, g, CTRL_MCAST_ID, &id, 4);
+        all = radio_add(groups, all, 2, group, g);
+        n = radio_add(reply[0], n, CTRL_FAMILY_NAME, "nl80211", 8);
+        n = radio_add(reply[0], n, CTRL_FAMILY_ID, &family, 2);
+        n = radio_add(reply[0], n, CTRL_MCAST_GROUPS, groups, all);
+        radio_put(reply[0], (u32)n, 4);
+        reply_size[0] = n;
+        reply_count = 1;
+        reply_next = 0;
+    } else if (m[16] == NL80211_NEW_INTERFACE) {
+        interface_there = 1;
+        interfaces_made++;
+        answer_ack(0);
+    } else if (m[16] == NL80211_TRIGGER_SCAN) {
+        if (stage_left || busy_answers) {
+            if (busy_answers) busy_answers--;
+            answer_ack(-16);
+            return;
+        }
+        value = radio_attribute(m + NL_HEADER, length - NL_HEADER, NL80211_SCAN_FREQUENCIES, &size);
+        value = value ? radio_attribute(value, size, 1, &size) : 0;
+        if (triggers < 8) first_channel[triggers] = value ? (int)radio_u32(value) : -1;
+        triggers++;
+        stage_left = 3;
+        answer_ack(0);
+    } else if (m[16] == NL80211_GET_SCAN) {
+        int n = 0;
+        for (index = 0; index < air_count; index++)
+            if (air[index].when <= waits) {
+                n += put_bss(reply[0] + n, &air[index]);
+                while (n & 3) reply[0][n++] = 0;
+            }
+        reply_size[0] = n;
+        reply_count = 0;
+        if (n) reply_count = 1;
+        radio_begin(reply[reply_count], NL_DONE, 2, 0);
+        radio_put(reply[reply_count], NL_HEADER, 4);
+        reply_size[reply_count++] = NL_HEADER;
+        reply_next = 0;
+    }
+}
+
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                         long a4, long a5) {
     (void)a4;
@@ -71,10 +210,57 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         if (strings_equal(path, BIRD_DEVICE_FRAMEBUFFER_NODE)) return FD_FRAMEBUFFER;
         if (strings_equal(path, "/dev/null")) return FD_NULL;
         if (strings_equal(path, "/dev/input/event4")) return FD_INPUT;
+        if (strings_equal(path, "/dev/rfkill") && radio_present) return FD_RFKILL;
         return -ENOENT;
     }
     if (number == 222) return (long)host_frame;
     if (number == 215 || number == 57 || number == 134 || number == 24) return 0;
+    if (number == 198) {
+        if (!radio_present) return -97;
+        if (a0 == 2) return FD_CONTROL;
+        return sockets++ & 1 ? FD_EVENTS : FD_COMMAND;
+    }
+    if (number == 200 || number == 208) return 0;
+    if (number == 113) {
+        struct bird_timespec *now = (struct bird_timespec *)a1;
+        clock_ns += 50000000UL;
+        now->sec = (s64)(clock_ns / 1000000000UL);
+        now->nsec = (s64)(clock_ns % 1000000000UL);
+        return 0;
+    }
+    if (number == 29 && a0 == FD_CONTROL) {
+        if (!interface_there) return -19;
+        if (a1 == 0x8933) radio_put((u8 *)a2 + 16, 3, 4);
+        return 0;
+    }
+    if (number == 64 && a0 == FD_RFKILL) return a2;
+    if (number == 64 && a0 == FD_COMMAND) {
+        kernel_request((const u8 *)a1, (int)a2);
+        return a2;
+    }
+    if (number == 63 && a0 == FD_COMMAND) {
+        if (reply_next >= reply_count) return -EAGAIN;
+        memcpy((void *)a1, reply[reply_next], (size_t)reply_size[reply_next]);
+        return reply_size[reply_next++];
+    }
+    if (number == 63 && a0 == FD_EVENTS) {
+        int n = radio_begin((u8 *)a1, 28, 0, NL80211_NEW_SCAN_RESULTS);
+        return n;
+    }
+    if (number == 73 && a1 == 2) {
+        struct bird_pollfd *poll = (struct bird_pollfd *)a0;
+        if (press_next >= press_count) return -22;
+        if (waits >= press_after[press_next]) {
+            poll[0].revents = POLLIN;
+            return 1;
+        }
+        waits++;
+        if (stage_left && --stage_left == 0) {
+            poll[1].revents = POLLIN;
+            return 1;
+        }
+        return 0;
+    }
     if (number == 73) {
         struct bird_pollfd *poll = (struct bird_pollfd *)a0;
         /* A zero timeout is the drain after a slow step: nothing queued. */
@@ -103,13 +289,27 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 220) {
         int index;
         if (a0 != 17) return -22;
-        for (index = 0; index < 6 && wifi_argv[index]; index++)
+        for (index = 0; index < 7 && wifi_argv[index]; index++)
             snprintf(argv_seen[index], sizeof(argv_seen[index]), "%s", wifi_argv[index]);
         argv_seen[index][0] = '\0';
+        if (!strcmp(wifi_argv[2], "wifi-start")) {
+            start_count++;
+            start_picked = argv_seen[3][0] && !strcmp(argv_seen[3], "picked");
+            return PID;
+        }
         if (!strcmp(wifi_argv[2], "wifi-scan")) {
             scan_count++;
             answer = scan_answer;
             exit_status = scan_status;
+        } else if (!strcmp(wifi_argv[2], "wifi-saved")) {
+            answer = saved_answer;
+            exit_status = 0;
+        } else if (!strcmp(wifi_argv[2], "wifi-forget")) {
+            snprintf(forgot, sizeof(forgot), "%s", wifi_argv[3]);
+            forget_count++;
+            answer = saved_answer = "0\t0\tpsk\t43616665\n";
+            answer = "";
+            exit_status = 0;
         } else {
             join_count++;
             answer = join_status == 0 ? "connected\n" : "";
@@ -133,6 +333,11 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         return length;
     }
     if (number == 260) {
+        if (start_count > start_waited) {
+            start_waited++;
+            *(int *)a1 = 0;
+            return PID;
+        }
         pipes_made = 0;
         if (a0 != PID) return -10;
         *(int *)a1 = exit_status << 8;
@@ -156,6 +361,9 @@ static void script(const u16 *codes, int count) {
     join_count = 0;
     stdin_length = 0;
     stdin_seen[0] = '\0';
+    memset(press_after, 0, sizeof(press_after));
+    waits = stage_left = triggers = interfaces_made = start_count = start_waited = 0;
+    sockets = busy_answers = 0;
 }
 
 static u32 at(int x, int y) {
@@ -296,6 +504,152 @@ int main(void) {
         wifi_application(envp);
         ok &= check(scan_count == 2 && join_count == 0, "Y scans again after a failure");
         ok &= check(at(52, 165) == COLOR_DANGER, "the failure is drawn in the warning colour");
+    }
+
+    /* Straight from the kernel: the list grows, the highlight stays with its
+     * network, and a press takes the name it was on. */
+    {
+        static const struct air sky[] = {
+            {"Weak", -80 * 100, WIFI_PSK, 0, 1},
+            {"Near", -45 * 100, WIFI_PSK, 0, 2},
+            {"Weak", -60 * 100, WIFI_PSK, 0, 5},
+            {"", -30 * 100, WIFI_PSK, 0, 1},
+            {"Office", -50 * 100, 10, 0, 6},
+            {"Old", -52 * 100, 9, 0, 6},
+            {"Cafe", -55 * 100, WIFI_OPEN, 0, 6},
+            {"Both", -58 * 100, 11, 0, 6},
+            {"New", -59 * 100, WIFI_SAE, 0, 6},
+            {"Mine", -70 * 100, WIFI_PSK, 1, 11},
+        };
+        static const u16 codes[] = {BIRD_BUTTON_A,
+            BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
+            BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
+            BTN_START, BIRD_BUTTON_A};
+        struct wifi_network list[WIFI_MAX_NETWORKS];
+        struct wifi_radio radio = {-1, -1, 0, 0, 0, 0, 0, 0};
+        int heard = 0;
+        air = sky;
+        air_count = 10;
+        radio_present = 1;
+        interface_there = 0;
+        scan_answer = three_networks;
+        script(codes, 11);
+        press_after[0] = 3; /* first Weak, then Near was heard above it */
+        join_status = 0;
+        wifi_application(envp);
+        ok &= check(scan_count == 0 && join_count == 1, "no helper scan when the kernel answers");
+        ok &= check(!strcmp(argv_seen[3], "5765616B"), "the highlight stayed on the first network");
+        ok &= check(!strcmp(stdin_seen, "11111111\n"), "password typed for it");
+        ok &= check(start_count == 1 && start_waited == 1, "services started once and waited for");
+        ok &= check(start_picked, "a pick keeps the saved network from connecting first");
+        ok &= check(interfaces_made == 1, "wlan0 made when it was missing");
+
+        /* A whole scan: three stages in order, busy answers retried, then the
+         * services start and the joined network moves up. */
+        {
+            static const u16 leave[] = {BIRD_BUTTON_B};
+            script(leave, 1);
+            busy_answers = 2;
+            press_after[0] = 16;
+            wifi_application(envp);
+            ok &= check(triggers == 3 && first_channel[0] == 2412 && first_channel[1] == 2417 &&
+                            first_channel[2] == 2467,
+                        "three stages, common channels first");
+            ok &= check(!start_picked, "without a pick the saved network may connect");
+            ok &= check(start_count == 1 && start_waited == 1, "services after the scan, ended before leaving");
+            ok &= check(wifi_networks[0].in_use && !strcmp(wifi_networks[0].hex, "4D696E65"),
+                        "the joined network comes first");
+        }
+        {
+            static const u16 leave[] = {BIRD_BUTTON_B};
+            script(leave, 1);
+            press_after[0] = 0;
+            wifi_application(envp);
+            ok &= check(start_count == 0 && join_count == 0, "leaving at once starts no service");
+        }
+        waits = 99;
+        ok &= check(radio_open(&radio) && radio_collect(&radio, list, &heard) && heard == 8,
+                    "one entry per name, hidden left out");
+        radio_sort(list, heard);
+        for (count = 0; count < heard; count++) {
+            const char *name = (const char *)list[count].ssid;
+            int kind = list[count].security;
+            if (!memcmp(name, "Weak", 4)) ok &= check(list[count].signal == 80, "strongest signal kept");
+            if (!memcmp(name, "Office", 6) || !memcmp(name, "Old", 3))
+                ok &= check(kind == WIFI_OTHER, "enterprise and WEP are other");
+            if (!memcmp(name, "Cafe", 4)) ok &= check(kind == WIFI_OPEN, "open");
+            if (!memcmp(name, "Both", 4)) ok &= check(kind == WIFI_PSK, "WPA2 and WPA3 together is psk");
+            if (!memcmp(name, "New", 3)) ok &= check(kind == WIFI_SAE, "WPA3 alone is sae");
+        }
+        /* Damaged entries never read past their end. */
+        {
+            u8 message[600];
+            struct wifi_network one;
+            int whole = put_bss(message, &sky[1]);
+            int cut;
+            for (cut = 0; cut <= whole - NL_HEADER - 4; cut++) {
+                u8 *copy = malloc((size_t)cut + 1);
+                memcpy(copy, message + NL_HEADER + 4, (size_t)cut);
+                (void)radio_parse(copy, cut, &one);
+                free(copy);
+            }
+        }
+        radio_present = 0;
+    }
+
+    /* Forgetting: B keeps it, A twice forgets it, and the list no longer
+     * calls it connected. */
+    {
+        static const u16 codes[] = {
+            BIRD_BUTTON_X, BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_B, /* keep */
+            BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A,                /* forget the second */
+            BIRD_BUTTON_B, BIRD_BUTTON_B,
+        };
+        scan_answer = "1\t52\tpsk\t486F6D65\n0\t50\tpsk\t43616665\n";
+        scan_status = 0;
+        saved_answer = "0\t0\tpsk\t43616665\n0\t0\tpsk\t486F6D65\n";
+        script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
+        wifi_application(envp);
+        ok &= check(forget_count == 1 && !strcmp(forgot, "486F6D65"), "the asked one is forgotten, once");
+        ok &= check(!wifi_networks[0].in_use, "and no longer shown as connected");
+        ok &= check(press_next == press_count && join_count == 0, "back through the list");
+    }
+
+    /* A hidden network: its name, then its password. */
+    {
+        static const u16 codes[] = {
+            BIRD_BUTTON_X, BIRD_BUTTON_A,
+            BTN_START,                                          /* no name yet */
+            BIRD_BUTTON_X, BIRD_BUTTON_A, BTN_DPAD_RIGHT, BIRD_BUTTON_A, /* 12 */
+            BTN_START,
+            BIRD_BUTTON_A, BTN_START,                           /* too short */
+            BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
+            BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
+            BTN_START, BIRD_BUTTON_A,
+        };
+        script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
+        join_status = 0;
+        wifi_application(envp);
+        ok &= check(join_count == 1 && !strcmp(argv_seen[3], "3132") && !strcmp(argv_seen[4], "psk") &&
+                        !strcmp(argv_seen[5], "hidden") && !argv_seen[6][0], "joined by its name, marked hidden");
+        ok &= check(!strcmp(stdin_seen, "11111111\n"), "its password on stdin");
+    }
+
+    /* A hidden open network that says no, with nothing in the list: B goes
+     * back to what the list says, then leaves. */
+    {
+        static const u16 codes[] = {
+            BIRD_BUTTON_X, BIRD_BUTTON_A, BIRD_BUTTON_A, BTN_START, BTN_START,
+            BIRD_BUTTON_A, BIRD_BUTTON_B, BIRD_BUTTON_B,
+        };
+        scan_answer = "";
+        saved_answer = "";
+        script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
+        join_status = 1;
+        wifi_application(envp);
+        ok &= check(join_count == 1 && !strcmp(argv_seen[4], "open") && !strcmp(argv_seen[5], "hidden") &&
+                        stdin_length == 0, "no password means open");
+        ok &= check(press_next == press_count, "back, then out");
     }
 
     /* The list scrolls past seven rows and wraps. */

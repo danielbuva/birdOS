@@ -1,0 +1,299 @@
+A large disc read by the built-in BIOS is unpacked on another thread and
+arrives two and a half times as fast as from a disc, instead of all at once on
+the thread that also makes the sound. A state finishes the read first, so its
+format stays.
+
+It needs paced reads. "GD-ROM Fast Loading (inaccurate)" ends every read at
+once, so it is off by default here. cores.sh first renames the option to
+flycast2021_disc_fast_loading: a card that saved the old one as "enabled" gets
+the new default, and a later choice is kept. A state also holds the setting it
+was saved with. That is read and left out, so older states get the fix too.
+
+--- a/core/imgread/ImgReader.cpp
++++ b/core/imgread/ImgReader.cpp
+@@ -90,5 +90,6 @@
+ //called when exiting from sh4 thread , from the new thread context (for any thread specific init) :P
+ void libGDR_Term()
+ {
++	AheadDrop();
+ 	TermDrive();
+ }
+--- a/core/imgread/common.cpp
++++ b/core/imgread/common.cpp
+@@ -1,4 +1,9 @@
+ #include "common.h"
++#if !defined(TARGET_NO_THREADS)
++#include <condition_variable>
++#include <mutex>
++#include <thread>
++#endif
+ 
+ Disc* chd_parse(const char* file);
+ Disc* gdi_parse(const char* file);
+@@ -7,6 +12,9 @@
+ 
+ u32 NullDriveDiscType;
+ Disc* disc;
++#if !defined(TARGET_NO_THREADS)
++static std::mutex disc_lock;	// one reader at a time: a disc keeps its last block
++#endif
+ 
+ Disc*(*drivers[])(const char* path)=
+ {
+@@ -236,8 +244,108 @@
+ 	return true;
+ }
+ 
++#if !defined(TARGET_NO_THREADS)
++// birdOS: a large read by the built-in BIOS. A disc takes a second for what this
++// used to unpack at once, on the thread that also makes the sound. Another
++// thread unpacks it now. The machine's own thread writes it to memory, so
++// recompiled code is still thrown away, at the disc's pace.
++static struct
++{
++	std::thread thread;
++	std::mutex lock;
++	std::condition_variable more;
++	std::vector<u8> data;
++	u8* dst;
++	u32 count, copied, ready;
++	bool drop;
++} ahead;
++
++void AheadStart(u8* dst, u32 sector, u32 count)
++{
++	AheadFinish();
++	ahead.data.resize((size_t)count * 2048);
++	ahead.dst = dst;
++	ahead.count = count;
++	ahead.copied = ahead.ready = 0;
++	ahead.drop = false;
++	ahead.thread = std::thread([sector, count]() {
++		for (u32 i = 0; i < count;)
++		{
++			u32 n = std::min(count - i, 8u);
++			GetDriveSector(&ahead.data[(size_t)i * 2048], sector + i, n, 2048);
++			i += n;
++			std::lock_guard<std::mutex> hold(ahead.lock);
++			ahead.ready = i;
++			ahead.more.notify_all();
++			if (ahead.drop)
++				return;
++		}
++	});
++}
++
++// Up to this many sectors in all. Waits for the other thread if it is behind.
++void AheadCopy(u32 sectors)
++{
++	if (!ahead.thread.joinable())
++		return;
++	sectors = std::min(sectors, ahead.count);
++	if (sectors > ahead.copied)
++	{
++		{
++			std::unique_lock<std::mutex> hold(ahead.lock);
++			ahead.more.wait(hold, [sectors]() { return ahead.ready >= sectors; });
++		}
++		memcpy(ahead.dst + (size_t)ahead.copied * 2048, &ahead.data[(size_t)ahead.copied * 2048], (size_t)(sectors - ahead.copied) * 2048);
++		ahead.copied = sectors;
++	}
++	if (ahead.copied == ahead.count)
++	{
++		ahead.thread.join();
++		std::vector<u8>().swap(ahead.data);
++	}
++}
++
++u32 AheadCount()
++{
++	return ahead.thread.joinable() ? ahead.count : 0;
++}
++
++void AheadFinish()
++{
++	AheadCopy(~0u);
++}
++
++// The machine is going away: its memory is not written any more.
++void AheadDrop()
++{
++	if (!ahead.thread.joinable())
++		return;
++	{
++		std::lock_guard<std::mutex> hold(ahead.lock);
++		ahead.drop = true;
++	}
++	ahead.thread.join();
++	std::vector<u8>().swap(ahead.data);
++}
++#else
++void AheadStart(u8* dst, u32 sector, u32 count) { GetDriveSector(dst, sector, count, 2048); }
++void AheadCopy(u32 sectors) {}
++u32 AheadCount() { return 0; }
++void AheadFinish() {}
++void AheadDrop() {}
++#endif
++
+ void TermDrive()
+ {
++#if !defined(TARGET_NO_THREADS)
++	// Another disc: what is still on its way comes from the old one.
++	if (ahead.thread.joinable())
++	{
++		std::unique_lock<std::mutex> hold(ahead.lock);
++		ahead.more.wait(hold, []() { return ahead.ready >= ahead.count; });
++	}
++	std::lock_guard<std::mutex> hold(disc_lock);
++#endif
+ 	if (disc != NULL)
+ 		delete disc;
+ 
+@@ -287,6 +395,9 @@
+ void GetDriveSector(u8 * buff,u32 StartSector,u32 SectorCount,u32 secsz)
+ {
+    //printf("GD: read %08X, %d\n",StartSector,SectorCount);
++#if !defined(TARGET_NO_THREADS)
++   std::lock_guard<std::mutex> hold(disc_lock);
++#endif
+    if (!disc)
+       return;
+ 
+--- a/core/imgread/common.h
++++ b/core/imgread/common.h
+@@ -261,6 +261,13 @@
+ 
+ extern Disc* disc;
+ 
++// birdOS: a large read unpacked on another thread, see common.cpp.
++void AheadStart(u8* dst, u32 sector, u32 count);
++void AheadCopy(u32 sectors);
++u32 AheadCount();
++void AheadFinish();
++void AheadDrop();
++
+ Disc* OpenDisc(const char* fn);
+ 
+ struct RawTrackFile : TrackFile
+--- a/core/libretro/libretro_core_options.h
++++ b/core/libretro/libretro_core_options.h
+@@ -246,7 +246,7 @@
+          { "enabled",  NULL },
+          { NULL, NULL },
+       },
+-      "enabled",
++      "disabled",
+    },
+    {/* TODO: needs explanation */
+       CORE_OPTION_NAME "_mipmapping",
+--- a/core/nullDC.cpp
++++ b/core/nullDC.cpp
+@@ -382,6 +382,8 @@
+ 
+ void dc_reset(bool hard)
+ {
++	extern void AheadFinish();
++	AheadFinish();
+ 	plugins_Reset(hard);
+ 	mem_Reset(hard);
+ 
+--- a/core/reios/gdrom_hle.cpp
++++ b/core/reios/gdrom_hle.cpp
+@@ -68,6 +68,10 @@
+ 		WriteMem32(dest, toc[i]);
+ }
+ 
++// birdOS: SH-4 cycles for a sector of a large read. A real disc takes 200000,
++// 1 ms. Unpacking one takes about 0.33 ms here.
++static const u32 SECTOR_CYCLES = 80000;
++
+ template<bool virtual_addr>
+ static void read_sectors_to(u32 addr, u32 sector, u32 count)
+ {
+@@ -75,8 +79,7 @@
+ 	if (virtual_addr)
+ 		gd_hle_state.xfer_end_time = 0;
+ 	else if (count > 5 && GDROM_TICK == 1500000)
+-		// Large Transfers: GD-ROM rate (approx. 1.8 MB/s)
+-		gd_hle_state.xfer_end_time = sh4_sched_now64() + (u64)count * 2048 * 1000000L / 10240;
++		gd_hle_state.xfer_end_time = sh4_sched_now64() + (u64)count * SECTOR_CYCLES;
+ 	else
+ 		// Small transfers: Max G1 bus rate: 50 MHz x 16 bits
+ 		gd_hle_state.xfer_end_time = sh4_sched_now64() + 5 * 2048 * 2;
+@@ -86,7 +89,14 @@
+ 
+ 		if (pDst != NULL)
+ 		{
+-			libGDR_ReadSector(pDst, sector, count, 2048);
++			// Only where the time above is a disc's and the game has to ask again.
++			if (!virtual_addr && count > 5 && GDROM_TICK == 1500000)
++				AheadStart(pDst, sector, count);
++			else
++			{
++				AheadFinish();
++				libGDR_ReadSector(pDst, sector, count, 2048);
++			}
+ 			return;
+ 		}
+ 	}
+@@ -298,8 +308,16 @@
+ 			GDROM_HLE_ReadDMA();
+ 		if (gd_hle_state.xfer_end_time > 0)
+ 		{
+-			if (gd_hle_state.xfer_end_time > sh4_sched_now64())
++			u64 now = sh4_sched_now64();
++			if (gd_hle_state.xfer_end_time > now)
++			{
++				// As much as the disc has delivered by now
++				u32 left = (gd_hle_state.xfer_end_time - now + SECTOR_CYCLES - 1) / SECTOR_CYCLES;
++				if (left < AheadCount())
++					AheadCopy(AheadCount() - left);
+ 				return;
++			}
++			AheadFinish();
+ 			gd_hle_state.xfer_end_time = 0;
+ 		}
+ 		gd_hle_state.result[2] = gd_hle_state.params[1] * 2048;
+@@ -709,6 +727,7 @@
+ 			{
+ 				r[0] = 0;
+ 				gd_hle_state.multi_read_count = 0;
++				AheadFinish();
+ 				gd_hle_state.xfer_end_time = 0;
+ 			}
+ 			else
+--- a/core/serialize.cpp
++++ b/core/serialize.cpp
+@@ -312,8 +312,13 @@
+ 	return true ;
+ }
+ 
++// birdOS: finish an open disc read first, so a state looks as it always did.
++void AheadFinish();
++
+ bool dc_serialize(void **data, unsigned int *total_size)
+ {
++	if (*data != NULL)	// only the size is asked for while the machine runs
++		AheadFinish();
+ 	int i = 0;
+ 	int j = 0;
+ 	serialize_version_enum version = VCUR_LIBRETRO;
+@@ -602,6 +607,7 @@
+ 
+ bool dc_unserialize(void **data, unsigned int *total_size, size_t actual_data_size)
+ {
++	AheadFinish();
+ 	int i = 0;
+ 	int j = 0;
+ 	u8 dummy ;
+@@ -722,7 +728,10 @@
+ 	LIBRETRO_US(SecNumber);
+ 	LIBRETRO_US(GDStatus);
+ 	LIBRETRO_US(ByteCount);
++	// The option decides how fast the disc is, not the state
++	int tick = GDROM_TICK;
+ 	LIBRETRO_US(GDROM_TICK);
++	GDROM_TICK = tick;
+ 
+ 
+ 	LIBRETRO_USA(EEPROM,0x100);

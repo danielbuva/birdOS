@@ -67,7 +67,12 @@ def link(work, folder, controller=False):
             mmc["headers"](compiled)
         trace = "memset fdt_setprop_placeholder bird_ticks_fdt fdt_initrd fdt_shrink_to_minimum".split()
         options = mmc["guest_options"](mock / "drivers/mmc")
-    for name in SYMBOLS + (trace if timed else []) + (["bird_stream_note"] if controller else []):
+    # The loader as installed has no stream-size.patch. stream-card.py names it.
+    installed = BUILDS[key][0] == "installed"
+    names = [n for n in SYMBOLS if n not in ("bird_stream_expect", "bird_stream_take")] + ["bird_stream_ready"]
+    if installed:
+        options = options + ["-DINSTALLED=1"]
+    for name in (names if installed else SYMBOLS) + (trace if timed else []) + (["bird_stream_note"] if controller else []):
         address, = [int(s.split()[0], 16) for s in lines if s.split()[-1] == name]
         script += f"{name} = {address:#x};\n"
     (work / "entry.ld").write_text(script + """
@@ -215,7 +220,7 @@ def exercise_card(work, sizes, fields, reference, extra, label):
 
 def check(guest, folders, sizes, late=False, card_replay=False):
     image = BOOT["validate"](guest)
-    release, overlay = BOOT["release_overlay"](guest, guest / "fixture", guest)
+    release, overlay = BOOT["release_overlay"](guest, guest / "fixture")
     card = guest / "fixture/card"
     cfg = (card / "extlinux/extlinux.conf").read_bytes()
     raw = (card / "bird-initramfs.cpio.gz").read_bytes()
@@ -228,7 +233,10 @@ def check(guest, folders, sizes, late=False, card_replay=False):
     reference = image + cfg + raw + dtb
     if len(reference) + HEADER.size > 32 << 20 or len(cfg) > 1 << 20 or len(dtb) > 2 << 20:
         raise ValueError("guest inputs overlap")
-    zstd = subprocess.check_output(["zstd", "-q", "-T1", "-18", "-c", guest / "linux/Image"])
+    # The frame the build stores as KERNEL, when the guest has it.
+    built = guest / "linux/Image.zst"
+    zstd = built.read_bytes() if built.exists() else subprocess.check_output(
+        ["zstd", "-q", "-T1", "-19", "--check", "-c", guest / "linux/Image"])
     rows = {}
     replays = {}
     with tempfile.TemporaryDirectory() as directory:

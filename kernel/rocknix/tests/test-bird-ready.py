@@ -4,6 +4,7 @@
 The scripts run on an empty made-up card, with every absolute path moved into
 it. bird-ready must then find nothing to do, write the same values to the same
 controls and publish the same contracts. Any single difference must hand over."""
+import hashlib
 import os
 import re
 import shutil
@@ -17,13 +18,14 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 SCRIPTS = REPO/"kernel/rocknix/stock-root"
 CC = os.environ.get("CC") or shutil.which("clang") or shutil.which("cc")
-FIRST = ("bird-fixed-platform.sh", "090-ui_service", "bird-fixed-gpu-overclock.sh", "bird-fixed-controller.sh",
+FIRST = ("bird-storage-policy.sh", "bird-fixed-platform.sh", "090-ui_service", "bird-fixed-gpu-overclock.sh", "bird-fixed-controller.sh",
          "bird-fixed-setup.sh", "bird-fixed-logging.sh")
 SECOND = (("bird-fixed-performance.sh", "prepare"), ("bird-restore-suspend-policy.sh",), ("bird-fixed-pico8.sh",),
           ("bird-fixed-rumble.sh",), ("bird-fixed-turbo.sh",), ("bird-fixed-sway.sh",), ("999-export",),
           ("bird-fixed-performance.sh", "governor"))
 SETTINGS = "\n".join(("audio.volume=30", "clouddrive.mounted=0", "enable.turbo-mode=1", "rumble.enabled=0",
-                      "system.gpuperf=performance", "system.hostname=H700", "system.suspendmode=off")) + "\n"
+                      "system.gpuperf=performance", "system.hostname=H700", "system.suspend.enable=1",
+                      "system.suspend.enable_timed_shutdown=1", "system.suspend.park_cores=0", "system.suspendmode=off")) + "\n"
 CPU = "sys/devices/system/cpu/"
 GPU = "sys/devices/platform/soc/1800000.gpu/"
 CONTROLS = {CPU+"cpufreq/policy0/scaling_governor": "x", CPU+"cpufreq/boost": "x",
@@ -96,14 +98,14 @@ class Ready(unittest.TestCase):
             (root/folder).mkdir(parents=True, exist_ok=True)
         for source in SCRIPTS.iterdir():
             if source.name.startswith(("bird-fixed-", "bird-restore", "bird-controller-profile")) or \
-                    source.name in ("090-ui_service", "999-export"):
+                    source.name in ("090-ui_service", "999-export", "bird-storage-policy.sh"):
                 # The constants name real device paths and must stay as they are.
                 text = source.read_text()
                 kept = re.split(r"('[^'\n]*(?:/sys/|/dev/)[^'\n]*')", text)
                 put("flash/bird/"+source.name, "".join(p if i % 2 else moved(p) for i, p in enumerate(kept)), 0o755)
         put("flash/bird/bird-controller-profile", 'DEVICE_BTN_SOUTH="0"\n')
         put("flash/bird/bird-sleep.conf", "[Sleep]\nAllowSuspend=no\n")
-        put("flash/bird/bird-suspend-policy.generated.sh", "BIRD_SUSPEND_PROVIDER_MODE=off\n")
+        put("flash/bird/bird-suspend-policy.generated.sh", (SCRIPTS/"bird-suspend-policy.generated.sh").read_text())
         put("suspendmode", "#!/bin/sh\nexit 1\n", 0o755)
         env = {**os.environ, "BIRD_CHKSYSCONFIG": str(root/"chksysconfig"),
                "BIRD_SUSPENDMODE_PROGRAM": str(root/"suspendmode")}
@@ -134,12 +136,21 @@ class Ready(unittest.TestCase):
         return {name: (root/name).read_text() for name in CONTROLS}
 
     def test_same_result_as_the_scripts(self):
+        self.same_result("prepare", "finish")
+
+    def test_both_halves_in_one_go(self):
+        self.same_result("start")
+        # The apps' contract comes last, after everything a game reads or holds.
+        steps = re.findall(r"^bird-ready (\w+) ", (self.root/"var/log/boot.log").read_text(), re.M)
+        self.assertEqual(steps, ["files", "gpu", "prepare", "speed", "controls", "volume", "finish"])
+
+    def same_result(self, *halves):
         want = self.controls(self.made)
         for name, value in CONTROLS.items():
             (self.root/name).write_text(value+"\n")
         before = {p.relative_to(self.root): p.read_bytes() for p in (self.root/"storage").rglob("*") if p.is_file()}
         (self.root/"run/bird/application-contract-ready").unlink()
-        for half in ("prepare", "finish"):
+        for half in halves:
             done = self.run_tool(half)
             self.assertEqual(done.returncode, 0, done.stderr + (self.root/"var/log/boot.log").read_text())
         self.assertEqual(self.controls(self.root), want)
@@ -176,13 +187,34 @@ class Ready(unittest.TestCase):
             for bad in (text+"\n", text[:-1], text.replace("e", "f", 1) + "x", None):
                 with self.subTest(path=path.name, bad=bad):
                     path.unlink() if bad is None else path.write_text(bad)
-                    for half in ("prepare", "finish"):
+                    for half in ("prepare", "finish", "start"):
                         (self.root/"run/bird/profiles-prepared").write_text("bird-fixed-autostart-v2\n")
                         self.handed_over(half)
                     path.write_text(text)
 
+    def test_scripts_between_the_halves(self):
+        """In one go, a difference runs the scripts' first half and then goes on here."""
+        shutil.copytree(self.root/CONFIG, self.top/"good", symlinks=True)
+        self.addCleanup(shutil.rmtree, self.top/"good")
+        config = self.root/CONFIG
+        stub = self.root/"flash/bird/bird-autostart"
+        repair = f'rm -rf "{config}" && cp -a "{self.top}/good" "{config}"\n'
+        done = f'echo bird-fixed-autostart-v2 >"{self.root}/run/bird/profiles-prepared"\n'
+        for body, code in ((repair + done, 0), (done, 42), (repair, 42), ("exit 1\n", 42)):
+            with self.subTest(body=body):
+                (config/"profile.d/020-fan_control").write_text("an older build's\n")
+                (self.root/"run/bird/application-contract-ready").unlink(missing_ok=True)
+                stub.write_text('#!/bin/sh\n[ "$*" = --prepare ] || exit 9\n' + body)
+                stub.chmod(0o755)
+                result = self.run_tool("start")
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual((self.root/"run/bird/application-contract-ready").exists(), code == 0)
+        stub.unlink()
+
     def test_settings_the_scripts_would_change_go_to_them(self):
         cases = (SETTINGS.replace("suspendmode=off", "suspendmode=mem"), SETTINGS + "system.suspendmode=off\n",
+                 *(SETTINGS.replace(line+"\n", new) for line in SETTINGS.splitlines() if ".suspend." in line
+                   for new in ("", line[:-1]+"2\n", line+"\n"+line+"\n")),
                  SETTINGS.replace("audio.volume=30\n", ""), SETTINGS.replace("=30", "="), SETTINGS.replace("=30", "=3x"),
                  "a=1\n"+SETTINGS+"system.audio.volume=5\n", "z=1\n"+SETTINGS, "\n"+SETTINGS, "# x\n"+SETTINGS,
                  SETTINGS[:-1], "", SETTINGS.replace("mounted=0", "mounted=1"), SETTINGS.replace("hostname", "hostnam"),
@@ -191,6 +223,101 @@ class Ready(unittest.TestCase):
             with self.subTest(text=text):
                 (self.root/SYSTEM_CFG).write_text(text)
                 self.handed_over("prepare")
+                self.handed_over("start")
+
+    def test_warm_only_reads(self):
+        """Nothing changes and nothing is judged, also on a card that needs a repair."""
+        def state():
+            return {p.relative_to(self.root): os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None
+                    for p in self.root.rglob("*")}
+        for damage in (None, "retroarch/retroarch.cfg", "profile.d/090-ui_service", "system/configs/system.cfg"):
+            with self.subTest(missing=damage):
+                if damage:
+                    (self.root/CONFIG/damage).unlink(missing_ok=True)
+                before = state()
+                self.assertEqual(self.run_tool("warm").returncode, 0)
+                self.assertEqual(state(), before)
+
+    def test_background_is_checked_after_the_start(self):
+        folder = self.root/"flash/bird-releases/v1"
+        folder.mkdir(parents=True)
+        (self.root/"proc").mkdir(exist_ok=True)
+        (self.root/"proc/cmdline").write_text("quiet bird_release=v1 rw\n")
+        image = self.root/"flash/bird/launcher-base.xrgb"
+        image.write_bytes(os.urandom(852848))
+        log = self.root/"var/log/boot.log"
+        row = "file\tbird/launcher-base.xrgb\t644\t852848\t" + hashlib.sha256(image.read_bytes()).hexdigest()
+        (folder/"deploy-manifest.tsv").write_text(f"schema\tx\n{row}\nfile\tbird/z\t644\t1\t{'0'*64}\n")
+        # Not confirmed is not used, whatever the reason.
+        def hidden(why):
+            self.assertEqual(self.run_tool("picture").returncode, 1)
+            self.assertTrue(log.read_text().endswith(f"bird-ready picture: {why}, not used\n"), log.read_text())
+        for path, why in ((self.root/"proc/cmdline", "no release named"), (folder/"deploy-manifest.tsv", "not in the manifest"),
+                          (image, "not readable")):
+            path.rename(self.root/"away")
+            hidden(why)
+            path.mkdir()    # opens, and every read fails
+            hidden(why)
+            path.rmdir()
+            (self.root/"away").rename(path)
+        done = self.run_tool("picture").returncode
+        if done and log.read_text().endswith("not readable, not used\n"):
+            self.skipTest("no SHA-256 from this kernel")
+        self.assertEqual(done, 0)
+        with image.open("r+b") as f:
+            f.seek(400000)
+            f.write(b"damage")
+        hidden("damaged")
+
+    def test_storage(self):
+        """Accepted as it is, or left to the script. The bind mounts are stand-in links here."""
+        data = self.root/"storage/bird-data"
+        for name, target in (("roms", "ROMS"), ("media", "MEDIA")):
+            (data/target).mkdir()
+            shutil.rmtree(self.root/"storage"/name, ignore_errors=True)
+            (self.root/"storage"/name).symlink_to(data/target)
+        before = sorted(p for p in self.root.rglob("*"))
+        self.assertEqual(self.run_tool("storage").returncode, 0)
+        self.assertEqual(set(self.root.rglob("*")) - set(before), {self.root/"var/log/boot.log"} - set(before))
+        self.assertNotIn("script", (self.root/"var/log/boot.log").read_text())
+        for name in ("storage/roms", "storage/media", "storage/bird-data/ROMS", "storage/bird-data/MEDIA",
+                     "storage/bird-data/Bird/log", "run/bird"):
+            with self.subTest(missing=name):
+                path = self.root/name
+                path.rename(self.root/"away")
+                self.assertEqual(self.run_tool("storage").returncode, 42)
+                if name in ("storage/roms", "storage/media"):
+                    path.mkdir()    # there, and not the same folder
+                    self.assertEqual(self.run_tool("storage").returncode, 42)
+                    path.rmdir()
+                (self.root/"away").rename(path)
+        self.assertEqual(self.run_tool("storage").returncode, 0)
+
+    @unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0, "needs mounts")
+    def test_storage_view_flags(self):
+        """Real bind mounts, each view with its own state."""
+        script = '''set -e
+        mount --make-rprivate /
+        cd "$1/storage"
+        mkdir -p roms media bird-data/ROMS bird-data/MEDIA
+        mount --bind bird-data/ROMS roms
+        mount --bind bird-data/MEDIA media
+        try() { r=0; "$2" storage || r=$?; [ $r = "$1" ] || { echo "$3: $r"; exit 1; }; }
+        try 0 "$2" plain
+        for flag in ro noexec; do
+            mount -o remount,bind,$flag roms
+            try 42 "$2" $flag
+            mount -o remount,bind,rw,exec roms
+            try 0 "$2" back
+        done
+        mount -t tmpfs none roms
+        try 42 "$2" stacked
+        '''
+        done = subprocess.run(["unshare", "-m", "sh", "-c", script, "sh", self.root, self.tool],
+                              env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)}, capture_output=True, text=True)
+        if "unshare" in done.stderr or "make-rprivate" in done.stderr:
+            self.skipTest("no mounts here: " + done.stderr)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_rare_cases_go_to_the_scripts(self):
         def made(name, text="x"):
@@ -198,7 +325,7 @@ class Ready(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
             return path
-        for name in ("run/bird/hwdb.pending", "storage/bird-data/Bird/dev/prewarm-retroarch", "storage/roms/pico-8/a",
+        for name in ("storage/bird-data/Bird/dev/prewarm-retroarch", "storage/roms/pico-8/a",
                      "storage/bird-data/Bird/dev/trace-autostart", CONFIG+"autostart/hook", CONFIG+"profile.d/zz"):
             with self.subTest(name=name):
                 (self.root/"run/bird/profiles-prepared").write_text("bird-fixed-autostart-v2\n")
@@ -212,6 +339,50 @@ class Ready(unittest.TestCase):
                 (self.root/name).unlink()
                 self.handed_over("prepare" if "max_freq" in name else "finish")
         self.handed_over("finish")  # the first half never ran
+
+    def boost(self, stored, listed, wanted="1", refuses=False):
+        """One start: the stored answer before, Linux's list, the setting. Returns
+        the exit code, what boost holds and the stored answer after. A folder
+        refuses the write; the emulator showed the real refusal."""
+        boost, steps = self.root/CPU/"cpufreq/boost", self.root/CPU/"cpufreq/policy0/scaling_boost_frequencies"
+        unit = self.root/"storage/bird-data/Bird/state/unit.txt"
+        shutil.rmtree(boost) if boost.is_dir() else boost.unlink()
+        boost.mkdir() if refuses else boost.write_text("0\n")
+        for path, text in ((unit, stored), (steps, listed)):
+            path.parent.mkdir(exist_ok=True)
+            path.unlink(missing_ok=True)
+            if text is not None:
+                path.write_text(text)
+        (self.root/SYSTEM_CFG).write_text(SETTINGS.replace("turbo-mode=1", "turbo-mode="+wanted))
+        (self.root/"run/bird/application-contract-ready").unlink(missing_ok=True)
+        self.assertEqual(self.run_tool("prepare").returncode, 0)
+        code = self.run_tool("finish").returncode
+        self.assertEqual((self.root/"run/bird/application-contract-ready").exists(), code == 0)
+        return code, None if refuses else boost.read_text(), unit.read_text() if unit.exists() else None
+
+    def test_the_boost_step_is_asked_once(self):
+        yes, no = "bird-unit 1\nboost yes\n", "bird-unit 1\nboost no\n"
+        has, none = "1512000 \n", "\n"
+        # First start of a new card, or of an updated one: both kinds, both settings.
+        self.assertEqual(self.boost(None, has), (0, "1\n", yes))
+        self.assertEqual(self.boost(None, has, "0"), (0, "0\n", yes))
+        self.assertEqual(self.boost(None, none, refuses=True), (0, None, no))
+        self.assertEqual(self.boost(None, none, "0", refuses=True), (0, None, no))
+        # Later starts use the answer and never look at the list.
+        self.assertEqual(self.boost(yes, None), (0, "1\n", yes))
+        self.assertEqual(self.boost(yes, None, "0"), (0, "0\n", yes))
+        self.assertEqual(self.boost(no, None, refuses=True), (0, None, no))
+        # The card moved: refused once, then the new answer holds. The other way
+        # round the step stays off, and 1416 MHz is right on every chip.
+        self.assertEqual(self.boost(yes, none, refuses=True), (0, None, no))
+        self.assertEqual(self.boost(no, has), (0, "0\n", no))
+        # Damaged answers count as none. A list that can't be read stores nothing.
+        for bad in ("", yes[:-1], yes+"x", "boost no\n"):
+            self.assertEqual(self.boost(bad, none, refuses=True), (0, None, no))
+        self.assertEqual(self.boost(None, None, "0"), (0, "0\n", None))
+        # A chip that has the step and still refuses is a fault.
+        for stored, listed in ((None, has), (yes, has), (yes, None), (None, "")):
+            self.assertEqual(self.boost(stored, listed, refuses=True), (42, None, stored))
 
     def test_a_running_game_keeps_full_speed(self):
         (self.root/"run/bird/content-runner-1.state").write_text("x")

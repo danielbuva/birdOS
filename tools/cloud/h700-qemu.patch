@@ -1,11 +1,14 @@
 QEMU 8.2.2: a throwaway Allwinner H700 board for check-boot-order.py. It gives
 the kernel what it touches before /init and times each power-chip byte
-(H700_SLOW multiplies that). Not a general H700 model.
+(H700_SLOW multiplies that). Its panel reports what it is told, for
+check-panel-wake.py. The card delivers at the real one's speed, for
+check-loader-start.py. Its crypto engine makes random numbers, for
+check-random-ready.py. Not a general H700 model.
 Configure with --target-list=aarch64-softmmu --without-default-features
 --enable-tcg --enable-fdt=system.
 --- /dev/null
 +++ b/hw/arm/h700.c
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,526 @@
 +/* Allwinner H700 (RG34XX-SP) board model: enough hardware for the
 + * birdOS kernel to probe its real device tree in its real order. */
 +#include "qemu/osdep.h"
@@ -14,6 +17,8 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +#include "qemu/error-report.h"
 +#include "qemu/units.h"
 +#include "qemu/timer.h"
++#include "qemu/guest-random.h"
++#include "sysemu/runstate.h"
 +#include "hw/boards.h"
 +#include "hw/qdev-properties.h"
 +#include "hw/qdev-properties-system.h"
@@ -41,6 +46,184 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +static struct arm_boot_info binfo;
 +static QEMUTimer *adc_timer;
 +
++/*
++ * The panel's side of its bus: an NV3052C on port I, as much as its driver can
++ * see. SCK PI9, SDA PI10, CS PI8, reset PI14, supply PI15. H700_PANEL=FILE
++ * writes a line for each step and each broken rule. H700_PANEL_AWAKE=1 starts
++ * with the panel as a loader left it: supplied, out of reset and awake.
++ * H700_PANEL_DEAF=1: it says it sleeps until its second reset.
++ */
++#define PI_CFG 0x300b120
++#define PI_DAT 0x300b130
++#define REG(a) regs[((a) - RBASE) >> 2]
++enum { CS = 8, SCK, SDA, RST = 14, VDD };
++static struct {
++    FILE *log;
++    uint32_t level;                 /* what the pins carry, one bit each */
++    int64_t reset_low, reset_high, woke, asked_at;
++    QEMUTimer *timer;
++    unsigned asked;                 /* sleep, wake, on or off, until it is sure */
++    unsigned bits, value, answer, answer_bit;
++    uint32_t sum;                   /* FNV-1a of the commands since reset */
++    bool heard, reading, on, deaf;
++    unsigned resets;
++} pan;
++
++static void pan_say(const char *fmt, ...) G_GNUC_PRINTF(1, 2);
++static void pan_say(const char *fmt, ...)
++{
++    va_list ap;
++
++    if (!pan.log) return;
++    fprintf(pan.log, "%.3f ", (pan.asked ? pan.asked_at : qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL)) / 1e6);
++    va_start(ap, fmt); vfprintf(pan.log, fmt, ap); va_end(ap);
++    fputc('\n', pan.log);
++    fflush(pan.log);
++}
++
++/* QEMU's 24 MHz counter ticks every 41 ns, not 41.67: a full wait is 1.6% short here. */
++#define WAITED(ns) ((ns) / 1000 * 984 - 84)
++
++static bool pan_out(int pin)
++{
++    return ((REG(PI_CFG + 4 * (pin / 8)) >> (pin % 8 * 4)) & 15) == 1;
++}
++
++static uint32_t pan_read(void)
++{
++    uint32_t w = 0xffffffff;
++    int pin;
++
++    for (pin = 0; pin < 32; pin++) {
++        if (pan_out(pin) && !(REG(PI_DAT) >> pin & 1)) w &= ~(1u << pin);
++    }
++    if (pan.reading && !(pan.answer_bit < 8 && (pan.answer >> (7 - pan.answer_bit) & 1))) w &= ~(1u << SDA);
++    return w;
++}
++
++/*
++ * On the maker's own register pages 0x10, 0x11, 0x28 and 0x29 are registers.
++ * They always bring a value there, and the commands never do.
++ */
++static void pan_do(void *o)
++{
++    int64_t now = pan.asked_at;
++
++    switch (pan.asked) {
++    case 0x11:
++        pan.woke = now;
++        pan_say("wake, sum %08x", pan.sum);
++        break;
++    case 0x29:
++        pan.on = true;
++        pan_say("picture on, %.1f ms after the wake", (now - pan.woke) / 1e6);
++        if (!pan.woke) pan_say("BAD picture on while asleep");
++        break;
++    case 0x28: case 0x10:
++        pan.on = false;
++        pan_say(pan.asked == 0x28 ? "picture off" : "sleep");
++        break;
++    }
++    pan.asked = 0;
++}
++
++static void pan_word(int64_t now)
++{
++    unsigned v = pan.value & 0xff;
++
++    if (pan.value >> 8) {
++        pan.asked = 0;
++        timer_del(pan.timer);
++    } else {
++        pan_do(NULL);
++        if (v == 0x11 || v == 0x29 || v == 0x28 || v == 0x10) {
++            pan.asked = v;
++            pan.asked_at = now;
++            timer_mod(pan.timer, now + 3000000);
++        }
++        /* The host only reads it by letting go of the data line. */
++        pan.answer = v == 0x0a ? (pan.woke && now - pan.woke >= 5000000 && !pan.deaf ? 0x98 : 0x08) | (pan.on ? 4 : 0) :
++                     v == 0x0f ? 0xc0 : 0;
++    }
++    pan.sum = (pan.sum ^ pan.value) * 16777619u;
++    pan.bits = pan.value = 0;
++    pan.heard = true;
++}
++
++/* Called after every write to port I. */
++static void pan_pins(void)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    uint32_t was = pan.level, is = pan_read(), up, down;
++
++    /* Before the driver takes them the reset and supply pins float low. */
++    if (!pan_out(VDD)) is &= ~(1u << VDD);
++    if (!pan_out(RST)) is &= ~(1u << RST);
++    up = is & ~was; down = was & ~is;
++    pan.level = is;
++    if (up >> VDD & 1) pan_say("supply on");
++    if (down >> VDD & 1) { pan_say("supply off"); pan.woke = 0; pan.on = false; }
++    if (down >> RST & 1) { pan_say("reset"); pan.reset_low = now; pan.woke = 0; pan.on = false; }
++    if (up >> RST & 1) {
++        pan_say("out of reset");
++        if (!(is >> VDD & 1)) pan_say("BAD released without supply");
++        if (now - pan.reset_low < WAITED(1000000)) pan_say("BAD reset too short");
++        pan.reset_high = now;
++        pan.sum = 2166136261u;
++        pan.deaf = !pan.resets++ && getenv("H700_PANEL_DEAF");
++    }
++    if (down >> CS & 1) {
++        pan.bits = pan.value = 0;
++        if (is >> SCK & 1) pan_say("BAD clock high at chip select");
++        if (!(is >> RST & 1) || now - pan.reset_high < WAITED(10000000)) pan_say("BAD command too soon after reset");
++    }
++    if (up >> CS & 1) {
++        if (pan.bits && !pan.reading) pan_say("BAD frame ends inside a word");
++        pan.reading = pan.heard = false;
++    }
++    if (is >> CS & 1) return;
++    if (pan.heard && !pan_out(SDA) && !pan.reading) { pan.reading = true; pan.answer_bit = 0; pan.bits = 0; }
++    if (pan.reading) {
++        if (up >> SCK & 1) pan.bits = 1;
++        if (down >> SCK & 1 && pan.bits) pan.answer_bit++;
++    } else if (up >> SCK & 1) {
++        pan.value = pan.value << 1 | (is >> SDA & 1);
++        if (++pan.bits == 9) pan_word(now);
++    }
++}
++
++static void pan_start(void)
++{
++    const char *name = getenv("H700_PANEL");
++
++    if (name) pan.log = fopen(name, "w");
++    pan.timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, pan_do, NULL);
++    if (getenv("H700_PANEL_AWAKE")) {
++        REG(PI_CFG + 4) = 0x11777111;
++        REG(PI_DAT) = 1u << CS | 1u << RST | 1u << VDD;
++        pan.level = pan_read();
++        pan.woke = 1;
++        pan.reset_high = -1000000000;
++        pan.sum = 2166136261u;
++    }
++}
++
++/* The LCD controller's picture interrupt, 60 a second. Without it every change of picture waits 10 s. */
++#define TCON_GINT0 0x6511004
++#define TCON_SPI 0x40
++static QEMUTimer *tcon_timer;
++static void tcon_irq(void)
++{
++    uint32_t w = REG(TCON_GINT0);
++    qemu_set_irq(spi_in[TCON_SPI], (w >> 31 & w >> 15 & 1) != 0);
++}
++static void tcon_tick(void *o)
++{
++    if (REG(TCON_GINT0) >> 31) REG(TCON_GINT0) |= 1u << 15;
++    tcon_irq();
++    timer_mod(tcon_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 16666667);
++}
++
 +static uint64_t rd(void *o, hwaddr off, unsigned size)
 +{
 +    uint64_t a = RBASE + off;
@@ -54,10 +237,10 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    /* port data: pulled up, except the card-detect PF6 */
 +    case 0x300b010: case 0x300b034: case 0x300b058: case 0x300b07c:
 +    case 0x300b0a0: case 0x300b0c4: case 0x300b0e8: case 0x300b10c:
-+    case 0x300b130:
 +        w = 0xffffffff;
 +        if ((a & ~3ULL) == 0x300b0c4) w &= ~(1u << 6);
 +        break;
++    case PI_DAT: w = pan_read(); break;
 +    /* IOMMU self-clearing bits */
 +    case 0x30f0080: case 0x30f0090: case 0x30f0098: case 0x30f00a8:
 +        w = 0; break;
@@ -91,6 +274,74 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    qemu_irq_raise(spi_in[0x12]);
 +}
 +
++/*
++ * The watchdog: a system reset, of which the RTC words survive. The other
++ * registers go back to what the boot ROM's successor finds.
++ */
++static QEMUTimer *wdt;
++static void regs_reset(void);
++
++static void wdt_write(hwaddr a)
++{
++    static const int ms[] = { 500, 1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 14000, 16000 };
++    uint32_t mode = REG(0x30090b8);
++
++    if (!(mode & 1)) timer_del(wdt);
++    else if (a == 0x30090b0) timer_mod(wdt, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + ms[MIN(mode >> 4 & 15, 11)]);
++}
++
++static void wdt_bite(void *o)
++{
++    pan_say("watchdog");
++    regs_reset();
++    qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
++}
++
++/*
++ * H700_STATE=FILE: every register that is not zero when a loader hands over,
++ * which it tells by clearing its count of unfinished starts. Two loaders can
++ * then be compared by what they leave to Linux.
++ */
++static void state_dump(void)
++{
++    const char *name = getenv("H700_STATE");
++    FILE *file = name ? fopen(name, "w") : NULL;
++    uint32_t i;
++
++    if (!file) return;
++    for (i = 0; i < RSIZE / 4; i++) {
++        if (regs[i]) fprintf(file, "%08x %08x\n", (uint32_t)(RBASE + 4ull * i), regs[i]);
++    }
++    fclose(file);
++}
++
++/*
++ * The crypto engine, for its random numbers only: a task on any of its four
++ * channels fills its first target. H700_CE=silent: it never answers.
++ */
++#define CE 0x1904000
++static void ce_write(hwaddr a, uint32_t v)
++{
++    static uint32_t pending;
++    const char *how = getenv("H700_CE");
++    uint32_t task[11 + 14];     /* 8 words, 8 sources, the first target */
++
++    if (a == CE + 0x0c) {
++        pending &= ~v;
++        if (!pending) qemu_irq_lower(spi_in[91]);
++    } else if (a == CE + 0x10 && v & 1 && !(how && !strcmp(how, "silent"))) {
++        cpu_physical_memory_read((uint64_t)REG(CE) << 2, task, sizeof(task));
++        if ((task[1] & 0x7f) == 0x1c && task[7] <= 4096) {
++            g_autofree uint8_t *bytes = g_malloc(task[7]);
++            qemu_guest_getrandom_nofail(bytes, task[7]);
++            cpu_physical_memory_write((uint64_t)task[24] << 2, bytes, task[7]);
++            pending |= 1u << (task[0] & 3);
++            if (REG(CE + 8) & pending) qemu_irq_raise(spi_in[91]);
++        }
++    }
++    REG(CE + 0x0c) = pending;
++}
++
 +static void wr(void *o, hwaddr off, uint64_t v, unsigned size)
 +{
 +    uint64_t a = RBASE + off;
@@ -103,6 +354,12 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +            return;
 +        }
 +        *w = v;
++        if (a == 0x700000c) *w = 16000000u << 7 | (v & 3);  /* the RC oscillator, as measured */
++        if (a == 0x7000118 && !v) state_dump();
++        if (a >= 0x30090b0 && a <= 0x30090b8) wdt_write(a);
++        if (a >= PI_CFG && a <= PI_DAT) pan_pins();
++        if (a == TCON_GINT0) tcon_irq();
++        if (a >= CE && a <= CE + 0x10) ce_write(a, v);
 +        if (a == 0x5070004 && (v & (1 << 16))) {
 +            *w &= ~(1 << 16);
 +            timer_mod(adc_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 20000);
@@ -136,6 +393,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +{
 +    Axp *x = AXP(s);
 +    if (x->first) { x->ptr = v; x->first = false; return 0; }
++    if (getenv("H700_PMIC")) fprintf(stderr, "pmic %02x=%02x at %.1f\n", x->ptr, v, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1e6);
 +    if (x->ptr >= 0x48 && x->ptr <= 0x4c) x->r[x->ptr++] &= ~v;
 +    else x->r[x->ptr++] = v;
 +    return 0;
@@ -159,25 +417,46 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    .instance_init = axp_init, .class_init = axp_class,
 +};
 +
-+static void h700_init(MachineState *m)
-+{
-+    MemoryRegion *sys = get_system_memory(), *io = g_new0(MemoryRegion, 1);
-+    DeviceState *gic, *cpu[NCPU], *d;
-+    static const hwaddr mmc[] = { 0x4020000, 0x4021000, 0x4022000 };
-+    int i, j;
-+
-+    regs = g_malloc0(RSIZE);
 +#define R(a) regs[((a) - RBASE) >> 2]
++static void regs_reset(void)
++{
++    uint32_t word = R(0x7000118), i;
++
++    /* Most of it was never touched and takes no memory. */
++    for (i = 0; i < RSIZE / 4; i++)
++        if (regs[i]) regs[i] = 0;
++    R(0x7000118) = word;
 +    R(0x3001020) = 0xb8003100; R(0x3001010) = 0xb8003100; R(0x3001000) = 0xb8002900;
 +    R(0x3001028) = 0xb8003100; R(0x3001030) = 0xb8002301; R(0x3001040) = 0xb8006203;
 +    R(0x3001048) = 0xb8006203; R(0x3001060) = 0xb8002301; R(0x3001078) = 0xb8002301;
 +    R(0x3001500) = 0x03000001;
 +    R(0x7000000) = 0x4000 | 1 | (1 << 8);
 +    R(0x3000024) = 0x1823; R(0x7010250) = 0x10;
++}
++
++static void h700_init(MachineState *m)
++{
++    MemoryRegion *sys = get_system_memory(), *io = g_new0(MemoryRegion, 1), *sram = g_new0(MemoryRegion, 1);
++    DeviceState *gic, *cpu[NCPU], *d;
++    static const hwaddr mmc[] = { 0x4020000, 0x4021000, 0x4022000 };
++    int i, j;
++
++    regs = g_malloc0(RSIZE);
++    regs_reset();
++    /* U-Boot counts unfinished starts here (jump/README.md, safe mode). */
++    if (getenv("H700_UNFINISHED") && atoi(getenv("H700_UNFINISHED")))
++        R(0x7000118) = 0x42534600 | atoi(getenv("H700_UNFINISHED"));
++    wdt = timer_new_ms(QEMU_CLOCK_VIRTUAL, wdt_bite, NULL);
++    pan_start();
++    tcon_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tcon_tick, NULL);
++    tcon_tick(NULL);
 +    memory_region_init_io(io, NULL, &reg_ops, NULL, "h700-regs", RSIZE);
 +    memory_region_add_subregion_overlap(sys, RBASE, io, -10);
 +    adc_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, adc_done, NULL);
 +    memory_region_add_subregion(sys, 0x40000000, m->ram);
++    /* The first stage's memory. U-Boot reads its header there. */
++    memory_region_init_ram(sram, NULL, "h700-sram", 0x38000, &error_fatal);
++    memory_region_add_subregion(sys, 0x20000, sram);
 +
 +    for (i = 0; i < NCPU; i++) {
 +        Object *o = object_new(m->cpu_type);
@@ -352,7 +631,15 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  #endif /* ALLWINNER_I2C_H */
 --- a/hw/sd/allwinner-sdhost.c
 +++ b/hw/sd/allwinner-sdhost.c
-@@ -312,8 +312,9 @@
+@@ -21,6 +21,7 @@
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qemu/units.h"
++#include "qemu/timer.h"
+ #include "qapi/error.h"
+ #include "sysemu/blockdev.h"
+ #include "sysemu/dma.h"
+@@ -312,8 +313,9 @@
                      MEMTXATTRS_UNSPECIFIED);
      desc->status = le32_to_cpu(desc_words[0]);
      desc->size = le32_to_cpu(desc_words[1]);
@@ -364,7 +651,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  }
  
  static void write_descriptor(AwSdHostState *s, hwaddr desc_addr,
-@@ -322,8 +323,8 @@
+@@ -322,12 +324,14 @@
      uint32_t desc_words[4];
      desc_words[0] = cpu_to_le32(desc->status);
      desc_words[1] = cpu_to_le32(desc->size);
@@ -375,12 +662,164 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      dma_memory_write(&s->dma_as, desc_addr, &desc_words, sizeof(desc_words),
                       MEMTXATTRS_UNSPECIFIED);
  }
-@@ -388,7 +389,7 @@
+ 
++static bool losing;     /* H700_CARD_LOST, below */
++
+ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
+                                               hwaddr desc_addr,
+                                               TransferDescriptor *desc,
+@@ -371,7 +375,7 @@
+         /* Read from SD bus */
+         } else {
+             sdbus_read_data(&s->sdbus, buf, buf_bytes);
+-            dma_memory_write(&s->dma_as,
++            if (!losing) dma_memory_write(&s->dma_as,
+                              (desc->addr & DESC_SIZE_MASK) + num_done, buf,
+                              buf_bytes, MEMTXATTRS_UNSPECIFIED);
+         }
+@@ -385,12 +389,38 @@
+     return num_done;
+ }
+ 
++/*
++ * H700_CARD_LOST=SECTOR: the first DMA read over it ends as if all were well,
++ * and nothing reaches RAM.
++ */
++static void allwinner_sdhost_lose(AwSdHostState *s)
++{
++    static bool done;
++    const char *lost = getenv("H700_CARD_LOST");
++    uint32_t at = lost ? strtoul(lost, NULL, 0) : 0;
++
++    losing = at && !done && at >= s->command_arg && at < s->command_arg + s->byte_count / 512;
++    done |= losing;
++}
++
++/* H700_CARD_FAULT=SECTOR: the first DMA read over it never delivers anything. */
++static bool allwinner_sdhost_stalls(AwSdHostState *s)
++{
++    static bool done;
++    const char *fault = getenv("H700_CARD_FAULT");
++    uint32_t at = fault ? strtoul(fault, NULL, 0) : 0;
++
++    if (!at || done || at < s->command_arg || at >= s->command_arg + s->byte_count / 512) {
++        return false;
++    }
++    done = s->stalled = true;
++    return true;
++}
++
  static void allwinner_sdhost_dma(AwSdHostState *s)
  {
-     TransferDescriptor desc;
+-    TransferDescriptor desc;
 -    hwaddr desc_addr = s->desc_base;
 +    hwaddr desc_addr = (hwaddr)s->desc_base << 2;
      bool is_write = (s->command & SD_CMDR_WRITE);
-     uint32_t bytes_done = 0;
+-    uint32_t bytes_done = 0;
  
+     /* Check if DMA can be performed */
+     if (s->byte_count == 0 || s->block_size == 0 ||
+@@ -406,23 +436,41 @@
+         return;
+     }
+ 
+-    /* Process the DMA descriptors until all data is copied */
+-    while (s->byte_count > 0) {
+-        bytes_done = allwinner_sdhost_process_desc(s, desc_addr, &desc,
+-                                                   is_write, s->byte_count);
+-        allwinner_sdhost_update_transfer_cnt(s, bytes_done);
++    if (!is_write && allwinner_sdhost_stalls(s)) {
++        return;
++    }
++    if (!is_write) allwinner_sdhost_lose(s);
++    s->dma_next = desc_addr;
++    timer_mod(s->dma_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 300000);
++}
++
++/*
++ * One descriptor at a time, at the 23.8 MB/s of a 50 MHz four-line card.
++ * H700_CARD_SLOW divides that, to keep the device's balance between card and
++ * CPU, which is slower here too.
++ */
++static int allwinner_sdhost_slow(void)
++{
++    static int slow;
+ 
+-        if (bytes_done <= s->byte_count) {
+-            s->byte_count -= bytes_done;
+-        } else {
+-            s->byte_count = 0;
+-        }
++    if (!slow) slow = getenv("H700_CARD_SLOW") ? atoi(getenv("H700_CARD_SLOW")) : 1;
++    return slow;
++}
+ 
+-        if (desc.status & DESC_STATUS_LAST) {
+-            break;
+-        } else {
+-            desc_addr = desc.next;
+-        }
++static void allwinner_sdhost_dma_step(void *opaque)
++{
++    AwSdHostState *s = opaque;
++    TransferDescriptor desc;
++    bool is_write = (s->command & SD_CMDR_WRITE);
++    uint32_t bytes_done;
++
++    bytes_done = allwinner_sdhost_process_desc(s, s->dma_next, &desc, is_write, s->byte_count);
++    allwinner_sdhost_update_transfer_cnt(s, bytes_done);
++    s->byte_count -= MIN(bytes_done, s->byte_count);
++    if (s->byte_count && !(desc.status & DESC_STATUS_LAST)) {
++        s->dma_next = desc.next;
++        timer_mod(s->dma_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + bytes_done * 42ll * allwinner_sdhost_slow());
++        return;
+     }
+ 
+     /* Raise IRQ to signal DMA is completed */
+@@ -436,6 +484,8 @@
+     } else {
+         s->dmac_status |= SD_IDST_RECEIVE_IRQ;
+     }
++    allwinner_sdhost_auto_stop(s);
++    allwinner_sdhost_update_irq(s);
+ }
+ 
+ static uint32_t allwinner_sdhost_fifo_read(AwSdHostState *s)
+@@ -648,7 +698,8 @@
+         if (value & SD_CMDR_LOAD) {
+             allwinner_sdhost_send_command(s);
+             allwinner_sdhost_dma(s);
+-            allwinner_sdhost_auto_stop(s);
++            if (!timer_pending(s->dma_timer) && !s->stalled) allwinner_sdhost_auto_stop(s);
++            s->stalled = false;
+         }
+         allwinner_sdhost_update_irq(s);
+         break;
+@@ -818,6 +869,7 @@
+ {
+     AwSdHostState *s = AW_SDHOST(obj);
+ 
++    s->dma_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, allwinner_sdhost_dma_step, s);
+     qbus_init(&s->sdbus, sizeof(s->sdbus),
+               TYPE_AW_SDHOST_BUS, DEVICE(s), "sd-bus");
+ 
+@@ -844,6 +896,7 @@
+     AwSdHostState *s = AW_SDHOST(dev);
+     AwSdHostClass *sc = AW_SDHOST_GET_CLASS(s);
+ 
++    timer_del(s->dma_timer);
+     s->global_ctl = REG_SD_GCTL_RST;
+     s->clock_ctl = REG_SD_CKCR_RST;
+     s->timeout = REG_SD_TMOR_RST;
+--- a/include/hw/sd/allwinner-sdhost.h
++++ b/include/hw/sd/allwinner-sdhost.h
+@@ -109,6 +109,9 @@
+     uint32_t newtiming_debug;   /**< SD New Timing Debug */
+     uint32_t hardware_rst;      /**< Hardware Reset */
+     uint32_t dmac;              /**< Internal DMA Controller Control */
++    QEMUTimer *dma_timer;
++    uint64_t dma_next;
++    bool stalled;
+     uint32_t desc_base;         /**< Descriptor List Base Address */
+     uint32_t dmac_status;       /**< Internal DMA Controller Status */
+     uint32_t dmac_irq;          /**< Internal DMA Controller IRQ Enable */

@@ -1,0 +1,13 @@
+birdapp	1
+id	cloud
+number	1
+version	1.0
+name	Own cloud
+about	Saves on your own Nextcloud, NAS or WebDAV server
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/cloud
+row	manage.content.saves	OWN CLOUD
+needs	wifi
+on	after-game	bin/cloud-after
+on	online	auto	bin/cloud-after

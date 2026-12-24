@@ -46,6 +46,8 @@ apps_prepare_frontend_inputs() {
 # The caller has changed into the extracted RetroArch directory.
 apps_patch_frontend() {
     local recipe=$1 contract=$2 patch
+    # Achievements that the card answers (docs/ACHIEVEMENTS.md).
+    local cheevos=${CHEEVOS:-$recipe/../../apps/achievements}
     sed -i 's/g_drm_connector->modes\[i\].vrefresh);/drm_calc_refresh_rate(\&g_drm_connector->modes[i]));/' ../patches/0004-*.patch
     for patch in ../patches/*.patch; do recipe_git_apply "$patch"; done
     recipe_git_apply "$recipe/h700-pad.patch"
@@ -65,6 +67,10 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-pace.patch"
     recipe_git_apply "$recipe/bird-exact.patch"
     recipe_git_apply "$recipe/bird-input.patch"
+    recipe_git_apply "$recipe/bird-repeat.patch"
+    recipe_git_apply "$cheevos/emulator/retroarch.patch"
+    cp "$cheevos/emulator/bird-cheevos.h" .
+    cp "$cheevos/store.h" bird-cheevos-store.h
     cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" .
     python3 -B "$recipe/h700-pad.py" "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         "$contract/bird-device-contract.h" >tasks/bird_h700.h
@@ -216,7 +222,7 @@ check_frontend() (
 bluetooth_audio() (
     # These are loaded by the server even for an armhf client.
     # Do not expose codec headers to the general SDK or FFmpeg.
-    local stage=$work/codecs pw=/work/root/build/pipewire-1.2.8
+    local stage=$work/codecs pw=/work/root/build/pipewire-1.6.12
     mkdir -p "$stage"
     cd "$stage"
     unpack ldacbt ldac
@@ -260,7 +266,7 @@ find "$dest/usr/bin" "$dest/usr/lib" "$dest/usr/share/retroarch/filters" -type f
     \( -name '*.so*' -o -path "$dest/usr/bin/*" \) -exec "${prefix}strip" {} +
 check_frontend
 (cd "$dest" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
-pw=/work/root/build/pipewire-1.2.8
+pw=/work/root/build/pipewire-1.6.12
 "$cc" -std=gnu11 -mcpu=cortex-a53 -O2 -Wall -Werror -I"$pw/spa/include" -I"$pw/spa/plugins/bluez5" \
     /tools/a53/bluez-probe.c -o bluez-probe -ldl
 dir=/work/root/target/usr/lib
@@ -270,8 +276,8 @@ for codec in aac aptx ldac; do
 done >bluez-results
 # C/C reference vectors. Ignore the final wall-clock field only.
 diff -u <(cut -d" " -f1-5 bluez-results) - <<"VECTORS"
-aac 48000 32768 27690 6563a7e5
-aac 44100 32768 30105 615d6d7b
+aac 48000 32768 20673 b846e525
+aac 44100 32768 21851 fab174e0
 aptx 48000 32000 32000 d192b8e0
 aptx 44100 32000 32000 d192b8e0
 ldac 48000 12288 21536 a83623ad

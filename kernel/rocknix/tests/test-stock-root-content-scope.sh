@@ -1510,14 +1510,6 @@ publish_runner_state() { printf '%s\n' publish >>"$EVENTS"; }
 systemctl() { printf '%s\n' forbidden-systemctl >>"$EVENTS"; return 1; }
 NETWORK=/forbidden-network-helper
 usleep() { :; }
-if stop_portmaster_network before-offline; then
-	printf '%s\n' 'transferred ownership authorized an offline launch' >&2
-	exit 1
-fi
-[ "$PORTMASTER_NETWORK" -eq 1 ]
-[ "$(cat "$NETWORK_OWNER")" = newer-session ]
-printf '%s\n' lock unlock >"$CASE_DIR/expected"
-cmp "$CASE_DIR/expected" "$EVENTS"
 : >"$EVENTS"
 release_owned_resources_until_done
 [ "$SWAY_OWNED" -eq 0 ]
@@ -2693,6 +2685,85 @@ while ! python3 "$TMP/flock-probe.py" try-path \
 done
 [ "$NETWORK_FD_WAIT" -lt 500 ]
 
+# PortMaster opens while Wi-Fi connects: the start returns at once, the child
+# holds the lock until the helper is gone, and leaving early ends the helper.
+cat >"$NETWORK_FD_CASE/slow-helper" <<'EOF'
+#!/bin/sh
+trap 'echo ended >>"$BIRD_TEST_CALLS"; exit 143' TERM
+echo "$1" >>"$BIRD_TEST_CALLS"
+[ ! -e "$BIRD_TEST_CALLS.offline" ] || exit 69
+[ -e "$BIRD_TEST_CALLS.slow" ] || exit 0
+for _ in $(seq 1 400); do sleep 0.05; done
+EOF
+chmod 0755 "$NETWORK_FD_CASE/slow-helper"
+cat >"$NETWORK_FD_CASE/background.sh" <<'EOF'
+#!/bin/bash
+set -u
+. "$1"
+TIMEOUT_PROGRAM=$2 NETWORK=$3 LOCK=$4 PROBE=$5
+NETWORK_DIRECT_BOUND=30s NETWORK_DIRECT_HARD_BOUND=31s
+NETWORK_RESULT=$LOCK.result
+uptime_now() { echo 1.00; }
+trap 'echo parent-exit >>"$BIRD_TEST_CALLS"' EXIT
+exec 9>"$LOCK"
+flock -x 9
+start_network_behind_portmaster
+[ "$RESOURCE_LOCK_HELD" = 0 ] || exit 1
+if [ -e "$BIRD_TEST_CALLS.slow" ]; then
+	while ! grep -q start "$BIRD_TEST_CALLS" 2>/dev/null; do sleep 0.02; done
+	[ ! -e "$NETWORK_RESULT" ] || exit 2
+	! python3 "$PROBE" try-path "$LOCK" || exit 3
+	SECONDS=0
+	end_network_behind_portmaster
+	[ "$SECONDS" -le 3 ] || exit 4
+	grep -q ended "$BIRD_TEST_CALLS" || exit 5
+	[ "$(cat "$NETWORK_RESULT")" != 0 ] || exit 6
+else
+	wait "$PORTMASTER_NETWORK_PID"
+	cat "$NETWORK_RESULT"
+fi
+python3 "$PROBE" try-path "$LOCK" || exit 7
+EOF
+export BIRD_TEST_CALLS=$NETWORK_FD_CASE/calls
+run_background() {
+	rm -f "$BIRD_TEST_CALLS"*
+	[ "$1" = online ] || : >"$BIRD_TEST_CALLS.$1"
+	PATH="$TMP/bin:$PATH" bash "$NETWORK_FD_CASE/background.sh" "$NETWORK_BOUND_BODY" \
+		"$TIMEOUT_PROGRAM" "$NETWORK_FD_CASE/slow-helper" "$NETWORK_FD_CASE/background.lock" \
+		"$TMP/flock-probe.py"
+	[ "$(grep -c parent-exit "$BIRD_TEST_CALLS")" -eq 1 ]
+}
+run_background online | grep -qx 0
+run_background offline | grep -qx 69
+run_background slow >/dev/null
+unset BIRD_TEST_CALLS
+
+# PortMaster's compiled files survive a clean session only.
+sed -n '/^PORTMASTER_KEPT_PYCACHE=/,/^prepare_portmaster_battery_cache/p' "$RUNNER" |
+	sed '$d' >"$TMP/kept-cache.sh"
+(
+	BIRD_PORTMASTER_KEPT_PYCACHE=$TMP/kept/pycache
+	. "$TMP/kept-cache.sh"
+	mkdir -p "$TMP/kept/bin"
+	printf '%s\n' '#!/bin/sh' '[ ! -e "$0.fail" ]' >"$TMP/kept/bin/sync"
+	chmod 0755 "$TMP/kept/bin/sync"
+	PATH=$TMP/kept/bin:$PATH
+	open_portmaster_kept_cache
+	: >"$PORTMASTER_KEPT_PYCACHE/one.pyc"
+	close_portmaster_kept_cache
+	wait
+	open_portmaster_kept_cache
+	[ -e "$PORTMASTER_KEPT_PYCACHE/one.pyc" ]
+	[ ! -e "$PORTMASTER_KEPT_PYCACHE/whole" ]
+	# Power lost here, or a card that refused the sync: start afresh.
+	open_portmaster_kept_cache
+	[ -d "$PORTMASTER_KEPT_PYCACHE" ] && [ ! -e "$PORTMASTER_KEPT_PYCACHE/one.pyc" ]
+	: >"$TMP/kept/bin/sync.fail"
+	close_portmaster_kept_cache
+	wait
+	[ ! -e "$PORTMASTER_KEPT_PYCACHE/whole" ]
+)
+
 RUN_SELECTED_BODY=$TMP/run-selected-function.sh
 python3 - "$RUNNER" "$RUN_SELECTED_BODY" <<'PY'
 from pathlib import Path
@@ -2722,20 +2793,17 @@ start_portmaster_network() {
 		direct-fail) return 7 ;;
 		deadline) return 124 ;;
 		not-owned) PORTMASTER_NETWORK=0; return 69 ;;
-		offline|stop-failed) return 69 ;;
 	esac
+	[ "$1" = background ] || exit 1
 }
-stop_portmaster_network() {
-	[ "$1" = before-offline ] || exit 1
-	printf '%s\n' stop >>"$CASE_DIR/events"
-	[ "$MODE" != stop-failed ] || return 1
-	PORTMASTER_NETWORK=0
-}
+open_portmaster_kept_cache() { printf '%s\n' open >>"$CASE_DIR/events"; }
+close_portmaster_kept_cache() { printf '%s\n' close >>"$CASE_DIR/events"; }
+PORTMASTER_KEPT_PYCACHE=/kept
 prepare_portmaster_python_cache() { :; }
 prepare_portmaster_battery_cache() { :; }
 run_managed() {
-	[ "$*" = 'env XCOMPOSEFILE=/dev/null /usr/bin/start_portmaster.sh' ] || exit 1
-	sh -c 'echo "frontend ${PORTMASTER_CMDS:-online}"' >>"$CASE_DIR/events"
+	[ "$*" = 'env XCOMPOSEFILE=/dev/null PYTHONPYCACHEPREFIX=/kept PYTHONDONTWRITEBYTECODE= /usr/bin/start_portmaster.sh' ] || exit 1
+	printf '%s\n' frontend >>"$CASE_DIR/events"
 	return 0
 }
 : >"$CASE_DIR/events"
@@ -2747,19 +2815,14 @@ run_selected >"$CASE_DIR/output" 2>&1 || STATUS=$?
 case "$MODE" in
 	direct-fail) [ "$STATUS" = 7 ]; [ ! -s "$CASE_DIR/events" ] ;;
 	deadline) [ "$STATUS" = 124 ]; [ ! -s "$CASE_DIR/events" ] ;;
-	not-owned) [ "$STATUS" = 1 ]; [ ! -s "$CASE_DIR/events" ] ;;
-	stop-failed) [ "$STATUS" = 1 ]; [ "$(cat "$CASE_DIR/events")" = stop ] ;;
-	offline)
-		[ "$STATUS:$PORTMASTER_NETWORK" = 0:0 ]
-		printf '%s\n' stop 'frontend --offline --no-check' >"$CASE_DIR/expected"
-		cmp "$CASE_DIR/expected" "$CASE_DIR/events" ;;
+	not-owned) [ "$STATUS" = 69 ]; [ ! -s "$CASE_DIR/events" ] ;;
 	online)
 		[ "$STATUS:$PORTMASTER_NETWORK" = 0:1 ]
-		[ "$(cat "$CASE_DIR/events")" = 'frontend online' ] ;;
+		[ "$(tr '\n' ' ' <"$CASE_DIR/events")" = 'open frontend close ' ] ;;
 esac
 EOF
 chmod 0755 "$TMP/run-selected-network-harness.sh"
-for MODE in online offline stop-failed direct-fail deadline not-owned; do
+for MODE in online direct-fail deadline not-owned; do
 	RUN_SELECTED_CASE=$TMP/run-selected-$MODE
 	mkdir -p "$RUN_SELECTED_CASE"
 	"$TMP/run-selected-network-harness.sh" "$RUN_SELECTED_BODY" \
@@ -3244,8 +3307,8 @@ port_branch = source[port_start:port_end]
 prepare = port_branch.index('"$PORT_PREP"')
 cache_call = port_branch.index('prepare_portmaster_python_cache || return 1')
 battery_call = port_branch.index('prepare_portmaster_battery_cache || {')
-direct_network = port_branch.index('start_portmaster_network start')
-readiness_gate = port_branch.index('case "$PORTMASTER_NETWORK_STATUS" in')
+direct_network = port_branch.index('start_portmaster_network background')
+readiness_gate = port_branch.index('[ "$PORTMASTER_NETWORK_STATUS" -eq 0 ] ||')
 portmaster = port_branch.index('/usr/bin/start_portmaster.sh')
 wait = port_branch.index('wait_sway_ready', port_branch.index('prepare_port_launch ||'))
 assert cache_call < prepare < wait < battery_call < direct_network < readiness_gate < portmaster
@@ -3706,6 +3769,9 @@ uptime_now() { printf '%s\n' 1.00; }
 prepare_portmaster_python_cache() { printf '%s\n' pycache >>"$EVENTS"; }
 fixture_port_prep() { printf '%s\n' prep >>"$EVENTS"; return "${PREP_RESULT:-0}"; }
 prepare_portmaster_battery_cache() { printf '%s\n' battery >>"$EVENTS"; }
+open_portmaster_kept_cache() { :; }
+close_portmaster_kept_cache() { :; }
+PORTMASTER_KEPT_PYCACHE=/kept
 start_portmaster_network() { printf '%s\n' network >>"$EVENTS"; }
 CONTENT='/storage/roms/ports/Example Game.sh'
 PREFIX='stage-sway-start-request sway-request stage-services-start services pycache prep'

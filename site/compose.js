@@ -3,7 +3,7 @@
 // The parts are pieces of one finished image that holds every pack, made by
 // kernel/rocknix/provision/card_parts.py. Gzip files can be joined end to end,
 // so nothing is unpacked. A pack nobody chose becomes zeros. Only the clusters
-// that list files or hold the choices are changed.
+// that list files or hold the choices and the home tiles are changed.
 var birdCompose = (function () {
   "use strict";
 
@@ -24,12 +24,28 @@ var birdCompose = (function () {
     }));
   }
 
+  // Apps are cut out of the image like packs, as app:ID.
+  function pieces(plan) {
+    var all = Object.assign({}, plan.packs);
+    Object.keys(plan.apps || {}).forEach(function (id) { all["app:" + id] = plan.apps[id]; });
+    return all;
+  }
+
+  // Bird/apps/installed.tsv for these apps (docs/APPS.md). A line nobody reads
+  // fills the room, since the last one has to be the count.
+  function apps(plan, ids) {
+    var lines = [].concat.apply([], ids.slice().sort().map(function (id) { return plan.apps[id].lines; }));
+    var text = "bird-apps 1\n" + lines.concat("pad\t").join("\n"), end = "\nend\t" + (lines.length + 1) + "\n";
+    return text.padEnd(plan.list[1] - end.length) + end;
+  }
+
   // Edits one plain part in place. All offsets are the whole image's.
-  function edit(bytes, at, plan, chosen, choices) {
+  function edit(bytes, at, plan, chosen, texts) {
     function inside(offset) { return offset >= at && offset < at + bytes.length; }
-    Object.keys(plan.packs).forEach(function (id) {
+    var packs = pieces(plan);
+    Object.keys(packs).forEach(function (id) {
       if (chosen.includes(id)) return;
-      var pack = plan.packs[id];
+      var pack = packs[id];
       // exFAT marks a removed file by clearing the top bit of each entry.
       pack.entries.forEach(function (offset) { if (inside(offset)) bytes[offset - at] &= 0x7f; });
       for (var i = 0, bit = pack.bits[1]; i < pack.bits[2]; i++, bit++) {
@@ -37,20 +53,28 @@ var birdCompose = (function () {
         if (inside(offset)) bytes[offset - at] &= ~(1 << (bit & 7));
       }
     });
-    if (inside(plan.choices[0])) {
-      var room = bytes.subarray(plan.choices[0] - at, plan.choices[0] - at + plan.choices[1]);
-      if (choices.length > room.length) fail("Too many choices for the card");
+    Object.keys(texts).forEach(function (file) {
+      var place = plan[file];
+      if (!inside(place[0])) return;
+      var room = bytes.subarray(place[0] - at, place[0] - at + place[1]);
       room.fill(32);
-      room.set(choices);
+      room.set(texts[file]);
       room[room.length - 1] = 10;
-    }
+    });
   }
 
+  // chosen: packs, and apps as app:ID. texts is { choices, tiles, list }: what
+  // goes into those files of the card.
   // read(file) resolves to an ArrayBuffer. Resolves to the .img.gz as a Blob.
-  function compose(plan, chosen, choicesText, read, progress) {
+  function compose(plan, chosen, texts, read, progress) {
     if (plan.schema !== 1) fail("Unknown card format");
-    chosen.forEach(function (id) { if (!Object.hasOwn(plan.packs, id)) fail(id + " isn't in this version"); });
-    var choices = new TextEncoder().encode(choicesText);
+    var packs = pieces(plan);
+    chosen.forEach(function (id) { if (!Object.hasOwn(packs, id)) fail(id + " isn't in this version"); });
+    var bodies = {};
+    Object.keys(texts).forEach(function (file) {
+      bodies[file] = new TextEncoder().encode(texts[file]);
+      if (bodies[file].length > plan[file][1]) fail("Too many choices for the card");
+    });
     var wanted = plan.parts.filter(function (p) { return !p.pack || chosen.includes(p.pack); });
     var total = wanted.reduce(function (n, p) { return n + p.bytes; }, 0), done = 0;
     var out = [];
@@ -66,7 +90,7 @@ var birdCompose = (function () {
             if (progress) progress(done, total);
             if (part.at === undefined) return new Blob([body]);
             var bytes = new Uint8Array(body);
-            edit(bytes, part.at, plan, chosen, choices);
+            edit(bytes, part.at, plan, chosen, bodies);
             return gzip(new Blob([bytes]).stream());
           });
         });
@@ -74,5 +98,5 @@ var birdCompose = (function () {
     }, Promise.resolve()).then(function () { return new Blob(out, { type: "application/gzip" }); });
   }
 
-  return { compose: compose };
+  return { compose: compose, apps: apps };
 })();

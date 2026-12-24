@@ -17,7 +17,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-PARTS = ("offline.py", "components.py", "layout.py", "handheld.py", "pack-mount.sh")
+PARTS = ("offline.py", "components.py", "layout.py", "handheld.py", "pack-mount.sh", "card_map.py",
+         "themes.py")
 sys.path.append(str(ROOT/"kernel/rocknix/provision"))  # On the device they sit beside this file.
 
 
@@ -38,11 +39,36 @@ def extents(path):
     return runs
 
 
-def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/bird-data"),
-           disk="/dev/mmcblk0", cmdline=Path("/proc/cmdline"), power=Path("/sys/class/power_supply/battery")):
+def receive(stream, into):
+    """Unpack the build. tar would leave its blocks marked free on the card until
+    long after: here each file's are marked before anything fills them."""
+    import tarfile
     import offline as u
-    from handheld import Writable, check_loader
-    check_loader(disk, u.LOADER_BYTES, u.LOADER)
+    with tarfile.open(fileobj=stream, mode="r|") as archive:
+        for member in archive:
+            path = into/member.name
+            u.require((member.isdir() or member.isfile()) and ".." not in Path(member.name).parts
+                      and into in path.parents, "unsafe name in the build")
+            if member.isdir():
+                path.mkdir(parents=True, exist_ok=True)
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with archive.extractfile(member) as source, path.open("xb") as out:
+                out.truncate(member.size)
+                u.sync_volume(path.parent)
+                shutil.copyfileobj(source, out, 1 << 20)
+
+
+def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/bird-data"),
+           disk="/dev/mmcblk0", volume="/dev/mmcblk0p2", cmdline=Path("/proc/cmdline"), power=Path("/sys/class/power_supply/battery")):
+    import offline as u
+    import themes
+    from handheld import Writable, check_files, check_loader
+    loader = check_loader(disk)
+    check_files(volume, data)
+    if action == "receive":
+        u.clear(incoming)  # Left by a power cut.
+        return receive(sys.stdin.buffer, incoming)
     u.require(int((power/"capacity").read_text()) >= 20, "battery below 20%")
     running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
     if action == "accept":
@@ -50,14 +76,21 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
         u.require(u.selected(flash/u.SELECTOR) == running, "restart into the new build before accepting it")
     with Writable(flash, Path("/run/bird-update/flash")) as bird:
         if action == "install":
-            result = u.install_build(bird, data, incoming, public)
+            theme = themes.chosen(bird)
+            result = u.install_build(bird, data, incoming, public, loader=loader)
+            if theme:  # Or the new build starts with its own menu.
+                try:
+                    why = themes.renew(bird, data, result["release"], Path("/run/bird-update"), theme[0])
+                except (OSError, ValueError) as error:  # The update itself is done.
+                    why = str(error)
+                result["theme"] = why or "kept"
         else:
             result = {"accept": u.accept_build, "revert": u.revert_build}[action](bird, data, public)
         kernel = u.paths(bird, data, result["release"])[0]/"KERNEL"
         result["kernel_extents"] = extents(kernel)
     result["running"] = running
     if action == "install":
-        shutil.rmtree(incoming)
+        u.clear(incoming)
     print(u.encode(result).decode())
 
 
@@ -69,21 +102,28 @@ def host(action, *args):
     def ssh(command, **kwargs):
         subprocess.run([usb, "ssh", command], check=True, **kwargs)
 
-    def send(folder, names, into):
+    def send(folder, names, command):
         tar = subprocess.Popen(["tar", "--format", "ustar", "-cf", "-", "-C", folder, *names], stdout=subprocess.PIPE,
                                env=dict(os.environ, COPYFILE_DISABLE="1"))
-        ssh(f"rm -rf {into} && mkdir -p {into} && tar -xf - -C {into}", stdin=tar.stdout)
+        ssh(command, stdin=tar.stdout)
         if tar.wait():
             raise SystemExit("could not read the files to send")
 
-    send(ROOT/"kernel/rocknix/provision", PARTS, work+"/tool")
+    def tool(action):
+        return f"python3 -B {work}/tool/bird-update.py --device {action} {work}/tool/key.pub {incoming}"
+
+    ssh(f"rm -rf {work}/tool", stdin=subprocess.DEVNULL)
+    send(ROOT/"kernel/rocknix/provision", PARTS, f"mkdir -p {work}/tool && tar -xf - -C {work}/tool")
     ssh(f"cat >{work}/tool/bird-update.py", stdin=Path(__file__).open("rb"))
     ssh(f"cat >{work}/tool/catalog.json", stdin=(ROOT/"site/catalog.json").open("rb"))
     ssh(f"cat >{work}/tool/key.pub", stdin=public.open("rb"))
     if action == "install":
-        send(args[0], sorted(p.name for p in Path(args[0]).iterdir()), incoming)
-    ssh(f"python3 -B {work}/tool/bird-update.py --device {action} {work}/tool/key.pub {incoming}; "
-        f"code=$?; rm -rf {work}/tool; exit $code", stdin=subprocess.DEVNULL)
+        # Never rm: after a power cut a save may have its blocks by now.
+        send(args[0], sorted(p.name for p in Path(args[0]).iterdir()), tool("receive"))
+    try:
+        ssh(tool(action), stdin=subprocess.DEVNULL)
+    finally:
+        subprocess.run([usb, "ssh", f"rm -rf {work}/tool"], stdin=subprocess.DEVNULL)
 
 
 def main(argv):

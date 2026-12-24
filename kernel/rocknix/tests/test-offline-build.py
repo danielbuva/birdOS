@@ -35,7 +35,7 @@ CONFIG_RECORD = [len(IMPORTED_CONFIG), hashlib.sha256(IMPORTED_CONFIG).hexdigest
 
 def death(argv, operation, nth):
     """Run the CLI and exit without cleanup at the nth call of one file operation."""
-    owner = {"mkdir": Path, "unlink": Path, "rmdir": Path, "copyfileobj": shutil}.get(operation, os)
+    owner = {"mkdir": Path, "unlink": Path, "copyfileobj": shutil}.get(operation, os)
     original = getattr(owner, operation)
     calls = 0
 
@@ -153,6 +153,100 @@ class Placing(BuildFixture):
         self.assertFalse((boot/u.GAP).exists())
 
 
+@unittest.skipUnless(sys.platform == "linux", "exchanging two files is Linux's")
+class Exchanging(BuildFixture):
+    """BIRD is FAT, where a rename over a file is not one step on the card. The
+    writes themselves are checked by tools/cloud/check-update-writes.py."""
+    def setUp(self):
+        super().setUp()
+        fake = patch.object(u, "on_fat", lambda path: self.flash in Path(path).parents)
+        fake.start()
+        self.addCleanup(fake.stop)
+        self.leftovers = (u.SCRATCH, u.GAP, "FSCK0000.REC")
+
+    def clean(self):
+        self.assertEqual([p for p in self.flash.rglob("*") if p.name in self.leftovers], [])
+
+    def test_nothing_is_ever_renamed_over_a_file_on_bird(self):
+        v2, replace = self.bundle("v2", 2, 1), os.replace
+
+        def checked(source, target):
+            self.assertFalse(self.flash in Path(target).parents and os.path.lexists(target), target)
+            replace(source, target)
+        with patch.object(os, "replace", checked):
+            u.install_build(self.flash, self.data, v2, self.pub)
+            self.assertEqual(self.active(), "v2")
+            u.revert_build(self.flash, self.data, self.pub)
+            self.assertEqual(self.active(), "v1")
+            u.install_build(self.flash, self.data, v2, self.pub)
+            u.accept_build(self.flash, self.data, self.pub)
+            (self.flash/"bird-releases/v2/KERNEL").write_bytes(b"rot")
+            (self.flash/u.SELECTOR).write_bytes(b"")
+            u.repair_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(self.active(), "v2")
+        self.clean()
+
+    def test_a_refused_exchange_stops_before_the_first_change(self):
+        v2 = self.bundle("v2", 2, 1)
+
+        def refused(*names):
+            raise ValueError("this system can not replace a file safely")
+
+        def unchanged(action, *args):
+            before = [u.inventory(root) for root in (self.flash, self.data)]
+            with patch.object(u, "exchange", refused), self.assertRaisesRegex(ValueError, "replace a file safely"):
+                action(self.flash, self.data, *args)
+            self.assertEqual([u.inventory(root) for root in (self.flash, self.data)], before)
+        unchanged(u.install_build, v2, self.pub)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        unchanged(u.revert_build, self.pub)
+        u.accept_build(self.flash, self.data, self.pub)
+        (self.flash/"bird-releases/v2/KERNEL").write_bytes(b"rot")
+        unchanged(u.repair_build, v2, self.pub)
+
+    def test_what_a_cut_leaves_is_gone_after_the_next_step(self):
+        v2 = self.bundle("v2", 2, 1)
+        steps = ((u.install_build, v2, self.pub), (u.revert_build, self.pub), (u.install_build, v2, self.pub),
+                 (u.accept_build, self.pub), (u.install_build, v2, self.pub), (u.repair_build, v2, self.pub))
+        for step, *args in steps:
+            for name in ("extlinux/"+u.SCRATCH, "bird-releases/"+u.SCRATCH, "bird-releases/"+u.GAP, "FSCK0000.REC"):
+                put(self.flash, name, b"left")
+            step(self.flash, self.data, *args)
+            self.clean()
+
+    def test_a_folder_with_a_nameless_file_goes_out_of_the_way(self):
+        rmdir, home = os.rmdir, self.data/"Bird/incoming"
+
+        def held(path, *args, **kwargs):
+            if Path(path).name == "held":
+                raise OSError(39, "Directory not empty")
+            rmdir(path, *args, **kwargs)
+        for number in (1, 2):
+            put(home, "update/held/file", b"x")
+            with patch.object(os, "rmdir", held):
+                u.clear(home/"update")
+            self.assertEqual(sorted(p.name for p in home.parent.glob(".lost-*")),
+                             [f".lost-{n}" for n in range(1, number+1)])
+            self.assertEqual(list(home.iterdir()), [])
+        # A file that is listed and stays is another fault.
+        put(home, "update/file", b"x")
+        with patch.object(os, "unlink", side_effect=PermissionError), self.assertRaises(PermissionError):
+            u.clear(home/"update")
+        self.assertTrue((home/"update/file").exists())
+
+    def test_the_old_selector_stays_until_the_new_one_is_on_the_card(self):
+        old, synced = (self.flash/u.SELECTOR).read_bytes(), u.sync_volume
+        scratch, seen = self.flash/"extlinux"/u.SCRATCH, []
+
+        def sync(path):
+            synced(path)
+            if scratch.exists():
+                seen.append((scratch.read_bytes() == old, (self.flash/u.SELECTOR).read_bytes() == old))
+        with patch.object(u, "sync_volume", sync):
+            u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        self.assertEqual(seen, [(False, True), (True, False)])
+
+
 class Retiring(BuildFixture):
     def test_a_damaged_old_build_is_still_deleted_but_not_a_changed_length(self):
         u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
@@ -162,6 +256,8 @@ class Retiring(BuildFixture):
         with self.assertRaisesRegex(ValueError, "changed retirement candidate"):
             u.accept_build(self.flash, self.data, self.pub)
         system.write_bytes(bytes(len(body)))
+        # What the check at start-up makes of a file whose deletion was cut.
+        (u.paths(self.flash, self.data, "v1")[0]/"KERNEL").write_bytes(b"")
         u.accept_build(self.flash, self.data, self.pub)
         self.assertEqual(u.stored_builds(self.data), ["v2"])
 
@@ -412,6 +508,37 @@ class OneBuild(BuildFixture):
         u.install_build(self.flash, self.data, v2, self.pub)
         self.assertEqual(self.active(), "v2")
 
+    def test_half_a_description_does_not_stop_the_next_update(self):
+        """A cut between build.json and build.sig, or while an older one is deleted."""
+        v2, v3 = self.bundle("v2", 2, 1), self.bundle("v3", 3, 1)
+
+        def stop(at):
+            count = [0]
+
+            def step(path, synced=u.sync_volume):
+                synced(path)
+                count[0] += 1
+                if count[0] == at:
+                    raise InterruptedError
+            return patch.object(u, "sync_volume", step)
+        for member in u.BUILD_MEMBERS:
+            for at in range(1, 40):
+                u.install_build(self.flash, self.data, v2, self.pub)
+                u.revert_build(self.flash, self.data, self.pub)
+                (self.data/f"Bird/runtime/v2.{member}").unlink()
+                with self.assertRaisesRegex(ValueError, "previous update first"):
+                    u.install_build(self.flash, self.data, v3, self.pub)
+                with stop(at), contextlib.suppress(InterruptedError):
+                    u.accept_build(self.flash, self.data, self.pub)
+                    break  # Not cut any more.
+                u.accept_build(self.flash, self.data, self.pub)
+            self.assertGreater(at, 5)
+            self.assertEqual(u.stored_builds(self.data), ["v1"])
+            self.assertEqual([p.name for root in u.paths(self.flash, self.data, "v1")
+                              for p in root.parent.iterdir() if p.is_dir()], ["v1", "v1"])
+        u.install_build(self.flash, self.data, v3, self.pub)
+        self.assertEqual(self.active(), "v3")
+
     def test_either_trusted_key(self):
         for number, key in ((2, self.spare), (3, self.key)):
             bundle = self.bundle(f"v{number}", number, number-1, key=key)
@@ -475,12 +602,23 @@ class OneBuild(BuildFixture):
                 subprocess.run(["openssl", "pkey", "-in", root/"e", "-pubout", "-out", root/"p"], check=True)
                 refused("RSA public keys", body, sig, root/"p")
 
-    def test_a_build_names_the_one_loader(self):
-        path = self.root/"other"
-        fixture(path/"boot", path/"runtime", "v2", ["music"])
-        with patch.object(u, "LOADER", "0"*64):
-            u.sign_build(path, self.key, 2, 1)
-        self.assertRaisesRegex(ValueError, "not signed for this loader", u.verify_build, path, self.pub)
+    def test_a_build_names_its_loaders(self):
+        first, second, *_ = u.LOADERS
+        self.assertEqual(first, u.LOADER)
+        path = self.bundle("v2", 2, 1)
+        for loader in u.LOADERS:
+            self.assertEqual(set(u.verify_build(path, self.pub, loader)["loaders"]), set(u.LOADERS))
+        for release, only, other in (("v3", first, second), ("v4", second, first)):
+            with patch.object(u, "LOADERS", {only: 1}):
+                path = self.bundle(release, 3, 1)
+            u.verify_build(path, self.pub, only)
+            before = u.inventory(self.root)
+            for refused in (other, "0"*64):
+                self.assertRaisesRegex(ValueError, "not signed for this card's loader", u.install_build,
+                                       self.flash, self.data, path, self.pub, loader=refused)
+                self.assertRaisesRegex(ValueError, "not signed for this card's loader", u.repair_build,
+                                       self.flash, self.data, path, self.pub, loader=refused)
+            self.assertEqual(u.inventory(self.root), before)
 
     def test_refusals_leave_the_card_unchanged(self):
         before = u.inventory(self.root)
@@ -587,7 +725,7 @@ class OneBuild(BuildFixture):
                 shutil.rmtree(self.root/part)
                 shutil.copytree(snapshot/part, self.root/part)
 
-        cuts = 0
+        cuts, died = 0, set()
         for action, end in (("build-install", "v2"), ("build-revert", "v1"),
                             ("build-install", "v2"), ("build-accept", "v2")):
             argv = [action, str(self.flash), str(self.data)] + (
@@ -605,6 +743,7 @@ class OneBuild(BuildFixture):
                     if code == 0:
                         break
                     cuts += 1
+                    died.add((action, operation))
                     # After any death one intact build is selected, and
                     # running the same command again finishes the job.
                     self.assertIn(self.active(), ("v1", "v2"), (action, operation, nth))
@@ -620,6 +759,7 @@ class OneBuild(BuildFixture):
             self.assertFalse(list(root.rglob(u.SCRATCH)))
             self.assertFalse(list(root.rglob("*.installing")))
         self.assertGreater(cuts, 20)
+        self.assertIn(("build-accept", "rmdir"), died)  # Also where rmtree does it.
         print(f"{cuts} process deaths: install, switch back, install, accept")
 
     def test_cli(self):

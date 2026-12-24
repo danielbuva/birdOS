@@ -349,7 +349,7 @@ if [ -f /run/bird/boot-watchdog-disarmed ]; then
     test -f /var/log/boot.log
     if grep -q 'Bird autostart step failed:' /var/log/boot.log; then exit 1; fi
     grep -qx 'system.suspendmode=off' /storage/.config/system/configs/system.cfg
-    /flash/bird/bird-policy-check /flash/bird/bird-sleep.conf /storage/.config/sleep.conf.d/sleep.conf
+    cmp /flash/bird/bird-sleep.conf /storage/.config/sleep.conf.d/sleep.conf
     test -x /usr/bin/suspendmode
 fi
 # bird-init is PID 1 (docs/SUPERVISOR.md): the bus starts only on request.
@@ -498,10 +498,12 @@ pactl info
 LD_BIND_NOW=1 /usr/bin/retroarch --version
 test -x /usr/bin/bird-scope
 test -x /usr/bin/bird-gain
+test -x /usr/bin/bird-store
 test -x /usr/bin/bird-standby
 test -x /usr/bin/bird-crashlog
 test -x /usr/bin/bird-dim
 test -x /usr/bin/bird-ready
+test -x /usr/bin/bird-phone
 if [ -e /flash/bird/check-saves.py ]; then
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py --buttons
@@ -624,6 +626,11 @@ for path in paths:
         os._exit(0)
     assert os.waitpid(pid, 0)[1] == 0, path
 PORT_LIBS
+        # What ports expect in any system: OpenAL with sound, SDL2_gfx, zip.
+        python3 -B -c 'import ctypes
+for name in ("libopenal.so.1", "libSDL2_gfx-1.0.so.0"):
+    ctypes.CDLL(name, mode=2)'
+        (cd /tmp && echo port >zipped.txt && zip -q port.zip zipped.txt && unzip -p port.zip | grep -qx port)
     fi
     # The fresh seed omits PPSSPP until first use. The unconfigured guest
     # imports defaults during its existing rsync. Test both lifecycles.
@@ -677,6 +684,10 @@ if [ -e /flash/bird/providers ] && [ ! -e /flash/bird/native ]; then
     test -x PortMaster/gptokeyb
     /flash/bird/prepare-ports.sh | grep -F 'cached ready'
     cd PortMaster
+    # The network wait loads by itself from outside PortMaster's files.
+    echo 7 >/tmp/network-result
+    BIRD_NETWORK_RESULT=/tmp/network-result PYTHONPATH=/usr/lib/bird-portmaster python3 -B -c \
+        'import socket, sitecustomize; assert socket.getaddrinfo is sitecustomize._getaddrinfo'
     PYSDL2_DLL_PATH=/usr/lib PYTHONPATH=pylibs:exlibs python3 -B -c \
         'import ctypes, sqlite3, ssl, requests, png, sdl2.ext, sdl2.sdlimage, sdl2.sdlmixer, sdl2.sdlttf, harbourmaster
 from harbourmaster.config import HM_DEFAULT_PORTS_DIR
@@ -728,9 +739,9 @@ echo '# keep' >/storage/.config/retroarch/retroarch.cfg
 echo '# retained' >/storage/.config/system.d/fixture.conf
 # A previous transient boot left this systemd marker underneath its bind.
 echo uninitialized >/storage/.cache/systemd-machine-id
+/bird-early.sh root-ready || error storage-anchor
 prepare_sysroot
-/bird-early.sh root-ready
-test -s /run/bird/boot-watchdog-disarmed
+echo storage-anchor-ready >/run/bird/boot-watchdog-disarmed
 # One volume script for both display trees (docs/HDMI.md).
 ! "$B" grep -q -i hdmi_sense /sysroot/flash/bird/bird-volume.sh
 for script in bird-fixed-gpu-overclock bird-fixed-performance bird-fixed-rumble bird-fixed-turbo bird-volume; do
@@ -741,10 +752,25 @@ for unit in essway input powerstate rocknix-report-stats; do : >/run/bird/mask/$
 "$B" cp /check /run/bird/check
 "$B" cp /media-check/* /run/bird/
 "$B" mount --bind /bird-init-check /sysroot/usr/lib/systemd/systemd
-for dir in dev sys proc run; do "$B" mount --move /$dir /sysroot/$dir; done
-"$B" chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup
-exec "$B" switch_root /sysroot /usr/lib/systemd/systemd
+SHIPPED_HANDOVER
 """
+# Files the test puts on the card. Without them it is the usual card, whose
+# kernel overlays /init links itself (bird-overlay-base.sh).
+OWN_FILES = (b"echo fixture >/storage/.config/firmware/test.bin\n",
+             b"echo 'birdos:fixture' >/storage/.config/hwdb.d/90-test.hwdb\n",
+             b"echo ' BIRD_TEST=present' >>/storage/.config/hwdb.d/90-test.hwdb\n")
+
+
+def shipped_handover(oracle, overlay):
+    """The last part of the packaged /init: moves, kernel overlays, switch_root."""
+    init = oracle["extract"](overlay, "init")
+    if init.startswith(b"\x7fELF"):
+        init = oracle["extract"](overlay, "bird-init-shell")
+    _, tail = init.split(b"\nBOOT_STEP=final\n")
+    tail, _ = tail.split(b'\nerror "switch_root"')
+    if tail.count(b"switch_root /sysroot /usr/lib/systemd/systemd") != 1 or b"bird_overlay_base /sysroot" not in tail:
+        raise ValueError("unexpected end of /init")
+    return tail
 
 # bird-init as the real PID 1 (docs/SUPERVISOR.md), bound over systemd and its
 # two clients in this guest only. The masks stand in for the same hardware
@@ -771,7 +797,7 @@ ip -o addr show dev lo | grep -q 'inet 127.0.0.1/8'
 cat /var/log/boot.log || :
 if grep -q 'Bird autostart step failed:' /var/log/boot.log; then exit 1; fi
 for unit in bird-mounts bird-dev bird-dev-watch pipewire seatd \
-            rocknix-automount bird-prepare-profiles rocknix-autostart; do
+            rocknix-automount rocknix-autostart; do
     systemctl is-active "$unit"
 done
 # The bus and the network stack start only on request.
@@ -847,7 +873,7 @@ def append_spare(archive, image, used):
         out.write(trailer + bytes(-(len(header) + used + len(trailer)) % 512))
 
 
-def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None, lab_usb=None, bird_init=None):
+def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None, lab_usb=None, bird_init=None, clean=False):
     recipe = runpy.run_path(str(Path(__file__).with_name("check-boot.py")))
     native = expected == "v6.23-native"
     prepare, enter = PREPARE, ENTER
@@ -871,10 +897,17 @@ def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None, la
         prepare = prepare.replace(b"source-test", expected.encode()).replace(
             b"MUOS/runtime/ROCKNIX-STORAGE", b"Bird/runtime/storage.ext4")
     if bird_init:
-        switch = b'for dir in dev sys proc run; do'
+        switch = b'SHIPPED_HANDOVER'
         if enter.count(switch) != 1:
             raise ValueError("unexpected handoff entry")
         enter = enter.replace(switch, BIRD_INIT_ENTER.lstrip(b"\n") + switch)
+    if clean:
+        for line in OWN_FILES:
+            if enter.count(line) != 1:
+                raise ValueError("unexpected card fixture")
+            enter = enter.replace(line, b"")
+    enter = enter.replace(b"SHIPPED_HANDOVER", shipped_handover(
+        recipe["oracle"], boot / "overlay/card/bird-initramfs.cpio.gz"))
     release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(prepare, enter))
     if release != expected:
         raise ValueError("only the private source fixture can enter this guest")
@@ -912,6 +945,11 @@ grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run
         # The same check requires the 32-bit parts exactly when it gets this.
         probe = probe.replace(b"/flash/bird/multilib", b"/run/bird/multilib")
         buf.extend(record("media-check/multilib", b""))
+    direct = b"bird-handoff mark=overlays-direct"
+    way = b"/usr/bin/busybox dmesg | grep -q '" + direct + b"'\n"
+    if probe.count(b"set -ex\n") != 1:
+        raise ValueError("unexpected guest probe")
+    probe = probe.replace(b"set -ex\n", b"set -ex\n" + (way if clean else b"! " + way.rstrip() + b" || exit 1\n"), 1)
     if lab_usb:
         check = b"echo '" + hashlib.sha256(key).hexdigest().encode() + b"  /run/bird/guest-owner' | sha256sum -c -\n"
         if probe.count(b"set -ex\n") != 1 or b"10.55.0." not in probe:
@@ -962,7 +1000,8 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
     buf.extend(record("bird", mode=0o40755))
     for name in ("090-ui_service", "999-export", "bird-controller-profile", "bird-autostart",
                  "bird-fixed-platform.sh", "bird-fixed-controller.sh", "bird-fixed-setup.sh",
-                 "bird-fixed-sway.sh", "bird-fixed-logging.sh", "fixed-storage.sh"):
+                 "bird-fixed-sway.sh", "bird-fixed-logging.sh", "fixed-storage.sh",
+                 "bird-storage-policy.sh"):
         buf.extend(record("bird/" + name, (STOCK / name).read_bytes(), 0o100755))
     for name in ("bird-fixed-gpu-overclock.sh", "bird-fixed-performance.sh",
                  "bird-restore-suspend-policy.sh", "bird-fixed-pico8.sh", "bird-fixed-rumble.sh",
@@ -1085,9 +1124,13 @@ if __name__ == "__main__":
     parser.add_argument("--bird-init", metavar="DIR",
                         help="handoff to bird-init and bird-dev from DIR, built with "
                              "BIRD_INIT_CHECK=/run/bird/check-bird and BIRD_DEV=/run/bird/bird-dev")
+    parser.add_argument("--clean", action="store_true",
+                        help="hand over with no firmware or hardware rules of the owner's on the card")
     parser.add_argument("--spare", nargs=2, metavar=("IMAGE", "USED"),
                         help="boot the populated extent of a freshly assembled multilib image")
     args = parser.parse_args()
+    if args.clean and (not args.handoff or args.spare):
+        parser.error("clean belongs to the plain handoff")
     if args.lab_usb and not args.spare:
         parser.error("--lab-usb requires a spare image")
     if args.spare and not (args.handoff and args.multilib and args.release):
@@ -1114,7 +1157,7 @@ if __name__ == "__main__":
                 sectors = image.stat().st_size // 512
                 append += " rootfstype=ramfs"
             archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib, args.packs, sectors,
-                                               args.lab_usb, args.bird_init))
+                                               args.lab_usb, args.bird_init, args.clean))
             if args.spare:
                 append_spare(archive, image, int(args.spare[1]))
         else:
@@ -1126,7 +1169,7 @@ if __name__ == "__main__":
             if args.packs:
                 append += " bird_release=v6.23-source"
         cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
-               "-m", "2048" if args.handoff else "1024", "-smp", "2", "-nodefaults", "-nographic", "-serial", "stdio",
+               "-m", "2048" if args.handoff else "1024", "-smp", "4", "-nodefaults", "-nographic", "-serial", "stdio",
                "-nic", "none", "-kernel", str(args.boot / "linux/Image"), "-initrd", str(archive),
                "-append", append + " panic=0 console=tty0 console=ttyAMA0 systemd.log_target=console systemd.show_status=1"]
         # The production kernel has no PL011 console. Only the last successful

@@ -228,7 +228,7 @@ static void measure(void) {
     u32 favorite_index;
     int initial;
     prepare_menu();
-    favorite_index = current_catalog_index();
+    favorite_index = item_on_row(selection);
     initial = is_favorite(favorite_index);
     input_fd = (int)sys_open(EVENT_FIFO, O_RDONLY);
     sync_signal = (int)sys_open(SYNC_FIFO, O_WRONLY);

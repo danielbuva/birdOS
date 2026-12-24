@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""bird-boot's file system reader and selector parser on real FAT32 cards, sound and damaged."""
+import os
+from pathlib import Path
+import random
+import runpy
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[3]
+BOOT = ROOT / 'kernel/bird-boot'
+FIRST = 32768 * 512
+MISSING = [tool for tool in ('mkfs.vfat', 'mcopy', 'mmd', 'mdel') if not shutil.which(tool)]
+
+
+def run(*command, **more):
+    return subprocess.run([str(part) for part in command], check=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, **more).stdout.decode()
+
+
+class BirdBoot(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.work = Path(cls.directory.name)
+        cls.program = cls.work / 'test-files'
+        cc = os.environ.get('CC') or shutil.which('clang') or 'cc'
+        run(cc, '-std=gnu11', '-g', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-sign-compare',
+            '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+            '-I', BOOT, BOOT / 'check/test-files.c', BOOT / 'files.c', BOOT / 'choice.c', '-o', cls.program)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.directory.cleanup()
+
+    def say(self, *arguments):
+        return subprocess.run([str(self.program), *map(str, arguments)], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, timeout=120,
+                              env={**os.environ, 'ASAN_OPTIONS': 'detect_leaks=0'})
+
+    def selector(self, text):
+        path = self.work / 'selector'
+        path.write_bytes(text if isinstance(text, bytes) else text.encode())
+        result = self.say('selector', path)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        return result.stdout.splitlines()
+
+    def test_selector(self):
+        shipped = (ROOT / 'kernel/rocknix/stock-root/extlinux.conf').read_text()
+        want = [line.split(' ', 1)[1] for word in ('LINUX', 'INITRD', 'FDT', 'APPEND')
+                for line in map(str.strip, shipped.splitlines()) if line.startswith(word + ' ')]
+        self.assertEqual(self.selector(shipped), want)
+        self.assertEqual(self.selector(shipped.rstrip('\n')), want)
+        self.assertEqual(self.selector('DEFAULT BIRD\nPROMPT 0\nTIMEOUT 0\n' + shipped), want)
+        odd = [
+            '', '\n', 'LABEL BIRD\n', shipped + shipped, shipped + 'LABEL TWO\n',
+            shipped + '  LINUX /other\n', shipped + '# note\n', shipped + '\t\n',
+            shipped.replace('\n', '\r\n'), shipped.replace('quiet', '${x}'), shipped.replace('quiet', 'a\\ b'),
+            shipped.replace('LINUX /', 'LINUX '), shipped.replace('KERNEL', 'KER NEL'),
+            shipped.replace('FDT', 'FDTDIR'), shipped.replace('INITRD', 'initrd'),
+            'DEFAULT OTHER\n' + shipped, 'TIMEOUT 50\n' + shipped, 'MENU TITLE birdOS\n' + shipped,
+            shipped.replace('quiet', 'q' * 1100), shipped.replace('KERNEL', 'K' * 300),
+            shipped.replace('LABEL BIRD\n', ''), shipped.encode() + b'\0', shipped.replace('quiet', 'sch\u00f6n'),
+        ]
+        for text in odd:
+            self.assertEqual(self.selector(text), ['odd'], text)
+        source = random.Random(1)
+        for _ in range(300):
+            data = bytearray(shipped.encode())
+            for _ in range(source.randrange(1, 6)):
+                data[source.randrange(len(data))] = source.randrange(256)
+            self.selector(bytes(data[:source.randrange(len(data) + 1)]))
+
+    def card(self, cluster, files, prepare=None):
+        fat, image, one = self.work / 'fat', self.work / 'card', self.work / 'one'
+        fat.unlink(missing_ok=True)
+        with open(fat, 'wb') as file:
+            file.truncate(max(40, 34 * cluster) << 20)
+        run('mkfs.vfat', '-F32', f'-s{cluster}', '-n', 'BIRD', fat)
+        if prepare:
+            prepare(fat)
+        for path, data in files.items():
+            one.write_bytes(data)
+            for depth in range(2, path.count('/') + 1):
+                subprocess.run(['mmd', '-D', 's', '-i', str(fat), '::' + '/'.join(path.split('/')[:depth])],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+            run('mcopy', '-i', fat, one, '::' + path)
+        with open(image, 'wb') as file:
+            file.seek(FIRST)
+            file.write(fat.read_bytes())
+        return image
+
+    def same(self, image, path, data):
+        copy = self.work / 'copy'
+        copy.write_bytes(data)
+        result = self.say(image, path, copy)
+        self.assertEqual(result.returncode, 0, f'{path}: {result.stdout}')
+        return int(result.stdout.split()[0])
+
+    def refused(self, image, path):
+        self.assertEqual(self.say(image, path, '-').returncode, 0, path)
+
+    def test_files(self):
+        if MISSING:
+            self.skipTest('needs ' + ', '.join(MISSING))
+        source = random.Random(2)
+        release = '/bird-releases/v6.23-full'
+        files = {
+            '/extlinux/extlinux.conf': source.randbytes(331),
+            f'{release}/KERNEL': source.randbytes(3_000_001),
+            f'{release}/bird-initramfs.cpio.gz': source.randbytes(512 * 700),
+            f'{release}/dtb.img': source.randbytes(49_444),
+            f'{release}/a name that needs more than two long entries.txt': source.randbytes(1),
+        }
+        for cluster in (1, 2, 8):
+            image = self.card(cluster, files)
+            for path, data in files.items():
+                self.assertEqual(self.same(image, path, data), 1)
+                self.same(image, path.upper(), data)
+            for path in ('/none', '/extlinux', '/extlinux/', '/extlinux/extlinux.con', '/extlinux/extlinux.confx',
+                         f'{release}/KERNEL/x', '', 'extlinux/extlinux.conf', '//extlinux', '/BIRD',
+                         '/extlinux/extlin~1.con/'):
+                self.refused(image, path)
+
+    def test_pieces_and_a_full_directory(self):
+        if MISSING:
+            self.skipTest('needs ' + ', '.join(MISSING))
+        source = random.Random(3)
+        kernel = source.randbytes(2_000_000)
+
+        def holes(fat):
+            small, names = self.work / 'small', self.work / 'names'
+            small.write_bytes(bytes(100 << 10))
+            names.mkdir(exist_ok=True)
+            run('mmd', '-i', fat, '::hole', '::deep')
+            for i in range(60):
+                run('mcopy', '-i', fat, small, f'::hole/{i}')
+            # The directory itself needs many clusters, with deleted entries between.
+            for i in range(200):
+                (names / f'a rather long file name number {i}').write_bytes(b'x')
+            run('mcopy', '-i', fat, *sorted(names.iterdir()), '::deep/')
+            run('mdel', '-i', fat, *(f'::deep/a rather long file name number {i}' for i in range(0, 200, 3)))
+            free = int(''.join(run('mdir', '-i', fat, '::').split('bytes free')[0].splitlines()[-1].split()))
+            with open(small, 'wb') as file:
+                file.truncate(free - 8192)
+            run('mcopy', '-i', fat, small, '::hole/rest')
+            run('mdel', '-i', fat, *(f'::hole/{i}' for i in range(0, 60, 2)))
+
+        image = self.card(1, {'/deep/KERNEL': kernel}, holes)
+        self.assertGreater(self.same(image, '/deep/KERNEL', kernel), 10)
+        self.same(image, '/deep/a rather long file name number 199', b'x')
+        self.refused(image, '/deep/a rather long file name number 198')
+
+    def test_damage(self):
+        if MISSING:
+            self.skipTest('needs ' + ', '.join(MISSING))
+        image = self.card(1, {'/bird-releases/v1/KERNEL': random.Random(4).randbytes(300_000)})
+        result = self.say('damage', image, '/bird-releases/v1/KERNEL', 4000)
+        self.assertEqual(result.returncode, 0, result.stdout[-3000:])
+        # Every damage to the boot sector that matters is refused, not guessed at.
+        data = image.read_bytes()
+        for offset, value in ((11, b'\0\x04'), (13, b'\0'), (13, b'\x03'), (14, b'\0\0'), (16, b'\0'), (16, b'\x07'),
+                              (22, b'\x01\0'), (32, b'\0\0\0\0'), (36, b'\0\0\0\0'), (36, b'\x01\0\0\0'),
+                              (44, b'\0\0\0\0'), (44, struct.pack('<I', 0x0ffffff0)), (82, b'FAT16   '), (510, b'\0\0')):
+            damaged = bytearray(data)
+            damaged[FIRST + offset:FIRST + offset + len(value)] = value
+            broken = self.work / 'broken'
+            broken.write_bytes(damaged)
+            self.refused(broken, '/bird-releases/v1/KERNEL')
+
+    def test_image(self):
+        """The size and the two words BL31 looks for, when a cross compiler and the archive are here."""
+        archive = Path(os.environ.get('UBOOT_TGZ', ROOT / 'kernel/work/loader/u-boot-2026.01.tar.gz'))
+        if not shutil.which('aarch64-linux-gnu-gcc') or not archive.is_file():
+            print('skip - bird-boot image: no aarch64-linux-gnu-gcc or pinned U-Boot archive')
+            return
+        uboot = self.work / 'uboot'
+        uboot.write_bytes(bytes(1000))
+        out = self.work / 'build'
+        run(BOOT / 'build.sh', archive, uboot, 640, out)
+        image = (out / 'bird-boot.bin').read_bytes()
+        self.assertLess(len(image), 100_000)
+        self.assertEqual(struct.unpack_from('<QQ', image, 8), (0x4a000000, len(image)))
+        self.assertEqual(len(image) % 64, 8)    # the tree is read next to its place, see link.ld
+        self.assertEqual((out / 'uboot.bin').read_bytes(), uboot.read_bytes())
+
+    def test_branch(self):
+        """What branch.py packs, branch.h undoes: every kind of word, at the ends of each range."""
+        branch = runpy.run_path(str(BOOT / 'branch.py'))
+        words = [random.getrandbits(32) for _ in range(300_000)]
+        words += [0x94000000 | random.getrandbits(26) for _ in range(300_000)]
+        words += [0x90000000 | random.getrandbits(31) & 0x60ffffff for _ in range(300_000)]
+        for page in (0, 1, 0x1ffff, 0x20000, 0x1dffff, 0x1e0000, 0x1fffff):
+            words += [0x90000000 | (page & 3) << 29 | (page >> 2) << 5 | r for r in range(32)]
+        random.shuffle(words)
+        data = struct.pack(f'<{len(words)}I', *words) + b'end'
+        packed = branch['change'](data, 1)
+        self.assertNotEqual(packed, data)
+        self.assertEqual(branch['change'](packed, -1), data)
+        (self.work / 'branch.c').write_text('''#include <stdint.h>
+            #include <stdio.h>
+            typedef uint32_t u32;
+            #include "branch.h"
+            int main(void) { u32 w, at = 0; for (; fread(&w, 4, 1, stdin) == 1; at += 4) {
+                w = branch_undo(w, at); fwrite(&w, 4, 1, stdout); } return 0; }''')
+        cc = os.environ.get('CC') or shutil.which('clang') or 'cc'
+        run(cc, '-O1', '-Wall', '-Wextra', '-Werror', '-I', BOOT, self.work / 'branch.c', '-o', self.work / 'branch')
+        undone = subprocess.run([self.work / 'branch'], input=packed[:-3], stdout=subprocess.PIPE, check=True).stdout
+        self.assertEqual(undone, data[:-3])
+
+    def test_package(self):
+        package = runpy.run_path(str(BOOT / 'package.py'))
+        tree = runpy.run_path(str(BOOT / 'tree.py'))['tree']()
+        self.assertLess(len(tree), 512)
+        found, _ = package['nodes'](tree)
+        chip, = (props for name, props in found.items() if name.endswith('/pmic@34'))
+        self.assertIn(b'x-powers,axp717', chip['compatible'])
+
+        parts = {'uboot': os.urandom(4096), 'atf': os.urandom(41065), 'fdt-1': os.urandom(35000)}
+        loader = os.urandom(40960) + fit(parts)
+        proper = package['uboot'](loader)
+        self.assertEqual(proper, parts['uboot'] + parts['fdt-1'])
+        program = os.urandom(64 * 1200 + 8)
+        out = package['join'](loader, program, tree, proper)
+        self.assertEqual(out[:40960], loader[:40960])
+        self.assertEqual(package['images'](out)[0], {'uboot': program, 'atf': parts['atf'], 'fdt-1': tree})
+        self.assertTrue(out[(package['UBOOT_SECTOR'] - 16) * 512:].startswith(proper))
+        for bad in ((program, proper + b'x'), (program + b'x', proper), (os.urandom(200008), proper)):
+            with self.assertRaises(AssertionError):
+                package['join'](loader, bad[0], tree, bad[1])
+
+
+def fit(parts):
+    """A minimal FIT with its data behind it, as build.sh packs a loader."""
+    strings = b'data-offset\0data-size\0'
+    node = lambda name, inside: struct.pack('>I', 1) + (name + b'\0').ljust(len(name) // 4 * 4 + 4, b'\0') + inside + struct.pack('>I', 2)
+    inside, data = b'', b''
+    for name, part in parts.items():
+        numbers = struct.pack('>8I', 3, 4, 0, len(data), 3, 4, 12, len(part))
+        inside += node(name.encode(), numbers)
+        data += part.ljust(-(-len(part) // 512) * 512, b'\0')
+    body = node(b'', node(b'images', inside)) + struct.pack('>I', 9)
+    size = 56 + len(body) + len(strings)
+    head = struct.pack('>10I', 0xd00dfeed, size, 56, 56 + len(body), 40, 17, 16, 0, len(strings), len(body)) + bytes(16)
+    return (head + body + strings).ljust(-(-size // 4) * 4, b'\0') + data
+
+
+if __name__ == '__main__':
+    if sys.platform == 'darwin' and MISSING:
+        print('skip - cards need', ', '.join(MISSING))
+    unittest.main()

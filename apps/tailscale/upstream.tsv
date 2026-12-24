@@ -1,0 +1,2 @@
+upstream	1
+git	tailscale	https://github.com/tailscale/tailscale	v1.106.8	0b1472be1ee128b85c6214f3076941d7ac5f877e

@@ -5,12 +5,16 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/a53"))
@@ -24,6 +28,7 @@ def module(path):
     return out
 
 
+continuity = module(ROOT / "tools/system/check-continuity.py")
 runahead = module(ROOT / "tools/system/check-runahead.py")
 cost = module(ROOT / "tools/a53/frame-cost.py")
 
@@ -39,7 +44,8 @@ enum { RETRO_AV_ENABLE_VIDEO = 1, RETRO_AV_ENABLE_AUDIO = 2, RETRO_AV_ENABLE_FAS
        RETRO_DEVICE_MASK = 255, RETRO_DEVICE_JOYPAD = 1, RETRO_DEVICE_ID_JOYPAD_A = 8,
        RETRO_DEVICE_ID_JOYPAD_MASK = 256, RETRO_MEMORY_SAVE_RAM = 0, RETRO_MEMORY_SYSTEM_RAM = 2,
        RETRO_SAVESTATE_CONTEXT_NORMAL = 0, RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_INSTANCE = 1,
-       RETRO_ENVIRONMENT_GET_CAN_DUPE = 3, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY = 9,
+       RETRO_ENVIRONMENT_GET_CAN_DUPE = 3, RETRO_ENVIRONMENT_SHUTDOWN = 7,
+       RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY = 9,
        RETRO_ENVIRONMENT_SET_PIXEL_FORMAT = 10, RETRO_ENVIRONMENT_GET_VARIABLE = 15,
        RETRO_ENVIRONMENT_SET_VARIABLES = 16, RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK = 21,
        RETRO_ENVIRONMENT_GET_LOG_INTERFACE = 27, RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY = 31,
@@ -101,9 +107,14 @@ void retro_set_audio_sample(retro_audio_sample_t f) { (void)f; }
 void retro_set_audio_sample_batch(retro_audio_sample_batch_t f) { audio = f; }
 void retro_set_input_poll(retro_input_poll_t f) { poll = f; }
 void retro_set_input_state(retro_input_state_t f) { state = f; }
-void retro_get_system_info(struct retro_system_info *i) { i->library_name = "fake"; }
+unsigned retro_api_version(void) { return RETRO_API_VERSION; }
+void retro_get_system_info(struct retro_system_info *i) {
+    i->library_name = "fake"; i->library_version = "1"; i->valid_extensions = "bin";
+}
 void retro_get_system_av_info(struct retro_system_av_info *i) { i->timing.fps = 60; }
 void retro_init(void) {}
+void retro_deinit(void) {}
+void retro_unload_game(void) {}
 bool retro_load_game(const struct retro_game_info *g) { return g->size > 0; }
 void retro_run(void) {
     uint32_t keys = 0, line[64];
@@ -120,8 +131,18 @@ void retro_run(void) {
     video(line, 64, 1, sizeof(line));
     audio(pairs, 16);
 }
-size_t retro_serialize_size(void) { return sizeof(m) + 8; }
+size_t retro_serialize_size(void) {
+#if VARIABLE_SIZE
+    // Capacity settles only after the first normal frame.
+    return sizeof(m) + 8 + (m.count ? 0 : 4);
+#else
+    return sizeof(m) + 8;
+#endif
+}
 bool retro_serialize(void *to, size_t n) {
+#if VARIABLE_SIZE
+    if (n != retro_serialize_size()) return false;
+#endif
     memcpy(to, &m, sizeof(m));
     memset((char *)to + sizeof(m), 0, 8);
 #if BROKEN != 1
@@ -158,9 +179,17 @@ class Runahead(unittest.TestCase):
         build = ["cc", "-std=c11", "-O1", "-Wall", "-Werror", "-Wno-unused-function", "-I", cls.folder]
         subprocess.run([*build, "-I", ROOT / "tools/a53", ROOT / "tools/system/check-runahead.c",
                         "-o", cls.folder / "probe", "-ldl"], check=True)
+        subprocess.run([*build, ROOT / "tools/a53/core-observe.c",
+                        "-o", cls.folder / "observer", "-ldl"], check=True)
+        marker_flags = ["-fno-pie", "-no-pie"] if sys.platform == "linux" else []
+        subprocess.run([*build, "-DBIRD_CORE_FRAME_DISPATCH", *marker_flags,
+                        ROOT / "tools/a53/core-observe.c",
+                        "-o", cls.folder / "observer-dispatch", "-ldl"], check=True)
         for broken in range(4):
             subprocess.run([*build, "-shared", "-fPIC", f"-DBROKEN={broken}", cls.folder / "core.c",
                             "-o", cls.folder / f"fake{broken}.so"], check=True)
+        subprocess.run([*build, "-shared", "-fPIC", "-DVARIABLE_SIZE=1", cls.folder / "core.c",
+                        "-o", cls.folder / "variable.so"], check=True)
 
     def check(self, broken, *more):
         out = io.StringIO()
@@ -174,6 +203,139 @@ class Runahead(unittest.TestCase):
         status, rows = self.check(broken)
         self.assertEqual(set(rows), set(runahead.MODES))
         return status, {m: {k for k in runahead.KINDS if r[k]["different"]} for m, r in rows.items()}
+
+    def test_allocator_observer_preserves_ordinary_replay(self):
+        libc, version = platform.libc_ver()
+        if sys.platform != "linux" or libc != "glibc" or tuple(map(int, version.split(".")[:2])) < (2, 33):
+            self.skipTest("allocator observer needs glibc 2.33 or later")
+        observer = self.folder / "observer-allocator"
+        subprocess.run(["cc", "-std=c11", "-O1", "-Wall", "-Werror", "-Wno-unused-function",
+                        "-I", self.folder, "-DBIRD_CORE_SESSION_MEMORY", "-DBIRD_CORE_ALLOCATOR_MEMORY",
+                        ROOT / "tools/a53/core-observe.c", "-o", observer, "-ldl"], check=True)
+        def run(exe):
+            with tempfile.TemporaryDirectory() as folder:
+                return subprocess.run([exe, self.folder / "fake0.so", self.folder / "game.bin",
+                                       "play", "0", "720", "pulse"], cwd=folder,
+                                      capture_output=True, text=True, check=True)
+        ordinary, observed = run(self.folder / "observer"), run(observer)
+        self.assertEqual(ordinary.stdout, observed.stdout)
+        self.assertIn("bird-closed", observed.stdout)
+        self.assertEqual(sum(row.startswith("bird-frame ") for row in observed.stdout.splitlines()), 720)
+        rows = [row.split() for row in observed.stderr.splitlines() if row.startswith("bird-allocator ")]
+        self.assertEqual([(row[1], row[2]) for row in rows],
+                         [("metadata", "calls=0"), ("init", "calls=0"), ("loaded", "calls=0"),
+                          ("first-software-frame", "calls=1"), ("ten-emulated-seconds-nominal", "calls=600")])
+        for row in rows:
+            self.assertEqual([field.split("=")[0] for field in row[3:]],
+                             ["arena_bytes", "live_bytes", "mmap_bytes", "mmap_count", "free_bytes"])
+            self.assertTrue(all(field.split("=")[1].isdigit() for field in row[3:]))
+        self.assertNotIn("Pss_KiB=", observed.stderr)
+
+    def test_observer_pulse_mask(self):
+        def observe(selection):
+            with tempfile.TemporaryDirectory() as folder:
+                result = subprocess.run([self.folder / "observer", self.folder / "fake0.so",
+                                         self.folder / "game.bin", "play", "0", "64", selection],
+                                        cwd=folder, capture_output=True, text=True, check=True)
+            self.assertIn("bird-closed", result.stdout)
+            rows = [line.split() for line in result.stdout.splitlines() if line.startswith("bird-frame ")]
+            self.assertEqual([int(row[1]) for row in rows], list(range(64)))
+            self.assertEqual([int(row[2]) for row in rows], [12] * 64)
+            return rows
+
+        idle, held_b, pulse_a, named_a, pulse_b, pulse_ab = map(
+            observe, ("0", "1", "pulse", "pulse:0x100", "pulse:1", "pulse:0x101"))
+        self.assertEqual(pulse_a, named_a)
+        self.assertEqual([int(row[3]) for row in idle], [0] * 64)
+        self.assertEqual([int(row[3]) for row in held_b], [1] * 64)
+        expected = [int(i % 60 < 8) for i in range(64)]
+        for rows in (pulse_a, pulse_b):
+            self.assertEqual([int(row[3]) for row in rows], expected)
+        self.assertEqual([int(row[3]) for row in pulse_ab], [2 * n for n in expected])
+        # The fake core uses the actual selected key bits in its picture and
+        # sound, not merely how many buttons are down.
+        self.assertNotEqual(pulse_b[0][5], pulse_a[0][5])
+        self.assertNotEqual(pulse_b[0][5], idle[0][5])
+        self.assertEqual(pulse_b[:8], held_b[:8])
+        self.assertNotEqual(pulse_b[8][5], held_b[8][5])
+
+    def test_observer_one_marked_frame(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def run(exe, mode, count):
+                return subprocess.run([self.folder / exe, self.folder / "fake0.so",
+                                       self.folder / "game.bin", mode, "120",
+                                       str(count), "pulse"],
+                                      cwd=folder, capture_output=True, text=True)
+            ordinary = run("observer", "play", 1)
+            marked = run("observer-dispatch", "play", 1)
+            self.assertEqual(ordinary.returncode, 0, ordinary.stderr)
+            self.assertEqual(marked.returncode, 0, marked.stderr)
+            self.assertEqual(marked.stdout, ordinary.stdout)
+            self.assertEqual(marked.stderr, ordinary.stderr)
+            self.assertEqual(marked.stdout.count("bird-frame 120 "), 1)
+            self.assertEqual(marked.stdout.count("bird-closed"), 1)
+            longer = run("observer", "play", 2)
+            self.assertEqual(longer.returncode, 0, longer.stderr)
+            self.assertEqual(longer.stdout.count("bird-frame "), 2)
+            self.assertEqual(next(x for x in longer.stdout.splitlines()
+                                  if x.startswith("bird-frame 120 ")),
+                             next(x for x in marked.stdout.splitlines()
+                                  if x.startswith("bird-frame 120 ")))
+            for mode, count in (("reset", 1), ("reload", 1), ("play", 0), ("play", 2)):
+                refused = run("observer-dispatch", mode, count)
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertNotIn("bird-bound", refused.stdout)
+            # Static symbol addresses only; no dynamic instruction claim here.
+            symbols = subprocess.run(["nm", "-n", self.folder / "observer-dispatch"],
+                                     capture_output=True, text=True, check=True).stdout
+            marks = [line.split()[0] for line in symbols.splitlines() if
+                     line.split() and line.split()[-1].lstrip("_") in
+                     ("measure_begin", "measure_end")]
+            self.assertEqual(len(set(marks)), 2)
+
+    def test_observer_requeries_only_when_requested(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            saved = folder / "new.state"
+            env = dict(os.environ)
+            for key in ("BIRD_CORE_PAD", "BIRD_CORE_PRIME", "BIRD_CORE_REQUERY_STATE"):
+                env.pop(key, None)
+
+            def run(mode, opt=False):
+                args = [self.folder / "observer", self.folder / "variable.so",
+                        self.folder / "game.bin", mode, "120", "240", "pulse:512"]
+                if mode in ("write", "read"):
+                    args.append(saved)
+                return subprocess.run(args, cwd=folder, capture_output=True, text=True,
+                                      env=dict(env, BIRD_CORE_REQUERY_STATE="1") if opt else env)
+
+            ordinary = run("write")
+            self.assertNotEqual(ordinary.returncode, 0)
+            self.assertIn("failed: state && serialize(state, size)", ordinary.stderr)
+            self.assertFalse(saved.exists())
+            self.assertNotIn("bird-capture-capacity", ordinary.stdout)
+            settled = run("write", opt=True)
+            self.assertEqual(settled.returncode, 0, settled.stderr)
+            loaded = lambda result: next(line for line in result.stdout.splitlines()
+                                         if line.startswith("bird-loaded "))
+            self.assertEqual(loaded(ordinary), loaded(settled))
+            initial = int(loaded(settled).split()[-1])
+            capture = next(line for line in settled.stdout.splitlines()
+                           if line.startswith("bird-capture-capacity "))
+            self.assertEqual(int(capture.split()[-1]), initial - 4)
+            content = saved.read_bytes()
+            self.assertEqual(len(content), initial - 4)
+            read, play = run("read"), run("play")
+            for result in (settled, read, play):
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("bird-closed", result.stdout)
+            self.assertNotIn("bird-capture-capacity", read.stdout)
+            rows = lambda result: [line for line in result.stdout.splitlines()
+                                   if line.startswith("bird-frame ")]
+            self.assertEqual(len(rows(play)), 240)
+            self.assertEqual(rows(settled), rows(play))
+            self.assertEqual(rows(read), rows(play))
+            self.assertEqual(saved.read_bytes(), content)
 
     def test_a_complete_state_is_exact(self):
         status, rows = self.check(0)
@@ -215,7 +377,142 @@ class Runahead(unittest.TestCase):
         self.assertEqual(runahead.problems(wrong, ()), ["audio differs, frame 3 byte 8: 1, not 2"])
 
 
+class ContinuityCompatibility(unittest.TestCase):
+    def test_uses_only_two_unchanged_emitted_states(self):
+        for refuse in (False, True):
+            with self.subTest(refuse=refuse):
+                self.check_emitted_states(refuse)
+
+    def check_emitted_states(self, refuse):
+        # The oracle tracks call ordering and provenance, not actual core ABI
+        # compatibility. The real paired build must run the observer later.
+        pinned, patched = Path("/fixtures/pinned.so"), Path("/fixtures/patched.so")
+        calls, dirs, contents = [], set(), {}
+        rows = [[str(i).encode()] * 13 for i in range(1, 241)]
+
+        def observe(command, core, rom, folder, mode, warm, state, *, allow_compat_refusal):
+            older_receiver = mode == "read" and core == pinned and state.name == "patched.state"
+            self.assertEqual(allow_compat_refusal, older_receiver)
+            key = (rom.name, warm, core)
+            self.assertTrue(rom.is_file())
+            self.assertFalse(list(folder.iterdir()))
+            calls.append((key, mode))
+            self.assertNotIn(folder, dirs)
+            dirs.add(folder)
+            if mode == "write":
+                contents[state] = repr(key).encode()
+                self.assertFalse(state.exists())
+                state.write_bytes(contents[state])
+            elif mode == "read":
+                self.assertEqual(state.read_bytes(), contents[state])
+            return None if refuse and older_receiver else rows
+
+        with tempfile.TemporaryDirectory() as folder, \
+             mock.patch.object(continuity, "observe", side_effect=observe), \
+             redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(continuity.compatibility("gambatte", Path(folder), pinned, patched,
+                                                       ["observer"]), 4 if refuse else 0)
+        self.assertEqual(len(calls), 32)  # 2 games x 2 warm-ups x 8 calls
+        self.assertEqual(len(contents), 8)  # exactly one write per core/game/warm
+        self.assertEqual(out.getvalue().count("pinned->patched: generated state"), 4)
+        self.assertEqual(out.getvalue().count("patched->pinned: generated state"), 4)
+        self.assertEqual(out.getvalue().count("picture/audio vs play 240/240"), 20 if refuse else 24)
+        self.assertEqual(out.getvalue().count("no continuation observed"), 4 if refuse else 0)
+
+    def test_only_explicit_normal_refusal_is_an_outcome(self):
+        # Mock observer output only, not input states or a running core.
+        prefix = b"bird-bound\nbird-init\nbird-loaded 2 60.0 44100.0 1234\n"
+        marker = b"failed: unserialize(state, n)\n"
+        args = (["observer"], Path("pinned.so"), Path("authored.rom"), Path("."),
+                "read", 120, Path("emitted.state"))
+        frames = b"".join((b"bird-frame " + b" ".join([str(i).encode()] * 13) + b"\n")
+                          for i in range(240))
+        accepted = subprocess.CompletedProcess([], 0, prefix + frames + b"bird-closed\n", b"")
+        with mock.patch.object(continuity.subprocess, "run", return_value=accepted):
+            self.assertEqual(continuity.observe(*args),
+                             continuity.observe(*args, allow_compat_refusal=True))
+            self.assertEqual(len(continuity.observe(*args)), 240)
+        cases = ((1, prefix, marker, True),
+                 (1, prefix, b"failure opening file\n", False),
+                 (1, b"bird-bound\n", marker, False),
+                 (1, prefix + b"bird-frame 1\n", marker, False),
+                 (1, prefix + b"bird-closed\n", marker, False),
+                 (-11, prefix, marker, False))
+        for code, stdout, stderr, clean in cases:
+            with self.subTest(code=code, stdout=stdout, stderr=stderr), \
+                 mock.patch.object(continuity.subprocess, "run", return_value=
+                                   subprocess.CompletedProcess([], code, stdout, stderr)):
+                with self.assertRaises(AssertionError):
+                    continuity.observe(*args)  # same-version and old->new remain strict
+                if clean:
+                    self.assertIsNone(continuity.observe(*args, allow_compat_refusal=True))
+                else:
+                    with self.assertRaises(AssertionError):
+                        continuity.observe(*args, allow_compat_refusal=True)
+
+
 class Cartridges(unittest.TestCase):
+    def test_original_lynx_fixture(self):
+        package = os.environ.get("BIRD_CC65_PACKAGE")
+        if not package:
+            self.skipTest("supply the pinned Debian cc65 package")
+        if sys.platform != "linux" or platform.machine() not in ("x86_64", "amd64"):
+            self.skipTest("pinned cc65 is a Linux amd64 toolchain")
+        if not shutil.which("dpkg-deb"):
+            self.skipTest("needs dpkg-deb")
+        builder = ROOT / "tools/a53/frame-roms/build-lynx.py"
+        with tempfile.TemporaryDirectory() as folder:
+            for flags in ([], ["--silent"]):
+                first, second = (Path(folder) / name for name in ("one.lnx", "two.lnx"))
+                for path in (first, second):
+                    subprocess.run([sys.executable, "-B", builder, *flags, package, path],
+                                   check=True)
+                self.assertEqual(first.read_bytes(), second.read_bytes())
+                first.unlink()
+                second.unlink()
+
+    def test_original_ngp_fixture(self):
+        archive = os.environ.get("BIRD_NGPCRAFT_SOURCE")
+        if not archive:
+            self.skipTest("supply the pinned NgpCraft source archive to build the NGP fixture")
+        builder = ROOT / "tools/a53/frame-roms/build-ngp.py"
+        with tempfile.TemporaryDirectory() as folder:
+            for flags, digest in (
+                    ([], "e51585c7d723f634aad3eabd55d6b25a31e392f8437f38ae3ecd3cfc398a877d"),
+                    (["--silent"], "30624a81822f0c7eebd1b3eaed5795e3d7420322531baf01165893b61e1c407d")):
+                with self.subTest(flags=flags):
+                    first, second = Path(folder) / "one.ngc", Path(folder) / "two.ngc"
+                    for path in (first, second):
+                        subprocess.run([sys.executable, "-B", builder, *flags, archive, path], check=True)
+                    self.assertEqual(first.read_bytes(), second.read_bytes())
+                    self.assertEqual(first.stat().st_size, 128 * 1024)
+                    self.assertEqual(hashlib.sha256(first.read_bytes()).hexdigest(), digest)
+                    first.unlink()
+                    second.unlink()
+
+    def test_original_dos_fixture(self):
+        if sys.platform != "linux" or platform.machine() not in ("x86_64", "i386", "i686", "amd64"):
+            self.skipTest("needs GNU x86 binutils on Linux")
+        for program in ("as", "ld"):
+            if not shutil.which(program):
+                self.skipTest("needs GNU x86 binutils")
+            version = subprocess.run([program, "--version"], capture_output=True, text=True)
+            if version.returncode or not version.stdout.startswith("GNU "):
+                self.skipTest("needs GNU x86 binutils")
+        builder = ROOT / "tools/a53/frame-roms/build-dos.py"
+        with tempfile.TemporaryDirectory() as folder:
+            first, second = Path(folder) / "one.zip", Path(folder) / "two.zip"
+            for path in (first, second):
+                subprocess.run([sys.executable, "-B", builder, path], check=True)
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            with zipfile.ZipFile(first) as archive:
+                self.assertEqual(archive.namelist(), ["FRAME.COM"])
+                self.assertEqual(archive.getinfo("FRAME.COM").date_time, (1980, 1, 1, 0, 0, 0))
+                code = archive.read("FRAME.COM")
+            self.assertEqual(len(code), 216)
+            self.assertEqual(hashlib.sha256(code).hexdigest(),
+                             "d5ec2cb8973e540fce0cf697476525517c231dee041f651a92863aace4ba8201")
+
     def test_headers_and_sums(self):
         with tempfile.TemporaryDirectory() as folder:
             data = {k: p.read_bytes() for k, p in frame_roms.write(folder).items()}

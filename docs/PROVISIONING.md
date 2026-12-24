@@ -29,9 +29,13 @@ hardcoded and never checked.
   and a wrong stored answer means no start at all. The
   [loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred)
   decides whether geometry moves to setup. Electrical timing never does.
+  Written since, in no loader: [the size as a fixed fact, checked at every start](LPDDR3.md#trained-once).
 * **A card moved to another handheld** carries the first one's answers. Setup
   must be able to run again without costing a normal start anything. [The
   proposal](UNIT_SETUP.md#a-card-moved-to-another-handheld) uses the L2 and R2 start.
+
+An outside hardware probe, and what a port to other H700 handhelds could take
+from it: [NachOS Probe](NACHOS_PROBE.md).
 
 ### Which panel (source and host only)
 
@@ -56,6 +60,27 @@ trees, let the selector name either (as already decided for
 updater and rescue tool keep the card's choice. The design is in
 [UNIT_SETUP](UNIT_SETUP.md). Unknown: the ID a revised panel
 gives, and that PE6 means what the vendor's loader takes it to mean.
+
+### CPU boost step (source only)
+
+Some H700 speed grades have no 1512 MHz step (0, 2 and 4), and Linux refuses the
+switch for it. The first start with no answer asks Linux's list of boost steps,
+after a game can already run, and stores `boost yes` or `boost no` in
+`Bird/state/unit.txt` on BIRD-DATA. [bird-ready](../tools/system/bird-ready.c) does it.
+
+| Case | What happens |
+| --- | --- |
+| New card, or a card updated from a build without the answer | Asked once at the end of that start |
+| Later starts, 1512 MHz setting off (default) | Nothing is written to the switch: Linux starts with it off |
+| Later starts, setting on | `boost yes` switches it on, `boost no` skips it |
+| Card moved to a chip without the step | Default: nothing. Setting on: one refusal, the list is asked, `boost no` is stored |
+| Card moved from a chip without the step to one with it | Runs at the normal 1416 MHz. The 1512 MHz setting does nothing until `unit.txt` is deleted |
+| Chip has the step and still refuses | A real fault: the start-up scripts run, as before |
+
+Host tests cover each row. Linux 7.0.11 in the emulator, with and without the step,
+showed the refusal, the list, and that the switch starts off. The new program itself has
+not run on a handheld. Panel and TV answers would join the same file
+([proposal](UNIT_SETUP.md)); bird-ready must then accept their lines.
 
 ### Checks that still break the rule (source, 2026-12-22)
 

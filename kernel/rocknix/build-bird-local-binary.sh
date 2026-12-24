@@ -25,7 +25,7 @@ usage:
 COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
   bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester
-  bird-early-fifo bird-wait-tf1 bird-sha256 bird-card-keys bird-fat-check bird-policy-check
+  bird-early-fifo bird-early-init bird-wait-tf1 bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
   bird-grow
   bird-panel
   bird-rescue (needs BIRD_RESCUE_TRUST_DIR, see provision/rescue.py)
@@ -121,8 +121,6 @@ print_contract() {
 				"$LAUNCHER_PROFILE_MODE" "$FINAL_LAUNCHER_COMPILE"
 			printf 'final-launcher-link\t%s\t%s\n' \
 				"$LAUNCHER_PROFILE_MODE" "$LAUNCHER_LINK"
-			printf 'bird-policy-check-compile\trelease\t%s -c kernel/rocknix/stock-root/bird-policy-check.c\n' \
-				"$SMALL_COMPILE"
 			printf 'bird-pidwait-compile\trelease\t%s -c launcher/bird-pidwait.c\n' \
 				"$SMALL_COMPILE"
 			printf 'bird-fixed-controls-compile\trelease\t%s -I launcher -c kernel/rocknix/stock-root/bird-fixed-controls.c\n' \
@@ -218,8 +216,10 @@ compile_launcher() {
 			validate_binary "$OUTPUT_PATH" 'launcher is not static AArch64' \
 				'launcher unexpectedly has an interpreter'
 			# +10 KB: card catalogue loader and the runtime catalogue view.
-			MAX_BYTES=610000
-			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=670000
+			# +8 KB: rows of installed apps.
+			# +13 KB: game pictures.
+			MAX_BYTES=632000
+			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
@@ -229,8 +229,10 @@ compile_launcher() {
 			validate_binary "$OUTPUT_PATH" 'early launcher is not static AArch64' \
 				'early launcher unexpectedly has an interpreter'
 			# +10 KB: card catalogue loader and the runtime catalogue view.
-			MAX_BYTES=620000
-			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=680000
+			# +8 KB: rows of installed apps.
+			# +13 KB: game pictures.
+			MAX_BYTES=637000
+			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
 				fail 'early launcher exceeded its binary budget'
@@ -244,7 +246,7 @@ compile_worker() {
 	OUTPUT_PATH=$3
 	INCLUDE_LAUNCHER=0
 	case "$COMPONENT" in
-		bird-early-fifo|bird-wait-tf1)
+		bird-early-fifo|bird-early-init|bird-wait-tf1)
 			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/$COMPONENT.c
 			STATIC_ERROR='early boot helper is not static AArch64'
 			INTERP_ERROR='early boot helper unexpectedly has an interpreter'
@@ -254,10 +256,10 @@ compile_worker() {
 			STATIC_ERROR='batch SHA-256 helper is not static AArch64'
 			INTERP_ERROR='batch SHA-256 helper unexpectedly has an interpreter'
 			;;
-		bird-policy-check)
-			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/bird-policy-check.c
-			STATIC_ERROR='policy checker is not static AArch64'
-			INTERP_ERROR='policy checker unexpectedly has an interpreter'
+		bird-release-verify|bird-release-verify-source)
+			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/bird-release-verify.c
+			STATIC_ERROR='release check is not static AArch64'
+			INTERP_ERROR='release check unexpectedly has an interpreter'
 			;;
 		bird-pidwait)
 			SOURCE_PATH=$ROOT/launcher/bird-pidwait.c
@@ -329,13 +331,18 @@ compile_worker() {
 		set -- "$@" -I "$LAUNCHER_DIR"
 	fi
 	[ "$COMPONENT" != bird-rescue ] || set -- "$@" -I "$BIRD_RESCUE_TRUST_DIR"
+	if [ "$COMPONENT" = bird-release-verify-source ]; then
+		python3 -B "$ROOT/tools/system/card.py" --input-header >"$OBJECT_PATH.inputs.h" || \
+			fail 'source release inventory generation failed'
+		set -- "$@" -DBIRD_RELEASE_SOURCE_INPUTS -include "$OBJECT_PATH.inputs.h"
+	fi
 	"$CLANG" "$@" -c "$SOURCE_PATH" -o "$OBJECT_PATH"
 	"$LLD" -static --gc-sections --build-id=none -z noexecstack -s \
 		-e _start -o "$OUTPUT_PATH" "$OBJECT_PATH"
 	chmod 0755 "$OUTPUT_PATH"
 	validate_binary "$OUTPUT_PATH" "$STATIC_ERROR" "$INTERP_ERROR"
 	if [ "$COMPONENT" = bird-input-tester ]; then
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 32768 ] || \
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 40960 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }
@@ -364,7 +371,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-wait-tf1|bird-sha256|bird-card-keys|bird-fat-check|bird-policy-check|bird-grow|bird-panel|bird-rescue) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

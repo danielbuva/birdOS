@@ -1,0 +1,112 @@
+From: Loïc Molinari <loic.molinari@collabora.com>
+Subject: panfrost: bounded texture GPU copies for Mesa 24.0.9
+
+Upstream 1a9bd6af99157c55354c32236c7c71ce2f9abe5b (MIT).
+Adapted from the newer Panfrost blitter to old pan_blit.c and
+pan_resource_context_init; preserve fallback for all buffers,
+same/aliased BO, shared/fixed layout, unsupported, mixed and all
+formats outside the first RGBA8/BGRA8 normalized cohort. Keep the
+three upstream exceptions. No has_blit_loop on this pin.
+---
+--- a/src/gallium/drivers/panfrost/pan_blit.c
++++ b/src/gallium/drivers/panfrost/pan_blit.c
+@@ -28,6 +28,8 @@
+  */
+ 
+ #include "util/format/u_format.h"
++#include "util/u_surface.h"
++#include "pan_bo.h"
+ #include "pan_context.h"
+ #include "pan_resource.h"
+ #include "pan_util.h"
+@@ -114,3 +116,62 @@
+ 
+    panfrost_blit_no_afbc_legalization(pipe, info);
+ }
++
++/* Bounded backport of 1a9bd6af: the old driver has no has_blit_loop
++ * handling, and a shader copy is not generally a byte-for-byte copy.
++ * Start with distinct private, same-format 8-bit RGBA/BGRA textures. */
++void
++panfrost_resource_copy_region(struct pipe_context *pipe,
++                              struct pipe_resource *dst,
++                              unsigned dst_level,
++                              unsigned dst_x, unsigned dst_y, unsigned dst_z,
++                              struct pipe_resource *src,
++                              unsigned src_level,
++                              const struct pipe_box *src_box)
++{
++   struct panfrost_context *ctx = pan_context(pipe);
++
++   if (dst->target != PIPE_TEXTURE_2D || src->target != PIPE_TEXTURE_2D ||
++       dst == src || dst->nr_samples > 1 || src->nr_samples > 1 ||
++       src_box->depth != 1 || src_box->width <= 0 || src_box->height <= 0)
++      goto fallback;
++
++   /* Keep all three upstream exclusions; the first trial further limits
++    * format conversion rather than assuming mixed formats preserve bits. */
++   if (dst->format == PIPE_FORMAT_R32G32B32A32_FLOAT ||
++       dst->format == PIPE_FORMAT_R8G8B8A8_SNORM ||
++       dst->format == PIPE_FORMAT_R8G8_SNORM ||
++       src->format != dst->format ||
++       (dst->format != PIPE_FORMAT_R8G8B8A8_UNORM &&
++        dst->format != PIPE_FORMAT_B8G8R8A8_UNORM))
++      goto fallback;
++
++   struct panfrost_resource *pdst = pan_resource(dst);
++   struct panfrost_resource *psrc = pan_resource(src);
++
++   /* A distinct pipe_resource can still alias an underlying BO. Retain
++    * old behavior for aliases, shared/imported/exported and fixed layouts. */
++   if (pdst->image.data.bo == psrc->image.data.bo ||
++       ((pdst->image.data.bo->flags | psrc->image.data.bo->flags) & PAN_BO_SHARED) ||
++       ((dst->bind | src->bind) & PAN_BIND_SHARED_MASK) ||
++       pdst->modifier_constant || psrc->modifier_constant)
++      goto fallback;
++
++   if (!util_blitter_is_copy_supported(ctx->blitter, dst, src))
++      goto fallback;
++
++   /* Old pin's legalization uses these resource formats and must precede
++    * saving the blitter state because conversion can issue another blit. */
++   pan_legalize_afbc_format(ctx, pdst, util_format_linear(dst->format),
++                           true, false);
++   pan_legalize_afbc_format(ctx, psrc, util_format_linear(src->format),
++                           false, false);
++   panfrost_blitter_save(ctx, PAN_RENDER_BLIT);
++   util_blitter_copy_texture(ctx->blitter, dst, dst_level, dst_x, dst_y,
++                             dst_z, src, src_level, src_box);
++   return;
++
++fallback:
++   util_resource_copy_region(pipe, dst, dst_level, dst_x, dst_y, dst_z, src,
++                             src_level, src_box);
++}
+--- a/src/gallium/drivers/panfrost/pan_resource.h
++++ b/src/gallium/drivers/panfrost/pan_resource.h
+@@ -135,6 +135,14 @@
+ void panfrost_blitter_save(struct panfrost_context *ctx,
+                            const enum panfrost_blitter_op blitter_op);
+ 
++void panfrost_resource_copy_region(struct pipe_context *pipe,
++                                    struct pipe_resource *dst,
++                                    unsigned dst_level,
++                                    unsigned dst_x, unsigned dst_y, unsigned dst_z,
++                                    struct pipe_resource *src,
++                                    unsigned src_level,
++                                    const struct pipe_box *src_box);
++
+ void panfrost_blit(struct pipe_context *pipe,
+                    const struct pipe_blit_info *info);
+ 
+--- a/src/gallium/drivers/panfrost/pan_resource.c
++++ b/src/gallium/drivers/panfrost/pan_resource.c
+@@ -1806,7 +1806,7 @@
+    pctx->texture_unmap = u_transfer_helper_transfer_unmap;
+    pctx->create_surface = panfrost_create_surface;
+    pctx->surface_destroy = panfrost_surface_destroy;
+-   pctx->resource_copy_region = util_resource_copy_region;
++   pctx->resource_copy_region = panfrost_resource_copy_region;
+    pctx->blit = panfrost_blit;
+    pctx->generate_mipmap = panfrost_generate_mipmap;
+    pctx->flush_resource = panfrost_flush_resource;

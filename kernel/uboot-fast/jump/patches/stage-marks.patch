@@ -1,0 +1,148 @@
+SPDX-License-Identifier: GPL-2.0+
+RG34XX-SP SPL and U-Boot proper, after 0110 and 0103. Apply this same
+patch to each tree. Reserve 56 of the 120 skipped bytes in boot0.h. The
+ROM and dual-ISA branches precede the first possible counter read.
+The header, both branch targets and fel_stash displacement word stay
+at their original addresses. Only an MMC handoff publishes a record.
+
+--- /dev/null
++++ b/include/bird_spl_ticks.h
+@@ -0,0 +1,30 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++#ifndef __BIRD_SPL_TICKS_H
++#define __BIRD_SPL_TICKS_H
++
++#include <linux/types.h>
++
++enum bird_spl_slot {
++	BIRD_SPL_ENTRY, BIRD_SPL_RAILS, BIRD_SPL_RAM,
++	BIRD_SPL_CARD, BIRD_SPL_READ, BIRD_SPL_JUMP, BIRD_SPL_COUNT
++};
++
++struct bird_spl_record {
++	u64 ticks[BIRD_SPL_COUNT];
++	u64 complete;
++};
++
++#define BIRD_SPL_COMPLETE	0x31535042U	/* BPS1 */
++#define BIRD_SPL_RECORD	((volatile struct bird_spl_record *) \
++			 (CONFIG_SUNXI_SRAM_ADDRESS + 0x68))
++
++#ifdef CONFIG_XPL_BUILD
++static inline void bird_spl_mark(enum bird_spl_slot slot)
++{
++	u64 now;
++
++	asm volatile("isb\n\tmrs %0, cntpct_el0" : "=r" (now) : : "memory");
++	BIRD_SPL_RECORD->ticks[slot] = now;
++}
++#endif
++#endif
+--- a/arch/arm/include/asm/arch-sunxi/boot0.h
++++ b/arch/arm/include/asm/arch-sunxi/boot0.h
+@@ -19,5 +19,19 @@
+-	.space  0x78
+-	.word	fel_stash - .
+-
+-	.word	0xe24f000c	// sub     r0, pc, #12  // @(fel_stash - .)
+-	.word	0xe51f1010	// ldr     r1, [pc, #-16] // fel_stash - .
++#ifdef CONFIG_XPL_BUILD
++	.global bird_spl_record
++bird_spl_record:			// 0x20068, skipped in both instruction sets
++	.space  56
++	.space  0x78 - 56
++	.word	fel_stash - .
++
++	.word	0xec510f0e	// mrrc p15, 0, r0, r1, c14 (CNTPCT)
++	.word	0xe24f2088	// sub r2, pc, #136  (0x200f0 - 0x88)
++	.word	0xe8820003	// stmia r2, {r0, r1}
++	.word	0xe24f0018	// sub r0, pc, #24   (fel_stash_addr)
++	.word	0xe51f101c	// ldr r1, [pc, #-28]
++#else
++	.space  0x78
++	.word	fel_stash - .
++
++	.word	0xe24f000c	// sub     r0, pc, #12  // @(fel_stash - .)
++	.word	0xe51f1010	// ldr     r1, [pc, #-16] // fel_stash - .
++#endif
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -13,1 +13,2 @@
+-#include <clock_legacy.h>
++#include <bird_spl_ticks.h>
++#include <clock_legacy.h>
+@@ -639,1 +640,3 @@
+-	gd->ram_size = sunxi_dram_init();
++	bird_spl_mark(BIRD_SPL_RAILS);
++	gd->ram_size = sunxi_dram_init();
++	bird_spl_mark(BIRD_SPL_RAM);
+@@ -911,1 +914,27 @@
+-int ft_board_setup(void *blob, struct bd_info *bd)
++#ifndef CONFIG_XPL_BUILD
++/* The earlier bird_ticks_fdt() already created /chosen for Linux. */
++static void bird_spl_ticks_fdt(void *blob)
++{
++	const volatile struct bird_spl_record *record = BIRD_SPL_RECORD;
++	fdt64_t cells[BIRD_SPL_COUNT];
++	u64 previous = 0;
++	int chosen, i;
++
++	if (record->complete != BIRD_SPL_COMPLETE)
++		return;
++	for (i = 0; i < BIRD_SPL_COUNT; i++) {
++		u64 tick = record->ticks[i];
++
++		if (tick <= previous)
++			return;
++		cells[i] = cpu_to_fdt64(tick);
++		previous = tick;
++	}
++
++	chosen = fdt_path_offset(blob, "/chosen");
++	if (chosen >= 0)
++		fdt_setprop(blob, chosen, "bird,spl-ticks", cells, sizeof(cells));
++}
++#endif
++
++int ft_board_setup(void *blob, struct bd_info *bd)
+@@ -920,1 +949,4 @@
+-	setup_environment(blob);
++#ifndef CONFIG_XPL_BUILD
++	bird_spl_ticks_fdt(blob);
++#endif
++	setup_environment(blob);
+--- a/common/spl/spl.c
++++ b/common/spl/spl.c
+@@ -10,1 +10,2 @@
+-#include <bloblist.h>
++#include <bird_spl_ticks.h>
++#include <bloblist.h>
+@@ -409,1 +410,5 @@
+-	image_entry();
++	bird_spl_mark(BIRD_SPL_JUMP);
++	if (BIRD_SPL_RECORD->ticks[BIRD_SPL_READ])
++		BIRD_SPL_RECORD->complete = BIRD_SPL_COMPLETE;
++	asm volatile("dsb sy" : : : "memory");
++	image_entry();
+--- a/common/spl/spl_mmc.c
++++ b/common/spl/spl_mmc.c
+@@ -8,1 +8,2 @@
+-#include <dm.h>
++#include <bird_spl_ticks.h>
++#include <dm.h>
+@@ -26,1 +27,10 @@
+-	return blk_dread(bd, sector, count, buf) << bd->log2blksz;
++	lbaint_t done = blk_dread(bd, sector, count, buf);
++
++	/* Each completed read supersedes the previous one, before any
++	 * alignment copy. A failed final DTB read must not look complete.
++	 */
++	if (done && done == count)
++		bird_spl_mark(BIRD_SPL_READ);
++	else
++		BIRD_SPL_RECORD->ticks[BIRD_SPL_READ] = 0;
++	return done << bd->log2blksz;
+@@ -393,1 +403,2 @@
+-	boot_mode = spl_mmc_boot_mode(mmc, bootdev->boot_device);
++	bird_spl_mark(BIRD_SPL_CARD);
++	boot_mode = spl_mmc_boot_mode(mmc, bootdev->boot_device);

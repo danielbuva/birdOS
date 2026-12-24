@@ -76,6 +76,12 @@ else
 	esac
 fi
 
+case "${BIRD_NATIVE_EARLY_INIT:-0}" in
+    0|'') NATIVE_EARLY_INIT=0 ;;
+    1) [ "$SOURCE_OVERLAY" = 1 ] || fail 'native early init requires --source-overlay'; NATIVE_EARLY_INIT=1 ;;
+    *) fail 'bad native early init mode' ;;
+esac
+
 validate_early_launcher_static_assets() {
 	EARLY_BASE=$PAYLOAD/opt/bird/launcher-base.xrgb
 	if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
@@ -283,18 +289,23 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
 	--build early-launcher --object "$OBJECT" --output "$LAUNCHER"
 
-for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256 bird-wait-tf1; do
+for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256 bird-release-verify bird-wait-tf1; do
+	WORKER_COMPONENT=$WORKER
+	if [ "$SOURCE_OVERLAY" = 1 ] && [ "$WORKER" = bird-release-verify ]; then
+		WORKER_COMPONENT=bird-release-verify-source
+	fi
 	CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 		sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
-		--build "$WORKER" --object "$WORK/$WORKER.o" \
+		--build "$WORKER_COMPONENT" --object "$WORK/$WORKER.o" \
 		--output "$PAYLOAD/opt/bird/$WORKER"
 done
 
 # Inject three fixed calls into the pinned upstream init. Bird starts after the
-# special filesystems exist. After prepare_sysroot moves the complete storage
-# tree below /sysroot, init gives Bird a bounded opportunity to retain it. The
+# special filesystems exist. Once mount_storage has the complete storage tree,
+# init gives Bird a bounded opportunity to retain it, beside its next steps and
+# before prepare_sysroot moves the mount below /sysroot. The
 # same Bird process remains alive while the exact special filesystems move.
-awk '
+awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 	$0 == "# create directories" || $0 == "# temp mountpoint for updates" { next }
 	/^# Get a serial number if present/ { next }
 	/^\/usr\/bin\/busybox mkdir -p \/(dev|proc|sys|tmp|flash|sysroot|storage|run|update)$/ { next }
@@ -305,6 +316,42 @@ awk '
 	$0 == "/usr/bin/busybox mount -t sysfs sysfs /sys" {
 		print
 		print "echo 1 >/sys/kernel/rcu_expedited || :"
+		next
+	}
+	# /proc/cmdline is normally one newline-terminated line. Keep the
+	# exact stock word splitting, and fall back to cat for unusual input
+	# (including multiple lines or a failed read).
+	$0 == "for arg in $(cat /proc/cmdline); do" {
+		print "BIRD_CMDLINE="
+		print "BIRD_EXTRA_CMDLINE="
+		print "if ! { IFS= read -r BIRD_CMDLINE && ! IFS= read -r BIRD_EXTRA_CMDLINE && [ -z \"$BIRD_EXTRA_CMDLINE\" ]; } </proc/cmdline; then"
+		print "  BIRD_CMDLINE=$(cat /proc/cmdline)"
+		print "fi"
+		print "for arg in $BIRD_CMDLINE; do"
+		cmdline = 1
+		next
+	}
+	cmdline && $0 == "done" {
+		print
+		print "unset BIRD_CMDLINE BIRD_EXTRA_CMDLINE"
+		cmdline = 0
+		next
+	}
+	# UTS release from the live kernel is identical to uname -r for an
+	# ordinary Linux personality. Keep the same module compatibility
+	# check and use the original uname for unusual or failed proc reads.
+	$0 == "  if [ ! -d \"/sysroot/usr/lib/kernel-overlays/base/lib/modules/$(uname -r)/\" -a -f \"/sysroot/usr/lib/systemd/systemd\" ]; then" {
+		print "  local BIRD_PERSONALITY= BIRD_KERNEL_RELEASE= BIRD_RELEASE_EXTRA="
+		print "  if { IFS= read -r BIRD_PERSONALITY && ! IFS= read -r BIRD_RELEASE_EXTRA && [ -z \"$BIRD_RELEASE_EXTRA\" ]; } 2>/dev/null </proc/self/personality &&"
+		print "      [ \"$BIRD_PERSONALITY\" = 00000000 ] &&"
+		print "      { IFS= read -r BIRD_KERNEL_RELEASE && ! IFS= read -r BIRD_RELEASE_EXTRA && [ -z \"$BIRD_RELEASE_EXTRA\" ]; } 2>/dev/null </proc/sys/kernel/osrelease; then"
+		print "    case \"$BIRD_KERNEL_RELEASE\" in"
+		print "      \"\"|*[!a-zA-Z0-9._+-]*) BIRD_KERNEL_RELEASE=$(uname -r) || : ;;"
+		print "    esac"
+		print "  else"
+		print "    BIRD_KERNEL_RELEASE=$(uname -r) || :"
+		print "  fi"
+		print "  if [ ! -d \"/sysroot/usr/lib/kernel-overlays/base/lib/modules/$BIRD_KERNEL_RELEASE/\" -a -f \"/sysroot/usr/lib/systemd/systemd\" ]; then"
 		next
 	}
 	# Usually /proc/net/pnp contains just #MANUAL. Preserve the two grep
@@ -455,10 +502,19 @@ awk '
 		print "      /bird-early.sh storage-failed"
 		print "      while :; do sleep 3600; done"
 		print "    fi"
+		print "    /bird-early.sh root-ready &"
+		print "    BIRD_ANCHOR_PID=$!"
+		print "  elif [ \"${BOOT_STEP}\" = \"prepare_sysroot\" ]; then"
+		print "    BIRD_ANCHORED=no"
+		print "    ! wait \"$BIRD_ANCHOR_PID\" || BIRD_ANCHORED=yes"
+		# The menu answered before the move, so look that it happened.
+		print "    if prepare_sysroot && [ \"$BIRD_ANCHORED\" = yes ] &&"
+		print "       [ -d /sysroot/storage/bird-data/Bird ]; then"
+		print "      echo storage-anchor-ready >/run/bird/boot-watchdog-disarmed"
+		print "    fi"
 		print "  else"
 		print "    ${BOOT_STEP}"
 		print "  fi"
-		print "  [ \"${BOOT_STEP}\" != \"prepare_sysroot\" ] || /bird-early.sh root-ready"
 		next
 	}
 	$0 == "  if [ -f /flash/post-flash.sh ]; then" {
@@ -490,14 +546,21 @@ awk '
 		in_steps = 0
 		next
 	}
-	# Keep the removable-media warning, but read the mount table once
-	# instead of running two cat | grep | awk | awk pipelines.
+	# Two pipelines over the mount table, for a kernel log line that warns
+	# about suspend on removable media. The card is always the same slot.
+	$0 == "# log if booting from usb / removable storage" { next }
 	/^(STORAGE|FLASH)=\$\(cat \/proc\/mounts / { mount_queries++; next }
 	$0 == "for i in ${STORAGE} ${FLASH} ; do" {
 		if (mount_queries != 2) exit 1
-		print "for i in $(awk \047$2 == \"/sysroot/storage\" || $2 == \"/sysroot/flash\" {"
-		print "    split($1, path, \"/\"); print path[3]"
-		print "  }\047 /proc/mounts); do"
+		removable = 1
+	}
+	removable { if ($0 == "done") removable = 0; next }
+	# Three ls | head pipelines look for an update that birdOS never leaves
+	# there. An empty or missing folder is answered by the shell itself.
+	$0 == "check_update() {" {
+		print
+		print "  set -- \"${UPDATE_DIR}\"/*"
+		print "  [ -e \"$1\" ] || return 0"
 		next
 	}
 	# Keep the BusyBox selection order when restore files may exist.
@@ -511,14 +574,27 @@ awk '
 	$0 == "  rm -f /sysroot/dev/init.log" { print $0 " /sysroot/storage/init.log"; next }
 	$0 == "  rm -f /sysroot/storage/init.log" { next }
 	$0 == "# move some special filesystems" {
+		print "printf \"bird-handoff mark=before-handoff\\n\" >/dev/kmsg || :"
 		print "/bird-early.sh handoff"
+		print "printf \"bird-handoff mark=before-moves\\n\" >/dev/kmsg || :"
 		print ""
 	}
 	# SYSTEM links /bin/sh to Bash. The pinned overlay script and its
 	# BusyBox utilities can share one executable on the cold squashfs path.
 	$0 == "/usr/bin/busybox chroot /sysroot /usr/sbin/kernel-overlays-setup" {
+		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-enter\\n\" >/sysroot/dev/kmsg || :"
+		if (source_overlay == 1) {
+			print "if [ -r /bird-overlay-base.sh ] && . /bird-overlay-base.sh && bird_overlay_base /sysroot; then"
+			print "  [ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-direct\\n\" >/sysroot/dev/kmsg || :"
+			print "else"
+		}
 		print "/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup"
+		if (source_overlay == 1) print "fi"
+		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-exit\\n\" >/sysroot/dev/kmsg || :"
 		next
+	}
+	$0 == "exec /usr/bin/busybox switch_root /sysroot /usr/lib/systemd/systemd ${INIT_ARGS} ${INIT_UNIT}" {
+		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=switch-root\\n\" >/sysroot/dev/kmsg || :"
 	}
 	{ print }
 ' "$OFFICIAL_INIT" >"$PAYLOAD/init"
@@ -585,6 +661,8 @@ sysfs /sys sysfs rw 0 0
 tmpfs /run tmpfs mode=755,size=20%,nr_inodes=800k,nosuid,nodev,strictatime 0 0
 EOF
 mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
+[ "$(grep -Fxc '  if [ ! -d "/sysroot/usr/lib/kernel-overlays/base/lib/modules/$BIRD_KERNEL_RELEASE/" -a -f "/sysroot/usr/lib/systemd/systemd" ]; then' "$PAYLOAD/init")" = 1 ] || \
+	fail 'live kernel release comparison changed'
 [ "$(grep -Fxc 'fi >/etc/resolv.conf' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fc 'read -r hres </sys/class/graphics/fb0/virtual_size' "$PAYLOAD/init")" = 1 ] || \
 	fail 'early resolver or console font rewrite missing'
@@ -602,7 +680,7 @@ for MARKER in card_mode release_loader release_loader_done done; do
 	[ "$(grep -Fc "printf \"bird-init step=$MARKER\\n\" >/dev/kmsg || :" "$PAYLOAD/init")" = 1 ] || \
 		fail "init marker count changed: $MARKER"
 done
-for MARKER in storage_image storage_policy storage_namespace storage_services storage_done; do
+for MARKER in storage_image storage_namespace storage_done; do
 	[ "$(grep -Fxc "printf 'bird-init step=$MARKER\\n' >/dev/kmsg || :" \
 		"$ROOT/kernel/rocknix/stock-root/mount-storage.sh")" = 1 ] || \
 		fail "storage marker count changed: $MARKER"
@@ -616,7 +694,8 @@ done
 	fail 'card-mode injection count changed'
 [ "$(grep -Fxc '  [ ! -e /flash/bird-grow ] || /bird-card-mode.sh grow' "$PAYLOAD/init")" = 1 ] || \
 	fail 'first-start grow injection count changed'
-[ "$(grep -c '^  \[ "${BOOT_STEP}" != "prepare_sysroot" \] || /bird-early.sh root-ready$' "$PAYLOAD/init")" = 1 ] || \
+[ "$(grep -c '^    /bird-early.sh root-ready &$' "$PAYLOAD/init")" = 1 ] &&
+[ "$(grep -c '^    ! wait "$BIRD_ANCHOR_PID" || BIRD_ANCHORED=yes$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'storage anchor injection count changed'
 [ "$(grep -c '^  if \[ "${BOOT_STEP}" = "mount_storage" \]; then$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'storage integration failure boundary missing'
@@ -644,6 +723,10 @@ done
 
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-early.sh" \
 	"$PAYLOAD/bird-early.sh"
+if [ "$SOURCE_OVERLAY" = 1 ]; then
+	cp -fp "$ROOT/kernel/rocknix/stock-root/bird-overlay-base.sh" "$PAYLOAD/bird-overlay-base.sh"
+	bash -n "$PAYLOAD/bird-overlay-base.sh" || fail 'Bird direct overlay helper syntax failed'
+fi
 # bird-early.sh loads no module: the pad driver must be in the kernel.
 [ "$EMBED_JOYPAD" -eq 0 ] || fail 'this kernel has no built-in joypad driver'
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh" \
@@ -665,8 +748,8 @@ chmod 0755 "$PAYLOAD/init" "$PAYLOAD/bird-early.sh" \
 [ "$(grep -c '^[[:space:]]*/bird-early.sh watchdog >/dev/null 2>&1 &$' \
 	"$PAYLOAD/bird-early.sh")" = 1 ] || \
 	fail 'pre-launch storage watchdog count changed'
-[ "$(grep -c 'storage-anchor-ready >"$WATCHDOG_DISARM"' \
-	"$PAYLOAD/bird-early.sh")" = 1 ] || \
+[ "$(grep -c 'storage-anchor-ready >/run/bird/boot-watchdog-disarmed$' \
+	"$PAYLOAD/init")" = 1 ] || \
 	fail 'storage watchdog disarm authority changed'
 bash -n "$PAYLOAD/init" || fail 'overlaid ROCKNIX init syntax failed'
 bash -n "$PAYLOAD/bird-early.sh" || fail 'Bird early hook syntax failed'
@@ -677,6 +760,13 @@ bash -n "$PAYLOAD/bird-release-loader.sh" || fail 'release loader syntax failed'
 grep -Fq "BIRD_LOADER_RELEASE=$RELEASE_ID" \
 	"$PAYLOAD/bird-release-loader.sh" || fail 'release loader identity generation failed'
 
+if [ "$NATIVE_EARLY_INIT" -eq 1 ]; then
+    python3 "$ROOT/kernel/rocknix/native-early-shell.py" "$PAYLOAD/init" "$PAYLOAD/bird-init-shell"
+    bash -n "$PAYLOAD/bird-init-shell" || fail 'native continuation syntax'
+    CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
+        sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
+        --build bird-early-init --object "$WORK/bird-early-init.o" --output "$PAYLOAD/init"
+fi
 find "$PAYLOAD" -type d -exec chmod 0755 {} +
 find "$PAYLOAD" -exec touch -t 202601010000.00 {} +
 (
@@ -699,11 +789,17 @@ for DIR in $INIT_DIRS; do
 	[ -d "$VERIFY/$DIR" ] || fail "missing early directory: $DIR"
 done
 cmp "$PAYLOAD/init" "$VERIFY/init" || fail 'verified init changed'
+if [ "$NATIVE_EARLY_INIT" -eq 1 ]; then
+    cmp "$PAYLOAD/bird-init-shell" "$VERIFY/bird-init-shell" || fail 'verified native continuation changed'
+fi
 cmp "$PAYLOAD/etc/fstab" "$VERIFY/etc/fstab" || fail 'verified early mounts changed'
 cmp "$PAYLOAD/bird-early.sh" "$VERIFY/bird-early.sh" || \
 	fail 'verified early hook changed'
 cmp "$PAYLOAD/bird-release-loader.sh" "$VERIFY/bird-release-loader.sh" || \
 	fail 'verified release loader changed'
+if [ "$SOURCE_OVERLAY" = 1 ]; then
+	cmp "$PAYLOAD/bird-overlay-base.sh" "$VERIFY/bird-overlay-base.sh" || fail 'verified direct overlay helper changed'
+fi
 cmp "$PAYLOAD/bird-card-mode.sh" "$VERIFY/bird-card-mode.sh" || \
 	fail 'verified card mode changed'
 cmp "$PAYLOAD/bird-card-update.sh" "$VERIFY/bird-card-update.sh" || \
@@ -718,6 +814,8 @@ cmp "$PAYLOAD/opt/bird/bird-fat-check" "$VERIFY/opt/bird/bird-fat-check" || \
 	fail 'verified card file-name check changed'
 cmp "$PAYLOAD/opt/bird/bird-sha256" "$VERIFY/opt/bird/bird-sha256" || \
 	fail 'verified batch SHA-256 helper changed'
+cmp "$PAYLOAD/opt/bird/bird-release-verify" "$VERIFY/opt/bird/bird-release-verify" || \
+	fail 'verified release check changed'
 cmp "$PAYLOAD/opt/bird/bird-wait-tf1" "$VERIFY/opt/bird/bird-wait-tf1" || \
 	fail 'verified TF1 wait helper changed'
 cmp "$LAUNCHER" "$VERIFY/opt/bird/bird-launcher" || \

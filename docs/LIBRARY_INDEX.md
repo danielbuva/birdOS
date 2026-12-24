@@ -15,8 +15,9 @@ when it differs.
 |---|---|---|
 | Catalogue model, display names, binary format | `generate-launcher-catalog.py` (`render_binary`, `build_tables`) | build time and on device |
 | Indexer: sort files into birdOS folders, incremental scan, write catalogue | `bird-library-index.py` | on device in the background, or on a Mac against a mounted card |
-| Loader: read, bounds-check, swap tables | `launcher/bird-launcher.c` (`catalog_load_runtime_once`, `adopt_card_catalog_after_storage`) | launcher |
+| Loader: read, bounds-check, swap tables | `launcher/bird-launcher.c` (`catalog_load_runtime_once`, `adopt_card_catalog_after_storage`, `refresh_card_catalog`) | launcher |
 | Background start | `kernel/rocknix/stock-root/supervisor.sh` (`start_library_index`) | once per boot |
+| After PortMaster | `supervisor.sh` (`run_portmaster`) | before the menu returns, only if the names in `ROMS/Ports` changed |
 
 Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 
@@ -44,6 +45,9 @@ is removed.
 
 Case differences need no rename on exFAT (case-insensitive), so `roms/snes`
 already works as `ROMS/SNES`.
+
+A card in the second slot is listed as it is. Nothing on it is renamed or
+moved ([SECOND_CARD](SECOND_CARD.md)).
 
 ## Incremental updates
 
@@ -95,8 +99,36 @@ Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
 - Binary: about 8 KB larger (loader and view); budgets raised by 10 KB.
 - Indexer: starts 8 s after the supervisor, waits while any content runs,
   runs at `nice 19` and idle I/O class, and pauses between folders if content
-  starts. New files show up at the next launcher start (after a game,
-  Quit → Reload, or the next boot). B on the main page resets the selection.
+  starts. An open menu takes the new list 0.5 s after the last press
+  ([below](#a-new-list-behind-an-open-menu)). Until build 13 new files showed up
+  only at the next launcher start. On 2026-12-23 that hid a port on A through a
+  restart and a power-off, because each time the menu had read the old list
+  before the run, or the handheld went off first. After PortMaster the menu
+  waits for one run when Ports changed (0.54 s on C, n=3, dry run). B on the main page resets the selection.
+
+## A new list behind an open menu
+
+Host tested, not yet run on a handheld. The launcher watches `Bird/state`
+(inotify, one descriptor in the existing wait, no timer while nothing changes)
+from the moment the card is ready. When `library.catalog` is replaced it waits
+for 0.5 s without a button press, then reads the file into a second buffer. The
+list on the screen stays in use until the new one passed every check, so a torn
+or damaged file changes nothing.
+
+The selected game, song or book stays selected by its path, also in Favorites
+and Recent, even when rows come in above it. A queued launch and the place
+behind Recent follow the same way. If the selected file is gone, the
+highlight stays at that row number or the last row. The old buffer's memory is
+given back. Pages without library rows are not redrawn.
+
+The cost is two system calls when the card becomes ready, a short wake when
+another file in that folder is renamed (saving a favorite) and 2.5 KB of launcher.
+The watch starts before the early menu loses the path at `switch_root`; if it
+can't start, the next menu shows the new list, as before.
+
+PortMaster ends by restarting the menu service when it added or removed ports.
+That stopped the supervisor in the middle of its cleanup, so the run after
+PortMaster would have been skipped. `start_portmaster.sh` leaves that one call out.
 
 ## Mac use
 
@@ -109,7 +141,7 @@ Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
 ## Unavailable favorites
 
 Favorites v1 remains a newline-separated list of exact absolute catalog
-paths. Previously a save serialized only the visible bitmap, dropping
+paths, and since 2026-12-23 also of the [other addresses](MENU.md#addresses). Previously a save serialized only the visible bitmap, dropping
 paths when a folder was absent. The loader now marks unresolved paths in
 the existing retained snapshot space. A toggle with unresolved paths
 streams the previous file into the same save transaction, appending

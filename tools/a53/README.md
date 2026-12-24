@@ -30,12 +30,15 @@ phase lead keeps this table true.
 | Thread placement ([SCHEDULING](../../docs/SCHEDULING.md)) | `--place` | play-trace | |
 | Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
 | Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
+| Games ahead of the light, sound at their own rate ([PLAYING_GAMES](../../docs/PLAYING_GAMES.md)) | step 0, no build | [light-race](#drawing-ahead-of-the-light-isolated-lab-only): late lines and the time left. [codec-rate](#a-tone-at-a-games-own-rate-isolated-lab-only): the codec's real rate, gaps, and clicks from a recording | `bird-play` itself brings `--arm play` in step 1 |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
 | Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
+| [First loader stage](../../docs/FIRST_STAGE_RESULTS.md) | a loader digest | `layout.py` for SPL and proper, [first_stage.py](#split-u-boot-text) for linked work, card transfers and BL31 messages, `tune.py profile` for the first proper marker and its seven intervals | No breakdown on old loaders. The final interval includes BL31 and early proper. |
 | Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
 | [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
-| Idle cores that power down ([IDLE_POWER](../../docs/IDLE_POWER.md#idle-cores-that-power-down)) | `--arm rest`, `rest=1` | [core-wake](#core-wake-isolated-lab-only): what a wake costs with the state off, on and held. play-trace: `powered_down_pct`, which must be 0 in a game. `idle_power.py rest=1` for battery voltage at the menu | Milliwatts |
+| Idle cores that power down ([IDLE_POWER](../../docs/IDLE_POWER.md#idle-cores-that-power-down)) | `--arm rest`, `rest=1` | [core-wake](#core-wake-isolated-lab-only): what a wake costs with the state off, on and held. play-trace: `powered_down_pct`, which must be 0 in a game. `idle_power.py rest=1` for [the draw at the menu](../../docs/IDLE_POWER.md#measuring-it) | Milliwatts in a game |
+| Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule, [cycles.py](#where-a-program-would-lose-cycles) to find the line without a handheld. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -109,6 +112,16 @@ usable menu, then storage and applications after it. Firmware and SD reads share
 interval. The launcher interval includes input. Don't sum overlapping
 intervals or treat these numbers as isolated CPU profiles.
 
+With firmware ticks the ranking includes the counter to the first proper
+marker. With `--after`, compare that marker even across the introduction
+of [SPL marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified).
+For each group the reader uses the raw device tree cells. It reports the
+median change and whether the ranges overlap. It only compares the seven
+intervals within the marker when every boot on both sides has a complete
+record. Keep restarts and power-ons separate and record the exact loader
+digest with each capture. This is advisory. The trial still needs the
+training and recovery checks in the [results](../../docs/FIRST_STAGE_RESULTS.md).
+
 ### Charge and workload observations
 
 After verifying the enrolled pair and the [lab conditions](../../DEV_WORKFLOW.md#screen-off-charging),
@@ -168,9 +181,9 @@ describes instruction fetch, branch prediction, the two-way instruction
 cache and implementation options. [LLVM's A53 scheduling model](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64SchedA53.td)
 models in-order issue of up to two micro-ops and an optimistic three-cycle
 load latency. These inform placement and dependency experiments. They do
-not identify the cause of a timing delta. B exposes 32 KiB each L1I and
-L1D, 256 KiB unified L2 and 64-byte lines through Linux. Check the tested
-unit. [OpenTuner](https://dspace.mit.edu/entities/publication/22997d7b-f8bd-41a4-8c43-ec833e57bf96)
+not identify the cause of a timing delta. [What A really does](../../docs/CORTEX_A53.md)
+is measured: both models are wrong in places, and the second-level cache holds
+1 MB where Linux says 256 KiB. [OpenTuner](https://dspace.mit.edu/entities/publication/22997d7b-f8bd-41a4-8c43-ec833e57bf96)
 motivates domain-specific choices and directing more trials to promising
 options.
 
@@ -178,7 +191,168 @@ For the firmware's overlapped card reads, use the [frame report](../../kernel/ub
 It compares the actual block boundaries and decoded Image with the last
 input the loader can see before transfer completion.
 
+## What the core does with short sequences
+
+`core_model.py` writes 11,776 short instruction sequences. Each asks one
+question that a compiler or our own scheduling answers with a guess: which two
+instructions start together, how long a result takes to reach each kind of
+reader, what a loop's address costs, and how memory answers. `core-model.c`
+runs them on one core with the processor's own counters and prints one JSON
+line each. It is plain user code: nothing is installed or changed.
+
+```sh
+python3 -B tools/a53/core_model.py emit "$out/core-model.S"
+"$cc" -O2 -Wall -Wextra -Werror -static -mcpu=cortex-a53 \
+  tools/a53/core-model.c "$out/core-model.S" -o "$out/core-model"
+"$out/core-model" --dry 1                         # any AArch64 host: do all of them run?
+core-model --core 3 --only loop/ >rows.jsonl      # on a unit from /tmp, clock held
+python3 -B tools/a53/core_model.py read rows.jsonl
+```
+
+A sequence is compared with a control that differs in one thing, so the cost of
+the loop around it cancels. A lab session holds the clock and puts it back.
+[CORTEX_A53](../../docs/CORTEX_A53.md) keeps the answers.
+
+## Why a program takes its cycles
+
+`why` runs a command three times, once for each set of counters, and prints the
+share of cycles in which the core started nothing, by its own cause: empty
+queue, instruction cache, a result not ready, an address not ready, a load
+miss, a full store buffer. What is left is `working`. The command must do the
+same work each time.
+
+```sh
+"$cc" -O2 -Wall -Wextra -Werror -static -mcpu=cortex-a53 tools/a53/why.c -o "$out/why"
+why --core 3 gambatte ./core-observe ./gambatte_libretro.so Frame.gb play 120 600 0
+```
+
+It covers user time only, and a cause is not yet a cure: `interlock` can mean a
+better order of instructions, or a chain that no order can shorten.
+
+## How fast memory takes Linux's page records
+
+`page-records` fills 30 MB the way Linux fills its page records at every start, and in
+other ways, with 1, 2 and 4 cores. Two more ways write only zeros, which is the floor the
+memory sets. `page-records.sh` runs it at 1416 and 1008 MHz and puts the clock back.
+
+```sh
+zig cc -target aarch64-linux-musl -mcpu=cortex_a53 -O2 -static tools/a53/page-records.c -o "$out/page-records"
+```
+
+## Where a program would lose cycles
+
+`cycles.c` runs a program in QEMU's user emulator and sends every executed
+instruction through a model of the core: which two start together, when each
+result is ready for which reader, taken branches, guesses and caches. The rules
+are the ones measured on A. `cycles.py` names the functions and lines that cost
+most, with the cause. No handheld is needed.
+
+```sh
+python3 -B tools/a53/cycles.py build "$out/cycles.so" --headers "$qemu/include/qemu"
+"$qemu/build/qemu-aarch64" -plugin "$out/cycles.so,out=$out/run" ./core-observe ./x_libretro.so Frame.md play 120 600 0
+python3 -B tools/a53/cycles.py report "$out/run"
+python3 -B tools/a53/cycles.py show "$out/run" render_bg_m5
+```
+
+**It ranks causes and candidates. It never decides.** Against A's counters
+seven runs of four cores came out 4 to 7% too fast, all on the same side, and a
+change came out within 3 points: the vectorized Game Boy resampler -26% against
+-25% on A, the profile-guided core -33% against -31%. On single sequences the mean error is 0.3%
+for loops, 2% for waits, 4% for pairs. Copies with `ldp` or `ldr q` and a moving base
+come out 9 to 24% too fast. It doesn't know the prefetcher, address translation,
+the store buffer, the other three cores or the kernel. One second of A's time takes
+about half a minute, so take a few hundred frames.
+
+`test-a53-cycles.py` compares 34 sequences with A's numbers when
+`QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
+
 ## Split U-Boot text
+
+For a `package` build the two ELFs can be reviewed independently.
+`layout.py` compares the complete linked ELF to the named profile.
+The [package checks](../../kernel/uboot-fast/README.md#build) bind those
+symbols to the bytes in the loader. SPL text starts after the eGON
+header and includes the entry code and its reserved data. The ROM read
+also includes read-only data, initialized data and trailing padding.
+
+```sh
+python3 -B tools/a53/layout.py spl-fe50103b "$REFERENCE/spl.elf" --detail
+python3 -B tools/a53/layout.py spl-first-stage-1 "$CANDIDATE/spl.elf" --detail
+python3 -B tools/a53/layout.py spl-first-stage-2 "$SECOND/spl.elf" --detail
+python3 -B tools/a53/layout.py proper-stage-marks "$CANDIDATE/u-boot.elf" --detail
+python3 -B tools/a53/first_stage.py "$CANDIDATE" --against "$REFERENCE"
+python3 -B tools/a53/first_stage.py "$SECOND" --against "$CANDIDATE" --mode 4x50
+```
+
+The last two commands use the [linked SPL replay](../../kernel/uboot-fast/check/spl_card.py)
+with the same LPDDR4 and SDHC models on both sides. The reader accepts
+the exact `fe50103b` package or a direct FIT. It checks
+the ELF against the packaged bytes and verifies the loaded data. It counts
+visits to instruction addresses in the SPL after `board_init_f` returns
+until BL31, including loops. `hottest` groups these by linked function.
+This omits work replaced by model hooks, including timer loops.
+`requested_delays_us` sums the `udelay` arguments in that interval.
+`before_read_visits` counts visits before the first instruction of
+`h_spl_load_read`. `read_to_bl31_visits` includes that instruction and
+all later work through handoff. The matching delay totals and ordered
+`before_read_waits_us` list distinguish setup waits from reads.
+`fit_fifo_words` counts CPU reads at the FIFO for the firmware sectors,
+excluding the short data replies during card setup. `fit_dma_bytes` counts
+the bytes written by the simulated controller through the linked SPL's
+descriptor tables. The two must account for exactly the sectors requested.
+`descriptors` counts the entries actually used. For the first DMA change,
+compare the `spl-card-idma` profile with `spl-first-stage-1`. The model
+advances the engine one buffer per poll. Actual poll counts depend on
+the card. None of these counts model cache misses or device latency.
+
+Use `--mode` to give the card one or four lines at 25 or 50 MHz
+(`1x25`, `1x50`, `4x25` or the default `4x50`). Each run checks the
+linked driver's chosen width and divider. `sd_frame_clocks` counts only
+the [SD data frames](../../kernel/uboot-fast/jump/README.md#bus-time-in-ordinary-reads).
+Divide by the requested MHz for an ideal lower bound in microseconds.
+The real frequency and negotiated mode remain unknown.
+
+`setup_commands` counts the commands before the first block request.
+`setup_frame_clocks` uses the response flags, lengths of the SCR and
+switch status replies and the width at each command. The reader
+requires the 400 kHz divider and excludes initialization pulses, idle
+clocks, turnaround and busy time. Use `--busy-replies 54`, for example,
+to insert 54 busy ACMD41 replies before ready on both sides. A pair
+of commands adds 192 clocks per round. The linked delays are reported
+separately. Keeping the number of replies fixed tests sensitivity to
+that count. A physical card may need more polls with a shorter interval.
+See the [setup calculation](../../docs/FIRST_STAGE_RESULTS.md#continuing-the-rom-card-session).
+
+`images` reports each payload's bytes, separate sectors (`null` for an
+embedded image), and the number of placement stores by width in bytes.
+These are CPU writes to each image from linked `memmove` or `memcpy`.
+This excludes controller and FIFO writes and counts an overlapping
+move just once. The sum must agree with the independent FEL layout
+calculation. `fit_overhead_bytes` counts every transferred byte outside
+the three payloads, including repeated sectors and padding.
+
+The same command replays the [BL31 notices](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31)
+separately for the reference and quiet images. The profile keys cover
+the complete SPL ELF and the flat BL31 in the FIT. `bl31_setup_visits`
+counts instruction visits from `bl31_main` to the first GIC setup, omitting
+two architectural extension calls. `bl31_notice_calls` counts executed
+calls to the logger and `bl31_uart_bytes` counts writes to the 16550 data
+register, including CR and LF. The UART is immediately ready in the model.
+For the symbols used to check the change, run
+`python3 -B tools/a53/layout.py bl31-reference "$CANDIDATE/bl31-reference.elf" --detail`.
+That ELF describes the original ROCKNIX image. The linked check verifies
+the four replacements separately against the actual FIT.
+
+`bl31_tree_visits` counts a separate interval from
+`bl31_plat_runtime_setup` to the final cache clean. It reuses the
+control tree pointer found earlier, skips the intervening GIC and PMIC
+setup and substitutes a synthetic L2 geometry for two register
+instructions. The replay verifies the packed tree, the secure memory
+reservation and the three L2 properties. `bl31_tree_self_moves` and
+`bl31_tree_self_bytes` count calls to TF-A's `memmove` with identical
+addresses and check the total against its byte stores.
+`bl31_tree_packed_bytes` is the final tree size in RAM. Both intervals
+are partial traces, with no timing model.
 
 Run `python3 -B tools/a53/layout.py b-safe-proper PATH/TO/u-boot.elf --detail`
 on the linked control, before stripping. The original report saw only
@@ -220,6 +394,12 @@ Keep a separate capture for each pairing, loader, release, set of overrides,
 core, workload and probe configuration. The release ID alone cannot
 identify a bind mount. “First observed” means the start of this capture.
 Start before the first launch of the boot for a cold launch observation.
+For optional coldplug/read-ahead log overlap bounds, collect the matching
+clocked bird-bench sample after the first launch's `buffers` observation.
+Only new native PID 1 marks, a unique successful service start/exit and
+a bounded <=1 ms suspend gap qualify. The lower/upper bounds are logged
+service lifetime overlap, not resource contention or a latency estimate.
+Missing/old or ambiguous samples leave these measurements absent.
 Each launch line is one JSON object with these fields.
 
 * Copy the full `boot_id` from the device and `session_token` from
@@ -472,6 +652,62 @@ its loader. Checked on a host only.
 sound card and counts gaps, for RetroArch and SDL games. Build and steps:
 [AUDIO_SESSION](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
 
+### Drawing ahead of the light (isolated lab only)
+
+[light-race.c](light-race.c) is step 0 of [how birdOS plays games](../../docs/PLAYING_GAMES.md#build-order).
+It plays a core that draws 160 lines into the one buffer on the panel, `--spare` milliseconds ahead of the
+light, and never flips. It uses the game's own layer if the kernel can scale it, else the menu's, with
+each line written three times. So it needs no trial kernel. It puts the menu back like refresh-look does.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -Wall -Wextra -Werror -Wno-sign-compare -Ilauncher \
+    tools/a53/light-race.c -o "$scratch/light-race"
+```
+
+As root over SSH, menu on screen, after `bird-dim off`:
+
+```sh
+/tmp/light-race --sweep             # someone watches, about a minute
+/tmp/light-race                     # ten minutes: 1.5 ms spare, 11 ms of work
+/tmp/light-race --busy 4            # the same with four busy loops
+```
+
+In the sweep the middle third of the picture gets less and less time, 0.1 ms every two seconds, from 2 to
+-1 ms. The number on screen is that time in tenths, red below zero. Press any button when the bar breaks. `spare_ms`
+is then what the display reads ahead, which no program can see. In the long runs `late` counts lines finished after
+their light, `early` lines that replaced one not yet shown, and `ahead_ms` how close it came. A line can also
+tear with less time left than the sweep found, so compare `least` with that. `panel_line` compares the clock with
+the line counter of the panel's controller. If the two values are more than a few lines apart, don't
+trust either before finding out why.
+
+### A tone at a game's own rate (isolated lab only)
+
+[codec-rate.c](codec-rate.c) is the other half of step 0. It plays 440 Hz straight into the codec's ring at
+32,040, 32,768, 44,100, 48,000 and 65,536 Hz and moves the sound clock while it plays. The kernel offers only the usual rates,
+so the program writes the two words of the sound PLL itself through `/dev/mem`, after checking that they hold exactly what
+the kernel sets, and puts them back whatever ends it. Nothing but sound runs from that PLL.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -Wall -Wextra -Werror \
+    tools/a53/codec-rate.c -lm -o "$scratch/codec-rate"
+/tmp/codec-rate > /tmp/codec.json   # as root, menu silent for five seconds, about four minutes
+/tmp/codec-rate --busy 4            # the same with four busy loops
+```
+
+Each rate plays three times: `steady`, `nudge` (the fraction moves by one step, 0.1% and 0.5%) and `jump` (to the
+kernel's setting and back, so the PLL locks again). `measured_hz` is what the codec really used, `gaps` how often the ring ran dry
+and `least_left_ms` how close it came. No program can hear a click. Record the headphone socket with a cable, start the recording first,
+and let the reader look:
+
+```sh
+python3 tools/a53/codec_rate.py recording.wav codec.json    # pitch, clicks, slips and gaps of each tone
+```
+
+Both were run against pretend devices on a host, and their display and sound calls on a real arm64 kernel in an emulator, too
+slow there to judge any timing. Neither has run on a unit. Never put them in SYSTEM.
+
 ### RetroArch pacing probe (isolated lab only)
 
 The packaged AArch64 frontend imports DRM page flips, udev reads and ALSA
@@ -605,6 +841,19 @@ persistent counters. The first should fail the reset distinction on
 the pinned TIC-80. The second tests only persistent memory. Matching
 hashes there cannot establish that an entire VM was restored.
 
+Add `--active-tic80` to generate `Test.active.tic` without changing
+these eight files or the optional active Fake-08 cartridge. This
+original volatile Lua fixture has an explicit palette, triangle
+waveform and SFX bank, a moving bar, a second bar growing with button
+input, and a periodic tone whose pitch depends on the volatile
+progress counter. Use `BIRD_CORE_PAD=1` and the observer's ordinary
+`pulse` (Retro A maps to TIC B, `btn(5)`) versus mask `0` in fresh
+folders and verify real picture/input/nonzero audio before testing
+ordinary play/write/read/reset. It does not use `pmem`; a write's
+acceptance or the unchanged input snapshot alone cannot establish
+exact continuation. Generation and format checks alone do not
+establish emulator behavior.
+
 Use BIRD_CORE_DEFAULTS=1 to answer v0 option queries with the first
 value registered by the core. Keep copies because registration data
 can be freed immediately. Use BIRD_CORE_PRIME=1 for a separate manual
@@ -631,6 +880,7 @@ each line separately with absolute paths to scratch copies.
 ```sh
 core-observe "$core" "$game" play 0 360 0
 core-observe "$core" "$game" play 0 360 pulse
+core-observe "$core" "$game" play 0 360 pulse:1
 core-observe "$core" "$game" reset 120 240 pulse
 core-observe "$core" "$game" reload 120 240 pulse
 core-observe "$core" "$game" write 120 240 pulse "$state"
@@ -638,7 +888,10 @@ core-observe "$core" "$game" read 120 240 pulse "$state"
 ```
 
 The last three arguments before a state are warm-up calls, observed
-calls and a held port-zero joypad bit mask or the ordinary A pulse.
+calls and a held port-zero joypad bit mask, `pulse` for the ordinary A
+pulse, or `pulse:MASK` for another port-zero joypad bit mask (for example
+`pulse:1` for B). Pulses press the selected buttons for the first eight
+calls of every 60; the original `pulse` remains equivalent to `pulse:0x100`.
 The reader starts the input sequence at the warm-up index without
 replaying that prefix. Only `BIRD_CORE_PRIME=1` gives the reader a first
 frame. `reset` calls retro_reset after warm-up. `reload` unloads the
@@ -653,7 +906,14 @@ button and still ignore the replies without that selection.
 
 Check the exit status and `bird-closed` after `bird-bound`, `bird-init`
 and, for content, `bird-loaded` (format, fps, sample rate, requested
-snapshot capacity). Filter `bird-frame` lines from core output. Each
+snapshot capacity). Some cores change their requested capacity after warm-up.
+For a separate diagnostic, `BIRD_CORE_REQUERY_STATE=1` in the writer only
+queries again just before allocation and regular serialization; the initial
+`bird-loaded` report is unchanged and `bird-capture-capacity` records the
+actual allocation. Both sizes must be nonzero and at most 64 MiB. The default
+single initial query is unchanged, and a reader still consumes the exact
+unchanged state emitted by its writer. This is not a compatibility verdict.
+Filter `bird-frame` lines from core output. Each
 reports the step, button queries, pressed replies, pixels, picture hash,
 stereo pair count, non-silent pairs, stereo hash, left first 64, left
 remainder and right hashes. Identical pictures compare equal regardless
@@ -665,6 +925,52 @@ for unavailable memory or `-` when disabled. Compare a program's own
 counter with idle and held input. A callback alone proves only that a
 core asked. These observations have overhead and are excluded from
 timings.
+
+#### Original DOS fixture (experimental)
+
+Build the original 8086 COM as the only entry in a deterministic ZIP using
+GNU x86 binutils (no third-party program or assets):
+
+```sh
+python3 -B tools/a53/frame-roms/build-dos.py /absolute/new/scratch/FrameDOS.zip
+```
+
+The cyan VGA bar moves two pixels per retrace. The red bar tracks the number
+of queued keys actually consumed, modulo 32, and the PC speaker tone changes
+with retraces and input. DOSBox Pure's generic port-zero mapping binds X to
+Space; compare matched `play` runs with `BIRD_CORE_PAD=1`, mask `0` versus
+`pulse:512`, in independent disposable folders. The observer's input reply
+count alone does not establish that the guest received a key. For snapshots,
+compare ordinary `write` and fresh `read` against uninterrupted play and
+reset; requery capacity separately if needed. Do not infer exact continuation
+from accepted serialization or from an unchanged state file alone. The
+fixture has no disk persistence and is stopped by closing the content.
+
+#### Original Neo Geo Pocket Color fixture (experimental)
+
+The authored `frame-roms/FrameNGP.c` moves a geometric tile with the
+console D-pad, changes its palette/tone with the console A button, and
+animates an independent bar. It uses original geometry and generated
+tones, with the MIT-licensed NgpCraft startup and small open polling
+Z80 driver credited in source. No vendor libraries, external BIOS,
+commercial ROM or generated file is committed. Build with the exact
+[NgpCraft source pin](https://github.com/Tixul/NgpCraft_Toolchain/tree/de310fdf8921bed0da2da1ad14c4b643644d038c)
+whose tar.gz SHA is checked by the builder:
+
+```sh
+python3 -B tools/a53/frame-roms/build-ngp.py "$NGPCRAFT_SOURCE_ARCHIVE" /absolute/new/scratch/Frame.ngc
+python3 -B tools/a53/frame-roms/build-ngp.py --silent "$NGPCRAFT_SOURCE_ARCHIVE" /absolute/new/scratch/FrameSilent.ngc
+```
+
+Both source-build variants have pinned observed ROM hashes, independent
+private temporary compiler caches and no automatic download; the optional
+host test uses `BIRD_NGPCRAFT_SOURCE` to select the verified input. The
+selected Beetle NGP maps libretro B (bit0) to console A, so compare
+ordinary `play 0 720 pulse:129` (Right + console A) against idle `0`.
+A normal authored-state writer/reader or the existing explicitly
+selected `check-runahead.py --rom … --keys 0x9f --slow` test measures
+exactness; do not add a new allowlist or confuse no fixed SAVE_RAM
+exposure with flash persistence. See [the measured NGP replay](../../docs/RETROARCH_LATENCY.md#original-active-ngp-diagnostic-task-69).
 
 #### Ordinary-play process memory (experimental)
 
@@ -679,6 +985,17 @@ core-observe "$core" "$game" play 0 720 pulse >ordinary.out
 core-observe-memory "$core" "$game" play 0 720 pulse >observed.out 2>memory.log
 cmp ordinary.out observed.out
 ```
+
+For a glibc target (2.33 or later), the separate opt-in build with both
+`-DBIRD_CORE_SESSION_MEMORY -DBIRD_CORE_ALLOCATOR_MEMORY` reports target
+`mallinfo2()` counters at the same stages. It does not read `/proc` and
+may be used in QEMU-user as allocator accounting, not as PSS/RSS,
+resident-page or device evidence. `arena_bytes`, `live_bytes`,
+`mmap_bytes`, `mmap_count` and `free_bytes` are glibc allocator fields;
+`mmap_bytes` includes allocator mapping overhead. Compare an ordinary
+play output byte for byte against the observer before interpreting a
+counter. The ordinary zero-warm `play` restriction is unchanged. Do not
+time either instrumented memory build.
 
 Check both exits, `bird-closed`, all frame digests and fixture-specific
 progress. The observer accepts only ordinary play with zero warm calls.
@@ -706,6 +1023,22 @@ check behavior, not zero measurement overhead. No hardware or startup
 latency claim. This slice does not establish touched code pages, table
 initialization, individual file activity or embedded hardware rendering;
 keep those separate from aggregate PSS/RSS.
+
+The test-only runner `tools/cloud/check-core-memory-guest.py` packages one
+of four fixed original diagnostics, not arbitrary ROMs:
+`--fixture prosystem` (default), `fake08`, `tic80-volatile` or
+`tic80-persistent`. Supply the exact named prepared AArch64 core, matching
+pinned header and target library directory, expected kernel/core hashes,
+and the cross compiler. It checks each core's normal ELF dependencies
+and packages only the matching target closure. `--prepare-only` compiles
+and packages without booting. The actual test uses fresh ordinary and
+observed processes, byte-identical full stdout, changing software
+pictures, all five memory stages and the guest's architecture/page size.
+For both TIC-80 controls it witnesses only the original program's first
+pmem word: the volatile counter leaves it zero while the persistent
+counter changes it. The original programs are silent and are not
+input-response, durable file, or complete serialize/reload tests;
+the memory observations do not qualify run-ahead or general continuity.
 
 #### Direct linkage control
 
@@ -1094,3 +1427,20 @@ Name groups include short-lived helpers and can merge processes. Check
 individual mappings, scope membership and driver allocations before
 attributing growth. A different idle service set invalidates a leak
 comparison even on one boot.
+
+#### Original Lynx fixture (experimental)
+
+`frame-roms/FrameLynx.c` is an original geometry/controller and audio
+diagnostic using the open cc65 Lynx drivers, also available as a silent
+control. Supply the exact verified Debian cc65 2.19-2 amd64 package
+locally; the builder checks package and resulting ROM SHA-256 and
+writes only the new scratch file:
+
+```sh
+python3 -B tools/a53/frame-roms/build-lynx.py "$CC65_PACKAGE" /absolute/new/scratch/Frame.lnx
+python3 -B tools/a53/frame-roms/build-lynx.py --silent "$CC65_PACKAGE" /absolute/new/scratch/FrameSilent.lnx
+```
+
+No automatic downloads or generated ROM in Git. The optional
+`BIRD_CC65_PACKAGE` host fixture checks two independent builds of each
+variant. See [ordinary measured Lynx replay](../../docs/RETROARCH_LATENCY.md#original-active-lynx-diagnostic-task-69).

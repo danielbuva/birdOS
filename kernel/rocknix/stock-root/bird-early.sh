@@ -65,7 +65,7 @@ case "${1:-}" in
 		# pre-storage action can remain pending inside that launcher forever.
 		# Why change: arm one initramfs-owned deadline before Bird. It is outside
 		# launcher and systemd ownership and is disarmed only by the verified
-		# post-prepare_sysroot storage-anchor acknowledgement below.
+		# storage-anchor acknowledgement below, once prepare_sysroot is done.
 		/bird-early.sh watchdog >/dev/null 2>&1 &
 		printf '%s\n' "$!" >"$WATCHDOG_PID_FILE"
 		"$LAUNCHER" >>"$LOG" 2>&1 &
@@ -221,9 +221,10 @@ case "${1:-}" in
 		printf b >"$SYSRQ"
 		;;
 	root-ready)
-		# prepare_sysroot has moved the completed storage tree beneath /sysroot,
-		# while /run and Bird's original root are still intact. This is the one
-		# deterministic point where the persistent process can retain both.
+		# The storage tree is complete at /storage. Init runs this beside its
+		# next steps and waits for it before prepare_sysroot moves the mount,
+		# so the persistent process can open it by its final name. Init disarms
+		# the watchdog itself, after prepare_sysroot, when this succeeded.
 		if [ -p "$STORAGE_SIGNAL" ]; then
 			# Keep the read/write endpoint open through the acknowledgement
 			# wait, so the byte remains queued even if Bird opens a moment later.
@@ -233,14 +234,27 @@ case "${1:-}" in
 			printf '%s\n' 'Bird final-root storage FIFO missing' >>"$LOG"
 		fi
 		COUNT=0
-		while [ "$COUNT" -lt 500 ]; do
+		READY=no
+		# The opt-in native archive has an immutable shell continuation.
+		# Keep this process's FIFO open and its timeout authority;
+		# native code only waits for the same nonempty marker. PID1
+		# disarms the watchdog after the successful storage move.
+		if [ -x /bird-init-shell ]; then
+			/init --bird-native-wait-storage
+			case "$?" in
+				0) READY=yes ;;
+				2) COUNT=500 ;;
+			esac
+		fi
+		while [ "$READY" != yes ] && [ "$COUNT" -lt 500 ]; do
 			if [ -s "$STORAGE_MARKER" ]; then
-				printf '%s\n' storage-anchor-ready >"$WATCHDOG_DISARM"
-				exit 0
+				READY=yes
+				break
 			fi
 			$BUSYBOX usleep 1000
 			COUNT=$((COUNT + 1))
 		done
+		[ "$READY" != yes ] || exit 0
 		printf 'Bird final-root storage timeout wait_ms=%s uptime=' "$COUNT" >>"$LOG"
 		$BUSYBOX cut -d ' ' -f 1 /proc/uptime >>"$LOG"
 		log_leds root-timeout >>"$LOG" 2>&1
@@ -256,10 +270,23 @@ case "${1:-}" in
 			fi
 			$BUSYBOX rm -f "$PID_FILE"
 		fi
-		exit 0
+		exit 1
 		;;
 	handoff)
 		if [ -s "$PID_FILE" ]; then
+			# The ordinary writer emits one positive decimal PID and
+			# newline. Use ash's own read/kill, not two applet processes.
+			# Extra data, unreadable or unusual records keep the exact
+			# old diagnostic path below.
+			PID=
+			EXTRA_PID=
+			if { IFS= read -r PID && ! IFS= read -r EXTRA_PID &&
+				[ -z "$EXTRA_PID" ]; } <"$PID_FILE"; then
+				case "$PID" in
+					*[!0-9]*|''|0*) ;;
+					*) if kill -0 "$PID" 2>/dev/null; then exit 0; fi ;;
+				esac
+			fi
 			PID=$($BUSYBOX cat "$PID_FILE")
 			case "$PID" in *[!0-9]*|'') PID= ;; esac
 			if [ -n "$PID" ] && $BUSYBOX kill -0 "$PID" 2>/dev/null; then

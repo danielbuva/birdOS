@@ -105,14 +105,16 @@ bird_release_step() {
 
 split_runtime_batch() {
 	# The schema pass excludes pipes and glob characters from all three
-	# lists. Split once in ash instead of pattern matching across ~10 KiB.
+	# lists, and a size or "-" follows them. Split once in ash instead of
+	# pattern matching across ~10 KiB.
 	# Keep IFS and positional parameters local to this call from PID 1.
 	local IFS='|'
 	set -- $RUNTIME_BATCH
-	[ "$#" -eq 3 ] && [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] || return 1
+	[ "$#" -eq 4 ] && [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] && [ -n "$4" ] || return 1
 	RUNTIME_FILES=$1
 	RUNTIME_SIZES=$2
 	RUNTIME_HASHES=$3
+	RUNTIME_PICTURE=$4
 }
 
 verify_release_runtime() {
@@ -129,6 +131,17 @@ verify_release_runtime() {
 
 	# Build all three ordered lists during the schema pass. No temporary
 	# inventory or additional awk processes on the successful path.
+	# The same checks in one native process. Any other result leaves them
+	# to the shell below, which also names the failure.
+	# The menu's background is half of the bytes and nothing runs from it.
+	# Only its size is checked here, its digest once applications are ready
+	# (bird-ready picture).
+	if [ -x "${BIRD_LOADER_VERIFY:-}" ] &&
+		"$BIRD_LOADER_VERIFY" runtime "$RELEASE_ROOT" "$BIRD_RELEASE" \
+			"$BIRD_LOADER_HOOK_ACTUAL_BYTES" "$BIRD_LOADER_HOOK_ACTUAL_SHA" 2>/dev/null; then
+		return 0
+	fi
+
 	RUNTIME_BATCH=$(awk -F '\t' -v expected="$BIRD_RELEASE" -v root="$RELEASE_ROOT" \
 		-v hook_bytes="$BIRD_LOADER_HOOK_ACTUAL_BYTES" -v hook_sha="$BIRD_LOADER_HOOK_ACTUAL_SHA" '
 		BEGIN {
@@ -220,6 +233,8 @@ verify_release_runtime() {
 			if ($2 == "post-flash.sh") {
 				if (("b" $4) != ("b" hook_bytes) || ("h" $5) != ("h" hook_sha)) exit 1
 				hook++
+			} else if ($2 == "bird/launcher-base.xrgb") {
+				picture = $4
 			} else if ($2 == "mount-storage.sh" || index($2, "bird/") == 1) {
 				print root "/" $2
 				sizes = sizes sep $4
@@ -244,7 +259,7 @@ verify_release_runtime() {
 			    inputs != 14 + optional_inputs || optional_inputs > 1 ||
 			    files < 1 || runtime < 1 || hook != 1 ||
 			    storage_hook != 1 || bird < 1) exit 1
-			printf "|%s|%s\n", sizes, hashes
+			printf "|%s|%s|%s\n", sizes, hashes, picture == "" ? "-" : picture
 		}
 	' "$RELEASE_MANIFEST") || return 1
 
@@ -252,6 +267,11 @@ verify_release_runtime() {
 	# Compare the complete ordered lists, including their line counts.
 	split_runtime_batch || return 1
 	bird_release_step sizes
+	if [ "$RUNTIME_PICTURE" != - ]; then
+		BIRD_VERIFY_FAILURE='runtime size mismatch: bird/launcher-base.xrgb'
+		[ -f "$RELEASE_ROOT/bird/launcher-base.xrgb" ] &&
+		[ "$(bytes_file "$RELEASE_ROOT/bird/launcher-base.xrgb" 2>/dev/null)" = "$RUNTIME_PICTURE" ] || return 1
+	fi
 	if ACTUAL_BYTES=$(bytes_file $RUNTIME_FILES 2>/dev/null) &&
 		[ "$ACTUAL_BYTES" = "$RUNTIME_SIZES" ]; then
 		bird_release_step hashes
@@ -265,7 +285,11 @@ verify_release_runtime() {
 	BIRD_VERIFY_FAILURE='runtime batch verification failed'
 	TAB=$(printf '\t')
 	while IFS="$TAB" read -r KIND RELATIVE MODE BYTES HASH; do
-		case "$KIND:$RELATIVE" in file:mount-storage.sh|file:bird/*) ;; *) continue ;; esac
+		case "$KIND:$RELATIVE" in
+			file:bird/launcher-base.xrgb) continue ;;
+			file:mount-storage.sh|file:bird/*) ;;
+			*) continue ;;
+		esac
 		TARGET=$RELEASE_ROOT/$RELATIVE
 		[ -f "$TARGET" ] || {
 			BIRD_VERIFY_FAILURE="missing runtime file: $RELATIVE"

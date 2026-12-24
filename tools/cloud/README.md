@@ -279,6 +279,43 @@ its `nls_iso8859-1`, `nls_utf8`, `exfat`, `cqhci`, `sdhci` and `sdhci-pci`
 modules, decompressed and passed in that order. It takes about two minutes on
 four cores.
 
+## Update writes
+
+[check-update-writes.py](check-update-writes.py) loses power after every single card write of
+an install, a go back, a keep and a repair, the same with an added
+[theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) chosen, and choosing, changing, renewing and leaving one. It checks what the loader, the check at start and
+the next update make of each card
+([results](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). Run it for every change
+to how the updater or the rescue tool writes. With `--start` it also starts Linux from the worst
+cards through our own U-Boot proper, or with `--bird-boot DIRECTORY` through [bird-boot](../../kernel/bird-boot/README.md)
+in front of it. About 25 minutes on four cores with it, 10 without:
+
+```sh
+python3 -B tools/cloud/check-update-writes.py \
+    --start QEMU UBOOT_DIRECTORY BOARD_IMAGE RG35XX_SP_DTB dosfstools-4.2.tar.gz -- \
+    IMAGE PYTHON_ROOT BUSYBOX
+```
+
+IMAGE is Linux 7.0.11 from allnoconfig with [grow-guest.config](grow-guest.config) and
+[update-guest.config](update-guest.config), everything built in. It also serves the two guests
+above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT_DIRECTORY are
+those of the [boot order guest](#boot-order-guest). `--only NAME` checks some of the runs,
+`--keep DIR` leaves the cards and logs. `--shuffle` is another check: the guest gets a card with a
+write cache, and the host builds the cards with one or two writes since the last flush missing, or
+one there too early.
+
+With **real signed builds** it is one command, on the Mac too. It needs Docker and nothing else:
+
+```sh
+tools/cloud/update-writes-docker.sh PUBLIC_KEYS NEW_BUNDLE [OLD_BUNDLE]
+```
+
+NEW_BUNDLE is installed beside OLD_BUNDLE with its own updater, played on, taken back, installed
+again, kept and repaired with its own rescue tool. The bundles are mounted read-only and every
+card is emulated. The last line of a pass is `PASS`, and no line begins with `FAIL`. A build up
+to 15 fails: its updater and its rescue tool have the
+[old faults](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes).
+
 ## Play trace guest
 
 [check-play-trace-guest.sh](check-play-trace-guest.sh) runs
@@ -319,12 +356,57 @@ Build that QEMU, then compare a kernel with its replacement:
 
 ```sh
 python3 tools/cloud/check-boot-order.py QEMU DTB OLD_IMAGE NEW_IMAGE
+python3 tools/cloud/check-overlay-upper.py QEMU IMAGE DTB   # a kernel with known_upper=1
+python3 tools/cloud/check-random-ready.py QEMU IMAGE DTB    # a kernel with trng=1
 ```
 
 It fails when a built-in device gets another number than
 [dev-table.txt](../system/dev-table.txt) records, at any of three bus speeds.
 Run it for every change to driver order, probing or the device tree. Its times
 rank two kernels. They are not device latency.
+
+For the quicker pieces of Linux's start (`start_code` in kernel.sh) a second script compares
+memory, `/sys` and events. RECORDS_IMAGE is the new kernel's tree built once more with
+[page-records-check.patch](page-records-check.patch), and checks every page record:
+
+```sh
+python3 tools/cloud/check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IMAGE]
+```
+
+The board also has the panel, an NV3052C on its GPIO bus. For any change to the
+panel driver, or to how a loader hands the panel over, build with
+`panel_early=1` and run:
+
+```sh
+python3 tools/cloud/check-panel-wake.py QEMU IMAGE DTB REVISED_PANEL_DTB
+```
+
+It fails on a broken reset or wait, on different set-up commands between two
+wakes, when a panel the loader woke is touched before its first picture, and
+when the screen does not come back after it was switched off.
+
+The same board starts Linux from a card through **our own U-Boot proper**: its
+real card driver, FAT, extlinux.conf, zstd, device tree and jump. Run
+it for every change to proper:
+
+```sh
+tools/cloud/build-proper.sh UBOOT_TGZ DIRECTORY panel-wake
+python3 tools/cloud/check-loader-start.py QEMU DIRECTORY IMAGE DTB REVISED_PANEL_DTB
+```
+
+Not in it: the boot ROM, the first stage, BL31, the pinned compiler's bytes.
+
+[bird-boot](../../kernel/bird-boot/README.md) has the same check with nine more
+ways to go wrong. The board's watchdog restarts it, and `H700_CARD_FAULT=SECTOR`
+makes a read stop. It takes about ten minutes:
+
+```sh
+python3 tools/cloud/check-bird-boot.py QEMU DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_PANEL_DTB
+```
+
+To compare what two loaders leave to Linux, `H700_STATE=FILE` writes every
+register that is not zero at the hand-over and `H700_PMIC=1` prints each write to
+the power chip.
 
 ## Audio guest
 
@@ -398,6 +480,31 @@ Keep sources in one verified cache and builds in `kernel/work` or a
 temporary directory. Remove extracted trees and build directories when a
 result is recorded. Commit hashes and sizes, never binaries.
 
+## exFAT replace check
+
+`check-exfat-replace.py IMAGE` loses power while a save is replaced the way
+[bird-save.h](../system/bird-save.h) does it: a new file, `fsync`, rename over the old one, `fsync`
+of the folder. IMAGE is the Linux of the [update checks](#update-writes) with the exFAT
+driver under test. 24 folders hold a save behind 6 to 17 other files, half of them with a hole
+before it, and each save is replaced twice. The host then builds every card with up to two writes
+since the last flush missing. The save has to be there once, whole, old or new, on blocks marked
+used. The worst cards go on in the guest with three more saves. Under a minute. Result (guest, Linux
+7.0.11, 2026-12-24; in brackets with every write in order, as cards without a write cache store them):
+
+| Driver | Cards | No save of the name | Two of them | On blocks marked free | Later saves, then an older one is read |
+| --- | --- | --- | --- | --- | --- |
+| Builds up to 18 | 3,135 | 39 (8) | 38 (1) | 90 (2) | 0 of 24 |
+| One flush before the old name goes ([proposal](../save-model/README.md#power-cuts)) | 3,116 | 0 | 204 (101) | 75 (1) | 18 of 24 |
+| [exfat-replace.patch](../system/exfat-replace.patch) | 3,026 | 0 | 0 | 0 | none to try |
+
+With two files of one name Linux reads the first one it meets, and a later save replaces only that
+one. The other, older one can come first the next time.
+
+The patch writes two sectors of the folder at the rename and waits for them, where the `fsync` of
+the folder wrote most of that anyway: 390 card writes instead of 333 for 48 saves. Not timed on a
+handheld. States and saves are written by a program of their own after the menu is back. A file that
+its program never synced is replaced as before.
+
 ## exFAT rename check
 
 `check-exfat-rename.sh LINUX` uses scratch exFAT images under User-mode
@@ -435,3 +542,37 @@ case or repair is added. The host-only contract test
 `test-filesystem-normal-guest-host.py` exercises command sequencing with
 mocked boot/filesystem tools, marker/refusal checks and C syntax; actual
 ARM64 compilation and guest results are still pending.
+
+
+## Idle attribution (task 76, analysis/host tool)
+
+When a disposable Linux analysis guest already has Python, collect two
+read-only snapshots in the same boot, at the two ends of a bounded
+workload window. The collector needs no perf, root, tracing kernel option,
+timer or resident service:
+
+```sh
+python3 -B tools/cloud/idle-attribution.py capture > before.json
+# Run the chosen static-menu, long-title scroll, gameplay or return window.
+python3 -B tools/cloud/idle-attribution.py capture > after.json
+python3 -B tools/cloud/idle-attribution.py compare before.json after.json
+```
+
+Use matched work and trace-off controls; record capture duration bounds
+and workload phase. The output compares PID/TID/starttime within the same
+boot and reports user/system ticks and voluntary/involuntary context
+switches **separately** from per-CPU interrupt counts. Disappeared/reused
+and newly seen identities are reported, not inferred to have exited or
+started during the window. Reads are non-atomic; short-lived/omitted
+tasks and changed IRQ rows or CPU sets are not silently counted as zero.
+A restricted or empty IRQ file is unavailable. Matched totals cover only
+observed unchanged identities; no scheduler wakeup count, latency,
+physical battery or GPU measurement follows. Retain the existing richer
+play-trace sampling when perf/trace access is appropriate. Do not install
+this observer into SYSTEM or add work to boot.
+
+## Themes
+
+`check-themes-guest.py` chooses an added [theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) on a FAT and exFAT card.
+Every start boots the archive that the card's own selector names. It covers going back, a crash in the start and later, an update and
+a removal of the theme, a damaged archive and power cuts while choosing. About five minutes.

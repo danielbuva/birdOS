@@ -26,18 +26,23 @@ work=/work
 checks=/tmp
 panel_rates=0
 panel_light=0
+# The panel's wake at driver start, on its own thread, or taken over from the loader,
+# and the light 20 ms after the picture on the original panel, not 120. Filmed on A
+# from memory, 2026-12-24 (docs/KERNEL_SPECIALIZATION.md#first-light). For the build after 18.
+panel_early=1
 prepare_only=0
 case $# in
     0) ;;
-    5)
+    6)
         [[ $1 == --prepare-only && $2 == /* && $3 == /* &&
-           $4 =~ ^[01]$ && $5 =~ ^[01]$ ]] || exit 2
+           $4 =~ ^[01]$ && $5 =~ ^[01]$ && $6 =~ ^[01]$ ]] || exit 2
         # tools/cloud/check-recipe.py verifies the immutable cache first.
         prepare_only=1
         inputs=$2
         work=$3
         panel_rates=$4
         panel_light=$5
+        panel_early=$6
         recipe=$(cd "$(dirname "$0")" && pwd -P)
         integration=$recipe/../../kernel/rocknix
         contract=$recipe/../../launcher
@@ -92,9 +97,13 @@ recipe_patch "$recipe/h700-power.patch" -p1 --fuzz=0
 cp "$recipe/axp717-charge.h" drivers/power/supply/
 recipe_patch "$recipe/h700-usb.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
+recipe_patch "$recipe/h700-clock-range.patch" -p1 --fuzz=0
+recipe_patch "$recipe/h700-pll-search.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
 recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0
+# The power key hold that starts the unit (docs/POWER_KEY.md).
+recipe_patch "$recipe/axp717-power-key.patch" -p1 --fuzz=0
 recipe_patch "$recipe/small-tables.patch" -p1 --fuzz=0
 recipe_patch "$recipe/rodata-blocks.patch" -p1 --fuzz=0
 # A mode that only moves the panel's front porches at the same clock is a
@@ -108,6 +117,11 @@ recipe_patch "$recipe/h700-panel-id.patch" -p1 --fuzz=0
 # watched it (docs/KERNEL_SPECIALIZATION.md#first-light). Only the original
 # panel ships, so a build that also ships the revised one must check that too.
 [ "$panel_light" = 0 ] || recipe_patch "$recipe/h700-panel-light.patch" -p1 --fuzz=0
+if [ "$panel_early" = 1 ]; then
+    # It replaces the shorter wait: panel_mipi.wake_ms=5 is the same trial.
+    [ "$panel_light" = 0 ]
+    recipe_patch "$recipe/h700-panel-early.patch" -p1 --fuzz=0
+fi
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
@@ -129,6 +143,8 @@ for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
 done
 # A rename to a shorter name left a wrong checksum on the card.
 recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
+# A power cut while a save was replaced could leave no save of its name.
+recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
@@ -137,6 +153,73 @@ python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
+# Linux may start while the card still copies the early archive, if the loader
+# and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card
+# does it yet. With another loader nothing waits.
+late_archive=0
+if [ "$late_archive" = 1 ]; then
+    recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
+fi
+# SYSTEM unpacks 28% faster on A with zstd's sequence decoder kept in registers
+# (docs/CORTEX_A53.md#system-unpacks-faster). Off until complete starts from memory
+# on A show applications ready sooner. An AArch64 builder also runs the comparison.
+zstd_registers=0
+if [ "$zstd_registers" = 1 ]; then
+    cp -r lib/zstd "$checks/zstd-before"
+    recipe_patch "$recipe/zstd-registers.patch" -p1 --fuzz=0
+    [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-zstd.sh" . "$checks/zstd-before" lib/zstd
+fi
+# RetroArch's six overlays on /storage without a write to it at each start
+# (docs/KERNEL_SPECIALIZATION.md#overlays-without-a-write).
+known_upper=1
+if [ "$known_upper" = 1 ]; then
+    recipe_patch "$recipe/overlay-known-upper.patch" -p1 --fuzz=0
+fi
+# Test kernels only, in no build: bird_delay= on the command line makes one step of
+# the start slower (docs/LINUX_BEFORE_MENU.md#which-cuts-can-pay).
+delay_test=0
+if [ "$delay_test" = 1 ]; then
+    recipe_patch "$recipe/bird-delay.patch" -p1 --fuzz=0
+fi
+# Test kernels only, in no build: one line in the log says how long each part takes
+# before Linux's own clock runs (docs/LINUX_BEFORE_MENU.md#where-the-time-goes).
+early_marks=0
+if [ "$early_marks" = 1 ]; then
+    recipe_patch "$recipe/early-marks.patch" -p1 --fuzz=0
+fi
+# Slow code in Linux's own start, written again with the same results: matching
+# drivers to devices, texts of events nobody listens to, page records, names in
+# the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).
+# start_code=1 turns all six on. Off until A has started with them.
+start_code=0
+driver_match=$start_code
+quiet_events=$start_code
+# On: the menu comes 12 ms sooner on A (n=6 each, 2026-12-24), same memory.
+page_records=1
+tree_names=$start_code
+tree_sum=$start_code
+sysfs_activate=$start_code
+[ "$driver_match" = 0 ] || recipe_patch "$recipe/driver-match.patch" -p1 --fuzz=0
+[ "$quiet_events" = 0 ] || recipe_patch "$recipe/quiet-events.patch" -p1 --fuzz=0
+[ "$page_records" = 0 ] || recipe_patch "$recipe/page-records.patch" -p1 --fuzz=0
+[ "$tree_names" = 0 ] || recipe_patch "$recipe/tree-names.patch" -p1 --fuzz=0
+[ "$tree_sum" = 0 ] || recipe_patch "$recipe/tree-sum.patch" -p1 --fuzz=0
+[ "$sysfs_activate" = 0 ] || recipe_patch "$recipe/sysfs-activate.patch" -p1 --fuzz=0
+# Two more, on their own because they change more than speed: /sys/kernel/irq is
+# gone (nothing of ours reads it, about 5 million instructions), and a table of random
+# numbers is filled beside the start, which pays only once the wait for the power chip is gone.
+interrupt_files_off=1
+packet_numbers=0
+[ "$interrupt_files_off" = 0 ] || recipe_patch "$recipe/no-interrupt-files.patch" -p1 --fuzz=0
+[ "$packet_numbers" = 0 ] || recipe_patch "$recipe/packet-numbers.patch" -p1 --fuzz=0
+# No search for links between devices, 4 ms sooner to the menu on A (n=5 each,
+# docs/LINUX_BEFORE_MENU.md, row 3). fw_devlink=rpm on the command line brings it back.
+links_off=1
+if [ "$links_off" = 1 ]; then
+    links=drivers/base/core.c
+    sed -i 's/^static u32 fw_devlink_flags = FW_DEVLINK_FLAGS_RPM;$/static u32 fw_devlink_flags;/' "$links"
+    grep -qx 'static u32 fw_devlink_flags;' "$links"
+fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
@@ -185,7 +268,7 @@ else
 EOF
 fi
 if [ "$prepare_only" = 1 ]; then
-    echo "Kernel source preparation passed (panel_rates=$panel_rates panel_light=$panel_light)"
+    echo "Kernel source preparation passed (panel_rates=$panel_rates panel_light=$panel_light panel_early=$panel_early)"
     exit 0
 fi
 # Layout trial: all early userspace goes into the external archive.
@@ -216,6 +299,22 @@ absent+=' MQ_IOSCHED_KYBER IOSCHED_BFQ'
 # page fault through one shared buffer and holds it during the card read, so
 # programs starting together waited for each other (docs/SD_CARD.md).
 absent+=' SQUASHFS_FILE_CACHE SQUASHFS_COMPILE_DECOMP_SINGLE'
+# Normal boot-audit cuts (review candidate; see BOOT_AUDIT_DEPENDENCIES.md).
+# Remaining isolated groups stay opt-in so each change can be attributed.
+absent+=' COMMON_CLK_VC3 COMMON_CLK_VC5'
+absent+=' KEYBOARD_GPIO_POLLED JOYSTICK_ADC'
+absent+=' PLATFORM_MHU'
+absent+=' ARM_SUN8I_A33_MBUS_DEVFREQ'
+boot_cut_group=none
+case "$boot_cut_group" in
+    none) ;;
+    sdam) absent+=' NVMEM_SPMI_SDAM' ;;
+    mdio) absent+=' MDIO_SUN4I' ;;
+    thermal) absent+=' THERMAL_MMIO' ;;
+    devfreq-event) absent+=' PM_DEVFREQ_EVENT' ;;
+    devfreq-passive) absent+=' DEVFREQ_GOV_PASSIVE' ;;
+    *) echo "unknown boot cut group: $boot_cut_group" >&2; exit 2 ;;
+esac
 for option in $absent; do scripts/config --disable "$option"; done
 scripts/config --enable SQUASHFS_FILE_DIRECT --enable SQUASHFS_COMPILE_DECOMP_MULTI
 scripts/config --set-str EXTRA_FIRMWARE \
@@ -229,6 +328,24 @@ scripts/config --module PSTORE_RAM --enable PSTORE_CONSOLE
 # BlueZ hands Bluetooth Low Energy controllers to games through this. Only
 # bird-bluetooth loads it, when Bluetooth is switched on.
 scripts/config --module UHID
+# The kernel's own names and the exports no module of this build uses: about 0.5
+# of 5.9 MB that every start reads before the menu. Crash logs then hold
+# addresses, and kernel-names.py puts the names back from this build's
+# System.map. BUG and WARN lose their file and line the same way. MODVERSIONS
+# stays: a kernel tried from memory must not load modules that don't fit it.
+# Off until the complete guest and A have run it (docs/KERNEL_SPECIALIZATION.md).
+nameless=0
+if [ "$nameless" = 1 ]; then
+    absent+=' KALLSYMS DEBUG_BUGVERBOSE'
+    for option in KALLSYMS DEBUG_BUGVERBOSE; do scripts/config --disable "$option"; done
+    scripts/config --enable TRIM_UNUSED_KSYMS
+fi
+# Random numbers from the H700's own generator, ready before PID 1 starts
+# (docs/KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1).
+trng=1
+if [ "$trng" = 1 ]; then
+    for option in CRYPTO_DEV_SUN8I_CE CRYPTO_DEV_SUN8I_CE_TRNG; do scripts/config --enable "$option"; done
+fi
 # Three-level page tables, one step less on a deep TLB miss and two pages less
 # for each process. Off until B has played on it
 # (docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
@@ -240,6 +357,18 @@ if [ "$va39" = 1 ]; then
     make olddefconfig
     scripts/diffconfig .config.va48 .config | sed 's/^ //; s/ -> / /; s/ /\t/g' |
         diff <(grep -v '^#' /integration/trim/expected/va39.tsv) -
+fi
+# Without support for processor features the Cortex-A53 does not have. Pointer
+# authentication alone puts two instructions that do nothing into almost every
+# function. Off until the complete guest and A have run it
+# (docs/CORTEX_A53.md#a-kernel-for-this-processor-only).
+only_a53=0
+if [ "$only_a53" = 1 ]; then
+    cp .config .config.any
+    scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-only-a53.config
+    make olddefconfig
+    scripts/diffconfig .config.any .config | sed -E 's/^-([^ ]+) (.*)/\1 \2 -> gone/; s/^ //; s/ -> / /; s/ /\t/g' | LC_ALL=C sort |
+        diff <(grep -v '^#' /integration/trim/expected/only-a53.tsv) -
 fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
@@ -254,6 +383,8 @@ done
 for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
     ! grep -q "^CONFIG_$option=" .config || { echo "$option is still enabled" >&2; exit 1; }
 done
+[ "$trng" = 0 ] || grep -qx CONFIG_CRYPTO_DEV_SUN8I_CE_TRNG=y .config
+[ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. Nothing ships it yet: setup has to choose it.
@@ -285,6 +416,12 @@ order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
     sed -n 's/.*<ccu_\(pll\|mux\)_notifier_register>$/\1/p' | paste -sd ' ' -)
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
+if [ "$only_a53" = 1 ]; then
+    for file in vmlinux $(find . -name '*.ko'); do
+        signed=$("${CROSS_COMPILE}objdump" -d "$file" | grep -cE '\b(paciasp|autiasp)\b' || true)
+        test "$signed" = 0 || { echo "$file still signs return addresses" >&2; exit 1; }
+    done
+fi
 make INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 modules_install
 cp "$driver" "$out/"
 cp "$out/lib/modules/7.0.11/modules.builtin" "$out/"
@@ -292,6 +429,15 @@ grep -Fxq kernel/drivers/input/joystick/rocknix-singleadc-joypad.ko "$out/module
 # bird-early.sh writes the backlight without waiting for its driver.
 grep -Fxq kernel/drivers/video/backlight/pwm_bl.ko "$out/modules.builtin"
 unlink "$out/lib/modules/7.0.11/build"
+# The card's KERNEL is the zstd frame: 42 ms of reading less per MB, and the
+# loader decodes it while it reads. The check adds the frame's checksum, which
+# the loader verifies. The LZ4 frame stays for the guest's test firmware.
 /work/root/host/bin/lz4 -9 -T1 "$out/Image" "$out/Image.lz4"
+zstd=/work/root/host/bin/zstd
+[ -x "$zstd" ] || zstd=$(command -v zstd)
+"$zstd" --version
+"$zstd" -q -19 -T1 --check "$out/Image" -o "$out/Image.zst"
+"$zstd" -q -t "$out/Image.zst"
+test "$(stat -c %s "$out/Image.zst")" -lt "$(stat -c %s "$out/Image.lz4")"
 cd "$out"
-sha256sum Image Image.lz4 *.dtb config
+sha256sum Image Image.lz4 Image.zst *.dtb config

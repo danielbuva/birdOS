@@ -108,12 +108,11 @@
     main { padding-top: 2rem; }
     .modes button { padding: .5rem; font-size: .9rem; }
     .bar-inner { gap: .55rem; }
-    .bar .what { flex-basis: 100%; }
+    .bar .what { flex: 1 1 9rem; }
     .bar button { font-size: .9rem; padding: .6rem .75rem; }
     .opt .sz { white-space: normal; text-align: right; max-width: 6rem; }
   }
-  .addon-load[hidden], .presets[hidden], #background[hidden], #shelf[hidden], #shelf-preview[hidden], #shelf-shapes[hidden] { display: none; }
-  #shelf-preview { display: block; width: 100%; max-width: 480px; aspect-ratio: 3 / 2; border-radius: 8px; margin-top: .6rem; }
+  .addon-load[hidden], .presets[hidden], #background[hidden] { display: none; }
   .pill.owned { color: var(--accent); }
   .bg-modes { display: flex; gap: 1.25rem; margin: .2rem 0 .7rem; flex-wrap: wrap; }
   .bg-modes label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
@@ -124,11 +123,25 @@
   .bg-tools { display: flex; gap: .8rem; align-items: center; margin-top: .6rem; flex-wrap: wrap; font-size: .9rem; color: var(--muted); }
   .bg-tools input[type=range] { flex: 1 1 8rem; accent-color: var(--accent); }
   .bg-tools[hidden] { display: none; }
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .7rem 0 .5rem; }
+  .tiles select { font: inherit; width: 100%; padding: .55rem .4rem; border: 1px solid var(--line);
+                  border-radius: 8px; background: var(--bg); color: var(--fg); }
+  @media (max-width: 34rem) { .tiles select { font-size: .85rem; padding: .6rem .2rem; } }
+  #menu-layout summary { cursor: pointer; margin-top: .8rem; font-weight: 500; }
+  .rows { columns: 2 15rem; margin-top: .5rem; }
+  .rows div { break-inside: avoid; margin-bottom: .6rem; }
+  .rows label { display: block; padding: .12rem 0; cursor: pointer; }
+  .rows input { accent-color: var(--accent); margin: 0 .4rem 0 0; }
   .feedback { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem; }
   .feedback a { display: block; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .75rem; color: inherit; }
   .feedback a:hover { border-color: var(--accent); text-decoration: none; }
   .feedback strong { display: block; color: var(--accent); }
   .feedback span { display: block; color: var(--muted); font-size: .82rem; line-height: 1.35; margin-top: .1rem; }
+  .steps { padding-left: 1.3rem; margin: 0 0 .75rem; }
+  .steps li { margin-bottom: .55rem; }
+  .phone-only { display: none; }
+  @media (pointer: coarse) and (max-width: 60rem) { .phone-only { display: block; } }
+  .bar progress { flex-basis: 100%; width: 100%; height: .4rem; accent-color: var(--accent); }
   footer { margin-top: 2.5rem; color: var(--muted); font-size: .85rem; }
   footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 </style>
@@ -205,6 +218,34 @@
     <p class="meta" id="included-untried" style="margin-top:.6rem"></p>
   </section>
 
+  <section class="card" id="apps" hidden>
+    <h3>Apps</h3>
+    <p class="meta">None is on the card unless you pick it. You can add and remove them later on the handheld,
+      under Manage &gt; Software &gt; Applications &gt; App store.</p>
+    <div id="app-list"></div>
+  </section>
+
+  <section class="card" id="themes" hidden>
+    <h3>Themes</h3>
+    <p class="meta">Other looks for the menu. The card starts with birdOS's own menu.
+      Pick a theme on the handheld, under Manage &gt; Appearance &gt; Themes.</p>
+    <div id="theme-list"></div>
+  </section>
+
+  <section class="card" id="menu-layout" hidden>
+    <h3>Menu <button type="button" id="menu-usual">Usual order</button></h3>
+    <p class="meta">The nine entries of the home screen, in reading order. Picking one that is already there swaps the two.
+      You can change them later under Manage &gt; Appearance &gt; Home tiles.</p>
+    <div class="tiles" id="tiles" role="group" aria-label="Home screen"></div>
+    <p class="meta" id="tile-spare" aria-live="polite"></p>
+    <details>
+      <summary>Menu rows<span id="rows-count"></span></summary>
+      <p class="meta">Untick what you don't want to see. It only leaves the menu, nothing is removed.
+        To bring a row back later, delete its line in Bird/choices.txt on the card. Updates and Shutdown always stay.</p>
+      <div class="rows" id="rows"></div>
+    </details>
+  </section>
+
   <section class="card" id="background" hidden>
     <h3>Menu background</h3>
     <div class="bg-modes" role="radiogroup" aria-label="Menu background">
@@ -225,15 +266,20 @@
     <p class="meta">Want a whole built-in theme? <a class="fb" data-template="theme-request.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=theme-request.yml">Request one</a>.</p>
   </section>
 
-  <section class="card" id="shelf" hidden>
-    <h3>Menu style</h3>
-    <div class="bg-modes" id="shelf-modes" role="radiogroup" aria-label="Menu style">
-      <label><input type="radio" name="shelf" value="list" checked> List (birdOS default)</label>
-    </div>
-    <div class="bg-modes" id="shelf-shapes" role="radiogroup" aria-label="Cartridge shape" hidden></div>
-    <img id="shelf-preview" alt="Preview of the cartridge shelf" hidden>
-    <p class="meta" id="shelf-note">Games, systems, favorites and media as a list.</p>
-  </section>
+  <h2 class="section" id="install-title">How installing works</h2>
+  <p class="lede">birdOS runs from its own memory card. Nothing on your console is changed.</p>
+  <p class="note phone-only">Writing a card needs a computer. Copy the link and open this page there.</p>
+  <ol class="steps" aria-labelledby="install-title">
+    <li><strong>Get a new microSD card</strong>, 8 GB or bigger. Everything on it will be erased.</li>
+    <li><strong>Write the birdOS file to it</strong> with <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>
+      on Windows, Mac or Linux: choose <em>Use custom</em>, pick the file, pick your card. Don't unzip it first.</li>
+    <li><strong>Put the card in slot TF1</strong> with the console off, and turn it on.</li>
+    <li><strong>Add your games</strong> on a computer, in the folders under <em>ROMS</em> on the BIRD-DATA drive.
+      birdOS comes with none.</li>
+  </ol>
+  <p class="meta">To go back, put your console's own card in again.
+    <a href="https://github.com/danielbuva/birdOS/blob/main/docs/INSTALL.md">Full guide</a> ·
+    <a href="https://github.com/danielbuva/birdOS/blob/main/docs/ALPHA.md#known-problems">Known problems</a></p>
 
   <h2 class="section" id="feedback-title">Tell us what you think</h2>
   <p class="lede">Links open GitHub forms and can include the options you picked, never a picture.</p>
@@ -255,6 +301,7 @@
     <div class="what"><strong id="sum-size">…</strong><div id="sum-detail"></div></div>
     <button class="btn secondary" id="share" type="button" title="Copies options, not pictures or themes">Copy link</button>
     <button class="btn" id="download" type="button" disabled hidden>Download</button>
+    <progress id="progress" max="1" hidden aria-label="Download progress"></progress>
     <div id="status" aria-live="polite"></div>
   </div>
 </div>
@@ -277,7 +324,9 @@
   var sourceMode = false, sourceProfile = "native", languages = "all";
   var drafts = { fresh: selected, addon: new Set(), source: new Set() };
   var original = { fresh: null, source: null };
-  var fileRead = 0, needsPicture = false, needsMenu = false;
+  var fileRead = 0, needsPicture = false;
+  // The home tiles in order, and the menu rows this card leaves out.
+  var tiles = [], hide = new Set();
   // Add-on mode: what the card already has, from its bird-config.json.
   var addMode = false, owned = null, ownedPacks = new Set(), card = null;
   var downloading = false;
@@ -304,6 +353,7 @@
       return;
     }
     $("release-title").textContent = "Latest " + offer.stage;
+    $("install-title").textContent = "Install it";
     var how = el("p", { "class": "meta" }, "Choose below, then download. ");
     how.append(el("a", { href: "https://github.com/" + REPO + "/blob/main/docs/INSTALL.md" }, "How to install it"));
     body.replaceChildren(el("p", { "class": "version" }, name), how);
@@ -373,7 +423,6 @@
   // The config is also the inventory for future add-ons. Never list a pack
   // as installed when this release cannot supply it.
   function downloadProblem() {
-    if (!addMode && needsMenu) return "This file records only a cartridge shape. Choose a menu style below.";
     if (!addMode && (needsPicture || (bg.mode === "custom" && !bg.img)))
       return "Pictures aren't in the settings file. Choose your picture or another background below.";
     if (!addMode && customBackground() && !THEME) return "Menu layout unavailable. Check the connection or choose the default.";
@@ -386,9 +435,6 @@
       (missing.length > 4 ? " and " + (missing.length - 4) + " more" : "") + ".";
     if (newPacks(selected).reduce(function (bytes, id) { return bytes + manifest.packs[id].bytes; }, 0) > 0xffffffff)
       return "These packs need a larger archive than the browser supports. Choose a smaller set.";
-    var shelf = addMode ? card && card.menu && card.menu !== "list" : shelfInfo();
-    if (shelf && ["music", "movies", "books"].some(function (id) { return selected.has(id); }))
-      return "The cartridge menu only shows games. Edit the plan to use the list menu or omit media and books.";
     if (Array.from(selected).some(function (id) { return byId[id].status !== "supported"; }))
       return "Untested options are for plans only. Leave them out to download packs.";
     return "";
@@ -404,7 +450,7 @@
     var button = $("download");
     button.textContent = manifest ? "Download packs" : "Download plan";
     button.disabled = downloading || empty || !!problem;
-    if ($("save-settings")) $("save-settings").disabled = needsPicture || needsMenu || (bg.mode === "custom" && !bg.img);
+    if ($("save-settings")) $("save-settings").disabled = needsPicture || (bg.mode === "custom" && !bg.img);
     if (!downloading && (!keepMessage || problem)) $("status").textContent = problem || missingManifest;
     return !button.disabled;
   }
@@ -523,6 +569,114 @@
     groupRows.forEach(function (update) { update(users); });
   }
 
+  // ---------- Apps ----------
+  // They come with the image and not from the catalog, which knows no sizes.
+  var chosenApps = new Set();
+  function appsOffered() { return offer.parts.apps && image && image.apps || {}; }
+  function renderApps() {
+    // A theme is a package like any app, with a section of its own.
+    renderPackages("apps", "app-list", false);
+    renderPackages("themes", "theme-list", true);
+  }
+  function renderPackages(section, list, theme) {
+    var all = appsOffered(), box = $(list);
+    var ids = Object.keys(all).filter(function (id) { return !!all[id].menu === theme; });
+    $(section).hidden = !ids.length || view() !== "fresh";
+    if (!ids.length) return;
+    // Several for one job stand together, each with when to take it.
+    function key(id) {
+      var job = all[id].job;
+      return ids.filter(function (i) { return i === id || job && all[i].job === job; })
+        .map(function (i) { return all[i].name; }).sort()[0];
+    }
+    if (!box.childElementCount) {
+      ids.sort(function (a, b) { return key(a).localeCompare(key(b)) || all[a].name.localeCompare(all[b].name); });
+      ids.forEach(function (id) {
+        var a = all[id], row = el("label", { class: "opt" });
+        var cb = el("input", { type: "checkbox", value: id });
+        cb.addEventListener("change", function () {
+          if (cb.checked) chosenApps.add(id); else chosenApps.delete(id);
+          render();
+        });
+        var more = [a.about];
+        if (a.pick) more.push("Pick it for this: " + a.pick.toLowerCase());
+        if (a.needs.includes("wifi")) more.push("Needs Wi-Fi");
+        if (a.later) more.push("Fetches another " + size(a.later) + " on the handheld");
+        row.append(cb, el("span", { class: "name" }, a.name), el("span", { class: "sz" }, "+" + size(a.download)),
+          el("span", { class: "desc" }, more.join(". ") + "."));
+        box.append(row);
+      });
+    }
+    box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
+  }
+
+  // ---------- Menu ----------
+  function rootName(id) { return catalog.menu.roots.find(function (r) { return r.id === id; }).name; }
+  function menuParts() {
+    // A hidden page takes its rows with it, so they need no line of their own.
+    var out = {}, rows = catalog.menu.rows.filter(function (r) { return hide.has(r.id) && !rowAbove(r); });
+    if (tiles.join() !== catalog.menu.tiles.join()) out.tiles = tiles.slice();
+    if (rows.length) out.hide = rows.map(function (r) { return r.id; });
+    return out;
+  }
+  function rowAbove(row) {
+    return catalog.menu.rows.some(function (r) { return hide.has(r.id) && row.id.startsWith(r.id + "-"); });
+  }
+  function setMenu(from) {
+    tiles = (offer.parts.menu && from.tiles || catalog.menu.tiles).slice();
+    hide = new Set(offer.parts.menu && from.hide || []);
+  }
+  function renderMenu() {
+    if (!offer.parts.menu) return;
+    var box = $("tiles"), list = $("rows");
+    if (!box.childElementCount) {
+      tiles.forEach(function (_, at) {
+        var pick = el("select", { "aria-label": "Tile " + (at + 1) });
+        catalog.menu.roots.forEach(function (r) { pick.append(el("option", { value: r.id }, r.name)); });
+        pick.addEventListener("change", function () {
+          tiles = birdPlans.changeTile(tiles, at, pick.value);
+          render();
+        });
+        box.append(pick);
+      });
+      catalog.menu.roots.forEach(function (root) {
+        var rows = catalog.menu.rows.filter(function (r) { return r.root === root.id; });
+        if (!rows.length) return;
+        var group = el("div", { role: "group", "aria-label": root.name });
+        group.append(el("strong", null, root.name));
+        rows.forEach(function (r) {
+          var label = el("label", { style: "margin-left:" + r.depth * 1.4 + "rem" });
+          var cb = el("input", { type: "checkbox", value: r.id });
+          cb.addEventListener("change", function () {
+            if (cb.checked) hide.delete(r.id); else hide.add(r.id);
+            render();
+          });
+          label.append(cb, document.createTextNode(r.name));
+          group.append(label);
+        });
+        list.append(group);
+      });
+    }
+    box.querySelectorAll("select").forEach(function (pick, at) {
+      pick.value = tiles[at];
+      // The one without a tile can't take the place of Manage or Quit.
+      pick.querySelectorAll("option").forEach(function (o) {
+        o.disabled = !birdPlans.validTiles(birdPlans.changeTile(tiles, at, o.value), catalog.menu);
+      });
+    });
+    list.querySelectorAll("input").forEach(function (cb) {
+      var row = catalog.menu.rows.find(function (r) { return r.id === cb.value; });
+      cb.disabled = rowAbove(row);
+      cb.checked = !cb.disabled && !hide.has(row.id);
+    });
+    var spare = catalog.menu.roots.find(function (r) { return !tiles.includes(r.id); }).id;
+    $("tile-spare").textContent = rootName(spare) + " has no tile. You find it at the end of " +
+      (spare === "favorites" ? "Play." : "Manage.");
+    var left = (menuParts().hide || []).length;
+    $("rows-count").textContent = left ? " (" + left + " hidden)" : "";
+    $("menu-usual").hidden = !menuParts().tiles;
+  }
+
   function matchingPreset() {
     return catalog.presets.find(function (p) {
       return p.options.length === selected.size && p.options.every(function (i) { return selected.has(i); });
@@ -550,18 +704,30 @@
     if (exact) presetId = exact.id;
     renderPresets();
     renderGroups();
+    renderApps();
+    renderMenu();
+    var menu = menuParts(), all = appsOffered();
+    var apps = Array.from(chosenApps).filter(function (id) { return Object.hasOwn(all, id); }).sort();
     var t = totals(selected);
+    apps.forEach(function (id) { t.download += all[id].download; });
     var d = diffFromPreset();
     var label = catalog.presets.find(function (p) { return p.id === presetId; }).name;
     var changes = d.add.length + d.del.length;
     if (changes) label += " + " + changes + (changes === 1 ? " change" : " changes");
+    var themes = apps.filter(function (id) { return all[id].menu; }).length;
+    [[apps.length - themes, "app"], [themes, "theme"]].forEach(function (n) {
+      if (n[0]) label += " · " + n[0] + " " + n[1] + (n[0] === 1 ? "" : "s");
+    });
+    if (menu.tiles || menu.hide) label += " · own menu";
     var systems = catalog.options.filter(function (o) { return selected.has(o.id) && o.folder; }).length;
     $("sum-size").textContent = (image ? "" : "About ") + size(t.download) + " to download";
     if (!offer.parts.zip) $("sum-detail").textContent = label + (offer.download ? "" : " · preview");
     else $("sum-detail").textContent = label + " · " + systems + " systems" +
       (offer.download ? " · ~" + size(t.installed) + " file budget" : " · preview");
-    var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "");
-    history.replaceState(null, "", changes || presetId !== "standard" ? hash : location.pathname + location.search);
+    var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "") +
+      (menu.tiles ? "&tiles=" + menu.tiles.join(",") : "") + (menu.hide ? "&hide=" + menu.hide.join(",") : "") +
+      (apps.length ? "&apps=" + apps.join(",") : "");
+    history.replaceState(null, "", changes || apps.length || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
     updateDownload();
   }
 
@@ -593,7 +759,17 @@
       if (!preset || add.concat(del).some(function (i) {
         return !byId[i] || !["supported", "untested"].includes(byId[i].status);
       })) throw new Error("Unknown preset or feature in this link");
+      var layout = {}, rows = q.get("hide") ? q.get("hide").split(",") : [];
+      if (offer.parts.menu) {
+        if (q.has("tiles")) layout.tiles = q.get("tiles").split(",");
+        if (layout.tiles && !birdPlans.validTiles(layout.tiles, catalog.menu)) throw new Error("Unknown home tiles in this link");
+        // A row that is gone from the menu needs no hiding.
+        layout.hide = rows.filter(function (id) { return catalog.menu.rows.some(function (r) { return r.id === id; }); });
+      }
       if (addMode || sourceMode) setView("fresh");
+      setMenu(layout);
+      // An app that isn't offered any more is simply not there.
+      chosenApps = new Set(q.get("apps") ? q.get("apps").split(",") : []);
       presetId = p;
       selected = new Set(preset.options);
       add.forEach(function (i) { closureAdd(i); });
@@ -921,7 +1097,7 @@
     $("groups").hidden = addMode && !card;
     $("share").hidden = addMode;
     $("background").hidden = next !== "fresh" || !offer.parts.background;
-    $("shelf").hidden = next !== "fresh" || !shelves.length;
+    $("menu-layout").hidden = next !== "fresh" || !offer.parts.menu;
     $("changes").textContent = $("plan-status").textContent = $("status").textContent = "";
     $("save-settings").hidden = sourceMode;
     $("open-plan").textContent = sourceMode ? "Open bird-selection.json" : "Open bird-config.json";
@@ -1072,33 +1248,14 @@
           "Pack estimates: " + size(get) + " added, " + size(omit) + " omitted.");
       }
     }
+    if (!sourceMode && JSON.stringify(menuParts()) !== JSON.stringify(cardMenu(baseline))) lines.push("Menu changed.");
     box.textContent = (lines.join(" ") || "Same features as the saved plan.") + " No card data is changed.";
   }
 
   function applyCard(cfg) {
-    var menu = cfg.menu || "list", id = "list", variant = "";
-    if (menu !== "list") {
-      var shelf = shelves.find(function (t) {
-        if (t.id === menu) return true;
-        return (t.variants || []).some(function (v) {
-          if (t.id + "-" + v.id !== menu) return false;
-          variant = v.id;
-          return true;
-        });
-      });
-      if (shelf) id = shelf.id;
-      // Older variants stored only a shape ("gb"), shared by several
-      // shelves. There is no safe way to guess the original artwork.
-      else if (!shelves.some(function (t) {
-        return (t.variants || []).some(function (v) { return v.id === menu; });
-      })) throw new Error("That menu style is unavailable. Keep your original file");
-    }
     presetId = cfg.preset;
     selected = new Set(cfg.options);
-    needsMenu = id === "list" && menu !== "list";
-    shelfId = id; shelfShape = variant;
-    document.querySelectorAll('input[name=shelf]').forEach(function (r) { r.checked = !needsMenu && r.value === id; });
-    showShelf();
+    setMenu(cfg);
     if (cfg.backgroundColor && cfg.backgroundColor !== "none") bg.color = $("bg-color").value = cfg.backgroundColor;
     setMode(cfg.backgroundColor ? (cfg.backgroundColor === "none" ? "none" : "color") : "default");
     needsPicture = cfg.background === "bird-theme" && !cfg.backgroundColor;
@@ -1139,7 +1296,7 @@
     if (!f) return;
     var status = $(addMode ? "addon-status" : "plan-status");
     if (f.size > (sourceMode ? 8192 : 65536)) { status.textContent = "That file is too large for a plan. Choose the JSON file, not the zip."; return; }
-    Promise.all([f.arrayBuffer(), sourceMode ? null : shelfReady]).then(function (values) {
+    Promise.all([f.arrayBuffer()]).then(function (values) {
       if (token === fileRead) loadCardConfig(new TextDecoder("utf-8", {fatal:true, ignoreBOM:sourceMode}).decode(values[0]));
     }).catch(function (e) {
       if (token === fileRead) status.textContent = "Couldn't open this file. " + e.message + ". Your choices are unchanged.";
@@ -1184,12 +1341,6 @@
         "   (the launcher fills the color itself and skips the background file)");
       lines.push("");
     }
-    if (!addMode && shelfInfo()) {
-      lines.push("The cartridge menu shows games only. Use List to reach media and books.");
-      lines.push("Menu style: " + shelfInfo().name + ". BIRD-DATA/Bird/themes/cart.birdtheme",
-        "requires a compatible launcher built with BIRD_CART_THEME=1;",
-        "without that, or without the file, the menu stays a list.", "");
-    }
     lines.push("Selected:");
     catalog.options.forEach(function (o) {
       if (sel.has(o.id)) lines.push("  - " + o.name + (o.status === "untested" ? " (untested)" : ""));
@@ -1203,6 +1354,12 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
   }
 
+  function cardMenu(cfg) {
+    var out = {};
+    if (cfg.tiles) out.tiles = cfg.tiles;
+    if (cfg.hide) out.hide = cfg.hide;
+    return out;
+  }
   function settings(sel, release) {
     var d = diffFromPreset(addMode && card && card.preset || presetId);
     var config = {
@@ -1210,14 +1367,14 @@
       preset: addMode && card ? card.preset : presetId,
       add: d.add, remove: d.del,
       background: addMode && card ? card.background || "default" : customBackground() ? "bird-theme" : "default",
-      menu: addMode && card ? card.menu || "list" : (shelfInfo() ? shelfInfo().id : "list"),
+      menu: "list",
       dtb: catalog.options.some(function (o) { return o.dtb === "hdmi-on" && sel.has(o.id); }) ? "hdmi-on" : "hdmi-off",
       options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
       packs: Array.from(packsFor(sel)).sort()
     };
     var color = addMode ? card.backgroundColor : bg.mode === "none" ? "none" : bg.mode === "color" ? bg.color : null;
     if (color) config.backgroundColor = color;
-    return config;
+    return Object.assign(config, addMode && card ? cardMenu(card) : menuParts());
   }
   // ---------- The card image, joined from the parts of one build ----------
   function getImage() {
@@ -1228,7 +1385,7 @@
       return crypto.subtle.digest("SHA-256", buf).then(function (h) {
         if (hex(h) !== offer.download.sha256) throw new Error();
         var plan = JSON.parse(new TextDecoder().decode(buf));
-        if (plan.name !== offer.download.release || !offer.choices.every(function (c) { return plan.packs[c.part]; }))
+        if (plan.name !== offer.download.release || !plan.tiles || !offer.choices.every(function (c) { return plan.packs[c.part]; }))
           throw new Error();
         return plan;
       });
@@ -1242,25 +1399,53 @@
     plan.parts.forEach(function (p) { sizes[p.pack || ""] = (sizes[p.pack || ""] || 0) + p.bytes; });
     catalog.sizes.base_download = sizes[""];
     Object.keys(catalog.packs).forEach(function (p) { catalog.packs[p].download_bytes = sizes[p]; });
+    Object.keys(plan.apps || {}).forEach(function (id) { plan.apps[id].download = sizes["app:" + id]; });
   }
+  // One part of the card. A dropped connection or a busy server gets two more
+  // tries, so a large download doesn't start over for one bad request.
+  function getPart(file, tries) {
+    return fetch("card/" + file).then(function (r) {
+      if (r.ok) return r.arrayBuffer();
+      var error = new Error(file + ": HTTP " + r.status);
+      error.final = r.status < 500 && r.status !== 429;
+      throw error;
+    }).catch(function (e) {
+      if (e.final || tries < 1) throw e;
+      return new Promise(function (ok) { setTimeout(ok, 1000 * (3 - tries)); })
+        .then(function () { return getPart(file, tries - 1); });
+    });
+  }
+  function keepOpen(e) { e.preventDefault(); e.returnValue = ""; }
   function downloadImage() {
-    var parts = Array.from(packsFor(selected)), status = $("status");
+    var parts = Array.from(packsFor(selected)), status = $("status"), progress = $("progress");
+    var apps = Object.keys(appsOffered()).filter(function (id) { return chosenApps.has(id); });
+    var texts = {
+      choices: birdPlans.choiceFile(Object.keys(image.packs), parts, menuParts().hide || []),
+      tiles: tiles.join(" ") + "\n"
+    };
+    if (image.apps) texts.list = birdCompose.apps(image, apps);
     downloading = true;
     updateDownload(true);
     status.textContent = "Downloading…";
-    return birdCompose.compose(image, parts, birdPlans.choiceFile(Object.keys(image.packs), parts), function (file) {
-      return fetch("card/" + file).then(function (r) {
-        if (!r.ok) throw new Error(file + ": HTTP " + r.status);
-        return r.arrayBuffer();
-      });
-    }, function (done, total) {
+    progress.value = 0;
+    progress.hidden = false;
+    // Closing the page would throw away everything fetched so far.
+    window.addEventListener("beforeunload", keepOpen);
+    return birdCompose.compose(image, parts.concat(apps.map(function (id) { return "app:" + id; })), texts,
+      function (file) { return getPart(file, 2); }, function (done, total) {
+      progress.value = done / total;
       status.textContent = "Downloading… " + size(done) + " of " + size(total);
     }).then(function (blob) {
       save(blob, "birdOS-" + offer.version + ".img.gz");
       status.textContent = "Saved your card image. Write it to a card as it is, without unpacking it.";
     }, function (e) {
       status.textContent = "Download failed: " + e.message + ". Try again.";
-    }).then(function () { downloading = false; updateDownload(true); });
+    }).then(function () {
+      window.removeEventListener("beforeunload", keepOpen);
+      progress.hidden = true;
+      downloading = false;
+      updateDownload(true);
+    });
   }
   function showIncluded() {
     if (!catalog.included) return;
@@ -1309,8 +1494,8 @@
     var suffix = addon ? "addon-" + addedOptions().map(function (o) { return o.id; }).join("-").slice(0, 60)
                        : presetId + (config.add.length + config.remove.length ? "-custom" : "");
     var i = 0;
-    var start = addon ? Promise.resolve() : Promise.all([themeEntries(), shelfEntries()])
-      .then(function (parts) { entries = entries.concat(parts[0], parts[1]); });
+    var start = addon ? Promise.resolve() : themeEntries()
+      .then(function (files) { entries = entries.concat(files); });
     downloading = true;
     btn.disabled = true;
     function next() {
@@ -1347,85 +1532,7 @@
     });
   }
 
-  // ---------- Menu style (cartridge shelf packs, configurator/build-shelves.py) ----------
-  var shelves = [], shelfId = "list", shelfShape = "";
-  function shelfTheme() { return shelves.find(function (x) { return x.id === shelfId; }) || null; }
-  // The pack to ship: the theme itself, or one of its variants (every system on one cartridge).
-  function shelfInfo() {
-    var t = shelfTheme();
-    if (!t || !shelfShape) return t;
-    var v = (t.variants || []).find(function (x) { return x.id === shelfShape; });
-    return v ? Object.assign({}, v, { id: t.id + "-" + v.id, licence: t.licence }) : t;
-  }
-  function initShelves() {
-    return fetch("shelves/index.json").then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (idx) {
-      shelves = idx.shelves || [];
-      var modes = $("shelf-modes");
-      shelves.forEach(function (x) {
-        var label = el("label", {}, " " + x.name);
-        label.prepend(el("input", { type: "radio", name: "shelf", value: x.id }));
-        modes.append(label);
-      });
-      modes.addEventListener("change", function (e) {
-        needsMenu = false; shelfId = e.target.value; shelfShape = "";
-        showShelf();
-        if (catalog && !sourceMode && !addMode) updateDownload();
-      });
-      $("shelf-shapes").addEventListener("change", function (e) { shelfShape = e.target.value; showShelf(); });
-      $("shelf").hidden = addMode || sourceMode || !shelves.length;
-      showShelf();
-    }).catch(function () { shelves = []; $("shelf").hidden = true; });
-  }
-  function showShelf() {
-    var info = shelfInfo(), theme = shelfTheme(), img = $("shelf-preview"), shapes = $("shelf-shapes");
-    shapes.replaceChildren();
-    var variants = theme && theme.variants || [];
-    shapes.hidden = !variants.length;
-    [{ id: "", label: "each system on its own cartridge" }].concat(variants).forEach(function (v) {
-      var input = el("input", { type: "radio", name: "shelf-shape", value: v.id });
-      input.checked = v.id === shelfShape;
-      var label = el("label", {}, " " + v.label.charAt(0).toUpperCase() + v.label.slice(1));
-      label.prepend(input);
-      shapes.append(label);
-    });
-    img.hidden = !info;
-    if (!info) { $("shelf-note").textContent = "Games, systems, favorites and media as a list."; return; }
-    img.src = "shelves/" + info.preview;
-    $("shelf-note").textContent = "Its own menu: the device starts on a shelf of cartridges. L and R switch between Favorites and each system, " +
-      "left and right pick a game, Start opens Settings. Games only for now: Listen, Read and Watch are not in this style yet. " +
-      "One file on the card (" + size(info.bytes) + "). Licence: " + info.licence + ". " + shelfPerf(info.perf);
-  }
-  // Each theme says what it costs (dani, 2026-12-14): boot, memory, speed.
-  function shelfPerf(perf) {
-    if (!perf) return "";
-    var boot = perf.early_image
-      ? "Cartridges are the very first frame: the startup image grows by " + size(perf.gzip_bytes) + " compressed. "
-      : "Too big for the startup image (" + size(perf.gzip_bytes) + " compressed), so the cartridges appear once the card is read, about half a second after the first frame. ";
-    var d = perf.device;
-    if (!d) return boot + "Speed on the device: not measured yet.";
-    var parts = [];
-    if (d.boot_usable_ms) parts.push("usable " + d.boot_usable_ms + " ms after power-on" +
-      (d.default_boot_usable_ms ? " (list menu: " + d.default_boot_usable_ms + " ms)" : ""));
-    if (d.pss_mb) parts.push(d.pss_mb + " MB memory" + (d.default_pss_mb ? " (list menu: " + d.default_pss_mb + " MB)" : ""));
-    if (d.move_ms) parts.push(d.move_ms + " ms per move");
-    if (d.shelf_switch_ms) parts.push(d.shelf_switch_ms + " ms to switch shelves");
-    return boot + "Measured on the RG34XX-SP" + (d.measured ? " on " + d.measured : "") +
-      (d.release ? " (" + d.release + ")" : "") + ": " + parts.join(", ") + ".";
-  }
-  function shelfEntries() {
-    var info = shelfInfo();
-    if (addMode || !info) return Promise.resolve([]);
-    return fetch("shelves/" + info.file).then(function (r) {
-      if (!r.ok) throw new Error(info.id + ": HTTP " + r.status);
-      return r.arrayBuffer();
-    }).then(function (buf) {
-      return checkedEntry("BIRD-DATA/Bird/themes/cart.birdtheme", buf, info)
-        .then(function (entry) { return [entry]; });
-    });
-  }
-
   // ---------- Start ----------
-  var shelfReady = null;
   $("mode-new").addEventListener("click", function () { if (catalog && view() !== "fresh") setView("fresh"); });
   $("mode-add").addEventListener("click", function () { if (catalog && !addMode) setView("addon"); });
   $("mode-source").addEventListener("click", function () { if (catalog && !sourceMode) setView("source"); });
@@ -1451,6 +1558,7 @@
     $("changes").textContent = "Left out untested choices and anything that needed them.";
     render();
   });
+  $("menu-usual").addEventListener("click", function () { tiles = catalog.menu.tiles.slice(); render(); });
   $("languages").addEventListener("change", function () {
     if (document.querySelector("input[name=languages]:checked").value === "all") languages = "all";
     else {
@@ -1529,8 +1637,8 @@
     $("mode-add").hidden = !offer.parts.add;
     $("mode-source").hidden = !offer.parts.source;
     if (offer.parts.background) initBackground();
-    if (offer.parts.styles) shelfReady = initShelves();
     var link = location.hash || location.pathname + location.search;
+    setMenu({});
     setView("fresh"); // sets up the page, then the link decides
     history.replaceState(null, "", link);
     fromHash();

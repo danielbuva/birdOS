@@ -1,0 +1,173 @@
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -672,6 +672,19 @@
+       bird_pace.blind = true;
+    }
+    return fence;
++}
++
++/* A run whose picture is the one before (video_driver.c, bird_repeat). Only
++ * a flip that is over is collected. False: this display isn't paced. */
++bool bird_pace_skip(void *data)
++{
++   int64_t until;
++   if (!bird_pace.period || !bird_pace.refreshes || !bird_pace.flip)
++      return false;
++   gfx_ctx_drm_wait_flip((gfx_ctx_drm_data_t*)data, false);
++   if ((until = bird_pace_repeat(&bird_pace)) > bird_pace_now())
++      bird_pace_sleep(until);
++   return true;
+ }
+ 
+ static void gfx_ctx_drm_swap_buffers(void *data)
+@@ -730,6 +743,7 @@
+    drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm);
+    queued                = bird_pace_now();
+    fence                 = drm->waiting_for_flip ? bird_pace_queued(drm->next_bo) : -1;
++   bird_pace_new(&bird_pace);
+ 
+    /* Triple-buffered page flips */
+    if (     max_swapchain_images >= 3
+--- a/gfx/drivers/gl3.c
++++ b/gfx/drivers/gl3.c
+@@ -738,6 +738,10 @@
+    return loc;
+ }
+ #endif /* HAVE_SHADERPIPELINE */
++
++/* birdOS: this picture holds more than the game's own (menu, message, widget,
++ * overlay, a shader that may move by itself). video_driver.c clears it. */
++bool bird_drawn_over;
+ 
+ static void gfx_display_gl3_draw(gfx_display_ctx_draw_t *draw,
+       void *data, unsigned video_width, unsigned video_height)
+@@ -746,6 +750,7 @@
+ 
+    if (!gl || !draw)
+       return;
++   bird_drawn_over           = true;
+ 
+    if (!draw->coords->vertex)
+       draw->coords->vertex          = gfx_display_gl3_get_default_vertices();
+@@ -1298,6 +1303,7 @@
+ 
+    if (!font || !msg || !*msg || !gl)
+       return;
++   bird_drawn_over = true;
+ 
+    if (params)
+    {
+@@ -1625,6 +1631,7 @@
+ {
+    size_t i;
+ 
++   bird_drawn_over = true;
+    glEnable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_DEPTH_TEST);
+@@ -3694,6 +3701,7 @@
+       1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, gl->menu_texture_alpha,
+    };
+ 
++   bird_drawn_over = true;
+    glEnable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_DEPTH_TEST);
+@@ -3986,6 +3994,10 @@
+ 
+    if (gl->chain.active)
+       gl->chain.shader->use(gl, gl->chain.shader_data, 1, true);
++#ifdef HAVE_SLANG
++   if (gl->chain.active || (video_info->shader_active && gl->filter_chain && gl->filter_chain != gl->filter_chain_default))
++      bird_drawn_over = true;
++#endif
+ 
+ #ifdef IOS
+    /* Apparently the viewport is lost each frame, thanks Apple. */
+--- a/gfx/video_driver.c
++++ b/gfx/video_driver.c
+@@ -36,6 +36,7 @@
+ #include "video_display_server.h"
+ 
+ #include "gfx_animation.h"
++#include <array/rbuf.h>
+ #ifdef HAVE_GFX_WIDGETS
+ #include "gfx_widgets.h"
+ #endif
+@@ -4328,11 +4329,53 @@
+ #endif
+ 
+    return true;
++}
++
++#ifdef HAVE_KMS
++bool bird_pace_skip(void *data);
++extern bool bird_drawn_over; /* gl3.c */
++
++/* birdOS: a core that draws with the GPU and sends no picture still has the
++ * one before in its framebuffer. When that is all the screen shows, drawing
++ * and queueing it again changes nothing, and takes a flip and the GPU's time
++ * from the next real picture. plain: the last picture drawn was only the
++ * game's. Run-ahead hides pictures, so there no picture doesn't mean none. */
++static bool bird_repeat(video_driver_state_t *video_st, const video_frame_info_t *info,
++      const void *data, const char *msg, bool *plain)
++{
++   static unsigned width, height;
++   gfx_animation_t *anim = anim_get_ptr();
++   runloop_state_t *run  = runloop_state_get_ptr();
++   bool shown = *plain && width == info->width && height == info->height;
++   *plain     = video_driver_is_hw_context()
++         && video_st->current_video && string_is_equal(video_st->current_video->ident, "glcore")
++         && string_is_equal(video_st->current_video_context.ident, "kms")
++         && !(run->flags & (RUNLOOP_FLAG_SLOWMOTION | RUNLOOP_FLAG_FASTMOTION | RUNLOOP_FLAG_PAUSED))
++         && !state_manager_frame_is_reversed()
++#ifdef HAVE_MENU
++         && !(info->menu_st_flags & MENU_ST_FLAG_ALIVE)
++#endif
++#ifdef HAVE_GFX_WIDGETS
++         && !dispwidget_get_ptr()->current_msgs_size
++#endif
++         && !recording_state_get_ptr()->data
++         && !info->input_driver_nonblock_state && !info->runahead && !info->preemptive_frames
++         && !info->black_frame_insertion && info->shader_subframes < 2
++         && !info->fps_show && !info->framecount_show && !info->memory_show
++         && !info->core_status_msg_show && !info->time_show && !info->statistics_show
++         && !*msg && !RBUF_LEN(anim->list) && !RBUF_LEN(anim->pending);
++   width  = info->width;
++   height = info->height;
++   return !data && shown && *plain && bird_pace_skip(video_st->context_data);
+ }
++#endif
+ 
+ void video_driver_frame(const void *data, unsigned width,
+       unsigned height, size_t pitch)
+ {
++#ifdef HAVE_KMS
++   static bool bird_plain;
++#endif
+    char status_text[256];
+    settings_t *settings = config_get_ptr();
+    static char video_driver_msg[256];
+@@ -5063,6 +5106,12 @@
+       video_driver_scanline_before_frame(video_st,
+             video_info.refresh_rate, video_info.frame_time_target, runloop_st->core_run_time);
+ 
++#ifdef HAVE_KMS
++   if (bird_repeat(video_st, &video_info, data, video_driver_msg, &bird_plain))
++      render_frame = false;
++   else
++      bird_drawn_over = false;
++#endif
+    if (render_frame && vid && vid->frame)
+    {
+       video_info.current_subframe = 0;
+@@ -5082,6 +5131,9 @@
+       else
+          video_st->flags &= ~VIDEO_FLAG_ACTIVE;
+    }
++#ifdef HAVE_KMS
++   bird_plain = bird_plain && !bird_drawn_over;
++#endif
+ 
+    video_st->frame_count++;
+ 

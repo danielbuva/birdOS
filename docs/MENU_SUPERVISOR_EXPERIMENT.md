@@ -36,7 +36,7 @@ behavioral parity gate, not a passing test against the prototype.
 | Input tester; battery settings; update screen and status 10 reboot; Bluetooth and import saves optional presence; problem-report result; Wi-Fi screen and stop (483–566) | Keep dedicated helpers; route through one typed dispatch table. Missing optional component returns to menu. Update verification stays with update owner; pack mounting with task 44. | S: dispatch rows, tester logging, Bluetooth/import absent and failed screens, report saved/fail argument propagation; tool-specific tests (`test-input-tester-c.sh`, `test-import-os-saves.py`, `test-bird-bluetooth.py`, update/handheld tests). Needs full argv, failure/return, missing pack, update reboot and Wi-Fi teardown parity. P action mapping only. |
 | Atomically published early action: consume before dispatch; reject torn/multi-line/unknown; early reload consume-only; completed action plus interactive marker (568–637) | Small menu owner, shared enum for early and final launcher. Consume and dispatch must remain one-shot; no permission to infer action from partial state. | S: line reader and enum, static dispatch contracts; P: accepted plus ordinary malformed records, consume/reinvoke. Needs failed-remove/real publication and marker/owner-race tests. |
 | Archive early logs, load exact initramfs launcher identity, first frame/owner exit race, timeout/revalidation/retirement; pidfd-backed wait/historical fallback (639–757, 877–901) | Small owner may reuse `bird-pidwait`; PID 1 already owns reaping and general process tracking. Preserve actual early owner across switch-root and do not relaunch solely to simplify code. Retire only verified exact owner. | S static stale/retire/health hooks; boot/`check-system.py --handoff` and `test-bird-local-binary.sh` (pidwait contract) coverage where available. Needs early-frame after switch-root, completed action, stale PID/executable, timeout and adopted owner exit parity. P handles direct fixture child **only**. |
-| Final-root readiness poll, early death/timeouts, stop then reap, remove stale marker, launch child, settle CPU only after first frame, wait final exit and restart on known action; fail stopped on unexpected exit (759–817, 903–946) | Resident small owner (direct child wait and typed action) preserves no periodic wakeups while menu is healthy; check child liveness before/after marker. `bird-init` observes service failure, no automatic restart. | S: stale marker removal, no recovery-loop contract, governor sequence, fail stopped. P: exact shell health functions and 5 blocked ready+exit cases, early child exit with stale marker. Extended P: timeout/TERM/escalation and multiple-loop dispatch parity for explicit fixture children; integrated wakeup/race and full action parity still needed. |
+| Final-root readiness poll, early death/timeouts, stop then reap, remove stale marker, launch child, settle CPU only after first frame, wait final exit and restart on known action; on a crash restart, third in a row shows a message and powers off (759–817, 903–946) | Resident small owner (direct child wait and typed action) preserves no periodic wakeups while menu is healthy; check child liveness before/after marker. `bird-init` observes service failure, no automatic restart. | S: stale marker removal, no recovery-loop contract, governor sequence, fail stopped. P: exact shell health functions and 5 blocked ready+exit cases, early child exit with stale marker. Extended P: timeout/TERM/escalation and multiple-loop dispatch parity for explicit fixture children; integrated wakeup/race and full action parity still needed. |
 | Background deferred adoption if saves-p2 not marked; once-per-boot idle index with pause on active content; log pruning only after application-ready, idle I/O available and no active content; cleanup before either job or early adoption (819–876) | `bird-scope adopt` owns save migration; index/prune existing programs under low priority; menu owner starts delayed one-shot jobs after storage and crash cleanup, or delegate to typed bird-init units only with same gating. No new mandatory discovery on launch/boot. | `test-save-adoption.py` supervisor once/marker test, `test-stock-root-compat-log-prune.py::test_supervisor_hook` verifies index/prune gate. Needs race with content and crash guard, delayed starts, missing ionice/disabled index, failure/marker behavior parity. |
 
 There are therefore two separable parts: resident wait/action selection and
@@ -47,6 +47,58 @@ another service. The legacy shell remains authoritative. `exec`-ing the
 launcher temporarily would lose the parent that owns its exit contract;
 embedding everything in PID 1 increases its failure surface. Both are poor
 tradeoffs for this prototype.
+
+### Current contract delta (9292b2e, analysis)
+
+The resident shell's action enums and readiness wait/exit logic have not
+changed since the table above. The four-line net reduction is the idle
+job change in `fee893a` (`supervisor.sh:840–865`): SYSTEM has no
+`ionice`, so adoption and indexing use `nice -n 19`; log pruning no longer
+requires that executable. The pruner itself enters SCHED_IDLE before
+its work and stops on an OS error (`bird-log-prune.py:68–74`).
+It independently checks the app-ready and content markers during scan
+and before each deletion (21–65). Do not reproduce the previous
+ionice prerequisite or introduce an idle-I/O claim for adoption/indexing.
+Keep the current delay, absence/disable and no-content gates; if a game
+appears as indexing finishes, skip pruning that boot. The existing
+`test-stock-root-compat-log-prune.py::test_supervisor_hook` can also
+exercise disabled/missing index and that late normal game transition.
+
+Three adjacent responsibilities must not accidentally move into the
+resident owner:
+
+* **Readiness:** the first-frame marker is a menu-health observation, not
+  the application contract. `bird-ready.c:321–339,422–460` owns the
+  profile/app contracts; the asynchronous boot-volume lease is acquired
+  before app readiness (394–419). The native launch gate reads those
+  contracts (`bird-run.h:368` and nearby). The early storage-failure
+  behavior in `16f06d2` is still owned by the initramfs before this
+  supervisor: no successful menu handoff after a failed prerequisite.
+  Preserve the separate complete-action/marker acceptance and actual
+  owner checks; a usable first frame need not wait for all app setup.
+* **Power mode:** launcher Tools reads and writes the selected
+  persistent mode (`bird-launcher.c:5304–5338,5471–5493`), balanced
+  represented by absence. The next launch owner reads it and keeps
+  the restoration record before changing the CPU/GPU; settle is
+  deferred (`bird-perf.h:188–245`). The resident supervisor's
+  transition boost/settle and cleanup are not permission to apply
+  the selected cap early or replace the recovery record.
+  `test-launcher-runtime-c.sh` checks the Tools settings; use existing
+  state and scope tests for the launch/recovery effects, not a new enum.
+* **Optional Tools and import:** choices decide visible rows and preserve
+  selection on refresh after drawing (`bird-launcher.c:5340–5382`).
+  `7c3e2f1` adds an ordinary save-import addition with preserved selection
+  and action-handoff case to the existing launcher tests. The supervisor's
+  action 19 still calls the optional explicitly chosen import screen
+  only when readable (`supervisor.sh:530–537,596,933`); this is separate
+  from deferred profile adoption by `bird-scope adopt` (840–846)
+  and targeted adoption during content preparation. Keep tool return,
+  optional absence and failure behavior distinct; do not add import
+  work to boot or assume visible menu rows prove a pack verified.
+
+The nucleus still compares action names and direct-child lifecycle,
+not these effects. None of this source comparison demonstrates a new
+guest pass, device behavior or replacement permission.
 
 ## Host-only nucleus prototype
 

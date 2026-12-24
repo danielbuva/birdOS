@@ -140,27 +140,6 @@ static bool archive_ok(const struct game *g, int fd, const char *digest)
     return pid > 0 && waitpid(pid, &status, 0) == pid && !status && ok;
 }
 
-static bool mount_archive(int fd, const char *dir)
-{
-    int control = open("/dev/loop-control", O_RDWR | O_CLOEXEC);
-    if (control < 0)
-        return false;
-    int number = ioctl(control, LOOP_CTL_GET_FREE);
-    close(control);
-    if (number < 0)
-        return false;
-    char path[40];
-    snprintf(path, sizeof(path), "/dev/loop%d", number);
-    int loop = open(path, O_RDONLY | O_CLOEXEC);
-    if (loop < 0)
-        return false;
-    struct loop_config setup = { .fd = fd, .info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR };
-    bool ok = !ioctl(loop, LOOP_CONFIGURE, &setup) &&
-              !mount(path, dir, "squashfs", MS_RDONLY | MS_NODEV | MS_NOSUID, NULL);
-    close(loop);
-    return ok;
-}
-
 static bool same_archive(dev_t device, const struct stat *file)
 {
     char path[40];

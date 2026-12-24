@@ -1,0 +1,22 @@
+diff --git a/ask.py b/ask.py
+index 8213a42..761e539 100755
+--- a/ask.py
++++ b/ask.py
+@@ -136,7 +136,7 @@ def generate(system, user, temp=0.3, max_tokens=120, out=None, on_proc=None):
+     `on_proc` is called with the llama.cpp process once it starts, so a caller can stop it early.
+     """
+     proc = subprocess.Popen(
+-        [LLAMA, "-m", MODEL, "-t", "4", "-n", str(max_tokens), "--temp", str(temp),
++        [LLAMA, "-m", MODEL, "-t", "4", "-c", "2048", "-ub", "128", "-n", str(max_tokens), "--temp", str(temp),
+          "-cnv", "-st", "--no-display-prompt", "-co", "off", "--simple-io", "--no-warmup",
+          *NO_THINKING, "-sys", system, "-p", user],
+         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=0,
+@@ -172,7 +172,7 @@ class Chat:
+ 
+     def __init__(self, system, temp=0.8, max_tokens=200):
+         self.proc = subprocess.Popen(
+-            [LLAMA, "-m", MODEL, "-t", "4", "-c", "4096", "-n", str(max_tokens), "--temp", str(temp),
++            [LLAMA, "-m", MODEL, "-t", "4", "-c", "4096", "-ub", "128", "-n", str(max_tokens), "--temp", str(temp),
+              "-cnv", "--no-display-prompt", "-co", "off", "--simple-io", "--no-warmup", *NO_THINKING,
+              "-sys", system],
+             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=0,

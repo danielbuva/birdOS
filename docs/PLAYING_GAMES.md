@@ -1,6 +1,7 @@
 # How birdOS plays games
 
-**Proposal, 2026-12-22.** Nothing here is built, in a build or on a unit. dani asked for
+**Proposal, 2026-12-22.** Nothing here is in a build or has run on a unit. dani approved step 0 on
+2026-12-23, and its [two lab programs](#step-0-the-two-lab-programs) are written. dani asked for
 the plan the same day: "we aren't just building a player we are building birdOS itself. so
 the player can be completely reimagined to fit our goals and priorities because we control
 the whole stack." [What needs dani](#decisions-for-dani) is at the end.
@@ -192,7 +193,7 @@ So the kiosk and PipeWire stay, for the programs that need them.
 | Keep trimming RetroArch | It leaves 0.1 ms to win. Late reading, the plane driver and the shorter sound buffer fit in it and should be tried there first. The menu that stays and the codec without a server don't fit |
 | Emulators inside the menu's own program | Saves a few ms at a start and nothing in play. A bad game would take the menu down. Some cores forbid commercial use and most are GPL, which the menu (GPL-2.0-or-later) cannot be combined with if they are linked into it ([inventory](GAMING_INVENTORY.md)) |
 | `bird-play` waiting in RAM before a game is chosen | Worth it only if its start turns out to cost more than a refresh. Measure first |
-| Our own interface in place of libretro | It costs a few function calls a frame and brings 35 cores that others maintain. Two optional calls add what is missing: "line N is done" and "my exact sound rate" |
+| Our own interface in place of libretro | It costs a few function calls a frame and brings 36 cores that others maintain. Two optional calls add what is missing: "line N is done" and "my exact sound rate" |
 | Emulating in step with the light, in slices | Same delay, but 16 or more wakeups a frame. Running ahead needs one |
 | Real-time priority for the game | A looping core would lock its CPU ([rule](SCHEDULING.md#rules-that-follow-from-the-chip)). Only if B shows late wakeups, and with a watchdog |
 | A new save format | It would strand existing saves and close the way back |
@@ -233,7 +234,7 @@ build, not a setting. Going back is one line in that table, because the saves ar
 
 | | Step | Ships | Measured against | Passes if | Way back |
 | ---: | --- | --- | --- | --- | --- |
-| 0 | **Two lab programs for B** (Mac). One draws a moving pattern a set distance ahead of the light, on the [scaled layer](PLANE_DISPLAY.md). One plays a tone straight into the codec at 32,040, 32,768, 44,100, 48,000 and 65,536 Hz and changes the rate | Nothing, it decides the rest. Checks [B6 and B6b](HANDHELD_CHECKS.md) run beside it, in RetroArch | - | No tear with 1.5 ms spare in ten minutes, also with busy loops. No click or gap, right pitch | Nothing installed |
+| 0 | **[Two lab programs](#step-0-the-two-lab-programs)**, on A because B keeps PaperPlane. One draws a moving pattern a set distance ahead of the light, on the [scaled layer](PLANE_DISPLAY.md). One plays a tone straight into the codec at 32,040, 32,768, 44,100, 48,000 and 65,536 Hz and changes the rate | Nothing, it decides the rest. Checks [B6 and B6b](HANDHELD_CHECKS.md) run beside it, in RetroArch | - | No tear with 1.5 ms spare in ten minutes, also with busy loops. No click or gap, right pitch | Nothing installed |
 | 1 | **`bird-play` for GBA** (Mac). It is the best first core: line by line already, and on the slow queue today | GBA with less delay and memory | RetroArch as shipped (35.5 ms on B) and with two images and late reading. `play-trace --arm play`, press-sound, PSS | Press to picture at least 15 ms better than shipped and 3 ms better than any RetroArch setting that keeps every picture, no more late or torn pictures in ten minutes in three games, no sound gap, saves cross over | Table line |
 | 2 | **The menu stays** (Mac: launcher, launch owner, exit helper) | Leaving and pausing at once, birdOS's own menu over a game, for moved cores | Build 12: 111 ms to return, 0.10 s to start, 3.3 ms menu press | Return under 40 ms, start no slower, menu press unchanged, 100 killed games all end at the menu | The menu exits at launch as today |
 | 3 | **On-device settings record** | Game settings on the handheld, no settings work at launch | Launch time | Every carried setting shows its old value | RetroArch's files are left as they were |
@@ -249,6 +250,23 @@ stays and gets whatever worked as a patch.
 
 Step 0 and the code of 1, 3, 4, 6 and 7 can be written in the cloud. Each step also adds its reader to
 [tools/a53](../tools/a53/README.md#which-reader-covers-what).
+
+### Step 0: the two lab programs
+
+Written 2026-12-23, run on no unit. How to build and run them:
+[light-race](../tools/a53/README.md#drawing-ahead-of-the-light-isolated-lab-only) and
+[codec-rate](../tools/a53/README.md#a-tone-at-a-games-own-rate-isolated-lab-only). The check is
+[A1](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+
+- **No trial kernel.** `light-race` takes the scaled layer when a kernel has it and otherwise the menu's own, which reads
+  memory the same way. That answers the timing. Whether the scaled layer itself is clean stays with B6b.
+- **A picture that is late everywhere looks fine,** one refresh old. So the sweep holds back only a band in the middle, which
+  must show a break, and the long runs count lines by the clock.
+- **The PLL's settings** (source, arithmetic): multiplier and fraction over divider 24.6067/3, 25.1658/3, 22.5792/3, 24.576/3 and
+  33.5544/6 for the five rates in the order above. Each is within 0.13 ppm and inside the multipliers the kernel uses, 22 to 40.
+  All leave half a percent either way. The kernel's own 48 kHz setting, 40.96/5, has only 0.1% upward.
+- **65,536 Hz** opens the codec at 96 kHz and slows its clock by a third. That is the boldest of the five.
+- **For step 1,** the codec driver would have to accept these rates. Writing the PLL from a program is for the lab only.
 
 ## What it should gain
 
@@ -278,8 +296,8 @@ Step 0 and the code of 1, 3, 4, 6 and 7 can be written in the cloud. Each step a
 
 ## Decisions for dani
 
-1. **Start with step 0?** Two lab programs, nothing installed. Everything else waits for their result.
-2. **After step 0: is a rare torn line better than a late picture?** B can show both side by side.
+1. **Start with step 0?** Yes (dani, 2026-12-23). Everything else waits for its result.
+2. **After step 0: is a rare torn line better than a late picture?** A can show both side by side.
 3. **RetroArch in the end:** an optional part, off by default (proposed), or gone completely.
 4. **May the last game stay in memory at the menu?** It makes coming back instant and uses 10 to 190 MB
    until something else needs it. Proposed: yes.

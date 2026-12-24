@@ -69,7 +69,7 @@ drop() {
     found=0
     for file; do
         if [ -e "$file" ] || [ -L "$file" ]; then
-            rm "$file"
+            rm -r "$file"
             found=$((found + 1))
         fi
     done
@@ -95,6 +95,16 @@ drop 'netlink library' usr/lib/libnl-*.so* usr/lib/libnl.so*
 find usr/bin usr/sbin usr/lib usr/libexec -type f \( -perm -100 -o -name '*.so*' \) \
     -exec "$readelf" -d {} + 2>/dev/null | grep -F 'Shared library: [libnl' >&2 &&
     { echo "prune: a program still links to the netlink library" >&2; exit 1; }
+
+# Nothing calls these, and no start script of PortMaster's 1,553 ports does
+# (checked 2026-12-23). No program opens the PCI and USB name lists: udev's
+# database is already compiled. Ports that want DejaVu bring their own copy,
+# and a request for a serif gets the sans face.
+drop 'pip installer and turtle' usr/lib/python3.12/ensurepip usr/lib/python3.12/turtledemo \
+    usr/lib/python3.12/turtle.pyc
+drop 'hardware name lists' usr/share/hwdata/pci.ids usr/share/hwdata/usb.ids
+drop 'serif and thin fonts' usr/share/fonts/dejavu/DejaVuSerif* \
+    usr/share/fonts/dejavu/DejaVuSans-ExtraLight.ttf
 
 # There is no console login, so nothing loads a keymap or a console font.
 # Keep setfont's default for a diagnostic tty.

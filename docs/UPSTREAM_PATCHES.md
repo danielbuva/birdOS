@@ -1,5 +1,7 @@
 # Inherited patch decisions
 
+Newer fixes elsewhere that birdOS lacks: [UPSTREAM_FIXES](UPSTREAM_FIXES.md).
+
 **Analysis**, exact source `13c42c0`, pinned ROCKNIX distribution
 `3e4ee5852e6ca5ea73a38369d2639fad2262648b`. The existing local
 archive matched its locked SHA-256. This first slice is not an
@@ -68,6 +70,46 @@ camera and reserve services. Candidate retirement only after
 owner tests show no fallback or accessibility/peripheral consumer.
 No patch or config removal, resolved-target size or runtime result.
 
+## Standalone provider slice (task 73)
+
+**Analysis** at `083523d`: three exact pinned ROCKNIX patch blobs at
+`3e4ee5852e6ca5ea73a38369d2639fad2262648b`, reviewed against the current
+[provider recipe](../tools/system/providers.sh) and
+[installation recipe](../tools/system/install-providers.sh).
+This is a partial provider inventory, not a new compiled target result.
+
+| Patch | Purpose and selected consumer | Decision |
+| --- | --- | --- |
+| `oga_controls/patches/000-fix-libevdev.patch` (`d719f6ac`) | Header include spelling compatible with pkg-config libevdev; OGA controls is an installed optional-port controller helper. | Retain compile compatibility; include spelling is not a measured runtime cost. |
+| `openbor/patches/openbor-02-addplatform.patch` (`50473bdf`) | GNU/Linux make targets, including the actual AArch64 build branch and SDL, graphics, threads, audio/video libraries. The recipe selects `BUILD_LINUX_aarch64=1`. | Retain the necessary target build contract and gameplay/media functionality; the x86-64 make branch is not selected, so dropping it has no demonstrated ARM runtime gain. |
+| `ppsspp-sa/patches/001-do-not-mute.patch` (`6ec129a0`) | `Core/Config.cpp` removes the post-load assignment that mutes secondary PPSSPP instances. The managed native route directly launches PPSSPPSDL. | Retain volume and routing semantics pending ordinary relaunch and non-primary-instance checks if supported. No measured frame/start latency or memory gain. |
+| `ppsspp-sa/patches/002-fullscreen-drm.patch` (`d194f6bc`) | SDL fullscreen selection and low-resolution/FBDEV behavior, with a frontend fullscreen-control change; the selected recipe enables FBDEV, GLES2 and Wayland WSI. | Keep until native and compatibility display ownership, external-display behavior, first picture and restore are matched. Kiosk geometry may supersede some behavior, but that has not been proved. |
+| `ppsspp-sa/patches/003-disable-mouse.patch` (`688772ef`) | `SDL/SDLMain.cpp` event processing and startup force the SDL cursor hidden; mouse events are not disabled. The selected PPSSPPSDL path uses SDL/GLES/Wayland. | Keep pending owner review of USB/Bluetooth pointers, accessible navigation, HDMI, and focus/fullscreen. Cursor visibility is UI policy, not a demonstrated latency gain. |
+| `ppsspp-sa/patches/004-set-paths.patch` (`57a7b816`) | `Core/Config.cpp`, `Core/Util/PathUtil.cpp`, SDL joystick and UI startup, and `SaveState.cpp` set persistent config, save/state and screenshot paths, assets and controller mapping. `install-providers.sh` seeds those paths and the local `ppsspp.patch` adds the path-keyed `bird/` slot namespace under the state root. | Retain data ownership and controller mapping; no path retirement without migration, custom settings and exact save/slot preservation. The local patch depends on this context. |
+| `ppsspp-sa/patches/005-hide-unsupported-ui-items.patch` (`3eda2c87`) | PPSSPP main and credits screens omit web/Gold and some game/homebrew help links while retaining main browser tabs, settings and About. The managed content route passes `--pause-menu-exit`, but the provider's UI remains. | Retain pending owner review of accessible help, links and author credits. Only those menu widgets are candidates for a UI-specific reduction; no normal-game cost measured. |
+
+**Additional analysis at `53ef8d3`**: the additional four PPSSPP rows above were read from the
+same locked vendor archive (`2f91938c…`), all selected by the top-level
+wildcard in `providers.sh:77–83`; the SM8250 subdirectory is not selected.
+No removed patch, default changes, cost measurement or new hardware
+result. The five selected top-level PPSSPP patches now have decisions;
+other provider patch owners still need review.
+
+### Selected core build patches (task 73, analysis)
+
+Same verified vendor archive; the generic and AArch64 patch globs in
+`tools/system/cores.sh:39–50` select these two additional patches.
+
+| Patch | Purpose and selected consumer | Decision |
+| --- | --- | --- |
+| `flycast2021-lr/patches/01-fix-gcc14.patch` (`c8a480c2`) | Unconditional `unistd.h` includes in bundled `core/deps/libzip/{mkstemp.c,zip_close.c}` provide Linux POSIX file-operation declarations. Selected Flycast 2021 `603814c9`. | Retain compile compatibility and archive support. Includes alone do not demonstrate runtime cost. |
+| `handy-lr/patches/aarch64/handy-01-add-emuelec.patch` (`da4d9e8a`) | Makefile's EmuELEC platform selects AArch64 rather than ARM32 hard-float flags and retains NEON. The selected Handy `fca23920` build uses AArch64 and `platform=emuelec`, serving optional Lynx. | Retain the selected build contract. Any tuning requires resolved flags and ordinary authored gameplay, sound, saves and controller parity. No measured cost. |
+| `mupen64plus-nx-lr/patches/000-platform.patch` (`3f63effe`) | Adds the selected H700 platform by substituting `@DEVICE@` in the Makefile, with AArch64 dynarec and ELF64 assembly. `cores.sh` selects `platform=H700`, GLES3 and libGLESv2 for pinned Mupen64Plus-Next `7c7f1106`. | Retain the active N64 ARM64/GLES contract; a different compiler or renderer path needs matched picture, sound, state and input checks. No measured cost. |
+| `pcsx_rearmed-lr/patches/aarch64/pcsx_rearmed-add_platform.patch` (`2ba07c5e`) | Adds H700 AArch64 ari64, NEON GPU, PIC shared core and vectorization for selected pin `228c14e1`. ARM32 same-name patch is outside the selected wildcard. | Retain chosen PlayStation ABI/GPU/dynarec and peripheral/save behavior; no size or runtime gain shown. |
+| `yabasanshiro-lr/patches/aarch64/01-optimization.patch` (`e79140fa`) | Makefile rockpro64 branch uses AARCH64 and ARM64 DRC, retaining GLES and omitting hardcoded legacy ARM32/other-SoC flags. Pinned `39535a6a`; the selected A53 recipe invokes `platform=rockpro64 FORCE_GLES=1 HAVE_NEON=0`. | Retain active Saturn build compatibility and renderer/sound/state semantics; inspect resolved flags before tuning and require an ordinary matched replay. No measured gain. |
+
+No build or default changes in this slice.
+
 ## ROCKNIX incremental review (task 74)
 
 **Analysis**, birdOS `8dc13a7`, latest observed upstream endpoint
@@ -111,3 +153,24 @@ indispensability follows from enabled capability alone.
 Family DTS patches can be superseded by later copied DTS or overlays;
 actual selected capability is not proof every original patch is
 indispensable. No removal, cost measurement or handheld result.
+
+## Remaining default kernel vendor subjects
+
+**Analysis** at `47e6b45`: the seven remaining records in the same
+`e10b1b5` default build's 23-entry applied patch list matched the
+pinned archive byte-for-byte. Read those vendor changes and the existing
+resolved config/DTBs; no new build or measured cost. Individual patch
+necessity remains unproved even where the resulting capability is used.
+
+| Vendor patch | Actual source and consumer | Decision |
+| --- | --- | --- |
+| Mainline 0005 RTL8733BU | Adds a Realtek USB Bluetooth controller record and firmware metadata in shared btrtl/btusb sources. Resolved `BT_HCIBTUSB=n`, `BT_RTL=m`, UART RTL support selected. | Keep shared UART Bluetooth, controller/accessibility and future accessory policy. Review USB-only portions against all supported configurations before considering retirement; no claim of UART cost or missing current hardware. |
+| H700 0124 battery name | Renames two AXP battery supply descriptors to `battery`. `BATTERY_AXP20X=y`; launcher and slot launcher explicitly read `/sys/class/power_supply/battery`, as does the trial reader. | Retain the userspace name contract and all battery/charge detection and recovery behavior. |
+| H700 0126 additional hardware | Family DTS storage aliases, supplies, card-detect and H-board USB supplies. Both SP DTBs retain alias order TF1 / secondary card / SDIO and all three MMC controllers enabled. The boot wait, device contract, card mode and rescue refer to `mmcblk0`. | Retain storage identity, live detect and regulator wiring; H-only USB parts require exact include/overlay coverage before leave. Don't equate controller number to Linux device number or alter power configuration. |
+| H700 0127 MMC1 | Moves the non-removable SDIO supply/bus definition into the family base and retains power in suspend. The SP DTBs contain enabled non-removable MMC at 4021000 with `keep-power-in-suspend`. | Retain Wi-Fi/SDIO and suspend/resume functionality; distinguish non-removable radio from both card slots. |
+| H700 0144 H-board joypad | Adds `amux-count=4` only in the RG35XX-H DTS. The copied RG34XX-SP v1/v2 DTSs independently declare four channels and inherit RG35XX-SP → Plus → 2024, not RG35XX-H. | Candidate leave for this exact SP-only target after single-patch-exclusion DTB/config checks; retain native pad, ADC and accessibility paths, not a reason to change control routing. |
+| H700 0154 DT identity | Adds family `rocknix-dt-id` strings. The copied SP v1/v2 DTSs set their own distinct IDs; both final DTBs preserve them. No direct tracked userspace reference outside source-review records was found. | Preserve the identification ABI and external/PortMaster compatibility until owner checks consumers; the original family edit may be redundant after DTS copy, not established by source alone. |
+| H700 0204 HDMI sound | Adds legacy H616 audio-hub and HDMI machine DTS nodes, some enabled in both SP trees. Exact base Linux sound source has no matching legacy `sunxi-snd-plat-ahub` / `sunxi-snd-mach` driver found; resolved `SND_SUN4I_I2S` and `SND_SOC_HDMI_CODEC` are built in. `bird-audio.c` explicitly follows HDMI connection/output selection. | Owner review legacy node binding separately from actual HDMI/codec/I2S support. Retain speaker/headphone, HDMI hotplug/audio, USB and accessibility audio; require device and route evidence before any legacy-node retirement. |
+
+The two copied SP DTSs set their own model-specific properties; they
+also inherit upstream family fields. No selected patch was removed.

@@ -14,12 +14,12 @@ case $1 in
 esac
 echo "$hosthash  host-packages" | sha256sum -c -
 config=/recipe/rg34xx_sp_defconfig
-lock=4ef4d002c06fade3da3309d7b68d0fa8dadf222465108c495628803c91d8dbb3
+lock=6a39e956eb10374c3572893674c88f87aa7d3b2001030d5cf419f3176b9b85ad
 if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
-    lock=aa6326396a8ec74b56d7b571fc39d45efe21d16afdb6426d89713c70ce8d4cd1
+    lock=e3e8acc35da3f4ea30e1e21e41489fe02f0e0d55943b9adafa2345d8848fa55d
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,sdl2-mappings.patch,sdl2-wayland.patch} \
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
     "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
@@ -36,8 +36,12 @@ if [[ ! -f prepared ]]; then
     tar -xJf /inputs/buildroot.tar.xz --strip-components=1 -C fresh
     patch -d fresh -p1 --fuzz=0 </recipe/buildroot.patch
     cp /recipe/mesa-builtins.patch fresh/package/mesa3d/0099-bird-builtins.patch
+    cp /recipe/mesa-readpixels.patch fresh/package/mesa3d/0100-bird-readpixels.patch
     cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
     cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch
+    cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
+    cp /recipe/pipewire-midi.patch fresh/package/pipewire/0002-midi-finalize.patch
+    cp /recipe/pipewire-tables.patch fresh/package/pipewire/0003-buffer-tables.patch
     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.

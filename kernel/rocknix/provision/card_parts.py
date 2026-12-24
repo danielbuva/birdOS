@@ -6,18 +6,24 @@ joins the parts again. A pack nobody chose becomes zeros, and its directory
 entry and allocation bits are cleared, so its space is ordinary free space.
 Nothing moves and the browser needs no file system code (docs/CHOICES.md).
 
-Usage: card_parts.py IMAGE OUT NAME PACK_DIRECTORY CHOICES_FILE
-Paths are inside DATA, for example Bird/runtime/RELEASE/packs. Reads regular
-files only. OUT must not exist.
+Usage: card_parts.py IMAGE OUT NAME PACK_DIRECTORY CHOICES_FILE TILES_FILE [APPS_DIRECTORY]
+Paths are inside DATA: Bird/runtime/RELEASE/packs, Bird/choices.txt and
+Bird/state/home-tiles. The browser fills the last two, so they must be there as
+spaces and a newline, 4096 and 128 bytes. APPS_DIRECTORY is Bird/apps with every app the
+page may offer as ID-NUMBER.birdapp and an installed.tsv of 8192 such bytes. An app is cut
+like a pack, and the browser writes the list (docs/APPS.md). Reads regular files only. OUT must not exist.
 """
 import gzip
 import hashlib
+import importlib.util
 import json
 import math
 from pathlib import Path
 import struct
 import sys
+import tempfile
 
+APP_TOOL = Path(__file__).resolve().parents[3]/"tools/apps/app.py"
 SECTOR = 512
 # Uncompressed bytes per part. Stays under the 100 MB file limit of the site.
 CHUNK = 64 << 20
@@ -116,28 +122,69 @@ class Data:
         return found[name], clusters
 
 
-def split(image, out, name, pack_directory, choices):
+def about(data, clusters, length, file):
+    """What the page needs to know about one app, from the package itself."""
+    spec = importlib.util.spec_from_file_location("app", APP_TOOL)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    with tempfile.NamedTemporaryFile() as f:
+        for c in clusters:
+            f.write(data.read(data.at(c), data.cluster))
+        f.truncate(length)
+        f.flush()
+        app = tool.read(Path(f.name))
+    require(file == f"{app['id']}-{app['number']}.birdapp", f"unexpected {file}")
+    wait = {}
+    for group, _, _, size, *_ in app["get"]:
+        wait[group] = min(wait.get(group, int(size)), int(size))
+    return app["id"], dict(name=app["name"], about=app["about"], place=app["row"][0][0], license=app["license"],
+                           source=app["source"], needs=[n[0] for n in app["needs"]], later=sum(wait.values()),
+                           job=app.get("job"), pick=app.get("pick"), lines=tool.installed(app, length),
+                           # A theme says so, and the page lists it apart.
+                           **({"menu": app["menu"]} if app.get("menu") else {}))
+
+
+def split(image, out, name, pack_directory, choices, tiles, apps=None):
     out.mkdir()
     with open(image, "rb") as f:
         total = f.seek(0, 2)
         data = Data(f)
         bitmap, bitmap_size = data.bitmap()
         _, folder = data.find(pack_directory)
-        (_, _, _, size, _), room = data.find(choices)
-        require(len(room) == 1 and 0 < size <= 65536, "the choices file must fit one cluster")
+        rooms, room, folders = {}, [], [(folder, SUFFIX)]
+        if apps:
+            _, shelf = data.find(apps)
+            folders.append((shelf, ".birdapp"))
+            folder = folder + shelf
+        for key, path in (("choices", choices), ("tiles", tiles), *([("list", f"{apps}/installed.tsv")] if apps else ())):
+            (_, _, _, size, _), clusters = data.find(path)
+            require(len(clusters) == 1 and 0 < size <= 65536, f"{path} must fit one cluster")
+            rooms[key] = [data.at(clusters[0]), size]
+            room += clusters
         # Clusters the browser edits. Everything else is copied as it is.
         edited = {data.at(c) for c in folder + room}
         edited |= {bitmap + i*data.cluster for i in range(math.ceil(bitmap_size/data.cluster))}
-        packs = {}
-        for entry, (offsets, attributes, start, length, flat) in sorted(data.listing(folder).items()):
-            require(entry.endswith(SUFFIX) and not attributes & 0x10 and length, f"unexpected {entry}")
+        packs, facts = {}, {}
+        for entry, (offsets, attributes, start, length, flat), suffix in sorted(
+                (entry, row, suffix) for where, suffix in folders for entry, row in data.listing(where).items()
+                if suffix == SUFFIX or entry != "installed.tsv"):
+            require(entry.endswith(suffix) and not attributes & 0x10 and length, f"unexpected {entry}")
             clusters = data.chain(start, length, flat)
             require(clusters == list(range(start, start+len(clusters))), f"{entry} is in pieces")
             begin = data.at(start)
-            packs[entry[:-len(SUFFIX)]] = dict(
+            key = entry[:-len(suffix)]
+            if suffix != SUFFIX:
+                key, fact = about(data, clusters, length, entry)
+                require(key not in facts, f"{key} is there twice")
+                facts[key] = fact
+                key = "app:" + key
+            packs[key] = dict(
                 bytes=length, at=begin, span=len(clusters)*data.cluster, entries=offsets,
                 bits=[bitmap, start-2, len(clusters)])
-        require(packs, "no packs")
+        require(any(":" not in p for p in packs), "no packs")
+        lines = [line for fact in facts.values() for line in fact["lines"]]
+        require(len(facts) <= 32 and sum(line.startswith("row") for line in lines) <= 32 and
+                sum(map(len, lines)) + len(lines) + 40 <= rooms.get("list", (0, 40))[1], "too many apps for one card")
 
         # Fixed points: every edited cluster and every pack stands alone.
         spans = {at: (at+data.cluster, None) for at in edited}
@@ -168,15 +215,17 @@ def split(image, out, name, pack_directory, choices):
             add(begin, end, pack, pack is None)
             at = end
         add(at, total)
-    plan = dict(schema=1, name=name, raw=total, choices=[data.at(room[0]), size], parts=parts,
-                packs={k: dict(bytes=p["bytes"], entries=p["entries"], bits=p["bits"])
-                       for k, p in packs.items()})
+    places = {k: dict(bytes=p["bytes"], entries=p["entries"], bits=p["bits"]) for k, p in packs.items()}
+    plan = dict(schema=1, name=name, raw=total, **rooms, parts=parts,
+                packs={k: p for k, p in places.items() if ":" not in k})
+    if apps:
+        plan["apps"] = {k: places["app:" + k] | fact for k, fact in facts.items()}
     (out/"card.json").write_text(json.dumps(plan, separators=(",", ":"))+"\n")
     return plan
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 6:
+    if len(sys.argv) not in (7, 8):
         sys.exit(__doc__)
     result = split(sys.argv[1], Path(sys.argv[2]), *sys.argv[3:])
     print(f"{len(result['parts'])} parts, {sum(p['bytes'] for p in result['parts'])} bytes, "

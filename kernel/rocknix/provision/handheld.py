@@ -12,6 +12,7 @@ itself holds. Everything else can be fixed by the next update.
 
 It never writes saves, settings or STORAGE. Exit 10 asks for a restart.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -23,7 +24,9 @@ import sys
 import time
 import zipfile
 
+import card_map
 import offline as u
+import themes
 
 SUFFIX = ".birdupdate"
 TRUST = "update/trust.pubs"
@@ -35,17 +38,36 @@ SPARE = 64 << 20
 def parts():
     """What a release carries in update/, beside its trusted keys (host)."""
     here = Path(__file__).resolve().parent
-    names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh")
+    names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
+             "themes.py")
     return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json"}
 
 
 # ---- BIRD ----
-def check_loader(disk, size, digest):
-    """The one supported loader must sit at 8 KiB, byte for byte."""
+def check_loader(disk):
+    """The digest of the loader at 8 KiB: a supported one, byte for byte."""
     with open(disk, "rb") as f:
-        f.seek(8192)
-        if hashlib.sha256(f.read(size)).hexdigest() != digest:
-            raise ValueError("this card does not hold the supported loader")
+        for digest, size in u.LOADERS.items():
+            f.seek(8192)
+            if hashlib.sha256(f.read(size)).hexdigest() == digest:
+                return digest
+    raise ValueError("this card does not hold a supported loader")
+
+
+def check_files(device, data):
+    """Two files on one block, or a used block marked free: deleting or writing
+    anything could now damage a game or a save. Only a repair on a computer helps,
+    and that may empty one of the two files. So the saves are copied off first.
+    A power cut while an update was unpacked leaves this in its own temporary
+    files. Those go out of the way instead, and are never deleted."""
+    faults = card_map.look(device)
+    for name in card_map.aside(faults, data):
+        print("bird update: moved out of the way:", name, flush=True)
+        faults = card_map.look(device)
+    for fault in faults:
+        print("bird update:", card_map.say(fault), flush=True)
+    if faults:
+        raise ValueError("copy saves off, then check on a computer")  # One screen line.
 
 
 class Writable:
@@ -179,9 +201,10 @@ def label(release):
 # ---- the card ----
 class Card:
     def __init__(self, flash=Path("/flash"), data=Path("/storage/bird-data"), work=Path("/run/bird-update"),
-                 disk="/dev/mmcblk0", cmdline=Path("/proc/cmdline"),
+                 disk="/dev/mmcblk0", volume="/dev/mmcblk0p2", cmdline=Path("/proc/cmdline"),
                  power=Path("/sys/class/power_supply/battery"), writable=Writable, console=None):
         self.flash, self.data, self.work, self.disk, self.power = flash, data, work, disk, power
+        self.volume = volume
         self.cmdline, self.writable, self.console = cmdline, writable, console or Console()
         self.running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
         self.incoming = data/"Bird/incoming/update"
@@ -237,6 +260,9 @@ def extract(archive, member, target, size, sha):
     target.parent.mkdir(parents=True, exist_ok=True)
     seen, done = hashlib.sha256(), 0
     with archive.open(member) as source, target.open("wb") as out:
+        # Its blocks are marked used on the card before anything fills them.
+        out.truncate(size)
+        u.sync_volume(target.parent)
         while chunk := source.read(1 << 20):
             done += len(chunk)
             u.require(done <= size, "damaged update file")
@@ -268,6 +294,7 @@ def settle(card):
     others = [n for n in u.stored_builds(card.data) if n != card.running]
     if not others:
         return None
+    check_loader(card.disk)
     u.require(len(others) == 1, "more than one other version is on the card")
     other = others[0]
     if not u.described(card.data, other)[0].is_file():
@@ -309,9 +336,11 @@ def missing_parts(card, desc):
 
 
 def offer(card):
-    """The installed half: signature, then the update's own installer."""
+    """The installed half: signature, then the update's own installer. Which
+    loaders are supported is the installer's to say: build 15 asked here, and
+    could take no update after its card got a newer loader."""
     u.require(u.selected(card.flash/u.SELECTOR) == card.running, "restart first")
-    shutil.rmtree(card.incoming, ignore_errors=True)  # Left by a power cut.
+    u.clear(card.incoming)  # Left by a power cut.
     status = settle(card)
     if status is not None:
         return status
@@ -325,7 +354,7 @@ def offer(card):
         card.console.tell("THIS CARD IS UP TO DATE", *label(card.running))
         return 0
     into = card.work/"installer"
-    shutil.rmtree(into, ignore_errors=True)
+    u.clear(into)
     archive = zipfile.ZipFile(path)
     for name, (size, sha) in desc["boot"].items():
         if name.startswith(INSTALLER):
@@ -345,13 +374,15 @@ def clear_strays(flash, data, keep):
     for root in (flash/"bird-releases", data/"Bird/runtime"):
         for tree in root.iterdir():
             if tree.is_dir() and tree.name.lower() not in keep:
-                shutil.rmtree(tree)
+                u.clear(tree)
 
 
 def apply(card, path, trust):
     """The new build's half. Its offline.py checks and installs everything."""
     console = card.console
+    loader = check_loader(card.disk)
     desc, archive = read_update(path, trust)
+    u.admit(desc, loader)
     adding = missing_parts(card, desc)
     u.require(adding or desc["build"] > card.number(card.running), "not a newer version")
     # Before anything is asked, unpacked or cleared away.
@@ -368,7 +399,7 @@ def apply(card, path, trust):
              for tree, listed in (("boot", desc["boot"]), ("runtime", to_copy(card, desc)))
              for name, record in listed.items()}
     total = sum(size for size, _ in files.values())
-    shutil.rmtree(card.incoming, ignore_errors=True)
+    u.clear(card.incoming)
     # One copy unpacked and one installed, beside the file itself.
     need = 2*total + SPARE
     u.require(shutil.disk_usage(card.data).free >= need, f"free up {need >> 20} mb on the card")
@@ -381,11 +412,20 @@ def apply(card, path, trust):
     for name in u.BUILD_MEMBERS:
         (card.incoming/name).write_bytes(archive.read(name))
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
-    done = card.change(u.install_build, card.incoming, trust)
+    theme = themes.chosen(card.flash)
+    done = card.change(lambda *a: u.install_build(*a, loader=loader), card.incoming, trust)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
-    shutil.rmtree(card.incoming)
-    path.unlink()
+    if theme:  # Installed for the new build too, or its own menu starts.
+        try:
+            why = card.change(themes.renew, desc["release"], card.work, theme[0])
+        except (OSError, ValueError) as error:  # The update itself is done.
+            why = str(error)
+        print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
+        if why:
+            console.tell("THE THEME IS OFF FOR NOW", why)
+    u.clear(card.incoming)
+    u.erase([path])
     os.sync()
     if adding:
         console.tell("THE PARTS ARE ADDED")
@@ -410,15 +450,19 @@ def pack(bundle, out):
 
 
 def run(card, argv):
+    checked = False
     try:
-        check_loader(card.disk, u.LOADER_BYTES, u.LOADER)
+        check_files(card.volume, card.data)
+        checked = True
         u.READ = card.console.working
         if not argv:
             return offer(card)
         return apply(card, Path(argv[1]), Path(argv[2]))
     except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
         print(f"bird update: {error}", flush=True)
-        shutil.rmtree(card.incoming, ignore_errors=True)
+        if checked:  # Otherwise a save may have its blocks by now.
+            with contextlib.suppress(OSError):
+                u.clear(card.incoming)
         card.console.tell("THE UPDATE DID NOT HAPPEN", str(error))
         return 1
 

@@ -102,10 +102,21 @@ var birdPlans = (function () {
   // What the card remembers about the choice. Not signed: it can only leave
   // out parts of a signed build. Every part of the build has a line, -name when
   // left out: an update installs a part that has none (docs/CHOICES.md).
-  function choiceFile(all, chosen) {
+  // The menu's rows that this card hides follow (docs/MENU.md).
+  function choiceFile(all, chosen, hidden) {
     return "bird-choices 1\n" + all.slice().sort().map(function (p) {
       return (chosen.includes(p) ? "" : "-") + p + "\n";
-    }).join("");
+    }).join("") + hidden.map(function (row) { return "-" + row + "\n"; }).join("");
+  }
+
+  // As tiles_are_valid in the launcher.
+  function validTiles(tiles, menu) {
+    return choices(tiles, menu.roots.map(function (r) { return r.id; })) &&
+      tiles.length === menu.tiles.length && menu.fixed.every(function (id) { return tiles.includes(id); });
+  }
+  // A tile takes a root. The tile that had it takes the old one.
+  function changeTile(tiles, at, root) {
+    return tiles.map(function (id, i) { return i === at ? root : id === root ? tiles[at] : id; });
   }
 
   function validRelease(id) {
@@ -114,7 +125,7 @@ var birdPlans = (function () {
 
   function card(plan, catalog) {
     var fields = ["schema", "release", "preset", "add", "remove", "options", "packs",
-      "dtb", "background", "backgroundColor", "menu"];
+      "dtb", "background", "backgroundColor", "menu", "tiles", "hide"];
     requirePlan(plan.schema === 1 && Object.keys(plan).every(function (k) { return fields.includes(k); }) &&
       (plan.release === null || validRelease(plan.release)) &&
       catalog.presets.some(function (p) { return p.id === plan.preset; }), "Unknown bird-config.json format or preset");
@@ -143,10 +154,16 @@ var birdPlans = (function () {
       (typeof plan.menu === "string" && /^[a-z0-9][a-z0-9-]{0,95}$/.test(plan.menu)), "Invalid menu");
     requirePlan(catalog.offer.parts.background || !plan.background || plan.background === "default",
       "Menu backgrounds aren't available yet");
-    requirePlan(catalog.offer.parts.styles || !plan.menu || plan.menu === "list",
+    requirePlan(!plan.menu || plan.menu === "list",
       "Other menu styles aren't available yet");
+    requirePlan(plan.tiles === undefined || validTiles(plan.tiles, catalog.menu),
+      "Home needs nine different tiles, Manage and Quit among them");
+    requirePlan(plan.hide === undefined ||
+      choices(plan.hide, catalog.menu.rows.map(function (r) { return r.id; })), "Unknown or repeated menu row");
+    requirePlan(catalog.offer.parts.menu || !(plan.tiles || plan.hide), "The menu can't be changed here yet");
     return plan;
   }
 
-  return { parse: parse, offered: offered, choiceFile: choiceFile, source: source, card: card, validRelease: validRelease };
+  return { parse: parse, offered: offered, choiceFile: choiceFile,
+    validTiles: validTiles, changeTile: changeTile, source: source, card: card, validRelease: validRelease };
 })();

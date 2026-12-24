@@ -38,8 +38,20 @@ tier-one 7.0.11 configuration and 2048 MiB:
 | `min_free_kbytes` / `watermark_scale_factor` | min | low | high | MemAvailable |
 | --- | ---: | ---: | ---: | ---: |
 | 22528 / 10 (today) | 22.5 MB | 28.2 MB | 33.8 MB | 1970828 KiB |
-| 5632 / 28 (proposed) | 5.6 MB | 11.3 MB | 17.0 MB | 1983220 KiB |
+| 5632 / 28 ([rejected](#proposed-for-bird-init)) | 5.6 MB | 11.3 MB | 17.0 MB | 1983220 KiB |
 | 5632 / 10 | 5.6 MB | 7.7 MB | 9.7 MB | 1990580 KiB |
+
+`MemAvailable` leaves out the high mark, and the low mark once more from the page cache. With more than
+about 56 MB of cache today's setting therefore hides 62 MB, and the rejected one 28 MB. PaperPlane hides 17.5
+([comparison](PAPERPLANE_BOOT.md#3-memory)).
+
+Users see it under Manage > System > Information, `RAM RESERVE: 61 MB`, with `KEEPS HEAVY
+GAMES SMOOTH` under the list when selected. The menu reads the figure from
+`/proc/zoneinfo` (every zone's low and high marks, in MiB) once, after that page is
+on screen. An arm64 7.0.0 guest with 2048 MiB read 61, with the same 22528
+`min_free_kbytes`. The 44 MB in [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md#3-memory)
+is how much more this is than PaperPlane's, not the whole reserve. The slot
+theme's settings screen has no such row. Not seen on a handheld yet.
 
 ## Changed in source
 
@@ -50,7 +62,7 @@ look for a bus that is not there at boot. Three modules and `libspa-dbus` are
 no longer read from the card at boot.
 
 QEMU guest, base kernel, Ubuntu's PipeWire 1.2.7 and WirePlumber 0.5.8 (the
-SYSTEM has 1.2.8 and 0.5.5), a dummy sound card whose mixer did not open, so
+SYSTEM had 1.2.8 and 0.5.5), a dummy sound card whose mixer did not open, so
 sound went to the fallback sink. PSS in KiB, n=2 per arm, both runs within 20:
 
 | | Before | After |
@@ -255,6 +267,43 @@ still has 2 GB of RAM bandwidth and a 2 GB kernel's reserves, so confirm a
 close result on a real 1 GB handheld. A 1 GB-only zram would read MemTotal at
 boot; nobody is asked.
 
+### Matched ordinary guest exit (task 86, analysis)
+
+At `706ae05`, the existing [guard test](../kernel/rocknix/tests/test-memory-trial.py)
+checks restoration of settings and the menu in a scratch stand-in, not
+persisted game progress. [check-handover.py](../tools/system/check-handover.py)
+already checks the synchronous fallback from the real frontend with a
+substituted low-memory reading and coherent battery/state readback.
+The [RAW save guest](CLOUD_SAVE_BOUNDARIES.md) checks ordinary publication
+and readback at 512 MiB, but not the actual frontend or background writer.
+The normal integrated system guest runs at 1024 MiB and the distinct
+handoff guest at 2048 MiB (`check-system.py:1129`); they are not a matched
+memory comparison. The separate 512/1024/2048 MiB boot check is early boot.
+
+**Missing guest check:** use the same native SYSTEM, kernel, normal
+guest route and original Gambatte cartridge at 1024 and 2048 MiB, one
+disposable guest at a time. Reuse the normal play/exit sequence in
+[check-behind-menu.py](../tools/system/check-behind-menu.py) and the
+authored progress/coherence checks in [check-saves.py](../tools/system/check-saves.py)
+and [check-pairs.py](../tools/system/check-pairs.py), with identical
+private fixture profiles on disposable virtual storage. Play, leave
+normally, drain the existing `bird-scope save` owner, confirm return
+and no pending claim, then relaunch/resume, leave and drain again.
+After clean unmount and guest restart, check complete committed
+battery/state correspondence, progress and unchanged unrelated save
+and settings hashes; use a read-only filesystem check. Observe guest
+memory availability and allocation/fault counters and own-process
+memory; if headroom falls below a declared safe margin, stop normally
+and report incomplete. Do not reserve host memory, induce OOM, freeze
+the card, change swap/defaults or introduce a second save framework.
+
+The matched integrated test needs the actual source-built SYSTEM,
+frontend, core and native guest prerequisites, not the smaller
+metadata/core-probe fixture. These inputs are not yet available for
+this cloud check. No new guest run is claimed; ordinary success
+would establish preservation under those loads, not the synchronous
+low-memory fallback, OOM ordering, display timing or a zram decision.
+
 ## Tried and left out
 
 - **Stopping seatd until a compositor needs it.** It holds 275 KiB, and the
@@ -270,7 +319,8 @@ boot; nobody is asked.
   saved about 0.2 MB.
 - **A smaller PipeWire quantum limit.** No change at idle.
 - **Removing transparent huge pages.** It would drop the reserve too, but an
-  emulator may ask for them. The two settings below do it without that risk.
+  emulator may ask for them. Two settings
+  that only shrink the reserve were tried and [rejected](#proposed-for-bird-init).
 
 ## Proposed for bird-init
 
@@ -315,13 +365,9 @@ Owned by the supervisor work. Not changed here.
 
 One at a time, before and after, `bird-bench.py mem` 90 s after boot.
 
-1. **Huge-page reserve.** Idle half done on C: `MemAvailable` 1918332 to
-   1951860 KiB, 33 MB more. The game half is open. No build needed. Record `/proc/zoneinfo` and
-   `MemAvailable`, write the two values above, record again. Then play a
-   large PSP or Dreamcast game from a full page cache with each setting and
-   compare `allocstall_*`, `pgscan_direct` and `pgsteal_kswapd` in
-   `/proc/vmstat` and frame drops. Keep it only if direct reclaim does not
-   rise.
+1. **Huge-page reserve: done, rejected** on C and B
+   ([result](#proposed-for-bird-init)). At idle it gave 33 MB: `MemAvailable`
+   1918332 to 1951860 KiB on C.
 2. **Sound servers.** Next SYSTEM build. PSS of the three processes, time to
    the application contract and boot volume, speaker and headphone switching,
    volume keys, a game, then a USB sound device.

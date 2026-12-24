@@ -1,0 +1,41 @@
+From: Michael Bommarito <michael.bommarito@gmail.com>
+Subject: [PATCH] exfat: fix potential use-after-free in exfat_find_dir_entry()
+
+Source: Linux 3f5f8ee9917cc2b9076ac533492d8a200edcabb8 (GPL-2.0-only source).
+Exact source behavior, adjusted context; ordinary maintenance only.
+
+Signed-off-by: Michael Bommarito <michael.bommarito@gmail.com>
+Signed-off-by: Namjae Jeon <linkinjeon@kernel.org>
+---
+--- a/fs/exfat/dir.c
++++ b/fs/exfat/dir.c
+@@ -1138,12 +1138,12 @@
+ 				continue;
+ 			}
+ 
+-			brelse(bh);
+ 			if (entry_type == TYPE_EXTEND) {
+ 				unsigned short entry_uniname[16], unichar;
+ 
+ 				if (step != DIRENT_STEP_NAME ||
+ 				    name_len >= MAX_NAME_LENGTH) {
++					brelse(bh);
+ 					step = DIRENT_STEP_FILE;
+ 					continue;
+ 				}
+@@ -1154,6 +1154,7 @@
+ 					uniname += EXFAT_FILE_NAME_LEN;
+ 
+ 				len = exfat_extract_uni_name(ep, entry_uniname);
++				brelse(bh);
+ 				name_len += len;
+ 
+ 				unichar = *(uniname+len);
+@@ -1172,6 +1173,7 @@
+ 				continue;
+ 			}
+ 
++			brelse(bh);
+ 			if (entry_type &
+ 					(TYPE_CRITICAL_SEC | TYPE_BENIGN_SEC)) {
+ 				if (step == DIRENT_STEP_SECD) {

@@ -15,8 +15,14 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **A menu in about a second.** Development units reach a usable menu
   about 1.1 seconds after the processor starts. You can browse and pick a game
   while the card is still mounting, and it starts as soon as storage is ready.
-- **Play, Listen, Read and Watch** in one menu with favorites. Leaving a game
-  or a book returns you to the same row.
+- **One menu for everything**: Play, Listen, Read, Watch, Recent, Manage and
+  Quit, with room for Create and Tools. Leaving a game or a book returns you to
+  the same row.
+- **Your own Home.** Change any of the nine tiles, and mark games, songs,
+  albums, systems and apps as favorites with one button.
+- **Recent.** What you opened last, newest first. Press Menu from anywhere.
+- **Switch off in the middle of a game.** Hold Power for a second. The next start goes
+  on where you were.
 - **Games** through RetroArch and its cores, with DraStic for Nintendo DS,
   PPSSPP for PSP and OpenBOR. Native ports run under birdOS's own compositor.
 - **Music, video and books** through mpv and KOReader.
@@ -25,11 +31,13 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Charging and standby** that respect a charge limit and resume charging
   below it.
 - **Updates on the console.** Copy one signed file to the card and choose
-  Tools > Update. You can go back to the build before it. Games, saves and
+  Manage > Software > Updates. You can go back to the build before it. Games, saves and
   settings stay.
 - **A menu that dims when idle** and lights up on the first press, with a
   setting to turn it off.
-- **Power modes** in Tools: performance, balanced or battery saver.
+- **Power modes** in the battery settings: performance, balanced or battery saver.
+- **The memory reserve in plain view.** The menu shows how much RAM is kept back
+  so heavy games stay smooth.
 - **Built from source.** The system is built from pinned upstream sources
   instead of a prebuilt image.
 
@@ -44,10 +52,13 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   such as HDMI, Bluetooth, Wi-Fi and PortMaster.
 - **Themes** with their own look and menus, chosen as a build option.
 - **Bring your saves along** from muOS, Knulli or ROCKNIX. Put the old card
-  in the second slot and use Tools > Import saves. It never replaces a save.
+  in the second slot and use Manage > Content > Saves. It never replaces a save.
 - **Smoother, quicker games.** Less delay between a button and the picture.
-- **Recent games.** Press Menu to see what you played last and go on where you
-  stopped. Choose how many show, or hide the list.
+- **Send games over Wi-Fi.** Open a page on your phone or computer, drop your
+  files, and they land in the right folder. It never replaces a save without asking.
+- **The menu in Spanish and Brazilian Portuguese.**
+- **Games on a second SD card.** Put it in and its games join the menu, also a card from another
+  system. Your saves stay on the first card.
 - **Better battery life** in the menu, in games and in standby.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.

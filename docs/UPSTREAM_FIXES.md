@@ -1,0 +1,150 @@
+# Fixes from other projects: what to take and what to leave
+
+2026-12-23. **Read in source only.** Nothing here is in a build, and nothing was
+run on a handheld. "Present" means that the faulty code was read in the version
+birdOS pins. Speeds are other people's, on other H700 consoles.
+
+A newer version is not a reason. Each row names the fault, and each verdict asks:
+does birdOS have it, does the fix reach the cause, what does it cost in latency,
+memory and battery, in that order, and is there a better way? Earlier decisions
+stay where they are: [Mesa](MESA.md), [inherited patches](UPSTREAM_PATCHES.md),
+[security](UPSTREAM_SECURITY_REVIEW.md), [PipeWire](AUDIO_SESSION.md#pipewire-1612).
+
+## Where we slipped
+
+ROCKNIX's July copy was a snapshot, not a promise. Three different things happened:
+
+1. **Later fixes did not arrive by themselves.** Linux 7.0.11 stopped getting fixes
+   with 7.0.14 in June. ROCKNIX is behind its sources too.
+2. **birdOS dropped a setting without a decision.** The Wi-Fi power-saving rule
+   below went with ROCKNIX's start-up scripts. It is the only such loss found.
+3. **Some faults were there all along.** The graphics waits below are in
+   ROCKNIX's versions as well. nuubOS found them by measuring.
+
+## Take next, in this order
+
+| # | Fix | Fault in birdOS | Cost and risk | Check |
+| --- | --- | --- | --- | --- |
+| 1 | **PPSSPP without GPU waits**, nuubOS `libretro-ppsspp` [0001 to 0003](https://github.com/baf93/nuubOS/tree/7be237d/package/libretro/libretro-ppsspp) (PPSSPP's own licence) | Present in `afbc66a3`: draws without an index range (`GLQueueRunner.cpp:1218`), CPU copies allowed on Mali (`thin3d_gl.cpp:587`), push buffers that wait. They went from 18 to 35 fps in God of War from the index range alone | Less work a frame. 0003 needs its fence, or the GPU reads rewritten data. Take 0002, then 0001, then 0003, each measured. Rule out [fixed frame skip](https://github.com/danielbuva/birdOS/blob/dot/psp-rate/docs/PSP_FRAME_RATE.md) in WipEout first | B27 |
+| 2 | **Card slow after one read error**, Linux [`dac0fab3a9`](https://github.com/torvalds/linux/commit/dac0fab3a9) | Present: `queue.c` clears only the retry count, so that request slot reads 512 bytes at a time until restart | One line, applies cleanly, no cost | B28 |
+| 3 | **Wi-Fi interrupt storm that locks the system**, [`a468dc9416`](https://github.com/torvalds/linux/commit/a468dc9416), seen on the RTL8821CS, our chip | Present: `rtw_sdio_handle_interrupt` never acknowledges the receive bit | Only with Wi-Fi on. Does not apply as is: needs [`07eb79021c`](https://github.com/torvalds/linux/commit/07eb79021c) first, and [`2fc87b00da`](https://github.com/torvalds/linux/commit/2fc87b00da) belongs with it. All three need fitting by hand | B29 |
+| 4 | **Wi-Fi power saving off while Wi-Fi is on** (ROCKNIX did this) | The kernel turns saving on by default. nuubOS measured 6 KB/s uploads and 380 ms round trips from it on this chip | Some battery, only while Wi-Fi is on. Not ROCKNIX's extra process: use iwd's own `PowerSaveDisable` driver quirk if our iwd 3.0 takes it, which is unchecked. nuubOS's [0108](https://github.com/baf93/nuubOS/blob/7be237d/patches/linux/h700/0108-wifi-rtw88-leave-lps-on-light-traffic-with-hysteresis.patch) is the fallback | B29 |
+| 5 | **exFAT faults on the games and saves partition**: [`896fcc9357`](https://github.com/torvalds/linux/commit/896fcc9357), [`942296784b`](https://github.com/torvalds/linux/commit/942296784b), [`cb9dbf8a4e`](https://github.com/torvalds/linux/commit/cb9dbf8a4e), [`48acff2eed`](https://github.com/torvalds/linux/commit/48acff2eed), [`ce12a39bed`](https://github.com/torvalds/linux/commit/ce12a39bed), [`0901a71e8c`](https://github.com/torvalds/linux/commit/0901a71e8c), [`7d390ca06f`](https://github.com/torvalds/linux/commit/7d390ca06f), [`3f5f8ee991`](https://github.com/torvalds/linux/commit/3f5f8ee991) | Moving a file to another folder removes the old name before the new one is written, so a write error in between loses the file. Others miscount free space or leave half an entry | No speed cost expected. A save that is replaced in its own folder does not take the losing path. Four need fitting by hand. Not the large rewrite of the driver | B28 |
+| 6 | **Dreamcast sound processor**, Flycast [`5eb5209`](https://github.com/flyinghead/flycast/commit/5eb5209) (GPL-2) | Present in our fork `603814c` (`core/hw/arm7/arm64.cpp:443-459`): logical operations clear a flag that they must keep, so some branches in sound programs go wrong | About three instructions on those operations. An accuracy fix. **Not shown to cause the choppy sound** | B30 |
+| 7 | **PipeWire wake-up after a larger buffer**, [`f0db3dd`](https://github.com/PipeWire/pipewire/commit/f0db3dd) (MIT) | Present in 1.2.8 and 1.6.12: on ARM a negative time becomes 0, so the wake-up is late when the buffer grows, and sound can drop out | One line. Matters when the buffer size changes, as when a game starts | B30 |
+| 8 | **Card controller errors**, [`14dbf08fd8`](https://github.com/torvalds/linux/commit/14dbf08fd8), [`d7279bd2c3`](https://github.com/torvalds/linux/commit/d7279bd2c3), [`c6e5942759`](https://github.com/torvalds/linux/commit/c6e5942759) | Present. After a failed read, a stop that worked is reported as failed, so the card's own error report is ignored. Transfer lists use the lengths from before mapping, and a flush can deadlock when memory is short | Apply cleanly. No cost on the normal path | B28 |
+
+Rows 2, 3, 5 and 8 also come with a maintained kernel. Moving from 7.0 to a
+current stable kernel is a larger step with every H700 check repeated. Take
+the single fixes first.
+
+## Measure before deciding
+
+- **Mesa copies on the GPU**, [`1a9bd6af`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/1a9bd6af) (MIT).
+  24.0.9 does every `glCopyImageSubData` with the CPU and waits for the GPU
+  first. This is the cause under [mupen-blit.patch](../tools/system/mupen-blit.patch),
+  for every program. Backport the one change with its list of formats that must
+  not use it, not a new Mesa.
+- **Mesa keeps buffers mapped**, nuubOS [Mesa 0004](https://github.com/baf93/nuubOS/blob/7be237d/patches/packages/mesa3d/25.0.6/0004-panfrost-keep-cached-BOs-mapped.patch).
+  Present in 24.0.9: `panfrost_bo_unreference` unmaps each time. They gained 8
+  fps in Saturn. It costs mapped address space, and touched pages may stay longer.
+  Mesa's own [`dc3bdbf2`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/dc3bdbf2)
+  does nothing here, because it still unmaps when the kernel supports `madvise`, as ours does.
+- **Mesa checksums only on shown pictures**, nuubOS Mesa 0009. In God of War the GPU
+  was busy 63% before and 47 to 56% after. No change in lighter games.
+- **Saturn texture uploads and dynarec**, nuubOS `libretro-yabasanshiro`
+  [0001, 0002, 0004](https://github.com/baf93/nuubOS/tree/7be237d/package/libretro/libretro-yabasanshiro)
+  (GPL-2). Our core has the same mapped upload buffer (`ygles.c:505-525`). They
+  went from 18.5 to 27.5 fps in Virtua Fighter 2 with 0001. Their base is
+  another commit. Leave 0005: it adds a picture of delay.
+- **Dreamcast on this GPU**, nuubOS `libretro-flycast` 0002: depth in the vertex
+  shader took the GPU from 88 to 61% busy. Our fork is from 2021, so compare the shaders first.
+  [flycast-range.patch](../tools/system/flycast-range.patch) already has the index range.
+- **PLL switched off with the wrong bit**, Linux `5aae0639bcc6`, which ROCKNIX and
+  Batocera now ship. Turning a video clock off the wrong way crashed an H616 board.
+  birdOS [left it out on purpose](../tools/system/README.md) until the firmware
+  handoff is tested. It matters when a video clock stops: HDMI, rate changes, sleep.
+  It does not explain C's restart on the evidence so far.
+- **PipeWire restart after a dropout**, [`23f6480`](https://github.com/PipeWire/pipewire/commit/23f6480).
+  Same early start in 1.2.8. The report is about Intel sound chips, so try it only if
+  a trace shows one dropout following another.
+- **Bluetooth sound that never starts**, PipeWire [`d183728`](https://github.com/PipeWire/pipewire/commit/d183728).
+  The state it repairs exists in 1.2.8. Take it if a headset connects silently.
+- **HDMI black or stale panel**, nuubOS kernel 0026 and 0027. The second is already
+  the answer named in [HDMI](HDMI.md). Take them with the HDMI checks.
+- **Card controller that never answers**, nuubOS kernel 0110. After one failed write
+  every later access waited forever. A timer per request costs a little on every
+  read, so measure it first.
+- **DATA0 mask on the second card slot**, ROCKNIX 0158. Only needed after sleep, and
+  already in the [sleep trial](../tools/system/h700-sleep.patch).
+
+## Core updates with a named gain
+
+Each needs old save states and saves opened first, because states can change.
+One core at a time.
+
+| Core | What we would gain |
+| --- | --- |
+| PCSX-ReARMed | Already [proposed as B13](HANDHELD_CHECKS.md) at `e18c574` |
+| Snes9x | A memory overrun in interlaced Mode 7, MSU-1 sound, faster tiles, and DSP-4 kept in bounds (after ROCKNIX's version) |
+| PicoDrive | State loading, 32X drawing in step, a crash in video transfers |
+| Beetle PCE Fast | Faster tile cache and memory fixes |
+| Gambatte | Faster palettes. Its many December state changes are after ROCKNIX's version and overlap [ours](../tools/system/gambatte-state.patch): compare first |
+| Genesis Plus GX | Mega CD timing and checks on damaged states |
+| Beetle VB | Load leak, faster drawing and memory access (December, after ROCKNIX's version) |
+| Nestopia | Sound accuracy and state fixes |
+| NeoCD | Sound driver fixes and fewer environment look-ups |
+| WonderSwan, Atari 5200, Fuse, DOSBox Pure, Gearsystem, Gearcoleco | Save, state and memory fixes |
+| MAME 2003-Plus | CPS state fixes and an SH-2 fault on ARM. Not the head: 22 December is a run of undone experiments |
+
+The others have no gain worth a change. mGBA is newer here than in ROCKNIX.
+
+## Leave
+
+- **RetroArch's head.** Thousands of changes since our pin and dozens a day this
+  week. Take single fixes when a fault here names one.
+- **A whole newer Mesa.** [Decided](MESA.md).
+- **nuubOS's Dreamcast sound thread** (0004, 0009). Written for a much newer Flycast,
+  and the game may see the sound chip up to 23 ms late. Try row 6 first.
+- **ROCKNIX's Mali driver from Arm.** Closed.
+- **ROCKNIX's battery daemon.** One more process that polls. The doubt behind it is real, see below.
+- **ROCKNIX 0157**, which hides the power key, its KWin pacing and its memory
+  settings: they belong to its desktop and services.
+- **Charging at 1500 mA and higher clocks** (Batocera, muOS). The 70% limit and heat rules are ours.
+  nuubOS measured no gain from 1512 MHz.
+- **Yabadabadoo** for Saturn: 32-bit only in ROCKNIX and marked experimental.
+- **muOS and Knulli kernels.** Both use Anbernic's old kernel, so their fixes do not carry over. JELOS ended in May 2024.
+- **SDL2 and wlroots.** Nothing beyond our own patch and the [security review](UPSTREAM_SECURITY_REVIEW.md).
+
+## Already right
+
+- The PLL notifier order, the USB clock, the Wi-Fi retry, exFAT's rename checksum, and
+  the atomic rumble callback.
+- LPDDR3 training: U-Boot's `5a24cc0` is in [our patch 0001](../kernel/uboot-fast/patches/0001-rocknix-dram_sun50i_h616.patch).
+- RAM voltage on LPDDR3 units. nuubOS traced crashes under load to Linux lowering
+  1.2 V to 1.1 V. [Our range](LPDDR3.md) prevents that, and their 100 clean runs support it.
+
+## The battery reading is in doubt
+
+A [ROCKNIX change](https://github.com/ROCKNIX/distribution/commit/4dda35cbb1) says that only Anbernic's own loader programs the AXP717's charge curve.
+birdOS uses neither that loader nor a curve of its own, so the percentage may be off. Our
+notes fit: 70% with charging paused read 4.10 V, which nuubOS calls about 90%. Charging raises the voltage,
+so this is not proof. The 70% limit stays as it is. B31 settles it.
+
+## How far each project was read
+
+birdOS pins are in [cores.lock](../tools/system/cores.lock) and the `.sources` files.
+
+| Project | Read to |
+| --- | --- |
+| ROCKNIX | `3e4ee585` to `20082445` |
+| Linux | `204d9a62`, 22 December, titles for the drivers we use since 7.0 |
+| Mesa, PipeWire, Flycast, PPSSPP | `e5ffd07c`, `3181412`, `6c97987`, `facf1f4` |
+| nuubOS | `7be237d`, patches and developer notes. Patches carry the patched project's licence |
+| Batocera, LibreELEC, Armbian | `f858249`, `d6cd2fb`, `ae98f5d`, change lists for this chip |
+| Knulli, muOS, JELOS | Change lists |
+| RetroArch, BlueZ, SDL2, U-Boot | Change lists. BlueZ `fc302ab`, RetroArch `ae76aa72` |
+
+**Not covered:** the mailing lists and open requests were only searched, not read
+through. That found one open item, a [DE33 clock position fix](https://lists.infradead.org/pipermail/linux-arm-kernel/2026-May/1127893.html)
+whose author says the old positions work "just by luck". PaperPlane was not used.

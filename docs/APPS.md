@@ -1,0 +1,313 @@
+# Apps and the birdOS app store
+
+Nothing here is preinstalled. A person adds an app in the configurator, in the app store on
+the handheld (**Manage > Software > Applications**) or by copying one file to the card
+(dani, 2026-12-23).
+
+State: **format 1 is a draft to build against. No app and no key is in any build, and nothing is published.**
+The tool that makes packages works on a computer. The handheld's side is on main after build 16: adding,
+updating, removing, starting, the hooks and the store's screen. It is tested on a computer with real packages and
+in an ARM guest with the real start-up, on no unit. What is firm and what may still move: [the list](#what-may-still-change).
+
+**The store is switched off until dani says so.** Its row in `launcher/menu.tsv` is `later`, so the menu has no
+Applications page. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
+beside the build's (`apps.pub`, see `tools/system/release.sh`) and `open	app:store` in that row. In the configurator it is
+`offer.parts.apps`. A card without apps pays one failed open in the menu and one lookup after it.
+
+## An app in one minute
+
+1. Make a folder with your program and an `app.tsv`:
+
+   ```text
+   clock/
+     app.tsv
+     bin/clock
+     lib/            only libraries the system doesn't have
+     LICENSES/       required: your license and those of what you bring
+   ```
+
+2. Describe it. Tabs between columns, one fact a line:
+
+   ```text
+   birdapp	1
+   id	clock
+   number	1
+   version	1.0
+   name	Clock
+   about	Clock, stopwatch, timer and alarms
+   license	GPL-2.0-or-later
+   source	https://github.com/danielbuva/birdOS
+   start	screen	bin/clock
+   row	tools	CLOCK	clock
+   row	tools	TIMER	timer
+   ```
+
+3. Check and pack it with [app.py](../tools/apps/app.py). A throwaway key will do:
+
+   ```sh
+   openssl genrsa -out test.key 2048
+   python3 -B tools/apps/app.py check clock/
+   python3 -B tools/apps/app.py pack clock/ test.key clock-1.birdapp
+   ```
+
+Recipes live in `apps/<id>/` on main: `app.tsv` and a `build.sh OUT` that fills the folder above.
+`app.py build ID KEY FOLDER` does all of it in one go. No built file goes into Git.
+
+## Ours, or from upstream
+
+Core apps are our own. The others are a pinned upstream version, a few small patches and a birdOS
+wrapper, so a new version is a changed pin and not a merge (dani, 2026-12-23). `apps/<id>/upstream.tsv` says it all:
+
+```text
+upstream	1
+git	moonlight	https://github.com/example/moonlight	v6.1	<40-digit commit>
+patch	moonlight	0001-exit.patch	The exit chord ends the stream
+file	font	https://example.org/font-2.tar.gz	2	<sha256>
+```
+
+`build.sh` runs in a folder that holds each source under its name, already fetched, checked and patched, and
+installs into `$1`. Wrappers and our own files stay in `apps/<id>/`.
+
+| | |
+| --- | --- |
+| A newer version | `app.py try ID NAME v6.2` says which patches still fit, and prints the line to put in. A `file` needs its new address as one more word |
+| Every pin at once | `app.py pins`: app, kind, name, address, version, pin, number of patches. For the private upstream-watch kit |
+| Several apps for one job | Each is an app of its own with `job browser` and `pick FAST, BUT NO VIDEO` in its `app.tsv`. The store shows apps with the same `job` side by side with those lines |
+| Credit | `source` is the original project, `about` says what it is, `LICENSES/` holds its license and notices |
+
+## app.tsv
+
+| Line | Meaning |
+| --- | --- |
+| `id` | `a-z0-9-`, 2 to 24 characters, never changes. It names the data folder |
+| `number` | Whole number, goes up with every release. Only this decides what is newer |
+| `version`, `name`, `about` | What a person reads. Up to 12, 18 and 60 characters |
+| `license`, `source` | SPDX name and where the source is |
+| `start KIND PROGRAM` | One program, relative to the package. [Kinds](#starting) |
+| `row PAGE LABEL [WORD]` | A menu row, up to 8. `PAGE` is the id of a page or list in [menu.tsv](../launcher/menu.tsv), such as `tools`, `listen` or `create.music`. `WORD` (`a-z0-9-`, with the id at most 39 characters) becomes the program's first argument |
+| `needs sound` | Audio is up, with the saved volume, before the program starts |
+| `needs wifi` | The store says so. The app turns it on [for its own job](#wi-fi), and it is off again after the app |
+| `needs part NAME` | An [optional part](CHOICES.md) of birdOS, mounted first |
+| `folder PATH` | A folder of the person's under `MEDIA/` or `ROMS/`, made if missing. For example `folder CREATE/Kerf` is `MEDIA/CREATE/Kerf`. Inside `CREATE`, `LISTEN`, `READ`, `WATCH` or `ROMS`, or `PHOTOS`, which no media page lists |
+| `opens PATH` | Files below this media folder, one of the app's own, open in the app instead of the plain player, from every page, Recent and Favorites. The file's full path, such as `/storage/media/LISTEN/Radio/name.m3u`, is then the first argument. If two apps claim a folder, the first in the alphabet gets it |
+| `library` | The app can add games or media. When it did, it makes the file named by `BIRD_CHANGED` (`: >"$BIRD_CHANGED"`), and the lists are read again before the menu comes back. That costs about half a second, so don't make it when nothing changed |
+| `get GROUP LABEL FILE SIZE SHA256 URL` | A big download that isn't in the package. [Extra files](#extra-files) |
+| `job WORD`, `pick TEXT` | For [several apps that do the same](#ours-or-from-upstream): what they have in common, and in up to 60 characters when to take this one |
+| `on ...`, `use NAME` | [Hooks](#hooks) |
+| `menu 1` | This is a [theme](FRONTENDS.md#choosing-one-and-keeping-it): a whole menu for the start. It has one row, on `manage.appearance.themes`, and needs a second signature |
+
+An unknown line refuses the app, so an old birdOS never runs half of a newer format.
+Labels and names use the menu's letters: `A-Z 0-9 space ! % & ' ( ) * , . / : > ? -`.
+
+There are **no dependencies between apps**, and no code runs when an app is added or removed. Bring what you need, or
+use what every birdOS has. A piece that several apps and the store need, such as `bird-phone`, is a small idle file in birdOS itself.
+
+### What every birdOS has
+
+Format 1 promises the C library, libstdc++, SDL2, EGL and GLES, the audio client libraries,
+Bash, BusyBox, Python 3, `mpv`, `curl` with `libcurl.so.4`, and the root certificates. `app.py pack` lists every library your programs ask for and refuses one that is
+neither in `lib/` nor on that list (`tools/apps/system-1.txt`). SDL2's extras (image, mixer, ttf,
+net) may become optional parts, so bring them. A static program is
+the safest: it survives every birdOS update. Use musl for those. Dynamic programs must
+run on glibc 2.41, which the [system](../tools/system/README.md) has, so never build them against a newer one.
+
+If birdOS ever breaks this promise the number after `birdapp` goes up, and apps for 1 keep
+working or say that they need an update. They never fail silently.
+
+## Starting
+
+| Kind | For | What it gets |
+| --- | --- | --- |
+| `screen` | Small programs of ours, and players that drive the panel themselves | The bare screen (`/dev/fb0` or DRM) and the buttons. Nothing else is started, so it is the fastest |
+| `window` | SDL and Wayland programs | [bird-kiosk](FRAME_LATENCY.md), and the same SDL settings as a port |
+
+The menu hands over and is gone while the app runs, as with a game. The package is mounted
+read-only, with no unpacking and no hash at start, and stays mounted until power-off.
+
+| The program sees | |
+| --- | --- |
+| Current folder, `BIRD_APP` | The package, read-only |
+| `argv[1]` | The row's `WORD`, when it has one, or the full path of a file it `opens` |
+| `HOME`, `BIRD_HOME` | [Its private folder](#where-data-lives) |
+| `BIRD_FILES` | Its extra files |
+| `BIRD_MEDIA`, `BIRD_ROMS` | The person's folders |
+| `BIRD_CHANGED` | The file to make after adding games or media (`library`) |
+| `LD_LIBRARY_PATH` | `lib/` of the package, when there is one |
+| Standard output | `Bird/log/app-<id>.log`, the last run only. No passwords, tokens or network names |
+
+**Ending.** Exit with 0. B on the app's first page leaves it, and the menu comes back on the same row.
+Everything the app started ends with it, also what it put in the background. The usual exit chord works
+in every app: it sends SIGTERM, then ends it by force after 4 seconds, so write data as it changes.
+
+**A crash** can't take the menu along. After any other exit status the screen says "CLOCK STOPPED"
+until A or B, and the menu is back. An app ended by the chord, a shutdown or standby (129, 130, 137, 143) says nothing. No restart loop: an app starts only when a person asks.
+A missing or damaged package, or one whose big downloads aren't complete, says so in the same way.
+
+**No sandbox.** Apps run with the same rights as the rest of birdOS. That is why only apps
+signed by us install, and why each one is reviewed.
+
+## Where data lives
+
+| What | Where | When the app is removed |
+| --- | --- | --- |
+| Settings, sign-ins, small databases | `HOME`: `/storage/.config/bird-apps/<id>/`, mode 0700, on ext4, so a rename replaces a file in one step | Kept. The store then offers "Delete its settings too", with No first |
+| Big files that can be fetched again | `BIRD_FILES`: `Bird/app-files/<id>/` on the games drive | Deleted with the app |
+| The person's own work and media | The `folder` lines, visible on a computer | Never touched, not even offered |
+
+Keep `HOME` to a few MB: all apps and emulators share 256 MB there on a new card. Never write
+into another app's folder. Sign-ins stay in `HOME`, never in a log or a problem report.
+
+On the games drive (exFAT) a power cut while one file replaces another is not safe. Write a new
+name, sync, then remove the old one.
+
+### Extra files
+
+For models and other things too big for a package. The store fetches them, so the app needs no
+network code. Lines with the same `GROUP` are alternatives and the person picks one; the
+size stands beside it. A group of one is simply fetched. The bytes must match the signed SHA-256. A broken
+download goes on where it stopped. For adding without Wi-Fi, the same file can lie beside the package on the card.
+
+### Wi-Fi
+
+An app never talks to NetworkManager itself. It runs [`bird-phone`](TRANSFER.md#wi-fi-for-a-job), an idle
+file of birdOS (host-tested, in the build recipe after build 16):
+
+- `bird-phone online` joins the saved network, prints `ready ADDRESS open|locked` and keeps Wi-Fi on until its input closes or
+  its parent dies. Exit 69: no Wi-Fi on this card. 75: couldn't connect. 78: no saved network yet.
+- `bird-phone ask FORM` shows a QR code, and the answers typed on the phone come out of it.
+
+Whatever an app leaves on, its end turns off.
+
+### Hooks
+
+Nothing of an app runs unless a person opened it. The exceptions are these, and each costs nothing without the app:
+
+| Hook | State |
+| --- | --- |
+| `on start FLAG PROGRAM` | Once per start, in the background well after the menu is up, and only if the file `HOME/FLAG` exists. 10 seconds at most, no screen. For an alarm that must be set again |
+| `on online FLAG PROGRAM` | Once per Wi-Fi connection that something else made, only if `HOME/FLAG` exists. 60 seconds at most, and Wi-Fi stays on until it ends |
+| `on wifi FLAG PROGRAM` | As long as Wi-Fi is on, whoever turned it on, and only if `HOME/FLAG` exists. For a private network such as Tailscale. No time limit, one per app, at normal priority. It doesn't keep Wi-Fi on. SIGTERM ends it before the network goes down, and SIGKILL two seconds later |
+| `on after-game PROGRAM` | After a game, once the menu is up. It gets the game's address as its argument. 60 seconds at most. SIGTERM ends it before the next launch, standby or shutdown, and SIGKILL a second later |
+| `on waiting FILE PROGRAM` | While `HOME/FILE` exists and the app itself can't run: after the start, after the app was left, and while standby holds the app. No time limit, one per app. It should sleep on a kernel timer. SIGTERM ends it before the app opens or goes on. Games, the lid and standby neither freeze nor end it |
+| Stay awake | Not lines but locks (`flock`) that end with the app. Shared on `/run/bird/stay-on`: standby works, but the handheld doesn't switch itself off after 15 minutes. On `/run/bird/stay-awake`: closing the lid only darkens the screen. bird-standby's half belongs to the clock and radio threads |
+| `use play-log` | While an app with this line is installed, birdOS writes one short line for each session, and apps read those lines when they are opened. No app runs beside a game. The playtime thread owns the recorder and its file, which stays when the app goes |
+
+All but `on wifi` run at idle priority for CPU and card. They start with the same variables as the app and no output kept.
+They work through `bird-scope hook start|online|after-game ADDRESS|waiting|wifi`, which returns when all of them have ended (at once for
+`waiting` and `wifi`), and `bird-scope hook stop after-game|online|wifi`, which returns when nothing of them is left.
+
+Need another one? Ask in "Build the birdOS app store" before building it.
+
+## In the menu
+
+`Bird/apps/installed.tsv` says what is installed. Only the store, and the configurator for a new card, writes it.
+The menu reads it once a start, behind the first picture, and again when it comes back from the store.
+
+```text
+bird-apps 1
+app	clock	1	1.0	204800	CLOCK
+row	clock/clock	tools	CLOCK
+row	clock/timer	tools	TIMER
+on	clock	start	alarm-set	bin/clock-arm
+end	4
+```
+
+- `app`: id, number, version, bytes of the package, name in capitals. `row`: address, page, label.
+  `on`, `use` and `opens`: id, then the rest of the app's own line. A base hook looks here, so without the app it finds nothing.
+- `end` counts the lines between the first and itself. Without a right `end` the file is half written: the
+  menu shows no app rows, and opening the store writes it again from the packages.
+- **An address** is the id, or the id, a slash and the row's word. Recent and Favorites keep `app:clock/timer`. If the
+  app is removed, that line waits, as for a missing game. Apps under Manage are in neither, like settings.
+- App rows stand after the page's own rows, in file order. On Listen, Read and Watch they come first, before the albums. A page birdOS doesn't have becomes the
+  nearest one above it, or Tools. Never Quit or the home tiles. A page may have more than nine rows.
+- At most 8 KB, 32 rows and 32 apps.
+- A on a row writes the address and a newline to `/run/bird/bird-launch-request` and leaves with action 23. The supervisor
+  runs `bird-scope app REQUEST`. The store is a fixed row with the address `store`, so no app may have that id.
+
+The menu's half: [Rows of installed apps](MENU.md#rows-of-installed-apps).
+
+## On the card
+
+```text
+Bird/apps/installed.tsv
+Bird/apps/clock-1.birdapp
+Bird/apps/.get-clock-2.birdapp     being downloaded or copied
+```
+
+One app is one file. Adding, updating and removing never touch thousands of small files, and one
+name decides whether it is there.
+
+| Step of an update | If the power goes |
+| --- | --- |
+| Free space is shown and checked, then the file arrives under its hidden name | The old version works. The download goes on later |
+| Signature, hash and format are checked, the file is synced | The same |
+| It gets its real name beside the old version, and the card is synced | The old version works, since the list still names it |
+| The list is written again | A torn list is made again from the packages. The newest whole one wins |
+| The old package is removed | Both are there until the store is opened again |
+
+**When birdOS itself updates**, apps stay. They are outside the build's folder, so installing, going
+back and repairing never touch them.
+
+## The file
+
+A `.birdapp` is a squashfs image with four things behind it, so it mounts as it is:
+
+| Part | Bytes |
+| --- | --- |
+| squashfs, LZ4 HC (or zstd), padded to 4096 | as given |
+| `app.tsv` with two more lines, `size` and `sha256` of the squashfs | up to 16 KiB |
+| Signature of those lines: RSA, SHA-256, PKCS#1 v1.5, as for a build | 256 to 512 |
+| `birdapp1`, then little-endian: text length (4), signature length (4), squashfs size (8), zeros (8) | 32 |
+
+The signature is checked when the app is added, never at start. A start checks the size and the
+id, like [SYSTEM and the parts](CHOICES.md#the-launch-path-task-44-built-on-no-unit).
+
+## Who may sign
+
+dani decided on one build with one signature that covers all its parts. That stays as it is: no app is in a build's
+list, and no app can replace a file of birdOS. Apps need a signature of their own, because they change on other days
+than birdOS.
+
+**Decided (dani, 2026-12-23):** a separate **apps key**, with a spare, whose public halves are carried in the signed
+build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it. Until then
+the real key is made, shortly before the first app release and only when dani says so, everything uses throwaway test keys, and no build trusts any.
+
+## The store
+
+The catalogue is one static file, `apps.tsv`, next to our releases. There is no server, account or counter.
+It only helps to find things: each package proves itself with its own signature, and an older number
+than the installed one is refused. The worst a changed catalogue can do is hide an app.
+
+Rules for the screen: free space and size before A, what is kept before removing, progress on every wait, B
+leaves every wait, nothing runs after it closes. It opens at once with what is installed, also without Wi-Fi.
+
+Downloads, updates and new lists come behind the first picture. Without Wi-Fi the installed apps and the last
+list are there. After adding, A opens the app at once.
+
+**Without Wi-Fi:** copy a `.birdapp` to the top of the games drive, as with an update, and open the store. It
+stands first in the list as "ADD FROM CARD", and the copy is removed once the app is in. Big downloads can lie beside it.
+
+**On a new card:** the configurator puts the chosen apps and their list into the image
+([how](CHOICES.md#in-the-browser), switched off).
+
+## On a handheld
+Nothing here ran on a unit yet. In this order, with a test key and test packages:
+
+| | Check | Rejects it |
+| --- | --- | --- |
+| A1 | Start-up time to the menu with no app and with ten, against the same build without this | Any difference |
+| A2 | A on an app's row to its first picture, ten times, and back to the menu | Slower than a game of the same size, or the menu loses its row |
+| A3 | The store: first picture, letters, buttons, the free space it names | A press without an answer |
+| A4 | Add a small and a 100 MB app: from the drive, then over Wi-Fi. Time and what the check of the file costs | Wi-Fi stays on after closing |
+| A5 | Walk out of Wi-Fi range during a download, come back. Close the lid during another | It starts over, or never ends |
+| A6 | Hold the power button during an update. Switch on, open the store | No app, two versions, or a file system repair with loss |
+| A7 | Idle power at the menu with `on waiting` and without | A measurable difference |
+
+## What may still change
+
+| Firm, build on it | May move, ask first |
+| --- | --- |
+| The folder, `app.tsv` up to `folder`, both start kinds | `get`, `on start`, `library` (the names stay, details may not) |
+| `HOME`, `BIRD_FILES`, `BIRD_APP`, the word as `argv[1]` | How rows look on pages that are lists today (Listen, Watch) |
+| Exit status, B, the crash screen | The library list of format 1, until it is checked against a real SYSTEM |
+| Data stays when an app goes | |

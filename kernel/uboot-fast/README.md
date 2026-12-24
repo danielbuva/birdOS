@@ -68,6 +68,95 @@ The item `fit-direct` is a second proposal, independent of it: the first stage
 reads BL31 and U-Boot proper straight to their address instead of copying them
 byte by byte. See [a faster loader start](../../docs/LOADER_START.md).
 
+For [first-stage experiments](../../docs/FIRST_STAGE_RESULTS.md), use
+`spl:NAME` with `package` to apply `jump/patches/NAME.patch` to the SPL
+after 0110 and 0103. Unprefixed patch names still target proper. Each
+package includes the matching `spl.elf`. Keep the first build unchanged
+as a reference. To check a package that adds `spl:twsi-reset-2ms` against
+that reference, use the two output directories with Python's Unicorn
+and either LLVM's `nm` and `objcopy` or the corresponding AArch64
+binutils. On the Mac, set `CROSS_COMPILE=/opt/homebrew/opt/llvm/bin/llvm-`
+in the environment for this check.
+
+```sh
+python3 -B kernel/uboot-fast/check/spl-dram.py --compare "$REFERENCE" "$CANDIDATE"
+```
+
+To run all the way from `_main` through the linked Sunxi MMC driver in
+the accepted package or a `fit-direct` package, use the same tools.
+This checks the command and
+register traffic, simulated faults and firmware placement. Packages with
+`spl:card-icache` also run the linked wrapper in a Cortex-A53 EL3 guest
+using clang, ld.lld and qemu-system-aarch64. The ordinary QEMU check
+above still requires the accepted SPL.
+
+```sh
+python3 -B kernel/uboot-fast/check/spl-read.py --linked "$CANDIDATE"
+```
+
+For the [A53 work comparison](../../tools/a53/README.md#split-u-boot-text)
+keep both package directories until the report has run.
+
+For `spl:card-idma`, the linked check also decodes the actual MMC0
+descriptor chains. It verifies destinations and word addresses before
+each transfer, watches for CPU access to a live buffer, then checks
+placement and completion. Injected errors cover setup, transfer, shutdown
+and a single retry through the FIFO, including changed media and a failed
+reset. See [card controller reads](../../docs/FIRST_STAGE_RESULTS.md#card-controller-reads).
+
+`spl:quiet-spl` leaves out the first stage's banner. Error messages stay.
+
+The `quiet-bl31` package item requires the same freshly rebuilt,
+byte-verified TF-A as the accepted loader. It suppresses the four normal
+boot notices in a separate copy. It cannot be used with `sleep`.
+The package includes `bl31-reference.elf` so the linked check can bind
+the four changes to the original symbols and compare the PSCI handlers.
+The [BL31 check](check/bl31.py) also runs the linked console code with
+and without a valid control DTB. With the tree present it checks that
+both runtime fixups yield identical packed trees under the same modeled
+L2 geometry. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
+
+`restart-bl31` goes after it. BL31 ends every restart by shortening the
+watchdog to 0.5 s, but never reloads its count as Linux and U-Boot do. With a
+watchdog already running, that can miss and leave the unit dark until the reset
+button is pressed. The [patch](jump/patches/restart-bl31.py) adds the reload in
+place of the message after a failed reset. [The check](check/bl31_restart.py)
+runs both versions against two models of the timer. A behaved
+like the one that misses ([measured](../../docs/FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss)).
+
+For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
+This leaves proper's separate `card-quick` item in place. The linked
+[card scripts](check/spl_waits.py) check the first setup and the original
+waits on retry, including re-identification during DMA recovery. See
+[short card waits](../../docs/FIRST_STAGE_RESULTS.md#short-card-waits).
+
+The [stage marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified)
+need both `spl:stage-marks` and `stage-marks`. For these packages the
+check also runs the AArch32 entry in QEMU, follows the record through
+the linked SPL and uses proper's `u-boot.elf` to run its Linux tree
+fixups. Supply the built Linux DTB for that test. Without it the test
+uses the firmware's control DTB as a fixture.
+
+```sh
+python3 -B kernel/uboot-fast/check/spl-read.py --linked --linux-dtb "$LINUX_DTB" "$CANDIDATE"
+```
+
+For the compatibility check, use the accepted package from the build
+above and the last bench reader before this branch. The check verifies
+both digests, replays both SRAM layouts with both versions of proper
+and compares the two readers on the resulting `/chosen` properties.
+
+```sh
+(
+    set -eu
+    bench=$(mktemp "$PWD/kernel/work/bench.XXXXXX")
+    trap 'rm -f "$bench"' EXIT
+    git show c14b54f:bird-bench.py >"$bench"
+    python3 -B kernel/uboot-fast/check/spl-read.py --linked --linux-dtb "$LINUX_DTB" \
+        --compat "$PWD/kernel/work/loader/build/loader" "$bench" "$CANDIDATE"
+)
+```
+
 ## Writing a card
 
 The loader area is outside every filesystem and never part of an update.
@@ -101,6 +190,10 @@ Compare over several restarts and at least one power-on:
   Everything except `gate` is a build-time preset and must match exactly.
   `gate` is calibrated at every start and one lane may differ by one step:
   5 of 16 starts on C with its previous loader, 1 of 16 on A with this one.
+  With Loader 1 on A it was 11 of 67, always the third lane, 1 instead of 2, with no
+  link to temperature, voltage or the pause before. The driver programs only the
+  highest of the four plus 2, which never changed. On such a start 1,148 GiB of checked RAM copies
+  under GPU load gave no mismatch (A, 20 minutes, up to 67 °C).
 * RAM size, `vdd-dram`, and `/chosen/bird,boot-safe` = `0 1`
 * `bird-bench.py boot -n 20 --clock`
 

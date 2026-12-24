@@ -86,7 +86,8 @@ retroarch_save_profile() {
 	[ "$(<"$RAD_DATA/Bird/state/save-profile")" = bird-saves-v1 ] || return 1
 	[[ $RAD_ROM == /storage/roms/*/* ]] || return 1
 	[[ $RAD_CORE =~ ^[a-zA-Z0-9_]+$ ]] || return 1
-	RAD_TITLE=${RAD_ROM#/storage/roms/}
+	# bird-scope found it out: another card's game can share a name.
+	RAD_TITLE=${BIRD_SAVE_TITLE:-${RAD_ROM#/storage/roms/}}
 	case "/$RAD_TITLE/" in
 		*'//'*|*'/../'*|*'/./'*|*'"'*|*'\'*|*[[:cntrl:]]*) return 1 ;;
 	esac
@@ -525,6 +526,7 @@ SCOPE_START_CANCEL=
 SCOPE_EXPECTED=0
 SWAY_OWNED=0
 PORTMASTER_NETWORK=0
+PORTMASTER_NETWORK_PID=
 CLEANUP_STATE=not-started
 CLEANUP_MODE=foreground
 RUNNER_STATE=
@@ -553,6 +555,7 @@ COMPOSITOR_UNIT=sway.service
 RETROARCH_SWAY_FLAG=${BIRD_RETROARCH_SWAY_FLAG:-/storage/bird-data/Bird/dev/retroarch-sway}
 DISPLAY_PATH=sway
 NETWORK_OWNER=/run/bird/network-owner
+NETWORK_RESULT=${BIRD_NETWORK_RESULT:-/run/bird/network-result}
 SCOPE_QUERY_RESULT=unknown
 SCOPE_QUERY_VALUE=
 PROCESS_PROC_ROOT=${BIRD_PROCESS_PROC_ROOT:-/proc}
@@ -2120,7 +2123,9 @@ rocknix_tuple() {
 		/storage/roms/SATURN/*)     printf '%s %s %s\n' saturn retroarch yabasanshiro ;;
 		/storage/roms/SEGACD/*)     printf '%s %s %s\n' segacd retroarch genesis_plus_gx ;;
 		/storage/roms/SG1000/*)     printf '%s %s %s\n' sg-1000 retroarch gearsystem ;;
+		/storage/roms/SGB/*)        printf '%s %s %s\n' sgb retroarch mgba ;;
 		/storage/roms/SNES/*)       printf '%s %s %s\n' snes retroarch snes9x ;;
+		/storage/roms/SUPERVISION/*) printf '%s %s %s\n' supervision retroarch potator ;;
 		/storage/roms/TIC80/*)      printf '%s %s %s\n' tic-80 retroarch tic80 ;;
 		/storage/roms/VB/*)         printf '%s %s %s\n' virtualboy retroarch beetle_vb ;;
 		/storage/roms/VECTREX/*)    printf '%s %s %s\n' vectrex retroarch vecx ;;
@@ -2145,8 +2150,51 @@ run_network_helper() {
 	esac
 	# The helper subtree inherits fd9 so a killed owner cannot release the
 	# network lock while its bounded destructive transaction is still running.
-	"$TIMEOUT_PROGRAM" --signal=TERM --kill-after=1s \
+	# NETWORK_HELPER_EXEC=exec makes a background copy of this shell the helper.
+	${NETWORK_HELPER_EXEC:-} "$TIMEOUT_PROGRAM" --signal=TERM --kill-after=1s \
 		"$NETWORK_HELPER_BOUND" "$NETWORK" "$NETWORK_HELPER_MODE" 8>&-
+}
+
+# PortMaster loads while Wi-Fi connects. Its first download waits for this
+# result (tools/system/portmaster-sitecustomize.py): 0 is online, anything else
+# is offline. The child keeps the network lock until its helper has ended.
+start_network_behind_portmaster() {
+	rm -f "$NETWORK_RESULT" || {
+		resource_unlock
+		return 1
+	}
+	(
+		HELPER_PID=
+		HELPER_END=0
+		trap 'HELPER_END=1; [ -z "$HELPER_PID" ] || kill -TERM "$HELPER_PID" 2>/dev/null || :' TERM
+		trap '' INT HUP
+		NETWORK_HELPER_EXEC=exec
+		run_network_helper start &
+		HELPER_PID=$!
+		[ "$HELPER_END" -eq 0 ] || kill -TERM "$HELPER_PID" 2>/dev/null || :
+		NETWORK_STATUS=0
+		wait "$HELPER_PID" || NETWORK_STATUS=$?
+		# A signal ends the first wait early, before the helper is gone.
+		while kill -0 "$HELPER_PID" 2>/dev/null; do wait "$HELPER_PID" 2>/dev/null || :; done
+		printf 'Bird portmaster network start mode=background helper_status=%s uptime=' \
+			"$NETWORK_STATUS"
+		uptime_now
+		printf '%s\n' "$NETWORK_STATUS" >"$NETWORK_RESULT.tmp" &&
+			mv -f "$NETWORK_RESULT.tmp" "$NETWORK_RESULT"
+	) &
+	PORTMASTER_NETWORK_PID=$!
+	# Close only this copy: "flock -u" would release the child's too.
+	exec 9>&-
+	RESOURCE_LOCK_HELD=0
+	RESOURCE_LOCK_PATH=
+	return 0
+}
+
+# Leaving while Wi-Fi still connects must not wait for it.
+end_network_behind_portmaster() {
+	kill -TERM "$PORTMASTER_NETWORK_PID" 2>/dev/null || :
+	wait "$PORTMASTER_NETWORK_PID" 2>/dev/null || :
+	PORTMASTER_NETWORK_PID=
 }
 
 start_portmaster_network() {
@@ -2206,6 +2254,10 @@ start_portmaster_network() {
 		resource_unlock
 		return 1
 	fi
+	if [ "$NETWORK_START_MODE" = background ]; then
+		start_network_behind_portmaster
+		return $?
+	fi
 	NETWORK_STATUS=0
 	run_network_helper "$NETWORK_START_MODE" || NETWORK_STATUS=$?
 	resource_unlock
@@ -2243,14 +2295,10 @@ stop_portmaster_network() {
 		printf '%s\n' 'Bird portmaster network owner relation=none token=none'
 	fi
 	[ "$PORTMASTER_NETWORK" -eq 1 ] || return 0
+	[ -z "${PORTMASTER_NETWORK_PID:-}" ] || end_network_behind_portmaster
 	network_lock || return 1
 	owner_relation "$NETWORK_OWNER"
 	if [ "$OWNER_RELATION" = transferred ]; then
-		# A replacement can take over cleanup, never authorize this launch.
-		if [ "${1:-}" = before-offline ]; then
-			resource_unlock
-			return 1
-		fi
 		printf '%s\n' 'Bird portmaster network stop transfer: already owned by replacement'
 		PORTMASTER_NETWORK=0
 		if ! publish_runner_state 1; then
@@ -2471,6 +2519,32 @@ prepare_portmaster_python_cache() {
 	export PYTHONDONTWRITEBYTECODE=1
 }
 
+# PortMaster's own compiled files stay on STORAGE between launches: loading it
+# took 5.5 s on C without them and 1.75 s with them. Python checks each against
+# its source's time and size, so an update of PortMaster replaces them. The
+# "whole" mark is there only when the last session's files reached the card: a
+# half-written one would stop PortMaster from ever opening. Ports keep the
+# empty folder above.
+PORTMASTER_KEPT_PYCACHE=${BIRD_PORTMASTER_KEPT_PYCACHE:-/storage/.cache/portmaster-pycache}
+
+open_portmaster_kept_cache() {
+	if [ -L "$PORTMASTER_KEPT_PYCACHE" ] || [ ! -f "$PORTMASTER_KEPT_PYCACHE/whole" ]; then
+		rm -rf "$PORTMASTER_KEPT_PYCACHE"
+	fi
+	rm -f "$PORTMASTER_KEPT_PYCACHE/whole"
+	(umask 077; mkdir -p "$PORTMASTER_KEPT_PYCACHE") ||
+		printf '%s\n' 'Bird portmaster program files are not kept'
+}
+
+# Behind the menu's return. Without the mark the next launch starts afresh.
+close_portmaster_kept_cache() {
+	[ -d "$PORTMASTER_KEPT_PYCACHE" ] || return 0
+	(
+		trap '' INT TERM HUP
+		sync -f "$PORTMASTER_KEPT_PYCACHE" && : >"$PORTMASTER_KEPT_PYCACHE/whole"
+	) 8>&- 9>&- </dev/null >/dev/null 2>&1 &
+}
+
 # PortMaster's fixed upstream frontend reads /tmp/battery.percent before it
 # falls back to the AXP717 sysfs attribute.  The kernel attribute can
 # transiently return ETIMEDOUT; publish the last value already acquired by
@@ -2534,28 +2608,21 @@ run_selected() {
 			return 1
 		}
 		# The start helper can partially configure an interface before returning
-		# failure, so cleanup owns a stop attempt from this point onward.
+		# failure, so cleanup owns a stop attempt from this point onward. It
+		# took 5 to 15 s on C, so PortMaster loads meanwhile.
 		PORTMASTER_NETWORK_STATUS=0
-		start_portmaster_network start || PORTMASTER_NETWORK_STATUS=$?
+		start_portmaster_network background || PORTMASTER_NETWORK_STATUS=$?
 		printf 'Bird portmaster network-start status=%s\n' "$PORTMASTER_NETWORK_STATUS"
-		case "$PORTMASTER_NETWORK_STATUS" in
-			0) ;;
-			69)
-				# No Wi-Fi profile or normal link timeout. Close the owned
-				# request first. Pugwash checks for updates independently
-				# of --offline, so suppress both for this launch only.
-				[ "$PORTMASTER_NETWORK" -eq 1 ] || return 1
-				stop_portmaster_network before-offline || return 1
-				local -x PORTMASTER_CMDS='--offline --no-check'
-				printf '%s\n' 'Bird portmaster launch offline'
-				;;
-			*) return "$PORTMASTER_NETWORK_STATUS" ;;
-		esac
+		[ "$PORTMASTER_NETWORK_STATUS" -eq 0 ] || return "$PORTMASTER_NETWORK_STATUS"
 		# PortMaster is English-only on this fixed profile. Disable X11 compose
 		# parsing so xkbcommon does not load unrelated legacy encodings.
 		printf '%s\n' 'Bird portmaster launch start'
-		run_managed env XCOMPOSEFILE=/dev/null /usr/bin/start_portmaster.sh
+		open_portmaster_kept_cache
+		run_managed env XCOMPOSEFILE=/dev/null \
+			PYTHONPYCACHEPREFIX="$PORTMASTER_KEPT_PYCACHE" PYTHONDONTWRITEBYTECODE= \
+			/usr/bin/start_portmaster.sh
 		PORTMASTER_RUN_STATUS=$?
+		close_portmaster_kept_cache
 		printf 'Bird portmaster launch status=%s\n' "$PORTMASTER_RUN_STATUS"
 		return "$PORTMASTER_RUN_STATUS"
 	fi
@@ -2563,6 +2630,16 @@ run_selected() {
 		1|2|4|5)
 			[ -n "$BIRD_EMULATOR" ] || return 1
 			[ "$BIRD_CORE" != fmsx ] || prepare_fmsx_bios || return 1
+			local OWNED
+			unset BIRD_SAVE_TITLE
+			# A second card's game (docs/SECOND_CARD.md), or one that
+			# met a namesake from there. OpenBOR has no such table row.
+			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* ]] &&
+				[[ $BIRD_EMULATOR != OpenBOR ]]; then
+				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return 1
+				export BIRD_SAVE_TITLE=${OWNED%%$'\n'*}
+				CONTENT=${OWNED#*$'\n'}
+			fi
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
 				-f /storage/bird-data/Bird/state/save-profile &&
@@ -2961,6 +3038,7 @@ handoff_portmaster_network_cleanup() {
 	# The guard is already an independently managed service waiting on this
 	# exact runner pidfd. Publish the only state the supervisor may treat as
 	# non-foreground: no scope, no Sway, and this token's network still owned.
+	[ -z "${PORTMASTER_NETWORK_PID:-}" ] || end_network_behind_portmaster
 	network_lock || return 1
 	owner_relation "$NETWORK_OWNER"
 	if [ "$OWNER_RELATION" != ours ]; then

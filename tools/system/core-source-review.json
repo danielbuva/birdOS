@@ -27,7 +27,8 @@
     "patches": [
       "tools/system/core-options.sh: generate bird-options.h and rewrite the option table",
       "tools/system/cores.sh: normalize CRLF in the header that pce-fast-state.patch changes",
-      "tools/system/pce-fast-state.patch"
+      "tools/system/pce-fast-state.patch",
+      "tools/system/pce-pixels.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "8a82f29a13c53fec049c8aeef2ddccba90830d4a6a341ce8c94772a643bac19f"
@@ -74,7 +75,8 @@
     "patches": [
       "tools/system/core-options.sh: generate bird-options.h and rewrite the option table",
       "tools/system/cores.sh: normalize CRLF in the files that genesis-state.patch changes",
-      "tools/system/genesis-state.patch"
+      "tools/system/genesis-state.patch",
+      "tools/system/genesis-pixels.patch"
     ],
     "restriction": "non-commercial",
     "sha256": "183f55d4784b6f38a0021cb13e8373318923bfc2e8109e0437f70b14a18372fa"
@@ -115,5 +117,19 @@
     ],
     "restriction": "none-recorded",
     "sha256": "ddc19868e876ed4f6edff5e9f5b3801c0d77cf53885f404bdf250c2173ee8126"
+  },
+  "core/potator.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/potator.tgz:LICENSE, sha256:88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd",
+      "core/potator.tgz:common/m6502/m6502.c, sha256:eb3988b33d6e3cb71b4e40d7593d374fd8cfc3bd08f932ec05b0b6eb8ceb7df9",
+      "The LICENSE is the Unlicense, but the M65C02 files in common/m6502 carry their own notice, which forbids commercial distribution"
+    ],
+    "license": "Unlicense; M65C02 (Marat Fayzullin and others) non-commercial distribution only, notify the author of changes to its files (we change none); keep both notices",
+    "patches": [
+      "tools/system/potator-bounds.patch"
+    ],
+    "restriction": "redistribution-limited",
+    "sha256": "8ce34084e6eaaa380b4c726d0632c0482393f3d23df2cac11eb6bad6952a8f21"
   }
 }

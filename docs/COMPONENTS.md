@@ -140,7 +140,7 @@ provenance. `--check-inputs` hashes **top-level locks only**. It accepts
 multiple caches by repeating the flag, never downloads replacements and
 exits nonzero on missing or different bytes. Keep the separate Buildroot,
 provider-extension, port-library, license and rights checks. The fixed
-profiles still build all 35 cores. The current `system-packs` path also
+profiles still build all 36 cores. The current `system-packs` path also
 builds everything before splitting; the smaller projection is not an
 instruction to skip dependencies. An empty core request means skip that
 step, **not** invoke `cores` with no arguments (which builds all).
@@ -257,7 +257,7 @@ Standalone, wireless and firmware separation remain open.
 ## Load map
 
 Every process, library and data folder of SYSTEM: who starts or opens it, when, and
-a first verdict. It is the input to roadmap phase 5. The verdicts are proposals. None
+a first verdict. It is the input to phase 5, whose order is in [OWN_STACK](OWN_STACK.md). The verdicts are proposals. None
 of them has changed the recipe or a default.
 
 | Verdict | Meaning |
@@ -321,6 +321,66 @@ What the work decided:
 - **Wayland in RetroArch.** run-content.sh joins a compositor that is still open, and
   RetroArch must then be its client. Mesa's EGL brings libwayland-client anyway, so
   the gain would be two very small libraries.
+- **RetroArch build switches (analysis, task 77).** At birdOS `706ae05`, the
+  pinned RetroArch source prepared with the `447be4c` patch series shows:
+  - `HAVE_ZARCH=1`: **needs-owner-review**. No text consumer of
+    `HAVE_ZARCH`, `HAVE_NUKLEAR` or `MENU_DRIVER_ZARCH` remains in that
+    frontend. The recipes in `tools/system/apps.sh`, `tools/system/compose.sh`
+    (load check) and `tools/retroarch/compile.sh` still pass the switch.
+    Check equal resolved configuration and objects with the switch omitted
+    before removing the stale argument; no runtime or size saving is expected.
+  - `HAVE_OVERLAY=1`: **keep**. The resolved-feature gate requires it;
+    `Makefile.common` includes overlay and LED tasks. `bird-session.h` reads
+    the user's bezel/overlay choice and disables the overlay only when selected
+    off; `run-content.sh` preserves the generic route for per-game bezels.
+    Physical controls do not make those user-facing features unnecessary.
+  - `HAVE_LANGEXTRA=1`: **keep**. `Makefile.common`, `msg_hash.c`, RGUI font
+    resources and `menu/menu_driver.c` connect it to translated labels,
+    wide glyphs and on-screen keyboard choices. The managed route uses RGUI;
+    removing extra language support requires a separate accessibility decision.
+  At birdOS `855416b`, two further explicit make switches in
+  `tools/system/apps.sh:179`, against the same prepared frontend:
+  - `HAVE_LIBRETRODB=1`: **needs-owner-review** for managed-mode
+    specialization, not global removal. The frontend's `Makefile.common:563`
+    adds seven database and two Explore objects; `menu/menu_displaylist.c:4144,
+    4339,8457` exposes Database Manager, Explore and automatic directory/file
+    scans (manual scan remains outside the guard). birdOS already owns the
+    ordinary game list. Although `tools/system/console.sh:282` creates the
+    database directory and `kernel/rocknix/system-prune.tsv:147` prunes the
+    reference database, `tools/system/bird-init.h:112` retains an overlay
+    with the user's `/storage/database`. Preserve existing databases and
+    verify Scan/Explore access before deciding whether to specialize.
+  - `HAVE_NETWORKING=1`: **keep**. The frontend's `Makefile.common:2357`
+    includes network and multiplayer discovery tasks. `tools/system/bird-session.h:136,416`
+    excludes selected netplay from the fast route and disables it only in the
+    native session. `tools/system/wrapper.py` preserves the generic launch
+    mode; `tools/system/check-system.py:238-254` checks host/connect/no-mode
+    argument handling and settings preservation (not live multiplayer).
+    An offline default is not evidence that multiplayer is dispensable.
+  At birdOS `53ef8d3`, from the pinned frontend `bdba046fa676…` and the
+  actual resolved default rootless Linux 7.0.11 control:
+  - `--disable-parport`: **proposed, needs-owner-review**. The frontend
+    `qb/config.params.sh:154` defaults PARPORT to auto; `qb/config.libs.sh:691–692`
+    checks UAPI headers, not the runtime kernel. `Makefile.common:1463–1465`
+    includes the parallel joypad object; `input/drivers_joypad/parport_joypad.c`
+    opens `/dev/parportN` and needs PPDEV operations. The resolved kernel has
+    `PARPORT=n`; `drivers/char/Kconfig` makes PPDEV depend on PARPORT,
+    and `drivers/usb/misc/Kconfig` does the same for the USS720 USB adapter.
+    This backend cannot operate with the current kernel, unlike separate
+    udev/evdev, ordinary USB HID and Bluetooth inputs. First check that
+    current `config.mk` actually contains `HAVE_PARPORT = 1`; if already off,
+    stop. Otherwise compare one scratch flag change with identical SDK,
+    objects, ELF/relocations, input preferences and ordinary gameplay with
+    built-in, USB, Bluetooth and accessible controllers. No runtime benefit
+    is established; keep the shipped settings unchanged.
+  - **Do not** remove Zstd or achievements to cut unused RVZ support. The
+    advertised `HAVE_CHEEVOS_RVZ` switch (`qb/config.params.sh:161`) does not
+    govern the selected RVZ/WIA hash object in `Makefile.common:2474–2478`;
+    its guard is `HAVE_ZSTD` inside the achievements block. Zstd also serves
+    archive and CHD content (`Makefile.common:2024–2025,2204–2206`). A distinct
+    upstream guard decision would be needed, not global feature removal.
+  Source evidence only; no resolved target SDK, build, binary comparison,
+  measured savings or device result.
 - **MIDI.** Nothing is lost: the kernel has no ALSA sequencer.
 - **Tools that stay** because a published port runs them: taskset, ss, jq, sqlite3, rsync,
   swapon, mkswap and pw-metadata. Disk repair tools stay for the owner's data. The kiosk copy and
@@ -347,10 +407,10 @@ portmaster-runtime, which waits for task 44.
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 10 | ≈0.0 MB | 10 |
+| ours | 14 | ≈0.0 MB | 14 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
-| part | 29 | ≈476 MB | 3 |
+| part | 30 | ≈476 MB | 4 |
 | remove | 27 | ≈53.7 MB | 5 |
 
 ### Started by PID 1 and birdOS's own programs
@@ -361,13 +421,17 @@ portmaster-runtime, which waits for task 44.
 | bird-dev | ? | PID 1 at start, then resident | ours | Writes the built-in devices' records, runs udevd only around device events |
 | bird-scope | ? | Supervisor, each launch, save and return | ours | Owns a game's processes |
 | bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
+| bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
-| bird-crashlog | ? | PID 1 after the coldplug, Tools > Problem report | ours | Crash log |
+| bird-playlimit | ? | supervisor.sh, only with the playtime app and a limit set | ours | Screen limits |
+| bird-crashlog | ? | PID 1 after the coldplug, Manage > System > Diagnostics | ours | Crash log |
 | bird-ready | ? | PID 1, before a game can start | ours | Checks the settings files and sets the fixed controls. Runs the scripts only for a repair |
-| bird-bluetooth | ? | PID 1 once after the coldplug, Tools > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
+| bird-bluetooth | ? | PID 1 once after the coldplug, Manage > Network > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
+| bird-phone | ? | An app or the store, for its own job | ours | Wi-Fi for a job and the form on the phone |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
-| Import saves | 0.0 MB | Tools > Import saves | part | Already the save-import part |
+| Menu languages | ? | The menu, only when another language is chosen | ours | Its words, 2 KB each |
+| Import saves | 0.0 MB | Manage > Content > Saves | part | Already the save-import part |
 | Core identities, first-use copy | ? | Each RetroArch launch; first start of a card | ours | One small read for each core; seeds settings |
 
 ### Games and media
@@ -386,6 +450,7 @@ portmaster-runtime, which waits for task 44.
 | PortMaster | ≈24.1 MB | Library > PortMaster, and once to prepare ports | part | Already the portmaster-runtime part |
 | Box64, Box86 | ? | x86 ports, through binfmt or the port's script | part | Already the compat32 part |
 | Old port libraries | 40.6 MB | PortMaster's control.txt offers the folder to downloaded ports. No birdOS program opens it | part | In the base today. Belongs with portmaster-runtime |
+| What ports expect everywhere | ? | Downloaded ports: OpenAL for sound and PortMaster's own setup screen, zip to prepare games, SDL2_gfx. No birdOS program opens them | part | In the base, because ports with their own library path skip compat. Goes with portmaster-runtime once a part may bring shared files |
 | gptokeyb, oga_controls | ? | OpenBOR starts gptokeyb; PortMaster copies oga_controls | own | Two pad-to-key helpers for one built-in pad. OpenBOR can read the pad itself |
 | list-guid, control-gen | ? | list-guid: PortMaster's control.txt for an extra pad. control-gen: nobody | remove | control-gen's one caller was replaced. Move list-guid to the PortMaster part |
 | SDL2 | ≈2.0 MB | PPSSPP, DraStic, OpenBOR, ports, and today every RetroArch start | keep | The kiosk games' toolkit. Drop its X11 half with XWayland |
@@ -438,20 +503,20 @@ portmaster-runtime, which waits for task 44.
 | Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
 | --- | ---: | --- | --- | --- |
 | udev | ≈11.9 MB | bird-dev starts udevd after the menu and around device events | keep | USB and Bluetooth pads, cards and sound devices still need its rules. A small birdOS handler can replace it after the accessory list is known |
-| Network helpers from systemd | ≈0.7 MB | bird-network.sh, PortMaster and Tools > Wi-Fi | part | resolved, timesyncd and rfkill go with Wi-Fi |
+| Network helpers from systemd | ≈0.7 MB | bird-network.sh, PortMaster and Manage > Network > Wi-Fi | part | resolved, timesyncd and rfkill go with Wi-Fi |
 | systemd's private library | ≈6.1 MB | udevadm, systemd-hwdb, resolved, timesyncd, rfkill and sysctl | remove | The largest system library, for six small programs. Goes when they do |
 | libsystemd | ≈1.0 MB | D-Bus, seatd's library, PipeWire, bluetoothd, NetworkManager, bird-scope | keep | 25 programs link it (Mac scan). bird-scope uses it only when systemd is PID 1, which no build has: drop that half and each launch loads one library less |
-| systemd unit files and settings | ? | Nobody. bird-init runs a fixed table. mount-storage.sh still binds over some paths | remove | A few hundred small files. End the early binds first |
+| systemd unit files and settings | ? | Nobody. bird-init runs a fixed table | remove | A few hundred small files |
 | D-Bus | ≈0.8 MB | PID 1, only for Bluetooth or the network; bird-init calls dbus-send | keep | Both daemons need it. Build without X11 |
 | Other D-Bus tools | ≈0.3 MB | Nobody | remove | Session and debugging tools |
 | Kernel module tools | ≈0.3 MB | bird-dev, bird-bluetooth and udevd, when a driver loads | keep | Links OpenSSL to print module signatures. Build without it |
-| Kernel modules: Wi-Fi | ? | bird-dev's coldplug, about 1 s after the menu | part | Goes with Wi-Fi, over 1 MB of memory for people who never use it |
+| Kernel modules: Wi-Fi | ? | bird-dev's coldplug, about 1 s after the menu | part | Goes with Wi-Fi, over 1 MB of memory for people who never use it. `tun` loads only for the Tailscale app |
 | Kernel modules: Bluetooth | ? | bird-bluetooth, when switched on | part | Goes with Bluetooth |
-| Kernel modules: servers and discs | ? | Nobody | remove | Bridges, WireGuard, tunnels, packet filters, extra TCP controls, SAS and RAID disks, CD drives and usbmon came with the reference configuration |
+| Kernel modules: servers and discs | ? | Nobody | remove | Bridges, WireGuard, packet filters, extra TCP controls, SAS and RAID disks, CD drives and usbmon came with the reference configuration |
 | Kernel modules: USB and the rest | ? | bird-dev, when an accessory is plugged in; crash log and zram at start | keep | USB pads, drives, sound and network adapters. Later the usb-host part |
 | Bluetooth daemon | ≈2.0 MB | PID 1, when Bluetooth is switched on | part | Goes with Bluetooth |
 | Bluetooth tools | ≈3.4 MB | Nobody. bird-bluetooth pairs by itself | remove | bluetoothctl, btmon, hcitool, obexd and test tools |
-| NetworkManager | ≈6.5 MB | bird-network.sh, only for PortMaster and Tools > Wi-Fi | part | Goes with Wi-Fi. iwd alone could join a network and get an address, which would also end the GnuTLS row |
+| NetworkManager | ≈6.5 MB | bird-network.sh, only for PortMaster and Manage > Network > Wi-Fi | part | Goes with Wi-Fi. iwd alone could join a network and get an address, which would also end the GnuTLS row |
 | Other NetworkManager files | ≈2.6 MB | Nobody, or only NetworkManager itself | remove | Phone modems, ADSL, teams, the text screen, cloud and start-up generators. libndp stays as long as NetworkManager does |
 | GnuTLS and its helpers | ≈4.8 MB | NetworkManager only, to read certificates (nettle also libarchive) | remove | A second TLS library beside OpenSSL. NetworkManager has no OpenSSL option, so it goes with NetworkManager |
 | GMP | ≈0.5 MB | nettle, for GnuTLS | remove | coreutils is built without it. It goes with GnuTLS |
@@ -480,11 +545,11 @@ portmaster-runtime, which waits for task 44.
 | Other util-linux tools | ≈6.0 MB | Nobody | remove | Partitioning, logins, fsck front ends and Python's libmount |
 | Disk repair tools | ≈2.7 MB | Nobody in SYSTEM. The early archive carries its own fsck.fat | remove | Repair happens before SYSTEM is mounted or on a computer |
 | com_err library | ≈0.1 MB | One old port library links to it | part | Goes with the old port libraries |
-| Python | ≈32.4 MB | Library index 8 s after the menu, Tools > Update, the developer link, save import, PortMaster | keep | The index should become a small native program; then Python follows PortMaster and updates out of the base |
+| Python | ≈32.4 MB | Library index 8 s after the menu, Manage > Software > Updates, the developer link, save import, PortMaster | keep | The index should become a small native program; then Python follows PortMaster and updates out of the base |
 | SQLite | ≈1.9 MB | Python's sqlite3 module and one port's start script (stringrolled) | remove | Goes with the ports, not before |
 | libffi | ≈0.1 MB | Python's ctypes (updates, PortMaster), GLib, Wayland | keep | Small |
 | GLib | ≈5.3 MB | The pipewire process at every start, through its unused GSettings module; bluetoothd, NetworkManager, WirePlumber | part | Build PipeWire without GSettings. Then only Wi-Fi and Bluetooth need it |
-| Compression libraries | ≈3.1 MB | Python, OpenSSL-free tools, kmod, FFmpeg, FreeType, bird-hwdb.sh (zstd) | keep | Small and shared. The bzip2 and xz commands have no user but PortMaster's xz |
+| Compression libraries | ≈3.1 MB | Python, OpenSSL-free tools, kmod, FFmpeg, FreeType | keep | Small and shared. The bzip2 and xz commands have no user but PortMaster's xz |
 | libarchive, bsdtar | ≈1.1 MB | Nobody runs bsdtar; MPV links the library if its build found it | remove | Build MPV without it |
 | XML libraries and xmlstarlet | ≈2.9 MB | Two profile functions for EmulationStation, which nothing calls | remove | No remaining caller, but console.sh still asks for xmlstarlet. xkbregistry and libarchive are the other links |
 | jq | ≈1.1 MB | setsettings.sh, only when a game runs the script way with a bezel folder on the card | remove | The script reads back a small JSON that it wrote itself. Pass the path directly. PortMaster asks for it only on RetroDECK |

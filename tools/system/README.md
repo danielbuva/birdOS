@@ -82,6 +82,8 @@ Pulse clients. Keep the ALSA fallback and Bluetooth and HDMI paths.
 built-in functions: only when a shader misses the disk cache. It took 29 ms in
 every OpenGL ES process, the kiosk and its client both. See
 [launch measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#applications-beside-the-compositor).
+[mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
+[on the GPU](../../docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
@@ -213,6 +215,10 @@ runtime marker exists. Keep tty0 before the diagnostic UART in QEMU. An
 unavailable UART alone makes early console redirection fail on the actual
 H700 Image. A FIFO peer stands in for launcher input, memory replaces the
 data partition and the hardware exclusions below still apply.
+The last part of the packaged `/init` runs as shipped, up to `switch_root`.
+Its test card has firmware and hardware rules of the owner's, so `/init` calls
+SYSTEM's overlay script. `--clean` leaves them out and requires the direct link
+instead. `release.sh` starts the files it is about to sign both ways.
 
 Inspect `/work/boot`. TF-A v2.12.0, U-Boot v2026.01 and the H700 patches
 produce BL31, an SPL with live DRAM detection and a separate inline FIT.
@@ -325,6 +331,44 @@ substituted the event socket and supplies. Separate starts of the
 actual binaries took 18.64 → 18.58 ms at 24 KiB PSS (16 per arm).
 [B resumed naturally at 68%](../../docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b)
 on the independent kernel. Verify IRQ delivery and physical current separately.
+
+#### The limit while switched off
+
+dani, 2026-12-24: the charge limit holds while the handheld is off too.
+On main, host-tested only, on no handheld.
+
+Stopping the charger does not last: the [AXP717 datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf)
+gives its enable bit (REG 19H) a system reset, so it is on again at power
+off. The charge voltage (REG 64H) is kept as long as the chip has a cable or
+a cell. So on SIGTERM, which every shutdown sends, `bird-powerstate` lowers
+`battery/voltage_max`. No setting stops at a percentage.
+
+| Limit | Charge voltage left | Roughly, from [BU-808](https://batteryuniversity.com/article/bu-808-how-to-prolong-lithium-based-batteries) |
+| --- | --- | --- |
+| 50 to 85, or passthrough | 4.0 V, the lowest offered | 73% |
+| 90, 95 | 4.1 V | 85% |
+| 100 | 4.2 V, unchanged | 100% |
+
+The percentages are a general Li-ion figure, not measured on this cell. Our
+gauge's 70% has [read 4.10 V](../../docs/UPSTREAM_FIXES.md) with charging
+paused. If that holds, 4.0 V stops well below what the gauge calls 70, which
+is safe but not the number set. [B31 and B38](../../docs/HANDHELD_CHECKS.md)
+settle it. A flat battery still charges, up to that voltage. A cell already above it
+is left alone, never discharged. Above 104% of the setting the chip reports
+over-voltage, so a full cell gets the next setting up.
+
+The kernel's driver sets the board tree's 4.2 V as it probes, at every start
+of our kernel, as it always has. The worker also puts it back when it starts,
+and tries again at every charger tick until it reads back, for a restart of
+the service alone or a probe whose write failed. The voltage is never raised
+above 4.2 V, the value every start had before. Power off gains two reads and
+one write on the chip's bus, not timed.
+
+Where the full 4.2 V stays, and a cable can charge to full while off:
+
+- The power button held 6 s, a crash followed by a forced off, or an empty
+  battery that cuts before a shutdown: no software runs.
+- A chip that lost both cable and cell forgets the setting and starts at 4.2 V.
 
 #### Fault ownership
 
@@ -597,6 +641,45 @@ input. The other rows used Ubuntu's arm64 systemd 255 and the data of kbd
 | PCI, network-card, USB, ACPI, Bluetooth and FireWire names in udev's database, source and compiled | 3.2 MB | 0.1 MB | Only listings print them. The compiled file goes from 12.3 to 0.24 MB |
 | systemd clients and helpers, unused udev rules, console keymaps and fonts | 7.1 MB | 4.1 MB | bird-init is PID 1 and there is no console login |
 
+#### Second pass, measured on build 15
+
+Build 15's real SYSTEM (296,181,760 bytes, 899 MB unpacked, 2026-12-23) was
+unpacked and rebuilt with the same options. The rebuild without changes was
+297.3 MB, with the four rows below it was 288.8 MB, so they are worth 8.5 MB.
+On main, in no build.
+
+| Left out | Unpacked | Why nobody misses it |
+| --- | ---: | --- |
+| PortMaster's x86-64 programs and LÖVE libraries | 11 MB, and the same again on the card at first use | Its scripts pick a program by `DEVICE_ARCH`, which is aarch64 here. Also left out of the PortMaster part |
+| Python's `ensurepip` (the bundled pip) and turtle | 2 MB | Nothing calls them, and no start script in PortMaster's 1,553 ports does. No Tk, so turtle cannot draw |
+| DejaVu Serif and ExtraLight | 4 MB | A serif request gets the sans face. Ports that want DejaVu bring a copy |
+| `pci.ids`, `usb.ids` | 3 MB | Only listings read them |
+
+Separately, `cores.sh` now packs the relative relocations (RELR) of the four
+cores where they are large. Linked from the pinned sources with Ubuntu's GCC
+13 and LLD, which is a stand-in for our toolchain:
+
+| Core | File, before and after | In SYSTEM, before and after |
+| --- | --- | --- |
+| fbneo | 71.9 to 52.7 MB | 14.77 to 13.37 MB |
+| mame2003_plus | 39.7 to 29.6 MB | 7.49 to 6.88 MB |
+| genesis_plus_gx | 12.4 to 8.5 MB | 0.92 to 0.76 MB |
+
+stella is included on the same grounds and was not linked in this trial. The
+[earlier linkage control](../a53/README.md#direct-linkage-control) rejected a
+global RELR flag: from a RAM root FBNeo's load went from 137 to 127 ms and
+the others stayed within their spread. It did not include card reads, where
+these files are now 19, 10 and 4 MB shorter to unpack. Needs a unit: cold
+first launch of an arcade and a Mega Drive game, before and after.
+
+Looked at and kept: the SSH client and util-linux tools (the Terminal app is a
+command line), PipeWire's spare modules (audio checks need a guest first),
+disk repair tools, `swapon` and `pw-metadata` (ports run them), and `usr/lib32`
+FFmpeg ([choices](../../docs/CHOICES.md)). The largest items left are optional
+parts: KOReader, PortMaster, PPSSPP, the arcade cores and DraStic. PortMaster's
+Chinese, Japanese and Korean fonts are 17 MB packed, a choice for a build with
+fewer languages.
+
 Kept on purpose: `systemd-sysctl` (udev runs it for each new network
 interface), `systemd-hwdb` with the input rules (user rules are compiled
 with them), and every unit file (small, and early startup binds over some
@@ -654,17 +737,21 @@ Neither has been observed on a handheld.
 | Low-battery LEDs | `bird-powerstate` | `bird-standby` |
 | Lid, power and volume keys, brightness | `bird-fixed-controls` | Lid and power only |
 | Panel power, mute, stick polling, online CPUs | Their normal defaults | `bird-standby`, from a RAM record |
-| CPU and GPU governor | `bird-powerstate` sets a default at startup, then the saved setting, the supervisor and the content runner | `bird-standby` |
+| CPU and GPU governor | `bird-ready` at startup, with the saved setting (the start-up scripts when it hands over), then the supervisor and the content runner | `bird-standby` |
 | CPU ceiling and GPU hold of a [power mode](../../docs/GAMING_STACK.md#modes-in-the-launch-owner) | `bird-scope run` during a game, restored from `/run/bird/perf.state` on exit or by `bird-scope recover` | Left in place; standby changes only governors |
 | Timed shutdown, or [deep sleep](../../docs/DEEP_SLEEP.md) in its place | None | `bird-standby` |
+
+The lid switch reports only changes. So that a start with the lid already shut
+goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
+and sends a shut lid on as a close. Host-tested only.
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists.
 It restores an interrupted warning on its next battery check, up to 40 s
 after wake. Before this a warning could relight a sleeping device and
 standby could save the warning colour as the normal one.
 
-A restarted `bird-powerstate` leaves the governors alone once the application
-contract exists. It used to replace the saved setting with the default.
+`bird-powerstate` writes neither governor. It used to set a default at its
+start, beside `bird-ready`, and could replace the saved setting.
 
 `bird-fixed-controls` asks evdev for Select, Start and Menu only. On a
 Linux 6.12 guest with a virtual H700 pad, 1,000 stick frames woke the old
@@ -849,7 +936,7 @@ hardware, from RAM, without a restart or a card write:
 ```sh
 mkdir kernel/work/trial
 BIRD_SOURCE_VOLUME=<volume> tools/system/trial.sh compose kernel/work/trial
-python3 -B tools/system/check-boot.py kernel/work/trial kernel/work/trial/fixture --system kernel/work/trial --ram 512
+python3 -B tools/system/check-boot.py kernel/work/trial kernel/work/trial/fixture --ram 512
 python3 -B tools/system/check-system.py kernel/work/trial --handoff --multilib
 BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh send kernel/work/trial Replay.gb
 BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh run source 20 'systemctl --failed'
@@ -1045,7 +1132,7 @@ the owner kills it once nothing else is left in the scope.
 Every port sources PortMaster's `control.txt`.
 [portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It
 states the fixed device facts instead of detecting them, but only for the
-`device_info.txt` version it was written against (0.1.15). Any other version
+`device_info.txt` versions it knows (0.1.15 and 0.2.9). Any other version
 detects as before. It also looks up the built-in pad in the controller
 database. ROCKNIX reads an EmulationStation file that birdOS does not have, so
 ports got SDL's guess, with A/B and X/Y swapped. A PortMaster update ends by
@@ -1305,6 +1392,31 @@ All 195, 207 and 207 file digests and link targets respectively stayed
 fixed. German followed SYSTEM through the link. The custom directory
 remained independent. These are host controls with paths redirected
 into scratch space. No installed media was exercised.
+
+### What ports expect everywhere
+
+`port-libs` also builds three pieces for the base, listed in `out/base`:
+
+| File | Size | In SYSTEM (zstd-19) | Who needs it |
+| --- | ---: | ---: | --- |
+| `usr/lib/libopenal.so.1` (openal-soft 1.25.2) | 1.34 MB | 0.51 MB | 31 ports directly, 72 on the LÖVE runtime, and the setup screen of 177 |
+| `usr/bin/zip` (3.0, Buildroot's patches) | 0.22 MB | 0.09 MB | 348 start or setup scripts |
+| `usr/lib/libSDL2_gfx-1.0.so.0` (1.0.4) | 0.07 MB | 0.03 MB | 10 ports |
+
+The counts are from PortMaster's 1,553 ports on 2026-12-23, by text search, so
+approximate. They are in the base because a port that sets its own library path
+drops `compat`. No birdOS program links or opens them, so they cost no memory,
+time or battery outside a port. They are not in `system-boot-order.txt`.
+`portmaster-control.txt` sets two .NET variables instead of adding ICU.
+
+Without these, 6 Feet Under closed at once on C (build 13): its setup needs
+all three of OpenAL, zip and the .NET setting. With them from RAM it prepared
+itself, played sound and drew 60 pictures a second (2026-12-23, n=1). The three
+binaries came from a separate build with these options. The `port-libs` step
+itself has not run with them yet; they took about 75 s at three CPUs.
+
+Still missing, each for four ports or fewer: libGL, libXxf86vm, libXcursor,
+7z, rsync, bc, patch, file and perl.
 
 ### Port library ownership
 
@@ -1671,8 +1783,9 @@ and coordinate schema or ownership changes here before changing a reader.
   1.5.7 `--single-thread -19` gave 6262637 bytes twice, one frame,
   8 MiB window, no dictionary, SHA prefix `b294a64c6351`. Decompression
   matched the Image byte for byte. This is a packaging comparison.
-  Keep LZ4 until the loader, size and integrity checks, manifest
-  consumers and recovery path all support a coordinated transition.
+  The kernel stage now writes both, and the card gets `Image.zst`
+  ([state](../../docs/BOOT_STAGES.md#next-boot-work)). `Image.lz4` stays for the
+  guest's test firmware.
 
 The signed selection round trip passed with real SquashFS on arm64
 Linux and the Mac. For the configurator owner, reselecting media

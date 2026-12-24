@@ -35,7 +35,9 @@
 #define SAVE_PROFILE STATE_DIR "/save-profile"
 #define PROFILES "/storage/.config/profile.d"
 #define RA_CONFIG "/storage/.config/retroarch/retroarch.cfg"
+#ifndef ROMS
 #define ROMS "/storage/roms/"
+#endif
 #define MEDIA "/storage/media/"
 #define PLAYER "/flash/bird/bird-mpv-player.sh"
 #define READER_DIR "/usr/lib/koreader"
@@ -87,6 +89,7 @@ static const char *const profile_files[] = {
     "091-ui_shader", "095-sway", "098-controller", "999-export",
 };
 
+struct package;
 struct game {
     const struct tuple *tuple;
     char name[512], path[4096], provider[130];
@@ -94,7 +97,8 @@ struct game {
     char boot[37], token[40], unit[64], lease[96], log[128];
     int kind, signals, kiosk_fd;
     pid_t kiosk;
-    enum { RETROARCH, PSP, DS, PORT, PLAYER_APP, READER } app;
+    enum { RETROARCH, PSP, DS, PORT, PLAYER_APP, READER, PACKAGE } app;
+    const struct package *package; /* an installed app (bird-app-run.h) */
 };
 
 static void stage(const char *name)
@@ -160,6 +164,7 @@ static bool start_ticks(int pid, char *state, unsigned long long *start)
 }
 
 /* Same record and limits as load_launch_request. */
+static bool package_opens(const char *title);
 static bool requested(struct game *g, const char *request)
 {
     char text[8192], *line[5], *p = text;
@@ -196,6 +201,10 @@ static bool requested(struct game *g, const char *request)
     bool script = length > 3 && !strcmp(title + length - 3, ".sh");
     if (!title[n] || script != (g->kind == 3))
         return false;
+    if (g->kind >= 6 && package_opens(title)) {
+        g->app = PACKAGE;
+        return true;
+    }
     if (g->kind >= 6) {
 #ifdef BIRD_SPLIT
         /* Only the signed option map may authorize a packed player. */
@@ -263,13 +272,41 @@ static bool reader_available(void)
            !access(READER_DIR "/luajit", X_OK) && filled(READER_DIR "/reader.lua");
 }
 
+#include "bird-part.h"
 #ifdef BIRD_SPLIT
 #include "bird-pack.h"
 #endif
 
+/* The parts one request needs, by where it starts from and what runs it. It
+ * is asked before provider() looks for files that a part holds. */
+static bool request_parts(const struct game *g)
+{
+    size_t n = strlen(g->path);
+    if (g->kind == 3) {
+        if (n > 12 && !strcmp(g->path + n - 12, "/KOReader.sh"))
+            part_ready("koreader");
+        return ports_ready();
+    }
+    if (!g->tuple)
+        return true;
+    const char *name = !strcmp(g->tuple->program, "koreader") ? "koreader" :
+                       !strcmp(g->tuple->program, "ppsspp") ? "ppsspp" :
+                       !strcmp(g->tuple->program, "drastic") ? "ds" :
+                       !strcmp(g->tuple->core, "fbneo") || !strcmp(g->tuple->core, "mame2003_plus") ? "arcade" : NULL;
+    if (!name)
+        return true;
+    int result = part_ready(name);
+    if (result != PART_READY)
+        part_screen(name, result);
+    return result == PART_READY;
+}
+
+static bool plain_title(char *title);
 static bool save_paths(struct game *g)
 {
-    const char *title = g->path + sizeof(ROMS) - 1;
+    char title[sizeof(g->path)];
+    strcpy(title, g->path + sizeof(ROMS) - 1);
+    plain_title(title);
     return (size_t)snprintf(g->saves, sizeof(g->saves), DATA "/Saves/%s/%s", g->tuple->saves, title) < 1024 &&
            (size_t)snprintf(g->states, sizeof(g->states), DATA "/States/%s/%s", g->tuple->states, title) < 1024;
 }
@@ -517,9 +554,10 @@ static bool known_profile(void)
 
 /* Built-in KOReader opens SDL video, events and controllers. A book
  * neither consumes an audio route nor authorizes a change to its mute. */
+static bool package_sound(const struct package *p);
 static bool needs_audio(const struct game *g)
 {
-    return g->app != READER;
+    return g->app == PACKAGE ? package_sound(g->package) : g->app != READER;
 }
 
 /* Being on the bus proves D-Bus. Start the audio service if it is missing
@@ -705,6 +743,8 @@ static pid_t spawn(char *const args[])
 
 #include "bird-save-queue.h"
 #include "bird-perf.h"
+#include "bird-app-run.h"
+#include "bird-owner.h"
 
 /* Use the same client as the exit control, with its save grace, its
  * standby lock and its proof of absence. Uncertainty is never an exit. */
@@ -731,6 +771,11 @@ static void forget(const char *unit)
     if (load(RECORD, text, sizeof(text)) > 0 && strstr(text, line))
         while (unlink(RECORD) && errno != ENOENT)
             usleep(250000);
+    /* Nobody else collects the group of a program that ended by itself. This
+     * refuses while anything is left in it. */
+    char path[160];
+    if (native && native_path(unit, NULL, path, sizeof(path)))
+        rmdir(path);
     session_unlock(lock);
 }
 
@@ -812,6 +857,24 @@ static int wait_empty(const struct game *g, int events)
     return result;
 }
 
+/* An app is its first program. Others often end a moment after it. */
+static bool left_behind(int events)
+{
+    char text[128];
+    for (int i = 0; i < 2; i++) {
+        ssize_t n = pread(events, text, sizeof(text) - 1, 0);
+        if (n <= 0)
+            return false;
+        text[n] = 0;
+        if (!strstr(text, "populated 1"))
+            return false;
+        struct pollfd p = { .fd = events, .events = POLLPRI };
+        if (!i)
+            poll(&p, 1, 100);
+    }
+    return true;
+}
+
 static void child(struct game *g, int gate)
 {
     const size_t fixed = sizeof(profile) / sizeof(*profile);
@@ -825,6 +888,15 @@ static void child(struct game *g, int gate)
         _exit(125);
     id[32] = 0;
     oom_score(OOM_GAME);
+    if (g->app == PACKAGE) {
+        sigset_t none;
+        int log = open(EXEC_LOG, O_WRONLY | O_APPEND | O_CLOEXEC);
+        if (log < 0 || dup2(log, 1) < 0 || dup2(log, 2) < 0)
+            _exit(125);
+        sigemptyset(&none);
+        sigprocmask(SIG_SETMASK, &none, NULL);
+        package_exec(g->package, g->package->program, *g->path ? g->path : g->package->word, id);
+    }
     snprintf(extra[0], sizeof(*extra), "INVOCATION_ID=%s", id);
     snprintf(extra[1], sizeof(*extra), "BIRD_PROVIDER_ID=%s", g->provider);
     snprintf(extra[2], sizeof(*extra), "BIRD_PROVIDER_DIR=%s", g->directory);
@@ -854,7 +926,7 @@ static void child(struct game *g, int gate)
     for (int i = 1; !g->app && i < 7; i++)
         env[fixed + 1 + i] = extra[i];
     /* start_saves() will finish what it leaves in its claim. */
-    if (!g->app && native)
+    if ((!g->app || g->app == PSP) && native)
         env[fixed + 8] = "BIRD_SAVE_WRITER=1";
     snprintf(program, sizeof(program), "/usr/bin/%s", g->tuple->program);
     char *const args[] = { program, "--bird-session", (char *)g->tuple->platform,
@@ -939,7 +1011,7 @@ static int play(struct game *g, struct scope *s)
     s->bus = sd_bus_flush_close_unref(s->bus);
     /* Ports may bring X11 or their own display probes. The other programs only
      * speak Wayland, so their start overlaps the compositor's. */
-    bool early = g->app && g->app != PORT;
+    bool early = g->app && g->app != PORT && (g->app != PACKAGE || g->package->window);
     if (ready && g->app == PORT && (ready = kiosk_wait(g)))
         stage("kiosk-ready");
     /* A job or kiosk notification can coincide with cancellation.
@@ -1008,6 +1080,8 @@ static int play(struct game *g, struct scope *s)
     clock_gettime(CLOCK_BOOTTIME, &t);
     printf("Bird managed scope return status=%d class=%s uptime=%lld.%02ld\n", result, text,
            (long long)t.tv_sec, t.tv_nsec / 10000000);
+    if (!stopped && g->app == PACKAGE && left_behind(events))
+        stop_scope(g->unit, hex);
     if (!stopped && (stopped = wait_empty(g, events)))
         stop_scope(g->unit, hex);
     if (stopped)
@@ -1074,40 +1148,67 @@ static int session(struct game *g, struct scope *s, const char *request)
         close(fd);
     bird_perf_begin(g->tuple->core, g->app == READER);
     stage("provider-start");
-    result = g->app || (adopted(g->tuple, g->path + sizeof(ROMS) - 1) &&
-                        folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
+    /* What follows the core's own folder is the title. */
+    result = (g->app || adopted(g->tuple, g->saves + sizeof(DATA "/Saves/") + strlen(g->tuple->saves))) &&
+             owned_saves(g) && (g->app || (folders(g->saves) && folders(g->states))) ? play(g, s) : 1;
     stage("provider-returned");
     append_log();
     /* The game is over. Its own status must not start it again. */
     return result == DECLINED ? 1 : result;
 }
 
-static int run_game(const char *request)
+/* This run's exact names. */
+static bool named(struct game *g, struct timespec *t)
 {
-    static struct game g;
-    struct scope s = {0};
-    char text[256], state;
+    char text[64], state;
     unsigned long long start;
-    struct timespec t;
-    sigset_t set;
-    if (!requested(&g, request) || !provider(&g) ||
-        load("/proc/sys/kernel/random/boot_id", text, sizeof(text)) != 37 ||
-        !start_ticks(getpid(), &state, &start) || clock_gettime(CLOCK_BOOTTIME, &t))
-        return DECLINED;
-    snprintf(g.boot, sizeof(g.boot), "%.36s", text);
-    unsigned long long tick = t.tv_sec * 100ULL + t.tv_nsec / 10000000;
-    snprintf(g.token, sizeof(g.token), "%.8s-%d-%llu", g.boot, getpid(), start);
-    snprintf(g.unit, sizeof(g.unit), "bird-content-%.8s-%d-%llu.scope", g.boot, getpid(), tick);
-    snprintf(g.lease, sizeof(g.lease), BIRD_RUN "/content-runner-%s.state", g.token);
-    snprintf(g.log, sizeof(g.log), LOGS "/stock-root-content-%.8s-%llu-kind%d.log",
-             g.boot, tick, g.kind);
+    if (load("/proc/sys/kernel/random/boot_id", text, sizeof(text)) != 37 ||
+        !start_ticks(getpid(), &state, &start) || clock_gettime(CLOCK_BOOTTIME, t))
+        return false;
+    snprintf(g->boot, sizeof(g->boot), "%.36s", text);
+    snprintf(g->token, sizeof(g->token), "%.8s-%d-%llu", g->boot, getpid(), start);
+    snprintf(g->unit, sizeof(g->unit), "bird-content-%.8s-%d-%llu.scope", g->boot, getpid(),
+             t->tv_sec * 100ULL + t->tv_nsec / 10000000);
+    snprintf(g->lease, sizeof(g->lease), BIRD_RUN "/content-runner-%s.state", g->token);
+    return true;
+}
 
+/* Blocked here, collected by the owner between two steps. */
+static int own_signals(void)
+{
+    sigset_t set;
     sigemptyset(&set);
     sigaddset(&set, SIGTERM);
     sigaddset(&set, SIGINT);
     sigaddset(&set, SIGHUP);
-    if (sigprocmask(SIG_BLOCK, &set, NULL) ||
-        (g.signals = signalfd(-1, &set, SFD_CLOEXEC | SFD_NONBLOCK)) < 0)
+    return sigprocmask(SIG_BLOCK, &set, NULL) ? -1 : signalfd(-1, &set, SFD_CLOEXEC | SFD_NONBLOCK);
+}
+
+static int run_package(const char *id, const char *word, const char *path);
+static int run_game(const char *request)
+{
+    static struct game g;
+    struct scope s = {0};
+    char text[256];
+    struct timespec t;
+    bool wanted = requested(&g, request);
+    if (wanted && !second_ready(g.path)) {
+        unlink(request);
+        return 1;
+    }
+    if (g.app == PACKAGE) {
+        unlink(request);
+        return run_package(package_opener, NULL, g.path);
+    }
+    if (!request_parts(&g)) {
+        unlink(request);
+        return 1;
+    }
+    if (!wanted || !provider(&g) || !named(&g, &t))
+        return DECLINED;
+    snprintf(g.log, sizeof(g.log), LOGS "/stock-root-content-%.8s-%llu-kind%d.log",
+             g.boot, t.tv_sec * 100ULL + t.tv_nsec / 10000000, g.kind);
+    if ((g.signals = own_signals()) < 0)
         return DECLINED;
     /* Boot work and the library scan yield to this file, and the supervisor
      * keeps the panel away from the menu until it is gone. */
@@ -1158,6 +1259,132 @@ static int run_game(const char *request)
     while (unlink(g.lease) && errno != ENOENT)
         usleep(250000);
     return result;
+}
+
+/* Between the lease and its removal. */
+static int package_session(struct game *g, struct scope *s)
+{
+    const struct package *p = g->package;
+    int result;
+    if (!native && (sd_bus_open_system(&s->bus) < 0 || sd_bus_set_method_call_timeout(s->bus, SECOND) < 0))
+        return 1;
+    /* A bare program needs nothing that is still starting after boot. */
+    if ((p->window || p->sound) && (result = wait_contract(g, s)))
+        return result == DECLINED ? 1 : result;
+    if (p->window) {
+        if (!store(OSD, "kiosk\n"))
+            puts("Bird OSD commands unavailable");
+        if (!kiosk_start(g))
+            return 1;
+    }
+    if (p->sound && !audio_ready(s, g->signals))
+        return 1;
+    int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd >= 0)
+        close(fd);
+    stage("app-start");
+    result = play(g, s);
+    stage("app-returned");
+    append_log();
+    return result == DECLINED ? 1 : result;
+}
+
+enum { PACKAGE_IS_MENU = 24 }; /* no exit status of an app's or a signal's */
+
+/* word: the menu row's, "" for the plain one. Without a word it opens path. */
+static int run_package(const char *id, const char *word, const char *path)
+{
+    static struct game g = { .app = PACKAGE, .kiosk_fd = -1 };
+    static struct package p;
+    struct scope s = {0};
+    char text[256];
+    struct timespec t;
+    int why = package_open(&p, id, word);
+    if (why != PACKAGE_READY) {
+        package_say(&p, why == PACKAGE_ABSENT ? "%s IS NOT ON THIS CARD" : why == PACKAGE_PART ?
+                    "%s NEEDS A PART OF BIRDOS" : "%s IS DAMAGED", why == PACKAGE_PART ?
+                    "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN IN THE APP STORE.");
+        return 1;
+    }
+    /* Opening a theme's row means choosing it: the supervisor asks. */
+    if (package_menu(&p))
+        return PACKAGE_IS_MENU;
+    if (!package_whole(&p)) {
+        package_say(&p, "%s IS NOT COMPLETE", "ITS DOWNLOADS ARE MISSING.\nFINISH THEM IN THE APP STORE.");
+        return 1;
+    }
+    g.package = &p;
+    snprintf(g.path, sizeof(g.path), "%s", path ? path : "");
+    if (!package_folders(&p) || !named(&g, &t) || (g.signals = own_signals()) < 0) {
+        package_say(&p, "%s CAN NOT START", "THE CARD COULD NOT BE WRITTEN.");
+        return 1;
+    }
+    snprintf(g.log, sizeof(g.log), LOGS "/app-%s.log", p.id);
+    snprintf(text, sizeof(text), "version=3\nsession_token=%s\n", g.token);
+    if (!store(g.lease, text))
+        return 1;
+    int in = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    int log = open(g.log, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644), old = dup(1);
+    if (in >= 0 && log >= 0) {
+        dup2(in, 0);
+        dup2(log, 1);
+        dup2(log, 2);
+    }
+    printf("app=%s word=%s mount=%s kind=%s\n", p.id, p.word, p.dir, p.window ? "window" : "screen");
+    hook_quiet(p.id);
+    unlink(APP_CHANGED);
+    store(APP_OPEN, p.id);
+    int result = package_session(&g, &s);
+    sd_bus_flush_close_unref(s.bus);
+    int stopped = interrupted(&g, 0);
+    unlink(APP_OPEN);
+    if (p.window)
+        unlink(OSD);
+    kiosk_stop(&g);
+    /* It may have left Wi-Fi on. This ends once nobody holds it, and the menu
+     * does not wait for that. */
+    if (present(BIRD_RUN "/network-request") && !access(APP_PHONE, X_OK))
+        spawn((char *const[]){ APP_PHONE, "off", NULL });
+    hook_waiting(p.id);
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    printf("Bird app result=%d uptime=%lld.%02ld\n", stopped ? stopped : result, (long long)t.tv_sec,
+           t.tv_nsec / 10000000);
+    fflush(stdout);
+    if (old >= 0) {
+        dup2(old, 1);
+        dup2(old, 2);
+    }
+    /* The exit chord, a shutdown and standby's own end are no crash. A program
+     * that ignored the chord for four seconds ends with 137. */
+    if (stopped)
+        result = stopped;
+    else if (result && result != 129 && result != 130 && result != 137 && result != 143)
+        package_say(&p, "%s STOPPED", "IT ENDED BY ITSELF. WHAT YOU\nSAVED IN IT IS STILL THERE.");
+    while (unlink(g.lease) && errno != ENOENT)
+        usleep(250000);
+    return result == PACKAGE_IS_MENU ? 1 : result;
+}
+
+/* bird-scope app REQUEST: one line, the address of a menu row. */
+static int run_app(const char *request)
+{
+    char text[64];
+    ssize_t n = load(request, text, sizeof(text));
+    unlink(request);
+    if (n < 2 || text[n - 1] != '\n')
+        return 2;
+    text[n - 1] = 0;
+    char *word = strchr(text, '/');
+    if (word)
+        *word++ = 0;
+    if (!app_id_ok(text) || (word && !app_word(word, strlen(word))))
+        return 2;
+    return run_package(text, word ? word : "", NULL);
+}
+
+static bool package_sound(const struct package *p)
+{
+    return p->sound;
 }
 
 /* Finish for an owner that died. The supervisor calls this before it lets
@@ -1233,6 +1460,7 @@ static int recover(void)
             close(lock);
         }
         bird_perf_end();
+        unlink(APP_OPEN);
         unlink(path);
         printf("Bird content owner recovered pid=%d scope=%s\n", pid, running ? l.unit : "none");
     }

@@ -100,7 +100,7 @@ add about 650 compressed bytes to the archive. The 24 KB tool adds none.
 | 2. Check | Signature, build number, layout, loader, epochs, installed files, space on both volumes | Nothing written |
 | 3. Stage | Write SYSTEM and packs to DATA, then the boot tree to BIRD, under temporary names. Flush, reread, rename | Old build runs. A retry reuses only identical files |
 | 4. Place | Part of step 3: give KERNEL, archive and DTB one piece each on BIRD when any hole fits | Old build runs |
-| 5. Switch | Recheck both builds, then replace the selector last | Old or new build runs. A torn FAT entry needs a reader |
+| 5. Switch | Recheck both builds, then replace the selector last | [Old or new build runs](#power-cuts-between-two-writes). A torn FAT sector needs a reader |
 | 6. Try | Restart into the new build and use it | [Switch back](#switching-back) |
 | 7. Accept | Verify the new build, then delete the old trees and the incoming copy | Repeat accept |
 
@@ -142,7 +142,7 @@ unit, then `accept` and `revert` take only the key. It sends offline.py and
 the bundle over USB. BIRD becomes writable only at a private mount for that
 one command; `/flash` and the running release's binds stay read-only. The
 signature check is Python, because the handheld has no `openssl` command. It
-stops below 20% battery, on any loader but `fe50103b`, and on an `accept`
+stops below 20% battery, on a loader that is not [supported](#supported-loaders), and on an `accept`
 before the new build has run. It reports how many extents KERNEL has.
 
 Passed on a real read-only FAT volume in a Linux VM, including the clean
@@ -157,7 +157,7 @@ these units only. dani chooses another key before any public release.
 *Built 2026-12-22. Works on C the same day ([results](#on-c)). Not yet done with real hands.*
 
 A tester copies one `.birdupdate` file to the top of the games drive
-(BIRD-DATA), opens **Tools > Update** and confirms. Nothing looks for the file
+(BIRD-DATA), opens **Manage > Software > Updates** and confirms. Nothing looks for the file
 at boot or in the menu.
 
 | Step | What happens |
@@ -167,7 +167,7 @@ at boot or in the menu.
 | Ask | "Install this update?" with the version and commit. A installs, B cancels |
 | Check | Battery 30%, or 20% while charging. Free space on BIRD-DATA for two unpacked copies |
 | Install | Unpack to `Bird/incoming/update`, then [installing a build](#installing-a-build) steps 2 to 5 with `offline.py`. Remove the unpacked copy and the file. Restart |
-| Keep or go back | The next **Tools > Update** asks "Keep this new version?". A accepts it. B, then A, goes back and restarts. L2+R2 can also go back |
+| Keep or go back | The next **Manage > Software > Updates** asks "Keep this new version?". A accepts it. B, then A, goes back and restarts. L2+R2 can also go back |
 
 **What can never change after a build ships** is small: the menu entry, the
 signature check, the version comparison and the file format (a ZIP of the
@@ -195,7 +195,7 @@ file in a half-written build is now written again.
 build signed with `--packs alpha-layout.json` lists every pack and what each
 needs. An update drops only the parts a card left out
 ([the rule](CHOICES.md#what-an-update-keeps)). After choosing more, copy the
-same update file again and **Tools > Update** adds them. Builds without packs
+same update file again and **Manage > Software > Updates** adds them. Builds without packs
 work as before.
 
 Long checks show the amount read, so the screen never stands still. **Keep**
@@ -217,8 +217,58 @@ signed description on the card. An image without it cannot take updates.
 back, cancel, refusals, low battery and space, a damaged file, a replaced key
 and a death at every write.
 [check-update-guest.py](../tools/cloud/check-update-guest.py) runs it on an
-emulated card with real buttons and power cuts, with an Ubuntu kernel and
-Python rather than ours.
+emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 before
+2026-12-23) and Ubuntu's Python rather than ours.
+
+### Supported loaders
+
+`LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) lists the loaders
+a card may hold: `fe50103b`, which new cards get, `3b970cbb` (Loader 2, on A since
+2026-12-23), `3fa22401`
+([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), A's way back), and on `main` since 2026-12-23 `1c9d2aa6`
+(`next-b` with [bird-boot](../kernel/bird-boot/README.md), on no card). A build is signed for
+all of them. An install or repair needs the exact bytes of one, and a build signed for
+that one. Nothing in the updater writes a loader.
+
+Two rules since build 15:
+
+- Builds already on the card are not asked whether they were signed for its loader. The
+  running build stays a valid base, and going back stays possible, after a loader change.
+- The new build's half checks the loader, not the installed half. Builds up to 15 check it
+  first and know only `fe50103b`, so on Loader 1 or 2 **Tools > Update** refuses there before the
+  new build's code runs. Such a card takes its next update
+  [over the developer link](#over-the-developer-link), whose tool brings its own updater.
+
+**With `next-b` on the card**, by the build that is installed. All loaders end below 0.6 MB, and BIRD starts at 16 MB.
+Before that loader is written, a build that knows it should be installed, build 18 or later:
+
+| | 15 | 17 | 18 and later |
+| --- | --- | --- | --- |
+| Next build from Tools > Update | Refused | Works if no second build is on the card | Works |
+| Keep or go back in Tools > Update | Refused | Refused | Works |
+| The same over USB with `main`'s `bird-update.py` | Works | Works | Works |
+| Installing this very build again over USB | Refused, it is not signed for `next-b` | Refused, the same | Works |
+| `offline.py build-repair` in a reader, without `--loader` | Works, it can't see the loader | Works | Works |
+| L2+R2: go back, or repair from its bundle | Works, it never asks for the loader | The same, but it can't replace a [damaged SYSTEM](#two-files-on-one-block) | Works |
+
+Checked in the emulated console with `check-update-guest.py --link` for 15's and 17's updaters. The starts themselves went
+through bird-boot on the emulated board (`check-update-writes.py --bird-boot`, small builds): twice each from 43 power cuts in install, going back,
+keeping, and L2+R2's repair and going back, all without U-Boot's help. The real builds' files are not in that. An LZ4 kernel, as in
+builds up to 13, is U-Boot's to start, which `next-b` keeps behind bird-boot.
+
+Such a card is checked in the emulated console (2026-12-23) with
+`check-update-guest.py --link 607a8df1`: two old builds that carry build 15's own updater and
+are signed for the first loader only, on a card with the second. Random bytes of the real
+lengths stand in for both loaders. Build 15's **Tools > Update** refuses and changes nothing.
+Over the link, install refuses while an older build is there, accept removes that one, and
+install puts the new build beside build 15. Going back works from **Manage > Software > Updates** and over
+the link, and installing again after it. Keep and the update after that work from
+**Manage > Software > Updates**. Ten power cuts, in accept, install and keep, each end in the kept build
+after the same steps again. All of it passed again on Linux 7.0.11 with the
+[power-cut fix](#power-cuts-between-two-writes).
+
+A reader install or repair with `offline.py` can't see the loader. Name it with `--loader`
+when it is not `fe50103b`.
 
 ### On C
 
@@ -229,7 +279,7 @@ framebuffer.
 
 | Check | Result |
 | --- | --- |
-| Tools > Update without a file | "No update file found". B returns to the same menu row |
+| Manage > Software > Updates without a file | "No update file found". B returns to the same menu row |
 | A file signed with another key | "This update can not be used, signature verification failed" |
 | Install from a 313 MB file | 61 s from A to the new build answering over USB, n=1. The file and the unpacked copy are gone |
 | Go back | 37 s, n=1 |
@@ -244,11 +294,11 @@ real power cut, and L2+R2 on a trial build made by this path.
 
 The full list (layout A, two test-key builds assembled with `--signed`):
 
-1. Tools shows UPDATE. With no file it says so, and A or B returns to the menu.
+1. Manage > Software shows UPDATES (Tools > UPDATE up to build 15). With no file it says so, and A or B returns to the menu.
 2. Copy the file to BIRD-DATA from a Mac, install it. The screens are readable
    and upright, A and B match the printed buttons, the console restarts into
    the new version. Time it, and note the free space used.
-3. Tools > Update: keep it. Repeat with another file and go back instead.
+3. Manage > Software > Updates: keep it. Repeat with another file and go back instead.
 4. Pull power once during "Installing", start, run it again.
 5. A file signed with another key is refused. L2+R2 on a trial build offers to
    go back.
@@ -262,7 +312,8 @@ Available from step 5 until step 7. Reselect the old build by replacing the
 selector, after checking the old build's files. Three ways in, in this order:
 
 1. The running new build, from the update screen or over SSH.
-2. L2+R2 at power-on, if the new early archive runs. When two builds are
+2. L2+R2 at power-on, if the new early archive runs. It goes back only to a build with a
+   lower number, and only while the current build's files are intact. When two builds are
    present, the [rescue tool](#rescue-tool) offers to go back before the card
    is exported.
 3. A Linux card reader, using today's `revert`.
@@ -284,7 +335,7 @@ cannot be used, the running system can do the same when it still starts.
 | Power cut during the switch | Old or new build starts. Rarely, neither | Reader repair if the selector or FAT is damaged |
 | New kernel fails before Linux | Up to two safe retries of the same build, then a stop | Reader, switch back. See [loader options](#loader) |
 | New kernel hangs in Linux before the early archive's rescue check | Dark or frozen screen, or repeated restarts: a panic restarts the same build after 5 s, and the loader's watchdog covers only the time until Linux takes it over | Reader, switch back |
-| New SYSTEM does not mount or storage never becomes ready | Boot stops with a recorded reason, or the [early watchdog](../kernel/rocknix/stock-root/bird-early.sh) logs and powers off after about 30 s | L2+R2, switch back or repair |
+| New SYSTEM does not mount or storage never becomes ready | Boot stops with a recorded reason, then the [early watchdog](../kernel/rocknix/stock-root/bird-early.sh) shows a message, keeps a record and powers off within about 50 s (on `main`, not in build 13) | L2+R2, switch back or repair |
 | Menu works, a game or service does not | A regression | Switch back before acceptance, a newer build after it |
 | Boot file in `bird/` damaged later | Boot stops and writes `bird-loader-failure.txt` | L2+R2, repair |
 | SYSTEM damaged later | Read errors or failed launches. Boot does not detect it | "Check this build" on request, then repair |
@@ -310,6 +361,10 @@ one or deletes a build. Those stay in `offline.py`.
 - **Hold L2+R2 with an update on trial.** It shows the previous build: A goes
   back and restarts, B connects to a computer. No answer for 60 s means B.
   The old build is checked completely before the selector changes.
+- **With an [added theme](FRONTENDS.md#choosing-one-and-keeping-it) chosen it asks first "START WITH THE BIRDOS MENU?"** (host-tested, not in build 17).
+  A writes the build's own signed start file and restarts. The build's description, that file and the build's own start
+  archive are checked for this. A start with a theme never reads that archive, so nothing else would notice damage to it
+  before our menu needed it. Then nothing changes, and the card is offered to a computer for a repair.
 - **Eject after copying the exact bundle to `Bird/incoming/<id>/`.** It checks
   the signature, that the bundle is the running and selected build with the
   same options, the space, and every replacement byte. Only then does it write
@@ -333,7 +388,7 @@ and selections, low space and ambiguous names.
 [check-rescue-guest.py](../tools/cloud/check-rescue-guest.py) runs the shipped
 AArch64 program on an emulated SD card with FAT32 and exFAT: repair, both
 buttons, and power cuts inside each write and after each point of no return.
-The kernel there is Ubuntu 6.8, not ours, and USB export is not emulated.
+The kernel there is Linux 7.0.11 without our other drivers, and USB export is not emulated.
 
 **Rare standstills in these guests came from the emulator, not from birdOS.**
 About one run in fifty stopped for good, always at another point. One was caught
@@ -364,6 +419,10 @@ for k in release spare; do
 done
 cat birdos-release.pub birdos-spare.pub > birdos-trust.pubs
 ```
+
+For `tools/system/release.sh` put an empty file named `release` in the keys folder beside them. It gives the build the
+settings people start with ([Auto sleep](RECENT_GAMES.md#going-on-after-power-off)), and two keys without it are refused.
+The development keys never get that file.
 
 Keep the spare somewhere the release key never goes, and back both up.
 
@@ -398,6 +457,201 @@ rescue tool the new pair. Until it is accepted, the trust file given to
 5. A bundle signed with another key: red screen, card returned, no change.
    One signed with the spare: repaired.
 6. Cold boot medians with and without the tool agree within variation.
+
+### Power cuts between two writes
+
+**Fixed in source on 2026-12-23, in no build yet.** Builds up to 15 have the fault, in their
+own go back too. Linux's FAT driver does not replace a file in one step on the card. A rename
+over an existing file first marks the old one's blocks free, and names the new ones one to
+three writes later. A power cut between the two, and then `fsck.fat -p -a`, the check at every
+start, left an **empty `extlinux.conf`: no start, and no help from L2+R2, only a card reader**.
+In the same way a new build's folder, or a kernel, could belong to nobody for a moment.
+
+What [offline.py](../kernel/rocknix/provision/offline.py) (install, go back, keep, repair) and
+[bird-rescue](../launcher/bird-rescue.c) (repair, go back) do now:
+
+- **Exchange, then delete.** A file that exists on BIRD swaps its name with the new one
+  (`renameat2`, `RENAME_EXCHANGE`), which frees nothing. After a sync the old file is deleted
+  under the scratch name. Both selectors are in the folder `extlinux`, whose few entries share one sector,
+  so the card takes the swap in one write.
+- **No second way.** Before the first change to BIRD two empty files are exchanged there.
+  If the system refuses, the update stops with "this system can not replace a file safely"
+  and nothing has changed.
+- **One sync for everything**, not the folder first. The folder alone put a name on the card
+  before the blocks it names.
+- **Tidy first.** Every run deletes what a cut left: the scratch files, and the `FSCK*.REC` files
+  in which the check at start keeps blocks without an owner.
+
+[check-update-writes.py](../tools/cloud/check-update-writes.py) proves it with Linux 7.0.11 and
+the updater and rescue tool as they are. It logs every card write of a run, then takes the
+card as a power cut after each of them would leave it, for file tables and folders after each
+512-byte sector. Each time the loader's three files, and after the start-up check the whole
+selected build on both volumes, must be there, and installing and keeping the update afterwards
+must end with exactly the right files:
+
+| Run | Cut points | Lost blocks, at most | Really started, twice each |
+| --- | --- | --- | --- |
+| Install | 51,424 | 65 KiB | 15: 9 old build, 6 new |
+| Install on a nearly full BIRD | 52,170 | 65 KiB | 15: 9 old, 6 new |
+| Go back, from Tools > Update or over USB | 16 | 0 | 14: 6 old, 8 new |
+| Install again after going back | 25,687 | 0 | 14: 8 old, 6 new |
+| Keep | 151 | 4 MB, the build being deleted | 3: all new |
+| Rescue tool, go back | 16 | 0 | 14: 6 old, 8 new |
+| Rescue tool, repair | 21,492 | 0 | 1, the repaired build |
+
+All of them passed on 2026-12-23. The real starts are the first and last write, every write
+while both selectors exist, and the one that loses most. Each goes through
+our own U-Boot proper on the emulated handheld ([README](../tools/cloud/README.md#update-writes)),
+Linux 7.0.11 and the early archive's own check of BIRD, which then hashes the whole build. Not in it:
+the first stage, BL31, birdOS's full kernel and the real builds' files. The Python was Ubuntu's; ours
+uses glibc 2.41, which has the same call.
+
+The code before the fix fails the same check. After a cut at one of three writes of a go back
+the card starts once, the check at that start empties the file, and the next start finds
+nothing. Its install could leave the whole kernel without an owner, and nothing ever deleted that.
+
+**With an added theme**, on `main` after build 17, at every card write too (guest, small builds, 2026-12-23):
+
+| Run | Cut points | Really started, twice each |
+| --- | --- | --- |
+| Choose a theme | 3,348 | 15: 9 our menu, 6 the theme |
+| Change to another | 3,396 | 14: 8 old, 6 new |
+| Renew an updated one | 3,394 | 14: 7 old, 7 new |
+| Back to our menu, in Themes | 74 | 13: 8 the theme, 5 ours |
+| Back to our menu, with L2+R2 | 16 | 14: 8 the theme, 6 ours |
+| Install a build, the theme chosen | 54,939 | 29: 10 old with the theme, 12 new with our menu, 7 new with the theme |
+| Keep, go back | 100, 28 | not started |
+| Rescue tool, repair | 22,105 | 1, the repaired build |
+
+Every cut leaves the old or the new choice, with its archive whole. After an install that is cut between the new
+start file and the theme's, the new build starts with our menu, and the theme has to be chosen again.
+
+What the check can't show: a real card may lose what it only cached, or tear a sector.
+
+**A folder without blocks on BIRD.** When Linux removes a folder on FAT, the file table reaches the
+card before the folder that named it. After a cut between the two, one pass of `fsck.fat` turns it into
+a folder without a cluster. Linux 7 reports that as damaged and makes BIRD read-only, so keeping,
+updating or choosing a theme stops with an error. It starts normally and no save or build is
+touched. The second pass deletes the folder, the third what is left of its long name, but the start ran
+one pass, so it took one or two more restarts. 73 of the 100 cuts of a small build's keep leave
+one, in builds 16 and 17 too. On `main` the check at start [repeats until it finds
+nothing](../tools/system/early-fatseal.c), and no cut leaves one. Only a start after a repair takes longer for it.
+
+**A folder Linux can't delete.** The entry of a new file on exFAT can span two sectors, and the
+second may follow much later. A cut between them leaves a file without a name: Linux neither
+lists it nor deletes its folder. No build or save is touched, but every later update stopped
+with "Directory not empty". That was 3 to 368 of about 51,400 cut points, different in every run,
+all while the update was unpacked. Such a folder now goes out of the way, to `Bird/.lost-1`, where a computer's
+disk check can repair it.
+
+A start file that is already empty needs a card reader, or the running build writing it again
+before the next restart. The Mac's older card sync (`bird-card-apply.sh`) still renames over the
+selector. Card mode uses it only for builds without the rescue tool.
+
+### Two files on one block
+
+Seen once, on C, 2026-12-23. exFAT keeps a file's name and its blocks' "used" marks in
+different places. During a series of hard resets a log's name reached the card and its
+mark did not, so the next file, build 13's SYSTEM, got the same block. Days later the
+routine log cleanup deleted the log, which marked the block free under SYSTEM, and an
+update file took it. Build 13 was damaged. No save or game was: 2,338 files read from the
+card matched earlier copies. How the mark got lost was not reproduced then (25 tries).
+
+**How it happens** (guest, Linux 7.0.11): Linux writes changed blocks out in the order they lie
+on the card. A file made while that runs can have its name written now and its mark, which lies
+earlier, only the next time around. While an update was unpacked that lasted for about 19,700 of
+51,442 cut points. The builds' own files were never affected, because each is synced before it
+gets its name.
+
+**What it did to an update** (guest, builds 15 and 16 as first cut): after such a cut and a
+restart, a new folder of saves got the blocks of `Bird/incoming/update`, which then listed the
+same files. Opening Tools > Update deleted that folder, and with it all 200 test saves. Build 15
+deleted it before any check, the next one right after refusing. `bird-update.py install` began with the same deletion.
+
+**Names first, then blocks**, on `main` after build 17. Linux flushes the free-space map before the folder that
+names a deleted file, and frees the blocks only when the last user closes it. So `offline.erase`, and the rescue tool,
+hold what they delete open, delete it, flush, and close it. After a cut the names are gone and at worst the space of one
+old build is lost until a disk check. On BIRD, where a theme's archive is deleted, the next choice or update gives it back. Files are written the other way round: their full length is on the card before
+anything fills them. Now no cut point leaves a name that leads to free blocks (guest, small builds, cut at every write),
+and [check-update-writes.py](../tools/cloud/check-update-writes.py) fails if one does:
+
+| Run | Cut points | With such a name now | Before |
+| --- | --- | --- | --- |
+| Remove build 13 while 15 runs, over USB, a card like A's | 113 | 0 | 4 of 151 from Tools > Update |
+| Install | 42,837 | 0 | 5 with only the deletion changed |
+| Rescue tool, repair | 20,668 | 0 | 1 with only the deletion changed |
+
+Of A's case 20 cut points were played on with 120 new saves: all 120 right, also after `fsck.exfat -y`, after
+removing 13 again, and after a second `fsck.exfat -y`.
+
+**Which volume is which.** Up to build 17 (and in 18 without its own commit for this) the updater and the rescue tool ask a file whether it is on FAT with a
+question that exFAT answers too since Linux 6. So replacing a file that still exists on BIRD-DATA tried an exchange,
+which exFAT refuses: the L2+R2 repair of a damaged SYSTEM stopped with "could not write ROCKNIX-SYSTEM" and changed
+nothing there. A missing file was repaired, which is all the check had tried. Now the volume's own number decides, and
+the check damages one file and removes another. Installing, keeping and going back never replace a file there.
+
+**The rule for what is left:** an update's own temporary files with such a fault (`Bird/incoming`,
+`Bird/runtime/.*.installing` and `.*.deleting`) are never deleted. They are renamed to `Bird/.lost-1`, which frees
+no block, and nothing reads or deletes them again. The updater, `bird-update.py` and the check
+after every start all do this first. Then the update goes on. The space, at most one unpacked
+build, comes back with a computer's disk check. Unpacking also sets each file's length and syncs
+before it fills the file, on the handheld and over USB. That cut the dangerous state from 25,235
+of 51,392 cut points of an install over USB to 7 of 51,452. From each of those 7, with 120 new
+saves made first, the next install finished and no save was lost.
+
+**`Bird/.lost-1` can still share blocks with saves made after the cut. Copy the saves to a computer
+before any repair of that card.** A disk checker gives a shared block to one side and empties the other. With build
+17's updater, a cut in "keep" and 120 new saves, `fsck.exfat` sided with `.lost-1` and emptied the whole
+folder `ROMS/GBA`, 60 saves (guest, small builds). macOS's and Windows' checkers were not tried. macOS may check a
+card on its own. **The way back:** copy the saves off over USB or Wi-Fi, repair the card, copy them back. At both cut
+points tried all 120 were right then, the card had no fault left, and the updater worked on it again. Never delete that
+folder by hand before the repair.
+
+**Keeping the new build** had the same fault while it deleted the old one, for 4 of 151 cut points.
+All 120 new saves were still right on the handheld, but build 16's updater then stops, and the repair it asks for
+emptied one save at two of the four. So copy the saves to a computer before any repair. After build 16
+the old build is renamed to `Bird/runtime/.NAME.deleting` first, which counts as temporary. From
+every such cut point tried, "keep" then finished and no save was lost.
+
+Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
+one bad stop until a repair tool clears it, so that message is no sign either.
+
+**Half a name.** With the full-size builds 1 of 1.2 million cut points falls inside the name of
+the new build's signature, because the entry spans two sectors. In the guest main's updater, which
+installs as build 16's does, was used on that card after 120 new saves: the build is complete and
+no save was lost. Linux never opens or deletes such an entry and gives the places after it to the
+next file. The card check in build 16 skips those places too, so it can miss a file or stop with
+a fault that isn't there. It follows Linux's rule on main, for the build after 16.
+
+**A file between two folders.** At 1 of those cut points a file of the new build has left the
+staging folder's top and not reached its subfolder: 12.6 MB on BIRD without an owner. The check at
+start keeps it as `FSCK*.REC` and the next update run deletes that. Tried on that card too, no save
+lost. The normal update with build 16's updater was judged at all 1,224,931 card writes this way,
+in the guest with stand-in builds of the real sizes.
+
+[card_map.py](../kernel/rocknix/provision/card_map.py) reads every file's blocks and compares
+them with the marks. It only reads, and believes a fault only if a second look agrees.
+**Source only, in no build yet:**
+
+- **The updater** runs it before it asks, installs, keeps or goes back, and stops with
+  "copy saves off, then check on a computer". So does `bird-update.py`. The copy matters: a disk checker gives a shared
+  block to one of the two files and empties the other. With build 16's updater, after a cut in "keep" and 120 new saves, all
+  120 were right until the repair, then `fsck.exfat` emptied one at two of four cut points (guest, small builds).
+  Builds up to 17 still say "check the card on a computer first".
+- **After every start** it runs in the background after the library list, before old logs are
+  deleted. A small file (up to 16 MB, so every ordinary save) whose mark is missing is
+  written again on blocks of its own. Any other fault keeps the old logs and is written
+  to `card-check.log`. It is not limited to starts after a power loss, so that a missing
+  mark is found before many files are written.
+
+It takes 0.3 to 0.5 s on C and A, 1.4 s the first time, at idle priority and never before the
+menu. A save rewritten this way was checked on a Linux volume with the real driver, at three
+places for the missing mark, and `fsck.exfat` called the card clean afterwards.
+What it can't do: a block that two files already share needs a person, because one of them
+has lost data. A fault made and used within one session is found only at the next start.
+
+**Owed on a handheld:** the check's log after a start, and that a game started at that moment
+is not slower.
 
 ## Cost on a normal boot
 
@@ -464,25 +718,76 @@ affects storage readiness, not necessarily the menu. No 2 KiB layout has been
 tested, and 128 MiB with 2 KiB clusters has too few clusters for FAT32.
 An update cannot resize BIRD, so this choice is fixed once reflashing ends.
 
-## Where this stopped
+## Ready for the next build
 
-Development paused on 2026-12-22 with nothing half done. Everything below is on
-`main`, and none of it is on a handheld: A and C run build 13, B build 12.
+This passed on a host and in emulated consoles, and then went to A and C as build 15 on
+2026-12-23. Run again on 2026-12-23:
 
-- **Tested on a host and in emulated consoles:** signed optional parts, the counter
-  while unpacking, a faster keep, and the kernel's place on BIRD.
-- **The rescue tool with parts** passed all 12 cases twice: with parts only in the
-  waiting build, and in both. The five cases that an emulator stall had skipped
-  (stops at kernel writing, tree complete, selector writing, cleanup, bundle gone)
-  are included. That run used `check-rescue-guest.py` with `sign_build(packs=...)`,
-  a `choices.txt`, a missing part and a damaged one. The script is not in the
-  repository but in the project's files, under `update-guests`. `check-update-guest.py` and `check-rescue-guest.py` cover the rest.
-- **To run the emulated checks again:** an Ubuntu 24.04 arm64 kernel 6.8 `Image`, its
-  modules `cqhci`, `sdhci`, `sdhci-pci`, `nls_iso8859-1` and `exfat` in that order, a
-  static arm64 BusyBox, and for the updater an unpacked arm64 Python 3.12 with OpenSSL.
-- **Next:** sign the next build with `--packs`, install it on C through Tools > Update
-  and run the [checks owed](HANDHELD_CHECKS.md). Then the placement comparison and
-  L2+R2 on a disposable card.
+| Check | Result |
+| --- | --- |
+| `check-update-writes.py`, a cut after every card write, with the [power-cut fix](#power-cuts-between-two-writes) | All seven runs passed |
+| `check-update-guest.py`, with a nearly full BIRD and every power cut | All 17 steps passed on Linux 7.0.11 |
+| `check-rescue-guest.py`, the same | 15 of 15 on Linux 7.0.11 |
+| The cards as they are: build 12's and build 13's own updater, a newer trial they went back from beside them, then a build like the next one, with FOLLOWS at a floor | Installs, removes the trial, kernel in one piece. Go back and keep pass, and so do 3 power cuts each |
+| The rescue tool with optional parts | 12 of 12 in both variants on 2026-12-22, before the power-cut fix |
+
+### Installing it, one handheld at a time
+
+Build with `release.sh` as it is, FOLLOWS 3, a build number no card has seen. It signs
+without `--packs`, so every card gets everything. Its complete guest start has to pass
+before any handheld gets it. `KERNEL` in the build must start with the bytes `28 b5 2f fd`
+(zstd). A card that is written fresh needs none of the steps below.
+
+1. Note the running build, the battery (at least 30%, or 20% while charging) and free
+   space: twice the update file plus 64 MB, beside the file itself. List the sizes and
+   sums of saves and settings.
+2. Copy the `.birdupdate` file to the top folder of BIRD-DATA over SSH, never through
+   macOS on BIRD.
+3. Manage > Software > Updates, with [unit-ui.py](../tools/system/unit-ui.py). Take a shot before
+   every press, because the first question depends on the card:
+   - "KEEP THIS NEW VERSION?" means an older build is still beside the running one.
+     A deletes it and goes on.
+   - "INSTALL THIS UPDATE?" A installs. On A this comes at once: the trial that does not
+     start is newer than build 13, so it is not offered, and the install removes it.
+4. The number under "INSTALLING" rises while it unpacks. The unit restarts by itself.
+5. Check:
+   - `/proc/cmdline` names the new release, and the menu, a game and its save work.
+   - `grep 'bird update' /storage/bird-data/Bird/log/stock-root-supervisor-*.log` says
+     `kernel pieces: 1` and `result=10`. More pieces is only slower, not a fault.
+   - The same count, read again from the card:
+     `cd /flash/bird-releases/RELEASE/update && python3 -B -c 'import offline, pathlib; print(offline.kernel_pieces(pathlib.Path("..")))'`
+   - Only the old and the new build are in `Bird/runtime` and `bird-releases`, no
+     `.installing` folder, no `Bird/incoming/update`, and the update file is gone.
+   - Saves and settings are the same as before, and `bird-bench.py boot` is no slower.
+     Measure from the second start: the first one after an update checks all of BIRD
+     ([the FAT gate](BOOT_STAGES.md#next-boot-work)).
+6. On C only, once: Manage > Software > Updates, B, then A goes back to build 13. Check it started,
+   copy the file again and install again.
+7. After all checks on a unit: Manage > Software > Updates, A keeps the build and deletes the old one.
+   Time it: it no longer reads the old build. L2+R2 cannot go back after this.
+
+If a unit does not come up, stop there and don't touch the next one. Holding L2+R2 at
+power-on and pressing A goes back, and needs a person.
+
+**PortMaster.** Ports open only when the marker in `ROMS/Ports/PortMaster` holds the digest of
+the build's `portmaster-provider.manifest.tsv`. Any other marker makes `prepare-ports.sh`
+stop, keep the folder and say so on the screen, so a build that changes this file locks PortMaster and every
+port on cards that have it. Build 13 and 607a8df have the same file. Before it ever
+changes, accept the older digests as well.
+
+### What waits, and why
+
+- **Optional parts.** Installing them works, and [the launch path](CHOICES.md) that loads
+  one is built, but no handheld has run it. Signing with `--packs` waits until launches
+  from a part are measured on one. Until then every card gets everything.
+- **Fresh against updated start-up:** no longer needed. One piece is what a fresh card has.
+- **By hand:** a real power cut, the picture the right way up, the printed buttons, and
+  L2+R2 on a unit ([checks owed](HANDHELD_CHECKS.md)).
+
+To run the emulated checks: a Linux 7.0.11 `Image` made
+[as described](../tools/cloud/README.md#update-writes), a static arm64 BusyBox, and
+for the updater an unpacked arm64 Python 3.12 with OpenSSL. The scripts that fetch these
+and play the cards as they are sit in the project's files, under `update-guests`.
 
 ## Order of work
 
@@ -509,8 +814,7 @@ Each step is useful alone and needs neither deferred decision.
 3. **Move the USB slot** to owner data. Check that B and C manifests match.
 4. **Rescue tool.** *Host and guest stages done 2026-12-21*, see
    [rescue tool](#rescue-tool). Next: L2+R2 on a disposable card.
-5. **Placement**: [done in the emulated console](#installing-a-build). Left: the
-   fresh-versus-updated boot comparison on C.
+5. **Placement**: [done in the emulated console](#installing-a-build).
 6. **Physical tests** on a disposable card: power cuts around the switch and
    accept, full and fragmented volumes, a SYSTEM that will not mount and a
    kernel that will not start.

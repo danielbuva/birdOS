@@ -457,8 +457,7 @@ To exercise the packaged loader, supply the matching uncompressed Image
 and the build directory containing `card/` and `deploy-manifest.tsv`.
 
 ```sh
-python3 kernel/rocknix/trim/check-release-boot.py "$IMAGE" "$OUTPUT" \
-    --system-root kernel/work/rocknix-system-exact-20260701
+python3 kernel/rocknix/trim/check-release-boot.py "$IMAGE" "$OUTPUT"
 ```
 
 Linux unpacks the packaged gzip bytes followed by a separate test archive.
@@ -497,13 +496,8 @@ requires the loader to unwind and
 name the damaged file. New overlays also exercise on-demand recovery
 progress and cursor helpers.
 
-Include `--system-root` for release validation. The guest runs first setup
-using the extracted SYSTEM BusyBox, libc and libm, catching the `041322`
-failure that passed the loader-only check. It checks that the library path
-stays out of PID 1. For releases with `bird-policy-check` the guest verifies
-both policies, tests symlink rejection and removes the guest's SYSTEM
-BusyBox before repeating the configured path through swap setup. It uses
-temporary files and stubs the image mounts and library binds.
+The guest also runs the release's `mount-storage.sh` with the image mounts and
+library binds stubbed. It has to work with the archive's own tools.
 
 The exFAT mount and its image files are simulated. The check stops before
 switch_root and cannot verify display output, input, card activation,

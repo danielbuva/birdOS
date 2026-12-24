@@ -1,0 +1,50 @@
+From: nuubOS <nuubos@localhost>
+Subject: [PATCH] panfrost: keep a BO's CPU mapping while it is in the BO cache
+
+panfrost_bo_unreference() unmapped every BO before putting it in the
+cache, so each reuse of a cached BO paid an mmap, the page faults of
+touching it again and, at its next release, a munmap. Batch pool slabs
+are released and fetched again every frame: Flycast (Dead or Alive 2) on
+Mali-G31 spent ~11 % of its rendering thread in mmap, munmap and the
+faults. The mapping now stays until the BO is freed (cache eviction,
+including a BO the kernel purged while evictable: making it unevictable
+fails and it is freed).
+
+Signed-off-by: nuubOS
+
+Source: nuubOS 7be237d327576ab97c873c89740e2e602ea515cb, Mesa 0004.
+Adapted to Mesa 24.0.9 src/panfrost/lib/pan_bo.c; no cache policy or fence changes.
+The timing above is the upstream author's, not a birdOS measurement.
+---
+--- a/src/panfrost/lib/pan_bo.c
++++ b/src/panfrost/lib/pan_bo.c
+@@ -111,6 +111,8 @@
+    return bo;
+ }
+ 
++static void panfrost_bo_munmap(struct panfrost_bo *bo);
++
+ static void
+ panfrost_bo_free(struct panfrost_bo *bo)
+ {
+@@ -118,6 +120,9 @@
+    struct pan_kmod_vm *vm = bo->dev->kmod.vm;
+    uint64_t gpu_va = bo->ptr.gpu;
+ 
++   /* A cached BO keeps its CPU mapping until it is freed. */
++   panfrost_bo_munmap(bo);
++
+    /* BO will be freed with the sparse array, but zero to indicate free */
+    memset(bo, 0, sizeof(*bo));
+ 
+@@ -437,8 +442,8 @@
+     * lock, let's make sure it's still not referenced before freeing it.
+     */
+    if (p_atomic_read(&bo->refcnt) == 0) {
+-      /* When the reference count goes to zero, we need to cleanup */
+-      panfrost_bo_munmap(bo);
++      /* Keep the CPU mapping until eviction or final free. Cache reuse
++       * still waits and requires make_unevictable to succeed. */
+ 
+       if (dev->debug & (PAN_DBG_TRACE | PAN_DBG_SYNC))
+          pandecode_inject_free(dev->decode_ctx, bo->ptr.gpu,

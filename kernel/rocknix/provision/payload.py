@@ -16,6 +16,9 @@ RUNEMU_SHA = "9d654a46b310045788808700597e9c00d99ca5730ed0ca95e426e02c33fc30f5"
 sys.path.insert(0, str(ROCK))
 from storage_seed import digest, ENV, TREE
 
+# 1 opens the data partition beside the whole release check (two_lines.py). Has run on no handheld.
+TWO_LINES = 0
+
 
 def run(*cmd, **kwargs):
     subprocess.run(cmd, check=True, **kwargs)
@@ -213,12 +216,25 @@ def trust_updates(public, card, rows):
     rows.append(["file", name, "644", str((card/name).stat().st_size), digest(card/name)])
 
 
-def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None):
+def trust_apps(public, card, rows):
+    """The keys the app store accepts, never those of a build (docs/APPS.md)."""
+    from offline import public_keys
+    if set(public_keys(card/"update/trust.pubs")) & set(public_keys(public)):
+        raise ValueError("apps need keys of their own")
+    name = "update/apps.pubs"
+    shutil.copyfile(public, card/name)
+    rows.append(["file", name, "644", str((card/name).stat().st_size), digest(card/name)])
+
+
+def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None, apps_key=None,
+                    release_build=False):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
     rescue_key is a PEM file of the public keys (release and offline spare) a
-    layout A release trusts for repairs."""
+    layout A release trusts for repairs. release_build is for people: it only
+    changes what a setting is until someone chooses (Auto sleep)."""
     overlay = work/"overlay"
+    init_script = overlay/"bird-init-shell" if (overlay/"bird-init-shell").is_file() else overlay/"init"
     hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
     device = "/dev/mmcblk0p" + str(parts["DATA"].index)
     contract = card/"bird/bird-device-contract.tsv"
@@ -229,6 +245,8 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
             import rescue
             rescue.install(rescue_key, work/"rescue", card, overlay, rows)
             trust_updates(rescue_key, card, rows)
+            if apps_key is not None:
+                trust_apps(apps_key, card, rows)
     elif rescue_key is not None:
         raise ValueError("the rescue tool supports layout A only")
     change(contract, "/dev/mmcblk0p6", device)
@@ -244,16 +262,24 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         change(mount, "/birddata/MUOS/runtime/ROCKNIX-STORAGE", target)
         change(mount, '"loop,rw,noatime"', '"rw,noatime"')
         # The bind target now names a block device, so skip loop setup.
-        change(overlay/"init", '"ro,loop" squashfs', '"ro" squashfs')
+        change(init_script, '"ro,loop" squashfs', '"ro" squashfs')
     elif "ROOTFS" not in parts:
         change(contract, "/dev/mmcblk0p5", "/birddata/" + STORAGE)
         change(hook, "MUOS/runtime/ROCKNIX-STORAGE", STORAGE, 2)
         change(mount, "MUOS/runtime/ROCKNIX-STORAGE", STORAGE)
+    if TWO_LINES and "SYSTEM" not in parts and "ROOTFS" not in parts:
+        import two_lines
+        two_lines.apply(hook, mount)
     private = work/"launcher"
     private.mkdir()
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
-    for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h", "bird-menu-dim.h"):
+    for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h", "bird-menu-dim.h",
+                 "bird-battery-policy.h", "menu.generated.h", "bird-menu-tree.h",
+                 "bird-pictures.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
+    shutil.copyfile(ROOT/"apps/scraper/bird-art.h", private/"bird-art.h")
+    if release_build:
+        change(private/"bird-launcher.c", "#define BIRD_RELEASE_BUILD 0", "#define BIRD_RELEASE_BUILD 1")
     run(sys.executable, ROOT/"generate-device-contract.py", contract, private/"bird-device-contract.h")
     empty = work/"empty"
     empty.mkdir()
@@ -264,7 +290,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         run("sh", ROCK/"build-bird-local-binary.sh", "--build", variant+"-launcher",
             "--object", work/(variant+".o"), "--output", output,
             env=dict(ENV, BIRD_LOCAL_LAUNCHER_DIR=str(private)))
-    for path in (hook, mount, overlay/"init", overlay/"bird-card-mode.sh"):
+    for path in (hook, mount, init_script, overlay/"bird-card-mode.sh"):
         run("bash", "-n", path)
     archive = work/"overlay.cpio"
     pack_overlay(overlay, archive)

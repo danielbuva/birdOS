@@ -2,17 +2,16 @@
  * Fixed RG34XX-SP power policy and low-battery warning.
  *
  * Freestanding AArch64 Linux: no libc, shell, configuration parser or
- * two-second status polling.  The process applies the one known idle policy,
- * then sleeps in ppoll(2) until the kernel reports a power-supply event.  The
+ * two-second status polling.  The process sleeps in ppoll(2) until the kernel reports a power-supply event.  The
  * reference driver has no capacity-change event. Keep its 40-second
  * discharging check for the 41-percent warning and reminders. The source
  * driver also notifies on gauge changes. Reconcile the charger on those
  * events and retain the powered ten-second fallback in the same loop.
  *
  * ROCKNIX's H700 profile disables charging LED changes, and both its charger
- * branch and default battery branch resolve to simple_ondemand.  Therefore a
- * power event never rewrites GPU policy here: runemu remains the sole owner of
- * application-scoped performance changes.
+ * branch and default battery branch resolve to simple_ondemand.  Therefore
+ * nothing here writes CPU or GPU policy: bird-ready sets it once at start and
+ * a launch owns its own changes.
  */
 
 #include "bird-battery-policy.h"
@@ -52,8 +51,6 @@ typedef signed long s64;
 #define GPU_MAX GPU_ROOT "/max_freq"
 #define BATTERY_STATUS "/sys/class/power_supply/battery/status"
 #define BATTERY_CAPACITY "/sys/class/power_supply/battery/capacity"
-#define CONTENT_KILL_DATA "/tmp/.process-kill-data"
-#define GPU_PERFORMANCE_LEVEL "/tmp/.gpu_performance_level"
 #define GREEN_LED "/sys/class/leds/green:power/brightness"
 #define RED_LED "/sys/class/leds/red:status/brightness"
 /* Present from before the standby worker blanks until after it has put
@@ -148,6 +145,24 @@ static long sys_bind(int fd, const struct sockaddr_nl *address, u32 length) {
 }
 
 static void sys_exit(int status) __attribute__((noreturn));
+
+/* The playtime journal (docs/PLAYTIME.md). */
+#define PL_OPEN(path, flags) ((int)sys_open(path, flags, 0644))
+#define PL_READ(fd, buf, n) sys_read(fd, buf, n)
+#define PL_WRITE(fd, buf, n) sys_write(fd, buf, n)
+#define PL_CLOSE(fd) sys_close(fd)
+#define PL_SYNC(fd) ((void)(fd))
+#define PL_APPEND (O_WRONLY | 02000 /* O_APPEND */ | O_CREAT)
+static void pl_now(long long *uptime, long long *epoch) {
+    struct timespec up = {0, 0}, wall = {0, 0};
+    syscall6(113, CLOCK_BOOTTIME, (long)&up, 0, 0, 0, 0);
+    syscall6(113, 0 /* CLOCK_REALTIME */, (long)&wall, 0, 0, 0, 0);
+    *uptime = up.sec;
+    *epoch = wall.sec;
+}
+#define PL_NOW(up, epoch) pl_now(up, epoch)
+#include "bird-playlog.h"
+
 static void sys_exit(int status) {
     syscall6(93, status, 0, 0, 0, 0, 0);
     for (;;) {}
@@ -262,35 +277,12 @@ static void log_file_value(const char *name, const char *path) {
         log_text("unavailable");
 }
 
-static void apply_initial_policy(void) {
-    int cpu_result;
-    int gpu_result;
-
-    /* A service restart must not overwrite runemu/player policy.  The exact
-     * content wrappers publish at least one marker while they own it.  Once
-     * the application contract exists, startup has applied or is about to
-     * apply the saved governor and a restarted worker has no default to set. */
-    if (path_exists("/run/bird/application-contract-ready") ||
-        path_exists(CONTENT_KILL_DATA) || path_exists(GPU_PERFORMANCE_LEVEL) ||
-        path_exists("/run/bird/content-session.pid") ||
-        path_exists("/run/power-fake-suspend-active.flag") || path_exists("/run/lid-closed.flag")) {
-        log_text("policy write=skipped-active-content ");
-        log_file_value("cpu_governor=", CPU_GOVERNOR);
-        log_text(" ");
-        log_file_value("gpu_governor=", GPU_GOVERNOR);
-        log_text("\n");
-        return;
-    }
-
-    cpu_result = write_text(CPU_GOVERNOR, "ondemand\n");
-    gpu_result = write_text(GPU_GOVERNOR, "simple_ondemand\n");
-
-    log_text("policy cpu_write=");
-    log_text(cpu_result == 0 ? "ready" : "failed");
-    log_text(" gpu_write=");
-    log_text(gpu_result == 0 ? "ready" : "failed");
-    log_text(" ");
-    log_file_value("cpu_governor=", CPU_GOVERNOR);
+/* bird-ready, or the start-up scripts when it hands over, sets the CPU and GPU
+ * policy, and a launch sets its own. This started beside them and once wrote a
+ * default over either. Without anyone's write Linux keeps its own defaults,
+ * full speed for the CPU and simple_ondemand for the GPU. */
+static void log_policy(void) {
+    log_file_value("policy cpu_governor=", CPU_GOVERNOR);
     log_text(" ");
     log_file_value("cpu_min_khz=", CPU_MIN);
     log_text(" ");
@@ -411,6 +403,10 @@ static void refresh_power_state(int log_mode) {
     now_low = discharging == 1 && capacity >= 0 && capacity <= LOW_PERCENT;
     low_state = now_low;
 
+    /* One mark per percent, so an empty battery costs at most that much of
+     * the playtime record. */
+    if (old_capacity >= 0 && capacity != old_capacity) bird_playlog('a', 0);
+
     if (!now_low && was_low && flash_phase) restore_leds();
 
     if (log_mode == 2 ||
@@ -428,6 +424,9 @@ static void refresh_power_state(int log_mode) {
 #define INPUT_LIMIT USB "input_current_limit"
 #define CHARGE_BEHAVIOUR BATTERY "charge_behaviour"
 #define CHARGE_FAULTS BATTERY "charge_faults"
+#define CHARGE_VOLTAGE BATTERY "voltage_max"
+#define CELL_VOLTAGE BATTERY "voltage_now"
+#define FULL_CHARGE_UV 4200000 /* the board tree's, as the driver sets it */
 #define MIN_INPUT 100000
 #define LINK_INPUT 500000
 #define POWERED_SECONDS 10
@@ -444,6 +443,7 @@ struct charger {
     int faults;
     s64 configured_ns;
     s64 cable_ns;
+    int armed, ready; /* the tick, and the ready marker */
 };
 
 static struct charger charge = {
@@ -745,30 +745,52 @@ static int settings_changed(int fd) {
     return changed;
 }
 
+/* The charger enable bit resets at power off, so the cap holds while off only
+ * through the charge voltage, which the chip keeps. It only ever goes down
+ * here. A cell above 104 percent of it would be reported as over-voltage. */
+static void lower_charge_voltage(void) {
+    int target = off_charge_uv(charge.settings);
+    int now = read_integer(CHARGE_VOLTAGE), cell = read_integer(CELL_VOLTAGE);
+    if (now <= 0 || cell <= 0) return;
+    while (target < now && cell > target + 120000) target += 100000;
+    if (target < now) write_number(CHARGE_VOLTAGE, target);
+}
+
+/* Every start's driver probe puts it back. This covers a restart of this
+ * service alone, and a probe whose write failed. Until it reads back full,
+ * every charger tick tries again. */
+static int restore_owed = 1;
+static void restore_charge_voltage(void) {
+    int now = read_integer(CHARGE_VOLTAGE);
+    if (now >= FULL_CHARGE_UV) restore_owed = 0;
+    else if (now > 0) write_number(CHARGE_VOLTAGE, FULL_CHARGE_UV);
+}
+
 static void charge_stop(int status) __attribute__((noreturn));
 static void charge_stop(int status) {
     syscall6(35, AT_FDCWD, (long)BATTERY_NATIVE_READY, 0, 0, 0, 0);
     if (charge.saved_input && value_is(USB "online", "1"))
         apply_input(NORMAL_INPUT);
     if (flash_phase || leds_owed) restore_leds();
+    if (!status) lower_charge_voltage(); /* SIGTERM: a shutdown */
     sys_exit(status);
 }
 
 static void charge_tick(int fd, int gauge_event) {
-    static int armed, ready;
+    if (restore_owed) restore_charge_voltage();
     int ok = update_charger(gauge_event);
     int monitor = !ok || charge.online;
-    if (monitor != armed) {
+    if (monitor != charge.armed) {
         int seconds = monitor ? POWERED_SECONDS : 0;
         struct itimerspec timer = {{seconds, 0}, {seconds, 0}};
         if (sys_timerfd_settime(fd, &timer) < 0) charge_stop(5);
-        armed = monitor;
+        charge.armed = monitor;
     }
-    if (ok && !ready) {
+    if (ok && !charge.ready) {
         long marker = sys_open(BATTERY_NATIVE_READY, O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
         if (marker < 0) charge_stop(5);
         sys_close((int)marker);
-        ready = 1;
+        charge.ready = 1;
     }
 }
 
@@ -877,7 +899,7 @@ static void run(u64 *stack) {
         log_text("charge policy=native\n");
     }
 
-    apply_initial_policy();
+    log_policy();
     refresh_power_state(2);
     if (discharging == 1) arm_timer(LOW_REMINDER_SECONDS, 0);
     if (native) charge_tick(events[CHARGE].fd, 0);

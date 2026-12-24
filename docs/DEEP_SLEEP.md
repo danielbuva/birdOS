@@ -38,6 +38,22 @@ card to measure starts. A and C are not touched.
 **What dani needs to do:** for USB, take B's card out, connect the cable, press
 power, put the card back when asked. For the card, be near the Mac's reader.
 
+## What it still needs besides the loader
+
+Checked against the source on 2026-12-23.
+
+| Needed | State |
+| --- | --- |
+| Standby that uses it | In every build, inert without the loader. Its checks also pass as AArch64 code, under user emulation (2026-12-23). A run in the AArch64 guest with a real kernel is still owed |
+| Kernel | Today's can suspend. The first trial uses it unchanged |
+| Display, panel pins, codec and second card off while asleep | [h700-sleep.patch](../tools/system/h700-sleep.patch) and overlay, in no build. Without them these stay clocked, so **the loss per hour has to be measured with them in**, or it looks worse than it is |
+| A game that still has a job on the GPU | Linux refuses to sleep and `bird-standby` tries five times, then saves and powers off as today. nuubOS waits for the job. Take that only if trial step 5 shows a refusal |
+| Wi-Fi card without power | Not taken. Wi-Fi is off when nothing uses it, but its 3.3 V supply stays on. nuubOS's patch 0104 cuts it. Second step, if the loss per hour is high |
+| Bluetooth after a wake | The driver turns the chip off and starts it again (source). A controller has to reconnect. Unchecked |
+| Limits | 12 hours, 10% battery and the 70% cap are written. 12 hours waits for the loss per hour |
+| Switch | `system.suspend.deep=0`. A row in the menu only once dani keeps it |
+| Licence | The stub's source has to ship with a release. dani's call |
+
 ## What it is
 
 Today's standby is software only: the game is frozen, the screen is off, the
@@ -79,7 +95,8 @@ The unit wakes itself once an hour with the screen off to look at the
 battery. After five refused sleeps in a row it powers off as today.
 
 **The 70% cap.** Deep sleep never starts on a cable. Before sleeping,
-`bird-standby` stops the charger and checks that it stopped. A cable wakes the
+`bird-standby` stops the charger and checks that it stopped, and looks once more
+right before sleeping, for a cable that arrived in between. A cable wakes the
 unit and `bird-powerstate` then applies its policy. If that wake ever failed,
 the battery would not charge at all, instead of charging past the cap with
 nobody watching. Without the native charge owner there is no deep sleep.
@@ -180,7 +197,8 @@ candidate:
   does not model electrical behaviour.
 - A full loader with this BL31 passes `fel-image.py`.
 - `check-standby.py` covers cable wake, repeated sleep, the reserve, the off
-  switch and the refusals, on x86 with a simulated `/sys`. The AArch64 guest run is still owed.
+  switch and the refusals, on x86 and as AArch64 code under user emulation, with a
+  simulated `/sys`. The run in an AArch64 guest is still owed.
 - The kernel patch applies to the exact 7.0.11 build tree and its files compile
   with warnings as errors. The rest of that kernel was not built. The overlay
   changes only the second card's supply and the panel's pins.

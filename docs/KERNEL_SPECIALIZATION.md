@@ -332,30 +332,156 @@ before `/init`. On C, with the canonical build:
 
 ### First light
 
-**Source analysis and an opt-in trial. No unit has run it.** The menu draws
-into memory about 0.2 s into the kernel, but the panel needs longer to show it.
-The generic panel driver resets the panel, sends its set-up, wakes it, waits
-120 ms, turns the picture on, waits 120 ms more and only then finishes the
-mode switch. So a start, and every switch that turns the panel off and on,
-pays both waits.
+**On for the build after 18 (`panel_early=1`), in no build yet.** Filmed on A at 240 pictures
+a second, from memory, 2026-12-24, one start each. Time the screen is dark:
 
-Mainline has its own driver for this controller
-(`panel-newvision-nv3052c.c`). It waits once: wake, picture on, then 120 ms
-before the backlight. The 120 ms is what the panel needs before it may sleep
-again, not before the next command, which takes 5 ms in the MIPI command set.
+| Wake | Light after the picture | Dark |
+| --- | ---: | ---: |
+| Linux, build 15's kernel | 120 ms | 867 ms |
+| Loader | 120 | 713 |
+| Loader | 60 | 655 |
+| Loader | **20** | **630** |
+| Loader | 0 | 638 |
 
-[h700-panel-light.patch](../tools/system/h700-panel-light.patch) does the same:
-5 ms instead of the first 120. `panel_light=1` in
-[kernel.sh](../tools/system/kernel.sh) applies it. It compiles without warnings
-in the full tree. Expected: the picture up to 115 ms sooner at every start, and
-115 ms less for each full switch. `bird-early.sh` turns the light on by itself
-before the panel is ready, so the risk is a white flash or a picture that
-fades in. That needs eyes ([check P2](HANDHELD_CHECKS.md#3-on-b-speed-and-power)).
+No flash, noise, stripes or second blink in any. So the original panel now waits 20 ms, and the revised one keeps
+its file's 120. Without a loader's wake the light comes about 115 ms sooner than today (estimate). In starts from memory the old
+picture shows shifted for 15 to 45 ms, with build 15's kernel too. Ordinary restarts don't have it: on this chip `sun8i_mixer_bind`
+neither resets nor clears the display engine, so it still holds the last kernel's layer. Owed: more filmed starts, and
+a start after switching off.
 
-If P2 passes, it becomes the default for the original panel. The revised panel
-has another controller and keeps both waits until one has been tried. Starting
-the panel in the loader, before Linux, could hide the rest, and belongs to the
-[loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
+The early wake alone [passes on the emulated board](../tools/cloud/README.md#boot-order-guest). Figures from A, 2026-12-23, n=5 each, kernel time:
+wake sent at 128 ms instead of 138, picture on at 250 (250 to 253) instead of
+263 (260 to 263), menu usable at 127 to 129 either way. Applications ready at a
+median of 790 ms either way, but two early starts were slow (850 and 930; the
+others 780 to 810). Slow starts of 870 also occur without the option (two of ten
+under Loader 2), so the cause is open. The menu
+draws into memory about 0.14 s into the kernel, but the panel needs longer to
+show it. The original panel's controller is an NV3052C, set up over a GPIO
+serial bus by the generic `panel-mipi` driver with the values of its panel
+file: reset 1 ms, wait 10 ms, about 190 set-up commands, wake, wait 120 ms,
+picture on, wait 120 ms. On C the driver binds at 111 ms and the first mode
+switch, which starts all of this, comes near 130 ms.
+
+The controller needs time after the wake before its picture is clean. Nothing
+else has to wait for that, so the lever is when the wake is sent. Mainline's
+driver for this controller (`panel-newvision-nv3052c.c`) waits 120 ms once,
+between picture on and backlight.
+
+[h700-panel-early.patch](../tools/system/h700-panel-early.patch), applied with
+`panel_early=1` in [kernel.sh](../tools/system/kernel.sh):
+
+- **Early wake.** Reset, set-up and wake run on a kernel thread when the driver
+  binds. The first mode switch waits only for what is left of the 120 ms. No
+  wait is shorter. `panel_mipi.early_wake=0` on the command line puts the wake
+  back into the mode switch, so one kernel measures both.
+- **Settable waits, for trials.** `panel_mipi.wake_ms=` and
+  `panel_mipi.light_ms=` replace the two waits. Without them the first is 120 ms and
+  the second 20 (original panel) or 120 (revised). `wake_ms=5` is what `panel_light=1` and its older patch
+  did, so the two switches exclude each other.
+- **What the panel says.** Half a second after the first picture the driver
+  reads the panel's power mode (0x10 awake, 0x04 picture on) and its self-test
+  and logs them with the times of the wake and of picture on. A unit can
+  report that without a person. It cannot report a flash or a wrong picture.
+
+Light on C, in kernel time (add 925 ms for the time from the loader's counter).
+Estimates from the log and the driver. The range is whether the light is
+already on when the picture comes (`bird-early.sh` switches it on by itself)
+or waits for the driver's second wait:
+
+| | Wake sent | Picture on | Light |
+| --- | ---: | ---: | ---: |
+| Today | about 160 ms | 280 | 280 to 400 |
+| Early wake | about 137 | 257 | 257 to 377 |
+| Early wake, shortest waits that could pass (5 and 0 ms) | about 137 | 142 | about 145 |
+| Wake in the loader ([proposal](BOOT_STAGES.md)) | before Linux | at the first mode switch, about 130 | about 140, with the menu |
+
+The early wake alone is worth about 23 ms: the serial bus is three GPIO lines,
+so the panel cannot bind before the pin controller (79 ms) and in fact binds at
+111 ms. What is left after it: the wake now goes out a few ms before the pixel
+clock runs, where today it follows it. Mainline's driver has the same order.
+The self-test read shows whether the panel's supply came up.
+
+- **A loader's wake.** If the panel's node carries `bird,awake-ms`, the first
+  probe keeps the panel as it is, without a reset, and counts that time towards
+  the wait ([loader side](../kernel/uboot-fast/panel/README.md)).
+  `early_wake=0` ignores it.
+
+It compiles without warnings on the vendor driver with
+[h700-panel-id.patch](../tools/system/h700-panel-id.patch) (GCC 13, `-Wall -Werror`). Not
+in a build. Before a unit: a complete guest start, then starts on A with the
+thread on and off, comparing `/init`, menu, storage and applications ready.
+The revised panel has another controller and keeps its file's waits unless a
+trial sets others.
+
+## Names and unused exports
+
+`nameless=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. The kernel
+carries a name for each of its functions, for crash logs, and an entry for each function a module could call.
+Cloud build with GCC of main's configuration, zstd 19:
+
+| Image | zstd bytes | Less | Reading at 23.8 MB/s (estimate) |
+| --- | ---: | ---: | ---: |
+| As today | 5,929,573 | | |
+| Without KALLSYMS and BUG's file names | 5,485,515 | 444,058 | 18.6 ms |
+| The same, packed by [branch.py](../kernel/bird-boot/README.md#a-smaller-kernel-file) | 5,119,523 | 810,050 | 34 ms |
+| Without names and unused exports (`nameless=1`) | 5,343,284 | 586,289 | 24.6 ms |
+| The same, packed by branch.py | 4,977,426 | 952,147 | 40 ms |
+
+The names themselves don't pack: 485 KB of text and 274 KB of tables take 404 KB.
+A crash log then holds addresses. [kernel-names.py](../tools/system/kernel-names.py) puts the names back from the
+`System.map` that kernel.sh keeps beside each Image, so keep that file with every build that leaves the Mac.
+Lab kernels for initcall reports should be built with names.
+
+`TRIM_UNUSED_KSYMS` leaves only the exports this build's own modules use. MODVERSIONS stays, because a trial from
+memory runs a new kernel with the installed modules, and a module that doesn't fit must be refused.
+
+## Overlays without a write
+
+`known_upper=1` in [kernel.sh](../tools/system/kernel.sh), on for the next build, **installed nowhere** (not in build 16). `bird-mounts` puts six
+overlay folders over `/storage` at every start, before applications are ready. For each one stock Linux
+empties and makes a work directory again, then a temporary file, a whiteout and an attribute, only to learn what the
+file system below can do. `/storage` is ext4 in an image file on the card, so the answer is always the same.
+[overlay-known-upper.patch](../tools/system/overlay-known-upper.patch) takes ext4's abilities as known
+and keeps a work directory that is already empty. One with something left in it is cleaned as before.
+In the guest a mount wrote 152 sectors and now writes none.
+[check-overlay-upper.py](../tools/cloud/check-overlay-upper.py) repeats it in about ten seconds. It also uses
+the mounted overlay, leaves its work directory dirty and checks the file system afterwards.
+
+## Random numbers before PID 1
+
+`trng=1` in [kernel.sh](../tools/system/kernel.sh), on for the next build, **installed nowhere** (not in build 16).
+
+PipeWire can't go on until the kernel's random numbers are ready. That waited for
+[bird-init's seed](SUPERVISOR.md): the old one is credited only once a new one is safely on the card, so the
+audio start waited for one `fsync` through ext4, the loop device, exFAT and the card. On A that ended 670 to 780 ms
+after Linux starts. The same `fsync` commits `/storage`'s journal, and the overlay mounts of the same moment, which also
+wrote there, took 79 to 164 ms instead of about 45 in 12 of 77 starts on 2026-12-23. All 12 had late random numbers
+and applications ready at a median of 890 ms instead of 790.
+
+The H700 has its own generator, in the crypto engine whose driver we loaded as a module. Built in, with its
+generator switched on, it fills the pool in one request of the driver's probe. The seed still comes from the card and
+is mixed in, and bird-init writes its replacement 10 s later. `/chosen/rng-seed` from the loader would do the same, but
+needs a loader file and the same generator. If the engine never answers nothing waits for it: the driver gives up after
+3 s and the seed is credited as before ([check-random-ready.py](../tools/cloud/check-random-ready.py), guest).
+The kernel file grows by 5.8 KB (0.25 ms). Installed modules of build 15 and 16 fit, except `crypto_engine` and
+`sun8i-ce`, which are refused because they are built in now.
+
+**On A (2026-12-23, from memory, once per kernel):** the probe takes 0.5 ms, the pool is ready at 98 ms, `/init` starts at
+126 ms. Two reads of 1 MiB from `/dev/hwrng`, 41 KB/s: ones within 1.7 sigma, chi-square 239 and 256 for 255 degrees of
+freedom, no 32-byte block twice. That is a sanity check, not a certification.
+
+**Both, on A** (medians in ms after Linux starts, eight starts each in turn, from memory, build 15's SYSTEM):
+
+| | Build 16's kernel | With both | With both and [bird-ready in one process](BOOT_STAGES.md) |
+| --- | ---: | ---: | ---: |
+| Usable menu | 128.5 | 129.5 | 130.5 |
+| Storage ready | 430 | 428 | 428 |
+| Applications ready | 800 (790 to 910) | 780 (770 to 920) | **715 (710 to 730)** |
+| Starts with slow mounts | 2 of 8 | 1 of 8 | 0 of 8 |
+| Random numbers ready | 675 | 98 | 98 |
+| Sectors written by 29 s | 381 | 185 | 206 |
+
+The middle column still has the old bird-init, which syncs its seed during the start. The last one doesn't.
 
 ## Three-level page tables
 
@@ -437,18 +563,95 @@ reservation and a low mapping in two x86-64 programs, bird-init as PID 1
 collector, G1 and ZGC, and PipeWire. Same results on both. PPSSPP, Flycast, N64,
 Saturn, DraStic and Mesa have not run on 39 bits here.
 
+
+**Task 87, cloud artifact reconciliation (analysis at `706ae059`).**
+The earlier guest results used Ubuntu RetroArch/cores; current rootless
+birdOS recipe builds of Gambatte, Gearsystem, PCE Fast, Snes9x,
+ProSystem, Fake-08 and TIC-80 exist, distinct from a canonical SDK build.
+The saved full-default VA48 Image lacks PL011; the available generic
+guest Image has VA52. No matched VA48/VA39 pair was retained here. Build
+a disposable pair from one source/config with PL011 in both and exactly
+the five expected VA39 symbol changes. The built Yabasanshiro core
+has only loader/metadata evidence; its GLES dependency needs a real
+rendering context, not the available GLVND forwarding library. The
+full independent SDK/frontend and GPU-dependent runtime remain
+unqualified.
+
+Smallest new normal core comparison: the rootless ProSystem core
+(239,328 bytes, SHA-256 prefix `2eeedc398335`), the existing original
+`Test.scan.bin` from [replay-fixtures.py](../tools/a53/replay-fixtures.py),
+and [core-observe](../tools/a53/core-observe.c). With the same matched
+loader/libc in both disposable guests, put those three files in the
+runner's extra directory and observe 120 warm and 240 measured calls
+with the same pulsed input. Require successful load/close, genuinely
+changing pictures and matching callback counts/signatures in the saved
+guest logs; the runner's synthetic checks alone do not compare them.
+This is a software-core compatibility check, not JIT, audible audio,
+physical timing or a decision to adopt VA39. No new guest has run.
+
 **Decision.** Worth having if B shows no loss, for the memory and the faster fork.
 Not a speed-up to expect in games.
 [Check B23](HANDHELD_CHECKS.md#3-on-b-speed-and-power). If it passes, `va39` and
 the fragment go and the recipe sets 39 bits itself.
 
-**The larger limit is the page size.** 512 TLB entries of 4 KiB reach 2 MB. That is a
-PlayStation's RAM and a sixteenth of a PSP's. Our kernel hands out 2 MB pages only to
-a program that asks (`TRANSPARENT_HUGEPAGE_MADVISE`), and only PCSX-ReARMed, Box64
-and Box86 do. Shared memory, where PPSSPP, Flycast and DraStic keep the
-console's RAM, never gets them. That is an inherited default. Proposed next: large
-pages for emulated RAM and JIT code, judged with `play-trace --tlb`. It costs memory
-only where a program leaves part of a 2 MB page unused.
+**The larger limit is the page size.** 512 TLB entries of 4 KiB reach 2 MiB. That is a
+PlayStation's RAM and a sixteenth of a PSP's. The resolved default Task 65
+cloud kernel config (host, `e10b1b5`) uses 4 KiB base pages, anonymous THP with
+`TRANSPARENT_HUGEPAGE_MADVISE`, `SHMEM_HUGE_NEVER` and `TMPFS_HUGE_NEVER`;
+`HUGETLBFS` is off. The current bird-init /dev/shm mount has no huge-page
+override. This describes construction, not live policy or realized pages.
+
+**Analysis / pinned source (task 88).** Review of native emulator providers
+from `tools/system/cores.lock` pins (archive-verified inputs for the first
+two rows; exact pinned public source files for additional rows):
+
+| Provider | Ordinary emulated memory and current advice |
+| --- | --- |
+| PCSX-ReARMed (`228c14e1`) | H700 selects ARM64 ari64 and NEON GPU. The private anonymous allocator already advises large pages for allocations of at least 2 MiB (`libpcsxcore/psxmem.c`). This covers nominal main RAM plus 64 KiB, nominal GPU memory plus 4 KiB, and the 16 MiB ARM64 pointer lookup allocation (`libpcsxcore/new_dynarec/pcsxmem.c`, `plugins/gpulib/gpu.c`). Smaller BIOS/scratch allocations do not qualify. The separate nominal 16 MiB code area is not evidence of additional large-page coverage. |
+| Flycast 2021 (`603814c9`) | The libretro virtual-memory allocator uses shared mapped backing and mirrored views (`core/libretro/vmem_utils.cpp`). Dreamcast RAM/VRAM/ARAM total nominally 26 MiB (16+8+2); the backing has 56 MiB logical capacity. Capacity is not RSS. The active sizes are multiples of 2 MiB, but reservation alignment is only 64 KiB and the views do not prove 2 MiB eligibility. No large-page advice was found in the reviewed core sources; the separate nominal 16 MiB code cache is not evidence of additional coverage. |
+| PPSSPP (`afbc66a3`) | `Core/MemMap.h:75–83` declares 32/64 MiB RAM, 2 MiB VRAM and 16 KiB scratch; `Core/MemMap.cpp:86–111,138–185,306–317` splits the ordinary RAM views (31+1 or 31+31+2 MiB) and reuses backing offsets for aliases. Unique normal backing is 34/66 MiB plus scratch (optional null page 64 KiB), not the sum of virtual views. `Common/MemArenaPosix.cpp:54–98,112–128,138–159` shares a temporary shm/file backing and places the view base on a 4 GiB virtual boundary; reservation capacity is not RSS. No large-page advice in the reviewed mapping path. |
+| Mupen64Plus-Next (`7c7f1106`) | `mupen64plus-core/src/device/memory/memory.c:221–310` first attempts a 512 MiB POSIX backing arena (allocation/virtual capacity, not RSS) aligned to 64 KiB for RDRAM host-pointer import, then falls back to compressed ordinary allocation. `main/main.c:1421–1437,1682–1692` selects 4/8 MiB of active RDRAM depending on title/expansion setting; `device/rdram/rdram.c:126–141` zeros exactly that capacity at power-on. No large-page advice in reviewed data allocation path. |
+
+**Additional Mupen data-only analysis, `9729e94`:** the selected H700
+AArch64/GLES3 build uses the pinned allocator, not another SoC's
+mapping. With 2 MiB-aligned base, 4/8 MiB contains 2/4 full regions;
+otherwise 1/3 wholly interior 2 MiB regions and two edge fragments
+(total 2 MiB). Advising only wholly interior active, fully initialized
+RDRAM could avoid rounding extra neighboring data; neither actual
+alignment/fallback nor promotion has been measured. Do not advise the
+entire sparse 512 MiB capacity. Retain host-pointer import, expansion
+memory choice and kernel policy. Measure actual AnonHugePages, PSS/RSS,
+allocation fallback and paired ordinary gameplay latency/saves on native
+SYSTEM before any provider-only proposal. Source-only at exact pin;
+no code-memory or protection changes, guest run, or defaults.
+
+**Additional PPSSPP analysis, `5618f80`:** exact pin in `providers.sources`,
+selected PPSSPPSDL build (`providers.sh:77–99`). The initial scratch
+backing shifts the ordinary VRAM/RAM file offset by 16 KiB (80 KiB with
+the optional null page), despite aligned virtual bases. The remaining
+31 MiB segments preserve that offset mismatch. The pinned kernel's
+`include/linux/huge_mm.h:211–236` requires congruent file/virtual
+alignment for huge file-backed mappings; `mm/shmem.c:628–667` also
+requires an eligible policy. The default resolved `shmem/tmpfs=never`
+and `/dev/shm` mount with no override do not provide this. Merely
+changing global shmem policy does not solve the alignment and would
+change unrelated users. Retain current policy and normal mapping.
+Before any provider-specific experiment, measure per-region PSS,
+`ShmemPmdMapped`, page counts and paired `play-trace --tlb` on B;
+check mirror consistency, ordinary gameplay, saved-data reopening
+and memory pressure. No resolved provider preprocessor or guest
+mapping experiment here.
+
+A completely populated, suitably aligned region has no additional rounding
+cost; promotion of a sparse 2 MiB region can instead consume up to 2 MiB
+minus 4 KiB more than one populated base page. Existing PCSX-ReARMed advice
+covers more than console RAM alone, but advice does not guarantee promotion.
+Retain the current policy and mapping behavior: no global shared-memory
+policy or code-memory protection change is justified by this review.
+Proposed next: measure realized large pages, peak memory and matched
+frame-time/input-latency distributions with `play-trace --tlb` on B before
+considering any provider-specific change. No cloud timing, TLB result,
+RSS delta, emulator execution or hardware test was obtained for task 88.
 
 ## Maintained kernel branch screening (task 22)
 
