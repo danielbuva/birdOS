@@ -11,7 +11,7 @@ import tempfile
 import unicorn
 from unicorn import arm64_const as reg
 
-from spl_image import BASE, SIZE, linked
+from spl_image import BASE, linked
 
 PROPER, RECORD, COMPLETE = 0x4a000000, BASE + 0x68, 0x31535042
 
@@ -136,7 +136,7 @@ class Marks:
         boot.uc.mem_write(RECORD, boot.pkg.entry)
         boot.uc.hook_add(unicorn.UC_HOOK_MEM_READ | unicorn.UC_HOOK_MEM_WRITE, self.access,
                          begin=RECORD, end=RECORD + 55)
-        words = struct.unpack(f"<{SIZE // 4}I", boot.pkg.spl)
+        words = struct.unpack(f"<{len(boot.pkg.spl) // 4}I", boot.pkg.spl)
         sites = []
         for i, word in enumerate(words):
             if word & ~31 == 0xd53be020 and words[i - 1] == 0xd5033fdf:

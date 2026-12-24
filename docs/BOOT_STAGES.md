@@ -320,6 +320,9 @@ instructions says little here, because most of the time is the card's):
   If one is still there after a transfer that was reported as good, the card is read again through the CPU. Without it
   BL31 would start from memory that never got it, and A would stay dark (found by the review of loader 2). 116 bytes. The
   linked replay drops each of the 15 pieces in turn and gets one retry with the right images. On no unit.
+- **`spl:card-25mhz`**: the card's set-up leaves 400 kHz once the card has its address, about 4 ms (estimate, by its clocks). Any
+  wrong answer there ends in the full second attempt at 400 kHz. 85 linked set-up replays, and 42 RAM set-up traces
+  are unchanged ([what is covered](../kernel/uboot-fast/README.md#build)). On no unit.
 - **The small cuts go in with those two** (dani, 2026-12-23), each worth well under a millisecond by its count:
   - three lookups of absolute image positions that always miss (6,792 instructions). Our packager must then guarantee
     offsets, and the bounds checks of all three targets stay

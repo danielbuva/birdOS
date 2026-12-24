@@ -33,14 +33,15 @@ class Boot(dram.TwsiBoard):
         self.images, blocks = sd.layout(pkg.fit)
         self.fit = pkg.fit + bytes(-len(pkg.fit) % 512)
         self.dtb = PROPER + len(self.images["uboot"][0])
-        self.expected = [(96, 1), (96, blocks)]
+        first = pkg.sector        # 96, right behind a 40,960-byte SPL
+        self.expected = [(first, 1), (first, blocks)]
         for name, _ in sd.DIRECT:
             data, sector = self.images[name]
             if sector is None:
                 if hashlib.sha256(pkg.spl + pkg.fit).hexdigest() != sd.LOADER:
                     raise ValueError("embedded replay needs the accepted loader")
                 break
-            self.expected.append((96 + sector, (len(data) + 511) // 512))
+            self.expected.append((first + sector, (len(data) + 511) // 512))
         self.caps, self.fail, self.busy, self.fault = caps, fail, busy, fault
         self.setup_case = setup_case
         self.landed = getattr(pkg, "landed", False)
@@ -253,7 +254,7 @@ class Boot(dram.TwsiBoard):
             using_dma = bool(self.host[0] & 32)
             self.attempts.append((len(self.transfers), using_dma))
             self.cache.events.append(f"LBA {arg}+{size // 512}")
-            start = (arg - 96) * 512
+            start = (arg - self.pkg.sector) * 512
             buf = self.fit[start:start + size]
             if using_dma:
                 assert self.dma and index == 18
@@ -327,6 +328,7 @@ def check_linked(folder, linux_dtb=None, compat=None):
     assert ("bird_des" in pkg.sym) == ("spl:card-idma" in items)
     pkg.landed = "spl:card-landed" in items    # the replay sees whether the marks are there
     assert ("bird_full_waits" in pkg.sym) == ("spl:card-waits" in items)
+    pkg.fast = "spl:card-25mhz" in items       # the replay sees the clock of every command
     assert (b"U-Boot SPL 20" in pkg.spl) != ("spl:quiet-spl" in items)
     images, _ = sd.layout(pkg.fit)
     atf = images["atf"][0]
