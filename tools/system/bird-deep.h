@@ -49,6 +49,15 @@ static bool deep_allowed(enum policy policy)
            value(POWER "/battery/capacity") > DEEP_RESERVE;
 }
 
+/* The last look. A cable that came after the checks above, before it could
+ * wake us, may have left bird-powerstate charging again. */
+static bool deep_unwatched(void)
+{
+    char charger[64];
+    return value(POWER "/axp20x-usb/online") == 0 && get(DEEP_CHARGER, charger, sizeof(charger)) &&
+           !strstr(charger, "[auto]");
+}
+
 /* Returns true if the unit slept, whatever woke it. */
 static bool deep_sleep(enum policy policy, int seconds)
 {
@@ -67,7 +76,8 @@ static bool deep_sleep(enum policy policy, int seconds)
     int64_t start = now();
     bool ok = put(DEEP "/mem_sleep", "deep\n") &&
               deep_alarm(seconds < DEEP_CHECK ? seconds : DEEP_CHECK) && !waking() &&
-              put(DEEP "/wakeup_count", events) && put(DEEP "/state", "mem\n");
+              put(DEEP "/wakeup_count", events) && deep_unwatched() &&
+              put(DEEP "/state", "mem\n");
     if (ok) {
 #ifdef __aarch64__
         __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(deep.tick));

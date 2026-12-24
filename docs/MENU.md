@@ -111,7 +111,8 @@ For all of them:
 
 A setting that is a choice belongs in the tree. The menu draws it like every other row, so
 it lines up, costs no start of a program, and A or left and right change it while the page
-stays open. The line under the list says what the value does. The value shows first and
+stays open. The value stands between chevrons, `< 9 >`, on every setting whose value is known. Both are
+always there, because every setting goes round from its last value to its first. The line under the list says what the value does. The value shows first and
 the card is written after it. If that fails the old value comes back.
 
 L2 and R2 go to the first game of the last or next letter in a list of games, songs, books or films.

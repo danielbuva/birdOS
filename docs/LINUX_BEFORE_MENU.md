@@ -96,6 +96,28 @@ stores of the same loop in C, so the patch writes them in assembly, and Linux no
 
 **The other four: open.** About 10 ms on A (E): together 27 million instructions fewer, and `fw_devlink=off` gave 4 ms for its 10 million (M).
 
+**Then nothing sticks out any more.** After these five no single function on the way to the menu costs more than about 5% (G). What is
+left in quantity is files in `/sys`: 12,911 names, about 1,100 instructions each. 2,729 are `/sys/kernel/irq`, 2,148 the
+device tree (row 7), 1,789 the `power` folders of devices. Two more switches, off:
+
+| Switch | What it does | Millions of instructions |
+|---|---|---:|
+| `interrupt_files_off` | No `/sys/kernel/irq`: eight files for each of 340 interrupts, most of them unused pins. Nothing here reads them, `/proc/interrupts` stays. This is most of row 5 without touching how pins work | about -5.5 on the start's own core |
+| `packet_numbers` | The network start fills a 128 KB table with random numbers. Another core does it, done before `/init`, same size and same randomness | -2.7 on the start's own core, moved, not saved. Counts only once row 6 has removed the wait behind it |
+
+Compared with Dot's two branches (G, one core, no panel, millions of instructions in the pin controller's step and from `kernel_init` to `/init`):
+
+| | Pin controller | Whole stretch |
+|---|---:|---:|
+| main | 7.0 | 124.1 |
+| `interrupt_files_off` | 3.3 | 119.0 |
+| Pin interrupts made when asked for (`dot/pinctrl-irq-review`) | 1.7 | 119.1 |
+| both | 1.6 | 118.0 |
+
+SquashFS and FUSE before the wait for the power chip (`dot/pmic-overlap-review`) moves 0.08 million, less than 0.1 ms. To count a step again:
+`maxcpus=1 initcall_debug console=ttyS0` with QEMU's `-icount shift=0,sleep=off`. Then "after N usecs" means thousands of instructions, apart from
+jumps of 3333 when another task gets a turn.
+
 **Same results.** [check-start-code.py](../tools/cloud/check-start-code.py) compares an old and a new kernel on the emulated board: what Linux manages in
 memory with five ways to reserve parts of it, all 12,911 names in `/sys` with modes and targets, and the text of 605 events for a program that
 listens only after the start and asks for them, as `bird-dev` and udev do. With `page-records-check.patch` the kernel also makes every record the old way beside

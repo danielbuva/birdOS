@@ -11,23 +11,28 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const usage = `birdOS converter
 
   bird-converter                      open the window in your browser
+  bird-converter cards                the cards in this computer's readers
   bird-converter look CARD            what is on a card
   bird-converter preview [options] CARD IMAGE BACKUP
   bird-converter convert [options] CARD IMAGE BACKUP
   bird-converter back [options] CARD BACKUP
+  bird-converter compare CARD BACKUP  every file against the backup
   bird-converter verify BACKUP
 
-CARD is a card image. This version does not touch real cards.
+CARD is a card image, or on a Mac a card such as disk6. To change a real card,
+use the longer name that "look" prints for it.
 
   -same SYSTEM,...     the old system used birdOS's emulator for these
   -folder NAME=SYSTEM  which console an unknown folder is for, - to leave it
   -sha256 SUM          what the birdOS image must be
   -keep FILE           back: first save the card as it is now
+  -report FILE         back: then compare every file and write what is the same
   -other               back: write over a card that is not from this backup
 `
 
@@ -61,6 +66,7 @@ func command(args []string) error {
 	set.Var(pairs(job.Answers.Folders), "folder", "")
 	set.StringVar(&job.SHA256, "sha256", "", "")
 	keep := set.String("keep", "", "")
+	report := set.String("report", "", "")
 	other := set.Bool("other", false, "")
 	if err := set.Parse(args[1:]); err != nil {
 		return err
@@ -70,18 +76,26 @@ func command(args []string) error {
 			job.Answers.Cores[s] = true
 		}
 	}
-	need := map[string]int{"look": 1, "preview": 3, "convert": 3, "back": 2, "verify": 1}[args[0]]
-	if need == 0 || set.NArg() != need {
+	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1}[args[0]]
+	if !known || set.NArg() != need {
 		set.Usage()
 		return fmt.Errorf("don't know what to do")
 	}
-	stage := ""
+	stage, began, bytes := "", time.Now(), int64(0)
+	over := func() {
+		if t := time.Since(began); stage != "" {
+			fmt.Fprintf(os.Stderr, "%s: %s in %.0f s, %.0f MB/s\n", stage, human(bytes), t.Seconds(), float64(bytes)/1e6/t.Seconds())
+		}
+	}
+	defer func() { over() }()
 	say := func(name string) Progress {
+		start := time.Now()
 		return func(done, all int64) error {
 			if name != stage {
-				stage = name
-				fmt.Fprintln(os.Stderr, name, human(all))
+				over()
+				stage, began = name, start
 			}
+			bytes = done
 			return nil
 		}
 	}
@@ -92,6 +106,19 @@ func command(args []string) error {
 		return out.Encode(v)
 	}
 	switch args[0] {
+	case "cards":
+		all, err := disks()
+		if err != nil {
+			return err
+		}
+		for _, d := range all {
+			why := d.refuse(testImages)
+			if why != "" {
+				why = ", " + why
+			}
+			fmt.Printf("%s  %s  %s %q%s\n", d.Name, human(d.Size), d.Media, d.Volumes, why)
+		}
+		return nil
 	case "look":
 		card, err := openCard(set.Arg(0), false)
 		if err != nil {
@@ -109,9 +136,26 @@ func command(args []string) error {
 		for _, v := range c.Volumes {
 			fmt.Printf("%d %s %q %s, %d files %s\n", v.Number, v.Kind, v.Label, human(v.Span.Len), len(v.Files), v.Bad)
 		}
+		if id, half := whose(card, card.Size()); half {
+			fmt.Printf("Half converted. The backup is %s\n", id)
+		}
+		if d, ok := card.(*deviceCard); ok {
+			name, err := d.code()
+			if err != nil {
+				return err
+			}
+			fmt.Printf("To change this card, call it %s\n", name)
+		}
 		return nil
 	case "back":
-		return goBack(set.Arg(0), set.Arg(1), *keep, *other, say)
+		return goBack(set.Arg(0), set.Arg(1), *keep, *report, *other, say)
+	case "compare":
+		card, err := openCard(set.Arg(0), false)
+		if err != nil {
+			return err
+		}
+		defer card.Close()
+		return compareWith(card, set.Arg(1), set.Arg(1)+".compare.txt", say)
 	case "verify":
 		b, err := openBackup(set.Arg(0))
 		if err != nil {
