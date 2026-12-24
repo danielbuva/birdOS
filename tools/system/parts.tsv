@@ -8,3 +8,57 @@ scummvm-cjk	ScummVM fonts
 scummvm-ultima	Ultima data
 ds	Nintendo DS
 save-import	Import saves
+retroarch	RetroArch
+mpv	Music and video player
+openbor	OpenBOR
+core-a5200	Atari 5200
+core-beetle-ngp	Neo Geo Pocket
+core-beetle-pce-fast	PC Engine and PC Engine CD
+core-beetle-vb	Virtual Boy
+core-beetle-wswan	WonderSwan
+core-cap32	Amstrad CPC
+core-dosbox-pure	DOS
+core-fake08	PICO-8
+core-flycast2021	Atomiswave, Dreamcast and NAOMI
+core-fmsx	MSX
+core-freeintv	Intellivision
+core-fuse	ZX Spectrum
+core-gambatte	Game Boy and Game Boy Color
+core-gearcoleco	ColecoVision
+core-gearsystem	Game Gear, Master System and SG-1000
+core-genesis-plus-gx	Mega Drive, Sega CD and Sega Pico
+core-gw	Game & Watch
+core-handy	Atari Lynx
+core-mgba	Game Boy Advance and Super Game Boy
+core-mupen64plus-next	Nintendo 64
+core-neocd	Neo Geo CD
+core-nestopia	NES / Famicom
+core-pcsx-rearmed	PlayStation
+core-picodrive	Sega 32X
+core-pokemini	Pokemon Mini
+core-potator	Watara Supervision
+core-prosystem	Atari 7800
+core-puae2021	Amiga
+core-snes9x	SNES
+core-stella	Atari 2600
+core-tic80	TIC-80
+core-vecx	Vectrex
+core-vice-x64	Commodore 64
+core-yabasanshiro	Sega Saturn
+core-jaxe	CHIP-8
+core-arduous	Arduboy
+core-wasm4	WASM-4
+core-sameduck	Mega Duck
+core-prboom	Doom
+core-hatari	Atari ST
+core-px68k	Sharp X68000
+core-o2em	Odyssey 2
+core-freechaf	Channel F
+core-uzem	Uzebox
+core-vircon32	Vircon32
+core-atari800	Atari 800
+core-81	ZX81
+core-tyrquake	Quake
+core-beetle-supergrafx	SuperGrafx
+core-nxengine	Cave Story
+core-easyrpg	RPG Maker

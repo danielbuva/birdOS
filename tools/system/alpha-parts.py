@@ -21,8 +21,15 @@ PARTS = {
     "compat32": (True, "lz4", ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
     "portmaster-runtime": (True, "zstd", (), ("usr/config/PortMaster",)),
     "ppsspp": (True, "zstd", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
-    "arcade": (True, "zstd", (), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
-    "scummvm": (True, "zstd", (), ("usr/lib/libretro/scummvm_libretro.so", "usr/share/scummvm-core")),
+    # RetroArch's program. No choice of its own: it comes with the first emulator
+    # that needs it. Its data folders stay in SYSTEM, under bird-init's views.
+    "retroarch": (True, "zstd", (), ("usr/bin/retroarch", "usr/lib/libretroarch-media.so",
+                                     "usr/share/retroarch/filters")),
+    # The music and video player.
+    "mpv": (True, "zstd", (), ("usr/bin/mpv",)),
+    "openbor": (True, "zstd", (), ("usr/bin/OpenBOR",)),
+    "arcade": (True, "zstd", ("retroarch",), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
+    "scummvm": (True, "zstd", ("retroarch",), ("usr/lib/libretro/scummvm_libretro.so", "usr/share/scummvm-core")),
     # Japanese, Chinese and Korean fonts, and the data of Ultima I, IV and VI.
     # No prerequisite: an update adds a new part to every card with what it
     # needs, which would bring ScummVM back to a card that left it out.
@@ -31,6 +38,12 @@ PARTS = {
     "ds": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
     "save-import": (True, "lz4", (), ("usr/lib/bird-import",)),
 }
+# Every other core this build compiles is a part of its own, core-NAME.
+for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
+    _core, _source = _line.split()[1:4:2]
+    if _source == "." and _core not in ("fbneo", "mame2003_plus", "scummvm"):
+        PARTS["core-" + _core.replace("_", "-")] = (True, "zstd", ("retroarch",),
+                                                    (f"usr/lib/libretro/{_core}_libretro.so",))
 # A part may link into these and do without them: the link then leads nowhere.
 MAY_LACK = {"scummvm": ("scummvm-cjk", "scummvm-ultima")}
 MOUNT_ROOT = "/run/bird/packs"

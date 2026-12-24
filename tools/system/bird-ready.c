@@ -794,6 +794,17 @@ int main(int argc, char **argv)
         warm();
         return 0;
     }
+    /* A build split into parts keeps RetroArch's program in one (bird-part.h). It
+     * is mounted before the read-ahead, which would otherwise find a link that
+     * leads nowhere. A whole build has nothing to do. */
+    if (argc == 2 && !strcmp(argv[1], "retroarch")) {
+        struct stat program;
+        if (!lstat(path("/usr/bin/retroarch"), &program) && S_ISLNK(program.st_mode)) {
+            execl(path("/usr/bin/bird-scope"), "bird-scope", "part", "retroarch", (char *)NULL);
+            return 1;
+        }
+        return 0;
+    }
     if (argc == 2 && (!strcmp(argv[1], "unpack") || !strcmp(argv[1], "last"))) {
         static char list[16384];
         ssize_t size = load(FIRST_GAME, list, sizeof list - 1);

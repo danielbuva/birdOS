@@ -42,6 +42,13 @@ assert {"portmaster-runtime", "save-import"} <= parts.keys()
 titles = [line.split("\t") for line in (ROOT/"tools/system/parts.tsv").read_text().splitlines()]
 assert all(len(row) == 2 and all(row) for row in titles), titles
 assert {name for name, _ in titles} == parts.keys() and len(titles) == len(parts), "tools/system/parts.tsv"
+assert all(name.isascii() for row in titles for name in row), titles
+
+# A launch attaches a part under the same lock and folder as the updater deletes it.
+attach = (ROOT/"tools/system/bird-part.h").read_text()
+updater = (ROOT/"kernel/rocknix/provision/handheld.py").read_text()
+assert '#define PART_MOUNTS BIRD_RUN "/packs"' in attach and 'PARTS = Path("/run/bird/packs")' in updater
+assert 'PART_MOUNTS "/.%s.lock", name' in attach and 'self.parts/f".{name}.lock"' in updater
 
 
 with tempfile.TemporaryDirectory() as d:
@@ -53,7 +60,8 @@ with tempfile.TemporaryDirectory() as d:
                                  "usr/config/PortMaster", "usr/config/ppsspp",
                                  "usr/share/ppsspp-defaults", "usr/config/drastic",
                                  "usr/lib/bird-import", "usr/share/scummvm-core",
-                                 "usr/share/scummvm-cjk", "usr/share/scummvm-ultima")
+                                 "usr/share/scummvm-cjk", "usr/share/scummvm-ultima",
+                                 "usr/share/retroarch/filters")
             put(full, name+"/payload" if directory else name, part.encode()).chmod(0o751)
     put(full, "usr/bin/retroarch32")
     # ScummVM links into two parts it can do without (cores.sh).
@@ -113,8 +121,15 @@ with tempfile.TemporaryDirectory() as d:
     mixed = dict(parts, ppsspp=(packed, "zstd", deps, roots))
     invalid = dict(parts, ppsspp=(packed, "bad-codec", deps, roots))
     # What a game or book starts from has SYSTEM's codec (docs/CHOICES.md).
-    assert {name for name, row in p.items() if row["compression"] == "zstd"} == {
-        "koreader", "portmaster-runtime", "ppsspp", "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
+    assert {name for name, row in p.items() if row["compression"] != "zstd"} == {
+        "compat32", "ds", "save-import"}
+    # Every core is a part or in one, and brings RetroArch with it.
+    cores = {row.split()[1] for row in (ROOT/"tools/system/cores.lock").read_text().splitlines()
+             if row.split()[3] == "."}
+    held = {path for row in parts.values() for path in row[3]}
+    assert cores and all(f"usr/lib/libretro/{core}_libretro.so" in held for core in cores)
+    assert all(p[name]["requires"] == ["retroarch"] for name in p
+               if name.startswith("core-") or name in ("arcade", "scummvm"))
     assert plan(full, mixed)["parts"]["ppsspp"] == dict(p["ppsspp"], compression="zstd")
     fail(lambda: plan(full, invalid), "unsupported part compression")
 

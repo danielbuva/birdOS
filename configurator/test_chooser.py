@@ -38,6 +38,11 @@ def asset(name, data):
     return dict(file=name, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
 
 
+def parts_of(choices):
+    """The parts the card gets for these rows."""
+    return {part for c in choices for part in (c["part"], *c["shared"])}
+
+
 class Chooser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -506,31 +511,36 @@ class Chooser(unittest.TestCase):
                     self.assertNotIn(word, text)
         # Choices are the parts a card can leave out. The rest is listed, not offered.
         self.open()
-        self.assertEqual(self.page.locator("#groups input").evaluate_all("e => e.map(i => i.value)"),
-                         ["books", "arcade", "psp", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk",
-                          "scummvm-ultima"])
+        offered = self.page.locator("#groups input").evaluate_all("e => e.map(i => i.value)")
+        self.assertEqual([i for i in offered if not i.startswith("core-")],
+                         ["books", "arcade", "psp", "nds", "openbor", "music", "movies", "portmaster",
+                          "port-compat", "scummvm", "scummvm-cjk", "scummvm-ultima"])
+        # Every other emulator is a choice too, and RetroArch never is.
+        self.assertEqual(len(offered), 63)
+        self.assertNotIn("retroarch", offered)
         # ScummVM is added here by whoever wants it (dani): no preset most people take has it.
         self.assertEqual(self.page.locator("#groups input:checked").evaluate_all(
             "e => e.map(i => i.value).filter(v => v.startsWith('scummvm'))"), [])
         presets = self.page.locator("[data-preset]").evaluate_all("e => e.map(i => i.dataset.preset)")
-        self.assertEqual(presets, ["ultra-minimal", "standard", "full"])  # Full differs by ScummVM
-        expect(self.page.locator("#sum-size")).to_have_text("About 330 MB to download")
-        expect(self.page.locator("#included-tried")).to_contain_text("Game Boy")
-        expect(self.page.locator("#included-tried")).to_contain_text("Music player")
-        expect(self.page.locator("#included-untried")).to_contain_text("Game Boy Color")
+        self.assertEqual(presets, ["ultra-minimal", "minimal", "standard", "full"])
+        expect(self.page.locator("#sum-size")).to_have_text("About 316 MB to download")
         expect(self.page.locator("label.opt", has_text="Arcade").locator(".pill")).to_have_text("untested")
         expect(self.page.locator("label.opt", has_text="PSP").locator(".pill")).to_have_count(0)
+        expect(self.page.locator("label.opt", has=self.page.locator('input[value="core-snes9x"]')).locator(".pill")).to_have_count(0)
         self.page.locator('[data-preset="ultra-minimal"]').click()
-        expect(self.page.locator("#sum-size")).to_have_text("About 171 MB to download")
+        expect(self.page.locator("#sum-size")).to_have_text("About 137 MB to download")
         # Old links name the systems inside a part.
-        for fragment, chosen in [("#p=minimal&add=sys-mame,music", ["arcade"]),
-                                 ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk",
-                                   "scummvm-ultima"]),
-                                 ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo",
-                                  ["books", "psp", "nds", "portmaster"])]:
+        def chosen():
+            return self.page.locator("#groups input:checked").evaluate_all("e => e.map(i => i.value)")
+        for fragment, there, gone in [
+                ("#p=minimal&add=sys-mame,music", ["arcade", "music", "core-gambatte"], ["psp"]),
+                ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "core-gambatte"], ["psp"]),
+                ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo,sys-gb,sys-gbc",
+                 ["books", "psp"], ["arcade", "core-gambatte"])]:
             self.page.goto("about:blank")
             self.open(fragment)
-            self.assertEqual(self.page.locator("#groups input:checked").evaluate_all("e => e.map(i => i.value)"), chosen)
+            now = chosen()
+            self.assertEqual([i for i in there + gone if i in now], there, fragment)
         # A saved file can't bring hidden choices back, even if someone reaches the input.
         for old in (dict(OLD, options=["wifi"], packs=["wifi"]), dict(OLD, menu="demo"), dict(OLD, background="bird-theme")):
             self.upload(old)
@@ -556,13 +566,14 @@ class Chooser(unittest.TestCase):
             parts.append(row)
             self.files["card/" + row["file"]] = data
             at += len(body)
-        ids = [c["part"] for c in self.offer["choices"]]
+        # Two rows can be one part (the players), and some parts have no row.
+        ids = list(dict.fromkeys([*(c["part"] for c in self.offer["choices"]), *self.offer["shared"]]))
         wide = (len(ids) + 7) // 8
         # Edited cluster: a bitmap bit per part, one directory entry per part, 1000 bytes for the choices, 128 for the tiles.
         add(b"base" * 1000)
         # The matrix needs distinguishable download sizes even after KB
         # rounding. Keep the small original fixture for the PSP/retry check.
-        bodies = {pack: (hashlib.shake_256(pack.encode()).digest(4096 * (n+1))
+        bodies = {pack: (hashlib.shake_256(pack.encode()).digest(400 * (n+1))
                          if varied else (pack.encode() * 3000)[:3000])
                   for n, pack in enumerate(ids)}
         for n, pack in enumerate(ids):
@@ -619,7 +630,7 @@ class Chooser(unittest.TestCase):
                         self.option(name).check()
                 self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
                     "els => els.map(e => e.value)")), selected)
-                wanted = {choices[name]["part"] for name in selected}
+                wanted = parts_of(choices[name] for name in selected)
                 self.assert_choice_download(ids, plan, wanted)
 
     def test_apps_reach_the_card(self):
@@ -731,7 +742,7 @@ class Chooser(unittest.TestCase):
         self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth"))
         hidden = ["menu-manage-hardware", "menu-quit-sleep"]
         checked = set(self.page.locator("#groups input:checked").evaluate_all("els => els.map(e => e.value)"))
-        parts = {c["part"] for c in self.offer["choices"] if c["id"] in checked}
+        parts = parts_of(c for c in self.offer["choices"] if c["id"] in checked)
         self.assert_choice_download(ids, plan, parts, hidden, " ".join(wanted))
 
         # The link carries it, a broken one is refused, and a row that is gone is skipped.
@@ -841,7 +852,7 @@ class Chooser(unittest.TestCase):
         ids = self.card(varied=True)
         choices = self.offer["choices"]
         visible = {c["id"] for c in choices if c["id"] not in self.offer["hidden"]}
-        wanted = {c["part"] for c in choices if c["id"] in visible}
+        wanted = parts_of(c for c in choices if c["id"] in visible)
         self.assertLess(wanted, set(ids))
         self.open()
         self.assertEqual(set(self.page.locator("#groups input").evaluate_all(
@@ -870,7 +881,8 @@ class Chooser(unittest.TestCase):
         # toggles the focused option without losing focus. Role/name and
         # checked queries use the browser's accessibility semantics.
         for choice in choices:
-            name = re.compile("^" + re.escape(choice["name"]) + "(?!:)")
+            # Playwright can't carry a slash in a pattern.
+            name = re.compile("^" + re.escape(choice["name"]).replace("/", ".") + "(?!:)")
             checkbox = group.get_by_role("checkbox", name=name)
             expect(checkbox).to_have_count(1)
             self.page.keyboard.press("Tab")
@@ -917,7 +929,9 @@ class Chooser(unittest.TestCase):
 
     def test_download_a_card_made_from_choices(self):
         ids = self.card()
-        self.open("#p=ultra-minimal&add=psp")
+        self.open("#p=ultra-minimal")
+        self.clear_choices()
+        self.option("psp").check()
         for part in ("#lede-preview", "#restore", "#card-note", "#lede-new"):
             expect(self.page.locator(part)).to_be_hidden()
         self.assertNotIn("isn't out", self.page.locator("#release-body").inner_text())
@@ -1042,7 +1056,7 @@ class Chooser(unittest.TestCase):
         self.open()
         find, found = self.page.locator("#find"), self.page.locator("#found li")
         find.fill("snes")
-        expect(found.first).to_contain_text("Always included")
+        expect(found.first).to_contain_text("Optional part")
         for typed, name in (("n64", "Nintendo 64"), ("megadrive", "Mega Drive"), ("neo-geo", "Neo Geo"), ("Mega CD", "Sega CD"),
                             ("sms", "Master System"), ("gg", "Game Gear"), ("ngp", "Neo Geo Pocket"), ("pce", "PC Engine"),
                             ("pico8", "PICO-8"), ("pokemon", "Pok\u00e9mon Mini"), ("nes", "NES / Famicom")):

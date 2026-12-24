@@ -87,6 +87,7 @@ installs into `$1`. Wrappers and our own files stay in `apps/<id>/`.
 | `row PAGE LABEL [WORD]` | A menu row, up to 8. `PAGE` is the id of a page or list in [menu.tsv](../launcher/menu.tsv), such as `tools`, `listen` or `create.music`. `WORD` (`a-z0-9-`, with the id at most 39 characters) becomes the program's first argument |
 | `needs sound` | Audio is up, with the saved volume, before the program starts |
 | `needs wifi` | The store says so. The app turns it on [for its own job](#wi-fi), and it is off again after the app |
+| `needs player` | The app uses the player (`mpv`) when the card has it, and starts either way |
 | `needs part NAME` | An [optional part](CHOICES.md) of birdOS, mounted first |
 | `folder PATH` | A folder of the person's under `MEDIA/` or `ROMS/`, made if missing. For example `folder CREATE/Kerf` is `MEDIA/CREATE/Kerf`. Inside `CREATE`, `LISTEN`, `READ`, `WATCH` or `ROMS`, or `PHOTOS`, which no media page lists |
 | `opens PATH` | Files below this media folder, one of the app's own, open in the app instead of the plain player, from every page, Recent and Favorites. The file's full path, such as `/storage/media/LISTEN/Radio/name.m3u`, is then the first argument. If two apps claim a folder, the first in the alphabet gets it. A music player with a folder of its own in Listen may claim all of `LISTEN` ([Warbler Deck](../apps/warbler/README.md)) |

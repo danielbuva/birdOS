@@ -901,7 +901,7 @@
       (cb.checked ? o.packs : all).forEach(function (p) {
         var others = (users.get(p) || []).filter(function (id) { return id !== o.id; });
         if (!others.length) bytes += packBytes(p);
-        else if (o.packs.includes(p)) others.forEach(function (id) { sharers.add(id); });
+        else if (o.packs.includes(p) && !(p in offer.shared)) others.forEach(function (id) { sharers.add(id); });
       });
       var text = bytes ? "+" + size(bytes) : sharers.size ? "shared" : "tiny";
       if (sz.textContent !== text) sz.textContent = text;

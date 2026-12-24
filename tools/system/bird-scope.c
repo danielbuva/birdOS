@@ -839,6 +839,9 @@ int main(int argc, char **argv)
      * on the screen what is missing; save import only returns to the menu. */
     if (argc == 3 && !strcmp(argv[1], "part"))
         return !strcmp(argv[2], "ports") ? !ports_ready() : part_ready(argv[2]) != PART_READY;
+    /* For bird-init, once apps are ready. */
+    if (argc == 2 && !strcmp(argv[1], "parts"))
+        return attach_after_start();
     if (argc == 2 && !strcmp(argv[1], "recover"))
         return recover();
     if (argc == 2 && (!strcmp(argv[1], "save") || !strcmp(argv[1], "save-again")))

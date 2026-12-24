@@ -344,6 +344,15 @@ static bool reader_available(void)
 #include "bird-pack.h"
 #endif
 
+/* The part a folder's game needs beside RetroArch, or NULL. */
+static const char *tuple_part(const struct tuple *t, char *core, size_t size)
+{
+    const char *program = t->program;
+    return !strcmp(program, "retroarch") ? core_part(t->core, core, size) :
+           !strcmp(program, "koreader") ? "koreader" : !strcmp(program, "ppsspp") ? "ppsspp" :
+           !strcmp(program, "drastic") ? "ds" : !strcmp(program, "mpv") ? "mpv" : NULL;
+}
+
 /* The parts one request needs, by where it starts from and what runs it. It
  * is asked before provider() looks for files that a part holds. */
 static bool request_parts(const struct game *g)
@@ -354,21 +363,122 @@ static bool request_parts(const struct game *g)
             part_ready("koreader");
         return ports_ready();
     }
+    /* OpenBOR's runner is the script's, so it has no tuple here. */
     if (!g->tuple)
-        return true;
-    const char *name = !strcmp(g->tuple->program, "koreader") ? "koreader" :
-                       !strcmp(g->tuple->program, "ppsspp") ? "ppsspp" :
-                       !strcmp(g->tuple->program, "drastic") ? "ds" :
-                       !strcmp(g->tuple->core, "fbneo") || !strcmp(g->tuple->core, "mame2003_plus") ? "arcade" :
-                       !strcmp(g->tuple->core, "scummvm") ? "scummvm" : NULL;
-    if (!name)
-        return true;
+        return strncmp(g->path, ROMS "OPENBOR/", sizeof(ROMS "OPENBOR/") - 1) || part_needed("openbor");
+    char core[64];
+    const char *name = tuple_part(g->tuple, core, sizeof(core));
+    if (!strcmp(g->tuple->program, "retroarch") && !part_needed("retroarch"))
+        return false;
+    if (name && !part_needed(name))
+        return false;
+    if (name && !strcmp(name, "scummvm"))
+        scummvm_extras();
+    return true;
+}
+
+/* After apps are ready, the emulator of every system that has games, so that a
+ * launch pays no mount (docs/CHOICES.md): first those played last, newest
+ * first, then the rest as the library's list has them. It stops when a game is
+ * there, and on TERM. */
+/* As bird-switch.h, which is read later. */
+#define PLAYER_NOW BIRD_RUN "/player"
+#define PLAYER_ROOT DATA "/Bird/"
+#include "bird-player.h"
+#define AHEAD_MAX 64 /* more than there are parts */
+static char ahead_done[AHEAD_MAX][64];
+static int ahead_count;
+
+static bool attach_ahead(const char *name)
+{
+    for (int i = 0; i < ahead_count; i++)
+        if (!strcmp(ahead_done[i], name))
+            return true;
+    if (part_game_runs())
+        return false;
     int result = part_ready(name);
     if (result != PART_READY)
-        part_screen(name, result);
-    else if (!strcmp(name, "scummvm"))
-        scummvm_extras();
-    return result == PART_READY;
+        printf("Bird part not attached name=%s reason=%s\n", name,
+               result == PART_ABSENT ? "absent" : "damaged");
+    if (ahead_count < AHEAD_MAX)
+        snprintf(ahead_done[ahead_count++], sizeof(ahead_done[0]), "%s", name);
+    return true;
+}
+
+/* The parts one game needs. False: a game is there, so no more. */
+static bool attach_tuple(const struct tuple *t)
+{
+    char core[64];
+    const char *name = tuple_part(t, core, sizeof(core));
+    return !name || ((strcmp(t->program, "retroarch") || attach_ahead("retroarch")) && attach_ahead(name));
+}
+
+static bool attach_played(void)
+{
+    static char recent[8193];   /* newest last, the menu's own limit */
+    char path[128], id[PLAYER_ID + 1];
+    snprintf(path, sizeof(path), PLAYER_ROOT "state/recent.txt");
+    if (player_read(PLAYER_NOW, id))
+        snprintf(path, sizeof(path), PLAYER_ROOT "players/%s/recent.txt", id);
+    if (load(path, recent, sizeof(recent)) <= 0)
+        return true;
+    size_t end = strlen(recent);
+    while (end) {
+        while (end && recent[end - 1] == '\n')
+            recent[--end] = 0;
+        while (end && recent[end - 1] != '\n')
+            end--;
+        static struct game g;
+        memset(&g, 0, sizeof(g));
+        const char *line = recent + end;
+        if (!strncmp(line, ROMS, sizeof(ROMS) - 1) && strlen(line) < sizeof(g.path) &&
+            (g.tuple = folder_tuple(line + sizeof(ROMS) - 1))) {
+            strcpy(g.path, line);
+            g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : PORT;
+            apply_choice(&g); /* the core chosen for this game */
+            if (!attach_tuple(g.tuple))
+                return false;
+        }
+        recent[end] = 0;
+    }
+    return true;
+}
+
+/* The indexer's list, a line a game, the fourth field "ROMS/<folder>/..."
+ * (docs/LIBRARY_INDEX.md). Without it only what was played is mounted. */
+static void attach_library(void)
+{
+    FILE *list = fopen(DATA "/Bird/library/inventory.tsv", "re");
+    char line[4096], folder[64] = "";
+    while (list && fgets(line, sizeof(line), list)) {
+        const char *at = strstr(line, "\tROMS/");
+        if (!at)
+            continue;
+        at += sizeof("\tROMS/") - 1;
+        size_t n = strcspn(at, "/");
+        /* The list is grouped by system: look once at each. */
+        if (at[n] != '/' || n + 3 > sizeof(folder) || (!strncmp(folder, at, n) && folder[n] == '/'))
+            continue;
+        snprintf(folder, sizeof(folder), "%.*s/x", (int)n, at);
+        static struct game g;
+        memset(&g, 0, sizeof(g));
+        if (!(g.tuple = folder_tuple(folder)))
+            continue;
+        snprintf(g.path, sizeof(g.path), ROMS "%s", folder);
+        g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : PORT;
+        apply_choice(&g); /* the core chosen for the system */
+        if (!attach_tuple(g.tuple))
+            break;
+    }
+    if (list)
+        fclose(list);
+}
+
+static int attach_after_start(void)
+{
+    if (attach_played())
+        attach_library();
+    return 0;
 }
 
 static bool plain_title(char *title);
@@ -1418,6 +1528,7 @@ static int run_game(const char *request)
         unlink(request);
         return run_package(package_opener, NULL, g.path);
     }
+    part_game_begins();
     if (!request_parts(&g)) {
         unlink(request);
         return TOLD;

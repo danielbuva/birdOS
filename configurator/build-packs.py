@@ -186,8 +186,10 @@ def build_pack(pid: str, files: list[str], root: pathlib.Path, extra: dict[str, 
             raise FileExistsError(target)
         env = os.environ.copy()
         env.pop("SOURCE_DATE_EPOCH", None)  # Conflicts with explicit SquashFS timestamps.
+        # An emulator's part is one file: a fragment block would only hold memory.
         subprocess.run([mksquashfs, str(stage), str(target), "-comp", compression,
-                        *options[compression], "-noappend",
+                        *options[compression], *(["-no-fragments"] if pid.startswith("core-") else []),
+                        "-noappend",
                         "-all-root", "-no-progress", "-quiet", "-mkfs-time", "0", "-all-time", "0"],
                        check=True, env=env)
     record = {"file": target.name, "bytes": target.stat().st_size, "sha256": sha256(target), "files": len(rows)}

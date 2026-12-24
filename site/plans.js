@@ -71,12 +71,16 @@ var birdPlans = (function () {
       c.covers.forEach(function (id) { alias[id] = c.id; });
       packs[c.part] = { download_bytes: c.bytes, bytes: c.bytes };
     });
+    // Parts with no row of their own: a choice that needs one brings it.
+    Object.keys(offer.shared).forEach(function (p) {
+      packs[p] = { download_bytes: offer.shared[p], bytes: offer.shared[p] };
+    });
     var split = [].concat.apply([], offer.choices.map(function (c) { return c.covers; }));
     return Object.assign({}, catalog, {
       groups: [{ id: "choices", name: "Optional parts" }],
       options: choices.map(function (c) {
         return { id: c.id, name: c.name, desc: c.desc, group: "choices", status: "supported",
-          packs: [c.part], requires: c.requires, bios: [] };
+          packs: [c.part].concat(c.shared), requires: c.requires, bios: c.bios, covers: c.covers };
       }),
       packs: packs,
       sizes: { base: offer.base_bytes, base_download: offer.base_bytes },

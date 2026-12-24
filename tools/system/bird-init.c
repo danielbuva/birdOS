@@ -793,7 +793,11 @@ static bool unmount_packages(void)
     bool any = false;
     FILE *f = fopen("/proc/self/mounts", "re");
     while (f && n < 64 && fscanf(f, "%255s %255s %63s %*s %*d %*d", dev, where[n], type) == 3)
-        if (!strcmp(type, "squashfs") && !strncmp(dev, "/dev/loop", 9) && strcmp(where[n], "/"))
+        /* A part (bird-part.h) stays: it is read-only, holds nothing back and
+         * goes with the power. So a card with parts switches off as fast as
+         * one with everything in SYSTEM. */
+        if (!strcmp(type, "squashfs") && !strncmp(dev, "/dev/loop", 9) && strcmp(where[n], "/") &&
+            strncmp(where[n], "/run/bird/packs/", 16))
             n++;
     if (f)
         fclose(f);
@@ -842,7 +846,8 @@ static bool detach_free_loops(void)
         close(fd);
     }
     bool any = false;
-    for (int k = 0; k < 16; k++) {
+    /* Parts take loop devices too, so others can have high numbers. */
+    for (int k = 0; k < 64; k++) {
         char path[64], name[24];
         snprintf(path, sizeof path, "/sys/block/loop%d/loop/backing_file", k);
         snprintf(name, sizeof name, "/dev/loop%d ", k);
@@ -956,7 +961,7 @@ static void put_card_away(void)
                 (void)!write(fd, buf, (size_t)r);
             if (in >= 0)
                 close(in);
-            for (int l = 0; l < 16; l++) {
+            for (int l = 0; l < 64; l++) {
                 char path[64], back[300];
                 snprintf(path, sizeof path, "/sys/block/loop%d/loop/backing_file", l);
                 int b = open(path, O_RDONLY | O_CLOEXEC);
