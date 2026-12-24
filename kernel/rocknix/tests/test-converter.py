@@ -419,7 +419,25 @@ def names():
     return json.dumps({n: index.system_for(n) or "" for n in tried})
 
 
+def only_make(out):
+    """The made-up cards and a stand-in for birdOS, for a try on another computer."""
+    out.mkdir(parents=True)
+    with tempfile.TemporaryDirectory(prefix="bird-converter.") as name:
+        work = Path(name)
+        (work/"bird").mkdir()
+        made = {"birdos.img": bird_image(work/"bird")}
+        for make in (muos, knulli, rocknix, stock, unknown):
+            (work/make.__name__).mkdir()
+            made[f"{make.__name__}.card"] = work/f"{make.__name__}.img"
+            make(work/make.__name__, made[f"{make.__name__}.card"])
+        for to, path in made.items():
+            with open(out/f"{to}.gz", "wb") as f:
+                subprocess.run(["gzip", "-1c", path], stdout=f, check=True)
+
+
 def main():
+    if sys.argv[1:2] == ["--make"]:
+        return only_make(Path(sys.argv[2]))
     run(sys.executable, ROOT/"converter/names.py", "--check")
     with tempfile.TemporaryDirectory(prefix="bird-converter.") as name:
         work = Path(name)

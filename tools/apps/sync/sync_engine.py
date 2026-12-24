@@ -12,6 +12,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import time
 
@@ -29,6 +30,10 @@ VMU = "ROMS/bios/dc/vmu_save_A1.bin"
 PSP_SAVES = "ROMS/PSP/PSP/SAVEDATA"      # ms0:/PSP/SAVEDATA, its memory stick being ROMS/PSP
 DRASTIC = Path("/storage/.config/drastic/backup")
 FOOTER = b"|-DESMUME SAVE-|"        # ends the 122 bytes DraStic puts after a DS cartridge
+# The emulators a person can choose instead (docs/MENU.md), as the menu's Start
+# page calls them. Their saves are Game.mgba.srm in a store.
+EMULATORS = {"fbneo": "FBNeo", "gambatte": "Gambatte", "gearsystem": "Gearsystem", "genesis_plus_gx": "Genesis GX",
+             "mame2003_plus": "MAME 2003+", "mgba": "mGBA", "picodrive": "PicoDrive"}
 KEEP = 20                       # replaced saves kept for each game
 LARGEST = cards.MOST            # only PSP saves come near this
 RUN = Path("/run/bird")
@@ -48,6 +53,28 @@ def suffix_of(folder, name):
     """The suffix of a save of this system in a store, or None."""
     found = next((s for s in suffixes(folder) if name.endswith(s) and len(name) > len(s)), None)
     return found and (found if folder in OTHERS else ios.save_suffix(name))
+
+
+def split_suffix(suffix):
+    """(another emulator's core or "", ".srm") of ".mgba.srm" or ".srm"."""
+    core, _, kind = suffix[1:].rpartition(".")
+    return core, "." + kind
+
+
+def emulator(core):
+    return EMULATORS.get(core, core.replace("_", " "))
+
+
+def other_cores(path):
+    """{folder: (core, ...)} a person can choose beside the usual one, from
+    run-content.sh. A birdOS from before there was a choice has none."""
+    head, found, rest = path.read_text().partition("\nother_cores() {\n")
+    body, out = rest.partition("\n}\n")[0], {}
+    rows = re.findall(r"^\s*([A-Z0-9|]+)\)\s+echo '?([a-z0-9_ ]+?)'? ;;$", body, re.M)
+    ios.check(not found or rows and len(rows) == body.count(";;"), "no list of emulators in run-content.sh")
+    for folders, cores in rows:
+        out.update((folder, tuple(cores.split())) for folder in folders.split("|"))
+    return out
 
 
 def digest(suffix, data):
@@ -83,7 +110,7 @@ class There:
 @dataclass
 class Item:
     title: str                  # GBA/Folder/Game.gba
-    suffix: str
+    suffix: str                 # .srm, or .mgba.srm of an emulator that isn't the usual one
     path: str                   # Saves/mgba_p2/GBA/Folder/Game.gba/Game.srm
     core: str
     here: str | None = None     # MD5, or None without a save or with a blank one
@@ -104,8 +131,24 @@ class Item:
         return last if self.system in ("PSP", "DREAMCAST") else Path(last).stem
 
     @property
+    def other(self):
+        """The core, when it isn't the usual one of this system."""
+        return split_suffix(self.suffix)[0]
+
+    @property
+    def kind(self):
+        """What its file on the card ends in."""
+        return split_suffix(self.suffix)[1]
+
+    @property
+    def clock(self):
+        """.rtc or .mgba.rtc, the clock beside it in a store."""
+        return self.suffix.removesuffix(self.kind) + ".rtc"
+
+    @property
     def said(self):
-        return (f"{self.person.name}: " if self.person else "") + (self.label or self.name)
+        return (f"{self.person.name}: " if self.person else "") + (self.label or self.name) + \
+            (f" ({emulator(self.other)})" if self.other else "")
 
     @property
     def system(self):
@@ -193,10 +236,13 @@ THEIRS = {"ROMS/NDS": "nds", PSP_SAVES: "SAVEDATA", VMU: "dc/vmu_save_A1.bin", "
 class Card:
     """The games on the birdOS card, and one person's saves."""
 
-    def __init__(self, data, routes, index, home, run=RUN, own=(), drastic=DRASTIC, person=None):
+    def __init__(self, data, routes, index, home, run=RUN, own=(), drastic=DRASTIC, person=None, more=None):
         ios.profile(data)
         self.own, self.drastic, self.person = own, drastic, person
         self.routes = {**routes, **{f: (core, None) for f, (_, core) in OTHERS.items()}}
+        # {folder: the cores a person can choose instead of the usual one}
+        self.more = {f: tuple(c for c in cores if c != routes[f][0]) for f, cores in (more or {}).items()
+                     if f in routes and f not in OTHERS}
         self.data, self.index, self.home, self.run = data, index, home, run
         self.trouble = {}       # {system or title: why its saves stay as they are}
         self._games = None
@@ -235,13 +281,18 @@ class Card:
             self._titles[folder] = self.library.games(folder)
         return self._titles[folder]
 
-    def find(self, folder, stem):
-        """The one game with this name, or None without one or with several."""
+    def named(self, folder, stem):
+        """Every game with this name."""
         table = self.titles(folder)
         found = table.get(ios.nfc(stem))
         if found is None:
             want = ios.nfc(stem).casefold()
             found = [t for k, v in table.items() if k.casefold() == want for t in v]
+        return found
+
+    def find(self, folder, stem):
+        """The one game with this name, or None without one or with several."""
+        found = self.named(folder, stem)
         return found[0] if len(found) == 1 else None
 
     def entry(self, folder, name):
@@ -254,6 +305,29 @@ class Card:
         else:
             title = self.find(folder, name)
         return None if self.shut(folder) or title in self.trouble else title
+
+    def save_of(self, folder, name):
+        """(title, suffix) of the save that a file in a store is, or None.
+        Game.mgba.srm is mGBA's, unless a game here is called Game.mgba."""
+        kind = suffix_of(folder, name)
+        if not kind:
+            return None
+        stem, suffix = name.removesuffix(kind), kind
+        game, _, core = stem.rpartition(".")
+        if game and core in self.more.get(folder, ()) and not self.named(folder, stem):
+            stem, suffix = game, f".{core}{kind}"
+        title = self.entry(folder, stem)
+        return (title, suffix) if title else None
+
+    def alone(self, item):
+        """Its name in a store means this save and no other."""
+        return self.save_of(item.system, item.name + item.suffix) == (item.title, item.suffix)
+
+    def slots(self, title):
+        """The suffix of every save this game can have."""
+        folder = title.split("/")[0]
+        return [before + kind for before in ("", *("." + core for core in self.more.get(folder, ())))
+                for kind in suffixes(folder)]
 
     def entries(self, game):
         """The saves a game may have changed while it ran."""
@@ -312,9 +386,13 @@ class Card:
     def item(self, title, suffix):
         folder, _, name = title.partition("/")
         core, owner = self.routes[folder]
+        other, kind = split_suffix(suffix) if suffix else ("", "")
+        if other:
+            ios.check(other in self.more.get(folder, ()), f"this birdOS has no {emulator(other)} for these games")
+            core, owner = other, f"{other}_p2"
         path = {"NDS": f"{self.at('ROMS/NDS')}/{Path(title).stem}{suffix}", "PSP": f"{self.at(PSP_SAVES)}/{name}",
                 "DREAMCAST": self.at(VMU)}.get(
-                    folder, f"{self.at('Saves')}/{owner}/{title}/{Path(title).stem}{suffix}")
+                    folder, f"{self.at('Saves')}/{owner}/{title}/{Path(title).stem}{kind}")
         return Item(title, suffix, path, core, person=self.person)
 
     # -- PSP: every folder of a game
@@ -391,20 +469,22 @@ class Card:
         return item
 
     def saved(self):
-        """Every game with a battery file, in the folders birdOS uses today."""
+        """Every game with a battery file, in the folders birdOS uses today, one for
+        each emulator that has one. Saves/.cores is a note and no emulator."""
         for folder, (_, owner) in sorted(self.routes.items()):
             if folder in OTHERS:
                 yield from self.others(folder)
                 continue
-            saves = self.data/self.at("Saves")/owner
-            top = saves/folder
-            if not top.is_dir():
-                continue
-            for path in ios.walk(top):
-                title = path.parent.relative_to(saves).as_posix()
-                suffix = ios.save_suffix(path.name)
-                if suffix in MAIN and path.name == Path(title).stem + suffix:
-                    yield self.look(self.item(title, suffix))
+            for before, place in (("", owner), *((f".{core}", f"{core}_p2") for core in self.more.get(folder, ()))):
+                saves = self.data/self.at("Saves")/place
+                top = saves/folder
+                if not top.is_dir():
+                    continue
+                for path in ios.walk(top):
+                    title = path.parent.relative_to(saves).as_posix()
+                    kind = ios.save_suffix(path.name)
+                    if kind in MAIN and path.name == Path(title).stem + kind:
+                        yield self.look(self.item(title, before + kind))
 
     def others(self, folder):
         if self.shut(folder):
@@ -426,10 +506,11 @@ class Card:
             except ValueError as error:
                 self.trouble[title] = str(error)
 
-    def read(self, item, suffix=None):
+    def read(self, item, clock=False):
+        """(bytes or None, date) of the save, or of the clock beside it."""
         if item.system in OTHERS:
-            return (None, 0.0) if suffix and suffix != item.suffix else self.current(item)
-        path = ios.safe(self.data, item.path if suffix is None else item.path.removesuffix(item.suffix) + suffix)
+            return (None, 0.0) if clock else self.current(item)
+        path = ios.safe(self.data, item.path.removesuffix(item.kind) + ".rtc" if clock else item.path)
         try:
             return path.read_bytes(), path.stat().st_mtime
         except FileNotFoundError:
@@ -441,6 +522,11 @@ class Card:
         date is the save's. Names from before 2026-12-24 lack it and count as older."""
         parts = path.stem.split("-")
         return int(parts[2]) if len(parts) == 5 and parts[2].isdecimal() else 0
+
+    @staticmethod
+    def kept_suffix(name):
+        """.srm or .mgba.srm: what follows the eight digits at the end."""
+        return name.rpartition("-")[2][8:]
 
     def keep(self, item, suffix, data, when, who):
         """A copy of a save that is about to stop being the current one."""
@@ -496,7 +582,7 @@ class Card:
         """An older save becomes the current one, and the current one is kept."""
         ios.check("/" not in name, "bad name")
         path = ios.safe(self.kept, f"{title}/{name}")
-        item = self.look(self.item(title, path.suffix))
+        item = self.look(self.item(title, self.kept_suffix(name)))
         self.replace(item, path.read_bytes(), path.stat().st_mtime)
 
     def prune(self, item):
@@ -504,8 +590,8 @@ class Card:
         longest ago, however old the saves in them are."""
         folder = self.kept/item.title
         if folder.is_dir():
-            for suffix in (item.suffix, ".rtc"):
-                files = sorted((p for p in folder.iterdir() if p.name.endswith(suffix) and p.name[0] != "."),
+            for suffix in (item.suffix, item.clock):
+                files = sorted((p for p in folder.iterdir() if p.name[0] != "." and self.kept_suffix(p.name) == suffix),
                                key=lambda p: (self.replaced(p), p.stat().st_mtime_ns))
                 for path in files[:-KEEP]:
                     path.unlink()
@@ -536,12 +622,12 @@ class Card:
             if self.look(item).here != before:
                 raise Busy
             parts = self.parts(item, data, when)        # refuses before anything is written
-            for suffix in (item.suffix, ".rtc") if clock else (item.suffix,):
-                old, old_when = self.read(item, suffix)
+            for suffix in (item.suffix, item.clock) if clock else (item.suffix,):
+                old, old_when = self.read(item, suffix == item.clock)
                 if old:
                     self.keep(item, suffix, old, old_when, "here")
             if clock:
-                parts.append((item.path.removesuffix(item.suffix) + ".rtc", *clock))
+                parts.append((item.path.removesuffix(item.kind) + ".rtc", *clock))
             self.stage.mkdir(parents=True, exist_ok=True)
             note = []
             for n, (dest, new, stamp) in enumerate(parts):
@@ -716,7 +802,8 @@ class Sync:
         wrote = ios.canonical(item.there.core)
         if wrote == ios.canonical(item.core):
             return True
-        return [item.system, wrote] in self.trusted and (item.suffix == ".zip" or item.size in (-1, item.there.size))
+        # That yes was for the usual emulator's place.
+        return not item.other and [item.system, wrote] in self.trusted and (item.suffix == ".zip" or item.size in (-1, item.there.size))
 
     def plan(self, titles=None, note=lambda text: None):
         """Every game either side has a save for. One game after playing it."""
@@ -729,7 +816,7 @@ class Sync:
             titles = [t for game in titles if game.split("/")[0] in self.card.routes for t in self.card.entries(game)]
             for title in titles:
                 if not self.card.shut(title.split("/")[0]):
-                    for suffix in suffixes(title.split("/")[0]):
+                    for suffix in self.card.slots(title):
                         try:
                             item = self.card.look(self.card.item(title, suffix))
                         except ValueError as error:
@@ -757,7 +844,7 @@ class Sync:
             self.card.keep(item, item.suffix, data, item.there.when, "there")
         data, when = self.card.read(item)
         ios.check(data and digest(item.suffix, data) == item.here, "the save changed meanwhile")
-        clock = self.card.read(item, ".rtc")
+        clock = self.card.read(item, clock=True)
         self.store.put(item, data, when, clock[0], over)
         self.agree(item, item.here)
 
@@ -766,7 +853,7 @@ class Sync:
         if mine:
             self.send(item, over=True)
         else:
-            if item.why == "other core":
+            if item.why == "other core" and not item.other:
                 self.trusted.append([item.system, ios.canonical(item.there.core)])
                 write_state(self.home/"cores.json", self.trusted)
             self.fetch(item)

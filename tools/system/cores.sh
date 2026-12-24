@@ -11,7 +11,8 @@ recipe_patch() {
     patch "$@" <"$file"
 }
 cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed picodrive puae2021 yabasanshiro"
-# nuubOS's three patches for the Saturn (docs/GAMING_STACK.md, "Saturn games at speed").
+# nuubOS's three patches for the Saturn and our own for its waiting loops
+# (docs/GAMING_STACK.md, "Saturn games at speed").
 saturn_nuub=0
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
@@ -183,6 +184,7 @@ cores_prepare_source() {
                 for patch in atlas dirty-bitmap scsp-idle; do
                     recipe_patch "$recipe/saturn-nuub-$patch.patch" -p1 --fuzz=0
                 done
+                recipe_patch "$recipe/saturn-wait-loop.patch" -p1 --fuzz=0
             fi ;;
     esac
     # Compressed disc images, with the same bytes in under half the work.

@@ -14,10 +14,10 @@ case $1 in
 esac
 echo "$hosthash  host-packages" | sha256sum -c -
 config=/recipe/rg34xx_sp_defconfig
-lock=0f4169891892beb3cfe2523b146ca93443f89edfc436245f77762f717674208b
+lock=ff5f22b80043c9a188c4aa16b4f212d87df4abe7abc9f7303210ecddbb750555
 if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
-    lock=7303acbf6796ce57ea77c2d2a77c9a6554a0265a200c7feb08374bbeeaefa5b4
+    lock=4f5755d24316e1b6e4d70f5529af52460cdcbe333c372d9ff9a01f648061ec38
 fi
 fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch,wlroots-class.patch} \
     "$config" /inputs/buildroot.tar.xz)

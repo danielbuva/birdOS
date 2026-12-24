@@ -43,9 +43,14 @@ builds up to 20.
 
 | Change | What it is | How it was checked (**host**) |
 | --- | --- | --- |
-| Buildroot 2025.02.21 | OpenSSL 3.5.10, GnuTLS 3.8.14, Expat 2.11.0, zstd 1.6.0, glibc 2.41-182, three OpenSSH backports, Linux 6.12.119 userspace headers | Signature of key 18C7DF28…E540, which also signed 2025.02.20. New archive locks in `compose.sh`, computed by a method that first gave both old locks exactly |
+| Buildroot 2025.02.21 | OpenSSL 3.5.10, GnuTLS 3.8.14, Expat 2.11.0, zstd 1.6.0, glibc 2.41-194 (see below), three OpenSSH backports, Linux 6.12.119 userspace headers | Signature of key 18C7DF28…E540, which also signed 2025.02.20. New archive locks in `compose.sh`, computed by a method that first gave both old locks exactly |
 | wlroots | [wlroots-class.patch](../tools/system/wlroots-class.patch), the one line of CVE-2026-121604, taken from wlroots 0.20.2 | Applies with zero fuzz to the pinned 0.19.3 archive |
 | FFmpeg 6.1.7 | In `buildroot.patch`, with Buildroot's patches 0001, 0005, 0006 and 0007 dropped: 6.1.7 has 0005 to 0007, and 0001 is for x86 only | Release signature of key FCF986EA…58D8, which also signed 6.1.5. The other two patches and [the decoder patch](VIDEO_DECODE.md) apply. [check-movie.c](../tools/system/check-movie.c) gives the same frame counts as with 6.1.5 (x86-64, its own build) |
+| curl 8.24.0 | Buildroot's f0cda000bc in `buildroot.patch`: 14 CVEs, two of them use-after-frees in the OpenSSL backend (CVE-2026-111878, -111952). NTLM is gone, nothing of ours uses it | The same version the scraper and Moonlight already pin |
+| glibc 2.41-194 | Buildroot's e6cc93e60b: CVE-2026-121757, -136270, -145112, -146837, -148716. Each needs a hostile setting or a failed allocation, taken because the volumes are rebuilt anyway | `elf/dynamic-link.h` is unchanged, our relocation patch applies |
+| libarchive 3.8.12 | Not on Buildroot's branch, which has 3.8.10. mpv reads a file by its content, so a "video" that is an archive reaches it | Release signature of key 659C84C0…2B36, which also signed 3.8.10 |
+| `btmon` left out | [prune.sh](../tools/system/prune.sh): nothing runs it, and leaving it out answers CVE-2026-105460. The Bluetooth guest check uses Ubuntu's own | By reading the callers |
+| Linux: two backports | [bluetooth-index-list.patch](../tools/system/bluetooth-index-list.patch) (CVE-2026-143781, from 7.3.8) and [rtw88-sdio-tx-padding.patch](../tools/system/rtw88-sdio-tx-padding.patch) (CVE-2026-139688, from 7.3.6). Both faults are in 7.0.11; 7.0.y ended at 7.0.14 without either | Apply with zero fuzz (no vendor patch touches the two files), and both objects compile for arm64 with clang. Not booted |
 
 **Cross-built on an x86-64 Linux host** with the recipe's own preparation and
 defconfig (Buildroot's own cross compiler; not the native Docker build): the new
@@ -57,12 +62,18 @@ libavfilter and libavformat 57 KB, the rest 4 to 12 KB each. sshd, curl and
 wlroots keep their size. Of the files read before applications are ready,
 libcrypto, libssl, zstd and Expat grow by 24 KB together.
 
+The second round (curl 8.24.0, glibc 2.41-194, libarchive 3.8.12) was cross-built
+the same way: glibc with our patch and curl for both kinds, libarchive for arm64.
+The sizes above are from the first round.
+
 What could show up on a handheld:
 
+- **Wi-Fi:** the SDIO padding now copies no more than before but zeroes the
+  tail; its author measured about 2% less upload on an RTL8723BS.
 - **Start:** `system-boot-order.txt` names the new `libexpat.so.1.14.0` and
   `libzstd.so.1.6.0`; with the old names both would have left their place among
   the files read first. glibc's changes are in scanf, gettext, regex, glob,
-  iconv and SVE maths, none in program loading. Expat builds with
+  iconv, resolver, locale paths and maths, none in program loading. Expat builds with
   `-fno-strict-aliasing` again, so D-Bus, fontconfig and Mesa may parse their
   XML very slightly slower.
 - **SYSTEM size:** zstd 1.5.7 and 1.6.0 gave the same number of compressed bytes
@@ -81,7 +92,25 @@ Not taken, on purpose:
   `reader.sources`, which Buildroot does not touch. CVE-2026-124851 (zstd up to
   1.5.7, leftover memory in unpacked output) covers that copy; the reader has no
   network service that would send the output back.
-- Linux and mpv stay as the tables say.
+- mpv stays as the tables say.
+- libffi 3.8.3 (Buildroot marks it security): a large jump under Python and
+  Wayland, and what reaches it is program code, not data from outside. The
+  changes read are hardening and fixes for other calling cases.
+- D-Bus CVE-2026-143951 and -143952 (fixed in 1.16.6, we have 1.14.10): both need
+  a program already on the local bus. Ports run as root, so little is gained.
+
+### The kernel series (a recommendation, not decided)
+
+Stay on 7.0 with backports for the alpha, then move to **7.3**, the 2026
+long-term series (supported to October 2028). 7.0 gets nothing more, so every
+later fault has to be found and backported by us.
+
+A dry run of the patches on 7.3.11 (**host**, `patch` only, nothing compiled):
+of the 23 vendor patches, 0005 (RTL8733BU), 0003 (TCON top) and 0110 (panel
+driver) stop applying, beside one that the same script also fails on 7.0.11; of
+29 of our own, `h700-dma-position`, `h700-uart`, `page-records` and
+`sysfs-activate` need rework. Then the config, the out-of-tree drivers, and
+every start cut measured again on A.
 
 The real build and a handheld still have to show:
 
@@ -93,7 +122,8 @@ The real build and a handheld still have to show:
 3. Guest tests of the system, boot and update stages.
 4. On C: applications ready and Game Boy hand-over to sound, 8 starts each,
    against the build before; an SSH and SFTP login, and a wrong password; a
-   PortMaster download over TLS (ports find the new libraries); a film; a PSP
+   PortMaster download over TLS (ports find the new libraries); Wi-Fi and a
+   Bluetooth gamepad with the new kernel patches; a film; a PSP
    game with a movie (WipEout Pure or Burnout Legends on B); one X11 port.
 
 ## Linux 7.0 stable follow-up — analysis / needs-owner-review
