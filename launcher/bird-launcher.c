@@ -6849,6 +6849,10 @@ static __attribute__((noinline, minsize)) void refresh_menu(void) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
         draw_content_and_status_update();
     } else if ((muted ^= menu_row_muted)) {
+#ifdef BIRD_LOOK
+        /* A look draws the whole row itself, from draw_status_update. */
+        (void)palette;
+#else
         load_launcher_palette(&palette);
         for (u32 row = 0U; row < count; row++) {
             if (!(muted >> row & 1U)) continue;
@@ -6857,6 +6861,7 @@ static __attribute__((noinline, minsize)) void refresh_menu(void) {
             draw_list_row(row, row, &palette);
             if (row == selection) pending_render_invalid |= RENDER_INVALID_HELP;
         }
+#endif
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
         draw_status_update();
     }
