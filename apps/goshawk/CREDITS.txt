@@ -1,0 +1,20 @@
+The machines of the Goshawk theme are drawn from these 3D models. birdOS
+changed them: new colours, cel shading with ink lines, one fixed view each,
+shown as flat pictures. The pictures made here (tools/goshawk/art) are shared
+under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), which
+CC BY-SA 3.0 allows for adaptations; each model keeps the licence named below.
+Checked on the source pages on 2026-12-24. None of the authors has endorsed
+birdOS.
+
+"robot game" (uskir), by piacenti, CC BY 3.0
+  https://opengameart.org/content/uskir
+  https://creativecommons.org/licenses/by/3.0/
+"Mech", by Skorpio, CC BY-SA 3.0
+  https://opengameart.org/content/mech
+  https://creativecommons.org/licenses/by-sa/3.0/
+"THB-5J Thunderbird", by Skorpio, CC BY-SA 3.0
+  https://opengameart.org/content/thb-5j-thunderbird
+  https://creativecommons.org/licenses/by-sa/3.0/
+"MCU-43 Gryphon mech", by Julius, CC BY-SA 3.0
+  https://opengameart.org/content/mcu-43-gryphon-mech
+  https://creativecommons.org/licenses/by-sa/3.0/

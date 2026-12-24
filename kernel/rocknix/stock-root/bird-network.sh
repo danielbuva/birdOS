@@ -253,7 +253,7 @@ wait_for_wifi() {
 	# retains recovery when an explicit command fails but Wi-Fi connects.
 	if [ "$LINK" = ready ] && [ -n "$WIFI_DEV" ]; then
 		WIFI_STATE_STATUS=0
-		WIFI_STATE=$(bounded_command 0.5s "$NMCLI_PROGRAM" \
+		WIFI_STATE=$(bounded_command 4s "$NMCLI_PROGRAM" \
 			-g GENERAL.STATE device show "$WIFI_DEV" 2>/dev/null) || \
 			WIFI_STATE_STATUS=$?
 		if [ "$WIFI_STATE_STATUS" -eq 0 ] && \
@@ -374,6 +374,7 @@ wait_until_joinable() {
 		"$USLEEP_PROGRAM" 200000
 	done
 	printf 'Bird network step=wifi-joinable result=%s rounds=%s\n' "$result" "$round"
+	[ "$result" = seen ]
 }
 
 # IWD joins a network it knows with its own copy of the password and never asks
@@ -596,7 +597,8 @@ wifi_join() {
 			printf 'Bird network wifi-join result=invalid reason=password\n'
 			return 2
 		fi
-		if [ "$kind" = psk ] && [ "${#password}" -lt 8 ]; then
+		# iwd takes no shorter passphrase, for WPA2 or WPA3.
+		if [ "${#password}" -lt 8 ]; then
 			printf 'Bird network wifi-join result=invalid reason=password\n'
 			return 2
 		fi
@@ -630,8 +632,11 @@ wifi_join() {
 			[ -z "$hidden" ] || printf '%s\n' 'hidden=true'
 			printf '\n'
 			if [ "$kind" != open ]; then
+				# Also for WPA3 alone: with iwd behind it, NetworkManager
+				# fails a "sae" profile before a frame is sent, and iwd uses
+				# SAE by itself where the network asks for it.
 				printf '%s\n' '[wifi-security]' \
-					"key-mgmt=$([ "$kind" = sae ] && printf sae || printf wpa-psk)" \
+					'key-mgmt=wpa-psk' \
 					"psk=$(wifi_keyfile_string "$password")" ''
 			fi
 			printf '%s\n' '[ipv4]' 'method=auto' '' '[ipv6]' 'method=auto'
@@ -650,7 +655,8 @@ wifi_join() {
 	# keeps autoconnect for PortMaster.
 	bounded_command 4s "$NMCLI_PROGRAM" device set "$WIFI_DEV" autoconnect no || status=$?
 	printf 'Bird network step=wifi-autoconnect-off status=%s\n' "$status"
-	wait_until_joinable "$hex" "$hidden"
+	local seen=1
+	wait_until_joinable "$hex" "$hidden" || seen=0
 	state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE \
 		device show "$WIFI_DEV" 2>/dev/null) || state=
 	if [ "${state%% *}" = 100 ]; then
@@ -661,6 +667,14 @@ wifi_join() {
 	status=0
 	bounded_command 4s "$NMCLI_PROGRAM" connection load "$file" || status=$?
 	printf 'Bird network step=wifi-profile-load status=%s\n' "$status"
+	# NetworkManager also writes a loaded profile into IWD's store. A hidden
+	# network IWD then "knows" but has not seen, and NetworkManager fails the
+	# join before a frame is sent. Take that copy away again.
+	if [ -n "$hidden" ] && [ "$status" -eq 0 ]; then
+		"$USLEEP_PROGRAM" 500000
+		rm -f "$IWD_STATE_DIR/$IWD_COPY.psk" "$IWD_STATE_DIR/$IWD_COPY.open"
+		"$USLEEP_PROGRAM" 300000
+	fi
 	if [ "$status" -eq 0 ]; then
 		# A refused password takes IWD's 5 s handshake limit. A quicker
 		# failure never got that far (seen once in about 12 joins on C),
@@ -678,7 +692,8 @@ wifi_join() {
 	fi
 	connected=0
 	if [ "$status" -eq 0 ]; then
-		state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
+		# Generous: a slow answer here would throw away a join that worked.
+		state=$(bounded_command 4s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
 			device show "$WIFI_DEV" 2>/dev/null) || state=
 		[ "${state%% *}" = 100 ] && [ "${state##*$'\n'}" = "$uuid" ] && connected=1
 	fi
@@ -686,6 +701,11 @@ wifi_join() {
 		bounded_command 4s "$NMCLI_PROGRAM" connection delete uuid "$uuid" \
 			>/dev/null 2>&1 || :
 		rm -f "$file"
+		# Out of range is not a wrong password, and the screen says so.
+		if [ "$seen" = 0 ] && [ -z "$hidden" ]; then
+			printf 'Bird network wifi-join result=failed reason=not-seen status=%s\n' "$status"
+			return 70
+		fi
 		printf 'Bird network wifi-join result=failed reason=no-connection status=%s\n' "$status"
 		return 1
 	fi

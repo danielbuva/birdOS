@@ -869,6 +869,23 @@ def roadrunner():
         extra1=(mix((0, beep(1320)), (90, beep(1320))), 2000))
 
 
+def goshawk():
+    """A mecha cockpit: servos, a lock's two beeps and a hatch that shuts."""
+    plate = ((1, 1.0), (2.76, 0.35), (5.4, 0.15))
+    beep = ((1, 1.0), (2, 0.2))
+
+    def servo(ms, a, b):
+        return tone(ms, a, b, wave="square", attack=4, decay=ms * 0.5)
+    clunk = mix((0, tone(90, 140, 60, decay=24)), (0, noise(40, 500, 3000, seed=201, decay=9)))
+    return dict(
+        move=(mix((0, noise(18, 2000, 9000, seed=202, decay=5)), (4, tone(55, 920, 1240, decay=14, partials=plate))), 3000),
+        open=(mix((0, clunk), (50, tone(60, 1568, decay=30, partials=beep)),
+                  (120, tone(220, 2349, decay=90, partials=beep))), 5600),
+        back=(mix((0, servo(130, 620, 260)), (80, clunk)), 3800),
+        value=(tone(50, 1976, decay=18, partials=beep), 2600),
+        error=(mix((0, servo(110, 180, 170)), (140, servo(150, 150, 120))), 4200))
+
+
 def waxbill():
     """Soft rubber buttons and a toy that is glad to see you."""
     soft = ((1, 1.0), (2, 0.18), (3, 0.05))
@@ -886,7 +903,7 @@ LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonho
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
-                                 shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, waxbill)}
+                                 shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, goshawk, waxbill)}
 
 
 def sounds(look):
