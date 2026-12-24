@@ -597,6 +597,32 @@ index["main"](["--no-normalize", str(card)])
         counts = struct.unpack_from("<IIII", data, 20)
         self.assertEqual(counts, (0, 0, 0, 0))
 
+    def test_scummvm_folder_without_a_hook_still_shows(self) -> None:
+        games = self.card / "ROMS/SCUMMVM"
+        touch(games / "Beneath a Steel Sky/sky.dsk")
+        touch(games / "Flight of the Amazon Queen/queen/queen.1")     # unpacked twice deep
+        (games / "Own").mkdir(parents=True)
+        (games / "Own/mine.scummvm").write_text("monkey")
+        touch(games / "Own/monkey.000")
+        (games / "Still copying").mkdir()
+        run_index(str(self.card))
+        hooks = sorted(p.relative_to(games).as_posix() for p in games.rglob("*.scummvm"))
+        self.assertEqual(hooks, ["Beneath a Steel Sky/Beneath a Steel Sky.scummvm",
+                                 "Flight of the Amazon Queen/queen/Flight of the Amazon Queen.scummvm",
+                                 "Own/mine.scummvm"])
+        self.assertEqual((games / "Own/mine.scummvm").read_text(), "monkey")
+        data = self.catalog.read_bytes()
+        self.assertEqual(struct.unpack_from("<IIII", data, 20)[1], 3)
+        age_tree(self.card)
+        run_index(str(self.card))
+        self.assertEqual(sorted(p.relative_to(games).as_posix() for p in games.rglob("*.scummvm")), hooks)
+
+    def test_scummvm_hooks_respect_a_kept_layout(self) -> None:
+        touch(self.card / "ROMS/SCUMMVM/Game/data")
+        touch(self.card / "Bird/library/keep-layout")
+        run_index(str(self.card))
+        self.assertEqual(list((self.card / "ROMS/SCUMMVM").rglob("*.scummvm")), [])
+
     def test_header_output_compiles_the_same_identity(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
         age_tree(self.card)

@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Warbler as a look (launcher/bird-look.h): the menu in three stacked windows of
+ * a classic music player (apps/warbler/README.md). Every button does what it does
+ * in the plain menu. */
+#define LOOK_NAME "warbler"
+#define LOOK_CODE "warbler/warbler.h"
+#define LOOK_PICTURES 1
+/* What the film runner counts: the whole frame, or the player window alone. */
+#define LOOK_FILM_COST(part) ((part) ? wb_top() : wb_compose())

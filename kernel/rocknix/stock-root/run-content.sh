@@ -201,7 +201,7 @@ netplay_for() {
 # would take the game's save back to before the link, and undo a trade. So it is
 # put aside, and bird-link returns it only when the link left the save as it was.
 retroarch_netplay() {
-	local role= kind= copy file
+	local role= kind= copy file player own=$RAD_DATA/Bird mark=$RAD_DATA/Bird/state/link-resume
 	RAD_NET=()
 	netplay_for "$RAD_ROM" || return 0
 	IFS= read -r role <"$RAD_NET_DIR/role" && IFS= read -r kind <"$RAD_NET_DIR/kind" || return 1
@@ -219,13 +219,21 @@ retroarch_netplay() {
 		[ -z "${BIRD_PROVIDER_DIR:-}" ] || export \
 			BIRD_PROVIDER_SAVES="$RAD_NET_DIR/guest/saves" BIRD_PROVIDER_STATES="$RAD_NET_DIR/guest/states"
 	else
-		copy=$RAD_DATA/Bird/link-backup/$RAD_CORE/$RAD_TITLE
+		# Each player has a record and copies of their own: the paths in it
+		# show the saves of whoever plays. bird-link.sh knows the same places.
+		player=${BIRD_PLAYER_NOW:-/run/bird/player}
+		if [ -e "$player" ]; then
+			IFS= read -r player <"$player" && [[ $player =~ ^[a-z0-9]+$ ]] || return 1
+			own=$own/players/$player
+			mark=$own/link-resume
+		fi
+		copy=$own/link-backup/$RAD_CORE/$RAD_TITLE
 		rm -rf "$copy" "$copy.resume" && mkdir -p "$copy" "$copy.resume" &&
 			cp -a "$RAD_SAVE/." "$copy/" || return 1
 		# On the card before anything moves: bird-link gives it back after
 		# the game, or at the next start when the power went.
-		mkdir -p "$RAD_DATA/Bird/state" && file=$RAD_DATA/Bird/state/link-resume &&
-			printf '%s\n' "$copy" "$RAD_SAVE" "$RAD_STATE" >"$file" && sync || return 1
+		mkdir -p "${mark%/*}" &&
+			printf '%s\n' "$copy" "$RAD_SAVE" "$RAD_STATE" >"$mark" && sync || return 1
 		for file in "$RAD_STATE"/*.state.auto*; do
 			[ ! -e "$file" ] || mv "$file" "$copy.resume/" || return 1
 		done
@@ -1234,6 +1242,49 @@ missing_bios() {
 				bios_any bios_CD_U.bin bios_CD_E.bin bios_CD_J.bin || BIOS_NEEDED='bios_CD_U.bin' ;;
 	esac
 	[ -n "$BIOS_NEEDED" ]
+}
+
+# A disc list that names a file which isn't there drops back to the menu just as
+# silently. Only the first file it names is looked at: without that no core can
+# start, while a later track or disc may be done without. A file beside the list
+# under its own name counts too, since some cores look for that.
+missing_disc_file() { # disc-list
+	local list=$1 line name= folder stem
+	DISC_NEEDED=
+	case "$list" in
+		*.[cC][uU][eE]|*.[gG][dD][iI]|*.[mM]3[uU]) ;;
+		*) return 1 ;;
+	esac
+	[ -r "$list" ] || return 1
+	while IFS= read -r line || [ -n "$line" ]; do
+		line=${line%$'\r'}
+		line=${line#$'\xef\xbb\xbf'}
+		case "$list" in
+			*.[cC][uU][eE])
+				[[ $line =~ ^[[:space:]]*[Ff][Ii][Ll][Ee][[:space:]]+(\"([^\"]+)\"|([^[:space:]]+)) ]] || continue
+				name=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}} ;;
+			*.[gG][dD][iI])
+				[[ $line =~ ^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+[0-9]+[[:space:]]+[0-9]+[[:space:]]+(\"([^\"]+)\"|([^[:space:]]+)) ]] || continue
+				name=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}} ;;
+			*)
+				case "$line" in ''|'#'*) continue ;; esac
+				name=${line%%|*} ;;
+		esac
+		break
+	done <"$list"
+	[ -n "$name" ] || return 1
+	name=${name//\\//}
+	folder=${list%/*}
+	stem=${list%.*}
+	[[ $name == /* ]] || name=$folder/$name
+	if [ -e "$name" ]; then
+		# A list of discs may name a cue sheet whose own file is missing.
+		[[ $list == *.[mM]3[uU] && $name == *.[cC][uU][eE] ]] || return 1
+		missing_disc_file "$name"
+		return
+	fi
+	[ ! -e "$stem.bin" ] && [ ! -e "$stem.img" ] && [ ! -e "$stem.iso" ] || return 1
+	DISC_NEEDED=${name##*/}
 }
 
 prepare_fmsx_bios() {
@@ -2785,6 +2836,11 @@ run_selected() {
 			if [ "$BIRD_EMULATOR" = retroarch ] && missing_bios; then
 				run_managed /usr/bin/bird-ask message 'BIOS FILE MISSING' \
 					"This game needs $BIOS_NEEDED in the bios folder on the card."
+				return 0
+			fi
+			if [ "$BIRD_EMULATOR" = retroarch ] && missing_disc_file "$CONTENT"; then
+				run_managed /usr/bin/bird-ask message 'GAME FILE MISSING' \
+					"This game needs $DISC_NEEDED beside it on the card."
 				return 0
 			fi
 			local OWNED

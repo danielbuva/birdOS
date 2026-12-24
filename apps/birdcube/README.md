@@ -39,7 +39,7 @@ compare. The sway waits
 for the card as [every look's does](../../docs/FRONTENDS.md#adding-a-look), or with `-DLOOK_ANIMATE_AFTER_APPS`
 until applications are ready. The tumble at the start does not wait: it plays from the first frame.
 
-**Not there yet:** sounds of its own, the clock, game clips, pictures in rows or behind, the colours of the in-game
+**Not there yet:** the clock, game clips, pictures in rows or behind, the colours of the in-game
 menu, smooth accented letters (words that need them use the menu's square letters, and **no other language has been
 looked at**).
 
@@ -96,3 +96,7 @@ python3 -B tools/look/demo.py birdcube /tmp/out      # film the real menu on a c
 sh tools/look/build.sh birdcube /tmp/cube            # both programs
 sh apps/birdcube/build.sh FOLDER                     # the theme's folder; signed where the keys are
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* Sound straight into the speaker's codec, for the small player. One conversion from
+ * the core's rate to 48 kHz, one buffer of 53 ms kept half full, and no other program
+ * in between. The sound service holds the codec otherwise. It lets go of it when asked
+ * (bird-gain release), once it is there and has set the volume, so a game right after
+ * power on shows its picture first and is heard as soon as that is true.
+ *
+ * The same rate control as RetroArch's: up to 0.5% more or fewer samples keep the
+ * buffer half full, and no step can be heard. */
+#ifndef PLAY_SOUND_H
+#define PLAY_SOUND_H
+#include <math.h>
+#include <pthread.h>
+#include <signal.h>
+#include <sound/asound.h>
+#include <spawn.h>
+#include <stdatomic.h>
+#include <sys/ioctl.h>
+#include <sys/wait.h>
+#include <time.h>
+#include "play-core.h"
+
+enum { SOUND_RATE = 48000, SOUND_PERIOD = 256, SOUND_PERIODS = 10, SOUND_ROOM = SOUND_PERIOD * SOUND_PERIODS,
+       TAPS = 16, PHASES = 256, SOUND_MOST = 4096 };
+
+typedef float four __attribute__((vector_size(16)));
+static struct {
+    pthread_t thread;
+    bool running;                       /* the thread */
+    atomic_int fd;                      /* the open codec, or -1 */
+    atomic_bool stop;
+    int64_t away, stepped;              /* CLOCK_MONOTONIC, ns: somebody else plays until then */
+    bool paused, fresh;                 /* fresh: open, and silent until the next sound */
+    /* conversion */
+    double rate, position;              /* the core's rate as the display runs it; place between two samples */
+    float table[PHASES + 1][TAPS] __attribute__((aligned(16)));
+    float left[TAPS + SOUND_MOST], right[TAPS + SOUND_MOST];
+    unsigned held;                      /* samples in left and right */
+    int16_t out[SOUND_MOST * 2], singles[1024];
+    unsigned single;
+    /* what a trial wants to know */
+    uint64_t breaks, first_ns;
+} sound = { .fd = -1 };
+
+/* RetroArch's "normal" sinc: 16 samples, Kaiser 5.5, cut at 0.825. */
+static double bessel(double x)
+{
+    double sum = 1, term = 1;
+    for (int i = 1; i < 25; i++) {
+        term *= (x / 2 / i) * (x / 2 / i);
+        sum += term;
+    }
+    return sum;
+}
+
+static void sound_table(void)
+{
+    const double cut = 0.825, whole = bessel(5.5);
+    for (int p = 0; p <= PHASES; p++)
+        for (int t = 0; t < TAPS; t++) {
+            /* Sample t lies this far from the point asked for. */
+            const double x = t - (TAPS / 2 - 1) - (double)p / PHASES, w = x / (TAPS / 2), a = M_PI * x * cut;
+            sound.table[p][t] = fabs(w) >= 1 ? 0 :
+                (float)(cut * (fabs(a) < 1e-9 ? 1 : sin(a) / a) * bessel(5.5 * sqrt(1 - w * w)) / whole);
+        }
+}
+
+static int16_t loud(four v)
+{
+    float f = (v[0] + v[1] + v[2] + v[3]) * 32768.0f;
+    return (int16_t)(f >= 32767 ? 32767 : f <= -32768 ? -32768 : lrintf(f));
+}
+
+/* Turns the samples held into 48 kHz. Returns the frames made. */
+static unsigned convert(double step)
+{
+    unsigned made = 0, at = (unsigned)sound.position;
+    double place = sound.position;
+    for (; at + TAPS <= sound.held && made < SOUND_MOST; at = (unsigned)(place += step)) {
+        const float phase = (float)(place - at) * PHASES;
+        const int p = (int)phase;
+        const float part = phase - p;
+        const four mix = { part, part, part, part };
+        four l = {0}, r = {0};
+        for (int t = 0; t < TAPS; t += 4) {
+            four a, b, x, y;
+            memcpy(&a, sound.table[p] + t, 16);
+            memcpy(&b, sound.table[p + 1] + t, 16);
+            memcpy(&x, sound.left + at + t, 16);
+            memcpy(&y, sound.right + at + t, 16);
+            a += (b - a) * mix;
+            l += a * x;
+            r += a * y;
+        }
+        sound.out[made * 2] = loud(l);
+        sound.out[made * 2 + 1] = loud(r);
+        made++;
+    }
+    if (at > sound.held)
+        at = sound.held;
+    sound.held -= at;
+    memmove(sound.left, sound.left + at, sound.held * sizeof(float));
+    memmove(sound.right, sound.right + at, sound.held * sizeof(float));
+    sound.position = place - at;
+    return made;
+}
+
+/* ---- The codec ---- */
+
+static void sound_mask(struct snd_pcm_hw_params *p, int which, unsigned value)
+{
+    struct snd_mask *m = &p->masks[which - SNDRV_PCM_HW_PARAM_FIRST_MASK];
+    memset(m, 0, sizeof(*m));
+    m->bits[value / 32] = 1u << value % 32;
+}
+
+static void sound_number(struct snd_pcm_hw_params *p, int which, unsigned value)
+{
+    struct snd_interval *i = &p->intervals[which - SNDRV_PCM_HW_PARAM_FIRST_INTERVAL];
+    i->min = i->max = value;
+    i->integer = 1;
+}
+
+/* A new start. The silence in front is what the game's first late sample may use up. */
+static bool sound_ready(int fd)
+{
+    static const int16_t silence[SOUND_ROOM];
+    struct snd_xferi t = { .buf = (void *)silence, .frames = SOUND_ROOM / 2 };
+    return !ioctl(fd, SNDRV_PCM_IOCTL_PREPARE) && !ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &t);
+}
+
+static int sound_codec(void)
+{
+    char path[32];
+    for (int card = 0; card < 3; card++) {
+        struct snd_ctl_card_info info = {0};
+        snprintf(path, sizeof(path), "/dev/snd/controlC%d", card);
+        int fd = open(path, O_RDWR | O_CLOEXEC);
+        bool ours = fd >= 0 && !ioctl(fd, SNDRV_CTL_IOCTL_CARD_INFO, &info) &&
+#ifdef PLAY_GUEST   /* a test's sound card */
+                    true;
+#else
+                    !strcmp((char *)info.id, "Codec");
+#endif
+        if (fd >= 0)
+            close(fd);
+        if (!ours)
+            continue;
+        snprintf(path, sizeof(path), "/dev/snd/pcmC%dD0p", card);
+        return open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    }
+    errno = ENODEV;
+    return -1;
+}
+
+static int sound_open(void)
+{
+    struct snd_pcm_hw_params hw = { .rmask = ~0u, .info = ~0u };
+    struct snd_pcm_sw_params sw = { .period_step = 1, .avail_min = SOUND_PERIOD, .start_threshold = 1,
+                                    .stop_threshold = SOUND_ROOM, .boundary = SOUND_ROOM };
+    int fd = sound_codec();
+    if (fd < 0)
+        return -1;
+    memset(hw.masks, 0xff, sizeof(hw.masks));
+    for (unsigned i = 0; i < sizeof(hw.intervals) / sizeof(*hw.intervals); i++)
+        hw.intervals[i].max = ~0u;
+    sound_mask(&hw, SNDRV_PCM_HW_PARAM_ACCESS, SNDRV_PCM_ACCESS_RW_INTERLEAVED);
+    sound_mask(&hw, SNDRV_PCM_HW_PARAM_FORMAT, SNDRV_PCM_FORMAT_S16_LE);
+    sound_mask(&hw, SNDRV_PCM_HW_PARAM_SUBFORMAT, SNDRV_PCM_SUBFORMAT_STD);
+    sound_number(&hw, SNDRV_PCM_HW_PARAM_CHANNELS, 2);
+    sound_number(&hw, SNDRV_PCM_HW_PARAM_RATE, SOUND_RATE);
+    sound_number(&hw, SNDRV_PCM_HW_PARAM_PERIOD_SIZE, SOUND_PERIOD);
+    sound_number(&hw, SNDRV_PCM_HW_PARAM_PERIODS, SOUND_PERIODS);
+    while (sw.boundary * 2 <= LONG_MAX - SOUND_ROOM)
+        sw.boundary *= 2;
+    /* Writes wait for room from here on: they keep a game in time that the display can't. */
+    if (!fcntl(fd, F_SETFL, O_RDWR) && !ioctl(fd, SNDRV_PCM_IOCTL_HW_PARAMS, &hw) &&
+        !ioctl(fd, SNDRV_PCM_IOCTL_SW_PARAMS, &sw)) {
+        sound.fresh = true;         /* it runs from the game's first sound on */
+        return fd;
+    }
+    int why = errno;
+    close(fd);
+    errno = why == EBUSY ? EINVAL : why;
+    return -1;
+}
+
+/* The service's half: its volume is set and its hands are off. */
+static bool sound_released(void)
+{
+#ifdef PLAY_GUEST
+    return true;
+#else
+    extern char **environ;
+    char *const args[] = { "bird-gain", "release", NULL };
+    int status = 1;
+    pid_t pid;
+    return !posix_spawn(&pid, "/usr/bin/bird-gain", NULL, NULL, args, environ) &&
+           waitpid(pid, &status, 0) == pid && !status;
+#endif
+}
+
+static void *sound_wait(void *unused)
+{
+    sigset_t all;
+    (void)unused;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, NULL);
+    /* 30 seconds, then the game stays silent. The pauses are short while power on is recent. */
+    for (int i = 0; i < 400 && !atomic_load(&sound.stop); i++) {
+        if (sound_released()) {
+            int fd = sound_open();
+            if (fd >= 0) {
+                if (!sound.first_ns) {
+                    struct timespec t;
+                    clock_gettime(CLOCK_BOOTTIME, &t);
+                    sound.first_ns = t.tv_sec * 1000000000ULL + t.tv_nsec;
+                }
+                atomic_store(&sound.fd, fd);
+                return NULL;
+            }
+            if (errno != EBUSY && errno != ENODEV) {
+                perror("bird-play: sound");
+                return NULL;
+            }
+        }
+        usleep(i < 100 ? 20000 : 100000);
+    }
+    return NULL;
+}
+
+/* The main thread uses fd as soon as it is there. Only it closes one. */
+static void sound_start(void)
+{
+    if (sound.running)
+        pthread_join(sound.thread, NULL);
+    atomic_store(&sound.stop, false);
+    sound.running = !pthread_create(&sound.thread, NULL, sound_wait, NULL);
+}
+
+static void sound_end(void)
+{
+    atomic_store(&sound.stop, true);
+    if (sound.running)
+        pthread_join(sound.thread, NULL);
+    sound.running = false;
+    int fd = atomic_exchange(&sound.fd, -1);
+    if (fd >= 0) {
+        ioctl(fd, SNDRV_PCM_IOCTL_DROP);
+        close(fd);
+    }
+}
+
+/* The menu is open: nothing of the game is heard, and it goes on with a fresh buffer. */
+static void sound_pause(bool pause)
+{
+    int fd = atomic_load(&sound.fd);
+    if (fd >= 0 && pause)
+        ioctl(fd, SNDRV_PCM_IOCTL_DROP);
+    else if (fd >= 0 && sound.paused)
+        sound.fresh = true;
+    sound.paused = pause;
+}
+
+/* An alarm needs the speaker. It asks again every three seconds while it rings. */
+static void sound_away(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    if (!sound.away)
+        sound_end();
+    sound.stepped = t.tv_sec * 1000000000LL + t.tv_nsec;
+    sound.away = sound.stepped + 5000000000LL;
+}
+
+static void sound_step(void)
+{
+    struct timespec t;
+    if (!sound.away)
+        return;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    const int64_t now = t.tv_sec * 1000000000LL + t.tv_nsec, gap = now - sound.stepped;
+    sound.stepped = now;
+    /* Or this program stood still: the handheld slept, and is awake again. */
+    if (now > sound.away || gap > 1000000000LL) {
+        sound.away = 0;
+        sound_start();
+    }
+}
+
+/* ---- What the core plays ---- */
+
+static void sound_broke(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    sound.breaks++;
+    if (play_talks)
+        fprintf(stderr, "sound break at %.3f\n", t.tv_sec + t.tv_nsec / 1e9);
+}
+
+/* rate: the core's own, times how much faster than it wants the display runs. */
+static void sound_rate(double rate)
+{
+    sound.rate = rate > 0 ? rate : SOUND_RATE;
+}
+
+static size_t sound_batch(const int16_t *data, size_t frames)
+{
+    const int fd = atomic_load(&sound.fd);
+    if (fd < 0 || sound.paused || !frames)
+        return frames;
+    for (size_t left = frames; left;) {
+        unsigned n = SOUND_MOST / 2 - 64;       /* 48 kHz of these fit into out */
+        snd_pcm_sframes_t delay = 0;
+        n = left < n ? (unsigned)left : n;
+        n = n > SOUND_MOST * (sound.rate / SOUND_RATE) - 64 ? (unsigned)(SOUND_MOST * (sound.rate / SOUND_RATE) - 64) : n;
+        for (unsigned i = 0; i < n; i++) {
+            sound.left[sound.held + i] = data[i * 2] * (1 / 32768.0f);
+            sound.right[sound.held + i] = data[i * 2 + 1] * (1 / 32768.0f);
+        }
+        sound.held += n;
+        data += n * 2;
+        left -= n;
+        if (sound.fresh) {
+            sound.fresh = false;
+            if (!sound_ready(fd))
+                return frames;
+            delay = SOUND_ROOM / 2;
+        } else if (ioctl(fd, SNDRV_PCM_IOCTL_DELAY, &delay) < 0) {
+            /* It ran dry, or the handheld slept. */
+            sound_broke();
+            if (!sound_ready(fd))
+                return frames;
+            delay = SOUND_ROOM / 2;
+        }
+        double room = SOUND_ROOM - (double)delay, off = (room - SOUND_ROOM / 2) / (SOUND_ROOM / 2);
+        off = off > 1 ? 1 : off < -1 ? -1 : off;
+        const unsigned made = convert(sound.rate / (SOUND_RATE * (1 + 0.005 * off)));
+        struct snd_xferi t = { .buf = sound.out, .frames = made };
+        /* Fast forward: what fits is heard, and nothing waits. */
+        if (core.fast && t.frames > room)
+            t.frames = room > 0 ? (snd_pcm_uframes_t)room : 0;
+        while (t.frames) {
+            if (!ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &t) && t.result > 0) {
+                t.buf = (int16_t *)t.buf + t.result * 2;        /* a signal can cut it short */
+                t.frames -= (snd_pcm_uframes_t)t.result;
+                continue;
+            }
+            if (errno == EINTR)
+                continue;
+            sound_broke();
+            if ((errno != EPIPE && errno != ESTRPIPE) || !sound_ready(fd))
+                break;
+        }
+    }
+    return frames;
+}
+
+/* A core that hands them over one by one. They go out with the picture's end. */
+static void sound_flush(void)
+{
+    if (sound.single)
+        sound_batch(sound.singles, sound.single / 2);
+    sound.single = 0;
+}
+
+static void sound_single(int16_t left, int16_t right)
+{
+    sound.singles[sound.single++] = left;
+    sound.singles[sound.single++] = right;
+    if (sound.single == sizeof(sound.singles) / sizeof(*sound.singles))
+        sound_flush();
+}
+#endif

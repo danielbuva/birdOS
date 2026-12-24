@@ -372,6 +372,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | RomM, own cloud, Tailscale, Syncthing (need the app hooks) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, in build 17, not run |
 | RPG Maker games (in no build): a `.easyrpg` game starts with music and sound, saves, finds the save after a restart, and leaves to the menu | [configurator](../configurator/README.md) | Ran on a computer only |
 | ScummVM (in no build): a game with a `Name.scummvm` file starts with its theme and fonts, the pointer is usable with the stick, saving in the game and going back to the menu work, and a card without the part shows no ScummVM games | [configurator](../configurator/README.md) | Built in the cloud, on no unit |
+| Silent games (in no build): a ScummVM folder without a `.scummvm` file shows in the menu after the next boot and starts the right game; a `.cue` whose file is missing shows GAME FILE MISSING with the name, and a good disc game still starts | `bird-library-index.py` `scummvm_hooks`, `scummvm-hook.patch`, `missing_disc_file` | Host tests; the patched file compiled, the core never run with an empty hook |
 | Missing BIOS message (in no build): an Atari ST or Lynx game without its file shows the name, A goes back to the menu; with the file it starts | `run-content.sh`, `missing_bios` | Screen seen under emulation only |
 | New game systems (in no build): for each folder, a game starts, has sound, saves, loads a state and leaves to the menu; 3D speed of Vircon32 and Quake; Atari ST and X68000 key controls with only the buttons; Doom and Cave Story find their files | [configurator](../configurator/README.md) table | Built in the cloud, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
@@ -410,6 +411,8 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Battery history app (H1 to H3, needs the app) | [battery](../apps/battery/README.md#on-a-handheld) | Host-tested, on no unit |
 | Time left: unplugged play until a number shows, compare it with what the battery then lasts, gone on the cable, not moved by a sleep, the same in a game (for build 20) | [MENU](MENU.md#time-left) | Host-tested, on no unit |
 | Zoom in a game (Z1 to Z4, needs the next RetroArch) | [ZOOM](ZOOM.md#on-a-handheld) | Patch compiles on a computer, on no unit |
+| Closed to the network (for build 20): with Wi-Fi on and a RetroArch game running, nothing answers a computer on UDP 55355, 5355 or 5353; the in-game menu still controls RetroArch, Moonlight still finds a PC, and sending a file from a phone works | [SECURITY](SECURITY.md) | Host-tested, on no unit |
+| Books after the reader's change (the first build with it): a book already begun opens at its page with its font size and highlights, as fast as before, twice; a new book keeps its place; the reader's own settings and gestures are as they were | [SECURITY](SECURITY.md#fixed) | Changed files tested on a computer, on no unit |
 | Start picture (SP1 to SP4, for build 20) | [START_PICTURE](START_PICTURE.md#on-a-handheld) | Host-tested, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
@@ -437,6 +440,8 @@ Settings are under Manage > Appearance.
    0 and with headphones plugged in: early clicks follow both.
 10. **MS10** Apps ready with clicks on against off, 8 starts each: no more than 10 ms later. With clicks off, no
     `bird-click` was started (no `/run/bird-click`).
+11. **MS11** A look with its own sounds chosen, sounds on: **dani listens:** its sounds in its menu, from the first press
+    after a restart, and ours again after going back to the birdOS menu.
 
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.

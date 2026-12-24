@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <sound/asound.h>
 #include <stdio.h>
+#include <stddef.h>
 #include <string.h>
 #include <sys/ioctl.h>
 
@@ -43,6 +44,10 @@ static unsigned press_count, press_next;
 static char order[64];                  /* 'b' bound, 'v' a control set, 'p' PCM open, 'x' PCM closed */
 static unsigned loud_periods, periods, sockets, set_values[8], sets, unlinked;
 static int busy, waits;                 /* the speaker is somebody else's; writes wait */
+static const char *marker = "";         /* what the menu on the screen calls itself */
+static struct look_sounds bank;         /* the card's look sounds */
+static long bank_bytes;
+static int16_t first_sample;
 static unsigned long first_loud;
 
 static void note(char what)
@@ -58,7 +63,7 @@ static void press(unsigned long at, char what)
     presses[press_count++].what = what;
 }
 
-enum { FOLDER = 3, SETTING_FILE, LEVEL_FILE, SOCKET, CONTROL, PCM_FILE, RUN_FOLDER };
+enum { FOLDER = 3, SETTING_FILE, LEVEL_FILE, SOCKET, CONTROL, PCM_FILE, RUN_FOLDER, MARKER_FILE, BANK_FILE };
 static long left[16];
 
 long click_call(long n, long a, long b, long c, long d, long e, long f)
@@ -70,6 +75,8 @@ long click_call(long n, long a, long b, long c, long d, long e, long f)
         if (!strcmp(path, "state")) return FOLDER;
         if (!strcmp(path, "menu-sound")) { left[SETTING_FILE] = 1; return sound_setting ? SETTING_FILE : -2; }
         if (!strcmp(path, "click-level")) { left[LEVEL_FILE] = 1; return stored_bytes ? LEVEL_FILE : -2; }
+        if (!strcmp(path, "bird/bird-first-frame-ready")) { left[MARKER_FILE] = 1; return MARKER_FILE; }
+        if (!strcmp(path, "menu-sounds")) { left[BANK_FILE] = 1; return bank_bytes ? BANK_FILE : -2; }
         if (!strcmp(path, "/dev/snd/controlC0")) return CONTROL;
         if (!strcmp(path, "/dev/snd/pcmC0D0p")) {
             assert(c & NO_WAIT);        /* a busy speaker is never waited for */
@@ -85,6 +92,8 @@ long click_call(long n, long a, long b, long c, long d, long e, long f)
         if (!left[a]) return 0;
         left[a] = 0;
         if (a == SETTING_FILE) { size = (long)strlen(sound_setting); memcpy((void *)b, sound_setting, (size_t)(size < c ? size : c)); }
+        else if (a == MARKER_FILE) { size = (long)strlen(marker); memcpy((void *)b, marker, (size_t)size); }
+        else if (a == BANK_FILE) { size = bank_bytes; memcpy((void *)b, &bank, (size_t)size); }
         else { size = stored_bytes; memcpy((void *)b, &stored, (size_t)size); }
         return size < c ? size : c;
     }
@@ -114,7 +123,7 @@ long click_call(long n, long a, long b, long c, long d, long e, long f)
             const int16_t *s = t->samples;
             int loud = 0;
             for (unsigned long i = 0; i < 2 * t->frames; i++) loud |= s[i] != 0;
-            if (loud && !loud_periods) first_loud = periods;
+            if (loud && !loud_periods) { first_loud = periods; first_sample = s[0] ? s[0] : s[2]; }
             loud_periods += (unsigned)loud;
             periods++;
             clock_ms += 5;
@@ -200,6 +209,25 @@ int main(void)
         press(t, 'm');
     run("clicks");
     assert(clock_ms >= 4100 && clock_ms < 4200);
+
+    /* A look's own move, only while its menu is the one up, never over 8192. */
+    memcpy(bank.magic, "BSOUNDS1", 8);
+    strcpy(bank.name, "plain");
+    bank.count[0] = 300;
+    for (int i = 0; i < 300; i++) bank.samples[i] = 30000;
+    bank_bytes = (long)offsetof(struct look_sounds, samples) + 600;
+    for (int round = 0; round < 3; round++) {
+        marker = round == 1 ? "" : round == 2 ? "plainer\n" : "plain\n";
+        press_count = 0;
+        press(1000, 'm');
+        run("clicks");
+        assert(loud_periods && (first_sample == LOOK_PEAK) == (round == 0));
+        assert(round || loud_periods == 2);
+    }
+    marker = "plain\n";
+    bank_bytes -= 2;                    /* torn: ours */
+    run("clicks");
+    assert(first_sample != LOOK_PEAK);
 
     puts("ok - early clicks: level set before the codec, a waiting press heard, let go for a game");
     return 0;
