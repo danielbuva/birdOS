@@ -25,13 +25,13 @@ from sync_cards import md5
 MAIN = tuple(s for s in ios.BATTERY if s != ".rtc")
 # Systems whose saves lie elsewhere: {folder: (suffix, emulator)}.
 OTHERS = {"NDS": (".dsv", "drastic"), "PSP": (".zip", "ppsspp"), "DREAMCAST": (".dci", "flycast")}
-# Genesis GX names a Sega CD's memory by the console's region, and its cartridge
-# by size, not by the game. In a store that is Game.scd_U.brm.
-MEMORY = {".scd_U.brm": "USA", ".scd_E.brm": "Europe", ".scd_J.brm": "Japan",
-          **{f".{size}bit_cart.brm": "cartridge" for size in ("128K", "256K", "512K", "1M", "2M", "4M")}}
-CD_CORE, CD_FOLDER = "genesis_plus_gx", "SEGACD"
+# Genesis GX names a Sega CD's memory by the console's region, not by the game. The
+# three are one save, Game.brm in a store. A backup cartridge is another: Game.4Mbit_cart.brm.
+CD_CORE, CD_FOLDER, CD = "genesis_plus_gx", "SEGACD", ".brm"
+REGIONS = ("scd_U.brm", "scd_E.brm", "scd_J.brm")
+CARTS = tuple(f".{size}bit_cart.brm" for size in ("128K", "256K", "512K", "1M", "2M", "4M"))
 CD_FORMAT = b"RAM_CARTRIDGE___"  # ends the 64 bytes that format such a memory
-KINDS = MAIN + tuple(suffix for suffix, _ in OTHERS.values()) + (".brm",)
+KINDS = MAIN + tuple(suffix for suffix, _ in OTHERS.values()) + (CD,)
 VMU = "ROMS/bios/dc/vmu_save_A1.bin"
 PSP_SAVES = "ROMS/PSP/PSP/SAVEDATA"      # ms0:/PSP/SAVEDATA, its memory stick being ROMS/PSP
 DRASTIC = Path("/storage/.config/drastic/backup")
@@ -52,23 +52,23 @@ class Busy(Exception):
 
 
 def suffixes(folder):
-    return (OTHERS[folder][0],) if folder in OTHERS else MAIN + (tuple(MEMORY) if folder == CD_FOLDER else ())
+    return (OTHERS[folder][0],) if folder in OTHERS else MAIN + ((*CARTS, CD) if folder == CD_FOLDER else ())
 
 
 def leaf(stem, kind):
     """The file's name on the card."""
-    return kind[1:] if kind in MEMORY else stem + kind
+    return REGIONS[0] if kind == CD else kind[1:] if kind in CARTS else stem + kind
 
 
 def suffix_of(folder, name):
     """The suffix of a save of this system in a store, or None."""
     found = next((s for s in suffixes(folder) if name.endswith(s) and len(name) > len(s)), None)
-    return found and (found if folder in OTHERS or found in MEMORY else ios.save_suffix(name))
+    return found and (found if folder in OTHERS or found.endswith(CD) else ios.save_suffix(name))
 
 
 def split_suffix(suffix):
     """(another emulator's core or "", ".srm") of ".mgba.srm" or ".srm"."""
-    for kind in MEMORY:
+    for kind in CARTS:
         if suffix.endswith(kind):
             return suffix.removesuffix(kind)[1:], kind
     core, _, kind = suffix[1:].rpartition(".")
@@ -82,7 +82,7 @@ def emulator(core):
 def which(suffix):
     """What tells it from the game's other saves, for the person."""
     core, kind = split_suffix(suffix)
-    return ", ".join(filter(None, (core and emulator(core), kind in MEMORY and f"{MEMORY[kind]} memory")))
+    return ", ".join(filter(None, (core and emulator(core), kind in CARTS and "cartridge")))
 
 
 def other_cores(path):
@@ -164,7 +164,7 @@ class Item:
 
     @property
     def tag(self):
-        """mgba of .mgba.srm, scd_U of .scd_U.brm, nothing for .srm."""
+        """mgba of .mgba.srm, 4Mbit_cart of .4Mbit_cart.brm, nothing for .srm."""
         return self.suffix[1:].rpartition(".")[0]
 
     @property
@@ -361,7 +361,7 @@ class Card:
 
     @staticmethod
     def kinds(folder, core):
-        return [k for k in suffixes(folder) if k not in MEMORY or core == CD_CORE]
+        return [k for k in suffixes(folder) if not k.endswith(CD) or core == CD_CORE]
 
     def entries(self, game):
         """The saves a game may have changed while it ran."""
@@ -485,6 +485,8 @@ class Card:
             data = card.get(raw)
             item.label = cards.vmu_title(data)
             return data, cards.vmu_when(data)
+        if item.suffix == CD:
+            return self.cd_memory(item)
         path = ios.safe(self.data, item.path)
         try:
             info = path.lstat()
@@ -492,6 +494,32 @@ class Card:
             return None, 0.0
         ios.check(path.is_file() and info.st_size <= LARGEST, "unexpected save file")
         return path.read_bytes(), info.st_mtime
+
+    # -- Sega CD: a file for each region
+    def regions(self, item):
+        """[(bytes, date)] of those with something in them."""
+        out = []
+        for name in REGIONS:
+            path = ios.safe(self.data, f"{item.path.rpartition('/')[0]}/{name}")
+            if path.is_file():
+                ios.check(path.stat().st_size <= LARGEST, "unexpected save file")
+                data = path.read_bytes()
+                if not blank(data):
+                    out.append((data, path.stat().st_mtime))
+        return out
+
+    def cd_memory(self, item):
+        """The one played last. A sync and bird-carry write all three alike, because
+        the region is only known once the game runs. So one that differs from two
+        equal ones was played since, whatever its date. Otherwise the newest."""
+        found = self.regions(item)
+        if not found:
+            return None, 0.0
+        if len(found) == 3:
+            odd = [f for f in found if sum(f[0] == other[0] for other in found) == 1]
+            if len(odd) == 1:
+                return odd[0]
+        return max(found, key=lambda f: f[1])
 
     # -- saves
     def look(self, item):
@@ -517,7 +545,10 @@ class Card:
                 for path in ios.walk(top):
                     title = path.parent.relative_to(saves).as_posix()
                     for kind in self.kinds(folder, core):
-                        if path.name != leaf(Path(title).stem, kind):
+                        name = leaf(Path(title).stem, kind)
+                        if kind == CD:          # once, whichever of the three there are
+                            name = next(n for n in (*REGIONS, "") if not n or (path.parent/n).is_file())
+                        if path.name != name:
                             continue
                         yield self.look(self.item(title, before + kind))
 
@@ -545,6 +576,8 @@ class Card:
         """(bytes or None, date) of the save, or of the clock beside it."""
         if item.system in OTHERS:
             return (None, 0.0) if clock else self.current(item)
+        if item.suffix == CD:
+            return (None, 0.0) if clock else self.cd_memory(item)
         path = ios.safe(self.data, item.path.removesuffix(item.kind) + ".rtc" if clock else item.path)
         try:
             return path.read_bytes(), path.stat().st_mtime
@@ -706,6 +739,11 @@ class Card:
                 self.keep(all_, ".bin", card, time.time(), "here")
                 self.prune(all_)
             return [(item.path, cards.with_save(card or cards.vmu_blank(), data), time.time())]
+        if item.suffix == CD:
+            for old, old_when in self.regions(item):    # each that differs, not only the last played
+                if old != data:
+                    self.keep(item, CD, old, old_when, "here")
+            return [(f"{item.path.rpartition('/')[0]}/{name}", data, when) for name in REGIONS]
         return [(item.path, data, when)]
 
     def whole(self, item):
@@ -803,7 +841,7 @@ class Card:
             if (now not in (None, new, before) and (target.is_dir() or not blank(target.read_bytes()))) or \
                     self.state(staged) != new:
                 continue
-            if now != new and dest.endswith(".brm"):
+            if now != new and dest.endswith(CD):
                 self.resume_aside(dest)
             if staged.is_dir():
                 # A folder is swapped whole. A cut in between leaves no folder

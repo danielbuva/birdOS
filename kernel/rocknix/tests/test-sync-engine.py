@@ -33,7 +33,7 @@ MORE = engine.other_cores(REPO/"kernel/rocknix/stock-root/run-content.sh")
 INDEX = ios.load_index()
 MGBA = ".mgba.srm"
 DISC = "SEGACD/Disc Hero (USA).chd"
-USA, CART = ".scd_U.brm", ".4Mbit_cart.brm"
+CD, CART = ".brm", ".4Mbit_cart.brm"
 
 
 def cd_memory(data=b"", size=8192):
@@ -128,26 +128,41 @@ class Emulators:
 
 
     def test_sega_cd(self):
-        """Genesis GX names these files by region. Each travels by itself, an empty one not at all."""
+        """Genesis GX has a file for each region. The one played last travels, and arrives as all three."""
         for card in (self.one, self.two):
             (card.data/"ROMS/SEGACD").mkdir(parents=True, exist_ok=True)
             (card.data/"ROMS"/DISC).write_bytes(b"game")
         self.know_sega_cd()
-        self.put(self.one, DISC, cd_memory(b"one"), suffix=USA)
+        self.put(self.one, DISC, cd_memory(b"one"), suffix=CD)
         self.put(self.one, DISC, cd_memory(b"big", 1 << 19), suffix=CART)
-        self.put(self.one, DISC, cd_memory(), suffix=".scd_E.brm")
+        self.region(self.one, "E").write_bytes(cd_memory())
         self.put(self.one, DISC, cd_memory(b"pico"), suffix=".picodrive.srm")
-        self.assertEqual(self.path(self.one, DISC, USA).name, "scd_U.brm")
         self.assertEqual(self.run_(self.one, [DISC]), (3, 0, 0, 0))
         self.assertEqual(self.run_(self.two), (0, 3, 0, 0))
-        self.assertEqual(self.path(self.two, DISC, USA).read_bytes(), cd_memory(b"one"))
+        self.assertEqual([self.region(self.two, r).read_bytes() for r in "UEJ"], [cd_memory(b"one")]*3)
         self.assertEqual(self.path(self.two, DISC, CART).read_bytes(), cd_memory(b"big", 1 << 19))
         self.assertEqual(self.path(self.two, DISC, ".picodrive.srm").read_bytes(), cd_memory(b"pico"))
-        self.assertFalse(self.path(self.two, DISC, ".scd_E.brm").exists())
-        self.put(self.two, DISC, cd_memory(b"two"), suffix=USA)
-        self.put(self.one, DISC, cd_memory(b"three"), suffix=USA)
-        self.run_(self.two)
-        self.assertEqual([i.said for i in self.sync(self.one).run().asked], ["Disc Hero (USA) (USA memory)"])
+        # Played on in another region, with a clock set back: still the last one.
+        self.region(self.two, "J").write_bytes(cd_memory(b"two"))
+        os.utime(self.region(self.two, "J"), (5e8, 5e8))
+        self.assertEqual(self.run_(self.two), (1, 0, 0, 2))
+        self.put(self.one, DISC, cd_memory(b"three"), suffix=CD)
+        self.region(self.one, "J").write_bytes(cd_memory(b"older"))
+        os.utime(self.region(self.one, "J"), (1e9, 1e9))
+        sync = self.sync(self.one)
+        item, = sync.run().asked
+        self.assertEqual(item.said, "Disc Hero (USA)")
+        sync.answer(item, False)
+        self.assertEqual([self.region(self.one, r).read_bytes() for r in "UEJ"], [cd_memory(b"two")]*3)
+        self.assertLessEqual({cd_memory(b"three"), cd_memory(b"older")}, self.kept(self.one))
+        self.assertEqual(self.run_(self.one), (0, 0, 0, 3))
+        # An older save comes back as all three too.
+        name = next(n for n, _, _ in self.one.copies(DISC) if (self.one.kept/DISC/n).read_bytes() == cd_memory(b"older"))
+        self.one.restore(DISC, name)
+        self.assertEqual([self.region(self.one, r).read_bytes() for r in "UEJ"], [cd_memory(b"older")]*3)
+
+    def region(self, card, letter):
+        return self.path(card, DISC, CD).with_name(f"scd_{letter}.brm")
 
     def know_sega_cd(self):
         pass
@@ -332,7 +347,11 @@ class Replace(Base):
             card = self.card(f"cut-{exfat}-{step}")
             self.put(card, title, old, b"old clock", suffix)
             state = None
-            if suffix == USA:
+            if suffix == CD:
+                for n, other in enumerate("EJ"):
+                    path = self.path(card, title, CD).with_name(f"scd_{other}.brm")
+                    path.write_bytes(save(70 + n))
+                    os.utime(path, (1e8, 1e8))
                 states = card.data/"States/genesis_plus_gx_p2_s3"/title
                 states.mkdir(parents=True)
                 state = states/"Disc Hero (USA).state.auto"
@@ -383,7 +402,10 @@ class Replace(Base):
                 found = {p.name: p.read_bytes() for p in states.glob("*[!w]")}
                 self.assertEqual(found.pop("Disc Hero (USA).state1"), b"a slot of the person's")
                 self.assertIn(b"holds the old memory", found.values())
+                self.assertEqual({p.read_bytes() for p in path.parent.glob("scd_?.brm")}, {data} if data == new else
+                                 {old, save(70), save(71)}, f"step {step}: a mixed set")
                 if data == new:
+                    self.assertLessEqual({save(70), save(71)}, self.kept(card))
                     self.assertEqual(found, {"Disc Hero (USA).state2": b"holds the old memory",
                                              "Disc Hero (USA).state2.png": b"its picture"})
             self.assertIn(data, (old, new), f"step {step}")
@@ -413,8 +435,8 @@ class Replace(Base):
         self.assertGreater(self.cuts(True, CLOCKED, MGBA), 20)
 
     def test_a_cut_with_a_sega_cd(self):
-        self.assertGreater(self.cuts(False, DISC, USA), 30)
-        self.assertGreater(self.cuts(True, DISC, USA), 30)
+        self.assertGreater(self.cuts(False, DISC, CD), 30)
+        self.assertGreater(self.cuts(True, DISC, CD), 30)
 
     def test_progress_after_a_cut_stays(self):
         card = self.card("a")

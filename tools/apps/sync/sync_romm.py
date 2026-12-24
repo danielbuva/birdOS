@@ -18,7 +18,7 @@ from sync_web import Http, Offline, ServerError, exposed, file_name, reach, stam
 
 SLOT = "autosave"           # what Grout and Argosy use for a game's own save
 CLOCK_SLOT = "birdos-clock" # apart, so no other client takes a clock for a save
-# Another emulator's saves, and each memory of a Sega CD, are apart too, slot by slot: birdos-save-mgba and
+# Another emulator's saves, and a Sega CD's cartridge, are apart too, slot by slot: birdos-save-mgba and
 # birdos-clock-mgba. In "autosave" the newest one counts, whoever wrote it.
 OTHER_SLOT = "birdos-save-"
 SCOPES = ["me.read", "platforms.read", "roms.read", "assets.read", "assets.write",
@@ -285,7 +285,7 @@ class Romm:
                 continue
             slot = save.get("slot") or SLOT
             if slot != SLOT:
-                # birdos-save-mgba is .mgba.srm, birdos-save-scd_U is .scd_U.brm
+                # birdos-save-mgba is .mgba.srm, birdos-save-4Mbit_cart is .4Mbit_cart.brm
                 suffix = f".{slot.removeprefix(OTHER_SLOT)}{suffix}" if slot.startswith(OTHER_SLOT) else ""
             if suffix and split_suffix(suffix)[1] in suffixes(folder):
                 out[suffix] = There(str(save["id"]), save.get("content_hash"), stamp(save["updated_at"]),

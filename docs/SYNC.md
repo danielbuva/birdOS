@@ -77,13 +77,16 @@ its own last agreed save, its own question and its own 20 older saves. The rules
 
 ## Sega CD
 
-Genesis GX, the usual emulator, names a game's memory by the console's region and a backup cartridge by its size. Each file is an item of its own: `scd_U.brm`
-is `Game.scd_U.brm` in a store and in RomM's slot `birdos-save-scd_U`, `4Mbit_cart.brm` is `Game.4Mbit_cart.brm`. PicoDrive's save is `Game.picodrive.srm`.
+Genesis GX, the usual emulator, keeps a game's memory in a file for each region of the console (`scd_U`, `scd_E` and `scd_J.brm`). **The three are one save**,
+`Game.brm` in a store. A backup cartridge is another, `Game.4Mbit_cart.brm` and RomM's slot `birdos-save-4Mbit_cart`. PicoDrive's save is `Game.picodrive.srm`.
 
+- The one played last is sent. What comes in is written to all three with one date, because the region is only known once the game runs. So one that differs from two
+  equal ones was played since, whatever its date. Otherwise the newest counts. `bird-carry` has the same rule.
+- Every file that loses and differs is kept first. A cut can leave files of two saves until the next run ends the replacement, with all of them kept.
 - A memory that is only formatted counts as empty, for both emulators.
 - **A resume point holds this memory too, and RetroArch doesn't know these files**, so it would put the old memory back. Before a save is put in
-  place the resume point is copied to a free slot and removed. A cut in between leaves both where the next run goes on.
-- Other programs find no Sega CD save in RomM's `autosave`. Files with the game's name, from Genesis GX's own setting "Per-Game", stay here.
+  place the resume point is copied to a free slot and removed.
+- Files with the game's name, from Genesis GX's own setting "Per-Game", stay here.
 
 ## DS, PSP and Dreamcast
 
@@ -197,7 +200,7 @@ A store has `identity`, `attach`, `refresh`, `describe`, `get`, `get_clock`, `ha
 [sync_screen.py](../tools/apps/sync/sync_screen.py). Work runs in a child process, so B answers at once,
 and ending the child is as safe as a power cut. Each package carries its own copy of these files.
 
-Several emulators and Sega CD ran against a real RomM 5.5.2 too, on a PC with made-up saves (2026-12-24).
+Several emulators ran against a real RomM 5.5.2 too, on a PC with made-up saves (2026-12-24).
 
 Tests: `./run-host-tests.sh sync`. One recipe, [build.sh](../tools/apps/sync/build.sh), makes every package.
 
