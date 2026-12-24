@@ -33,6 +33,9 @@ printf '%s\n' "$*" >>"$STATE/nmcli"
 case "$*" in
 	'radio wifi on'|'device set wlan0 managed yes'|'device set wlan0 autoconnect no managed yes') exit 0 ;;
 	'-w 5 device wifi rescan ifname wlan0') exit 0 ;;
+	'-t -f SSID-HEX device wifi list ifname wlan0 --rescan no')
+		[ ! -e "$STATE/visible" ] || cat "$STATE/visible"
+		;;
 	'-t -f IN-USE,SIGNAL,SECURITY,SSID-HEX device wifi list ifname wlan0 --rescan no')
 		# As on the handheld: nothing to list until the scan has ended.
 		[ "$BIRD_WIFI_TEST_MODE" = no-scan ] || [ -e "$STATE/scan-ended" ] || exit 0
@@ -42,11 +45,14 @@ case "$*" in
 	'connection load '*)
 		[ -f "$3" ] || exit 10
 		cp "$3" "$STATE/loaded"
+		# As NetworkManager does: a copy for IWD. IWD takes a hidden
+		# network it has one of for known and never looks for it.
+		! grep -Fxq 'hidden=true' "$3" || { mkdir -p "$BIRD_IWD_STATE_DIR"; : >"$BIRD_IWD_STATE_DIR/Hi.psk"; }
 		;;
 	'-w 30 connection up uuid '*' ifname wlan0')
 		# IWD would use its own copy and never look at the new password.
 		[ -z "$(ls -A "$BIRD_IWD_STATE_DIR" 2>/dev/null)" ] || printf 'iwd copy\n' >>"$STATE/ups-with-copy"
-		[ "$BIRD_WIFI_TEST_MODE" != join-fail ] || exit 4
+		case "$BIRD_WIFI_TEST_MODE" in join-fail|gone) exit 4 ;; esac
 		# As on the handheld: a profile that also connects by itself is
 		# cancelled by this "up", and the join fails.
 		[ -e "$STATE/autoconnect-off" ] || exit 4
@@ -105,7 +111,8 @@ mkdir -p "$case_dir/sdio/devices/mmc2:0001:1" "$case_dir/sys-net/wlan0"
 EOF
 chmod 0755 "$TMP/bin"/*
 
-# run CASE MODE EXPECTED_STATUS ARGS... (stdin passes through)
+# run CASE MODE EXPECTED_STATUS ARGS... (stdin passes through). A network being
+# joined is in range unless the mode is "gone".
 run() {
 	CASE=$TMP/$1
 	MODE=$2
@@ -115,6 +122,9 @@ run() {
 	[ "$MODE" = no-device ] || mkdir -p "$CASE/sys-net/wlan0"
 	printf '1.00 0.00\n' >"$CASE/uptime"
 	[ -e "$CASE/state/scan" ] || : >"$CASE/state/scan"
+	if [ "${1:-}" = wifi-join ] && [ "$MODE" != gone ]; then
+		printf '%s\n' "$2" >"$CASE/state/visible"
+	fi
 	[ -e "$CASE/uuid" ] || printf '%s\n' 0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e >"$CASE/uuid"
 	STATUS=0
 	"$TIMEOUT_PROGRAM" 20s env \
@@ -302,9 +312,16 @@ grep -Fxq 11111111-2222-4333-8444-555555555555 "$TMP/replace/state/deleted" || f
 ! grep -Fq '[wifi-security]' "$TMP/replace/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || \
 	fail 'open network has no security section'
 
-# WPA3-only networks use SAE.
-printf '%s\n' 'abc' | run sae ready 0 wifi-join "$(hex Sae)" sae
-grep -Fxq 'key-mgmt=sae' "$TMP/sae/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || fail 'sae'
+# WPA3 alone is written as wpa-psk too: NetworkManager fails "sae" with iwd.
+printf '%s\n' 'sae-password' | run sae ready 0 wifi-join "$(hex Sae)" sae
+grep -Fxq 'key-mgmt=wpa-psk' "$TMP/sae/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || fail 'sae'
+printf '%s\n' 'sevench' | run sae-short ready 2 wifi-join "$(hex Sae)" sae
+
+# A network that went away is not a wrong password.
+printf '%s\n' 'rightpass' | run gone gone 70 wifi-join "$(hex Hi)" psk
+: # gone never connects
+[ -z "$(ls -A "$TMP/gone/conn")" ] || fail 'a network out of range leaves no profile'
+
 
 # Refused before anything is written.
 for input in 'short:psk' "$(printf 'tab\there!'):psk" ':sae' \
@@ -319,6 +336,7 @@ run join-no-device no-device 69 wifi-join "$(hex Hi)" open </dev/null
 
 # A hidden network: said so in the profile, and not waited for in the list.
 printf '%s\n' 'rightpass' | run hidden ready 0 wifi-join "$(hex Hi)" psk hidden
+grep -Fq 'result=connected' "$TMP/hidden/network.log" || fail 'hidden joins'
 grep -Fxq 'hidden=true' "$TMP/hidden/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || fail 'hidden profile'
 ! grep -Fq hidden "$PROFILE" || fail 'a visible one is not marked hidden'
 run bad-hidden ready 2 wifi-join "$(hex Hi)" open maybe </dev/null
