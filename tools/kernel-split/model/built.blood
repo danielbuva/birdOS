@@ -115,7 +115,7 @@ impl verify.Named<Ev> for Built {
             Ev.Miss { c, b } => "cpu${c} runs into missing block ${b}",
             Ev.Take { c } => "cpu${c} takes the flag",
             Ev.Go { c } => "cpu${c} goes on",
-            Ev.Own { c } => "cpu${c} needs missing code in its step",
+            Ev.Own { c } => "cpu${c} needs missing code while it brings code in or waits for it",
             Ev.Back { c } => "cpu${c} returns",
             Ev.Late { c } => "cpu${c} waited 3 s",
             Ev.Print { needs } => if needs { "the message needs missing code" } else { "the message is out" },
@@ -148,14 +148,19 @@ impl verify.Model<Unit, Ev> for Built {
                 if m.own_miss && !everything(m, u) { out.push(Ev.Own { c }) }
                 continue
             }
-            // The thread runs on any core that isn't in a miss.
-            let waits = x.want == 0u8 || !has(u.mapped, x.want - 1u8)
+            // The thread runs on any core that isn't in a miss, but not on core 0 when there are others.
+            let thread = c != 0u8 || m.n == 1u8
+            let waits = (x.want == 0u8 && thread) || x.want != 0u8 && !has(u.mapped, x.want - 1u8)
             if u.flag == 0u8 && waits && choice(m, u, x) != 0u8 { out.push(Ev.Take { c }) }
             if x.want != 0u8 {
-                if has(u.mapped, x.want - 1u8) { out.push(Ev.Back { c }) } else if u.stalled { out.push(Ev.Late { c }) }
+                if has(u.mapped, x.want - 1u8) { out.push(Ev.Back { c }) } else {
+                    if u.stalled { out.push(Ev.Late { c }) }
+                    // Its spare stack is in use: a restart too.
+                    if m.own_miss { out.push(Ev.Own { c }) }
+                }
             } else {
                 for b: u8 in 0..m.blocks { if !has(u.mapped, b) { out.push(Ev.Miss { c, b }) } }
-                if m.thread_limit && u.stalled && !everything(m, u) { out.push(Ev.Late { c }) }
+                if thread && m.thread_limit && u.stalled && !everything(m, u) { out.push(Ev.Late { c }) }
             }
         }
         if u.begun != 0u8 && !u.timer && !core(u, u.begun - 1u8).still {
@@ -172,8 +177,9 @@ impl verify.Model<Unit, Ev> for Built {
             if u.land == m.blocks && !u.fin { out.push(Ev.Ends) }
             if m.fails && !u.fin { out.push(Ev.Stops) }
         }
-        if !u.driver && (everything(m, u) || !m.drivers_wait) { out.push(Ev.Driver) }
-        if !u.freed && everything(m, u) && (!m.kicks || (u.a.want == 0u8 && u.b.want == 0u8 && u.c.want == 0u8)) { out.push(Ev.Frees) }
+        // The drivers come after the call, which a core that restarts never answers.
+        if !u.driver && ((everything(m, u) && u.freed) || !m.drivers_wait) { out.push(Ev.Driver) }
+        if !u.freed && everything(m, u) && (!m.kicks || (u.begun == 0u8 && u.a.want == 0u8 && u.b.want == 0u8 && u.c.want == 0u8)) { out.push(Ev.Frees) }
     }
 
     fn step(m: Self, u: Unit, a: Ev) -> Option<Unit> {
