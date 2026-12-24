@@ -755,7 +755,7 @@ for unit in essway input powerstate rocknix-report-stats; do : >/run/bird/mask/$
 SHIPPED_HANDOVER
 """
 # Files the test puts on the card. Without them it is the usual card, whose
-# kernel overlays /init links itself (bird-overlay-base.sh).
+# kernel overlays /init links itself (bird-hand-over.c).
 OWN_FILES = (b"echo fixture >/storage/.config/firmware/test.bin\n",
              b"echo 'birdos:fixture' >/storage/.config/hwdb.d/90-test.hwdb\n",
              b"echo ' BIRD_TEST=present' >>/storage/.config/hwdb.d/90-test.hwdb\n")
@@ -768,7 +768,7 @@ def shipped_handover(oracle, overlay):
         init = oracle["extract"](overlay, "bird-init-shell")
     _, tail = init.split(b"\nBOOT_STEP=final\n")
     tail, _ = tail.split(b'\nerror "switch_root"')
-    if tail.count(b"switch_root /sysroot /usr/lib/systemd/systemd") != 1 or b"bird_overlay_base /sysroot" not in tail:
+    if tail.count(b"switch_root /sysroot /usr/lib/systemd/systemd") != 1 or b"\n/opt/bird/bird-hand-over /sysroot\n" not in tail:
         raise ValueError("unexpected end of /init")
     return tail
 

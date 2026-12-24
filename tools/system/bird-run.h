@@ -1258,7 +1258,7 @@ static int run_game(const char *request)
         return DECLINED;
     }
     stage("cleanup-start");
-    start_saves();
+    start_saves(true);
     unlink(OSD);
     kiosk_stop(&g);
     stage("cleanup-complete");
@@ -1354,6 +1354,7 @@ static int run_package(const char *id, const char *word, const char *path)
     int result = package_session(&g, &s);
     sd_bus_flush_close_unref(s.bus);
     int stopped = interrupted(&g, 0);
+    start_saves(true);
     unlink(APP_OPEN);
     if (p.window)
         unlink(OSD);
@@ -1410,6 +1411,7 @@ static int recover(void)
 {
     DIR *dir = opendir(BIRD_RUN);
     struct dirent *e;
+    bool died = false;
     while (dir && (e = readdir(dir))) {
         char path[320], text[256], boot[9], state, prefix[64], id[33];
         unsigned long long start, current;
@@ -1479,10 +1481,11 @@ static int recover(void)
         bird_perf_end();
         unlink(APP_OPEN);
         unlink(path);
+        died = true;
         printf("Bird content owner recovered pid=%d scope=%s\n", pid, running ? l.unit : "none");
     }
     if (dir)
         closedir(dir);
-    start_saves();
+    start_saves(died);
     return ACTIVE;
 }

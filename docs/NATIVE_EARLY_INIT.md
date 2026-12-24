@@ -141,42 +141,31 @@ release acceptance on both profiles remain required; confirm the native
 worker actually selects the fast path and the normal verified recovery
 fallback still works before timing A.
 
-## Boot audit follow-up: direct base overlay (experimental)
+## The hand-over in one program
 
-The [Build 15 audit](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7986011042)
-identified the usual overlay setup as expensive system shell startup for one
-link. Only source overlays now try the immutable early helper, before the
-unchanged original chroot fallback. Normal fast-path target is the same
-`/usr/lib/kernel-overlays/base/lib` at `/run/kernel-overlays`. The early
-helper reads kernel release through the moved proc mount, verifies the exact
-reviewed SYSTEM overlay script's digest, requires real directory ancestors
-and existing base modules/firmware, refuses a pre-existing runtime target,
-checks both ordinary user override locations, and creates only the expected
-link (no force). Symlinked, unreadable, changed/unknown or otherwise
-ambiguous paths and any failed operation go through the original chroot
-builder. Do not assume an overlay or firmware override is unnecessary.
-Nothing about card verification, rescue or storage has changed.
+`bird-hand-over.c` ends `/init` in our own system. First call: checks the menu's owner, moves `/dev`, `/proc`, `/sys` and
+`/run`, and links `/run/kernel-overlays` to SYSTEM's own modules. Second call: switches the root and starts PID 1, while
+a child deletes the early files beside it. It replaces six programs, a second read of `bird-early.sh`, a digest over SYSTEM's
+script at every start, and BusyBox's `switch_root`.
 
-Verified source: ROCKNIX 3e4ee585 pinned
-[script](https://github.com/ROCKNIX/distribution/blob/3e4ee5852e6ca5ea73a38369d2639fad2262648b/projects/ROCKNIX/packages/sysutils/busybox/scripts/kernel-overlays-setup)
-Git blob `3d03414a730b3f81de857bfb9c6654ec32f5d4ed`; exact console recipe
-insertion of `overlay-base.sh` produces SHA-256
-`b115765a044add3a0fd707a6e6179bcdac8c963420218accb60367e2712f2d7f`.
-If a newer SYSTEM has different script bytes, leave it to that script.
-No new card-supplied contract.
+- What the link stands in for is settled when SYSTEM is built: `console.sh` compares `kernel-overlays-setup` with the
+  bytes we read, and another version stops the build.
+- Any file of a user's own in `/storage/.cache/kernel-overlays` (`*.conf`) or `/storage/.config/firmware`, any symbolic link
+  or folder that isn't one, another kernel version, or something already at the link's place: SYSTEM's script does it, as before.
+- No answer from the menu's record, or a move that fails: all the old lines run. Without the program, or in doubt before the
+  switch: BusyBox's `switch_root`.
+- **On A, 2026-12-24**, from memory with build 17's kernel and SYSTEM, alternating, n = 8 each, nothing left out. Median (range), ms:
 
-Host: 18 ordinary path cases with synthetic fixture and with exact reviewed
-script digest, including actual Debian BusyBox 1.37.0 ash and applets
-(not the canonical early binary); generated source branch optional shortcut retains all
-handoff markers and original fallback; default legacy rewrite unchanged.
-`overlays-direct` is emitted only when the shortcut succeeds, between
-existing `overlays-enter` and `overlays-exit`. The expected actual
-kernel version 7.0.11 and real directory policy are deliberate conservative
-admission requirements. No cloud device timing. Needs complete
-source-built SYSTEM boot guest for both profiles, one normal source case
-and real configured module/firmware overrides (fallback); then A matched
-warm/cold handoff intervals, preserve USB/accessory and recovery
-functionality. The audit's time saving remains an estimate.
+  | | Build 17's way | One program |
+  | --- | ---: | ---: |
+  | Last storage step to PID 1's first line | 87.6 (87.3-88.1) | **68.1** (67.5-68.5) |
+  | Applications ready | 620 (610-620) | **600** (590-610) |
+  | Usable menu | 130 (127-131) | 129.5 (128-131) |
+
+  Checks and link take 2 ms instead of 20. Mounts, modules and kernel warnings are the same, no process stays. The new side also
+  left out the three steps without work, about 1.5 ms. In no installed build yet.
+- Checked: [test-hand-over.py](../kernel/rocknix/tests/test-hand-over.py) (18 cards, menu records, deletion, moves) and
+  [check-two-lines.py](../tools/cloud/check-two-lines.py) (complete starts, own firmware, without the program).
 
 ## Boot audit: native storage anchor wait (experimental, host)
 
@@ -302,7 +291,7 @@ FAT, release/source and documentation tests passed.
 Independent read-only review confirms the exact final sequence in
 the regenerated pinned init: move /dev, /proc, /sys, /run to the
 matching /sysroot paths, remove /tmp, then overlay setup, remaining
-handoff flags/logging and the original switch_root. Today the four
+handoff flags/logging and the original switch_root. At that time the four
 moves are separate unchecked BusyBox commands. A native batch must
 not silently replay a partial move, skip later moves on interruption,
 or change this existing failure policy without owner review. A
@@ -411,26 +400,3 @@ an actual improvement with no failure or latency regression. Keep the
 existing shared improvements that eliminate applet processes separately.
 Neither the switch nor the normal recipe is changed here, pending owner
 selection.
-
-### Current source overlay dispatch (verified host, 2026-12-23)
-
-The evening audit's seven remaining overlay rows refer to the older
-SYSTEM shell path. At main `9754925`, the independent build and trial
-entry points already pass `--source-overlay`; the generated /init sources
-the helper in its **existing** ash process and invokes no new SYSTEM shell
-or chroot in the ordinary case. Legacy and any configured module/firmware
-overlay still go through the full existing script. Keep the digest,
-directory/ambiguity checks and no-overwrite link.
-
-The existing direct-overlay test now exercises the actual generated AWK
-dispatch, not only the helper. 20 host path cases, synthetic fixture and
-the pinned ROCKNIX script plus console insertion (exact digest above) with
-BusyBox 1.37.0. Ordinary absent optional dirs dispatch only sha256sum
-and ln; ordinary present dirs dispatch sha256sum, two ls and ln. No
-chroot or new SYSTEM shell observed on those paths. Configured modules,
-firmware, ambiguous paths, missing helper and failed link each dispatch
-exactly one original chroot command; the test records that command
-without running a privileged chroot. Existing destination is preserved.
-The two focused host wrappers pass. This is an actual generated-path
-dispatch count, not a device latency or full fallback integration
-measurement. No production path, verification or build script change.

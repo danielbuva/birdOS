@@ -57,6 +57,7 @@ sync; poweroff -f
 """
 PID1 = """#!/usr/bin/busybox sh
 export PATH=/usr/bin:/usr/sbin
+echo "bird-handoff mark=pid1" >/dev/kmsg
 exec >/dev/ttyS0 2>&1
 echo "PID1 $$"
 while read -r id parent dev root at options rest; do echo "MOUNT $at $root $options ${rest#* - }"; done </proc/self/mountinfo
@@ -70,6 +71,9 @@ for f in bird-launcher supervisor.sh bird-device-contract.tsv launcher-base.xrgb
 ls -l /flash/bird/supervisor.sh | sed 's/^/MODE /'
 for d in /sys/block/loop*/loop; do echo "LOOP $(cat "$d/backing_file") $(cat "$d/dio") $(cat "$d/../ro")"; done
 sh -c 'echo x >/flash/bird/supervisor.sh' 2>/dev/null && echo WROTE
+echo "OVERLAYS $(readlink /run/kernel-overlays) $(cat /run/overlays-script 2>/dev/null)"
+sleep 1; echo "EARLY FILES LEFT $(sed -n 's/^Shmem: *//p' /proc/meminfo)"
+wait; for p in /proc/[0-9]*/stat; do read -r pid name state rest <"$p"; [ "$state" = Z ] && echo "ZOMBIE $name"; done
 echo END; sync; poweroff -f
 """
 
@@ -136,13 +140,13 @@ class Bench:
         recipe = "set -e\nfail() { echo \"$1\" >&2; exit 1; }\n" + text[start:end] + "mv \"$PAYLOAD/init.ordered\" \"$PAYLOAD/init\"\n"
         (root/"etc").rmdir()
         run("bash", "-c", recipe, env=dict(os.environ, PAYLOAD=str(root), OFFICIAL_INIT=str(official), SOURCE_OVERLAY="1"))
-        for name in ("bird-early.sh", "bird-overlay-base.sh", "bird-card-mode.sh", "bird-card-update.sh",
+        for name in ("bird-early.sh", "bird-card-mode.sh", "bird-card-update.sh",
                      "bird-card-apply.sh", "bird-release-loader.sh"):
             put(root, name, (STOCK/name).read_text().replace("=v0.0.0-unbuilt", "="+RELEASE), 0o755)
         (root/"init").chmod(0o755)
         shutil.copy(ROOT/"launcher/bird-launcher.c", self.work)
         self.programs = {}
-        for name in ("early-launcher", "bird-early-fifo", "bird-card-keys", "bird-sha256", "bird-release-verify-source", "bird-wait-tf1"):
+        for name in ("early-launcher", "bird-early-fifo", "bird-card-keys", "bird-sha256", "bird-release-verify-source", "bird-wait-tf1", "bird-hand-over"):
             out = root/"opt/bird"/{"early-launcher": "bird-launcher"}.get(name, name.replace("-source", ""))
             run("sh", LOCAL, "--build", name, "--object", self.work/"o", "--output", out,
                 env=dict(os.environ, CLANG=shutil.which("clang"), LLD=shutil.which("ld.lld"),
@@ -164,7 +168,9 @@ class Bench:
             path.chmod(0o755)
         self.initrd = self.work/"initrd"
         self.initrd.write_bytes(archive(root))
-        (root/"opt/bird/bird-release-verify").rename(self.work/"bird-release-verify")
+        # The shell's own lines stand in for both programs.
+        for name in ("bird-release-verify", "bird-hand-over"):
+            (root/"opt/bird"/name).rename(self.work/name)
         self.shell = self.work/"initrd-shell"
         self.shell.write_bytes(archive(root))
 
@@ -179,7 +185,7 @@ class Bench:
             if name != "busybox":
                 (root/"usr/bin"/name).symlink_to("busybox")
         (root/"usr/lib/kernel-overlays/base/lib/modules/7.0.11").mkdir(parents=True)
-        put(root, "usr/sbin/kernel-overlays-setup", "#!/bin/sh\n", 0o755)
+        put(root, "usr/sbin/kernel-overlays-setup", "#!/bin/sh\necho script >/run/overlays-script\n", 0o755)
         put(root, "usr/lib/systemd/systemd", PID1, 0o755)
         run("mksquashfs", root, self.work/"SYSTEM", "-quiet", "-no-progress", "-comp", "gzip", "-all-root", stdout=subprocess.DEVNULL)
 
@@ -295,6 +301,18 @@ def flip(path):
     path.write_bytes(body)
 
 
+def own_firmware(image):
+    for command in ("mkdir .config", "mkdir .config/firmware", "write /dev/null .config/firmware/own.bin"):
+        run("debugfs", "-w", "-R", command, image, stderr=subprocess.DEVNULL)
+
+
+def handed_over(text, script):
+    """Who made the link for modules, and that the early archive's files are gone from memory. What stays is the running menu."""
+    link = "OVERLAYS  script" if script else "OVERLAYS /usr/lib/kernel-overlays/base/lib "
+    left = re.search(r"^EARLY FILES LEFT (\d+) kB$", text, re.M)
+    return bool(re.search(rf"^{link}$", text, re.M) and left and int(left[1]) < 800 and "ZOMBIE" not in text)
+
+
 def lose(path):
     (path if path.exists() else path.parent.parent/packed.PACK).unlink()
 
@@ -308,6 +326,7 @@ DAMAGED = "runtime checksum mismatch: bird/supervisor.sh", "runtime checksum mis
 FORMS = ("one", "both", "pack", "pack-both", "pack-shell")
 CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
+    "own-firmware": (lambda card, data: own_firmware(data/STORAGE), None),
     "damaged-file": (lambda card, data: flip(card/"bird/supervisor.sh"), DAMAGED),
     "damaged-mount-storage": (lambda card, data: flip(card/"mount-storage.sh"), "runtime checksum mismatch: mount-storage.sh"),
     "missing-file": (lambda card, data: lose(card/"bird/supervisor.sh"),
@@ -381,11 +400,13 @@ def main():
                 (image.parent/"notes").write_text(notes)
                 if reason is None:
                     good = all(re.search(rf"{x}$", text, re.M) for x in ("PID1 1", "FOLDERS", "WRITABLE",
-                                                                          "storage-anchor-ready", "END")) and same_files(text, form)
+                                                                          "storage-anchor-ready", "END")) and \
+                        same_files(text, form) and handed_over(text, form.endswith("shell") or name == "own-firmware")
                     seen[form] = mounts(text), re.findall("^SUM (.*)$", text, re.M)
                 else:
                     good = "PID1" not in text and any(x in notes for x in ([reason] if isinstance(reason, str) else reason))
-                    seen[form] = sorted(x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
+                    found = (x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
+                    seen[form] = sorted(x for x in found if x != "/flash/bird/launcher-base.xrgb")  # Lies beside the pack.
                 if not good:
                     failed.append(image.parent.name)
                 print(f"{'ok  ' if good else 'FAIL'} {image.parent.name}", flush=True)
