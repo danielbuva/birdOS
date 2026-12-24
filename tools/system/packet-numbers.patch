@@ -5,8 +5,8 @@ Now another core makes them. The table is as large and as random as before and
 complete before the first program runs.
 
 diff -Nru a/net/ipv4/route.c b/net/ipv4/route.c
---- a/net/ipv4/route.c	2026-12-24 02:43:08.221746986 +0000
-+++ b/net/ipv4/route.c	2026-12-24 02:43:08.223807737 +0000
+--- a/net/ipv4/route.c
++++ b/net/ipv4/route.c
 @@ -60,6 +60,7 @@
  
  #define pr_fmt(fmt) "IPv4: " fmt

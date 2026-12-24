@@ -5,8 +5,8 @@ loader's jump. This keeps the hardware counter at thirteen places before that
 and prints one line, "bird_marks:", in microseconds since the first instruction.
 
 diff -Nru a/arch/arm64/include/asm/bird_marks.h b/arch/arm64/include/asm/bird_marks.h
---- a/arch/arm64/include/asm/bird_marks.h	1970-01-01 00:00:00.000000000 +0000
-+++ b/arch/arm64/include/asm/bird_marks.h	2026-12-24 02:37:42.242557864 +0000
+--- a/arch/arm64/include/asm/bird_marks.h
++++ b/arch/arm64/include/asm/bird_marks.h
 @@ -0,0 +1,16 @@
 +/* SPDX-License-Identifier: GPL-2.0 */
 +#ifndef __ASM_BIRD_MARKS_H
@@ -25,8 +25,8 @@ diff -Nru a/arch/arm64/include/asm/bird_marks.h b/arch/arm64/include/asm/bird_ma
 +
 +#endif
 diff -Nru a/arch/arm64/kernel/head.S b/arch/arm64/kernel/head.S
---- a/arch/arm64/kernel/head.S	2026-12-24 02:37:42.160342762 +0000
-+++ b/arch/arm64/kernel/head.S	2026-12-24 02:37:42.235180485 +0000
+--- a/arch/arm64/kernel/head.S
++++ b/arch/arm64/kernel/head.S
 @@ -83,6 +83,7 @@
  	 *  x21        primary_entry() .. start_kernel()        FDT pointer passed at boot in x0
  	 */
@@ -44,8 +44,8 @@ diff -Nru a/arch/arm64/kernel/head.S b/arch/arm64/kernel/head.S
  	adrp	x4, _text			// Save the offset between
  	sub	x4, x4, x0			// the kernel virtual and
 diff -Nru a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
---- a/arch/arm64/kernel/setup.c	2026-12-24 02:37:42.166023918 +0000
-+++ b/arch/arm64/kernel/setup.c	2026-12-24 02:37:42.242066640 +0000
+--- a/arch/arm64/kernel/setup.c
++++ b/arch/arm64/kernel/setup.c
 @@ -34,6 +34,7 @@
  #include <linux/mm.h>
  
@@ -85,8 +85,8 @@ diff -Nru a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
  	kasan_init();
  
 diff -Nru a/init/main.c b/init/main.c
---- a/init/main.c	2026-12-24 02:37:42.172765397 +0000
-+++ b/init/main.c	2026-12-24 02:37:42.239664791 +0000
+--- a/init/main.c
++++ b/init/main.c
 @@ -116,6 +116,7 @@
  #include <trace/events/initcall.h>
  

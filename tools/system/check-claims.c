@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/* A state the card would not take stays in RAM. The next start reads it, and
+ * stops reading it once a later state has reached the card. The real claim,
+ * writer and lookup code of bird-close.h and bird-handover.h, with a synthetic
+ * record. Run in an empty folder. */
+#include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <zlib.h>
+
+#define BIRD_SAVE_RUN "run"
+#define BIRD_SAVE_RAW
+#define PATH_MAX_LENGTH 4096
+#define RETRO_VFS_FILE_ACCESS_READ 0
+#define RARCH_LOG(...) ((void)0)
+typedef struct intfstream_internal { char path[PATH_MAX_LENGTH]; } intfstream_t;
+static intfstream_t *intfstream_open_rzip_file(const char *path, int mode)
+{
+   static intfstream_t stream;
+   (void)mode;
+   snprintf(stream.path, sizeof(stream.path), "%s", path);
+   return access(path, F_OK) ? NULL : &stream;
+}
+
+#include "bird-save.h"
+
+/* What bird-pair.h gives the writer. */
+struct bird_tail { uint32_t crc, reserved; uint8_t end[8]; };
+struct bird_record { uint8_t block[sizeof(struct bird_tail)]; size_t length; bool keep; int slot; };
+struct bird_image { uint32_t size, width, height, pitch, out_width, out_height, format, bgr24; };
+struct screenshot_task_state;
+static bool bird_keep_auto;
+static bool bird_thumbnail_describe(struct screenshot_task_state *s, const char *p, struct bird_image *i)
+{ (void)s; (void)p; (void)i; return false; }
+static bool bird_thumbnail_pack(struct screenshot_task_state *s, struct bird_image *i, int fd)
+{ (void)s; (void)i; (void)fd; return false; }
+static bool bird_thumbnail_write(const char *p, const struct bird_image *i, const void *d, const char *n)
+{ (void)p; (void)i; (void)d; (void)n; return false; }
+static int bird_state_keep(const char *p, int slot) { (void)p; (void)slot; return -1; }
+/* The test's states are whole already: "RASTATE" first, the tail last. */
+static bool bird_record_seal(const void *state, size_t *length, struct bird_record *record)
+{
+   struct bird_tail *tail = (struct bird_tail*)record->block;
+   record->length = sizeof(*tail);
+   memcpy(tail->end, "END \0\0\0", 8);
+   tail->reserved = 0;
+   tail->crc = (uint32_t)crc32_z(0, state, *length);
+   return true;
+}
+
+#include "bird-close.h"
+#include "bird-handover.h"
+
+static char state[8192], game[PATH_MAX_LENGTH];
+
+/* One game session leaving, its claim named by `n`. A process of its own, as
+ * the save lock is held until the game is gone. */
+static void leave_game(int n, char mark, bool rescue)
+{
+   struct bird_record record = {0};
+   char id[33];
+   snprintf(id, sizeof(id), "%032x", n);
+   setenv("INVOCATION_ID", id, 1);
+   setenv("BIRD_SAVE_WRITER", "1", 1);
+   assert(bird_save_start());
+   bird_save_closing();
+   memset(state, mark, sizeof(state));
+   memcpy(state, "RASTATE\1", 8);
+   if (rescue)
+      assert(bird_rescue(0, game, state, sizeof(state), NULL, 0, false));
+   else
+      assert(bird_record_handover(game, state, sizeof(state), &record, false, NULL));
+   unlink(bird_saving);
+   usleep(20000); /* claim times must differ */
+}
+
+static void leave(int n, char mark, bool rescue)
+{
+   int status;
+   pid_t child = fork();
+   assert(child >= 0);
+   if (!child)
+   {
+      leave_game(n, mark, rescue);
+      _exit(0);
+   }
+   assert(waitpid(child, &status, 0) == child && !status);
+}
+
+/* The writer, also a process of its own. `full` stops every write at 1 KiB. */
+static int write_claim(int n, bool full)
+{
+   int status;
+   char id[33];
+   pid_t child = fork();
+   assert(child >= 0);
+   if (!child)
+   {
+      struct rlimit small = { 1024, 1024 };
+      snprintf(id, sizeof(id), "%032x", n);
+      if (full && setrlimit(RLIMIT_FSIZE, &small))
+         _exit(99);
+      _exit(bird_write_save(id));
+   }
+   assert(waitpid(child, &status, 0) == child && WIFEXITED(status));
+   return WEXITSTATUS(status);
+}
+
+/* The state a start would load: its mark. */
+static char resumes(void)
+{
+   intfstream_t *path = bird_state_open(game);
+   char data[9] = {0};
+   int fd;
+   if (!path)
+      return 0;
+   assert((fd = open(path->path, O_RDONLY)) >= 0 && read(fd, data, 9) == 9);
+   close(fd);
+   return data[8];
+}
+
+int main(void)
+{
+   signal(SIGXFSZ, SIG_IGN);
+   assert(!mkdir("run", 0700) && getcwd(game, sizeof(game) - 32));
+   strcat(game, "/game.state.auto");
+
+   leave(1, 'a', false);
+   assert(resumes() == 'a');
+   assert(!write_claim(1, false) && resumes() == 'a');
+
+   /* The card fills. The start must not fall back to the older file. */
+   leave(2, 'b', false);
+   assert(write_claim(2, true) == 74);
+   assert(resumes() == 'b' && "a state the card would not take is still the newest");
+   assert(!bird_state_pending(game) && "nothing waits for it");
+   assert(bird_state_settle(game));
+
+   /* Play on: the next one waits, then reaches the card. */
+   leave(3, 'c', false);
+   assert(resumes() == 'c');
+   assert(!write_claim(3, false) && resumes() == 'c' && "a failed copy must not come back");
+   assert(!access("run/unsaved-00000000000000000000000000000002/superseded", F_OK));
+   assert(!access("run/unsaved-00000000000000000000000000000002/0.data", F_OK) && "kept for rescue");
+
+   /* A later claim that fails is not hidden by an earlier one that lands. */
+   leave(4, 'd', false);
+   leave(5, 'e', false);
+   assert(!write_claim(4, false) && write_claim(5, true) == 74);
+   assert(resumes() == 'e');
+
+   /* The copy kept when saving before leaving fails. */
+   leave(6, 'f', true);
+   assert(resumes() == 'f' && !bird_state_pending(game));
+   leave(7, 'g', false);
+   assert(!write_claim(7, false) && resumes() == 'g' && "the file again");
+   puts("claims: ok");
+   return 0;
+}

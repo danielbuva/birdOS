@@ -1,6 +1,10 @@
 /* A managed foreground writer claims RAM before it can lose data.
  * Only a completed write may release the claim. No card or menu work. */
+#include <dirent.h>
+#include <fcntl.h>
 #include <limits.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #ifndef BIRD_SAVE_RUN
 #define BIRD_SAVE_RUN "/run/bird"
 #endif
@@ -16,6 +20,51 @@ bool bird_save_start(void)
       return false;
    snprintf(bird_pending, sizeof(bird_pending), BIRD_SAVE_RUN "/unsaved-%s", id);
    return !mkdir(bird_pending, 0700);
+}
+
+/* A state for `path` has reached the card. A copy of an earlier one that could
+ * not be written stays in RAM for rescue, but no start reads it any more.
+ * `than` is when the published state left its game, NULL for now. */
+static inline void bird_claim_supersede(const char *path, const struct timespec *than)
+{
+   size_t length = strlen(path);
+   DIR *dir      = opendir(BIRD_SAVE_RUN);
+   struct dirent *e;
+   while (dir && (e = readdir(dir)))
+   {
+      char file[128], target[PATH_MAX + 1];
+      struct stat st;
+      ssize_t n;
+      int fd;
+      if (strncmp(e->d_name, "unsaved-", 8) || strlen(e->d_name) != 40)
+         continue;
+      snprintf(file, sizeof(file), BIRD_SAVE_RUN "/%.40s/job", e->d_name);
+      if (!lstat(file, &st))
+         continue; /* still on its way */
+      snprintf(file, sizeof(file), BIRD_SAVE_RUN "/%.40s/failed", e->d_name);
+      if (lstat(file, &st))
+      {
+         snprintf(file, sizeof(file), BIRD_SAVE_RUN "/%.40s/0.data", e->d_name);
+         if (lstat(file, &st))
+            continue;
+      }
+      if (than && (st.st_mtim.tv_sec > than->tv_sec ||
+               (st.st_mtim.tv_sec == than->tv_sec && st.st_mtim.tv_nsec > than->tv_nsec)))
+         continue;
+      snprintf(file, sizeof(file), BIRD_SAVE_RUN "/%.40s/0.path", e->d_name);
+      if ((fd = open(file, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)) < 0)
+         continue;
+      n = read(fd, target, sizeof(target));
+      close(fd);
+      if (n != (ssize_t)length || memcmp(target, path, length))
+         continue;
+      snprintf(file, sizeof(file), BIRD_SAVE_RUN "/%.40s/superseded", e->d_name);
+      fd = open(file, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+      if (fd >= 0)
+         close(fd);
+   }
+   if (dir)
+      closedir(dir);
 }
 
 /* A large state takes seconds to compress. Tell bird-scope that this
