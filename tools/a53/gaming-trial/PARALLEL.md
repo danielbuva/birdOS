@@ -187,6 +187,15 @@ the chosen lists. GLideN64 reads the status of version 1 from the wrong place. B
 **Owed on C:** Harvest Moon 64, Donkey Kong 64 and Tsumi to Batsu with gln64, then the speed of one game that worked before.
 If Harvest Moon is right, it goes back to gln64.
 
+## All games at once, without a handheld
+
+[check-n64-games.py](../../cloud/check-n64-games.py) plays every game of a folder with each renderer and lays the pictures of the
+same moments side by side. The very file of a build runs in an arm64 container on the Mac, where nothing
+has to be installed, no screen is needed and several games run together. It counts the moments that are black or far
+from GLideN64's picture, which is the most complete renderer. So a missing background shows up in every game at
+once, and the handheld is left with what only it can tell: speed, heat, sound and feel. Its pictures are of games: keep them beside
+the games and delete them after.
+
 ## Licenses of what is compiled
 
 From the headers of all sources and headers the compiler read.
