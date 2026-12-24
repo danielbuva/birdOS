@@ -63,8 +63,8 @@ pub struct Rules {
     pub player: bool = false,
     /// It asks the service to let go first (bird-gain release).
     pub asks_release: bool = true,
-    /// Not so today: a service that starts again waits until the player lets go.
-    pub waits_player: bool = false,
+    /// A service that starts again has its aplay wait for the player's lock.
+    pub waits_player: bool = true,
 }
 
 @derive(Copy)
@@ -162,11 +162,11 @@ impl verify.Model<S, A> for M {
         if s.service == 0u8 || s.service == 7u8 { out.push(A.ServiceStarts) } else {
             if !s.died && m.r.service_dies { out.push(A.ServiceDies) }
         }
-        if s.service == 2u8 && s.aplay && s.holder != APLAY { out.push(A.AplayOpens) }
+        if s.service == 2u8 && s.aplay && s.holder != APLAY && !(m.r.waits_player && s.holder == PLAYER) { out.push(A.AplayOpens) }
         if s.holder == APLAY { out.push(A.AplayEnds) }
         if s.service == 1u8 && s.click == 7u8 { out.push(A.ServiceStep) }
         if s.service == 2u8 && !s.aplay { out.push(A.ServiceStep) }
-        if (s.service == 3u8 && !(m.r.waits_player && s.holder == PLAYER)) || s.service == 4u8 { out.push(A.ServiceStep) }
+        if s.service == 3u8 || s.service == 4u8 { out.push(A.ServiceStep) }
         // An alarm asks the player to let go before it plays. Clicks and the menu's music are not on in a game.
         if s.service == 5u8 && s.holder != PLAYER { if s.holder == SERVICE { out.push(A.ServiceIdle) } else { out.push(A.ServicePlays) } }
         if m.r.player && s.menu == 3u8 && s.holder != PLAYER {
