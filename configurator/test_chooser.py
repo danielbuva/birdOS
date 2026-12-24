@@ -91,7 +91,7 @@ class Chooser(unittest.TestCase):
             self.requests.append(path)
             if path == "catalog.json":
                 return route.fulfill(json=self.catalog)
-            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png", "looks/xmbird.png"):
+            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png") or path.startswith("looks/"):
                 return route.fulfill(path=SITE / path)
             if path == "default-background.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
@@ -660,7 +660,10 @@ class Chooser(unittest.TestCase):
         self.assertEqual(theme.evaluate_all("els => els.map(e => e.value)"), ["night"])
         theme.check()
         # What a look costs is shown only once a handheld has measured it.
-        expect(self.page.locator("#theme-list .costs")).to_contain_text("Not measured yet against the birdOS menu")
+        expect(self.page.locator("#look-unmeasured")).to_contain_text("Not measured yet for any other look")
+        expect(self.page.locator("#look-count")).to_contain_text("On your card too: Night")
+        # No look has a handheld's numbers, so nothing is compared.
+        expect(self.page.locator("#look-compare")).to_be_hidden()
         # The page that switches looks stays while there is one to switch to.
         expect(self.page.locator('#menu-layout input[value="menu-manage-appearance"]')).to_be_disabled()
         expect(self.page.locator("#picked")).to_contain_text("switch on the handheld")

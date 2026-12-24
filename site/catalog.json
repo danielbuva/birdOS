@@ -122,9 +122,52 @@
   ],
   "looks": {
    "xmbird": {
-    "picture": "looks/xmbird.png",
+    "picture": "looks/xmbird.jpg",
+    "clip": "looks/xmbird.mp4",
     "measured": null,
-    "about": "Icons across and lists down, over a gently moving wave. Your games, settings and favorites are the same"
+    "like": "the cross menus of 2000s consoles",
+    "moves": true,
+    "about": "Icons across and lists down, over a gently moving wave"
+   },
+   "bladebird": {
+    "picture": "looks/bladebird.jpg",
+    "clip": "looks/bladebird.mp4",
+    "measured": null,
+    "like": "the blade dashboards of 2005",
+    "moves": false,
+    "about": "Coloured blades that sweep in from the side, one for each part of the menu"
+   },
+   "jotter": {
+    "picture": "looks/jotter.jpg",
+    "clip": "looks/jotter.mp4",
+    "measured": null,
+    "like": "pocket organizers",
+    "moves": false,
+    "about": "Black ink on pale green, tabs across the top and a ruled list"
+   },
+   "chorus": {
+    "picture": "looks/chorus.jpg",
+    "clip": "looks/chorus.mp4",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A radio dial: tune between stations, then turn a drum of names"
+   },
+   "pigeonholes": {
+    "picture": "looks/pigeonholes.jpg",
+    "clip": "",
+    "measured": null,
+    "like": "the channel grids of motion-control consoles",
+    "moves": true,
+    "about": "A wall of bright tiles on white; the one you pick opens to fill the screen"
+   },
+   "roost": {
+    "picture": "looks/roost.jpg",
+    "clip": "looks/roost.mp4",
+    "measured": null,
+    "like": "",
+    "moves": true,
+    "about": "Starlings at dusk fly into the shape of what you pick"
    }
   },
   "hidden": [

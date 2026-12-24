@@ -80,6 +80,7 @@ SYSTEMS_SOURCE = ROOT / "generate-launcher-catalog.py"
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
 PARTS = {"zip", "add", "source", "background", "menu", "apps"}
+LOOK = {"picture", "clip", "about", "like", "moves", "measured"}
 MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the
@@ -240,12 +241,14 @@ def offer(model: dict) -> dict:
     if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
         raise SystemExit("offer: unknown row in later")
     rows = choices(src["choices"], by_id)
-    # Each other menu look: its picture, what it is, and what A measured against our menu.
+    # Each other menu look: its picture and clip, what it is, what it reminds of, whether
+    # it moves by itself (null until its maker says), and what A measured against our menu.
     # Until then measured is null and the page says so. Never an estimate.
     for name, look in src["looks"].items():
-        if set(look) != {"picture", "measured", "about"} or not (ROOT / "site" / look["picture"]).is_file() or not (
+        if set(look) != LOOK or look["moves"] not in (True, False, None) or not all(
+                (ROOT / "site" / look[k]).is_file() for k in ("picture", "clip") if look[k]) or not (
                 look["measured"] is None or set(look["measured"]) == MEASURES):
-            raise SystemExit("offer: a look needs a picture, and measured null or " + ", ".join(sorted(MEASURES)))
+            raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
             "base_bytes": src["base_bytes"], "choices": rows, "looks": src["looks"],
             # A part whose every system is hidden is hidden with them.

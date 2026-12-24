@@ -56,8 +56,24 @@
   .opt:first-of-type { border-top: 0; }
   .opt input { margin: .3rem 0 0; width: 1rem; height: 1rem; accent-color: var(--accent); cursor: pointer; }
   .opt .name { font-weight: 500; }
-  .opt.look img { grid-column: 2 / 4; width: 100%; max-width: 20rem; border-radius: 6px; margin-top: .4rem; }
-  .opt .costs { grid-column: 2 / 4; margin: .3rem 0 0; padding-left: 1.1rem; font-size: .85rem; line-height: 1.5; }
+  #theme-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 1rem .75rem; margin: .75rem 0; }
+  .lookcard { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; line-height: 1.4; min-width: 0; }
+  .lookcard[hidden] { display: none; }
+  .lookcard .shot { position: relative; padding: 0; border: 0; background: none; border-radius: 6px; overflow: hidden; aspect-ratio: 3 / 2; display: block; }
+  .lookcard button.shot { cursor: pointer; }
+  .lookcard .shot img, .lookcard .shot video { width: 100%; height: 100%; object-fit: contain; display: block; background: #0b0d14; }
+  .lookcard .shot span { position: absolute; left: .3rem; bottom: .3rem; background: rgba(0,0,0,.7); color: #fff; border-radius: 99px; padding: .05rem .5rem; font-size: .75rem; }
+  .lookcard label { display: flex; gap: .4rem; align-items: center; font-weight: 600; font-size: .95rem; cursor: pointer; }
+  .lookcard label input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
+  .lookcard label .pill { margin-left: 0; }
+  .lookcard .about { color: var(--muted); }
+  .lookcard button.shot { width: 100%; }
+  #look-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
+  #look-filters button { font: inherit; font-size: .85rem; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--fg); padding: .2rem .7rem; cursor: pointer; }
+  #look-filters button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #look-table { overflow-x: auto; }
+  #look-table table { border-collapse: collapse; font-size: .85rem; }
+  #look-table th, #look-table td { border-bottom: 1px solid var(--line); padding: .25rem .6rem .25rem 0; text-align: left; vertical-align: top; }
   .opt .desc { grid-column: 2 / 4; color: var(--muted); font-size: .85rem; line-height: 1.4; }
   .opt .sz { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .opt.disabled { cursor: default; opacity: .55; }
@@ -330,12 +346,15 @@
   <details class="card fold" id="themes" hidden>
     <summary><strong>Menu look</strong><span class="state" id="themes-state"></span></summary>
     <div class="body">
-      <p class="meta">A new card shows the birdOS menu. Tick another look to have it on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. It keeps your pick, and you switch back in the same place. Untested means nobody has tried it on a console with this version; the birdOS menu stays on the card. If a look ever hangs, turn on while holding L2 and R2: it offers to start with the birdOS menu.</p>
-      <div class="opt look">
-        <span></span><span class="name">birdOS</span><span class="sz">always there</span>
-        <img src="menu.png" alt="The birdOS menu: a list of Play, Listen, Read and so on">
-      </div>
+      <p class="meta">A new card shows the birdOS menu. Tick as many other looks as you like to have them on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. It keeps your pick, and you switch back in the same place.</p>
+      <div id="look-filters" role="group" aria-label="Show"></div>
+      <p class="meta" id="look-count" aria-live="polite"></p>
       <div id="theme-list"></div>
+      <p class="meta" id="look-unmeasured">Not measured yet for any other look: start to a usable menu, start to games and apps ready, battery and memory. Untested means nobody has tried it on a console with this version. If a look ever hangs, turn on while holding L2 and R2: it offers to start with the birdOS menu.</p>
+      <details id="look-compare" hidden><summary>Compare start time and battery</summary>
+        <p class="meta">Each against the birdOS menu, measured on a handheld.</p>
+        <div id="look-table"></div>
+      </details>
     </div>
   </details>
   <details class="card fold" id="tongues" hidden>
@@ -890,12 +909,12 @@
   function appsOffered() { return offer.parts.apps && image && image.apps || {}; }
   function renderApps() {
     // A theme is a package like any app, with a section of its own.
-    renderPackages("apps", "app-list", false);
-    renderPackages("themes", "theme-list", true);
+    renderPackages("apps", "app-list");
+    renderLooks();
   }
-  function renderPackages(section, list, theme) {
+  function renderPackages(section, list) {
     var all = appsOffered(), box = $(list);
-    var ids = Object.keys(all).filter(function (id) { return !!all[id].menu === theme; });
+    var ids = Object.keys(all).filter(function (id) { return !all[id].menu; });
     $(section).hidden = !ids.length || view() !== "fresh";
     if (!ids.length) return;
     // Several for one job stand together, each with when to take it.
@@ -906,14 +925,14 @@
     }
     function cat(id) {
       var at = CATEGORIES.findIndex(function (c) { return c[1].includes(id); });
-      return theme ? 0 : at < 0 ? CATEGORIES.length : at;
+      return at < 0 ? CATEGORIES.length : at;
     }
     if (!box.childElementCount) {
       ids.sort(function (a, b) { return cat(a) - cat(b) || key(a).localeCompare(key(b)) || all[a].name.localeCompare(all[b].name); });
       var last = -1;
       ids.forEach(function (id) {
         var a = all[id], row = el("label", { class: "opt" });
-        if (!theme && cat(id) !== last) {
+        if (cat(id) !== last) {
           last = cat(id);
           box.append(el("p", { "class": "cat" }, CATEGORIES[last] ? CATEGORIES[last][0] : "More"));
         }
@@ -923,32 +942,143 @@
           render();
         });
         var more = [a.about];
-        if (theme && ((catalog.offer.looks || {})[id] || {}).about) more[0] = catalog.offer.looks[id].about;
         if (a.pick) more.push(a.pick.charAt(0) + a.pick.slice(1).toLowerCase());
         if (a.later) more.push("Downloads another " + size(a.later) + " on the handheld");
         var name = el("span", { "class": "name" }, a.name);
         if (a.needs.includes("wifi")) name.append(el("span", { "class": "pill soon" }, "uses Wi-Fi"));
         row.append(cb, name, el("span", { "class": "sz" }, "+" + size(a.download)),
           el("span", { "class": "desc" }, more.map(function (m) { return m.replace(/\.+$/, ""); }).join(". ") + "."));
-        if (theme) addLook(row, id, a.name);
         box.append(row);
       });
     }
     box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
   }
 
-  // A look's picture, and what it costs against our menu. Only a handheld's
-  // numbers are shown: until there are some, it says so.
-  var COSTS = [["menu", "Start to a usable menu"], ["ready", "Start to games and apps ready"], ["battery", "Battery"], ["memory", "Memory"]];
-  function untriedLook(id) { return !((catalog.offer.looks || {})[id] || {}).measured; }
-  function addLook(row, id, name) {
-    var look = (catalog.offer.looks || {})[id] || {}, list = el("ul", { "class": "costs" });
-    row.classList.add("look");
-    if (!look.measured) row.querySelector(".name").append(el("span", { "class": "pill soon" }, "untested"));
-    if (look.picture) row.append(el("img", { src: look.picture, alt: "The " + name + " menu", loading: "lazy" }));
-    if (!look.measured) list.append(el("li", null, "Not measured yet against the birdOS menu: start to a usable menu, start to games and apps ready, battery and memory."));
-    else COSTS.forEach(function (c) { list.append(el("li", null, c[1] + ": " + look.measured[c[0]])); });
-    row.append(list);
+  // ---------- Menu looks ----------
+  // One card each: a picture that plays, a tick, and what is known about it.
+  // Times are a handheld's or none. A look with no numbers says nothing per card:
+  // the line under the gallery says it once.
+  var COSTS = [["menu", "Start to a usable menu"], ["ready", "Start to games ready"], ["battery", "Battery"], ["memory", "Memory"]];
+  var LOOK_FILTERS = [
+    ["all", "All", function () { return true; }],
+    ["like", "Familiar from somewhere else", function (l) { return !!l.like; }],
+    ["moves", "Keeps moving for a while", function (l) { return l.moves === true; }],
+    ["still", "Still until you press", function (l) { return l.moves === false; }],
+    ["small", "Smallest first", function () { return true; }]];
+  var lookFilter = "all";
+  function lookOf(id) { return (catalog.offer.looks || {})[id] || {}; }
+  function untriedLook(id) { return !lookOf(id).measured; }
+  function lookIds() {
+    var all = appsOffered();
+    return Object.keys(all).filter(function (id) { return all[id].menu; })
+      .sort(function (a, b) { return all[a].name.localeCompare(all[b].name); });
+  }
+  function shot(name, picture, clip) {
+    if (!picture) return el("span", { "class": "shot" });
+    var img = el("img", { src: picture, alt: "The " + name + " menu", loading: "lazy" });
+    if (!clip) { var still = el("span", { "class": "shot" }); still.append(img); return still; }
+    var b = el("button", { type: "button", "class": "shot", "aria-label": "Play a short clip of " + name }), tag = el("span", null, "\u25B6 Play");
+    b.append(img, tag);
+    b.addEventListener("click", function () {
+      var playing = b.querySelector("video");
+      stopClips();
+      if (playing) return;
+      var v = el("video", { src: clip, poster: picture, playsinline: "" });
+      v.muted = v.loop = true;
+      img.hidden = true;
+      tag.textContent = "Stop";
+      b.insertBefore(v, tag);
+      var started = v.play();
+      if (started) started.catch(function () { });
+    });
+    return b;
+  }
+  function stopClips() {
+    document.querySelectorAll(".lookcard video").forEach(function (v) {
+      var b = v.parentNode;
+      b.querySelector("img").hidden = false;
+      b.querySelector("span").textContent = "\u25B6 Play";
+      v.remove();
+    });
+  }
+  function lookCard(id, a) {
+    var look = lookOf(id), card = el("div", { "class": "lookcard", "data-look": id });
+    var label = el("label"), cb = el("input", { type: "checkbox", value: id });
+    cb.addEventListener("change", function () {
+      if (cb.checked) chosenApps.add(id); else chosenApps.delete(id);
+      render();
+    });
+    label.append(cb, el("span", null, a.name));
+    var facts = [look.like ? "Like " + look.like : "", look.moves === true ? "keeps moving for a while" : look.moves === false ? "still until you press" : "",
+      "+" + size(a.download)].filter(Boolean).join(" \u00B7 ");
+    card.append(shot(a.name, look.picture, look.clip), label, el("span", { "class": "about" }, (look.about || a.about).replace(/\.+$/, "") + "."),
+      el("span", null, facts.charAt(0).toUpperCase() + facts.slice(1)));
+    var tag = el("span");
+    tag.append(el("span", { "class": "pill soon" }, "untested"));
+    if (untriedLook(id)) card.append(tag);
+    else COSTS.forEach(function (c) { card.append(el("span", null, c[1] + ": " + look.measured[c[0]])); });
+    return card;
+  }
+  function renderLooks() {
+    var all = appsOffered(), box = $("theme-list"), ids = lookIds();
+    $("themes").hidden = !ids.length || view() !== "fresh";
+    if (!ids.length) return;
+    if (!box.childElementCount) {
+      var ours = el("div", { "class": "lookcard", "data-look": "" });
+      ours.append(shot("birdOS", "menu.png"), el("label", null, "birdOS"),
+        el("span", { "class": "about" }, "The plain list every card starts with."), el("span", null, "Always on the card"));
+      box.append(ours);
+      ids.forEach(function (id) { box.append(lookCard(id, all[id])); });
+      LOOK_FILTERS.forEach(function (f) {
+        // A filter that would show nothing, or everything again, isn't offered.
+        var n = ids.filter(function (id) { return f[2](lookOf(id)); }).length;
+        if (f[0] !== "all" && (f[0] === "small" ? ids.length < 2 : !n || n === ids.length)) return;
+        var b = el("button", { type: "button", "data-filter": f[0] }, f[1]);
+        b.addEventListener("click", function () { filterLooks(f[0]); });
+        $("look-filters").append(b);
+      });
+      var measured = ids.filter(function (id) { return lookOf(id).measured; });
+      $("look-compare").hidden = !measured.length;
+      $("look-unmeasured").hidden = measured.length === ids.length;
+      if (measured.length) {
+        var table = el("table"), head = el("tr");
+        head.append(el("th", null, "Look"));
+        COSTS.forEach(function (c) { head.append(el("th", null, c[1])); });
+        table.append(head);
+        ids.forEach(function (id) {
+          var row = el("tr"), m = lookOf(id).measured;
+          row.append(el("th", null, all[id].name));
+          COSTS.forEach(function (c) { row.append(el("td", null, m ? m[c[0]] : "not measured yet")); });
+          table.append(row);
+        });
+        $("look-table").replaceChildren(table);
+      }
+      filterLooks(lookFilter);
+    }
+    box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
+    countLooks();
+  }
+  function filterLooks(key) {
+    lookFilter = key;
+    var all = appsOffered(), box = $("theme-list");
+    var filter = LOOK_FILTERS.find(function (f) { return f[0] === key; });
+    var order = lookIds();
+    if (key === "small") order.sort(function (a, b) { return all[a].download - all[b].download; });
+    stopClips();
+    order.forEach(function (id) {
+      var card = box.querySelector('[data-look="' + id + '"]');
+      card.hidden = !filter[2](lookOf(id));
+      box.append(card);
+    });
+    document.querySelectorAll("#look-filters button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.filter === key)); });
+    countLooks();
+  }
+  // What a filter hides is still on the card, so the count says what was ticked.
+  function countLooks() {
+    var all = appsOffered(), ids = lookIds(), on = ids.filter(function (id) { return chosenApps.has(id); });
+    var shown = document.querySelectorAll("#theme-list .lookcard:not([hidden])").length - 1;
+    $("look-count").textContent = (shown < ids.length ? "Showing " + shown + " of " + ids.length + " other looks. " : ids.length + (ids.length === 1 ? " other look. " : " other looks. ")) +
+      (on.length ? "On your card too: " + on.map(function (id) { return all[id].name; }).join(", ") + " (+" + size(on.reduce(function (n, id) { return n + all[id].download; }, 0)) + ")." : "");
   }
 
   // ---------- Language ----------
@@ -1313,7 +1443,9 @@
       if (x.rows) $("rows-fold").open = true;
       var target = document.querySelector(x.at);
       if (!target) return;
-      var row = target.closest("label") || target;
+      var card = target.closest(".lookcard");
+      if (card && card.hidden) filterLooks("all");
+      var row = card || target.closest("label") || target;
       row.scrollIntoView({ block: "center" });
       // The keyboard goes where the eyes go.
       var at = row.matches("input, button, select, summary") ? row : row.querySelector("input, button, select, summary");
