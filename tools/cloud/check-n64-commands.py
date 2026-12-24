@@ -281,6 +281,90 @@ def figure(scene):
         cmd(0xD7000000)
 
 
+def screen(scene):
+    """The picture drawn so far, taken as a texture: a screen in the scene, or the picture behind a pause menu."""
+    cmd, at = scene.cmd, scene.at
+    scene.shape(100, 40, 32, 32, RED)
+    scene.want(100, 40, 32, 32, RED, "a shape")
+    cmd(0xE7000000)
+    cmd(0xFD000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 7 << 24)
+    cmd(0xE6000000)
+    cmd(0xF4000000 | 100 * 4 << 12 | 40 * 4, 7 << 24 | 131 * 4 << 12 | 71 * 4)
+    cmd(0xE7000000)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+    cmd(0xF2000000, 31 << 14 | 31 << 2)
+    cmd(0xD7000002, 0xFFFFFFFF)
+    scene.pixels(TEXTURE)
+    scene.shape(200, 120, 32, 32, BLUE, inside=(32, 32))
+    scene.want(200, 120, 32, 32, RED, "the same place of the screen as a texture")
+
+
+def hidden(scene):
+    """A picture as wide as the screen that is never shown: what stands still behind a pause menu."""
+    cmd, at = scene.cmd, scene.at
+    place = 0x300000
+
+    def whole(address, color):
+        cmd(0xE7000000)
+        cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, address)
+        cmd(0xE3000A01, 3 << 20)
+        cmd(0xF7000000, color)
+        cmd(0xF6000000 | (at.WIDTH - 1) * 4 << 12 | (at.HEIGHT - 1) * 4)
+        cmd(0xE7000000)
+        cmd(0xE3000A01, 0)
+    whole(place, 0x00010001)
+    scene.shape(100, 40, 32, 32, RED)
+    whole(at.FB, 0x00010001)
+    cmd(0xFD000000 | 2 << 19 | at.WIDTH - 1, place)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 7 << 24)
+    cmd(0xE6000000)
+    cmd(0xF4000000 | 100 * 4 << 12 | 40 * 4, 7 << 24 | 131 * 4 << 12 | 71 * 4)
+    cmd(0xE7000000)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+    cmd(0xF2000000, 31 << 14 | 31 << 2)
+    cmd(0xD7000002, 0xFFFFFFFF)
+    scene.pixels(TEXTURE)
+    scene.shape(200, 120, 32, 32, BLUE, inside=(32, 32))
+    scene.want(200, 120, 32, 32, RED, "the hidden picture as a texture")
+    scene.want(100, 40, 32, 32, (0, 0, 0), "the screen where the hidden picture has its shape")
+
+
+def deep(scene):
+    """Mario Tennis: the memory for depth holds a picture for a while, then depth again."""
+    cmd, at = scene.cmd, scene.at
+    place = at.FB + 0x80000
+
+    def fill(color):
+        cmd(0xE3000A01, 3 << 20)
+        cmd(0xF7000000, color)
+        cmd(0xF6000000 | (at.WIDTH - 1) * 4 << 12 | (at.HEIGHT - 1) * 4)
+        cmd(0xE7000000)
+        cmd(0xE3000A01, 0)
+
+    scene.shape(100, 40, 32, 32, RED)
+    cmd(0xE7000000)
+    cmd(0xFE000000, place)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, place)
+    fill(0x00010001)
+    scene.shape(160, 40, 32, 32, GREEN)
+    cmd(0xE7000000)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+    cmd(0xFD000000 | 2 << 19 | at.WIDTH - 1, place)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 7 << 24)
+    cmd(0xE6000000)
+    cmd(0xF4000000 | 160 * 4 << 12 | 40 * 4, 7 << 24 | 191 * 4 << 12 | 71 * 4)
+    cmd(0xE7000000)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+    cmd(0xF2000000, 31 << 14 | 31 << 2)
+    cmd(0xD7000002, 0xFFFFFFFF)
+    scene.pixels(TEXTURE)
+    scene.shape(200, 120, 32, 32, BLUE, inside=(32, 32))
+    scene.want(100, 40, 32, 32, RED, "the shape drawn before")
+    scene.want(160, 40, 32, 32, BACK, "the screen where the picture has its shape")
+    scene.want(200, 120, 32, 32, GREEN, "the picture as a texture")
+
+
 def forced(scene):
     """A matrix used in place of the two multiplied, and back to those."""
     other = scene.matrix(48, 0)
@@ -413,6 +497,9 @@ SCENES = {
     "a small picture beside the screen": (aside, {}),
     "a small picture as a texture": (shown, {}),
     "shapes in small pictures": (figure, {}),
+    "the screen as a texture": (screen, {}),
+    "a hidden picture as wide as the screen": (hidden, {}),
+    "a picture in the memory for depth": (deep, {}),
     "matrices multiplied by command": (multiplied, {"name": named(b"F3DEX.NoN   fifo 2.04H")}),
     "both sides hidden": (both_sides, {}),
     "a texture, wider and higher": (textured, {}),
