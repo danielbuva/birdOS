@@ -747,6 +747,8 @@ def check_psp(client, helper):
     fixed = subprocess.run([client, "environment"], capture_output=True, text=True, check=True).stdout
     expected = dict(x.split("=", 1) for x in fixed.splitlines())
     expected["DRIRC_CONFIGDIR"] = "/dev/null"
+    if NATIVE:
+        expected["BIRD_SAVE_WRITER"] = "1"      # without it no game goes on where it was left
     for name in ("PWD", "SHLVL", "_", "OLDPWD", "INVOCATION_ID"):
         env.pop(name, None)
     assert env == expected, sorted(set(env.items()) ^ set(expected.items()))

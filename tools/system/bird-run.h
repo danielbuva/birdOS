@@ -920,29 +920,30 @@ static void child(struct game *g, int gate)
     snprintf(extra[5], sizeof(*extra), "BIRD_PROVIDER_STATES=%s", g->states);
     snprintf(extra[6], sizeof(*extra), "LIBRETRO_DIRECTORY=%s", g->directory);
     memcpy(env, profile, sizeof(profile));
-    env[fixed] = extra[0];
+    const char **more = env + fixed; /* no gap: the first NULL ends it */
+    *more++ = extra[0];
     if (g->app == PORT) {
         /* Ports bring engines that the workaround file may name. */
-        env[fixed + 1] = "PYTHONPYCACHEPREFIX=" PORT_CACHE;
-        env[fixed + 2] = "PYTHONDONTWRITEBYTECODE=1";
+        *more++ = "PYTHONPYCACHEPREFIX=" PORT_CACHE;
+        *more++ = "PYTHONDONTWRITEBYTECODE=1";
     } else if (g->app == READER) {
-        env[fixed + 1] = "KO_HOME=/storage/.config/koreader";
-        env[fixed + 2] = "KO_MULTIUSER=1";
-        env[fixed + 3] = "SDL_FULLSCREEN=1";
-        env[fixed + 4] = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1";
+        *more++ = "KO_HOME=/storage/.config/koreader";
+        *more++ = "KO_MULTIUSER=1";
+        *more++ = "SDL_FULLSCREEN=1";
+        *more++ = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1";
     } else if (g->app == PLAYER_APP) {
         /* This table already is the profile's result. */
-        env[fixed + 1] = "BIRD_PROFILE_PATH=/dev/null";
+        *more++ = "BIRD_PROFILE_PATH=/dev/null";
     } else {
-        env[fixed + 1] = NO_WORKAROUNDS;
+        *more++ = NO_WORKAROUNDS;
         if (g->app == DS)
-            env[fixed + 2] = "J_CONF=" SYSTEM_CFG;
+            *more++ = "J_CONF=" SYSTEM_CFG;
     }
     for (int i = 1; !g->app && i < 7; i++)
-        env[fixed + 1 + i] = extra[i];
+        *more++ = extra[i];
     /* start_saves() will finish what it leaves in its claim. */
     if ((!g->app || g->app == PSP) && native)
-        env[fixed + 8] = "BIRD_SAVE_WRITER=1";
+        *more++ = "BIRD_SAVE_WRITER=1";
     snprintf(program, sizeof(program), "/usr/bin/%s", g->tuple->program);
     char *const args[] = { program, "--bird-session", (char *)g->tuple->platform,
         (char *)g->tuple->core, g->path, g->saves, g->states, NULL };

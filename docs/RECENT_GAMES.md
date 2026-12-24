@@ -132,7 +132,8 @@ One-second hold, automatic sleep and the return at start are how [MinUI](https:/
 
 ## PSP games go on too
 
-In the source for the build after 16, tested with the whole PPSSPP on a computer, on no unit.
+In the source for the build after 17, tested with the whole PPSSPP on a computer, on no unit. Build 17 has the
+code but never uses it: PPSSPP's environment ended before `BIRD_SAVE_WRITER=1`, so it neither kept nor opened a point.
 
 Leaving a PSP game, by the buttons or by Exit in its own menu, copies its state to RAM. The
 [writer behind the menu](RETURN_PATH.md#saving-behind-the-menu) compresses it to `<game>_resume.ppst` beside the slots.
