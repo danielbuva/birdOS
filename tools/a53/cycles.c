@@ -57,6 +57,7 @@ struct insn {
     uint64_t address, runs, cycles, lost, by[CAUSES], halves[CAUSES];
     uint8_t reads[6], read_place[6], writes[4], write_maker[4], n_read, n_write;
     bool mark;
+    uint32_t word;
     uint8_t kind, port, three, alone, slots_after, vector, float_half, memory, store, bytes;
 };
 
@@ -82,6 +83,7 @@ static uint64_t totals[CAUSES], halves[CAUSES], executed, taken_branches, wrong,
 static uint8_t guesses[4096];
 static struct { uint64_t tag, target; } indirect[256];
 static GHashTable *lines;
+static GPtrArray *replaced;
 static GArray *marks;
 static char *out_name;
 
@@ -708,16 +710,31 @@ static void on_block(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
     for (size_t n = 0; n < qemu_plugin_tb_n_insns(tb); n++) {
         struct qemu_plugin_insn *insn = qemu_plugin_tb_get_insn(tb, n);
         uint64_t address = qemu_plugin_insn_vaddr(insn);
+        uint32_t w = 0;
+        qemu_plugin_insn_data(insn, &w, sizeof(w));
         struct insn *i = g_hash_table_lookup(lines, &address);
-        if (!i) {
-            uint32_t w = 0;
-            qemu_plugin_insn_data(insn, &w, sizeof(w));
+        /* An emulator writes new code over old. Blocks made from the old keep theirs. */
+        if (!i || i->word != w) {
+            if (i)
+                g_ptr_array_add(replaced, i);
             i = decode(address, w);
-            g_hash_table_insert(lines, &i->address, i);
+            i->word = w;
+            g_hash_table_replace(lines, &i->address, i);
         }
         qemu_plugin_register_vcpu_insn_exec_cb(insn, on_insn, QEMU_PLUGIN_CB_NO_REGS, i);
         qemu_plugin_register_vcpu_mem_cb(insn, on_memory, QEMU_PLUGIN_CB_NO_REGS, QEMU_PLUGIN_MEM_RW, NULL);
     }
+}
+
+static void write_line(FILE *f, const struct insn *i)
+{
+    int most = 1;
+    for (int c = 2; c < CAUSES; c++)
+        if (2 * i->by[c] + i->halves[c] > 2 * i->by[most] + i->halves[most])
+            most = c;
+    if (i->runs)
+        fprintf(f, "%" PRIx64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %s\n", i->address, i->runs, i->cycles, i->lost,
+                i->by[most] + i->halves[most] ? cause_names[most] : "-");
 }
 
 static void on_exit_(qemu_plugin_id_t id, void *user)
@@ -754,16 +771,10 @@ static void on_exit_(qemu_plugin_id_t id, void *user)
     GHashTableIter it;
     gpointer value;
     g_hash_table_iter_init(&it, lines);
-    while (g_hash_table_iter_next(&it, NULL, &value)) {
-        const struct insn *i = value;
-        int most = 1;
-        for (int c = 2; c < CAUSES; c++)
-            if (2 * i->by[c] + i->halves[c] > 2 * i->by[most] + i->halves[most])
-                most = c;
-        if (i->runs)
-            fprintf(f, "%" PRIx64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %s\n", i->address, i->runs, i->cycles, i->lost,
-                    i->by[most] + i->halves[most] ? cause_names[most] : "-");
-    }
+    while (g_hash_table_iter_next(&it, NULL, &value))
+        write_line(f, value);
+    for (unsigned n = 0; n < replaced->len; n++)
+        write_line(f, g_ptr_array_index(replaced, n));
     fclose(f);
 }
 
@@ -783,6 +794,7 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     memset(guesses, 1, sizeof(guesses));
     marks = g_array_new(false, false, sizeof(uint64_t));
     lines = g_hash_table_new(g_int64_hash, g_int64_equal);
+    replaced = g_ptr_array_new();
     qemu_plugin_register_vcpu_tb_trans_cb(id, on_block);
     qemu_plugin_register_atexit_cb(id, on_exit_, NULL);
     return 0;

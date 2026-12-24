@@ -1,0 +1,11 @@
+birdapp	1
+id	jay
+number	1
+version	0.1
+name	jay
+about	The menu as a newspaper that unfolds
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	JAY
+menu	1

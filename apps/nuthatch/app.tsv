@@ -1,0 +1,11 @@
+birdapp	1
+id	nuthatch
+number	1
+version	0.1
+name	nuthatch
+about	The menu as a vending machine
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	NUTHATCH
+menu	1

@@ -89,7 +89,10 @@ def read(out):
         at = address - low + offset
         for where, size, virtual in known[path]:
             if where <= at < where + size:
-                found[path][at - where + virtual] = (int(runs), int(cycles), int(lost), cause)
+                # Two lines for one address: an emulator wrote new code over old
+                before = found[path].get(at - where + virtual, (0, 0, 0, cause))
+                found[path][at - where + virtual] = (before[0] + int(runs), before[1] + int(cycles), before[2] + int(lost),
+                                                     cause if int(lost) >= before[2] else before[3])
                 break
     return found
 

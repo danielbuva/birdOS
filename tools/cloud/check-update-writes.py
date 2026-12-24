@@ -1244,7 +1244,11 @@ def main():
         damage(after)
         # A repair replaces its log. The other repairs start without one.
         (after/"data"/rescue_guest.LOG).write_text("an older repair\n"*90)
+        # Both builds and the new one's files again: more than the usual guest can unpack.
+        usual = rescue_guest.MEMORY
+        rescue_guest.MEMORY = max(usual, 5632) if options.new else usual
         damaged = guest.card("damaged", after)
+        rescue_guest.MEMORY = usual
         (after/"data"/rescue_guest.LOG).unlink()
         case("repair", damaged, lambda card: rescuer.boot(card, "repair", release=new), (new,), (new,), kept)
 

@@ -740,6 +740,8 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
   in all of them with both versions. 1.20.2 shows 7 to 15 pictures a second of the 30 or 60 a game wants, since it runs with skip 3.
   2.0.2 with automatic skip shows **all** of them in every game, with a fixed skip of 1 half of them in seven. Leaving is faster in
   every game, by 30 to 410 ms. A start takes about 45 ms longer (1,300 against 1,345). Nine of the 15 were still in a menu or at a question.
+- **Less work at the start, on C** (Ridge Racer, ten starts each by turns, everything in memory, build 20's PPSSPP against 19's): the first
+  visible picture after **0.79 s instead of 1.34**, the sound card 35 ms sooner, the menu back after 0.26 s instead of 0.33.
 - **Sound that follows the game** (source only). In one racing game automatic skip left 15 short holes in half a minute, a fixed skip none.
   PPSSPP holds 38 ms of sound ready for every game, too much for one that keeps up and too little after a picture that took 45 ms.
   Our build now remembers how far the sound ran down in the last half minute and keeps just that ready. In
@@ -761,10 +763,10 @@ unit. What it replaces is one revert away.
 
 | Change | Passed | Owed on C |
 | --- | --- | --- |
-| [PPSSPP 2.0.2](#wipeout-on-psp) | 15 games, two races. On C five games go on from their own and from 19's position, and Ridge Racer's own save works both ways between the two (2026-12-24) | The sound reserve in a saved Ridge Racer race, own saves of a second game |
+| [PPSSPP 2.0.2](#wipeout-on-psp) | 15 games, two races. On C seven games go on from their own and from 19's position, and Ridge Racer's own save works both ways between the two (2026-12-24) | The sound reserve in a saved Ridge Racer race, own saves of a second game |
 | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) in place of Mupen64Plus-Next | Three games on A | 36 games old against new, battery saves with progress both ways with a Controller Pak |
 | [The sound's position read right](AUDIO_SESSION.md#the-crackle-in-every-game) in the kernel | On A with 19's recipe: 10 stops in 15 minutes of three N64 games became none | V-Rally 3 on C, three times four minutes, no stop. dani's ears |
-| Less work at a PSP start: no names for functions, no filling of the translator's 24 MB, branches looked up only where one can be | Every branch word gives the same target, all resume checks. On C the same replaced functions in God of War as without it, five games right | Ten timed starts, Tekken, Final Fantasy Tactics |
+| Less work at a PSP start: no names for functions, no filling of the translator's 24 MB, branches looked up only where one can be | Every branch word gives the same target, all resume checks. On C the same replaced functions in God of War as without it, five games right | Passed: seven games, and [the ten timed starts](#wipeout-on-psp) |
 | [The lean RetroArch start](#what-a-retroarch-start-leaves-out), [starting while the file comes in](#starting-while-the-file-comes-in) | Host | Ten warm starts each, pads and a USB keyboard, the first message, a save and a normal close |
 | A saved position's preview picture is drawn again before it is read. Since `bird-repeat.patch` it could be black in games drawn by the GPU | Compiles, the RetroArch path read | Leave Super Mario 64 and Soulcalibur in play: the picture beside the position shows the game |
 | [The menu's language](LANGUAGES.md#in-games) in PSP, DS and Dreamcast games and in RetroArch | Host | Spanish: one PSP, DS and Dreamcast game that has it, RetroArch's menu and its letters, then English again |
@@ -819,9 +821,9 @@ installed one in memory, loads the same scene and takes it all back.
 | --- | --- | --- |
 | Everything of [Before build 20](#before-build-20) | On `main` | Its rows on C |
 | [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, dani's ears |
-| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, the rest with gln64 | 36 games on C, old against new |
+| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, the rest with gln64. **Harvest Moon 64 is black** in the core made for 20; its line in the list is on main | 36 games on C, old against new |
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
-| [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed, on C also positions and an own save both ways with 19's | Ten timed starts |
+| [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed, on C also seven games' positions and an own save both ways with 19's | Longer play, own saves of a second game |
 | [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 18 (A and B), not in the 17 on C | A disc change. The breaks after loading a position |
 | [Clicks at a pause and a game's end](AUDIO_SESSION.md#clicks-at-a-games-edges) | Written for RetroArch and, since they play through the sound server, for PSP, DS and ports. Off, after 20 | A build with both, dani's ears |
 | Mario Kart DS | 40 to 55 pictures a second in a race on A, the CPU mostly idle | [DSperate](DSPERATE.md) beside DraStic |

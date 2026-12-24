@@ -651,6 +651,57 @@ def finch():
         value=(mix((0, chirp(55, 2500, 3300, 0.08, 45))), 2400),
         error=(mix((0, tone(90, 392, decay=35, partials=china)), (120, tone(130, 349, decay=50, partials=china))), 4400))
 
+def weaver():
+    """A drawing office: a pencil's tick, compasses swung open and shut, a
+    stamp, and the weaver bird's dry chatter."""
+    return dict(
+        move=(mix((0, noise(28, 1800, 5200, seed=201, attack=1, decay=9)), (0, tone(26, 1760, decay=7))), 3000),
+        open=(mix((0, noise(150, 900, 2200, end=6000, seed=202, swell=True)), (140, tone(40, 1320, decay=10))), 3400),
+        back=(mix((0, noise(130, 900, 6000, end=1800, seed=203, swell=True)), (120, tone(40, 880, decay=10))), 3200),
+        value=(mix((0, noise(10, 2000, 6000, seed=204, attack=1, decay=5)), (28, noise(14, 2400, 7000, seed=205, attack=1, decay=5))), 3200),
+        error=(mix((0, tone(60, 196, decay=18)), (0, noise(20, 200, 900, seed=206, decay=8))), 4600),
+        extra1=(mix(*((i * 30, tone(22, 2200 + 220 * (i % 2), 1800, decay=7)) for i in range(3))), 2000))
+
+
+def nuthatch():
+    """A vending machine: a key's beep, a packet's thud into the tray, the coil,
+    and the nuthatch's own two-note call."""
+    return dict(
+        move=(tone(28, 1568, decay=9, wave="triangle"), 2000),
+        open=(mix((0, tone(36, 1175, wave="triangle", decay=14)), (60, noise(70, 120, 700, seed=211, attack=1, decay=18)),
+                  (60, tone(70, 130, 90, decay=22))), 4600),
+        back=(mix(*((i * 22, noise(14, 1100 + 260 * i, 3800 + 260 * i, seed=212 + i, decay=5)) for i in range(5))), 3000),
+        value=(mix((0, tone(26, 2093, decay=8, wave="triangle")), (40, tone(26, 2637, decay=8, wave="triangle"))), 2000),
+        error=(mix((0, tone(80, 220, wave="square", decay=60)), (110, tone(100, 196, wave="square", decay=70))), 2200),
+        extra1=(mix((0, tone(60, 2350, 2500, decay=30)), (85, tone(60, 2350, 2500, decay=30))), 1500))
+
+
+def jay():
+    """A newspaper: a finger on the page, a sheet shaken open and folded
+    shut, a red pencil, and a page flicked over sideways."""
+    return dict(
+        move=(mix((0, noise(30, 900, 3200, seed=221, decay=10)), (0, tone(24, 240, 180, decay=8))), 2800),
+        open=(mix((0, noise(130, 700, 3000, end=7500, seed=222, swell=True)), (90, noise(50, 2000, 8000, seed=223, decay=14))), 3800),
+        back=(mix((0, noise(120, 700, 6500, end=2000, seed=224, swell=True)), (110, noise(30, 300, 1800, seed=225, decay=8))), 3600),
+        value=(mix((0, noise(24, 1800, 4600, seed=226, swell=True)), (34, noise(30, 1800, 4600, seed=227, swell=True))), 2600),
+        error=(mix((0, noise(70, 250, 900, seed=228, decay=22)), (110, noise(90, 220, 800, seed=229, decay=30))), 4400),
+        extra1=(mix((0, noise(90, 800, 1800, end=4200, seed=230, swell=True)), (80, noise(16, 1500, 4000, seed=231, decay=6))), 2600))
+
+
+def tumbler():
+    """A fairground wheel at dusk: a ratchet's click and the wheel going round
+    with a little organ."""
+    pipe = ((1, 1.0), (2, 0.4), (3, 0.15))
+    return dict(
+        move=(mix((0, noise(8, 1200, 4200, seed=241, attack=1, decay=3)), (0, tone(30, 740, decay=10))), 2600),
+        open=(mix((0, tone(60, 523, attack=6, partials=pipe)), (60, tone(60, 659, attack=6, partials=pipe)),
+                  (120, tone(150, 784, attack=6, decay=60, partials=pipe))), 3200),
+        back=(mix((0, tone(60, 784, attack=6, partials=pipe)), (60, tone(60, 659, attack=6, partials=pipe)),
+                  (120, tone(150, 523, attack=6, decay=60, partials=pipe))), 3200),
+        value=(tone(60, 1047, attack=4, decay=22, partials=pipe), 2400),
+        error=(mix((0, tone(80, 233, decay=40, partials=pipe)), (100, tone(120, 185, decay=50, partials=pipe))), 4200))
+
+
 def goldcrest():
     """Wooden boxes, one in another: a knock, a lid off, a lid on, and the
     very high thin call of the smallest bird."""
@@ -932,7 +983,7 @@ LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonho
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
                                  shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, goshawk, waxbill, courser,
-                                 peacock)}
+                                 peacock, weaver, nuthatch, jay, tumbler)}
 
 
 def sounds(look):

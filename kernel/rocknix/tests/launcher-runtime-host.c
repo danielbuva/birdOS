@@ -5047,6 +5047,21 @@ static int run_card_menu_tests(void) {
         catalog_watch_fd = watch;
         storage_dir_fd = storage;
     }
+
+    /* A card that was read and holds no game: Play says where games go. */
+    {
+        u32 systems = catalog.system_count, result = catalog_load_result;
+        open_test_page(MENU_NODE_HOME, 0U);
+        catalog.system_count = 0U;
+        catalog_load_result = CATALOG_LOAD_MISSING;
+        ok &= check(!note_is("PUT GAMES IN ROMS ON A PC"), "said before the card was read");
+        catalog_load_result = CATALOG_LOAD_ADOPTED;
+        ok &= check(note_is("PUT GAMES IN ROMS ON A PC"), "an empty card says nothing");
+        catalog.system_count = 1U;
+        ok &= check(!note_is("PUT GAMES IN ROMS ON A PC"), "said on a card with games");
+        catalog.system_count = systems;
+        catalog_load_result = result;
+    }
     return ok;
 }
 

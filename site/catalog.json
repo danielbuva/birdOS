@@ -101,11 +101,33 @@
     "requires": [],
     "id": "scummvm",
     "part": "scummvm",
-    "bytes": 130000000,
+    "bytes": 76000000,
     "name": "ScummVM",
     "desc": "Point-and-click adventures.",
     "covers": [
      "sys-scummvm"
+    ]
+   },
+   {
+    "requires": [],
+    "id": "scummvm-cjk",
+    "part": "scummvm-cjk",
+    "bytes": 38300000,
+    "name": "ScummVM: Japanese, Chinese and Korean",
+    "desc": "Fonts for games in those languages.",
+    "covers": [
+     "scummvm-cjk"
+    ]
+   },
+   {
+    "requires": [],
+    "id": "scummvm-ultima",
+    "part": "scummvm-ultima",
+    "bytes": 15800000,
+    "name": "ScummVM: Ultima data",
+    "desc": "Needed by Ultima I, IV and VI, Martian Dreams and Savage Empire.",
+    "covers": [
+     "scummvm-ultima"
     ]
    },
    {
@@ -451,6 +473,19 @@
     "moves": false,
     "about": "Glossy charms on a bracelet that swing and come to rest"
    },
+   "jay": {
+    "picture": "looks/jay.jpg",
+    "clip": "looks/jay.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light"
+    ],
+    "words": "mode white cream black paper",
+    "measured": null,
+    "like": "newspapers",
+    "moves": false,
+    "about": "A newspaper whose pages unfold, with your choice circled in red"
+   },
    "jotter": {
     "picture": "looks/jotter.jpg",
     "clip": "looks/jotter.mp4",
@@ -615,6 +650,20 @@
     "like": "the glowing menus of 2000s consoles",
     "moves": true,
     "about": "Lights circling in the dark and shelves of small turning things"
+   },
+   "nuthatch": {
+    "picture": "looks/nuthatch.jpg",
+    "clip": "looks/nuthatch.mp4",
+    "kind": "tiles",
+    "tags": [
+     "dark",
+     "colourful"
+    ],
+    "words": "mode red green orange blue",
+    "measured": null,
+    "like": "vending machines",
+    "moves": false,
+    "about": "A vending machine: packets on coils behind glass, and a keypad"
    },
    "owlet": {
     "picture": "looks/owlet.jpg",
@@ -824,6 +873,20 @@
     "moves": false,
     "about": "Pages of big bright icons with a clock and your last game"
    },
+   "tumbler": {
+    "picture": "looks/tumbler.jpg",
+    "clip": "looks/tumbler.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "colourful"
+    ],
+    "words": "mode purple violet orange blue pink fairground sky",
+    "measured": null,
+    "like": "a Ferris wheel",
+    "moves": false,
+    "about": "A Ferris wheel at dusk: it turns until your choice is at the bottom"
+   },
    "turnstone": {
     "picture": "looks/turnstone.jpg",
     "clip": "looks/turnstone.mp4",
@@ -920,6 +983,19 @@
     "moves": false,
     "about": "A lava lamp whose wax moves a step with each press"
    },
+   "weaver": {
+    "picture": "looks/weaver.jpg",
+    "clip": "looks/weaver.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark"
+    ],
+    "words": "blue white blueprint mode",
+    "measured": null,
+    "like": "technical drawings",
+    "moves": false,
+    "about": "A technical drawing of the handheld, with a numbered label for each part"
+   },
    "wheelbird": {
     "picture": "looks/wheelbird.jpg",
     "clip": "looks/wheelbird.mp4",
@@ -961,6 +1037,8 @@
    "rom-folders",
    "save-import",
    "scummvm",
+   "scummvm-cjk",
+   "scummvm-ultima",
    "sys-scummvm",
    "usb-host",
    "wifi"
@@ -2824,6 +2902,34 @@
    "bios": []
   },
   {
+   "id": "scummvm-cjk",
+   "group": "computers",
+   "name": "ScummVM in Japanese, Chinese and Korean",
+   "desc": "Fonts for games in those languages.",
+   "packs": [
+    "scummvm-cjk"
+   ],
+   "requires": [
+    "sys-scummvm"
+   ],
+   "status": "untested",
+   "bios": []
+  },
+  {
+   "id": "scummvm-ultima",
+   "group": "computers",
+   "name": "ScummVM Ultima data",
+   "desc": "Needed by Ultima I, IV and VI, Martian Dreams and Savage Empire.",
+   "packs": [
+    "scummvm-ultima"
+   ],
+   "requires": [
+    "sys-scummvm"
+   ],
+   "status": "untested",
+   "bios": []
+  },
+  {
    "id": "save-import",
    "group": "tools",
    "name": "Import saves",
@@ -3060,8 +3166,8 @@
    "download_bytes": 49152
   },
   "core-scummvm": {
-   "bytes": 225166000,
-   "download_bytes": 130000000
+   "bytes": 170907224,
+   "download_bytes": 76000000
   },
   "core-snes9x": {
    "bytes": 2244030,
@@ -3137,6 +3243,14 @@
   },
   "save-import": {
    "bytes": 36369
+  },
+  "scummvm-cjk": {
+   "bytes": 38277312,
+   "download_bytes": 38300000
+  },
+  "scummvm-ultima": {
+   "bytes": 15981464,
+   "download_bytes": 15800000
   },
   "usb-host": {
    "bytes": 1565624,
@@ -3347,6 +3461,8 @@
     "music",
     "movies",
     "books",
+    "scummvm-cjk",
+    "scummvm-ultima",
     "save-import",
     "rom-folders",
     "bios-guide"

@@ -1,0 +1,569 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Nuthatch: the menu as a vending machine (apps/nuthatch/README.md). Home is
+ * nine lit compartments behind glass, a packet on a coil in each, with its
+ * letter and number. Inside a root the rows are packets on shelves. A drops the
+ * chosen packet into the tray, where it stays: the tray holds the way you came.
+ * B lifts it back to where it was. The page asked for is on the screen from the
+ * first frame; only the packet is still in the air. Nothing wakes at rest.
+ *
+ * A page is drawn once, out of sight. A frame of a drop copies it and draws one
+ * packet over it. Only screen lines that differ from the last frame are
+ * written. Built only as a look; part of bird-launcher.c. All drawing is our
+ * own; the letters and icons are xmbird's generated tables. */
+
+#define INK_PAPER 0x17222eU      /* the dark behind the glass */
+#define INK_TEXT 0xfff6e4U
+#define INK_SOFT 0x9fb0c2U
+#define INK_BACK 0x26384cU
+#include "../fantail/draw.h"
+
+#ifndef NDROP_MS
+#define NDROP_MS 230U       /* 0: nothing falls */
+#endif
+#define NFRAME_MS 16U
+#define NBODY 0x3b5a7aU          /* a nuthatch's back */
+#define NTRIM 0xd0773cU          /* and its breast */
+#define NCHROME 0xc9d4deU
+#define NDARK 0x0e151dU
+#define NLIT 0xffd66bU
+#define NWIN 536                 /* the right edge of the window */
+#define NSHELF 57
+#define NSHELVES 6
+#define NTRAY 392                /* the tray's top */
+#define NCRUMBS 4
+
+struct nh_rect { int x, y, w, h; };
+
+static u32 nh_page[INK_SW * INK_FOOT] __attribute__((aligned(16)));
+static u32 nh_out[2][INK_SW * INK_FOOT] __attribute__((aligned(16)));
+static union {
+    u32 sheet[INK_W * 384];
+    u32 art[288 * 272];
+} nh_scratch;
+
+static struct {
+    int shown, flip;
+    u32 view, page, place, level;
+    int way;                    /* 1 falls into the tray, -1 goes back up, 0 at rest */
+    struct nh_rect lit;         /* the chosen packet on this page */
+    struct nh_rect from, to;    /* the packet in the air */
+    u32 hue, icon;              /* of it */
+    u32 lit_hue, lit_icon;      /* of the chosen one */
+    u32 crumb_icon[NCRUMBS], crumb_hue[NCRUMBS], crumbs;
+    u64 started, next, foot;
+} nh_at;
+
+static void nh_centre(const struct ink_font *font, int cx, int y, const char *text, u32 tone,
+                      int limit) {
+    int width = ink_width(font, text);
+    if (width > limit) width = limit;
+    (void)ink_text(font, cx - width / 2, y, text, tone, limit);
+}
+
+/* A packet: a bag with crimped ends and a shine down one side. */
+static void nh_packet(struct nh_rect r, u32 hue) {
+    int tooth = r.h > 60 ? 6 : 4;
+    u32 dark = ink_mix(hue, 0x000000U, 70U), light = ink_mix(hue, 0xffffffU, 60U);
+    ink_fill(r.x, r.y + tooth, r.x + r.w, r.y + r.h - tooth, hue, 256U);
+    for (int x = r.x; x < r.x + r.w; x++) {
+        int at = (x - r.x) % (2 * tooth), up = at < tooth ? at : 2 * tooth - at;
+        ink_fill(x, r.y + up, x + 1, r.y + tooth, dark, 256U);
+        ink_fill(x, r.y + r.h - tooth, x + 1, r.y + r.h - up, dark, 256U);
+    }
+    ink_fill(r.x, r.y + tooth, r.x + r.w, r.y + tooth + 2, light, 256U);
+    ink_fill(r.x, r.y + r.h - tooth - 2, r.x + r.w, r.y + r.h - tooth, dark, 256U);
+    ink_fill(r.x + 4, r.y + tooth + 4, r.x + 4 + r.w / 12 + 1, r.y + r.h - tooth - 4, 0xffffffU, 56U);
+    ink_fill(r.x + r.w - 4, r.y + tooth, r.x + r.w, r.y + r.h - tooth, 0x000000U, 40U);
+}
+
+/* The spring a packet stands on, seen from the front and a little above. */
+static void nh_coil(int x0, int x1, int y, int high, u32 tone) {
+    int step = high + 2;
+    for (int x = x0; x + step <= x1; x += step) {
+        ink_segment((float)x, (float)y, (float)(x + high / 2), (float)(y - high), 1.6f, tone);
+        ink_segment((float)(x + high / 2), (float)(y - high), (float)(x + step), (float)y, 0.9f,
+                    ink_mix(tone, NDARK, 130U));
+    }
+}
+
+/* A nuthatch walks down a trunk head first: ours does, down the machine's
+ * rail. Tail at the top, blue back, rusty flank, black stripe through the eye,
+ * the beak held out. */
+static void nh_bird(int x, int y) {
+    float fx = (float)x, fy = (float)y;
+    u32 back = 0x8fb4dcU;
+    ink_fill(x - 19, y - 62, x - 13, y + 62, NCHROME, 200U);
+    ink_fill(x - 14, y - 62, x - 13, y + 62, NDARK, 120U);
+    ink_segment(fx - 4.0f, fy - 30.0f, fx - 1.0f, fy - 50.0f, 6.0f, back);   /* tail */
+    ink_segment(fx + 2.0f, fy - 24.0f, fx + 2.0f, fy + 8.0f, 16.0f, back);   /* body */
+    ink_segment(fx + 10.0f, fy - 20.0f, fx + 9.0f, fy + 12.0f, 10.0f, 0xfbf1e2U);
+    ink_segment(fx + 11.0f, fy - 30.0f, fx + 11.0f, fy - 16.0f, 7.0f, NTRIM);
+    ink_segment(fx - 2.0f, fy - 22.0f, fx - 4.0f, fy + 2.0f, 6.0f, 0x55779eU); /* wing */
+    ink_disc(fx + 3.0f, fy + 22.0f, 15.0f, back);                             /* head */
+    ink_segment(fx + 9.0f, fy + 16.0f, fx + 12.0f, fy + 25.0f, 6.5f, 0xfbf1e2U); /* cheek */
+    ink_segment(fx - 3.0f, fy + 24.0f, fx + 14.0f, fy + 30.0f, 3.6f, 0x141b24U); /* eye stripe */
+    ink_disc(fx + 9.0f, fy + 27.0f, 2.4f, 0xffffffU);
+    ink_disc(fx + 9.0f, fy + 27.0f, 1.2f, 0x141b24U);
+    ink_segment(fx + 14.0f, fy + 31.0f, fx + 27.0f, fy + 43.0f, 2.6f, 0x222a34U); /* beak */
+    ink_segment(fx - 10.0f, fy - 8.0f, fx - 17.0f, fy - 10.0f, 2.0f, NLIT);   /* feet */
+    ink_segment(fx - 10.0f, fy + 6.0f, fx - 17.0f, fy + 9.0f, 2.0f, NLIT);
+}
+
+/* The machine itself: the body, the window, the panel and the tray. */
+static void nh_case(void) {
+    ink_fill(0, 0, INK_SW, INK_FOOT, NBODY, 256U);
+    ink_fill(0, 0, INK_SW, 4, NTRIM, 256U);
+    ink_fill(0, 4, 4, INK_FOOT, ink_mix(NBODY, 0xffffffU, 40U), 256U);
+    ink_fill(INK_SW - 4, 4, INK_SW, INK_FOOT, NDARK, 90U);
+    ink_box(10, 40, NWIN, NTRAY - 4, 10, NCHROME);
+    ink_box(14, 44, NWIN - 4, NTRAY - 8, 8, INK_PAPER);
+    ink_box(14, NTRAY, NWIN - 4, INK_FOOT - 4, 10, NDARK);
+    ink_fill(20, NTRAY + 3, NWIN - 10, NTRAY + 5, NCHROME, 120U);
+}
+
+/* Light across the glass, after what stands behind it. */
+static void nh_glass(void) {
+    for (int y = 46; y < NTRAY - 10; y++) {
+        int x = 470 - (y - 46);
+        ink_fill(x < 16 ? 16 : x, y, x + 26, y + 1, 0xffffffU, 14U);
+        ink_fill(x + 34 < 16 ? 16 : x + 34, y, x + 42, y + 1, 0xffffffU, 10U);
+    }
+}
+
+/* The display on the panel: a name, a line under it, the clock. */
+static void nh_display(const char *code, const char *name, const char *note) {
+    int x0 = 546, x1 = INK_SW - 10;
+    ink_box(x0, 40, x1, 152, 8, NCHROME);
+    ink_box(x0 + 3, 43, x1 - 3, 149, 6, 0x0b2318U);
+    (void)ink_text(&ink_big, x0 + 12, 64, code, 0x86ffb0U, x1 - x0 - 24);
+    (void)ink_text(ink_width(&ink_mid, name) > x1 - x0 - 24 ? &ink_small : &ink_mid, x0 + 12, 98,
+                   name, 0x86ffb0U, x1 - x0 - 24);
+    (void)ink_text(&ink_small, x0 + 12, 128, note, 0x4fae74U, x1 - x0 - 24);
+}
+
+static void nh_coins(void) {
+    int cx = 628;
+    ink_box(cx - 40, 398, cx + 40, 428, 6, NCHROME);
+    ink_box(cx - 24, 409, cx + 24, 417, 4, NDARK);
+}
+
+/* The keys, A to C and 1 to 3, the two of the code lit. */
+static void nh_keypad(u32 row, u32 column) {
+    for (u32 i = 0U; i < 6U; i++) {
+        int x = 560 + (int)(i % 3U) * 48, y = 176 + (int)(i / 3U) * 48;
+        char key[2] = {(char)(i < 3U ? 'A' + i : '1' + i - 3U), 0};
+        int lit = i < 3U ? i == row : i - 3U == column;
+        ink_box(x, y, x + 40, y + 40, 8, NDARK);
+        ink_box(x + 2, y + 1, x + 38, y + 36, 7, lit ? NLIT : NCHROME);
+        nh_centre(&ink_mid, x + 20, y + 19, key, NDARK, 36);
+    }
+}
+
+static struct nh_rect nh_cell(u32 i) {
+    struct nh_rect r = {20 + (int)(i % 3U) * 170, 50 + (int)(i / 3U) * 111, 164, 107};
+    return r;
+}
+
+/* Where the n-th thing of the tray lies. */
+static struct nh_rect nh_crumb(u32 n) {
+    struct nh_rect r = {24 + (int)n * 126, NTRAY + 9, 118, 30};
+    return r;
+}
+
+static void nh_home(void) {
+    u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
+    char words[64], code[3] = {'A', '1', 0};
+    if (count > 9U) count = 9U;
+    (void)ink_text(&ink_big, 16, 22, "birdOS", INK_TEXT, 200);
+    (void)ink_status(NWIN - 6, 22, INK_TEXT);
+    for (u32 i = 0U; i < 9U; i++) {
+        struct nh_rect r = nh_cell(i);
+        int lit = i == selection && i < count;
+        u32 hue, node;
+        struct nh_rect bag = {r.x + 24, r.y + 14, r.w - 48, 76};
+        ink_box(r.x, r.y, r.x + r.w, r.y + r.h, 6, lit ? 0x4a4632U : 0x223142U);
+        ink_fill(r.x + 4, r.y + r.h - 7, r.x + r.w - 4, r.y + r.h - 3, NCHROME, lit ? 200U : 90U);
+        code[0] = (char)('A' + i / 3U), code[1] = (char)('1' + i % 3U);
+        nh_coil(r.x + 16, r.x + r.w - 12, r.y + r.h - 8, 14, lit ? NLIT : 0x8593a2U);
+        if (i >= count) continue;
+        node = menu_row[i];
+        hue = ink_hue(node);
+        if (row_is_muted(i)) hue = ink_mix(hue, INK_PAPER, 140U);
+        if (lit) {
+            bag.x -= 9, bag.y -= 8, bag.w += 18, bag.h += 12;
+            ink_box(bag.x - 4, bag.y - 4, bag.x + bag.w + 4, bag.y + bag.h + 4, 8, NLIT);
+            nh_at.lit = bag, nh_at.lit_hue = hue, nh_at.lit_icon = ink_node_icon(node);
+        }
+        nh_packet(bag, hue);
+        ink_icon(bag.x + bag.w / 2, bag.y + bag.h / 2 - 11, ink_node_icon(node), lit ? 40 : 34,
+                 INK_TEXT);
+        nh_centre(lit ? &ink_mid : &ink_small, bag.x + bag.w / 2, bag.y + bag.h - 20,
+                  ink_title(menu_node[node].label, words, sizeof(words)), INK_TEXT, bag.w - 10);
+        ink_box(r.x + 4, r.y + 4, r.x + 30, r.y + 22, 4, lit ? NLIT : NCHROME);
+        nh_centre(&ink_small, r.x + 17, r.y + 13, code, NDARK, 26);
+    }
+    nh_glass();
+    if (selection < count) {
+        u32 node = menu_row[selection], muted = 0U, n = 0U, length = 0U;
+        const struct menu_node *at = &menu_node[node];
+        u8 behind[MENU_ROWS_MAX];
+        char note[32];
+        if (at->kind == MENU_KIND_PAGE) n = menu_page_rows(node, behind, &muted);
+        else if (at->kind == MENU_KIND_LIST && list_known(at->target)) n = list_count(at->target);
+        if (n) length = append_number(note, 0U, n), note[length++] = ' ', note[length++] = 'i',
+               note[length++] = 'n', note[length++] = 's', note[length++] = 'i', note[length++] = 'd',
+               note[length++] = 'e';
+        note[length] = 0;
+        code[0] = (char)('A' + selection / 3U), code[1] = (char)('1' + selection % 3U);
+        nh_display(code, ink_title(at->label, words, sizeof(words)), note);
+        nh_keypad(selection / 3U, selection % 3U);
+    }
+    nh_bird(584, 330);
+    (void)ink_text(&ink_small, 626, 316, "PICK ONE", INK_TEXT, 90);
+    nh_coins();
+}
+
+/* What the panel shows under the display on a shelf page. */
+static void nh_window(u32 item, u32 hue) {
+    int x0 = 546, x1 = INK_SW - 10, cx = (x0 + x1) / 2;
+    char words[96];
+    ink_box(x0, 162, x1, 338, 8, NCHROME);
+    ink_box(x0 + 3, 165, x1 - 3, 335, 6, INK_PAPER);
+    if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
+        int wide = 148, high = (int)picture_height * wide / (int)picture_width;
+        if (high > 164) high = 164, wide = (int)picture_width * high / (int)picture_height;
+        int px = cx - wide / 2, py = 250 - high / 2;
+        art_draw(nh_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
+        u32 sx = (picture_width << 16) / (u32)wide, sy = (picture_height << 16) / (u32)high;
+        for (int y = 0; y < high; y++) {
+            const u32 *row = nh_scratch.art + (((u32)y * sy) >> 16) * picture_width;
+            u32 *out = ink_to + (py + y) * ink_w + px;
+            for (int x = 0; x < wide; x++) out[x] = row[((u32)x * sx) >> 16];
+        }
+    } else {
+        struct nh_rect bag = {cx - 50, 180, 100, 124};
+        u32 muted = 0U, count = 0U;
+        const struct menu_node *node = 0;
+        u8 behind[MENU_ROWS_MAX];
+        if (item >= ITEM_NODE && item < ITEM_SYSTEM) node = &menu_node[item & ITEM_INDEX];
+        if (node && node->kind == MENU_KIND_PAGE)
+            count = menu_page_rows(item & ITEM_INDEX, behind, &muted);
+        if (node && node->kind == MENU_KIND_LIST && node->target != MENU_LIST_SEARCH &&
+            list_known(node->target))
+            count = list_count(node->target);
+        nh_coil(cx - 60, cx + 64, 322, 18, NLIT);
+        nh_packet(bag, hue);
+        ink_icon(cx, count ? 228 : 242, ink_item_icon(item), 64, INK_TEXT);
+        if (count) {
+            u32 length = append_number(words, 0U, count);
+            words[length] = 0;
+            nh_centre(&ink_big, cx, 278, words, INK_TEXT, 90);
+        }
+    }
+}
+
+static void nh_shelves(u32 hue) {
+    u32 count = current_count(), first = 0U;
+    if (selection >= 3U) first = selection - 3U;
+    if (count > NSHELVES && first > count - NSHELVES) first = count - NSHELVES;
+    if (count <= NSHELVES) first = 0U;
+    for (u32 n = 0U; n < NSHELVES; n++) {
+        u32 row = first + n, item, length;
+        int y = 46 + (int)n * NSHELF, middle = y + NSHELF / 2 - 3;
+        int lit = row == selection, muted, star, right = NWIN - 18, x = 126;
+        const char *name, *value;
+        char words[96], code[16];
+        ink_fill(14, y + NSHELF - 6, NWIN - 4, y + NSHELF - 2, NCHROME, 110U);
+        if (row >= count || !(name = item_name(item = item_on_row(row)))) {
+            if (row >= count) nh_coil(56, 108, y + NSHELF - 7, 12, 0x46586cU);
+            continue;
+        }
+        muted = view == VIEW_MENU && row_is_muted(row);
+        value = ink_row_value(item, &name);
+        star = !value && view != VIEW_FAVORITES && is_item_favorite(item);
+        if (item >= ITEM_NODE && item < ITEM_SYSTEM) name = ink_title(name, words, sizeof(words));
+        else if (item < ITEM_SYSTEM || item >= ITEM_CATEGORY) name = ink_name(name, words, sizeof(words));
+        else name = ink_system(name, words, sizeof(words));
+        u32 paint = muted ? ink_mix(hue, INK_PAPER, 150U) : hue;
+        if (lit) {
+            struct nh_rect bag = {50, y + 1, 66, NSHELF - 8};
+            ink_fill(14, y, NWIN - 4, y + NSHELF - 6, NLIT, 40U);
+            ink_box(120, y + 5, NWIN - 10, y + NSHELF - 11, 7, NLIT);
+            nh_coil(44, 122, y + NSHELF - 5, 10, NLIT);
+            nh_packet(bag, paint);
+            ink_icon(83, middle, ink_item_icon(item), 30, INK_TEXT);
+            nh_at.lit = bag, nh_at.lit_hue = paint, nh_at.lit_icon = ink_item_icon(item);
+        } else {
+            struct nh_rect bag = {60, y + 7, 46, NSHELF - 18};
+            nh_coil(52, 116, y + NSHELF - 7, 10, 0x6e7f90U);
+            nh_packet(bag, ink_mix(paint, INK_PAPER, 60U));
+            ink_icon(83, middle, ink_item_icon(item), 22, INK_TEXT);
+            ink_box(122, y + 7, NWIN - 12, y + NSHELF - 13, 6, 0x223142U);
+        }
+        length = append_number(code, 0U, row + 1U);
+        code[length] = 0;
+        (void)ink_text(&ink_small, 42 - ink_width(&ink_small, code), middle, code,
+                       lit ? NLIT : INK_SOFT, 30);
+        u32 ink = lit ? NDARK : muted ? INK_SOFT : INK_TEXT;
+        x += 8;
+        if (value) {
+            char value_words[64];
+            const char *text = ink_title(value, value_words, sizeof(value_words));
+            int width = ink_width(&ink_mid, text);
+            int chevrons = lit && view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING;
+            if (width > 170) width = 170;
+            if (chevrons) {
+                (void)ink_text(&ink_mid, right - 12, middle, ">", ink, 16);
+                (void)ink_text(&ink_mid, right - 30 - width, middle, "<", ink, 16);
+                right -= 15;
+            }
+            (void)ink_text(&ink_mid, right - width, middle, text, ink, width + 4);
+            right -= width + (chevrons ? 26 : 12);
+        }
+        int end = ink_text(&ink_mid, x, middle, name, ink, right - x - (star ? 24 : 0));
+        if (star) ink_icon(end + 14, middle, XI_STAR, 16, lit ? NDARK : NLIT);
+    }
+    nh_glass();
+    if (selection < count) nh_window(item_on_row(selection), hue);
+}
+
+/* The way here, as what lies in the tray: the root, the pages between, this one. */
+static void nh_tray(u32 root, u32 level, const char *here) {
+    u32 path[8], n = 0U;
+    char words[96];
+    u32 node = view == VIEW_MENU ? menu_page : view_node();
+    /* The pages from here up to the root. */
+    while (node && n < 8U) path[n++] = node, node = menu_parent(node);
+    nh_at.crumbs = level > NCRUMBS ? NCRUMBS : level;
+    for (u32 i = 0U; i < nh_at.crumbs; i++) {
+        struct nh_rect r = nh_crumb(i);
+        int last = i + 1U == nh_at.crumbs;
+        u32 at = !i ? root : i < n ? path[n - 1U - i] : root;
+        u32 hue = ink_hue(root);
+        const char *name = last && level > 1U ? here
+                           : ink_title(menu_node[at].label, words, sizeof(words));
+        nh_at.crumb_hue[i] = hue;
+        nh_at.crumb_icon[i] = ink_node_icon(at);
+        nh_packet(r, last ? hue : ink_mix(hue, NDARK, 90U));
+        ink_icon(r.x + 17, r.y + 15, nh_at.crumb_icon[i], 18, INK_TEXT);
+        (void)ink_text(&ink_small, r.x + 31, r.y + 15, name, INK_TEXT, r.w - 37);
+    }
+}
+
+/* The page on screen, whole, into `to`. */
+static void nh_compose(u32 *to) {
+    u32 root, level, hue, count = current_count();
+    int sheet = view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH;
+    char words[96], note[96], code[16];
+    u32 length;
+    ink_where(&root, &level);
+    hue = root ? ink_hue(root) : NTRIM;
+    ink_into(to, INK_SW, INK_FOOT);
+    nh_case();
+    nh_at.lit = nh_cell(4), nh_at.lit_hue = hue, nh_at.lit_icon = XI_APP, nh_at.crumbs = 0U;
+    if (!level) {
+        nh_home();
+        return;
+    }
+    if (sheet) {
+        ink_sheet(nh_scratch.sheet, 384, NTRIM);
+        ink_into(to, INK_SW, INK_FOOT);
+        ink_fill(0, 0, INK_SW, INK_FOOT, NDARK, 150U);
+        ink_box((INK_SW - INK_W) / 2 - 6, 22, (INK_SW + INK_W) / 2 + 6, 424, 10, NCHROME);
+        for (int y = 0; y < 384; y++)
+            for (int x = 0; x < INK_W; x++)
+                to[(31 + y) * INK_SW + (INK_SW - INK_W) / 2 + x] = nh_scratch.sheet[y * INK_W + x];
+        return;
+    }
+    if (level > 1U) {
+        int end = ink_text(&ink_mid, 16, 23, ink_title(menu_node[root].label, words, sizeof(words)),
+                           INK_SOFT, 180) + 10;
+        end = ink_text(&ink_mid, end, 23, "/", INK_SOFT, 20) + 10;
+        (void)ink_text(&ink_big, end, 22, ink_place(root, words, sizeof(words)), INK_TEXT,
+                       NWIN - 10 - end);
+    } else {
+        (void)ink_text(&ink_big, 16, 22, ink_place(root, words, sizeof(words)), INK_TEXT, NWIN - 26);
+    }
+    (void)ink_status(INK_SW - 12, 22, INK_TEXT);
+    nh_shelves(hue);
+    if (!count && view != VIEW_MENU)
+        (void)ink_text(&ink_mid, 140, 100, ink_note(menu_word[WORD_LOADING], words, sizeof(words)),
+                       INK_SOFT, 300);
+    length = append_number(code, 0U, count ? selection + 1U : 0U);
+    code[length] = 0;
+    length = 0U;
+    note[length++] = 'o', note[length++] = 'f', note[length++] = ' ';
+    length = append_number(note, length, count);
+    note[length] = 0;
+    nh_display(code, ink_place(root, words, sizeof(words)), note);
+    {
+        const char *told = selected_note();
+        if (told) {
+            /* On two lines where one is too narrow. */
+            const char *shown = ink_note(told, words, sizeof(words));
+            char first[96];
+            u32 cut = 0U, at = 0U;
+            for (; shown[at] && at + 1U < sizeof(first); at++) {
+                first[at] = shown[at];
+                if (shown[at] == ' ') {
+                    first[at] = 0;
+                    if (ink_width(&ink_small, first) > 164) break;
+                    first[at] = ' ', cut = at;
+                }
+            }
+            first[at] = 0;
+            if (ink_width(&ink_small, shown) <= 164) cut = 0U;
+            if (cut) {
+                first[cut] = 0;
+                (void)ink_text(&ink_small, 548, 351, first, NLIT, 164);
+                (void)ink_text(&ink_small, 548, 368, shown + cut + 1U, NLIT, 164);
+            } else {
+                (void)ink_text(&ink_small, 548, 356, shown, NLIT, 164);
+            }
+        }
+    }
+    nh_coins();
+    nh_tray(root, level, ink_place(root, words, sizeof(words)));
+}
+
+/* A frame of a drop: the page, and one packet on its way. t: 0 to 256. */
+static void nh_drop(int t) {
+    u32 *to = nh_out[!nh_at.flip];
+    struct nh_rect a = nh_at.from, b = nh_at.to, r;
+    /* Down: falling faster, then one small bounce. Up: quick, then settling. */
+    int fall = t < 200 ? t * t * 256 / 40000 : 256 - (t - 200) * (256 - t) * 24 / 784;
+    int k = nh_at.way > 0 ? fall : 256 - ((256 - t) * (256 - t) >> 8);
+    for (int i = 0; i < INK_SW * INK_FOOT / 2; i++) ((u64 *)to)[i] = ((const u64 *)nh_page)[i];
+    r.x = a.x + (b.x - a.x) * t / 256;
+    r.y = a.y + (b.y - a.y) * k / 256;
+    r.w = a.w + (b.w - a.w) * t / 256;
+    r.h = a.h + (b.h - a.h) * t / 256;
+    ink_into(to, INK_SW, INK_FOOT);
+    /* The tray's place for it is empty until it lands. */
+    if (nh_at.way > 0) ink_fill(b.x, b.y, b.x + b.w, b.y + b.h, NDARK, 256U);
+    nh_packet(r, nh_at.hue);
+    ink_icon(r.x + r.w / 2, r.y + r.h / 2, nh_at.icon, r.h > 44 ? 34 : 18, INK_TEXT);
+}
+
+static void nh_present(int shown) {
+    ink_present(nh_out[!nh_at.flip], nh_out[nh_at.flip], shown);
+    nh_at.flip = !nh_at.flip;
+}
+
+static void nh_frame_at(u64 now) {
+    int shown = nh_at.shown;
+#ifdef NUTHATCH_ALWAYS_WHOLE /* for the test: every line written */
+    shown = 0;
+#endif
+    if (nh_at.way && now < nh_at.started + NDROP_MS) {
+        nh_drop((int)((now - nh_at.started) * 256U / (NDROP_MS ? NDROP_MS : 1U)));
+    } else {
+        u32 *to = nh_out[!nh_at.flip];
+        nh_at.way = 0;
+        for (int i = 0; i < INK_SW * INK_FOOT / 2; i++) ((u64 *)to)[i] = ((const u64 *)nh_page)[i];
+    }
+    nh_present(shown);
+}
+
+static int look_frame(void) {
+    u32 root, level, place;
+    u64 now = boot_ms();
+    int may, same;
+    if (!look_screen()) return 0;
+    ink_read_clock();
+    ink_where(&root, &level);
+    place = view == VIEW_GAMES ? active_system
+            : view == VIEW_MEDIA_ENTRIES ? active_media_category : 0U;
+    may = nh_at.shown && look_may_animate() && !saver && !menu_dim_level;
+    same = nh_at.shown && view == nh_at.view && menu_page == nh_at.page && place == nh_at.place;
+    {
+        /* What was chosen before, and the tray as it was. */
+        struct nh_rect was = nh_at.lit;
+        u32 was_hue = nh_at.lit_hue, was_icon = nh_at.lit_icon, crumbs = nh_at.crumbs;
+        u32 crumb_hue = crumbs ? nh_at.crumb_hue[crumbs - 1U] : 0U;
+        u32 crumb_icon = crumbs ? nh_at.crumb_icon[crumbs - 1U] : 0U;
+        int sheet = view == VIEW_ADD || nh_at.view == VIEW_ADD || view == VIEW_CHOICES ||
+                    nh_at.view == VIEW_CHOICES;
+        nh_at.way = 0;
+        nh_compose(nh_page);
+        if (may && !same && !sheet && level != nh_at.level) {
+            if (level > nh_at.level && nh_at.crumbs) {
+                nh_at.way = 1;
+                nh_at.from = was, nh_at.to = nh_crumb(nh_at.crumbs - 1U);
+                nh_at.hue = was_hue, nh_at.icon = was_icon;
+            } else if (level < nh_at.level && crumbs) {
+                nh_at.way = -1;
+                nh_at.from = nh_crumb(crumbs - 1U), nh_at.to = nh_at.lit;
+                nh_at.hue = crumb_hue, nh_at.icon = crumb_icon;
+            }
+            /* One step already, so the first frame shows the press. */
+            nh_at.started = now - NFRAME_MS;
+        }
+    }
+    nh_at.view = view, nh_at.page = menu_page, nh_at.place = place, nh_at.level = level;
+    nh_frame_at(now);
+    ink_show_foot(&nh_at.foot, nh_at.shown, level);
+    nh_at.shown = 1;
+    nh_at.next = now + NFRAME_MS;
+    pending_render_invalid = 0U;
+    displayed_charging_state = charging_state;
+    displayed_battery_percent = battery_percent;
+    return 1;
+}
+
+/* Before anything can be chosen: the machine, its compartments empty. */
+static int look_startup(void) {
+    if (!look_screen()) return 0;
+    if (input_fd >= 0) return 1;
+    ink_into(nh_out[1], INK_SW, INK_FOOT);
+    nh_case();
+    for (u32 i = 0U; i < 9U; i++) {
+        struct nh_rect r = nh_cell(i);
+        ink_box(r.x, r.y, r.x + r.w, r.y + r.h, 6, 0x223142U);
+        nh_coil(r.x + 16, r.x + r.w - 12, r.y + r.h - 8, 14, 0x8593a2U);
+    }
+    nh_glass();
+    ink_show(nh_out[1], 0, INK_FOOT);
+    pending_render_invalid = 0U;
+    framebuffer_barrier();
+    return 1;
+}
+
+static void look_input(void) {}
+
+/* The d-pad on Home: from compartment to compartment. */
+static int look_press(u32 code, int *redraw) {
+    u32 count = menu_row_count > 9U ? 9U : menu_row_count, next = selection;
+    *redraw = 0;
+    if (view != VIEW_MENU || menu_page || code_state || !count) return 0;
+    if (code == BTN_DPAD_LEFT) next = selection % 3U ? selection - 1U : selection + 2U;
+    else if (code == BTN_DPAD_RIGHT) next = selection % 3U < 2U ? selection + 1U : selection - 2U;
+    else if (code == BTN_DPAD_UP) next = selection >= 3U ? selection - 3U : selection + 6U;
+    else if (code == BTN_DPAD_DOWN) next = selection < 6U ? selection + 3U : selection - 6U;
+    else return 0;
+    if (next >= count) next = count - 1U;
+    if (next == selection) return 1;
+    reset_selected_text_scroll();
+    (void)go_to_menu_page(MENU_NODE_HOME, menu_row[next]);
+    *redraw = 1;
+    chime(code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT ? '1' : CHIME_MOVE);
+    return 1;
+}
+
+static u64 look_poll_timeout(u64 timeout_ms) {
+    u64 now = boot_ms(), wait;
+    timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (!nh_at.way || saver || menu_dim_level) return timeout_ms;
+    wait = nh_at.next > now ? nh_at.next - now : 0U;
+    return wait < timeout_ms ? wait : timeout_ms;
+}
+
+static void look_service(void) {
+    u64 now = boot_ms();
+    int unused = 0;
+    (void)look_hold_over(now); /* nothing moves by itself */
+    if (!nh_at.way || saver || menu_dim_level || now < nh_at.next) return;
+    nh_at.next = now + NFRAME_MS;
+    (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
+    nh_frame_at(now);
+}

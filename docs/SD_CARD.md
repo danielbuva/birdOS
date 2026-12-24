@@ -65,6 +65,45 @@ The card runs in High Speed: 50 MHz, four bits, 25 MB/s in theory, 23.8 MB/s
 pin banks H and I. No driver or device tree option changes that. What is
 left is reading fewer bytes, in longer runs, while something else happens.
 
+## Folders on the data partition
+
+**Found on 2026-12-24, fix written, off (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), on no handheld yet.**
+[card-line](../tools/bench/card-line.c) wrote down on A what the card does in each millisecond of a start. Between the menu and
+applications (92 to 375 ms) it is busy most of the time and brings about 3.5 MB, much of it in single reads of exactly 128 KB, 6 ms each.
+Those are folders. When Linux's exFAT looks at the first name in a folder it asks for the whole cluster, up to 128 KB, and
+the caller waits for all of it. Our clusters are 128 KB, and nearly every folder's names fit in 4 KB. So each folder of
+a path costs 5.4 ms the first time, at the start and in front of every game, save and cover.
+
+[exfat-folder-pages.patch](../tools/system/exfat-folder-pages.patch) asks for 4 KB, and for the rest only when the walk reaches the second
+page. In a test Linux on a new volume with 128 KB clusters ([check-exfat-folders.c](../tools/cloud/check-exfat-folders.c)), same files found, volume clean afterwards:
+
+| Read from the card | Before | After |
+| --- | ---: | ---: |
+| Mount | 142 KB | 18 KB |
+| `Bird/runtime/RELEASE/SYSTEM`, three folders | 384 KB | 12 KB |
+| `MUOS/runtime/STORAGE`, two folders | 256 KB | 8 KB |
+| A folder with 120 games | 256 KB | 132 KB |
+| The last of 3,000 games | 642 KB | 518 KB |
+
+The large folder needs one request more than before, all others fewer or the same. **What A has to show:** the gain. [folder-first](../tools/bench/folder-first.c)
+shows a part of it without a new kernel: it brings the first 4 KB of each folder into memory in the form that makes Linux leave out the 128.
+
+On A with the parts of build 19, started from memory, medians of 8, 2026-12-24: applications ready at 360 ms instead of 375, storage at 304 instead of 312,
+menu unchanged at 92. Reads of 128 KB until 375 ms fall from 11 to 4, the whole from 3.86 to 3.23 MB. The helper itself reads one sector
+at a time for about 40 ms, which the kernel fix does not, so that should gain more (estimate, 20 to 35 ms).
+
+## The FAT read for nothing
+
+**Found on 2026-12-24, fix written, off (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), on no handheld yet.** The same recording shows
+506 KB more at 180 to 205 ms of every start, 21 ms of the card, just before the data partition opens. No program asks for them.
+When a file is attached as a loop device, Linux asks its file system for the block size, for discards. FAT answers together with its
+free space, and if nobody has counted that yet, it reads the whole table. Here the files are `bird.sqfs` and SYSTEM, attached read-only, which never discard.
+[loop-read-only.patch](../tools/system/loop-read-only.patch) leaves the question out for a read-only device.
+
+In a test Linux with a FAT of about the same size ([check-loop-fat.c](../tools/cloud/check-loop-fat.c)), attaching the file reads 507 KB before and nothing after.
+The mount option `usefree` has the same effect and shows the gain on A without a new kernel. It is not the fix: it trusts the free space noted on the
+card, which another system may have left wrong, and the updater writes there. The first `df` of BIRD after a start then takes the 21 ms.
+
 ## Programs laid out by use
 
 **Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB
