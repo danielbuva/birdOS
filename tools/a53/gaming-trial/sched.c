@@ -1,4 +1,4 @@
-// Lab only. sched PID SECONDS > FILE: every context switch on every core from perf events (this kernel has neither ftrace nor schedstats),
+// Lab only. sched PID SECONDS > FILE (STAY=1: to the end, also when PID is gone): every context switch on every core from perf events (this kernel has neither ftrace nor schedstats),
 // a sample of what runs each ms, and every 5 ms the system call each thread of PID sits in.
 // "S ns cpu tid in|out|preempt"  "P ns cpu tid ip"  "N tid name"  "M map line"  "W us tid syscall..."  "D us sectors ms"  "L lost". Time is CLOCK_MONOTONIC.
 #define _GNU_SOURCE
@@ -31,7 +31,7 @@ static int rd(int f, char *b, int z) { int n = f < 0 ? -1 : pread(f, b, z - 1, 0
 int main(int c, char **v) { if (c < 3) return 2; char p[128], b[256], big[8192]; static char ob[1 << 20]; setvbuf(stdout, ob, _IOFBF, sizeof ob); int t[128], f[128], n = 0, ds = open("/proc/diskstats", O_RDONLY); U end = ns() + atoi(v[2]) * 1000000000ull; unsigned long last = 0;
     for (int i = 0; i < 4; i++) { add(i, 0); add(i, 1); }
     for (int i = 0; ns() < end; i++) { U now = ns(); drain();
-        if (i % 40 == 0) { snprintf(p, sizeof p, "/proc/%s/task", v[1]); DIR *d = opendir(p); if (!d) break; struct dirent *e; while ((e = readdir(d))) { int id = atoi(e->d_name), j = 0; while (j < n && t[j] != id) j++; if (!id || j < n || n == 128) continue; t[n] = id; snprintf(p, sizeof p, "/proc/%s/task/%d/syscall", v[1], id); f[n++] = open(p, O_RDONLY | O_CLOEXEC); snprintf(p, sizeof p, "/proc/%s/task/%d/comm", v[1], id); int q = open(p, O_RDONLY); rd(q, b, sizeof b); close(q); printf("N %d %s\n", id, b); } closedir(d); }
+        if (i % 40 == 0) { snprintf(p, sizeof p, "/proc/%s/task", v[1]); DIR *d = opendir(p); if (!d && !getenv("STAY")) break; struct dirent *e; while (d && (e = readdir(d))) { int id = atoi(e->d_name), j = 0; while (j < n && t[j] != id) j++; if (!id || j < n || n == 128) continue; t[n] = id; snprintf(p, sizeof p, "/proc/%s/task/%d/syscall", v[1], id); f[n++] = open(p, O_RDONLY | O_CLOEXEC); snprintf(p, sizeof p, "/proc/%s/task/%d/comm", v[1], id); int q = open(p, O_RDONLY); rd(q, b, sizeof b); close(q); printf("N %d %s\n", id, b); } if (d) closedir(d); }
         for (int j = 0; j < n; j++) if (rd(f[j], b, sizeof b) && strncmp(b, "running", 7)) printf("W %llu %d %s\n", now / 1000, t[j], b);
         if (rd(ds, big, sizeof big)) { char *q = strstr(big, "mmcblk"); unsigned long r, m, s, x; if (q && sscanf(strchr(q, ' '), "%lu %lu %lu %lu", &r, &x, &s, &m) == 4 && s != last) { printf("D %llu %lu %lu\n", now / 1000, s, m); last = s; } }
         U y = ns(); if (y < now + 5000000) usleep((now + 5000000 - y) / 1000); }

@@ -2,10 +2,11 @@
 # ROM is put over WipeoutPulse.cso. STATE=FILE starts from that position. Steps: @S wait until second S after sound starts   +S wait S more   CODE press   dCODE uCODE hold, release
 # s:NAME picture   c:S every S seconds a picture until the next @   save:NAME position to pos-NAME   b:N N looks at the panel in a row (alternating pictures)   p:N N presses for the time to the next picture   m:S measure S seconds (pictures from probe3.so, sound)
 # x:NAME,S only the sound for S seconds   rt:P sound threads to real-time priority P (0: only list all)   prof:S what every thread runs, by the ms   t:S share of a core of each thread over S seconds
+# w:N,CODE,CODE   N presses by turns in a scene that stands still: ms until the panel shows a changed picture
 # pad: holds each button and moves each axis in turn and reads from the PSP's memory what the game got: buttons, stick X and Y (`o['pad']`). Best in a menu where nothing can go wrong; a still picture of the memory means the emulator's own menu opened
 # A screen that shows two pictures by turns ends the run (flashing in the result). Not watched during and after m:
 # Results: psppos.jsonl, q-LABEL-NAME.gz, pos-NAME, snd-LABEL.f32.gz
-import collections, ctypes, fcntl, glob, gzip, hashlib, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, threading, time
+import collections, ctypes, fcntl, glob, gzip, hashlib, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, threading, time, zlib
 L = '/run/bird-lab/'; P = '/run/bird/'; REC = P+'content-session.pid'; GAME = '/storage/roms/PSP/WipeoutPulse.cso'; SAVED = '/storage/roms/savestates'
 out, label, build, rom = sys.argv[1:5]; steps = sys.argv[5:]; mounts = []; signal.signal(signal.SIGTERM, lambda *a: sys.exit(1)); sys.path.insert(0, L); import grab
 def r(p, d=''):
@@ -80,6 +81,19 @@ def realtime(p):   # the emulator's sound threads to SCHED_FIFO p (0: only list)
 def presses(n):   # n of them on PRESS (R by default), for press.py's kind of reading in pspsum4.py; before m:, which takes the trace
     c = int(os.environ.get('PRESS', '311')); o['presses2'] = []
     for i in range(n): o['presses2'].append(boot()); key(c, 1); time.sleep(.08); key(c, 0); time.sleep(.45+(i*7 % 5)*.01)
+def answers(v):   # N,CODE,CODE   N presses by turns where the picture stands still: ms until the panel scans out a changed one (every 24th row). None: nothing changed; 'moves': it never stood still
+    n, *c = map(int, v.split(',')); look = Look(); L1 = o.setdefault('answers', []); quiet[0] = True
+    def pic(): fb = look()[0]; m, pitch, off, h = look.maps[fb]; return zlib.crc32(b''.join(m[off+y*pitch:off+y*pitch+pitch] for y in range(12, h, 24)))
+    for i in range(n):
+        a, k, q = pic(), 0, now()
+        while k < 12 and now()-q < 4: time.sleep(.017); b = pic(); k = k+1 if a == b else 0; a = b
+        if k < 12: L1.append('moves'); continue
+        time.sleep((i*7 % 20)/20*.05); t = now(); key(c[i % len(c)], 1); x = None
+        while now()-t < 1:
+            if pic() != a: x = round((now()-t)*1000, 1); break
+            time.sleep(.001)
+        time.sleep(max(0, .08-now()+t)); key(c[i % len(c)], 0); L1.append(x); time.sleep(.5)
+    look.close()
 def measure(s):
     quiet[0] = True
     raw = open(L+f'snd-{label}.f32', 'wb'); q = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=float32le', '--rate=48000', '--channels=2'], env=E, stdout=raw, stderr=sp.DEVNULL); c = lambda: [int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]
@@ -166,6 +180,7 @@ try:
         elif k == 'pad': pads()
         elif k == 'm': measure(float(v))
         elif k == 'p': presses(int(v))
+        elif k == 'w': answers(v)
         elif k == 'save':
             a = states()
             for tries in range(3):   # the first press in a scene is lost now and then
