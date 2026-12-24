@@ -1,0 +1,1118 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Pigeonholes: a theme for the menu (apps/pigeonholes/README.md). The menu as a
+ * wall of twelve compartments a page, on paper white, with a perch and a clock
+ * below. What is chosen lifts, a page slides and what is opened grows to fill
+ * the screen. Part of bird-launcher.c, built with -DPIGEONHOLES.
+ *
+ * The menu itself is the launcher's: its tree, lists, settings, search, saved
+ * places and launches. This file decides what they look like and what the
+ * D-pad, A and B mean. Every frame is composed out of sight and copied. Nothing
+ * moves once a movement has ended: an idle screen wakes once a minute, for the
+ * clock, and not at all once dimmed. */
+
+#include "assets.generated.h"
+#include "../xmbird/zones.generated.h"
+
+#define PW 720
+#define PH 480
+#define PG_COLS 4
+#define PG_ROWS 3
+#define PG_CELLS 12
+#define PG_X 40
+#define PG_Y 40
+#define PG_TILE_W 148
+#define PG_TILE_H 92
+#define PG_GAP 16
+#define PG_GAP_Y 12
+#define PG_GRID_TOP 28      /* a sliding page takes the rows between these */
+#define PG_GRID_END 356
+#define PG_PAPER 0xeef0f2U
+#define PG_INK 0x3a4148U
+#define PG_FAINT 0x8b939cU
+#define PG_RING 0xf29a2eU   /* our orange: what the D-pad is on */
+#define PG_FRAME_MS 16U
+#define PG_MOVE_MS 110U
+#ifndef PIGEON_SLIDE_MS
+#define PIGEON_SLIDE_MS 240U
+#endif
+#ifndef PIGEON_ZOOM_MS
+#define PIGEON_ZOOM_MS 260U /* 0: what is opened is simply there */
+#endif
+#ifndef PIGEON_PREVIEW
+#define PIGEON_PREVIEW 1    /* 0: A starts a game at once, as in our menu */
+#endif
+#define FBIO_WAIT_VSYNC 0x40044620UL
+
+enum { PG_STILL, PG_MOVE, PG_SLIDE, PG_ZOOM_IN, PG_ZOOM_OUT };
+
+struct pg_rect { int x, y, w, h; };
+
+static u32 pg_back[PW * PH] __attribute__((aligned(4096))); /* the screen as it will be */
+static u32 pg_from[PW * PH] __attribute__((aligned(4096))); /* as it was, while moving */
+static int pg_shown;        /* a frame is on the screen */
+static int pg_open;         /* a compartment fills the screen */
+static u32 pg_open_code, pg_open_row;
+
+static struct {
+    u32 code, depth, row, open;
+    u32 kind, direction;
+    u64 started;
+    struct pg_rect rect;    /* the compartment a zoom leaves or ends in */
+    u32 from_row;           /* the one the cursor is leaving */
+} pg_at = {.code = 0xffffffffU};
+
+static struct { char zone[64]; u8 known, twelve; } pg_clock;
+static u32 pg_minute = 99U;
+
+/* ---- pixels ---- */
+
+static inline u32 pg_mix(u32 under, u32 over, u32 share) {
+    u32 keep = 256U - share;
+    u32 rb = ((under & 0xff00ffU) * keep + (over & 0xff00ffU) * share) >> 8;
+    u32 g = ((under & 0x00ff00U) * keep + (over & 0x00ff00U) * share) >> 8;
+    return (rb & 0xff00ffU) | (g & 0x00ff00U);
+}
+
+static u32 pg_root(u32 value) {
+    u32 r = 0U, bit = 1U << 30;
+    while (bit > value) bit >>= 2;
+    for (; bit; bit >>= 2) {
+        if (value >= r + bit) value -= r + bit, r = (r >> 1) + bit;
+        else r >>= 1;
+    }
+    return r;
+}
+
+/* How much of the pixel at (dx, dy) inside a corner of this radius is inside. */
+static u32 pg_corner(int dx, int dy, int radius) {
+    int x = radius * 16 - dx * 16 - 8, y = radius * 16 - dy * 16 - 8;
+    int far = radius * 16 + 8 - (int)pg_root((u32)(x * x + y * y));
+    return far <= 0 ? 0U : far >= 16 ? 256U : (u32)far * 16U;
+}
+
+/* A rounded rectangle, one colour fading into another from top to bottom. */
+static void pg_round(struct pg_rect at, int radius, u32 top, u32 bottom, u32 alpha) {
+    if (radius * 2 > at.w) radius = at.w / 2;
+    if (radius * 2 > at.h) radius = at.h / 2;
+    for (int row = 0; row < at.h; row++) {
+        int y = at.y + row;
+        int dy = row < radius ? row : at.h - 1 - row < radius ? at.h - 1 - row : -1;
+        u32 tone, *out;
+        if (y < 0 || y >= PH) continue;
+        tone = top == bottom ? top : pg_mix(top, bottom, (u32)row * 256U / (u32)at.h);
+        out = pg_back + (u32)y * PW;
+        for (int column = 0; column < at.w; column++) {
+            int x = at.x + column, dx;
+            u32 a = alpha;
+            if (x < 0 || x >= PW) continue;
+            dx = column < radius ? column : at.w - 1 - column < radius ? at.w - 1 - column : -1;
+            if (dx >= 0 && dy >= 0) a = a * pg_corner(dx, dy, radius) >> 8;
+            if (a >= 256U) out[x] = tone;
+            else if (a) out[x] = pg_mix(out[x], tone, a);
+        }
+    }
+}
+
+/* A rounded compartment: its shadow, a line round it and its inside. */
+static void pg_card(struct pg_rect at, u32 top, u32 bottom, u32 line) {
+    struct pg_rect shade = {at.x + 1, at.y + 3, at.w, at.h};
+    struct pg_rect inner = {at.x + 2, at.y + 2, at.w - 4, at.h - 4};
+    pg_round(shade, 18, 0U, 0U, 34U);
+    pg_round(at, 18, line, line, 256U);
+    pg_round(inner, 16, top, bottom, 256U);
+}
+
+/* A mask stretched to a size, in one colour. */
+static void pg_mask(int x, int y, const u8 *mask, int mask_w, int mask_h, int w, int h,
+                    u32 tone, u32 alpha) {
+    u32 step_x, step_y;
+    if (w <= 0 || h <= 0 || !alpha) return;
+    step_x = ((u32)mask_w << 16) / (u32)w;
+    step_y = ((u32)mask_h << 16) / (u32)h;
+    for (int row = 0; row < h; row++) {
+        int at = y + row;
+        u32 v, fy;
+        const u8 *upper, *lower;
+        u32 *out;
+        if (at < 0 || at >= PH) continue;
+        v = (u32)row * step_y;
+        fy = v >> 8 & 255U;
+        upper = mask + (v >> 16) * (u32)mask_w;
+        lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
+        out = pg_back + (u32)at * PW;
+        for (int column = 0; column < w; column++) {
+            u32 u, fx, x0, x1, a;
+            if (x + column < 0 || x + column >= PW) continue;
+            u = (u32)column * step_x;
+            fx = u >> 8 & 255U;
+            x0 = u >> 16;
+            x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
+            a = ((upper[x0] * (256U - fx) + upper[x1] * fx) * (256U - fy) +
+                 (lower[x0] * (256U - fx) + lower[x1] * fx) * fy) >> 16;
+            if (a) out[x + column] = pg_mix(out[x + column], tone, a * alpha >> 8);
+        }
+    }
+}
+
+static void pg_icon(int cx, int cy, u32 icon, int size, u32 tone, u32 alpha) {
+    pg_mask(cx - size / 2, cy - size / 2, pg_icons + icon * (PG_ICON_SIZE * PG_ICON_SIZE),
+            PG_ICON_SIZE, PG_ICON_SIZE, size, size, tone, alpha);
+}
+
+/* ---- letters ---- */
+
+struct pg_font {
+    const struct pg_glyph *glyphs;
+    const u8 *bits;
+    u32 count;
+    int ascent, old_scale;
+};
+
+static const struct pg_font pg_time = {pg_clock_glyphs, pg_clock_bits, PG_CLOCK_COUNT,
+                                       PG_CLOCK_ASCENT, 5};
+static const struct pg_font pg_big = {pg_big_glyphs, pg_big_bits, PG_BIG_COUNT, PG_BIG_ASCENT, 3};
+static const struct pg_font pg_mid = {pg_mid_glyphs, pg_mid_bits, PG_MID_COUNT, PG_MID_ASCENT, 2};
+static const struct pg_font pg_small = {pg_small_glyphs, pg_small_bits, PG_SMALL_COUNT,
+                                        PG_SMALL_ASCENT, 2};
+
+/* A text in another language than English is in the menu's own codes, which
+ * only its own letters know. */
+static int pg_coded(const char *text) {
+    for (; *text; text++)
+        if (language_byte(*text)) return 1;
+    return 0;
+}
+
+static const struct pg_glyph *pg_next_glyph(const struct pg_font *font, const char **text) {
+    const u8 *s = (const u8 *)*text;
+    int more = s[0] >= 0xf0 && s[0] < 0xf8 ? 3 : s[0] >= 0xe0 && s[0] < 0xf0 ? 2 :
+               s[0] >= 0xc2 && s[0] < 0xe0 ? 1 : 0;
+    u32 code = more ? (u32)s[0] & (0x3fU >> more) : s[0], index;
+    for (int i = 1; i <= more; i++) {
+        if ((s[i] & 0xc0) != 0x80) {
+            more = 0, code = '?';
+            break;
+        }
+        code = code << 6 | (u32)(s[i] & 0x3f);
+    }
+    *text += more + 1;
+    index = code >= 32U && code < 127U ? code - 32U
+            : code >= 160U && code < 256U ? code - 160U + 95U
+            : code == 0x2019U ? (u32)('\'' - 32) : (u32)('?' - 32);
+    return &font->glyphs[index < font->count ? index : 0U];
+}
+
+static int pg_width(const struct pg_font *font, const char *text) {
+    int width = 0;
+    if (pg_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    while (*text) width += pg_next_glyph(font, &text)->advance;
+    return width;
+}
+
+/* Draws from x with the middle of the letters at y, cut with three dots at
+ * limit. Returns where it ended. */
+static int pg_text(const struct pg_font *font, int x, int y, const char *text, u32 tone,
+                   int limit) {
+    int top = y - font->ascent * 60 / 100 - 2, pen = x, end = x + limit, cut;
+    if (pg_coded(text)) {
+        volatile u8 *display = fb;
+        fb = (volatile u8 *)pg_back;
+        if (y >= 4 * font->old_scale && y + 4 * font->old_scale < PH)
+            draw_text_limited(x, y - 7 * font->old_scale / 2, text, font->old_scale, tone,
+                              (u32)(limit / (6 * font->old_scale)));
+        fb = display;
+        return x + (pg_width(font, text) < limit ? pg_width(font, text) : limit);
+    }
+    cut = pg_width(font, text) > limit;
+    if (cut) end -= 3 * font->glyphs['.' - 32].advance;
+    while (*text) {
+        const struct pg_glyph *g = pg_next_glyph(font, &text);
+        if (pen + g->advance > end) break;
+        pg_mask(pen + g->left, top + g->top, font->bits + g->at, g->width, g->height, g->width,
+                g->height, tone, 256U);
+        pen += g->advance;
+    }
+    if (cut) pen = pg_text(font, pen, y, "...", tone, limit);
+    return pen;
+}
+
+static void pg_middle(const struct pg_font *font, int cx, int y, const char *text, u32 tone,
+                      int limit) {
+    int width = pg_width(font, text);
+    if (width > limit) width = limit;
+    (void)pg_text(font, cx - width / 2, y, text, tone, limit);
+}
+
+/* A name in at most two lines, broken at a space. Returns the lines used. */
+static int pg_two_lines(const struct pg_font *font, int cx, int y, int step, const char *text,
+                        u32 tone, int limit) {
+    char first[96];
+    u32 length = 0U, fit = 0U;
+    if (pg_width(font, text) <= limit) {
+        pg_middle(font, cx, y, text, tone, limit);
+        return 1;
+    }
+    for (; text[length] && length + 1U < sizeof(first); length++) {
+        if (text[length] == ' ') {
+            first[length] = 0;
+            if (pg_width(font, first) > limit) break;
+            fit = length;
+        }
+        first[length] = text[length];
+    }
+    if (!fit) {
+        pg_middle(font, cx, y, text, tone, limit);
+        return 1;
+    }
+    first[fit] = 0;
+    pg_middle(font, cx, y - step / 2, first, tone, limit);
+    pg_middle(font, cx, y + step / 2, text + fit + 1U, tone, limit);
+    return 2;
+}
+
+/* The menu's words are capitals; here they are written as a title is. */
+static const char *pg_case(const char *label, char *out, u32 size, int sentence) {
+    static const char kept[][2][12] = {
+        {"Ram", "RAM"}, {"Wi-fi", "Wi-Fi"}, {"Portmaster", "PortMaster"}, {"Usb", "USB"},
+        {"Hdmi", "HDMI"}, {"Rgb", "RGB"}, {"Sd", "SD"},
+    };
+    u32 length = 0U;
+    int first = 1;
+    if (pg_coded(label)) return label;
+    for (; label[length] && length + 1U < size; length++) {
+        char c = label[length];
+        if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        first = !sentence && (c == ' ' || c == '&' || c == '/');
+        out[length] = c;
+    }
+    out[length] = 0;
+    for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
+        for (u32 at = 0U; at < length; at++) {
+            u32 n = 0U;
+            while (kept[i][0][n] && out[at + n] == kept[i][0][n]) n++;
+            if (kept[i][0][n] || (at && out[at - 1U] != ' ') || (out[at + n] && out[at + n] != ' '))
+                continue;
+            for (u32 j = 0U; j < n; j++) out[at + j] = kept[i][1][j];
+        }
+    return out;
+}
+
+/* A game's or a song's name: the library keeps names in capitals. */
+static const char *pg_name(const char *name, char *out, u32 size) {
+    u32 length = 0U, word = 0U;
+    if (pg_coded(name)) return name;
+    for (const char *at = name; *at; at++)
+        if (*at >= 'a' && *at <= 'z') return name;
+    for (; name[length] && length + 1U < size; length++) out[length] = name[length];
+    out[length] = 0;
+    while (word < length) {
+        u32 end = word;
+        int roman = 1;
+        while (end < length && out[end] != ' ') {
+            if (out[end] != 'I' && out[end] != 'V' && out[end] != 'X') roman = 0;
+            end++;
+        }
+        if (!roman)
+            for (u32 i = word + 1U; i < end; i++)
+                if (out[i] >= 'A' && out[i] <= 'Z' && out[i - 1U] != '-' && out[i - 1U] != '(')
+                    out[i] = (char)(out[i] + 32);
+        word = end + 1U;
+    }
+    return out;
+}
+
+/* "GAME BOY" is words and "SNES" is not. */
+static const char *pg_system(const char *name, char *out, u32 size) {
+    for (const char *at = name; *at; at++)
+        if (*at == ' ') return pg_name(name, out, size);
+    return name;
+}
+
+static const char *pg_item_title(u32 item, char *out, u32 size) {
+    const char *name = item_name(item);
+    if (!name) return "";
+    if (item >= ITEM_NODE && item < ITEM_SYSTEM) return pg_case(name, out, size, 0);
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) return pg_system(name, out, size);
+    return pg_name(name, out, size);
+}
+
+/* ---- the time ---- */
+
+struct pg_date { u32 year, month, day, hour, minute, weekday; };
+
+/* Days since 1970 to a date (H. Hinnant's civil_from_days). */
+static struct pg_date pg_date_of(long seconds) {
+    long days = seconds / 86400, left = seconds % 86400;
+    long z = days + 719468, era = z / 146097, doe = z - era * 146097;
+    long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    long doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+    struct pg_date date;
+    date.day = (u32)(doy - (153 * mp + 2) / 5 + 1);
+    date.month = (u32)(mp < 10 ? mp + 3 : mp - 9);
+    date.year = (u32)(yoe + era * 400 + (date.month <= 2 ? 1 : 0));
+    date.hour = (u32)(left / 3600);
+    date.minute = (u32)(left / 60 % 60);
+    date.weekday = (u32)((days + 4) % 7);
+    return date;
+}
+
+static long pg_days(long year, long month, long day) {
+    long y = year - (month <= 2), era = y / 400, yoe = y - era * 400;
+    long doy = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1;
+    long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+/* The w-th (5: last) weekday d of a month, as seconds. */
+static long pg_change(u32 year, u32 month, u32 week, u32 weekday, int minutes) {
+    long first = pg_days((long)year, (long)month, 1);
+    long day = first + ((long)weekday - (first + 4) % 7 + 7) % 7 + 7 * ((long)week - 1);
+    long next = month == 12U ? pg_days((long)year + 1, 1, 1) : pg_days((long)year, (long)month + 1, 1);
+    while (day >= next) day -= 7;
+    return day * 86400 + minutes * 60;
+}
+
+static long pg_offset(long utc) {
+    u32 hash = 2166136261U, low = 0U, high = sizeof(xmb_zones) / sizeof(xmb_zones[0]);
+    const struct xmb_rule *rule;
+    long start, end, local;
+    int summer;
+    u32 year;
+    for (const char *at = pg_clock.zone; *at; at++) hash = (hash ^ (u8)*at) * 16777619U;
+    while (low < high) {
+        u32 middle = (low + high) / 2U;
+        if (xmb_zones[middle].name < hash) low = middle + 1U;
+        else high = middle;
+    }
+    if (low == sizeof(xmb_zones) / sizeof(xmb_zones[0]) || xmb_zones[low].name != hash) return 0;
+    rule = &xmb_rules[xmb_zones[low].rule];
+    if (rule->std == rule->dst) return rule->std * 60L;
+    local = utc + rule->std * 60L;
+    year = pg_date_of(local).year;
+    start = pg_change(year, rule->sm, rule->sw, rule->sd, rule->st) - rule->std * 60L;
+    end = pg_change(year, rule->em, rule->ew, rule->ed, rule->et) - rule->dst * 60L;
+    summer = start < end ? utc >= start && utc < end : utc >= start || utc < end;
+    return (summer ? rule->dst : rule->std) * 60L;
+}
+
+/* The Clock app's zone and its 12 or 24 hours, read when the card is there. */
+static void pg_read_clock(void) {
+    char text[1024];
+    long count;
+    if (pg_clock.known || !storage_ready) return;
+    pg_clock.known = 1;
+    count = read_small_file(LIVE_STORAGE_ROOT "/.config/bird-apps/clock/clock.tsv", text,
+                            sizeof(text));
+    for (long at = 0; at < count;) {
+        const char *line = text + at;
+        if (string_starts_with(line, "zone\t")) {
+            u32 n = 0U;
+            while (n + 1U < sizeof(pg_clock.zone) && line[5 + n] > ' ') {
+                pg_clock.zone[n] = line[5 + n];
+                n++;
+            }
+            pg_clock.zone[n] = 0;
+        }
+        if (string_starts_with(line, "hours\t12")) pg_clock.twelve = 1;
+        while (at < count && text[at] != '\n') at++;
+        at++;
+    }
+}
+
+static long pg_seconds(void) {
+    struct timespec now = {0, 0};
+    (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
+    return (long)now.sec;
+}
+
+/* ---- what stands where ---- */
+
+/* Each part of the menu has its own colour and picture, by its address. */
+static const struct pg_look { const char *start; u8 icon; u32 tone; } pg_looks[] = {
+    {"menu-play-search", PI_SEARCH, 0xe9822cU}, {"menu-play-systems", PI_SYSTEM, 0xd9662fU},
+    {"menu-play-ports-portmaster", PI_DOWNLOAD, 0xc4553aU},
+    {"menu-play-ports", PI_FOLDER, 0xc4553aU}, {"menu-play-together", PI_USERS, 0xd9662fU},
+    {"menu-play", PI_PLAY, 0xe8742aU}, {"menu-listen", PI_LISTEN, 0x1f9e96U},
+    {"menu-read", PI_READ, 0x5a9e3aU}, {"menu-watch", PI_WATCH, 0x8a55b8U},
+    {"menu-create", PI_CREATE, 0xd4487aU}, {"menu-tools", PI_TOOLS, 0x8a7458U},
+    {"menu-recent", PI_CLOCK, 0x3877c4U}, {"menu-manage-content-saves", PI_CARD, 0x66737fU},
+    {"menu-manage-content", PI_FOLDER, 0x66737fU}, {"menu-manage-storage", PI_CARD, 0x66737fU},
+    {"menu-manage-software-updates", PI_DOWNLOAD, 0x4f7f9aU},
+    {"menu-manage-software", PI_APP, 0x4f7f9aU}, {"menu-manage-appearance-tiles", PI_APP, 0xb0608aU},
+    {"menu-manage-appearance", PI_PALETTE, 0xb0608aU},
+    {"menu-manage-hardware-display", PI_SCREEN, 0x55708cU},
+    {"menu-manage-hardware-tester", PI_PLAY, 0x55708cU},
+    {"menu-manage-hardware-battery", PI_BATTERY, 0x55708cU},
+    {"menu-manage-hardware-sleep", PI_MOON, 0x55708cU},
+    {"menu-manage-hardware", PI_SYSTEM, 0x55708cU},
+    {"menu-manage-network-wifi", PI_WIFI, 0x3f86a8U},
+    {"menu-manage-network-bluetooth", PI_BLUETOOTH, 0x3f68b0U},
+    {"menu-manage-network", PI_GLOBE, 0x3f86a8U}, {"menu-manage-players", PI_USERS, 0x6a8a58U},
+    {"menu-manage-system-language", PI_GLOBE, 0x6c6f88U},
+    {"menu-manage-system-lock", PI_LOCK, 0x6c6f88U},
+    {"menu-manage-system-code", PI_LOCK, 0x6c6f88U},
+    {"menu-manage-system-information", PI_INFO, 0x6c6f88U},
+    {"menu-manage", PI_SLIDERS, 0x5d6b7aU}, {"menu-quit-sleep", PI_MOON, 0x454c78U},
+    {"menu-quit-restart", PI_RESTART, 0x9a6a2eU}, {"menu-quit", PI_POWER, 0xb04646U},
+    {"menu-favorites", PI_STAR, 0xc99a1eU}, {"menu-collections", PI_STACK, 0xa07c3aU},
+};
+
+static struct pg_look pg_look_of(u32 item) {
+    static const u32 tones[8] = {0x3877c4U, 0x1f9e96U, 0x5a9e3aU, 0xc99a1eU,
+                                 0xd9662fU, 0xc4506aU, 0x8a55b8U, 0x55708cU};
+    u32 index = item & ITEM_INDEX;
+    struct pg_look look = {0, PI_APP, 0x5d6b7aU};
+    if (item >= ITEM_NODE && item < ITEM_SYSTEM) {
+        const struct menu_node *node = &menu_node[index];
+        const char *key = node->key;
+        if (node->app && !key) {
+            look.tone = tones[index % 8U];
+            return look;
+        }
+        for (u32 i = 0U; key && i < sizeof(pg_looks) / sizeof(pg_looks[0]); i++)
+            if (string_starts_with(key, pg_looks[i].start)) return pg_looks[i];
+        return look;
+    }
+    if (item < ITEM_MEDIA) { /* one colour a system */
+        look.icon = PI_GAME, look.tone = tones[catalog_entry_system(item) % 8U];
+    } else if (item < ITEM_NODE) {
+        u32 section = catalog_media_category_section(catalog_media_entry_category(index));
+        look.icon = section == CATALOG_MEDIA_SECTION_LISTEN ? PI_SONG
+                    : section == CATALOG_MEDIA_SECTION_LISTEN + 1U ? PI_PAGE : PI_WATCH;
+        look.tone = tones[index % 8U];
+    } else if (item < ITEM_CATEGORY) {
+        look.icon = PI_SYSTEM, look.tone = tones[index % 8U];
+    } else if (item < ITEM_COLLECTION) {
+        look.icon = PI_FOLDER, look.tone = tones[index % 8U];
+    } else {
+        look.icon = PI_STACK, look.tone = tones[index % 8U];
+    }
+    return look;
+}
+
+/* A setting or a line of information: its name and what it says. */
+static const char *pg_value(u32 item, const char **name) {
+    const struct menu_node *node;
+    const char *label, *text;
+    if (item < ITEM_NODE || item >= ITEM_SYSTEM) return 0;
+    node = &menu_node[item & ITEM_INDEX];
+    if (node->kind != MENU_KIND_SETTING && node->kind != MENU_KIND_INFO) return 0;
+    text = node->kind == MENU_KIND_SETTING ? setting_text[node->target] : info_text[node->target];
+    if (!text[0]) return 0;
+    label = node->label;
+    text += string_length(label) < string_length(text) ? string_length(label) : 0U;
+    while (*text == ' ') text++;
+    *name = label;
+    return text;
+}
+
+/* The views that are a panel of their own and not the wall. */
+static int pg_panel(void) { return view == VIEW_SEARCH || view == VIEW_CHOICES || view == VIEW_ADD; }
+
+/* Which page or list is on the screen, and how far in it is. */
+static u32 pg_code(void) {
+    return view << 24 | (view == VIEW_MENU ? menu_page : view == VIEW_GAMES ? active_system
+                         : view == VIEW_MEDIA_ENTRIES ? active_media_category
+                         : view == VIEW_MEDIA_CATEGORIES ? media_section : 0U);
+}
+
+static u32 pg_depth(void) {
+    u32 at = view == VIEW_MENU ? menu_page : view_node(), depth = 0U;
+    while (at) at = menu_parent(at), depth++;
+    if ((view == VIEW_GAMES && active_system != ports_system(&catalog)) ||
+        view == VIEW_MEDIA_ENTRIES || view == VIEW_COLLECTION)
+        depth++;
+    if (pg_panel()) depth += 8U;
+    return depth * 2U + (pg_open ? 1U : 0U);
+}
+
+static struct pg_rect pg_cell(u32 row) {
+    u32 cell = row % PG_CELLS;
+    struct pg_rect at = {PG_X + (int)(cell % PG_COLS) * (PG_TILE_W + PG_GAP),
+                         PG_Y + (int)(cell / PG_COLS) * (PG_TILE_H + PG_GAP_Y),
+                         PG_TILE_W, PG_TILE_H};
+    return at;
+}
+
+/* A picture that has been read for the selected game, into a place. */
+static int pg_picture(u32 item, struct pg_rect in) {
+    static u32 small[PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT];
+    int w, h;
+    if (item >= ITEM_MEDIA || !view_takes_pictures() || !picture_width || picture_item != item)
+        return 0;
+    w = (int)picture_width, h = (int)picture_height;
+    art_draw(small, picture_width, picture_blocks, picture_width, picture_height);
+    if (w * in.h > h * in.w) h = h * in.w / w, w = in.w;
+    else w = w * in.h / h, h = in.h;
+    for (int y = 0; y < h; y++) {
+        int at = in.y + (in.h - h) / 2 + y;
+        const u32 *from = small + (u32)(y * (int)picture_height / h) * picture_width;
+        if (at < 0 || at >= PH) continue;
+        for (int x = 0; x < w; x++)
+            pg_back[at * PW + in.x + (in.w - w) / 2 + x] = from[x * (int)picture_width / w];
+    }
+    return 1;
+}
+
+/* One compartment. lift: 0 to 256, how far the cursor has raised it. */
+static void pg_tile(u32 row, u32 lift) {
+    struct pg_rect at = pg_cell(row);
+    u32 item = item_on_row(row), top, bottom, line;
+    struct pg_look look;
+    const char *name, *value, *shown;
+    char title[96];
+    int cx, muted;
+    if (row >= current_count() || !(name = item_name(item))) {
+        /* An empty compartment. */
+        pg_round(at, 18, 0xdde0e4U, 0xdde0e4U, 256U);
+        pg_round((struct pg_rect){at.x + 2, at.y + 2, at.w - 4, at.h - 4}, 16, 0xe6e8ebU,
+                 0xeaecefU, 256U);
+        return;
+    }
+    if (lift) {
+        int grow_x = 7 * (int)lift / 256, grow_y = 5 * (int)lift / 256;
+        at.x -= grow_x, at.y -= grow_y, at.w += 2 * grow_x, at.h += 2 * grow_y;
+        for (int ring = 7; ring > 0; ring -= 2)
+            pg_round((struct pg_rect){at.x - ring, at.y - ring, at.w + 2 * ring, at.h + 2 * ring},
+                     18 + ring, PG_RING, PG_RING, (ring > 3 ? 50U : 256U) * lift >> 8);
+    }
+    cx = at.x + at.w / 2;
+    look = pg_look_of(item);
+    muted = view == VIEW_MENU && row_is_muted(row);
+    if (muted) look.tone = 0xb4bac1U;
+    value = pg_value(item, &name);
+    if (value) {
+        /* A setting is a white card: its name above what it says. */
+        pg_card(at, 0xffffffU, 0xf6f7f9U, 0xc9ced4U);
+        pg_round((struct pg_rect){at.x + 8, at.y + 8, at.w - 16, 5}, 2, look.tone, look.tone, 256U);
+        (void)pg_two_lines(&pg_small, cx, at.y + 32, 16, pg_case(name, title, sizeof(title), 0),
+                           PG_FAINT, at.w - 16);
+        pg_middle(&pg_mid, cx, at.y + at.h - 26, pg_case(value, title, sizeof(title), 0), PG_INK,
+                  at.w - 14);
+        return;
+    }
+    top = pg_mix(look.tone, 0xffffffU, 70U);
+    bottom = look.tone;
+    line = pg_mix(look.tone, 0U, 40U);
+    pg_card(at, top, bottom, line);
+    shown = pg_item_title(item, title, sizeof(title));
+    if (item < ITEM_NODE && pg_picture(item, (struct pg_rect){at.x + 6, at.y + 6, at.w - 12,
+                                                              at.h - 34})) {
+        pg_middle(&pg_small, cx, at.y + at.h - 16, shown, 0xffffffU, at.w - 14);
+    } else {
+        pg_icon(cx, at.y + 32, look.icon, 44, 0U, 36U);
+        pg_icon(cx, at.y + 30, look.icon, 44, 0xffffffU, 256U);
+        (void)pg_two_lines(&pg_small, cx, at.y + at.h - 21, 15, shown, 0xffffffU, at.w - 14);
+    }
+    if (view != VIEW_FAVORITES && is_item_favorite(item)) {
+        pg_icon(at.x + at.w - 16, at.y + 16, PI_STAR, 22, 0U, 80U);
+        pg_icon(at.x + at.w - 16, at.y + 15, PI_STAR, 20, 0xffe066U, 256U);
+    }
+}
+
+/* A button's name in a pill, and what it does. Returns the left edge. */
+static int pg_hint(int right, const char *button, const char *word) {
+    char title[48];
+    const char *name = pg_case(word, title, sizeof(title), 1);
+    int width = pg_width(&pg_small, name), pill = pg_width(&pg_small, button) + 16;
+    if (pill < 24) pill = 24;
+    right -= width;
+    (void)pg_text(&pg_small, right, 450, name, PG_INK, width + 4);
+    right -= pill + 6;
+    pg_round((struct pg_rect){right, 438, pill, 24}, 12, PG_INK, PG_INK, 256U);
+    pg_middle(&pg_small, right + pill / 2, 450, button, 0xffffffU, pill);
+    return right - 16;
+}
+
+static int pg_hint_left(int x, const char *button, const char *word) {
+    char title[48];
+    const char *name = pg_case(word, title, sizeof(title), 1);
+    int pill = pg_width(&pg_small, button) + 16;
+    if (pill < 24) pill = 24;
+    pg_round((struct pg_rect){x, 438, pill, 24}, 12, PG_INK, PG_INK, 256U);
+    pg_middle(&pg_small, x + pill / 2, 450, button, 0xffffffU, pill);
+    return pg_text(&pg_small, x + pill + 6, 450, name, PG_INK, 120) + 18;
+}
+
+/* The perch, the little bird on it, the time, the date and the battery. */
+static void pg_foot(void) {
+    static const char day[7][4] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    char text[24];
+    long utc = pg_seconds();
+    struct pg_date now = pg_date_of(utc + pg_offset(utc));
+    u32 length = 0U, hour = now.hour;
+    pg_round((struct pg_rect){24, 376, 672, 3}, 1, 0xc3c8ceU, 0xc3c8ceU, 256U);
+    pg_icon(262, 406, PI_BIRD, 38, PG_INK, 256U);
+    if (pg_clock.twelve) hour = hour % 12U ? hour % 12U : 12U;
+    length = append_number(text, 0U, hour);
+    text[length++] = ':';
+    if (now.minute < 10U) text[length++] = '0';
+    length = append_number(text, length, now.minute);
+    text[length] = 0;
+    pg_middle(&pg_time, 360, 407, text, PG_INK, 200);
+    length = 0U;
+    for (u32 i = 0U; i < 3U; i++) text[length++] = day[now.weekday][i];
+    text[length++] = ' ';
+    length = append_number(text, length, now.month);
+    text[length++] = '/';
+    length = append_number(text, length, now.day);
+    text[length] = 0;
+    pg_middle(&pg_small, 360, 450, text, PG_FAINT, 120);
+    pg_minute = now.minute;
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        u32 tone = charging_state == 1 ? 0x3c9a4cU : PG_FAINT;
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        int x = 696 - pg_width(&pg_small, text);
+        (void)pg_text(&pg_small, x, 18, text, tone, 60);
+        x -= 36;
+        pg_round((struct pg_rect){x, 11, 28, 14}, 4, tone, tone, 256U);
+        pg_round((struct pg_rect){x + 2, 13, 24, 10}, 2, PG_PAPER, PG_PAPER, 256U);
+        pg_round((struct pg_rect){x + 28, 15, 3, 6}, 1, tone, tone, 256U);
+        pg_round((struct pg_rect){x + 4, 15, battery_percent * 20 / 100, 6}, 1, tone, tone, 256U);
+    }
+}
+
+static void pg_paper(void) {
+    for (u32 i = 0U; i < PW * PH; i++) pg_back[i] = PG_PAPER;
+    /* A faint weave, our own. */
+    for (u32 y = 4U; y < PH; y += 8U)
+        for (u32 x = y & 8U ? 0U : 4U; x < PW; x += 8U) pg_back[y * PW + x] = 0xe2e5e9U;
+}
+
+static void pg_footer_hints(void) {
+    const char *action = selected_action();
+    int x = 696;
+    if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
+        x = pg_hint(x, "B", menu_word[WORD_KEEP]);
+        (void)pg_hint(x, "A", menu_word[WORD_REPLACE]);
+        return;
+    }
+    if (selected_can_be_favorite())
+        x = pg_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+    if (action) x = pg_hint(x, "A", action);
+    x = 24;
+    if (pg_open || pg_panel() || view != VIEW_MENU || menu_page)
+        x = pg_hint_left(x, "B", menu_word[view == VIEW_SEARCH && search_length &&
+                                           selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
+    if (random_scope() != RANDOM_NONE) (void)pg_hint_left(x, "X", menu_word[WORD_RANDOM]);
+}
+
+/* What is queued for when the card is ready. */
+static void pg_queued(int y) {
+    char title[48], line[160];
+    u32 length = 0U;
+    const char *head, *name;
+    if (pending_launch.kind == PENDING_LAUNCH_NONE) return;
+    head = pg_case(menu_word[pending_replacement == PENDING_REPLACEMENT_CONFIRM
+                                 ? WORD_REPLACE : WORD_QUEUED], title, sizeof(title), 0);
+    name = pending_launch_name(&pending_launch);
+    while (*head && length < 40U) line[length++] = *head++;
+    line[length++] = ' ';
+    while (name && *name && length < sizeof(line) - 1U) line[length++] = *name++;
+    line[length] = 0;
+    pg_round((struct pg_rect){130, y - 13, 460, 26}, 13, PG_RING, PG_RING, 256U);
+    pg_middle(&pg_small, 360, y, line, 0xffffffU, 440);
+}
+
+/* The wall: the page the selection is on. lift: the cursor's, and leaving: what
+ * the compartment it came from still has. */
+static void pg_wall(u32 lift, u32 leaving, u32 left_row) {
+    u32 count = current_count(), first = selection / PG_CELLS * PG_CELLS;
+    u32 pages = count ? (count - 1U) / PG_CELLS + 1U : 1U, page = selection / PG_CELLS;
+    u32 node = view == VIEW_MENU ? menu_page : view_node();
+    char title[96];
+    if (node) {
+        const char *head = view == VIEW_GAMES && active_system != ports_system(&catalog)
+                               ? pg_system(catalog_system_name(active_system), title, sizeof(title))
+                               : pg_case(menu_node[node].label, title, sizeof(title), 0);
+        (void)pg_text(&pg_mid, 40, 19, head, PG_INK, 420);
+    }
+    if (!count) {
+        pg_middle(&pg_mid, 360, 190, view == VIEW_MENU ? "" : menu_word[WORD_LOADING], PG_FAINT,
+                  600);
+        return;
+    }
+    for (u32 i = first; i < first + PG_CELLS; i++)
+        if (i != selection) pg_tile(i, i == left_row ? leaving : 0U);
+    pg_tile(selection, lift); /* last, so it lies over its neighbours */
+    if (pages > 1U) {
+        (void)pg_text(&pg_big, 8, 194, "<", PG_FAINT, 30);
+        (void)pg_text(&pg_big, 696, 194, ">", PG_FAINT, 30);
+        u32 length = append_number(title, 0U, page + 1U);
+        title[length++] = '/';
+        length = append_number(title, length, pages);
+        title[length] = 0;
+        pg_middle(&pg_small, 250, 365, title, PG_FAINT, 120);
+    }
+}
+
+/* One compartment filling the screen: a game before it starts, or a setting. */
+static void pg_opened(void) {
+    u32 item = item_on_row(selection);
+    struct pg_look look = pg_look_of(item);
+    const char *name = item_name(item), *value, *note;
+    char title[96];
+    if (!name) return;
+    value = pg_value(item, &name);
+    pg_card((struct pg_rect){24, 38, 672, 302}, value ? 0xffffffU : pg_mix(look.tone, 0xffffffU, 80U),
+            value ? 0xf6f7f9U : look.tone, value ? 0xc9ced4U : pg_mix(look.tone, 0U, 40U));
+    note = selected_note();
+    if (value) {
+        pg_middle(&pg_mid, 360, 90, pg_case(name, title, sizeof(title), 0), PG_FAINT, 600);
+        pg_middle(&pg_big, 360, 190, pg_case(value, title, sizeof(title), 0), PG_INK, 540);
+        if (selected_kind() == MENU_KIND_SETTING) {
+            (void)pg_text(&pg_big, 56, 190, "<", PG_RING, 30);
+            (void)pg_text(&pg_big, 644, 190, ">", PG_RING, 30);
+        }
+        if (note) pg_middle(&pg_small, 360, 290, pg_case(note, title, sizeof(title), 1), PG_FAINT, 620);
+        return;
+    }
+    if (!pg_picture(item, (struct pg_rect){180, 52, 360, 186})) {
+        pg_icon(360, 145, look.icon, 144, 0U, 36U);
+        pg_icon(360, 140, look.icon, 144, 0xffffffU, 256U);
+    }
+    (void)pg_two_lines(&pg_big, 360, 270, 32, pg_item_title(item, title, sizeof(title)), 0xffffffU,
+                       620);
+    if (item < ITEM_MEDIA)
+        pg_middle(&pg_small, 360, 318,
+                  pg_system(catalog_system_name(catalog_entry_system(item)), title, sizeof(title)),
+                  0xffffffU, 400);
+}
+
+static void pg_search(void) {
+    char text[SEARCH_MAX + 8U];
+    u32 length = 0U, first = selection == SEARCH_KEYS ? 0U : selection / SEARCH_ROWS * SEARCH_ROWS;
+    pg_card((struct pg_rect){24, 16, 672, 44}, 0xffffffU, 0xffffffU, 0xc9ced4U);
+    pg_icon(50, 38, PI_SEARCH, 28, PG_FAINT, 256U);
+    while (length < search_length) text[length] = search_query[length], length++;
+    text[length] = 0;
+    if (length) {
+        int end = pg_text(&pg_mid, 72, 38, text, PG_INK, 520);
+        pg_round((struct pg_rect){end + 3, 27, 3, 22}, 1, PG_RING, PG_RING, 256U);
+        u32 digits = append_number(text, 0U, search_count);
+        text[digits] = 0;
+        (void)pg_text(&pg_small, 680 - pg_width(&pg_small, text), 39, text, PG_FAINT, 80);
+    } else {
+        char hint[48];
+        (void)pg_text(&pg_mid, 72, 38, pg_case(menu_word[WORD_SEARCH_HINT], hint, sizeof(hint), 1),
+                      PG_FAINT, 600);
+    }
+    if (length && !search_count) {
+        char words[48];
+        pg_middle(&pg_mid, 360, 130, pg_case(menu_word[WORD_NO_MATCH], words, sizeof(words), 1),
+                  PG_FAINT, 500);
+    }
+    for (u32 i = 0U; i < SEARCH_ROWS && first + i < search_count; i++) {
+        char title[96];
+        int y = 88 + (int)i * 36;
+        u32 row = first + i;
+        pg_card((struct pg_rect){24, y - 17, 672, 33}, row == selection ? PG_RING : 0xffffffU,
+                row == selection ? PG_RING : 0xffffffU, row == selection ? PG_RING : 0xd3d7dcU);
+        (void)pg_text(&pg_mid, 44, y, pg_item_title(item_on_row(row), title, sizeof(title)),
+                      row == selection ? 0xffffffU : PG_INK, 632);
+    }
+    for (u32 key = 0U; key < SEARCH_KEY_COUNT; key++) {
+        int wide = key >= SEARCH_LETTERS;
+        int x = 80 + (int)search_key_column(key) * 56, y = 250 + (int)search_key_row(key) * 36;
+        int width = wide ? 112 : 56, lit = selection == SEARCH_KEYS && key == search_key;
+        char letter[2] = {(char)(key < 26U ? 'A' + key : '0' + key - 26U), 0};
+        char word[32];
+        const char *label = !wide ? letter
+                            : pg_case(menu_word[key == SEARCH_KEY_SPACE ? WORD_SPACE : WORD_ERASE],
+                                      word, sizeof(word), 1);
+        pg_card((struct pg_rect){x + 3, y - 16, width - 6, 33}, lit ? PG_RING : 0xffffffU,
+                lit ? PG_RING : 0xf6f7f9U, lit ? PG_RING : 0xc9ced4U);
+        pg_middle(wide ? &pg_small : &pg_mid, x + width / 2, y, label, lit ? 0xffffffU : PG_INK,
+                  width - 8);
+    }
+}
+
+/* "Add to" and a game's emulator and power: a list on a card. */
+static void pg_line(int y, int lit, const char *head, const char *text) {
+    pg_card((struct pg_rect){120, y - 20, 480, 40}, lit ? PG_RING : 0xffffffU,
+            lit ? PG_RING : 0xf6f7f9U, lit ? PG_RING : 0xc9ced4U);
+    if (head) (void)pg_text(&pg_small, 140, y, head, lit ? 0xffffffU : PG_FAINT, 140);
+    (void)pg_text(&pg_mid, head ? 290 : 140, y, text, lit ? 0xffffffU : PG_INK, head ? 296 : 440);
+}
+
+static void pg_add(void) {
+    char title[96];
+    u32 count = add_rows(), first = selection > 6U ? selection - 6U : 0U;
+    pg_middle(&pg_mid, 360, 24, pg_item_title(add_item, title, sizeof(title)), PG_INK, 600);
+    for (u32 i = first; i < count && i < first + 7U; i++) {
+        int y = 68 + (int)(i - first) * 44;
+        pg_line(y, i == selection, 0, pg_item_title(item_on_row(i), title, sizeof(title)));
+        if (add_row_is_member(i)) pg_icon(576, y, PI_STAR, 20, 0xffe066U, 256U);
+    }
+}
+
+static void pg_choose(void) {
+    char title[96], value[64], head[32];
+    const char *note;
+    pg_middle(&pg_mid, 360, 60, pg_item_title(choices.item, title, sizeof(title)), PG_INK, 600);
+    for (u32 row = 0U; row < CHOICES_ROWS; row++)
+        pg_line(150 + (int)row * 60, row == selection,
+                pg_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head), 0),
+                pg_case(row ? choices_power_text() : choices_core_text(), value, sizeof(value), 0));
+    note = choices_note();
+    if (note) pg_middle(&pg_small, 360, 280, pg_case(note, title, sizeof(title), 1), PG_FAINT, 640);
+}
+
+/* The whole screen as it stands, into pg_back. */
+static void pg_scene(u32 lift, u32 leaving, u32 left_row) {
+    pg_paper();
+    if (view == VIEW_SEARCH) {
+        pg_search();
+        pg_footer_hints();
+        return;
+    }
+    if (view == VIEW_ADD) pg_add();
+    else if (view == VIEW_CHOICES) pg_choose();
+    else if (pg_open) pg_opened();
+    else pg_wall(lift, leaving, left_row);
+    pg_foot();
+    pg_footer_hints();
+    pg_queued(pg_panel() || pg_open ? 362 : 358);
+}
+
+/* ---- on to the screen ---- */
+
+static inline void pg_row_out(int y, const u32 *from) {
+    const u64 *in = (const u64 *)from;
+    volatile u64 *out = (volatile u64 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
+    for (u32 n = PW / 2U; n; n -= 4U, in += 4, out += 4) {
+        xrgb_quad a = ((const xrgb_quad *)in)[0], b = ((const xrgb_quad *)in)[1];
+        ((volatile xrgb_quad *)out)[0] = a;
+        ((volatile xrgb_quad *)out)[1] = b;
+    }
+}
+
+/* How far a movement has come, 0 to 256, quick at first. */
+static u32 pg_eased(u64 now, u32 long_ms) {
+    u32 t = (u32)(now - pg_at.started), left;
+    if (!long_ms || t >= long_ms) return 256U;
+    left = 256U - t * 256U / long_ms;
+    return 256U - (left * left * left >> 16);
+}
+
+static u32 pg_length(void) {
+    return pg_at.kind == PG_MOVE ? PG_MOVE_MS : pg_at.kind == PG_SLIDE ? PIGEON_SLIDE_MS
+           : pg_at.kind == PG_STILL ? 0U : PIGEON_ZOOM_MS;
+}
+
+/* The frame of now: the finished screen, or a step of the way to it. */
+static void pg_put(void) {
+    static u32 line[PW] __attribute__((aligned(16)));
+    u32 t = pg_eased(boot_ms(), pg_length()), wait = 0U;
+    if (t >= 256U) pg_at.kind = PG_STILL;
+    (void)sys_ioctl(fb_fd, FBIO_WAIT_VSYNC, &wait);
+    BIRD_PROFILE_RECTANGLE(0, 0, PW, PH);
+    if (pg_at.kind == PG_SLIDE) {
+        /* The pages move side by side; the perch and what is under it stay. */
+        int gone = (int)(t * PW / 256U), sign = pg_at.direction ? -1 : 1;
+        for (int y = 0; y < PH; y++) {
+            if (y < PG_GRID_TOP || y >= PG_GRID_END) {
+                pg_row_out(y, pg_back + (u32)y * PW);
+                continue;
+            }
+            for (int x = 0; x < PW; x++) {
+                int was = x + sign * gone;
+                line[x] = was >= 0 && was < PW ? pg_from[y * PW + was]
+                                               : pg_back[y * PW + was - sign * PW];
+            }
+            pg_row_out(y, line);
+        }
+    } else if (pg_at.kind == PG_ZOOM_IN || pg_at.kind == PG_ZOOM_OUT) {
+        /* One screen stands still, the other grows out of a compartment or
+         * shrinks back into it. */
+        int in = pg_at.kind == PG_ZOOM_IN;
+        const u32 *still = in ? pg_from : pg_back, *small = in ? pg_back : pg_from;
+        u32 s = in ? t : 256U - t;
+        struct pg_rect r = pg_at.rect;
+        int x0 = r.x - (int)((u32)r.x * s >> 8), y0 = r.y - (int)((u32)r.y * s >> 8);
+        int w = r.w + (int)((u32)(PW - r.w) * s >> 8), h = r.h + (int)((u32)(PH - r.h) * s >> 8);
+        int radius = (int)(18U * (256U - s) >> 8);
+        u32 step_x = ((u32)PW << 16) / (u32)w, step_y = ((u32)PH << 16) / (u32)h;
+        for (int y = 0; y < PH; y++) {
+            const u32 *under = still + (u32)y * PW;
+            if (y < y0 || y >= y0 + h) {
+                pg_row_out(y, under);
+                continue;
+            }
+            int dy = y - y0 < radius ? y - y0 : y0 + h - 1 - y < radius ? y0 + h - 1 - y : -1;
+            int inset = dy < 0 ? 0
+                : radius - (int)pg_root((u32)(radius * radius - (radius - dy) * (radius - dy)));
+            const u32 *source = small + ((u32)(y - y0) * step_y >> 16) * PW;
+            for (int x = 0; x < PW; x++) line[x] = under[x];
+            for (int x = x0 + inset; x < x0 + w - inset; x++)
+                line[x] = source[(u32)(x - x0) * step_x >> 16];
+            pg_row_out(y, line);
+        }
+    } else {
+        for (int y = 0; y < PH; y++) pg_row_out(y, pg_back + (u32)y * PW);
+    }
+    framebuffer_barrier();
+}
+
+static int pg_screen(void) {
+#ifdef PIGEON_GUEST /* tools/frontend/check.py: an emulated screen of the same shape */
+    if (fb_fix.line_length == RG34XX_FB_STRIDE && fb_var.bits_per_pixel == 32U)
+        framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
+#endif
+    return framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888;
+}
+
+/* A new frame after anything changed: what kind of movement leads to it. 0:
+ * this framebuffer is not the handheld's, and the plain menu draws itself. */
+static int look_frame(void) {
+    u32 code, depth;
+    u64 now = boot_ms();
+    if (!pg_screen()) return 0;
+    pg_read_clock();
+    /* Gone elsewhere: the open compartment closes by itself. */
+    if (pg_open && (pg_code() != pg_open_code || selection != pg_open_row)) pg_open = 0;
+    code = pg_code();
+    depth = pg_depth();
+    if (pg_shown && (code != pg_at.code || depth != pg_at.depth ||
+                     selection / PG_CELLS != pg_at.row / PG_CELLS)) {
+        for (u32 i = 0U; i < PW * PH; i++) pg_from[i] = pg_back[i];
+        if (code == pg_at.code && depth == pg_at.depth) {
+            u32 pages = (current_count() + PG_CELLS - 1U) / PG_CELLS;
+            u32 old = pg_at.row / PG_CELLS, page = selection / PG_CELLS;
+            /* Which way: round the end still goes on. */
+            pg_at.direction = pages > 2U && !page && old + 1U == pages ? 0U
+                              : pages > 2U && !old && page + 1U == pages ? 1U : page < old;
+            pg_at.kind = PG_SLIDE;
+        } else {
+            int in = depth >= pg_at.depth;
+            pg_at.kind = in ? PG_ZOOM_IN : PG_ZOOM_OUT;
+            pg_at.rect = pg_cell(in ? pg_at.row : selection);
+        }
+        pg_at.started = now - PG_FRAME_MS; /* the first frame already shows it */
+    } else if (pg_shown && selection != pg_at.row && !pg_open && !pg_panel()) {
+        pg_at.from_row = pg_at.row;
+        pg_at.kind = PG_MOVE;
+        pg_at.started = now - PG_FRAME_MS;
+    }
+    pg_at.code = code, pg_at.depth = depth, pg_at.row = selection, pg_at.open = (u32)pg_open;
+    if (pg_at.kind == PG_MOVE) {
+        u32 t = pg_eased(now, PG_MOVE_MS);
+        pg_scene(t, 256U - t, pg_at.from_row);
+    } else {
+        pg_scene(256U, 0U, 0U);
+    }
+    pg_put();
+    pg_shown = 1;
+    pending_render_invalid = 0U;
+    displayed_charging_state = charging_state;
+    displayed_battery_percent = battery_percent;
+    return 1;
+}
+
+/* Before anything can be chosen: the paper and the perch. */
+static int look_startup(void) {
+    if (!pg_screen()) return 0;
+    pg_paper();
+    pg_round((struct pg_rect){24, 376, 672, 3}, 1, 0xc3c8ceU, 0xc3c8ceU, 256U);
+    pg_icon(262, 406, PI_BIRD, 38, PG_INK, 256U);
+    for (int y = 0; y < PH; y++) pg_row_out(y, pg_back + (u32)y * PW);
+    pending_render_invalid = 0U;
+    framebuffer_barrier();
+    return 1;
+}
+
+/* Where the D-pad goes on the wall. 1: it moved *steps in *direction (0 steps:
+ * nothing is there). 0: not ours, the launcher's own meaning holds. */
+static int look_move(u32 code, int *direction, u32 *steps) {
+    u32 count = current_count(), cell = selection % PG_CELLS;
+    if (pg_open || pg_panel() || !pg_screen() || !count) return 0;
+    *steps = 1U;
+    if (code == BTN_DPAD_LEFT) *direction = -1;
+    else if (code == BTN_DPAD_RIGHT) *direction = 1;
+    else if (code == BTN_DPAD_UP) {
+        *direction = -1;
+        *steps = cell < PG_COLS ? 0U : PG_COLS;
+    } else if (code == BTN_DPAD_DOWN) {
+        u32 room = count - 1U - selection;
+        *direction = 1;
+        *steps = cell >= PG_CELLS - PG_COLS ? 0U : room >= PG_COLS ? PG_COLS
+                 : selection / PG_COLS < (count - 1U) / PG_COLS ? room : 0U;
+    } else if (code == H700_BTN_TL || code == H700_BTN_TR) {
+        *direction = code == H700_BTN_TL ? -1 : 1;
+        *steps = count > PG_CELLS ? PG_CELLS : 0U;
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
+/* What opens into the whole screen before it happens. */
+static int pg_opens(void) {
+    u32 item = item_on_row(selection);
+    if (!PIGEON_PREVIEW || item_is_locked(item) || pending_replacement == PENDING_REPLACEMENT_CONFIRM)
+        return 0;
+    if (view == VIEW_MENU) {
+        u32 kind = selected_kind();
+        if (row_is_muted(selection) || on_language_row()) return 0;
+        if (kind == MENU_KIND_SETTING || kind == MENU_KIND_POWER) return 1;
+    }
+    return launch_of_item(item).kind != PENDING_LAUNCH_NONE;
+}
+
+/* A, B and the rest where a compartment is open. 1: done here. */
+static int look_press(u32 code, int *redraw) {
+    *redraw = 0;
+    if (pg_panel() || code_state || !pg_screen()) return 0;
+    if (pg_open) {
+        if (code == BTN_SOUTH && pending_replacement != PENDING_REPLACEMENT_CONFIRM) {
+            chime(CHIME_BACK);
+            pg_open = 0;
+            *redraw = 1;
+            return 1;
+        }
+        /* A compartment holds still: only a setting takes left and right. */
+        if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN || code == H700_BTN_TL ||
+            code == H700_BTN_TR || code == H700_BTN_TL2 || code == H700_BTN_TR2)
+            return 1;
+        if ((code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT) && selected_kind() != MENU_KIND_SETTING)
+            return 1;
+        return 0;
+    }
+    if (code == BTN_EAST && pg_opens()) {
+        chime(CHIME_SELECT);
+        pg_open = 1;
+        pg_open_code = pg_code();
+        pg_open_row = selection;
+        *redraw = 1;
+        return 1;
+    }
+    return 0;
+}
+
+static void look_input(void) {}
+
+static int pg_awake(void) { return pg_shown && !saver && !menu_dim_level; }
+
+static u64 look_poll_timeout(u64 timeout_ms) {
+    u64 wait;
+    if (!pg_awake()) return timeout_ms;
+    if (pg_at.kind != PG_STILL) wait = PG_FRAME_MS;
+    else wait = (u64)(61 - pg_seconds() % 60) * 1000UL; /* the clock */
+    return wait < timeout_ms ? wait : timeout_ms;
+}
+
+static void look_service(void) {
+    if (!pg_awake()) return;
+    if (pg_at.kind == PG_MOVE) {
+        u32 t = pg_eased(boot_ms(), PG_MOVE_MS);
+        pg_scene(t, 256U - t, pg_at.from_row);
+        pg_put();
+    } else if (pg_at.kind != PG_STILL) {
+        pg_put();
+    } else {
+        long utc = pg_seconds();
+        if (pg_date_of(utc + pg_offset(utc)).minute != pg_minute) (void)look_frame();
+    }
+}
