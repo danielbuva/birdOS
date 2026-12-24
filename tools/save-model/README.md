@@ -90,6 +90,8 @@ so a step with many writes needs more than 16 GB.
 
 ## Assumed or left out
 
+- A game that crashed or was killed leaves an empty `unsaved-ID` folder, and every ordinary power off is then refused until
+  a restart by force. The model and the recorder take that folder away, so they say nothing about a power off after a crash.
 - One game, one automatic state, one battery file. Slots are only remembered, not loaded.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Claims are ordered by the times of their files, so a clock set back in between could misorder them.
