@@ -117,6 +117,16 @@ class SourceBundle(Repo):
         again = self.make("again")
         self.assertEqual(sorted(made.rows), sorted(again.rows))
 
+    def test_an_app_made_from_ubuntu_libraries_needs_their_list(self):
+        app = self.repo/"apps/web"
+        app.mkdir(parents=True)
+        (app/"sysroot.sh").write_text("DAY=20260101T000000Z\n")
+        (app/"app.tsv").write_text("birdapp\t1\n")
+        for args in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.org",
+                                     "-c", "commit.gpgsign=false", "commit", "-qm", "app"]):
+            subprocess.run(["git", "-C", str(self.repo), *args], check=True, stdout=subprocess.DEVNULL)
+        self.assertIn("web/Ubuntu sources", "\n".join(self.make(apps=["web"]).missing))
+
     def test_what_is_absent_is_named(self):
         (self.inputs/"engine.tgz").write_bytes(b"changed")
         (self.legal/"sources/zlib-1/zlib.tar").unlink()
@@ -162,6 +172,16 @@ class SourceBundle(Repo):
         for row in libraries:
             files = locked.compat_files(sources, row["source"], row["version"])
             self.assertTrue([n for n in files if ".orig." not in n and not n.endswith(".dsc")], row)
+
+
+class Apps(unittest.TestCase):
+    def test_go_modules_follow_go_mod(self):
+        mod = ("module x\nrequire a.org/b v1.2.0\nrequire (\n\tc.org/d v1.0.0 // indirect\n)\n"
+               "replace a.org/b v1.1.0 => e.org/f v1.1.1\nreplace c.org/d => ./local\n")
+        sums = "a.org/b v1.2.0 h1:aaa=\na.org/b v1.2.0/go.mod h1:bbb=\n"
+        # A replacement of another version does not apply, and a local folder
+        # is already part of the program's own source.
+        self.assertEqual(list(bundle.go_modules(mod, sums)), [("a.org/b", "v1.2.0", "h1:aaa=")])
 
 
 class Notices(Repo):
