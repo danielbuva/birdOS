@@ -11,6 +11,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -321,6 +322,16 @@ def main():
             assert all(want <= got for want, got in zip((0.1, 0.2, 0.4, 0.5, 0.5), pauses)), pauses
             again_after = at[6] - int((root / "settled").read_text()) / 1e9
             assert 0.1 <= again_after < 0.4, again_after
+
+            # A stray TERM brings it back, a stop does not.
+            wait_for(lambda: len(lines(root / "stays")) == 1, "stays")
+            time.sleep(0.1)
+            os.kill(int(lines(root / "stays")[0]), signal.SIGTERM)
+            wait_for(lambda: len(lines(root / "stays")) == 2, "the start after a stray TERM")
+            assert systemctl("stop", "stays").returncode == 0
+            wait_for(lambda: ask("state stays").startswith("stopped"), "a stop that lasts")
+            time.sleep(0.3)
+            assert len(lines(root / "stays")) == 2 and ask("state stays").startswith("stopped")
 
             # A restart ends the old one, and its clean-up, before the new one starts.
             wait_for(lambda: len(lines(root / "single")) == 1, "single")
