@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""The early start with the data partition opened beside the release check (two_lines.py).
+"""The early start with the data partition opened beside the release check (two_lines.py) and with bird/ in one file (packed.py).
 
-usage: check-two-lines.py [--only NAME,...] [--times N] [--keep DIR] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
+usage: check-two-lines.py [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
 
 Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
-programs, release loader and hooks, once with today's post-flash.sh and once with
-both lines, on the same card. SYSTEM is a small stand-in whose PID 1 reports what it finds.
-Both have to arrive with the same mounts. A damaged release, and every step of
-the data partition that can fail, has to stop both with the same reason, with
+programs, release loader and hooks, on the same card in these forms: one (today's), both
+(both lines), pack (bird.sqfs), pack-both, and pack-shell, where the native check is
+missing and the shell has to check and mount the pack. SYSTEM is a small stand-in whose PID 1 reports what it finds.
+All have to arrive with the same mounts. A damaged release, and every step of
+the data partition that can fail, has to stop all with the same reason, with
 nothing left mounted and PID 1 never started. --times compares the marks
 of N starts each, with the emulated card's own speed. They show order and
 a rough gain, not the handheld's times.
@@ -17,6 +18,7 @@ static AArch64 one. INIT_SCRIPTS is the folder of ROCKNIX's initramfs scripts at
 the pinned commit, with init and functions.
 """
 import argparse
+import concurrent.futures
 import gzip
 import hashlib
 import os
@@ -33,6 +35,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ROCK, STOCK = ROOT/"kernel/rocknix", ROOT/"kernel/rocknix/stock-root"
 sys.path.insert(0, str(ROCK/"provision"))
 sys.path.insert(0, str(ROCK))
+import packed
 import two_lines
 from release_verify import RUNTIME_FILES
 sys.path.insert(0, str(ROOT/"tools/system"))
@@ -54,6 +57,7 @@ sync; poweroff -f
 """
 PID1 = """#!/usr/bin/busybox sh
 export PATH=/usr/bin:/usr/sbin
+echo "bird-handoff mark=pid1" >/dev/kmsg
 exec >/dev/ttyS0 2>&1
 echo "PID1 $$"
 while read -r id parent dev root at options rest; do echo "MOUNT $at $root $options ${rest#* - }"; done </proc/self/mountinfo
@@ -63,6 +67,13 @@ cat /run/bird/boot-watchdog-disarmed
 sed 's/^/MENU /' /run/bird/initramfs-launcher.log
 ls -l /run/bird
 dmesg | grep -E 'bird-(init|handoff)|bird mount_storage|error|EXT4-fs|SQUASHFS|exfat' | sed 's/^/LOG /'
+for f in bird-launcher supervisor.sh bird-device-contract.tsv launcher-base.xrgb; do sha256sum "/flash/bird/$f"; done | sed 's/^/SUM /'
+ls -l /flash/bird/supervisor.sh | sed 's/^/MODE /'
+for d in /sys/block/loop*/loop; do echo "LOOP $(cat "$d/backing_file") $(cat "$d/dio") $(cat "$d/../ro")"; done
+sh -c 'echo x >/flash/bird/supervisor.sh' 2>/dev/null && echo WROTE
+echo "OVERLAYS $(readlink /run/kernel-overlays) $(cat /run/overlays-script 2>/dev/null)"
+sleep 1; echo "EARLY FILES LEFT $(sed -n 's/^Shmem: *//p' /proc/meminfo)"
+wait; for p in /proc/[0-9]*/stat; do read -r pid name state rest <"$p"; [ "$state" = Z ] && echo "ZOMBIE $name"; done
 echo END; sync; poweroff -f
 """
 
@@ -129,13 +140,13 @@ class Bench:
         recipe = "set -e\nfail() { echo \"$1\" >&2; exit 1; }\n" + text[start:end] + "mv \"$PAYLOAD/init.ordered\" \"$PAYLOAD/init\"\n"
         (root/"etc").rmdir()
         run("bash", "-c", recipe, env=dict(os.environ, PAYLOAD=str(root), OFFICIAL_INIT=str(official), SOURCE_OVERLAY="1"))
-        for name in ("bird-early.sh", "bird-overlay-base.sh", "bird-card-mode.sh", "bird-card-update.sh",
+        for name in ("bird-early.sh", "bird-card-mode.sh", "bird-card-update.sh",
                      "bird-card-apply.sh", "bird-release-loader.sh"):
             put(root, name, (STOCK/name).read_text().replace("=v0.0.0-unbuilt", "="+RELEASE), 0o755)
         (root/"init").chmod(0o755)
         shutil.copy(ROOT/"launcher/bird-launcher.c", self.work)
         self.programs = {}
-        for name in ("early-launcher", "bird-early-fifo", "bird-card-keys", "bird-sha256", "bird-release-verify-source", "bird-wait-tf1"):
+        for name in ("early-launcher", "bird-early-fifo", "bird-card-keys", "bird-sha256", "bird-release-verify-source", "bird-wait-tf1", "bird-hand-over"):
             out = root/"opt/bird"/{"early-launcher": "bird-launcher"}.get(name, name.replace("-source", ""))
             run("sh", LOCAL, "--build", name, "--object", self.work/"o", "--output", out,
                 env=dict(os.environ, CLANG=shutil.which("clang"), LLD=shutil.which("ld.lld"),
@@ -157,6 +168,11 @@ class Bench:
             path.chmod(0o755)
         self.initrd = self.work/"initrd"
         self.initrd.write_bytes(archive(root))
+        # The shell's own lines stand in for both programs.
+        for name in ("bird-release-verify", "bird-hand-over"):
+            (root/"opt/bird"/name).rename(self.work/name)
+        self.shell = self.work/"initrd-shell"
+        self.shell.write_bytes(archive(root))
 
     def system(self):
         root = self.work/"system"
@@ -169,11 +185,11 @@ class Bench:
             if name != "busybox":
                 (root/"usr/bin"/name).symlink_to("busybox")
         (root/"usr/lib/kernel-overlays/base/lib/modules/7.0.11").mkdir(parents=True)
-        put(root, "usr/sbin/kernel-overlays-setup", "#!/bin/sh\n", 0o755)
+        put(root, "usr/sbin/kernel-overlays-setup", "#!/bin/sh\necho script >/run/overlays-script\n", 0o755)
         put(root, "usr/lib/systemd/systemd", PID1, 0o755)
         run("mksquashfs", root, self.work/"SYSTEM", "-quiet", "-no-progress", "-comp", "gzip", "-all-root", stdout=subprocess.DEVNULL)
 
-    def card(self, name, both, change):
+    def card(self, name, form, change):
         """One card with a complete release, then what the case damages."""
         work = self.work/name
         shutil.rmtree(work, ignore_errors=True)
@@ -192,7 +208,7 @@ class Bench:
             path.write_text((STOCK/path.name).read_text().replace("MUOS/runtime/ROCKNIX-STORAGE", STORAGE)
                             .replace("/dev/mmcblk0p6", "/dev/mmcblk0p2"))
         composed.bind_inputs(hook)
-        if both:
+        if "both" in form:
             two_lines.apply(hook, mount)
         zero = "0"*64
         rows = ["schema\tbird-deploy-v1", f"release\t{RELEASE}", "target-mode-policy\tfat-capability",
@@ -201,6 +217,10 @@ class Bench:
                 "artifact\tcatalog\tlauncher/catalog.generated.h\t"+zero]
         rows += [f"input\t{x}\t644\t1\t{zero}\ttest" for x in sorted(composed.INPUT_PATHS)]
         rows += [f"file\t{p.relative_to(card)}\t644\t{p.stat().st_size}\t{sha(p)}" for p in sorted(card.rglob("*")) if p.is_file()]
+        if "pack" in form:
+            rows = [r.split("\t") for r in rows]
+            packed.make(card, rows, lambda p: (p.stat().st_size, sha(p)))
+            rows = ["\t".join(r) for r in rows]
         put(card, "deploy-manifest.tsv", "".join(r+"\n" for r in rows))
         put(card, ".complete", sha(card/"deploy-manifest.tsv")+"\n")
         (boot/"bird").mkdir()
@@ -274,29 +294,69 @@ class Bench:
         return (done.stdout + b"".join(records[-1:])).decode(errors="replace")
 
 def flip(path):
+    if path.parent.name == "bird" and not path.exists():  # In the pack.
+        path = path.parent.parent/packed.PACK
     body = bytearray(path.read_bytes())
     body[len(body)//2] ^= 1
     path.write_bytes(body)
 
 
+def own_firmware(image):
+    for command in ("mkdir .config", "mkdir .config/firmware", "write /dev/null .config/firmware/own.bin"):
+        run("debugfs", "-w", "-R", command, image, stderr=subprocess.DEVNULL)
+
+
+def handed_over(text, script):
+    """Who made the link for modules, and that the early archive's files are gone from memory. What stays is the running menu."""
+    link = "OVERLAYS  script" if script else "OVERLAYS /usr/lib/kernel-overlays/base/lib "
+    left = re.search(r"^EARLY FILES LEFT (\d+) kB$", text, re.M)
+    return bool(re.search(rf"^{link}$", text, re.M) and left and int(left[1]) < 800 and "ZOMBIE" not in text)
+
+
+def lose(path):
+    (path if path.exists() else path.parent.parent/packed.PACK).unlink()
+
+
+def cut(card):
+    path = card/"bird/launcher-base.xrgb"
+    os.truncate(path if path.exists() else card/"launcher-base.xrgb", 1000)
+
+
+DAMAGED = "runtime checksum mismatch: bird/supervisor.sh", "runtime checksum mismatch: bird.sqfs"
+FORMS = ("one", "both", "pack", "pack-both", "pack-shell")
 CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
-    "damaged-file": (lambda card, data: flip(card/"bird/supervisor.sh"), "runtime checksum mismatch: bird/supervisor.sh"),
+    "own-firmware": (lambda card, data: own_firmware(data/STORAGE), None),
+    "damaged-file": (lambda card, data: flip(card/"bird/supervisor.sh"), DAMAGED),
     "damaged-mount-storage": (lambda card, data: flip(card/"mount-storage.sh"), "runtime checksum mismatch: mount-storage.sh"),
-    "missing-file": (lambda card, data: (card/"bird/supervisor.sh").unlink(), "missing runtime file: bird/supervisor.sh"),
+    "missing-file": (lambda card, data: lose(card/"bird/supervisor.sh"),
+                     ("missing runtime file: bird/supervisor.sh", "release structure invalid")),
+    "short-background": (lambda card, data: cut(card), "launcher-base.xrgb"),
     "no-system": (lambda card, data: (data/f"Bird/runtime/{RELEASE}/ROCKNIX-SYSTEM").unlink(), "bird-system: Missing"),
     "no-storage": (lambda card, data: (data/STORAGE).unlink(), "bird-storage: Missing"),
     "damaged-namespace": (lambda card, data: put(data, "Bird/namespace-v1.tsv", "state\tcommitted\n"), "mount_storage failed closed"),
     "no-games-folder": (lambda card, data: shutil.rmtree(data/"ROMS"), "mount_storage failed closed"),
     "damaged-storage": (lambda card, data: put(data, STORAGE, bytes(MIB)), "reason=boot-step-failed"),
     "damaged-file-and-storage": (lambda card, data: (flip(card/"bird/supervisor.sh"), put(data, STORAGE, bytes(MIB))),
-                                 "runtime checksum mismatch: bird/supervisor.sh"),
+                                 DAMAGED),
 }
 
 
 def mounts(text):
     """Mounts without what a second start may name in another way."""
-    return sorted(re.sub(r"/dev/loop\d+", "/dev/loop", x) for x in re.findall(r"^MOUNT (.*)$", text, re.M))
+    found = sorted(re.sub(r"size=\d+k,nr_inodes=\d+", "size", re.sub(r"/dev/loop\d+", "/dev/loop", x)) for x in re.findall(r"^MOUNT (.*)$", text, re.M))
+    return [x for x in found if not x.startswith("/flash/bird")]
+
+
+def same_files(text, form):
+    """What stands at /flash/bird: the same bytes, nothing to write to, the pack read through memory."""
+    if len(re.findall(r"^SUM ", text, re.M)) != 4 or "WROTE" in text or not re.search(r"^MODE -rwxr-xr-x", text, re.M):
+        return False
+    if "pack" not in form:
+        return True
+    return bool(re.search(r"^LOOP /\S*bird\.sqfs 0 1$", text, re.M) and
+                re.search(r"^MOUNT /flash/bird / ro,nosuid,nodev,noatime \S*.*squashfs", text, re.M) and
+                re.search(r"^MOUNT /flash/bird/launcher-base\.xrgb /bird-releases/\S+/launcher-base\.xrgb ", text, re.M))
 
 
 def marks(text):
@@ -315,11 +375,13 @@ stat switch_root sync tail tee test touch tr true umount uname usleep vi wc""".s
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only")
+    parser.add_argument("--forms", default=",".join(FORMS))
     parser.add_argument("--times", type=int, default=0)
     parser.add_argument("--keep", type=Path)
     for name in ("qemu", "image", "dtb", "busybox", "dosfstools", "scripts"):
         parser.add_argument(name, type=lambda x: Path(x).resolve())
     args = parser.parse_args()
+    forms = args.forms.split(",")
     with tempfile.TemporaryDirectory(prefix="bird-two-lines.") as folder:
         work = args.keep.resolve() if args.keep else Path(folder)
         shutil.rmtree(work, ignore_errors=True)
@@ -328,36 +390,40 @@ def main():
         for name in args.only.split(",") if args.only else CASES:
             change, reason = CASES[name]
             seen = {}
-            for both in (False, True):
-                image = bench.card(f"{name}-{'both' if both else 'one'}", both, change)
-                text = bench.start(image, bench.initrd, 120)
-                notes = bench.left(image)
+            def one(form):
+                image = bench.card(f"{name}-{form}", form, change)
+                text = bench.start(image, bench.shell if form.endswith("shell") else bench.initrd, 120)
+                return form, image, text, bench.left(image)
+            with concurrent.futures.ThreadPoolExecutor(min(len(forms), os.cpu_count())) as pool:
+                started = list(pool.map(one, forms))
+            for form, image, text, notes in started:
                 (image.parent/"notes").write_text(notes)
                 if reason is None:
                     good = all(re.search(rf"{x}$", text, re.M) for x in ("PID1 1", "FOLDERS", "WRITABLE",
-                                                                          "storage-anchor-ready", "END"))
-                    seen[both] = mounts(text)
+                                                                          "storage-anchor-ready", "END")) and \
+                        same_files(text, form) and handed_over(text, form.endswith("shell") or name == "own-firmware")
+                    seen[form] = mounts(text), re.findall("^SUM (.*)$", text, re.M)
                 else:
-                    good = "PID1" not in text and reason in notes
-                    seen[both] = sorted(x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
+                    good = "PID1" not in text and any(x in notes for x in ([reason] if isinstance(reason, str) else reason))
+                    seen[form] = sorted(x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
                 if not good:
                     failed.append(image.parent.name)
                 print(f"{'ok  ' if good else 'FAIL'} {image.parent.name}", flush=True)
-            if seen[False] != seen[True]:
-                print(f"FAIL {name}: not the same mounts\n  one   {seen[False]}\n  both  {seen[True]}")
+            if any(x != seen[forms[0]] for x in seen.values()):
+                print(f"FAIL {name}: not the same mounts", *(f"  {k:10} {v}" for k, v in seen.items()), sep="\n")
                 failed.append(name)
         if args.times:
             table = {}
-            for both in (False, True):
-                image = bench.card(f"time-{'both' if both else 'one'}", both, lambda card, data: None)
+            for form in forms:
+                image = bench.card(f"time-{form}", form, lambda card, data: None)
                 runs = []
                 for _ in range(args.times):
                     run("cp", "--sparse=always", image, image.with_name("run"))
-                    runs.append(marks(bench.start(image.with_name("run"), bench.initrd, 600, slow=True)))
-                table[both] = {k: statistics.median(r[k] for r in runs) for k in runs[0] if all(k in r for r in runs)}
-            print(f"{'mark, ms':24}{'one':>8}{'both':>8}")
-            for key in dict.fromkeys([*table[False], *table[True]]):
-                print(f"{key:24}" + "".join(f"{table[b][key]:8.1f}" if key in table[b] else "       -" for b in (False, True)))
+                    runs.append(marks(bench.start(image.with_name("run"), bench.shell if form.endswith("shell") else bench.initrd, 600, slow=True)))
+                table[form] = {k: statistics.median(r[k] for r in runs) for k in runs[0] if all(k in r for r in runs)}
+            print(f"{'mark, ms':24}" + "".join(f"{x:>11}" for x in forms))
+            for key in dict.fromkeys(k for x in table.values() for k in x):
+                print(f"{key:24}" + "".join(f"{table[x][key]:11.1f}" if key in table[x] else "          -" for x in forms))
         print("PASS" if not failed else "FAILED: "+", ".join(failed))
         sys.exit(bool(failed))
 

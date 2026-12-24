@@ -3,11 +3,13 @@
 
 Builds a release folder, damages it in many single ways, and for each runs the
 shell-only loader and hook (the authority), the native program alone, and the
-loader with the native program in front. Host build; the device build is run
+loader with the native program in front. A second round does the same to a
+release with bird.sqfs (docs/BIRD_PACK.md). Host build; the device build is run
 under qemu-user for refusals only, since it needs the kernel's AF_ALG.
 """
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,7 @@ ZERO = "0" * 64
 INPUTS = """KERNEL dtb.img ROCKNIX-SYSTEM ROCKNIX-STORAGE usr/bin/autostart initramfs/init rocknix-singleadc-joypad.ko
 initramfs/busybox PortMaster.zip PortMaster/pugwash PortMaster/PortMaster.sh PortMaster/mod_ROCKNIX.txt
 PortMaster/funcs.txt PortMaster/harbourmaster""".split()
+PICTURE = Path("bird/launcher-base.xrgb")
 flash, release = tmp / "flash", tmp / "flash/bird-releases/dev-current"
 data = tmp / "data"
 
@@ -31,7 +34,7 @@ SHELL = r'''
 BIRD_HOST_TEST_MODE=1 BIRD_FLASH_ROOT=$FLASH BIRD_DATA_DEVICE=/dev/bird-test BIRD_DATA_MOUNT=$DATA
 BIRD_SYSTEM_REL=Bird/runtime/dev-current/ROCKNIX-SYSTEM BIRD_STORAGE_REL=MUOS/runtime/ROCKNIX-STORAGE
 BIRD_LOADER_FLASH=$FLASH BIRD_LOADER_CMDLINE=$FLASH/../cmdline BIRD_LOADER_RELEASE=dev-current BIRD_LOADER_BUSYBOX=
-mount() { :; }; umount() { :; }; sync() { :; }
+mount() { printf '%s\n' "$*" >>"$FLASH/../mounts"; }; umount() { :; }; sync() { :; }
 error() { printf '%s\n' "$2" >"$FLASH/../failure"; return 1; }
 . "$LOADER"
 '''
@@ -41,7 +44,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def fixture():
+def fixture(pack=False):
     for folder in (flash, data):
         shutil.rmtree(folder, ignore_errors=True)
     (release / "bird/sub").mkdir(parents=True)
@@ -70,6 +73,19 @@ def fixture():
                        ("bird/launcher-base.xrgb", "644")):
         path = release / name
         lines.append(f"file\t{name}\t{mode}\t{path.stat().st_size}\t{sha(path)}")
+    if not pack:
+        return lines
+    # What packed.make() leaves. No check opens the pack, so any bytes will do.
+    for name, body in (("bird.sqfs", os.urandom(50001)), (PICTURE.name, None)):
+        if body is None:
+            os.replace(release / PICTURE, release / name)
+        else:
+            (release / name).write_bytes(body)
+    shutil.rmtree(release / "bird")
+    lines = [re.sub("^file\tbird/", "packed\tbird/", l) for l in lines if not l.startswith(("dir\t", "file\t" + str(PICTURE)))]
+    for name in ("bird.sqfs", PICTURE.name):
+        path = release / name
+        lines.append(f"file\t{name}\t644\t{path.stat().st_size}\t{sha(path)}")
     return lines
 
 
@@ -84,6 +100,7 @@ def shell(with_native):
     if with_native:
         env["BIRD_LOADER_VERIFY"] = str(native)
     (tmp / "failure").unlink(missing_ok=True)
+    (tmp / "mounts").unlink(missing_ok=True)
     (flash / "bird-loader-failure.txt").unlink(missing_ok=True)
     done = subprocess.run(["bash", "-c", SHELL], env=env, capture_output=True)
     reason = (tmp / "failure").read_text() if (tmp / "failure").exists() else ""
@@ -97,14 +114,15 @@ def alone(program=None):
         return False
     size, digest = hook.stdout.split()
     assert (int(size), digest) == ((release / "post-flash.sh").stat().st_size, sha(release / "post-flash.sh"))
-    return subprocess.run([*program, "runtime", str(release), "dev-current", size, digest]).returncode == 0
+    return subprocess.run([*program, "runtime", str(release), "dev-current", size, digest, str(flash / "bird")]).returncode == 0
 
 
 cases = []
+packed = False
 
 
 def case(name, lines=None, ending="\n", after=None):
-    cases.append((name, lines, ending, after))
+    cases.append((name, lines, ending, after, packed))
 
 
 base = fixture()
@@ -145,8 +163,7 @@ def damage(name, change):
     case(name, after=change)
 
 
-PICTURE = "bird/launcher-base.xrgb"
-for name in ("post-flash.sh", "mount-storage.sh", "bird/bird-device-contract.tsv", "bird/tool", "bird/sub/deep.bin", PICTURE):
+for name in ("post-flash.sh", "mount-storage.sh", "bird/bird-device-contract.tsv", "bird/tool", "bird/sub/deep.bin", str(PICTURE)):
     def flip(path=name):
         blob = bytearray((release / path).read_bytes())
         blob[len(blob)//2] ^= 1
@@ -174,16 +191,57 @@ for name, text in (("empty", ""), ("upper case", None), ("two newlines", "\n\n")
 damage(".complete missing", lambda: (release / ".complete").unlink())
 damage("selector names another release", lambda: (tmp / "cmdline").write_text("bird_release=dev-other\n"))
 
-HARMLESS = ("extra file in bird (not in the manifest)", ".complete: no newline", ".complete: two newlines")
+# The same for a release with one pack. What the two forms share is done above.
+packed = True
+plain, base = base, fixture(True)
+zero = f"644\t1\t{ZERO}"
+case("pack: intact")
+for i, line in enumerate(base):
+    kind, name = line.split("\t")[:2]
+    if kind not in ("file", "packed"):
+        continue
+    label = f"pack: line {i} ({kind} {name})"
+    case(f"{label} dropped", base[:i] + base[i+1:])
+    case(f"{label} twice", base[:i+1] + base[i:])
+    case(f"{label} as the other kind", base[:i] + [line.replace(kind, {"file": "packed", "packed": "file"}[kind], 1)] + base[i+1:])
+    for f, value in ((1, "../x"), (1, "bird/"), (1, "other"), (2, "9"), (3, "01"), (3, "x"), (4, "0" * 63), (4, "X" * 64)):
+        fields = line.split("\t")
+        case(f"{label} field {f} {value[:8]}", base[:i] + ["\t".join(fields[:f] + [value] + fields[f+1:])] + base[i+1:])
+    case(f"{label} other digest", base[:i] + [line[:-1] + ("0" if line[-1] != "0" else "1")] + base[i+1:])
+case("pack: rows of a folder", plain)
+case("pack: a file beside it", base + [f"file\tbird/x\t{zero}"])
+case("pack: background inside", base + [f"packed\t{PICTURE}\t{zero}"])
+case("pack: no packed rows", [l for l in base if not l.startswith("packed")])
+damage("pack: a folder beside it", lambda: (release / "bird").mkdir())
+for name in ("bird.sqfs", PICTURE.name):
+    def flip(path=name):
+        blob = bytearray((release / path).read_bytes())
+        blob[len(blob)//2] ^= 1
+        (release / path).write_bytes(blob)
+    damage(f"pack: {name}: one bit", flip)
+    damage(f"pack: {name}: one byte more", lambda path=name: (release / path).open("ab").write(b"\n"))
+    damage(f"pack: {name}: cut short", lambda path=name: (release / path).write_bytes((release / path).read_bytes()[:-1]))
+    damage(f"pack: {name}: missing", lambda path=name: (release / path).unlink())
+packed = False
+case("folder: rows of a pack", base)
+
+HARMLESS = ("extra file in bird (not in the manifest)", ".complete: no newline", ".complete: two newlines",
+            "pack: a folder beside it")
 accepted = stricter = 0
-for name, lines, ending, after in cases:
+for name, lines, ending, after, pack in cases:
     results = []
     for run in (lambda: shell(False), lambda: (alone(), ""), lambda: shell(True)):
-        fresh = fixture()
+        fresh = fixture(pack)
         seal(fresh if lines is None else lines, ending)
         if after:
             after()
         results.append(run())
+        mounts = (tmp / "mounts").read_text() if (tmp / "mounts").exists() else ""
+        # Whoever checked the pack has mounted it, and nobody mounts one twice.
+        if pack and results[-1][0] and len(results) != 2:
+            tried = f"{release}/bird.sqfs {flash}/bird\n" in mounts
+            if tried != (len(results) == 1 or not results[1][0]):
+                sys.exit(f"FAIL: {name}: the pack is mounted {'twice' if tried else 'never'}")
     (authority, reason), (fast, _), (combined, combined_reason) = results
     if name == "selector names another release":
         fast = False  # The loader settles the selector before it calls the program.
@@ -193,7 +251,7 @@ for name, lines, ending, after in cases:
         sys.exit(f"FAIL: {name}: with the native check in front the start {'passed' if combined else 'stopped'} "
                  f"({combined_reason.strip()}), the shell alone {'passed' if authority else 'stopped'} ({reason.strip()})")
     # Only the background may differ, at its right size: that is found later.
-    if after and authority != (name == f"{PICTURE}: one bit" or name in HARMLESS):
+    if after and authority != (name == f"{PICTURE}: one bit" or name == f"pack: {PICTURE.name}: one bit" or name in HARMLESS):
         sys.exit(f"FAIL: {name}: the start {'passed' if authority else 'stopped'}")
     accepted += authority
     if authority and not fast:

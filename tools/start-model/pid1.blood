@@ -78,8 +78,9 @@ pub struct R {
     pub no_contract_wait: bool = false,
     /// A proposed guard: bird-run also waits for bird-mounts and seatd.
     pub game_waits_mounts: bool = false,
-    /// A proposed fix: PID 1 powers off even with a process that won't die.
-    pub off_gives_up: bool = false,
+    /// Planted mistake: the power off waits for a process that won't die, as
+    /// it did before PID 1 had a limit.
+    pub no_shutdown_limit: bool = false,
     /// Leave out the gap test-bird-init.py already lists: seatd's socket.
     pub assume_seatd: bool = false,
     /// Broken starts are violations too.
@@ -296,7 +297,7 @@ impl verify.Model<S, A> for M {
             if may && has(m.r.may_fail, ROCKNIX_AUTOSTART) { out.push(A.Silent) }
         }
         if s.shut {
-            let left = if m.r.off_gives_up { s.stopping & ~s.stuck } else { s.stopping | s.stuck }
+            let left = if m.r.no_shutdown_limit { s.stopping | s.stuck } else { s.stopping & ~s.stuck }
             if left == 0u64 { out.push(A.Off) }
             return
         }
@@ -355,6 +356,9 @@ impl verify.Model<S, A> for M {
                 t.made = t.made & ~b
                 if has(on_failure_set() | always_set(), i) { t.restarting = t.restarting | b }
                 else { t.failed = t.failed | b }
+                // What the supervisor started dies with it, a game included,
+                // and bird-scope recover puts the menu back (restart.blood).
+                if i == ESSWAY && (t.game == 2u8 || t.game == 3u8) { t.game = 4u8 }
             },
             A.Restart { i } => {
                 t.restarting = t.restarting & ~bit(i)

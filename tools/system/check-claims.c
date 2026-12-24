@@ -47,7 +47,13 @@ static bool bird_thumbnail_pack(struct screenshot_task_state *s, struct bird_ima
 { (void)s; (void)i; (void)fd; return false; }
 static bool bird_thumbnail_write(const char *p, const struct bird_image *i, const void *d, const char *n)
 { (void)p; (void)i; (void)d; (void)n; return false; }
-static int bird_state_keep(const char *p, int slot) { (void)p; (void)slot; return -1; }
+/* bird-pair.h's: the slot gets a copy, and a card without room refuses it. */
+int bird_state_keep_copy(const char *path, int slot)
+{
+   char to[PATH_MAX_LENGTH + 16];
+   snprintf(to, sizeof(to), "%s%d", path, slot);
+   return bird_save_copy(path, to) ? slot : -1;
+}
 /* The test's states are whole already: "RASTATE" first, the tail last. */
 static bool bird_record_seal(const void *state, size_t *length, struct bird_record *record)
 {
@@ -63,12 +69,13 @@ static bool bird_record_seal(const void *state, size_t *length, struct bird_reco
 #include "bird-handover.h"
 
 static char state[8192], game[PATH_MAX_LENGTH];
+static bool keep_next;
 
 /* One game session leaving, its claim named by `n`. A process of its own, as
  * the save lock is held until the game is gone. */
 static void leave_game(int n, char mark, bool rescue)
 {
-   struct bird_record record = {0};
+   struct bird_record record = { .keep = keep_next, .slot = 1 };
    char id[33];
    snprintf(id, sizeof(id), "%032x", n);
    setenv("INVOCATION_ID", id, 1);
@@ -165,6 +172,28 @@ int main(void)
    assert(resumes() == 'f' && !bird_state_pending(game));
    leave(7, 'g', false);
    assert(!write_claim(7, false) && resumes() == 'g' && "the file again");
+   /* Keeping the state in a slot copies it first: both are whole. */
+   {
+      char slot[PATH_MAX_LENGTH + 16], data[9];
+      struct stat before, after;
+      int fd;
+      snprintf(slot, sizeof(slot), "%s1", game);
+      assert(!stat(game, &before));
+      keep_next = true;
+      leave(8, 'h', false);
+      assert(!write_claim(8, false) && resumes() == 'h');
+      assert((fd = open(slot, O_RDONLY)) >= 0 && read(fd, data, 9) == 9 && data[8] == 'g');
+      close(fd);
+      assert(!stat(slot, &after) && after.st_mtim.tv_sec == before.st_mtim.tv_sec &&
+            after.st_mtim.tv_nsec == before.st_mtim.tv_nsec);
+      /* No room for the copy: the old state stays, the new one in RAM. */
+      assert(!unlink(slot));
+      leave(9, 'i', false);
+      assert(write_claim(9, true) == 74 && resumes() == 'i');
+      assert(access(slot, F_OK));
+      assert((fd = open(game, O_RDONLY)) >= 0 && read(fd, data, 9) == 9 && data[8] == 'h');
+      close(fd);
+   }
    puts("claims: ok");
    return 0;
 }

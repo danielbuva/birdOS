@@ -95,7 +95,7 @@ build = out/("b" + number)
 updates.specialize(out/"guest", out/"scratch", release, build/"boot", build/"runtime",
                    image="console-multilib", rescue_key=keys/"key.pub",
                    apps_key=apps if (apps := keys/"apps.pub").is_file() else None,
-                   release_build=(keys/"release").is_file())
+                   release_build=(keys/"release").is_file(), pack=bool(updates.payload.PACK_BIRD))
 # Start the exact files about to be signed, with their real storage mount.
 updates.start_release(out/"guest", out/"scratch/start", build/"boot", build/"runtime")
 updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows))

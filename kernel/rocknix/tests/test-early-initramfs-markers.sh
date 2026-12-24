@@ -491,26 +491,44 @@ rm "$PAYLOAD/input/event5"
 printf '%s\n' gpio-keys-lid >"$PAYLOAD/name"
 check_keys 0 114 0 'event0/114 event2/114 event4/114'
 
-# Only source overlays insert the optional shortcut. The old path stays
-# intact, between the same handoff boundaries, for every fallback.
+# Only our own system hands over in one program. Whatever it leaves goes
+# through the old lines: all of them, or SYSTEM's overlay script alone.
 (
     old_payload=$PAYLOAD
     PAYLOAD=$old_payload/source-overlay
     mkdir "$PAYLOAD"
-    OFFICIAL_INIT=$old_payload/official
+    # The pinned /init has two lines here that the short one above leaves out.
+    awk '
+        /^# move some special filesystems$/ { print; print "/usr/bin/busybox mount --move /dev /sysroot/dev"; next }
+        /kernel-overlays-setup$/ { print "/usr/bin/busybox rm -fr /tmp"; print ""; print "# setup kernel overlays" }
+        { print }
+    ' "$old_payload/official" >"$PAYLOAD/official"
+    OFFICIAL_INIT=$PAYLOAD/official
     SOURCE_OVERLAY=1
     . "$old_payload/rewrite"
     sh -n "$PAYLOAD/init"
-    grep -Fqx 'if [ -r /bird-overlay-base.sh ] && . /bird-overlay-base.sh && bird_overlay_base /sysroot; then' "$PAYLOAD/init"
-    grep -Fqx '/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup' "$PAYLOAD/init"
-    sed -n 's/.*bird-handoff mark=\([a-z-]*\).*/\1/p' "$PAYLOAD/init" >"$PAYLOAD/markers"
-    cat >"$PAYLOAD/expected" <<'MARKS'
-before-handoff
-before-moves
-overlays-enter
-overlays-direct
-overlays-exit
-switch-root
-MARKS
-    diff -u "$PAYLOAD/expected" "$PAYLOAD/markers"
+    grep -Fqx '[ ! -x /opt/bird/bird-hand-over ] || exec /opt/bird/bird-hand-over /sysroot /usr/lib/systemd/systemd ${INIT_ARGS} ${INIT_UNIT}' "$PAYLOAD/init"
+    sed -n '/mark=before-handoff/,/mark=overlays-exit/p' "$PAYLOAD/init" >"$PAYLOAD/part"
+    echo fi >>"$PAYLOAD/part"
+    cat >"$PAYLOAD/run" <<'RUN'
+printf() { case $1 in *mark=*) set -- "${1#*mark=}"; echo "${1%??}" >>"$OUT" ;; esac; }
+RUN
+    sed -e 's|/opt/bird/bird-hand-over|over_mock|; s|/usr/bin/busybox|busybox_mock|; s|/bird-early.sh|early_mock|' \
+        -e 's|>/[a-z/]*dev/kmsg|>/dev/null|; s|\[ ! -c /sysroot/dev/kmsg \] [|][|] ||' "$PAYLOAD/part" >>"$PAYLOAD/run"
+    for STATUS in 0 1 2 127; do
+        OUT=$PAYLOAD/out STATUS=$STATUS sh -c '
+            : >"$OUT"
+            over_mock() { return "$STATUS"; }
+            busybox_mock() { echo "$*" >>"$OUT"; }
+            early_mock() { echo "early $*" >>"$OUT"; }
+            . "$1"' sh "$PAYLOAD/run"
+        {
+            echo before-handoff
+            [ "$STATUS" -lt 2 ] || printf '%s\n' 'early handoff' before-moves 'mount --move /dev /sysroot/dev' \
+                'mount --move /run /sysroot/run' 'rm -fr /tmp'
+            [ "$STATUS" = 0 ] || printf '%s\n' overlays-enter \
+                'chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup' overlays-exit
+        } >"$PAYLOAD/wanted"
+        diff -u "$PAYLOAD/wanted" "$PAYLOAD/out" || fail "hand-over status $STATUS"
+    done
 )

@@ -18,6 +18,8 @@ from storage_seed import digest, ENV, TREE
 
 # 1 opens the data partition beside the whole release check (two_lines.py). Has run on no handheld.
 TWO_LINES = 0
+# 1 lets a signed build have bird/ as one file (packed.py, docs/BIRD_PACK.md). Has run on no handheld.
+PACK_BIRD = 0
 
 
 def run(*cmd, **kwargs):
@@ -227,12 +229,13 @@ def trust_apps(public, card, rows):
 
 
 def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None, apps_key=None,
-                    release_build=False):
+                    release_build=False, pack=False):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
     rescue_key is a PEM file of the public keys (release and offline spare) a
     layout A release trusts for repairs. release_build is for people: it only
-    changes what a setting is until someone chooses (Auto sleep)."""
+    changes what a setting is until someone chooses (Auto sleep). pack makes
+    bird/ one file as the last step."""
     overlay = work/"overlay"
     init_script = overlay/"bird-init-shell" if (overlay/"bird-init-shell").is_file() else overlay/"init"
     hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
@@ -308,6 +311,9 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
             row[3:5] = [str(path.stat().st_size), digest(path)]
         elif row[0] == "artifact":
             row[3] = digest(header if row[1] == "catalog" else contract)
+    if pack:
+        import packed
+        packed.make(card, rows, lambda path: (path.stat().st_size, digest(path)))
     manifest = card/"deploy-manifest.tsv"
     manifest.write_text("".join("\t".join(r)+"\n" for r in rows))
     (card/".complete").write_text(digest(manifest)+"\n")

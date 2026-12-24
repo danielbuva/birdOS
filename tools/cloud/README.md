@@ -345,6 +345,11 @@ bash tools/cloud/check-cpu-idle-guest.sh IMAGE
 
 No core loses power there, so it says nothing about energy or time.
 
+## Kernel bug checkers
+
+[debug-kernel](debug-kernel/README.md) builds the release's kernel with KASAN and lockdep, or with KCSAN,
+and drives its drivers on the emulated board. Run it for a change to a kernel patch or the gamepad driver.
+
 ## Boot order guest
 
 [h700-qemu.patch](h700-qemu.patch) adds an RG34XX-SP board to QEMU 8.2.2. It

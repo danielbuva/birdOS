@@ -195,7 +195,8 @@ A from memory come before any install.
 **After an installed app was used, an ordinary power off leaves the games partition marked as not cleanly closed**
 (guest, build 18, both variants; the code is the same in 15 and 17). The app's package stays mounted, so the partition can't
 go read-only. Without an app the mark is gone after the power off. C's log of a refused remount names a port's runtime file, the
-same cause. The writes are synced before that, but the mark never goes away by itself. The fix belongs in build 19.
+same cause. In the emulator the files were whole, only the mark stays, and it never goes away by itself. Fixed on `main` for
+build 19 ([how, and what else changed at power off](SUPERVISOR.md)).
 
 Order: A, then C. B keeps PaperPlane. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
 and its `-armhf` pair hold its stages and the checked downloads.

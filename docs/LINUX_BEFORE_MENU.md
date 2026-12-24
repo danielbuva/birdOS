@@ -17,7 +17,7 @@ A: use them to compare two variants, not as a forecast.
 | # | Change | Gain on A | Risk | Owner | What proves it |
 |---|---|---:|---|---|---|
 | 1 | Don't search for the display clock | **10 ms** in every ordinary start (M: the difference exists; G: its cause) | Low | Dot, tried by the boot thread | Same PLL-DE and `de` rate and same picture after an ordinary restart. A start from memory cannot show the gain |
-| 2 | Write the page records once, in order, on one core. Still wait for all of them | about **12 ms** (E, from a measured loop on A) | Low | A53 optimizer thread | [Below](#row-2-write-them-once). Every record compared byte for byte, same managed memory. Not waiting at all was the older idea, with a high risk for the last 7 ms |
+| 2 | Write the page records once, in order, on one core. Still wait for all of them. **On for the build after 18** (`page_records=1`) | **12 ms**, measured on A | Low | A53 optimizer thread | [Below](#row-2-write-them-once). From memory on A, 2026-12-24, 6 starts each, alternating, build 17's userland: menu 118.5 against 130.5 ms, picture 104 against 115, storage 410.5 against 424.5, applications 605 against 620, `/init` 112.7 against 124.6. Same memory total. One of the six was slow to storage (444) and applications (650), as the control sometimes is. Every record compared byte for byte in the emulator |
 | 3 | `fw_devlink=off`. **On for the build after 18** (`links_off=1`) | **4 ms**, measured on A | Medium | Boot thread | From memory on A, 2026-12-24, 5 starts each, alternating, build 15's userland: menu 124 (123 to 125) against 128 (127 to 131), picture 109 against 113, storage 425 against 429. Same device numbers, names and regulator users. New: `Couldn't request ID GPIO` from the USB driver at 59 ms. Harmless: the pin controller isn't there yet, the driver gives up, prints even that as an error (`phy-sun4i-usb.c`), and is tried again once it is. Owed: sleep order, HDMI, cable pulled and put back, build 17's userland |
 | 4 | Device tree without the parts this board switches off. Written, off, on no handheld | about 3 ms (G, was 6 to 8 E) | Low to medium | Boot thread, as a step of the build | Same device numbers, overlays and the rescue still work |
 | 5 | No files in `/sys/kernel/irq`, which nobody reads. **On for the build after 18** (`interrupt_files_off=1`) | about 5 ms (E, 5.1 of 124 million instructions) | Low | A53 optimizer thread | Dot's branch `dot/pinctrl-irq-review` (interrupts for pins only when a pin asks) is correct and saves the same 5.0 million, both together 6.1. It touches pin code, so it isn't merged |
@@ -40,13 +40,23 @@ give 285 to 300 ms (E). The panel sets its own floor at about 223 ms
 
 ## Where the time goes
 
-Before Linux's clock starts: 27 ms (M, on C; not measured on A). Of 16.1
-million instructions (G) about 6 million search the flat device tree, 4.2
-million write page records for the first 128 MB, 2.5 million compare
-`compatible` strings, 0.6 million sum the tree and 0.6 million sort jump
-labels. Row 4 takes about 4 of the 27 ms (E).
-A test kernel with `early_marks=1` in `kernel.sh` prints where these 27 ms go: `dmesg | grep bird_marks`, thirteen points in
-microseconds since Linux's first instruction. It works in the emulator. No unit has run it.
+Before Linux's clock starts: **18.2 ms on A** with main's kernel before `start_code`, **16.4 with it** (M, 2026-12-24, from memory, two
+starts each, within 0.2 ms). C's 27 ms came from an older kernel. In ms, and what the emulator counts for the same piece (G, millions of instructions):
+
+| Piece | Before | With `start_code` | Instructions |
+|---|---:|---:|---:|
+| First instruction to C code: page tables with the memory unit off, map the kernel | 2.4 | 2.3 | 0.5 |
+| Find and check the device tree, jump labels | 1.2 | 1.0 | 1.7 |
+| Memory blocks, paging | 0.7 | 0.7 | 0.9 |
+| Unpack the device tree | 3.1 | 2.6 | 3.8 |
+| Zones, records of the first 128 MB, memory for each core | 2.0 | 2.0 | 2.5 |
+| Bounce buffer, records of reserved memory, free blocks, slab | **6.2** | **6.2** | 2.5 |
+| Scheduler, RCU, interrupts | 1.7 | 1.1 | 0.5 |
+| Clock | 0.9 | 0.4 | 0.3 |
+
+Two pieces take far more time than their instructions explain, so there the memory is the wait: the sixth and the first. `tree_sum` and the last
+form of `tree_names` were not in that kernel. `early_marks=1` in `kernel.sh` now has 24 points instead of 13 (`dmesg | grep bird_marks`), with
+the sixth piece cut into five. That form has run in the emulator only.
 
 After it, on A with build 15's kernel (M, medians of 20 starts, ranges about
 ±1 ms; the driver names between two messages come from the emulator):
@@ -76,7 +86,9 @@ After it, on A with build 15's kernel (M, medians of 20 starts, ranges about
 ## Slow code
 
 The rows above and below remove work. This is about work that stays and was done in a slow way.
-**Written on 2026-12-24, off (`start_code` in [kernel.sh](../tools/system/kernel.sh), or one switch each), on no handheld.**
+**Written on 2026-12-24, on for the build after 18 (`start_code` in [kernel.sh](../tools/system/kernel.sh), or one switch each), in no build yet.
+Measured on A from memory, 6 starts against 9 (M, medians): picture 95 instead of 115 ms, menu 110 instead of 130, storage 412 instead of 425,
+applications 610 instead of 620.** That kernel didn't have `tree_sum` and the last form of `tree_names`, which get their first starts with the build.
 Counted with main's kernel on the emulated board (G), all four cores, millions of instructions from the first one to the start of `/init`.
 Unpacking the archive and waiting are in the total, so it is not a share of the time.
 
@@ -95,7 +107,7 @@ Unpacking the archive and waiting are in the total, so it is not a share of the 
 order and no read in between. On A clearing the line first takes 70 ms and `stnp` 8 with one core and 13 with four (M). GCC reordered the
 stores of the same loop in C, so the patch writes them in assembly, and Linux no longer wakes helpers for it.
 
-**The other four: open.** About 10 ms on A (E): together 27 million instructions fewer, and `fw_devlink=off` gave 4 ms for its 10 million (M).
+**The other pieces: about 8 ms on A** (M, the 20 of all less the 12 of the page records, two different series). 1.8 of the 20 come before Linux's clock starts (M). Before the starts I expected 10 for four of them (E): together 27 million instructions fewer, and `fw_devlink=off` gave 4 ms for its 10 million (M).
 
 **Then nothing sticks out any more.** After these six no single function on the way to the menu costs more than about 5% (G). What is
 left in quantity is files in `/sys`: 12,911 names, about 1,100 instructions each. 2,729 are `/sys/kernel/irq`, 2,148 the
