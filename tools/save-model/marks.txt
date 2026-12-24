@@ -41,7 +41,7 @@ ca94a15296bdd01a  kernel/rocknix/stock-root/supervisor.sh:request_reboot
 8e5bac6a396f7413  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
 828ba375dc5d8ee7  kernel/rocknix/stock-root/supervisor.sh:player_enter
 3147d7b7bc9b0739  kernel/rocknix/stock-root/supervisor.sh:player_may_start
-e1b6a7980c9773ce  kernel/rocknix/stock-root/supervisor.sh:run_players
+9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players
 b8118542d7340d16  tools/system/bird-players.c:uncover
 37c25e88aa32bf77  tools/system/bird-players.c:nobody
 f7a24aa2bb6d278b  tools/system/bird-players.c:in_place
