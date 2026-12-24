@@ -882,7 +882,6 @@ Time is up	O TEMPO ACABOU
 PLAYER 1	JOGADOR 1
 PLAYER %.9s	JOGADOR %.9s
 SAVING THE LAST GAME	SALVANDO O ÚLTIMO JOGO
-A save of the last game is not on the card yet. Maybe the card is full. Until it is there, nobody else can play.	UM SAVE DO ÚLTIMO JOGO AINDA NÃO ESTÁ NO CARTÃO. TALVEZ ESTEJA CHEIO. ATÉ LÁ NINGUÉM MAIS JOGA.
 NOT CHANGED	NÃO MUDOU
 The card did not take it. Maybe it is full.	O CARTÃO NÃO ACEITOU. TALVEZ ESTEJA CHEIO.
 GUEST	CONVIDADO
@@ -978,3 +977,7 @@ ALL SETTINGS	TODOS OS AJUSTES
 PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS	IMAGEM, BOTÕES, TRAPAÇAS, DISCOS E OPÇÕES DO SISTEMA
 NEXT 	PRÓXIMO 
 STAY 	FICAR 
+A game's last save is not on the card yet, and it is not clear whose it is. Restart: the save is kept on the card.	O ÚLTIMO SAVE DE UM JOGO NÃO ESTÁ NO CARTÃO, E NÃO SE SABE DE QUEM É. REINICIE: ELE FICA GUARDADO NO CARTÃO.
+A game's last save does not fit on the card yet. Make room, then choose again. If that does not help, start that game once more and leave it.	O ÚLTIMO SAVE DE UM JOGO AINDA NÃO CABE NO CARTÃO. LIBERE ESPAÇO E ESCOLHA DE NOVO. SE NÃO ADIANTAR, ABRA ESSE JOGO MAIS UMA VEZ E SAIA.
+PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	IMAGEM, BOTÕES, TRAPAÇAS, OPÇÕES DO JOGO
+DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	MENU DO DRASTIC: ESTADOS, TELAS, BOTÕES
