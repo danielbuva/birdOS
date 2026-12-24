@@ -767,6 +767,7 @@ unit. What it replaces is one revert away.
 | [The menu's language](LANGUAGES.md#in-games) in PSP, DS and Dreamcast games and in RetroArch | Host | Spanish: one PSP, DS and Dreamcast game that has it, RetroArch's menu and its letters, then English again |
 | Kiosk: 13 keys, keyboards after the first picture | Host | Eight starts each of a DS and a PSP game, a USB keyboard, the volume box, gptokeyb in a port |
 | SDL looks for pads itself in DS and ports | Host | Buttons in both, a pad plugged in later |
+| [Compressed discs read faster](CORTEX_A53.md) in eight cores | Same bytes from good and damaged blocks. Its unpacking part 29% fewer cycles on B | One Dreamcast and one PlayStation load before and after, Soulcalibur's fight |
 | Light cores: quicker starts (NES, SNES, Mega Drive, Master System, PC Engine, 2600, GBA, arcade, C64, Amiga) | Same pictures, sound and memory on a computer | One game each: start, sound, own save, old position |
 
 **One build for all of it.** Network play, frames and effects, the performance display, the game switcher, the
@@ -776,8 +777,9 @@ compiles and links on a computer (2026-12-24). After 19 is out, from one commit 
 
 1. `fetch-cores` and `fetch-providers`: the N64 core and 18 new ones come from their projects' own pages.
 2. `apps`: RetroArch once, with the launch programs. Its own checks run here.
-3. `cores` with the 13 that changed: `fbneo mame2003_plus mgba genesis_plus_gx snes9x nestopia gambatte gearsystem
-   beetle_pce_fast stella vice_x64 puae2021 flycast2021`, then `mupen64plus_next`, then the 18 new ones, `easyrpg` and `scummvm` last: easyrpg
+3. `cores` with the 17 that changed: `fbneo mame2003_plus mgba genesis_plus_gx snes9x nestopia gambatte gearsystem
+   beetle_pce_fast stella vice_x64 puae2021 flycast2021`, and for the [faster disc reader](CORTEX_A53.md) also
+   `pcsx_rearmed yabasanshiro picodrive neocd`. Then `mupen64plus_next`, then the 18 new ones, `easyrpg` and `scummvm` last: easyrpg
    brings its libraries along and may not find the system's, scummvm is long (9,700 files). The other cores stay as they are.
    `flycast2021` and `mupen64plus_next` are also kept with their symbols, for [the optimizer](../tools/a53/README.md).
 4. `providers`: PPSSPP, the kiosk and DraStic's parts. `port-libs` after it, for the SDL that ports use.
