@@ -83,7 +83,7 @@ python3 tools/cloud/check-second-card-guest.py ROOT   # about 90 seconds, see it
 
 - **C1** Start to menu and to applications ready, without a card and with one: no difference to the build before.
 - **C2** An exFAT card from a computer and a muOS card: seconds from putting it in to the rows, and the row in Manage > Storage meanwhile. Start one game of each emulator.
-- **C3** Pull it in the menu, ten times, and swap it for another card ten times: in the emulator everything once stood still after a swap, cause unknown. Pull it in a SNES and a PlayStation game, then load the save with the card back.
+- **C3** Pull it in the menu, ten times, and swap it for another card ten times: in the emulator everything once stood still after a swap, probably the emulator's own [fault](ONE_BUILD_UPDATE.md), not proven. Pull it in a SNES and a PlayStation game, then load the save with the card back.
 - **C4** Backup with the card in, then choose a game from it.
 - **C5** Sleep with a card in, change the card while asleep, wake.
 
