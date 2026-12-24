@@ -49,9 +49,9 @@ func init() {
 
 var client = &http.Client{Timeout: 20 * time.Minute}
 
-func fetch(name string, limit int64) ([]byte, error) {
+func fetch(name string, limit int64, tries int) ([]byte, error) {
 	var err error
-	for try := range 3 {
+	for try := range tries {
 		time.Sleep(time.Duration(try) * 2 * time.Second)
 		var r *http.Response
 		if r, err = client.Get(pageAddress + name); err != nil {
@@ -77,7 +77,7 @@ func fetch(name string, limit int64) ([]byte, error) {
 }
 
 func offered() (*Offer, error) {
-	b, err := fetch("catalog.json", 8*mib)
+	b, err := fetch("catalog.json", 8*mib, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +274,7 @@ func getImage(o *Offer, parts []string, folder string, progress Progress) (strin
 	if o.Download == nil {
 		return "", errors.New("birdOS can't be downloaded yet")
 	}
-	b, err := fetch("card/card.json", 16*mib)
+	b, err := fetch("card/card.json", 16*mib, 3)
 	if err != nil {
 		return "", err
 	}
@@ -303,7 +303,7 @@ func getImage(o *Offer, parts []string, folder string, progress Progress) (strin
 		return "", err
 	}
 	defer func() { f.Close(); os.Remove(f.Name()) }()
-	if err := compose(&p, parts, o.tiles, func(n string, size int64) ([]byte, error) { return fetch("card/"+n, size) }, f, progress); err != nil {
+	if err := compose(&p, parts, o.tiles, func(n string, size int64) ([]byte, error) { return fetch("card/"+n, size, 3) }, f, progress); err != nil {
 		return "", err
 	}
 	if err := f.Sync(); err != nil {

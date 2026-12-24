@@ -65,9 +65,6 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- **The kernel that spares three card reads** (`folder_pages`, `loop_read_only`, `closed_list`, [why](SD_CARD.md#folders-on-the-data-partition)) against the same kernel without them.
-  Files and steps: project files `boot-audit/trial-kernel-reads`. One start of each to watch, then eight of each alone. Expected (estimate): applications ready at 300 to 325 ms, today 375.
-  No risk for data found in the emulator, with cuts, missing writes, full cards and repairs ([1, 2](SD_CARD.md#folders-on-the-data-partition), [3](STORAGE.md#storage-without-orphan_file)).
 - The kernel split's test module ([publish](../tools/kernel-split/publish/README.md)), before anything is mounted.
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
@@ -143,7 +140,8 @@ Watch for these:
 
 **The build after 20** also needs fresh volumes, `bird-source-2025.02.21` and its
 `-armhf` pair: the [upstream security fixes](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20)
-change Buildroot and FFmpeg, and no Docker build of them has run yet.
+change Buildroot, FFmpeg and two kernel files, and no Docker build of them has run
+yet.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).

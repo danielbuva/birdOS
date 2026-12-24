@@ -36,10 +36,10 @@ for packed in "$FROM"/*.card.gz; do
 	"$APP" convert "$CODE" "$FROM/birdos.img.gz" "$WORK/b" >/dev/null
 	gone
 	attach "$WORK/card.img" -nomount
-	"$APP" back "$CODE" "$WORK/b" 2>/dev/null && fail "an old name still works"
+	"$APP" back -drop "$CODE" "$WORK/b" 2>/dev/null && fail "an old name still works"
 	CODE=$(code)
 	grep -q '^birdos' "$WORK/look" || fail "this is no birdOS card"
-	"$APP" back -report "$WORK/report" "$CODE" "$WORK/b"
+	"$APP" back -drop -report "$WORK/report" "$CODE" "$WORK/b"
 	sed -n 2,3p "$WORK/report"
 	gone
 	attach "$WORK/card.img" -nomount
