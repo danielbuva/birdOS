@@ -423,7 +423,7 @@ done
 HEALTH_REASON=
 # A normal choice between them starts the count again.
 eval "chosen() { $(grep -F 'MENU_CRASHES=0 ;; esac' "$SUPERVISOR"); }"
-for RESULT in 10 13 23; do
+for RESULT in 10 13 23 24; do
 	crashes '' 100 101
 	chosen
 	HEALTH_REASON=child-exit
@@ -432,7 +432,7 @@ for RESULT in 10 13 23; do
 	HEALTH_REASON=
 done
 crashes '' 100 101
-for RESULT in 0 1 9 24 139; do chosen; done
+for RESULT in 0 1 9 25 139; do chosen; done
 [ "$MENU_CRASHES" -eq 2 ]
 # Refused, with a save unfinished: the menu came back and crashed again.
 crashes 'screen 60s --notice;off;screen 60s --notice;off;' 1 2 3 4
@@ -568,7 +568,9 @@ grep -Fq '16) run_battery_settings ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --battery-settings' "$SUPERVISOR"
 grep -Fq '18) consume_handoff_action && run_bluetooth ;;' "$SUPERVISOR"
 grep -Fq '18) run_bluetooth ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23) return 0 ;;' "$SUPERVISOR"
+grep -Fq '24) consume_handoff_action && run_licenses ;;' "$SUPERVISOR"
+grep -Fq '24) run_licenses ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24) return 0 ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"
@@ -616,6 +618,7 @@ IMPORT_SAVES=$TMP/import.py
 # shows the not-saved screen, and either way the menu comes back.
 awk '/^run_problem_report\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/report.sh"
 # shellcheck source=/dev/null
+settle_logs() { :; }
 . "$TMP/report.sh"
 printf '#!/bin/sh\necho "$#:$*" >"%s"\nexit 1\n' "$TMP/report-tester.args" >"$TMP/fake-report-tester"
 chmod 0755 "$TMP/fake-report-tester"
@@ -677,6 +680,10 @@ awk '
 	/^select_shutdown_mode\(\) \{/,/^}/ {print; next}
 	/^finish_saves\(\) \{/,/^}/ {print; next}
 	/^backlight_power\(\) \{/,/^}/ {print; next}
+	/^PANEL_(BLANK|EARLY|PID)=/ {print; next}
+	/^panel_(sleep|wake)\(\) \{/,/^}/ {print; next}
+	/^CONFIG_SOURCE=/ {print; next}
+	/^checkpoint_unchanged\(\) \{/,/^}/ {print; next}
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
@@ -703,6 +710,8 @@ run_shutdown_case() (
 		BIRD_ORDERED_SHUTDOWN_FLAG="$TMP/ordered-shutdown" \
 		BIRD_SAVE_CONFIG_PROGRAM="$TMP/save-config" \
 		BIRD_BACKLIGHT_POWER="$TMP/bl_power" \
+		BIRD_PANEL_BLANK="$TMP/blank" BIRD_PANEL_EARLY="$TMP/panel-early" \
+		BIRD_CONFIG_SOURCE="$TMP/system.cfg" \
 		BIRD_CPU_GOVERNOR_PATH="$TMP/governor" \
 		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" \
 		BIRD_UPTIME_PATH="$TMP/uptime"
@@ -711,6 +720,7 @@ run_shutdown_case() (
 	SHUTDOWN_LOG=$TMP/shutdown.log
 	# shellcheck source=/dev/null
 	. "$SHUTDOWN_FUNCTIONS"
+	settle_logs() { :; }
 	"$@"
 )
 printf '12.50 1.00\n' >"$TMP/uptime"
@@ -718,7 +728,8 @@ reset_shutdown_case() {
 	: >"$EVENTS"
 	printf 'ondemand\n' >"$TMP/governor"
 	printf '0\n' >"$TMP/bl_power"
-	rm -f "$TMP/ordered-shutdown"
+	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/system.cfg" "$TMP/system.cfg.backup"
+	printf 'untouched\n' >"$TMP/blank"
 }
 
 reset_shutdown_case
@@ -766,6 +777,52 @@ grep -Fq 'Bird shutdown requested boot_id=deadbeef mode=fast uptime=12.50' \
 	"$TMP/shutdown.log"
 grep -Fq 'Bird shutdown dispatch ready boot_id=deadbeef' "$TMP/shutdown.log"
 [ "$(cat "$TMP/governor")" = performance ]
+
+[ "$(cat "$TMP/blank")" = untouched ]
+
+# Settings equal to their copy start no program and leave the script's lines.
+# A difference, a missing or empty copy and a zero byte are the script's.
+printf 'a=1\nb=2' >"$TMP/system.cfg"
+cp "$TMP/system.cfg" "$TMP/system.cfg.backup"
+: >"$EVENTS"
+(run_shutdown_case request_poweroff) >/dev/null
+[ "$(cat "$EVENTS")" = 'systemctl --force poweroff' ]
+[ "$(sed 1d "$TMP/shutdown.log")" = 'Bird fixed shutdown save start uptime=12.50
+config stage=compare result=unchanged
+Bird fixed shutdown save ready uptime=12.50
+Bird shutdown dispatch ready boot_id=deadbeef uptime=12.50' ]
+for copy in 'a=1\nb=2\n' 'a=1\nb=3' '' 'a=1\nb=2\0' 'a=1\0b=2'; do
+	printf "$copy" >"$TMP/system.cfg.backup"
+	case "$copy" in *'\0'*|'') cp "$TMP/system.cfg.backup" "$TMP/system.cfg" ;; esac
+	: >"$EVENTS"
+	(run_shutdown_case request_poweroff) >/dev/null
+	[ "$(sed -n 1p "$EVENTS")" = 'save bl_power=4' ]
+	printf 'a=1\nb=2' >"$TMP/system.cfg"
+done
+rm "$TMP/system.cfg.backup"
+: >"$EVENTS"
+(run_shutdown_case request_poweroff) >/dev/null
+[ "$(sed -n 1p "$EVENTS")" = 'save bl_power=4' ]
+
+# The panel's own sleep beside the rest, only when asked for. A refusal wakes it
+# before the light comes back.
+for action in request_reboot request_poweroff; do
+	reset_shutdown_case
+	: >"$TMP/panel-early"
+	(run_shutdown_case "$action"; wait) >/dev/null
+	wait
+	for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(cat "$TMP/blank")" != 4 ] || break; sleep 0.1; done
+	[ "$(cat "$TMP/blank")" = 4 ] && [ "$(cat "$TMP/bl_power")" = 4 ]
+	reset_shutdown_case
+	: >"$TMP/panel-early"
+	status=0
+	BIRD_TEST_SYSTEMCTL_STATUS=5 run_shutdown_case "$action" >/dev/null || status=$?
+	[ "$status" -eq 5 ] && [ "$(cat "$TMP/blank")" = 0 ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+	reset_shutdown_case
+	: >"$TMP/panel-early"; : >"$TMP/ordered-shutdown"
+	(run_shutdown_case "$action") >/dev/null
+	[ "$(cat "$TMP/blank")" = untouched ]
+done
 
 # A failed checkpoint still powers off; the previous checkpoint is intact.
 reset_shutdown_case
@@ -849,6 +906,63 @@ reset_shutdown_case
 )
 grep -A1 -Fx '	transition_settle' "$SUPERVISOR" | grep -Fqx '	reap_launcher "$LAUNCHER_PID"'
 [ "$(grep -c '^	transition_boost$' "$SUPERVISOR")" -eq 4 ]
+
+# The last boot's logs are copied when a menu is up, not before a chosen game.
+# logs OLD_ID: this boot's lines before and after, across a restarted shell.
+sed -n '/^LOGS_DUE=$/,/^printf .bird supervisor boot_id/p' "$SUPERVISOR" | sed '$d' >"$TMP/logs.sh"
+printf 'fi\n' >>"$TMP/logs.sh"
+logs() (
+	LOG_DIR=$TMP/logs FIRST_LOG=$TMP/first.log REQUEST_MODE= BOOT_ID=$1
+	LOG=$LOG_DIR/stock-root-supervisor.log LOG_BOOT_ID=$LOG_DIR/id SHUTDOWN_LOG=$LOG_DIR/shutdown-latest.log
+	EARLY_LATEST=$LOG_DIR/early-initramfs-latest.log EARLY_LOG=$TMP/early.log EARLY_PID=$TMP/early.pid
+	. "$TMP/logs.sh"
+	echo "one $2"
+	[ "$2" != dies ] || exit 0
+	# Nothing of the last boot has moved yet.
+	[ "$2" != whole ] || [ "$(cat "$LOG")" = "last boot" ]
+	[ "$2" != stopped ] || { leave_logs; exit 0; }
+	EARLY_DUE=$3
+	settle_logs
+	echo "two $2"
+	settle_logs
+)
+mkdir "$TMP/logs"
+echo 'last boot' >"$TMP/logs/stock-root-supervisor.log"
+echo 'last menu' >"$TMP/logs/early-initramfs-latest.log"
+echo 'last end' >"$TMP/logs/shutdown-latest.log"
+echo aaaaaaaa >"$TMP/logs/id"
+echo 'this menu' >"$TMP/early.log"
+echo 7 >"$TMP/early.pid"
+logs bbbbbbbb dies ''
+[ "$(cat "$TMP/logs/stock-root-supervisor.log" "$TMP/logs/id")" = 'last boot
+aaaaaaaa' ]
+# A power off in the first game: this boot's lines under its own name, no copies.
+logs cccccccc stopped ''
+[ "$(cat "$TMP/logs/stock-root-supervisor-cccccccc.log")" = 'one dies
+one stopped' ]
+[ "$(cat "$TMP/logs/stock-root-supervisor.log" "$TMP/logs/id")" = 'last boot
+aaaaaaaa' ]
+[ ! -e "$TMP/logs/stock-root-supervisor-aaaaaaaa.log" ]
+echo 'one dies' >"$TMP/first.log"
+logs bbbbbbbb whole open
+[ "$(cat "$TMP/logs/stock-root-supervisor.log")" = 'one dies
+one whole
+two whole' ]
+[ -e "$TMP/early.pid" ] && [ "$(cat "$TMP/logs/early-initramfs-latest.log")" = 'this menu' ]
+[ "$(cat "$TMP/logs/stock-root-supervisor-aaaaaaaa.log" "$TMP/logs/early-initramfs-aaaaaaaa.log" \
+	"$TMP/logs/shutdown-aaaaaaaa.log")" = 'last boot
+last menu
+last end' ]
+[ -f "$TMP/logs/shutdown-latest.log" ] && [ ! -s "$TMP/logs/shutdown-latest.log" ]
+logs bbbbbbbb again ended
+[ "$(tail -n 2 "$TMP/logs/stock-root-supervisor.log")" = 'one again
+two again' ]
+[ ! -e "$TMP/early.pid" ] && [ ! -e "$TMP/logs/stock-root-supervisor-bbbbbbbb.log" ]
+# Both ways a menu gets there, and before anything writes to those logs.
+grep -A2 -Fx '	EARLY_DUE=open' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+grep -B1 -Fx '	after_game_start' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+sed -n '/^supervisor_signal() {/,/^}/p' "$SUPERVISOR" | grep -Fqx '	leave_logs'
+grep -A1 -F '= ordered ] || { backlight_power 4; panel_sleep; }' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 
 # The development entry runs only the request and never rotates logs.
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"

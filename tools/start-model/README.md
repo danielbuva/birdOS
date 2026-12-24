@@ -40,7 +40,7 @@ the old `systemctl restart`, a start step without its time limit.
 ### Compared with real starts
 
 `replay.py` runs the real `bird-init.c` with the real table and stand-in programs that are slow, fail, die or hang at
-random, and asks the model whether it allows what was logged. 1,200 of 1,200 runs are allowed, and so is unit A's own log of build
+random, and asks the model whether it allows what was logged. 1,200 of 1,200 runs are allowed, and so are two logs of unit A's build
 17. A spoiled copy of each is refused. The first try found two things the model had wrong, now corrected: a power off can come from
 outside the supervisor (the power button does) before the supervisor answers, and a service with `ON_FAILURE` that ends with
 status 0 stays away.

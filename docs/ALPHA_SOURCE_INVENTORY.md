@@ -1,5 +1,10 @@
 # Alpha source inventory
 
+**Since 24 December** the bundle command and the current gaps are in
+[ALPHA_SOURCE_OFFER](ALPHA_SOURCE_OFFER.md). All explicit locks, now 173,
+including `assets.tgz`, have a review record. The counts below are the history
+of that review.
+
 **Analysis / needs-owner-review.** This inventory does not grant release or
 redistribution approval. It is the review input for cloud board task 42.
 

@@ -12,6 +12,7 @@ CONTENT_DECLINED=75
 INPUT_TESTER=/flash/bird/bird-input-tester
 SUSPEND=/flash/bird/bird-suspend.sh
 BLUETOOTH=/usr/bin/bird-bluetooth
+LICENSES=/usr/bin/bird-licenses
 CRASHLOG=/usr/bin/bird-crashlog
 IMPORT_SAVES=/usr/lib/bird-import/import_screen.py
 REQUEST=/run/bird/bird-launch-request
@@ -24,6 +25,7 @@ RELEASE_ID=v0.0.0-unbuilt
 LOG_DIR=/storage/bird-data/Bird/log
 LOG=$LOG_DIR/stock-root-supervisor.log
 LOG_BOOT_ID=$LOG_DIR/stock-root-supervisor.boot-id
+FIRST_LOG=/run/bird/stock-root-supervisor.log
 EARLY_LATEST=$LOG_DIR/early-initramfs-latest.log
 SHUTDOWN_LOG=$LOG_DIR/shutdown-latest.log
 CONTENT_STATE_DIR=/run/bird
@@ -99,28 +101,60 @@ fi
 IFS= read -r BOOT_ID_FULL </proc/sys/kernel/random/boot_id || BOOT_ID_FULL=
 BOOT_ID=${BOOT_ID_FULL:0:8}
 [ -n "$BOOT_ID" ] || BOOT_ID=unknown
+# The last boot's logs stand under the names of this one's. Copying them runs
+# three programs, and a game chosen early would wait for that. So this boot's
+# first lines go to memory, and the copies are made once a menu is up. A power
+# cut before that loses only those lines, never the last boot's.
+LOGS_DUE=
+EARLY_DUE=
+settle_logs() {
+	if [ -n "$LOGS_DUE" ]; then
+		LOGS_DUE=
+		case "$OLD_BOOT_ID" in
+			????????)
+				[ -s "$LOG" ] && cp -f "$LOG" \
+					"$LOG_DIR/stock-root-supervisor-$OLD_BOOT_ID.log"
+				[ -s "$EARLY_LATEST" ] && cp -f "$EARLY_LATEST" \
+					"$LOG_DIR/early-initramfs-$OLD_BOOT_ID.log"
+				if [ -s "$SHUTDOWN_LOG" ] && cp -f "$SHUTDOWN_LOG" \
+					"$LOG_DIR/shutdown-$OLD_BOOT_ID.log"; then
+					# A later forced reset must not attribute this older trace to
+					# the boot that is starting now.
+					: >"$SHUTDOWN_LOG"
+				fi
+				;;
+		esac
+		# A card that takes no log leaves it in memory.
+		if { : >"$LOG"; } 2>/dev/null; then
+			printf '%s\n' "$BOOT_ID" >"$LOG_BOOT_ID"
+			exec >>"$LOG" 2>&1
+			printf '%s\n' "$(<"$FIRST_LOG")"
+		fi
+	fi
+	if [ -n "$EARLY_DUE" ]; then
+		[ -f "$EARLY_LOG" ] && cp -f "$EARLY_LOG" "$EARLY_LATEST"
+		[ "$EARLY_DUE" != ended ] || rm -f "$EARLY_PID"
+		EARLY_DUE=
+	fi
+}
+
+# Ended before a menu was up, mostly by a power off in the first game. That may
+# not wait for the copies: one write, to the name the next start would give
+# this log. The last boot's logs stay where they are, and the next start keeps them.
+leave_logs() {
+	[ -z "$LOGS_DUE" ] ||
+		{ printf '%s\n' "$(<"$FIRST_LOG")" >"$LOG_DIR/stock-root-supervisor-$BOOT_ID.log"; } 2>/dev/null || :
+}
+
 if [ -z "$REQUEST_MODE" ]; then
 OLD_BOOT_ID=
 [ ! -r "$LOG_BOOT_ID" ] || IFS= read -r OLD_BOOT_ID <"$LOG_BOOT_ID" || :
-if [ "$OLD_BOOT_ID" != "$BOOT_ID" ]; then
-	case "$OLD_BOOT_ID" in
-		????????)
-			[ -s "$LOG" ] && cp -f "$LOG" \
-				"$LOG_DIR/stock-root-supervisor-$OLD_BOOT_ID.log"
-			[ -s "$EARLY_LATEST" ] && cp -f "$EARLY_LATEST" \
-				"$LOG_DIR/early-initramfs-$OLD_BOOT_ID.log"
-			if [ -s "$SHUTDOWN_LOG" ] && cp -f "$SHUTDOWN_LOG" \
-				"$LOG_DIR/shutdown-$OLD_BOOT_ID.log"; then
-				# A later forced reset must not attribute this older trace to
-				# the boot that is starting now.
-				: >"$SHUTDOWN_LOG"
-			fi
-			;;
-	esac
-	: >"$LOG"
-	printf '%s\n' "$BOOT_ID" >"$LOG_BOOT_ID"
+if [ "$OLD_BOOT_ID" = "$BOOT_ID" ]; then
+	exec >>"$LOG" 2>&1
+else
+	LOGS_DUE=1
+	exec >>"$FIRST_LOG" 2>&1
 fi
-exec >>"$LOG" 2>&1
 printf 'bird supervisor boot_id=%s release_id=%s start uptime=' \
 	"$BOOT_ID" "$RELEASE_ID"
 uptime_now
@@ -129,6 +163,7 @@ fi
 supervisor_signal() {
 	printf 'bird supervisor signal=%s uptime=' "$1"
 	uptime_now
+	leave_logs
 	exit 0
 }
 trap 'supervisor_signal TERM' TERM
@@ -264,7 +299,7 @@ finish_saves() {
 		break
 	done
 	select_shutdown_mode && return 0
-	backlight_power 0
+	panel_wake
 	return 74
 }
 
@@ -275,7 +310,46 @@ backlight_power() {
 	printf '%s\n' "$1" >"$BACKLIGHT_POWER" 2>/dev/null || :
 }
 
+# The panel sleeps 120 ms before its power may go, and the kernel waits for that
+# last of all. Asked for at the press, the wait runs beside everything else.
+# Off until a unit has shown it: the file turns it on until the next start
+# (docs/POWER_OFF.md).
+PANEL_BLANK=${BIRD_PANEL_BLANK:-/sys/class/graphics/fb0/blank}
+PANEL_EARLY=${BIRD_PANEL_EARLY:-/run/bird/panel-early}
+PANEL_PID=
+panel_sleep() {
+	[ -e "$PANEL_EARLY" ] && [ -w "$PANEL_BLANK" ] || return 0
+	{ printf '4\n' >"$PANEL_BLANK"; } 2>/dev/null &
+	PANEL_PID=$!
+}
+# After a refusal: the picture first, then the light.
+panel_wake() {
+	if [ -n "$PANEL_PID" ]; then
+		wait "$PANEL_PID" || :
+		PANEL_PID=
+		{ printf '0\n' >"$PANEL_BLANK"; } 2>/dev/null || :
+	fi
+	backlight_power 0
+}
+
+# The usual case, settings the same as their copy, without starting a program.
+# Zero bytes, an empty file or any difference are the script's.
+CONFIG_SOURCE=${BIRD_CONFIG_SOURCE:-/storage/.config/system/configs/system.cfg}
+checkpoint_unchanged() {
+	local LC_ALL=C source= copy=
+	IFS= read -r -d '' source <"$CONFIG_SOURCE" && return 1
+	IFS= read -r -d '' copy <"$CONFIG_SOURCE.backup" && return 1
+	[ -n "$source" ] && [ "$source" = "$copy" ]
+} 2>/dev/null
+
 fast_checkpoint() {
+	if checkpoint_unchanged; then
+		{
+			uptime_now 'Bird fixed shutdown save start uptime='
+			uptime_now $'config stage=compare result=unchanged\nBird fixed shutdown save ready uptime='
+		} >>"$SHUTDOWN_LOG"
+		return 0
+	fi
 	# The script logs its own stages to the shutdown log. Its failure must not
 	# keep the device on: the previous checkpoint stays intact by design.
 	[ -x "$SAVE_CONFIG_PROGRAM" ] || return 0
@@ -283,16 +357,15 @@ fast_checkpoint() {
 		"$SAVE_CONFIG_PROGRAM" || :
 }
 
+# bird-init's own client gives up after two seconds each way.
 fast_poweroff_client() {
 	fast_checkpoint
-	/usr/bin/timeout --signal=TERM --kill-after=1s 3s \
-		systemctl --force poweroff
+	systemctl --force poweroff
 }
 
 fast_reboot_client() {
 	fast_checkpoint
-	/usr/bin/timeout --signal=TERM --kill-after=1s 3s \
-		systemctl --force reboot
+	systemctl --force reboot
 }
 
 # Transition boost (Stage 12): every launch and return runs at full CPU speed
@@ -321,8 +394,10 @@ request_reboot() {
 	uptime_now "bird reboot requested mode=$SHUTDOWN_MODE uptime="
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		backlight_power 4
+		panel_sleep
 		transition_boost
 	fi
+	settle_logs
 	read_apps
 	play_note q
 	finish_saves || return $?
@@ -336,7 +411,7 @@ request_reboot() {
 		uptime_now 'bird reboot dispatch ready uptime='
 		exit 0
 	fi
-	backlight_power 0
+	panel_wake
 	uptime_now "bird reboot dispatch failed result=$result; resuming launcher uptime="
 	return "$result"
 }
@@ -345,7 +420,8 @@ request_poweroff() {
 	local result
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
-	[ "$SHUTDOWN_MODE" = ordered ] || backlight_power 4
+	[ "$SHUTDOWN_MODE" = ordered ] || { backlight_power 4; panel_sleep; }
+	settle_logs
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
 	[ "$SHUTDOWN_MODE" = ordered ] || transition_boost
@@ -363,7 +439,7 @@ request_poweroff() {
 			>>"$SHUTDOWN_LOG"
 		exit 0
 	fi
-	backlight_power 0
+	panel_wake
 	uptime_now "Bird shutdown dispatch failed boot_id=$BOOT_ID exit=$result uptime=" \
 		>>"$SHUTDOWN_LOG"
 	uptime_now "bird shutdown dispatch failed result=$result; resuming launcher uptime="
@@ -685,6 +761,7 @@ run_import_saves() {
 # is, or that the card could not take it, until A or B.
 run_problem_report() {
 	local name
+	settle_logs
 	if name=$("$CRASHLOG" report); then
 		printf 'bird problem report saved=%s\n' "$name"
 		"$INPUT_TESTER" --problem-report "$name" || :
@@ -692,6 +769,12 @@ run_problem_report() {
 		printf 'bird problem report failed\n'
 		"$INPUT_TESTER" --problem-report || :
 	fi
+	return 0
+}
+
+# Manage > System > Information > Licenses: the notices of what the image holds.
+run_licenses() {
+	"$LICENSES" || printf 'bird licenses screen failed; returning to launcher\n'
 	return 0
 }
 
@@ -796,6 +879,7 @@ dispatch_handoff_action() {
 		21) consume_handoff_action && run_wifi ;;
 		22) consume_handoff_action && run_sleep ;;
 		23) consume_handoff_action && run_app ;;
+		24) consume_handoff_action && run_licenses ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -808,7 +892,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -869,9 +953,9 @@ settle_launcher() {
 	printf 'bird menu=%s next=%s\n' "$MENU_NAME" "$LAUNCHER"
 }
 
+# It has ended. What it chose comes first, its log when a menu is up again.
 archive_early_launcher() {
-	[ -f "$EARLY_LOG" ] && cp -f "$EARLY_LOG" "$LOG_DIR/early-initramfs-latest.log"
-	rm -f "$EARLY_PID"
+	EARLY_DUE=ended
 }
 
 early_launcher_adoptable() {
@@ -924,8 +1008,6 @@ accept_early_frame() {
 				EARLY_ACCEPT_REASON=owner-invalid
 				return 2
 			fi
-			[ -f "$EARLY_LOG" ] && \
-				cp -f "$EARLY_LOG" "$LOG_DIR/early-initramfs-latest.log"
 			EARLY_ACCEPT_REASON=first-frame
 			printf 'bird accepted initramfs first frame pid=%s uptime=' "$pid"
 			uptime_now
@@ -962,6 +1044,8 @@ adopt_early_launcher() {
 
 	printf 'bird adopted persistent initramfs launcher pid=%s uptime=' "$pid"
 	uptime_now
+	EARLY_DUE=open
+	settle_logs
 	# pidfd_open + ppoll sleeps inside the kernel. The supervisor does no
 	# periodic kill(2), /proc scan or timer wakeup while Bird owns the menu.
 	if ! "$PIDWAIT" "$pid"; then
@@ -1236,11 +1320,12 @@ while :; do
 		menu_crashed
 		continue
 	fi
+	settle_logs
 	after_game_start
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
-	case "$RESULT" in 1[0-9]|2[0-3]) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-4]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
@@ -1261,6 +1346,7 @@ while :; do
 		21) run_wifi ;;
 		22) run_sleep ;;
 		23) run_app ;;
+		24) run_licenses ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

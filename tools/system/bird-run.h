@@ -54,7 +54,9 @@
 #define PORT_PROVIDER PORTS "PortMaster/.bird-release-complete"
 #define PORTS_READY BIRD_RUN "/ports-ready"
 #define PORT_CACHE BIRD_RUN "/portmaster-pycache"
+#ifndef GOVERNOR
 #define GOVERNOR "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
+#endif
 /* Mesa parses 64 KB of per-application workarounds several times while a
  * context starts. None of them names these programs. */
 #define NO_WORKAROUNDS "DRIRC_CONFIGDIR=/dev/null"
@@ -1105,6 +1107,10 @@ static int play(struct game *g, struct scope *s)
         stop_scope(g->unit, hex);
     if (!stopped && (stopped = wait_empty(g, events)))
         stop_scope(g->unit, hex);
+    /* Nothing is left to show. The compositor closes beside the paperwork;
+     * kiosk_stop waits for it. */
+    if (g->kiosk > 0)
+        kill(g->kiosk, SIGTERM);
     if (stopped)
         result = stopped;
     else if (!shown)
@@ -1117,6 +1123,26 @@ out:
         close(pid_fd);
     free(group);
     return result;
+}
+
+/* The last one to close the display makes the kernel set the menu's picture up
+ * again, and that waits for a refresh. Held open here, a game that ended well
+ * leaves the wait to the process that writes its saves behind the menu. Off
+ * unless the file is there, as RetroArch's own part (bird-leave.patch). */
+#ifndef DISPLAY_CARD
+#define DISPLAY_CARD "/dev/dri/card1"
+#endif
+static int hold_display(void)
+{
+    if (access(BIRD_RUN "/quick-close", F_OK))
+        return -1;
+    int fd = open(DISPLAY_CARD, O_RDWR | O_CLOEXEC);
+    /* The first to open it owns it. That has to be the game. */
+    if (fd >= 0 && ioctl(fd, _IO('d', 0x1f) /* DRM_IOCTL_DROP_MASTER */)) {
+        close(fd);
+        fd = -1;
+    }
+    return fd;
 }
 
 static int session(struct game *g, struct scope *s, const char *request)
@@ -1249,8 +1275,12 @@ static int run_game(const char *request)
     stage("guard-ready");
     printf("session_mode=content\nkind=%d core=%s name=%s host=%s content=%s\n",
            g.kind, g.tuple->core, g.name, g.path, g.path);
+    int display = g.app ? -1 : hold_display();
     int result = session(&g, &s, request);
     bird_perf_end();
+    /* One that failed may have left its own picture up. */
+    if (display >= 0 && result)
+        close(display);
     sd_bus_flush_close_unref(s.bus);
     int stopped = interrupted(&g, 0);
     if (stopped) {

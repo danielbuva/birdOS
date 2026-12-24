@@ -67,6 +67,7 @@ only what the task needs:
 | Panel and other per-unit answers: where they live (proposal) | [UNIT_SETUP](docs/UNIT_SETUP.md) |
 | Deep sleep: policy, latency split, trial steps | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
 | Leaving a game: path, cuts, proposals | [RETURN_PATH](docs/RETURN_PATH.md) |
+| Power off step by step: what it waits for, what was cut, marks | [POWER_OFF](docs/POWER_OFF.md) |
 | SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
 | Handheld checks still owed, by unit | [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
@@ -181,11 +182,9 @@ security fixes for every component.
   the 70% development cap and the battery trend. Stop on lost margin.
   Keep operation-specific safety margins for writes and recovery.
   See [screen-off charging](DEV_WORKFLOW.md#screen-off-charging).
-- C had one [unexplained restart](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence). dani decided on
-  2026-12-24 that it becomes a normal test unit: with build 17, which it now has, a stress run of
-  standby and core switching tries to repeat the restart, and the limit goes if C stays up. Until that run
-  passes, keep its CPU mask fixed: no wake scripts that cycle CPUs, real hotplug or system sleep.
-  Electrical experiments stay out.
+- C is an ordinary test unit again (dani, 2026-12-24): its one [unexplained restart](docs/C_RESTART.md) did not come
+  back in a [stress run](docs/C_RESTART.md#the-stress-run-on-c), though the cause is not proven gone. Electrical
+  experiments stay out on every unit, and [deep sleep](docs/DEEP_SLEEP.md) still needs dani's own OK.
 - A new loader, partition layout, boot record, trust model, release or
   production promotion needs dani's decision. The raw loader area is not
   part of ordinary updates.
@@ -206,8 +205,7 @@ run print `skip - reason`. Linux needs `clang`, `lld` and `libclang-rt-dev`.
 CI runs hourly when `main` has an untested commit, and on manual dispatch.
 
 For B and C use the identity-checking wrappers in the private device lab
-guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open, and follow the
-rule above on its CPU mask.
+guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open.
 
 ```sh
 tools/system/build.sh check      # independent system stages, see its README

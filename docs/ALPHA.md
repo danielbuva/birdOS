@@ -103,10 +103,11 @@ days, large more. Sizes are estimates and leave out waiting for a person.
 | **A power cut while a save is replaced can leave no save of that name**, and in build 17 and 18 still can. [Fixed on `main`](../tools/cloud/README.md#exfat-replace-check) in the exFAT driver, for the build after 18. Left: that build's kernel, and the time of a save on A | Small |
 | **An update on a card with a write cache** could store its steps out of order. [Fixed on `main`](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes), for the build after 18. A's and C's cards have no such cache | Small |
 | Build 17 (`9d5b19a8`): signed, and its power-cut check passed. On A since 24 December, kept. On C since 24 December, not kept yet. It finishes a cut Keep on the console, but **don't run Keep with it**. Build 16 does not go on A | Small |
+| Build 18 (`52d1f6ba`): signed, on A since 24 December with 17 beside it. Its power-cut check passed except Keep, so **don't run Keep with it** | Keep and repair again with `main`'s updater, then dani's keep |
 | The configurator: packs from one build, start them on C, time them, the updater with a chosen set, parts on the release page, then turn the download on ([steps 3 to 7](CHOICES.md#order-to-build-it)) | Large |
 | A few themes. Adding and choosing one is on `main`, not on a handheld. The themes themselves wait for dani's pick of styles | Large |
 | Release build and public image: two release keys, the empty `release` file beside them, `image.py --signed` with the trust file. No image has been made with a release key | Medium |
-| Source offer, license texts and a credit for Exophase in the image and the download. One archive (`assets.tgz`) is unreviewed and no command makes the complete bundle yet ([plan](ALPHA_SOURCE_OFFER.md)) | Medium to large |
+| Source offer, license texts and a credit for Exophase. The bundle command, the texts in the image, the viewer and the page links are on `main`, not in a build. Left: the old libraries in `compat.tar.gz` have no source, a run on a real build, and dani's answers ([where it stands](ALPHA_SOURCE_OFFER.md)) | Medium |
 | Host tests on GitHub are green again on `8637971a` (24 December). Some are still skipped there for missing packages | Small |
 | Every app and menu row testers can see has been used once on a handheld, or is hidden. Most new apps have never run on one | Medium to large |
 
@@ -145,7 +146,7 @@ consoles and cards we don't own.
 | A console with the revised panel shows a picture. Setup that picks the panel is [designed](UNIT_SETUP.md), not built | Likely dark today (inferred), then medium to large |
 | Two clean builds of one commit are identical. The first pair on GitHub failed | Medium, maybe large |
 | A real power cut during an update on a card, and a full card | Needs a spare card and a person |
-| The cause of C's one restart | Unknown ([C_RESTART](C_RESTART.md)) |
+| The cause of C's one restart | Unknown, but it did not come back in a [stress run](C_RESTART.md#the-stress-run-on-c) |
 | TV output, if beta promises it | Medium |
 
 ### Full release

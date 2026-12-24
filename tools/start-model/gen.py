@@ -45,6 +45,8 @@ COPIED = {
     "kernel/rocknix/stock-root/supervisor.sh:load_early_launcher": "s",
     "kernel/rocknix/stock-root/supervisor.sh:accept_early_frame": "s",
     "kernel/rocknix/stock-root/supervisor.sh:adopt_early_launcher": "s",
+    "kernel/rocknix/stock-root/supervisor.sh:supervisor_signal": "s",
+    "kernel/rocknix/stock-root/supervisor.sh:leave_logs": "s",
     "launcher/bird-launcher.c:probe_storage": "f", "launcher/bird-launcher.c:select_current": "f",
     "kernel/rocknix/stock-root/bird-early.sh:root-ready": "c",
     "kernel/rocknix/stock-root/bird-early.sh:watchdog": "c",

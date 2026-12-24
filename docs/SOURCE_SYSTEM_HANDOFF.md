@@ -1,7 +1,7 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A runs build 17 and has no older build. C runs build 17 since 24 December, with
+A runs build 18 since 24 December, with build 17 beside it until dani says keep. C runs build 17 since 24 December, with
 [build 15](#installed-build-v010-alpha1-i607a8df) beside it until dani says keep. B runs
 PaperPlane as the baseline. The
 older sections below describe its predecessor, and their measurements were
@@ -178,12 +178,16 @@ Wi-Fi before that card goes into any computer.** macOS may check it by itself.
 saves aren't touched. The ways out are going back to the old build with L2+R2, or `offline.py build-repair` from `main`
 under Linux with a card reader. The fix is on `main` and in build 18's commits. `bird-update.py` has no repair.
 
-**Build 18 is signed and installed nowhere. Its power-cut check was running on 24 December** (2026-12-24, `v0.1.0-alpha.1-i52d1f6b`,
+**Build 18 is signed and runs on A since 24 December, with 17 beside it** (2026-12-24, `v0.1.0-alpha.1-i52d1f6b`,
 development key, floor 3). Its source is `52d1f6ba`: `295bf331` plus a line without which the static musl didn't build.
 The kernel, early archive, Dreamcast core and SYSTEM are compiled anew, the rest comes from 17's stages, whose sources did
 not change. In the guest it started in all three variants, with 512, 1024 and 2048 MiB, with four test games and both rows
-of an installed app. `offline.py build-verify` accepts it for four loaders, bird-boot's `1c9d2aa6` included. Eight starts on
-A from memory come before any install.
+of an installed app. `offline.py build-verify` accepts it for four loaders, bird-boot's `1c9d2aa6` included.
+Its power-cut check, updating from 17, passed at every write for installing, going back, installing again and repair. **Keep failed
+after 8 of 337 cuts**: 18's own updater refuses the short names that a cut deletion of the old build leaves. The console still starts and
+no save is touched. `main` fixes it (255e1f6b), so don't use Keep in build 18's own Tools > Update either: remove 17 over USB with `main`'s
+`bird-update.py accept`. On A the install took 101 s, the file map was clean before and after, the saves are the same, and the screen's clock
+registers read the same as under 17, so the shorter clock search picks the same settings there.
 
 | Build 18 | SHA-256 |
 | --- | --- |
@@ -698,7 +702,7 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 | B with card B | v0.1.0-alpha.1-if50566a (build 12), slot 2 | 2048 MiB, layout A, DATA p2 |
 | C with card C | v0.1.0-alpha.1-ie59d38d (build 13), slot 0 | 2048 MiB, layout A, DATA p2 |
 
-That table is of 22 December. A now has Loader 2 (`3b970cbb`), B and C `fe50103b`. All are ours for development. dani needs no backup
+That table is of 22 December. A has `1c9d2aa6` with bird-boot since 24 December, B and C `fe50103b`. All are ours for development. dani needs no backup
 or recovery copy of A or B.
 
 Read `kernel/work/device-lab/README.md` before SSH. Verify SID, CID, layout,
@@ -729,11 +733,10 @@ a supply event. The builds of that time had no RAM or block pstore
 backend. Every build since has a [crash log](CRASH_LOG.md)
 (a note on the card plus the PMIC power-off cause; RAM does not survive a
 restart on C). Preserve the
-existing recovery media. Keep C's CPU mask fixed. No hotplug or
-system sleep cycles on that unit.
+existing recovery media.
 
-Ranked candidate causes and the checks that would confirm them are in
-[C's restart](C_RESTART.md) (analysis only).
+A [stress run](C_RESTART.md#the-stress-run-on-c) on 2026-12-24 did not bring it back, so C's old limits on core
+switching and standby are gone. Ranked candidate causes are in [C's restart](C_RESTART.md). None is proven.
 
 Separate the following checks. None identifies a cause for C's reset.
 

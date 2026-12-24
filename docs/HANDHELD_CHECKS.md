@@ -5,9 +5,9 @@ recorded in the document that owns it.
 
 This is the only list of physical checks. Pages that own a subject hold the steps,
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
-minimum, 70% cap and C's CPU mask.
+minimum and the 70% cap.
 
-Reviewed 2026-12-24. A and C run build 17. A has no older build; C keeps
+Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
 [build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
 PaperPlane: checks written for B move to A. Trials
 are off by default and stay out of an ordinary build.
@@ -198,7 +198,7 @@ Watch for these:
 - **P2b Panel woken at driver start (separate trial build, `panel_early=1`):** the steps are in [BOOT_STAGES](BOOT_STAGES.md#next-boot-work). The status line can be read without a person. The shorter waits need dani watching for a flash, lines or a fade.
 - **P5 Start checks and zstd kernel (default build):** after an update `kernel_pieces` is 1. On the second start `/dev/fsck.latest` says "fsck.fat skipped". Compare `bird-bench.py boot` with build 13: menu about 90 ms sooner, storage ready about 135 ms sooner (estimate). After BIRD was written in a card reader, the next start runs the full check once.
 - **Every trial above and below:** record it with `play-trace --label GAME --arm NAME`, the control without `--arm`, in ABBA order, and keep the `compare` output. [Which reader covers what](../tools/a53/README.md#which-reader-covers-what).
-- **B6 RetroArch late reading:** off against on for Gambatte, Nestopia and Gearsystem, two launches and 40 presses each, then Snes9x, Genesis Plus GX and Beetle PCE Fast. An override file switches it, no rebuild ([steps](FRAME_LATENCY.md#trial-on-b-check-b6)). Needs the first build with bird-pace.patch.
+- **B6 RetroArch late reading, with B19 and the short queue for GBA and PlayStation:** `late.py` runs all of it from memory and `latesum.py` judges it ([steps and pass marks](FRAME_LATENCY.md#trial-on-a-unit-check-b6)). Build 17 or newer, no rebuild.
 - **B6c RetroArch at 120 Hz (after B5b, B6):** add `video_swap_interval = "0"` to Nestopia's override. The log line says "Content mode: 720x480 at 120.00" with verbose logging, flips come every 16.67 ms and vblanks every 8.33, no black frames, normal game speed and sound. Battery over ten minutes against 60 Hz, ABBA. The menu is back at 60 Hz after every kind of exit.
 - **A1 Step 0 of the game player, on A, after the start-up work (nothing installed):** build [light-race and codec-rate](../tools/a53/README.md#drawing-ahead-of-the-light-isolated-lab-only), copy them to `/tmp`, `bird-dim off`, menu on screen. Not on C: the busy loops keep every core at full load. (1) `light-race --sweep` three times, with someone pressing when the bar breaks. (2) `light-race`, then with `--busy 4`, ten minutes each. (3) `codec-rate`, then with `--busy 4`, recorded from the headphone socket and read with `codec_rate.py`, and once through the speaker by ear. Watch heat and battery. **Pass:** at rest and with busy loops `ahead_ms.least` stays above the sweep's `spare_ms`, `late`, `early` and `lost_pictures` are 0, every tone is `clean` in `steady` and `nudge`, `gaps` is 0 and `measured_hz` within 0.01%. A click in `jump` alone is fine: a game sets its rate before it starts. Then `bird-dim` back as it was, and a game with sound to see that all is as before.
 - **B6b Games without the GPU (separate trial build):** the nine steps in [PLANE_DISPLAY](PLANE_DISPLAY.md#trial-on-b). After B6, because it raises the same delay.
@@ -261,7 +261,7 @@ Watch for these:
   6. `idle_power.py OUT.json light=25 rest=1`, [unplugged and then charging](IDLE_POWER.md#measuring-it). The cores are without power most of the time, and `rest=1` draws less by more than its margin. If not, drop the whole thing.
   7. `bird-nav-latency.py` with the launcher on core 0 and the state on, against `base`: no slower. G1 in Gambatte, Snes9x and N64 with the request held (`exec 9>/dev/cpu_dma_latency; echo 0 >&9` in a shell that stays open): no change, and `play-trace` shows `powered_down_pct` 0 and no more late pictures, ABBA.
   8. An hour at the menu with the state on at a fixed clock, then an hour on `ondemand`. No restart, no hang, clean kernel log. Any restart: stop, keep the crash log, write it in C_RESTART.
-- **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh, never on C):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
+- **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
   1. `play-trace` says `address_bits` 39. The menu comes up, `bird-bench.py boot` and `mem` are no worse than the baseline, and `PageTables` in `/proc/meminfo` at the menu is lower.
   2. Everything that maps memory its own way starts and plays ten minutes: PPSSPP, Crazy Taxi, Mario 64, a Saturn game, a DS game, a PlayStation game, GBA, a film, KOReader, OpenBOR, a 64-bit port, a 32-bit port, a Box86 and a Box64 port, one Mono port. Load a save state and leave each one normally. Any crash or refused start ends the trial: keep the log.
   3. PSP, Dreamcast, N64 and DS, same scene, two starts of each build in ABBA order, 60 s each: `play-trace --label GAME --arm va39`, then the same with `--tlb`. Reject if late pictures or CPU time rise. `TLB misses` should not change. Lower CPU time at the same misses is the gain.
@@ -303,6 +303,8 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | --- | --- | --- |
 | Buttons and sticks | [INPUT_LATENCY](INPUT_LATENCY.md#needs-c) | Installed |
 | Leaving a game | [RETURN_PATH](RETURN_PATH.md#needs-c) | Installed. Game Boy timed, DraStic, ports and the rare cases not |
+| Power off, step by step (P1 to P4, the build after 19; P1, P2 and P4 on A without hands, P3 with dani) | [POWER_OFF](POWER_OFF.md#marks) | Emulator and host test, on no unit |
+| Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
 | SD card and first reads | [SD_CARD](SD_CARD.md#needs-c) | Installed |
 | Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
 | Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#the-one-session-with-dani), dimming [by hand](IDLE_POWER.md#dimming-by-hand) | Installed |
@@ -316,6 +318,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
+| Licenses screen (in no build): Manage > System > Information > Licenses, page one long text, B back | [ALPHA_SOURCE_OFFER](ALPHA_SOURCE_OFFER.md#to-run-on-the-mac) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |
 | Games on a second card (C1 to C5, in no build) | [SECOND_CARD](SECOND_CARD.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
@@ -341,6 +344,6 @@ Not repeated above. Each page holds the steps and what would reject the change.
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.
 - A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
-- C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only), loops 6 and 7 on B only.
+- C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only). The [stress run](C_RESTART.md#the-stress-run-on-c) did what loops 6 and 7 were for.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.
 - HDMI: [HDMI](HDMI.md) device checks with a TV: sound at boot with and without it, plugged in and pulled out with music playing, headphones and Bluetooth.

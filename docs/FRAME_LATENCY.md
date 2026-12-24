@@ -137,35 +137,28 @@ later, turns it on for that core alone. No rebuild. It is not a configurator
 option: nobody loses anything by it, so it becomes the default for each core
 that passes and is removed if none does.
 
-### Trial on B (check B6)
+### Trial on a unit (check B6)
 
-As the earlier [queue test](GAMING_STACK.md#retroarch-frame-queue-on-b), with
-the CPU at the lowest clock any mode uses for the core.
+[late.py](../tools/a53/gaming-trial/late.py) runs it with B19, and what the short queue does to GBA and PlayStation,
+from memory, with build 17 or newer. It writes a game's own override file inside `shadow.sh`'s copy, so the card stays as it is.
+One launch takes about 75 s: 40 presses, 40 s of play with the card's sound counter, then 0.7 s of eight busy processes.
 
-1. Keep a copy of `/storage/.config/retroarch/config/Gambatte/Gambatte.cfg` if
-   there is one, and write these lines to it:
+```sh
+bash shadow.sh on; bash lab.sh on; echo probe2.so >mode
+bash quiet.sh python3 -B late.py late   >>late.jsonl    # GB, SNES, FC, MD, PCE, GG: off late late off, about 30 minutes
+bash quiet.sh python3 -B late.py hidden >>late.jsonl    # FC, SNES: off hidden both both hidden off, 15 minutes
+bash quiet.sh python3 -B late.py queue  >>late.jsonl    # GBA, PS: off short shortlate shortlate short off, 15 minutes
+bash lab.sh off; bash shadow.sh off
+python3 -B latesum.py late.jsonl                        # on the host: a row for each launch, then PASS or FAIL
+```
 
-   ```
-   video_frame_delay_auto = "true"
-   video_frame_delay = "0"
-   ```
-
-   Off is the same launch without the file. Same for Nestopia and Gearsystem,
-   by their folder names.
-2. Two launches and 40 injected presses each, off and on, ABBA. Start pressing
-   20 s in, since the delay needs 2 s of warmup and then climbs for a few more.
-   Expect about 26 to 16 ms at the median.
-3. On exit `/var/log/exec.log` has one line, `Bird late reading: delay ... us,
-   slowest frame ... us, lead ... us, late flips N`. "no GPU time" means Panfrost
-   gave no fence and the delay stayed off: report that, it is a bug.
-4. Reject for a core if p99 between flips passes 16.7 ms in normal play, late
-   flips exceed off by more than a handful in ten minutes, or sound underruns.
-   A lead that ends at 4000 us says the commit is slower than assumed.
-5. The 0.7 s burst of eight busy processes: at most one extra late flip each.
-6. Then Snes9x, Genesis Plus GX and Beetle PCE Fast with their heavy scenes. A
-   game with no room shows a delay near 0 and must play as before.
-7. Put the old override back. Cores that pass go into `bird-session.h` beside
-   the short queue.
+- 1416 MHz, muted, USB power. Each game needs one saved position in play (`pace2.py GAME 1 prep` makes one), at a place where START pauses
+  and the paused picture stands still. `touch stop` ends it after the launch under way.
+- `GAME=off,late,late,off` in place of a block's name runs one game.
+- **Passes** if the median is at least 3 ms sooner (8 ms to a changed picture for the hidden frame), the slowest tenth no slower, p99 between flips
+  no longer than a refresh, at most one more late flip, at most one more in the burst, and no new sound gap or dry card.
+- `no GPU time` means Panfrost gave no fence and the delay stayed off: that is a bug. A lead that ends at 4000 us says the commit is slower than assumed.
+- A core that passes goes into `bird-session.h` beside the short queue. Then ten minutes in a heavy scene of each, and dani plays.
 
 **Not run yet:** build 12 has no `bird-pace.patch`. RetroArch's own automatic
 delay, which ours replaces, took Kirby from 23.7 to 13.5 ms press to picture on
@@ -628,7 +621,7 @@ than any kiosk timing can win back. They are
 ## What is left, in order
 
 1. Why WipEout Pulse and Mario Kart DS miss pictures (above). Then the kiosk's wait with a steady port.
-2. RetroArch: the [late reading trial](#trial-on-b-check-b6),
+2. RetroArch: the [late reading trial](#trial-on-a-unit-check-b6),
    then the same queue test for the cores not yet measured. The
    [plane driver](PLANE_DISPLAY.md) removes the GPU's share of each frame, which
    leaves room for a longer delay. It is an experiment that waits for B.
