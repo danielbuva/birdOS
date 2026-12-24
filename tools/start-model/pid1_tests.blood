@@ -12,7 +12,19 @@ test "core, no faults" {
     assert live("core", plain(core_set()), 2u8)
 }
 test "core, first boot" { assert safe("first boot", .{ play: core_set(), press: true, power: true, assume_seatd: true, first_boot: true }) }
-test "whole table, no faults" { assert safe("boot", plain(boot_set())) }
+// All of it at once no longer fits in memory, so twice: every service with a
+// power off, and with a press everything a game can wait for. The script's
+// game is left to the core.
+test "whole table, no press" {
+    let r = plain(boot_set())
+    r.press = false
+    assert safe("whole table", r)
+}
+test "whole table but what runs after applications, a press" {
+    let r = plain(boot_set() & ~late_set())
+    r.no_script = true
+    assert safe("before applications", r)
+}
 // Any two things may fail, hang, die or become unkillable, at any moment:
 // still nothing starts before what it uses is merely not ready yet.
 test "core, any two faults: nothing early" {
@@ -33,38 +45,38 @@ test "planted: a game does not wait for a contract" {
 }
 
 // ---- Proposals ----
-// RetroArch's views out of autostart's line. Only the game needs them, and a
-// game waits for PipeWire, which still waits for them. That order is not there
-// for this: move PipeWire too and it is gone.
-pub fn views() -> R { cut(ROCKNIX_AUTOSTART, BIRD_MOUNTS) }
-test "proposal: views leave the line" { assert safe("views", views()) }
-test "proposal: views leave the line, PipeWire later too" {
-    let r = views()
-    r.pipewire_late = true
-    assert !safe("views, pipewire late", r)
+// Build 19: applications are announced without RetroArch's views. bird-run
+// waits for them. run-content.sh does not: PipeWire's order covers it.
+pub fn alone() -> R {
+    let r = plain(core_set())
+    r.pipewire_alone = true
+    r
 }
-test "proposal: and the launch waits for the views" {
-    let r = views()
-    r.pipewire_late = true
-    r.game_waits_mounts = true
-    r.assume_seatd = false
-    assert safe("views, launch waits", r)
-    assert live("views, launch waits", r, 0u8)
+test "views: bird-run's own wait is enough for its games" {
+    let r = alone()
+    r.no_script = true
+    assert safe("native without PipeWire's order", r)
+    assert live("native without PipeWire's order", r, 0u8)
 }
-test "proposal: PipeWire when applications are ready" {
+test "views: the script's launch leans on PipeWire's order" { assert !safe("script without PipeWire's order", alone()) }
+test "planted: neither wait" {
+    let r = alone()
+    r.no_script = true
+    r.no_views_wait = true
+    assert !safe("no views wait", r)
+}
+test "views that hang or fail do not hold a press for ever" {
+    for kind: u8 in 0..2u8 {
+        let r = one(BIRD_MOUNTS, kind)
+        assert live("views fault ${kind}", r, 0u8)
+        assert live("views fault ${kind}", r, 1u8)
+    }
+}
+test "proposal: PipeWire when applications are ready, still after the views" {
     let r = plain(core_set())
     r.pipewire_late = true
     assert safe("pipewire late", r)
     assert live("pipewire late", r, 0u8)
-}
-test "proposal: bird-ready compares beside bird-mounts" {
-    let r = plain(core_set())
-    r.ready_beside = true
-    assert safe("ready beside", r)
-    assert live("ready beside", r, 0u8)
-    r.faults = 1u8
-    r.may_hang = bit(BIRD_MOUNTS)
-    assert live("ready beside, hung mounts", r, 0u8)
 }
 test "proposal: readahead before coldplug" {
     let r = plain(core_set())

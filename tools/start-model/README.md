@@ -17,45 +17,62 @@ python3 gen.py --check
 blood test --show-output --timeout=1500      # Blood 0.0.21, under a minute
 ```
 
-## Result (2026-12-24, on a computer, `main` with 8ff352fe)
+## Result (2026-12-24, on a computer, build 19's start on `main` with 77e5f6b3)
 
 "All orders" means every interleaving of the model was visited. It says nothing about time.
 
 **As the table is, nothing is used before it is there**, apart from the gap the host test already lists: an application can
-start before seatd's socket. The same holds for a game chosen in the first moments. With no fault a press is answered, a chosen
-power off happens and the supervisor takes the menu over (all orders, the start and one press and one power off).
-With any two of fail, hang, die or unkillable, still nothing starts early (safety only). One supervisor that dies, or a
-failed storage check, still leaves a press answered, power off working and the menu served. The whole table without the
-on-demand services, no faults: 14.8 million states, safety only.
+start before seatd's socket. With no fault a press is answered, a chosen power off happens and the supervisor takes the
+menu over (all orders, the start and one press and one power off). With any two of fail, hang, die or unkillable, still
+nothing starts early (safety only). One supervisor that dies, or a failed storage check, still leaves a press answered,
+power off working and the menu served. The whole table without the on-demand services, no faults, is too large for one
+search now, so it is two: every service with a power off (7.2 million states), and a press with everything a game can
+wait for (1.1 million; the script's game and what runs after applications left out). Safety only.
 
-Planted mistakes that are found: a game that does not wait for a contract, PipeWire or the application job not waiting for
-`bird-dev`, the folder check not waiting for first boot, the two-lines undo not waiting for the data line, a power off
-that waits without a limit, a restarted supervisor that does not adopt the early menu.
+Planted mistakes that are found: a game that does not wait for a contract or for RetroArch's views, PipeWire or the
+application job not waiting for `bird-dev`, the folder check not waiting for first boot, the two-lines undo not waiting
+for the data line, a power off that waits without a limit, a restarted supervisor that does not adopt the early menu,
+the old `systemctl restart`.
+
+### RetroArch's views, now that applications do not wait for them
+
+- **It cannot run before the views are there.** `bird-run` waits until `bird-mounts` has ended. If `bird-mounts`
+  *failed*, the launch goes ahead without the views and is expected to end back in the menu.
+- **A game `bird-run` declines and `run-content.sh` starts has no such wait.** It is safe only because it starts
+  PipeWire, and PipeWire starts after `bird-mounts`. Take that `after` entry away and the model finds the script's game
+  reading views that are not there. The entry now carries correctness: keep it, or give the script a wait of its own.
+- **It does not wait for ever.** A hung `bird-mounts` gives 30 s, then a message and the menu, for every RetroArch game
+  (worst case 60 s with a contract that is just as slow). The script's path blocks in `systemctl start pipewire` instead,
+  for up to 90 s (read from the code).
+- **Power off during the wait is not held up and starts nothing.** The wait ends on the TERM that stopping `essway` sends.
+
+### The supervisor's restart
+
+A crash, with a power off and the early menu at any moment (up to two crashes), and emergency recovery's
+`systemctl restart essway`: **never two supervisors, never two menus, none started during a power off.** The restart
+command now waits for the old supervisor to end. **It does restart for ever:** the pause grows from 1 to 30 s, back to
+1 s after a minute of running, and there is no count and no message. In a pause there is no menu. A held power button
+still switches off, because `bird-fixed-controls` is a service of its own and asks PID 1 (read from the code, not in the
+model).
+
+### Other things the old order might have carried
+
+- Read-ahead: `bird-warm` and `bird-readahead` keep their entries. `bird-coldplug` and `bird-readahead` may now run
+  beside `bird-mounts`: card contention, a matter of time only, not modelled.
+- Sound: an app with sound waits 3 s for PipeWire, and that window now covers the rest of `bird-mounts` too. A card
+  slow enough to matter is the only case.
+- `bird-usb-hosts` loads the USB host drivers after the application job. `bird-dev watch` is listening long before, and
+  also looks for a device already there when it starts, so a pad plugged in at start is not missed (read from the code).
+- Not checked: whether a ROCKNIX autostart script, run by the full fallback, writes into `/tmp/joypads` before its
+  view is mounted.
 
 ### Further overlaps
 
 | Change | Verdict | What it needs |
 | --- | --- | --- |
-| RetroArch's six views leave the application job's line | Safe, but only because a game waits for PipeWire and PipeWire waits for `bird-mounts` | Keep that order, or make the launch wait for the views |
-| PipeWire starts when applications are ready | Safe by order | Not together with the line above unless the launch waits for the views |
-| `bird-ready` compares beside `bird-mounts` | Safe | Wait for `bird-mounts` to have ended, not to have succeeded, before announcing |
+| PipeWire starts when applications are ready | Safe | Keep it after `bird-mounts` too, for the script's game |
 | `bird-readahead` before `bird-coldplug` | Safe for games | A readahead that hangs would then hold back the Wi-Fi, Bluetooth and crash-log drivers. Give it a time limit |
 | Two lines | Safe: nothing is handed over before check and mounts, a refusal leaves nothing mounted | Keep the join before the undo |
-
-### The supervisor's restart
-
-A crash, with a power off and the early menu at any moment (up to two crashes): **never two supervisors, never two menus,
-none started during a power off.** bird-init kills the whole cgroup before it starts the next one, waits for
-`bird-scope recover`, and a power off cancels a pending start. **It does restart for ever:** there is no count, so a
-supervisor that dies each time it starts comes back every second with no message (read from the code; before 8ff352fe
-the menu froze instead). The menu's three-crashes count lives in the supervisor and starts again with it.
-
-**`systemctl restart essway` starts a second supervisor beside the first** (open on `main`, also before 8ff352fe).
-`bird-emergency-recover.sh` uses it. `control()` marks the service waiting while the old process still runs, `schedule()`
-starts another at once, and bird-init forgets the old one, so nothing kills it. Seen with the real `bird-init.c` on a
-computer: with a program under the old supervisor that ignores TERM, both were still running 3 s later. During a power
-off the same command can start a supervisor. The second card's branch already has the fix in `control()` (stop, then
-start when it has ended): the same trial there ran one at a time, and the model of it holds. Take that part to `main`.
 
 ### When one thing goes wrong
 
@@ -63,6 +80,7 @@ start when it has ended): the same trial there ran one at a time, and the model 
 | --- | --- |
 | `essway` hangs or cannot be killed | No game starts and the menu cannot switch off |
 | `rocknix-automount` hangs or cannot be killed | The same, because `essway` waits for it |
+| `bird-mounts` hangs | RetroArch games end in the message after 30 s; other games and apps with sound wait for PipeWire, which never starts |
 | `bird-mounts` or `bird-dev` fails | The table lets a game start anyway, without the views or the device records |
 | `rocknix-automount` fails | The supervisor and a game start without storage; the launch is expected to end back in the menu (not modelled) |
 | PipeWire hangs before it is ready | After 10 s it is counted as up and a game starts on it |
@@ -71,19 +89,17 @@ Found beside the two lines, in today's start too: if the card is slow and the me
 the menu is ended and a game chosen before storage is forgotten. Found by reading, not in the model: choosing Power off
 or another row under Power before storage ends the menu first, so `root-ready` always waits its full 500 ms.
 
-The other findings of the first run (a stuck process holding up power off, a supervisor that never came back, a failed
-storage check with no menu) are fixed on `main`, in no build yet ([what changed](../../docs/SUPERVISOR.md)). Left as they
-are, and agreed: a hang of `essway` or `rocknix-automount`, a failed `bird-mounts` or `bird-dev`, a hung PipeWire.
+Left as they are, and agreed: a hang of `essway` or `rocknix-automount`, a failed `bird-mounts` or `bird-dev`, a hung PipeWire.
 
 ### Which `after` entries are needed for correctness
 
-Needed: `bird-dev-watch` after `bird-dev`, PipeWire after `bird-dev`, `rocknix-automount` after `userconfig`, `powerstate` and
-`essway` after `rocknix-automount`, the application job after `bird-dev` (and `bird-mounts` through PipeWire, above).
-The others are covered by another order, order a service that counts as up at once (no time cost), or are there to keep
-quiet until a game can start.
+Needed: `bird-dev-watch` after `bird-dev`, PipeWire after `bird-dev` and after `bird-mounts` (the script's game),
+`rocknix-automount` after `userconfig`, `powerstate` and `essway` after `rocknix-automount`, the application job after
+`bird-dev`. The others are covered by another order, order a service that counts as up at once (no time cost), or are
+there to keep quiet until a game can start.
 
 ## Not modelled
 
 Time, processor and card contention. The kernel's late archive. Shell internals (`supervisor.sh`, `bird-ready`, the mount
 scripts are single steps). On-demand services (Bluetooth, network). More than one press. Cards with their own files that
-send `bird-ready` to the full scripts. The second card: it is on its branch, not on `main`; model it when it lands.
+send `bird-ready` to the full scripts. The second card. The power button's own path and the 30 s limit for a stuck card.

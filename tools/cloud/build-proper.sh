@@ -45,7 +45,8 @@ for item in $items; do
     cfg:*) option=${item#cfg:}; scripts/config --set-val "${option%%=*}" "${option#*=}" ;;
     panel-wake)
         cp "$fast"/panel/bird-panel.[ch] "$fast/panel/bird-panel-hook.c" "$fast/panel/panel-files.h" board/sunxi/
-        cp "$fast/panel/bird_panel_hook.h" include/
+        # board.c includes it before anything that knows bool.
+        { echo '#include <linux/types.h>'; cat "$fast/panel/bird_panel_hook.h"; } >include/bird_panel_hook.h
         apply <"$fast/jump/patches/$item.patch" ;;
     *) apply <"$fast/jump/patches/$item.patch" ;;
     esac
