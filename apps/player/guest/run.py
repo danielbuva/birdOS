@@ -46,7 +46,8 @@ def count(core, color):
 
 
 def judge(core, line):
-    seen = [(int(s), int(c, 16)) for s, c in (x.split(":") for x in line.split()[1:])]
+    # The player writes to the same console, now and then in the middle of this line.
+    seen = [(int(s), int(c, 16)) for s, c in re.findall(r" (\d+):([0-9a-f]{6})", line)]
     again = skipped = back = 0
     colors = set()
     for (s0, c0), (s1, c1) in zip(seen, seen[1:]):
