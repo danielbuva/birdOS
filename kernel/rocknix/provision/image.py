@@ -159,7 +159,34 @@ def empty_data(work, layout):
 SOURCE_SEED = "5abb9fca7fde0d7f95219822f2a2112784fcb9c260714872d3d49e7b7afe5980"
 
 
-def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data):
+# Bird/apps/installed.tsv before the page writes it: spaces and a newline
+# (card_parts.py, docs/CHOICES.md).
+APPS_LIST_BYTES = 8192
+
+
+def put_apps(packages, apps_keys, data):
+    """Every package the page may offer, into Bird/apps of the image. Only what
+    the build itself would accept: signed by one of its apps keys."""
+    spec = importlib.util.spec_from_file_location("app", ROOT/"tools/apps/app.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    if not apps_keys.is_file():
+        raise ValueError("this build has no apps key, so it takes no package")
+    found = sorted(packages.glob("*.birdapp"))
+    if not found:
+        raise ValueError(f"no package in {packages}")
+    seen = set()
+    (data/"Bird/apps").mkdir(exist_ok=True)
+    for package in found:
+        app = tool.read(package, apps_keys)
+        if package.name != f"{app['id']}-{app['number']}.birdapp" or app["id"] in seen:
+            raise ValueError(f"unexpected {package.name}")
+        seen.add(app["id"])
+        shutil.copyfile(package, data/"Bird/apps"/package.name)
+    (data/"Bird/apps/installed.tsv").write_bytes(b" "*(APPS_LIST_BYTES-1) + b"\n")
+
+
+def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data, apps=None):
     """Lay out a signed one-build bundle exactly as the updater would leave it."""
     import offline
     desc = offline.verify_build(bundle, public)
@@ -186,6 +213,10 @@ def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data):
         # Every released menu language, for the page to leave out what isn't chosen.
         subprocess.run([sys.executable, "-B", Path(__file__).resolve().parents[3]/"generate-launcher-menu.py",
                         "--languages", data/"Bird/languages"], check=True)
+    if apps:
+        if "packs" not in desc:
+            raise ValueError("only a build in parts is cut for the page, so only it takes apps")
+        put_apps(apps, tree/"update/apps.pubs", data)
     stage_source_loader(loader, loader_sha, work/"uboot.bin", start)
     if offline.installed_build(boot, data, public) != desc:
         raise ValueError("staged build differs from its signed description")
@@ -197,7 +228,7 @@ def assemble(args, work):
     if args.signed:
         data = empty_data(work, args.layout)
         release = stage_signed(args.build, args.signed, args.storage, args.fresh_loader,
-                               args.loader_sha256, parts["BIRD"].start, work, data)
+                               args.loader_sha256, parts["BIRD"].start, work, data, getattr(args, "apps", None))
         if args.growable:
             shutil.copyfile(args.growable, work/"boot/bird-grow")
         size = assemble_files(work, parts, args.output, host_fs=args.host_fs, grow=bool(args.growable))
@@ -337,7 +368,11 @@ if __name__ == "__main__":
                    help="built bird-grow: a layout A image that fills any larger card on its first start")
     p.add_argument("--signed", type=Path, metavar="PUBLIC",
                    help="build is a signed one-build bundle: verify it with these keys (SYSTEM comes from it)")
+    p.add_argument("--apps", type=Path, metavar="DIRECTORY",
+                   help="with --signed: put these packages in Bird/apps for the page to offer (card-themes.py)")
     args = p.parse_args()
+    if args.apps and not args.signed:
+        p.error("--apps needs --signed")
     if args.signed and (args.layout != "A" or not args.fresh_loader or args.providers or args.rescue_key
                         or args.usb_public_key or args.game):
         p.error("--signed takes layout A and --fresh-loader, and nothing that would change the build")
