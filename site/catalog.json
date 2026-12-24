@@ -79,7 +79,7 @@
     "part": "portmaster-runtime",
     "bytes": 41222144,
     "name": "PortMaster",
-    "desc": "Download and play community ports.",
+    "desc": "Download and play community ports. Fetching them needs Wi-Fi.",
     "covers": [
      "portmaster"
     ]
@@ -1032,8 +1032,6 @@
    "homebrew",
    "idle-cores",
    "koreader-preinstalled",
-   "port-compat",
-   "portmaster",
    "rom-folders",
    "save-import",
    "usb-host",
@@ -1139,6 +1137,12 @@
    {
     "id": "menu-play-ports-installed",
     "name": "Installed",
+    "root": "play",
+    "depth": 1
+   },
+   {
+    "id": "menu-play-ports-portmaster",
+    "name": "Portmaster",
     "root": "play",
     "depth": 1
    },

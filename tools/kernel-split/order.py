@@ -121,6 +121,30 @@ def spread(names):
     return names
 
 
+def names(tree, out, linked):
+    """The kernel's own list of names, if it has one, as scripts/link-vmlinux.sh makes it: each link moves it once more."""
+    if '\nCONFIG_KALLSYMS=y\n' not in (tree / '.config').read_text():
+        return False
+    every = ['--all-symbols'] if '\nCONFIG_KALLSYMS_ALL=y\n' in (tree / '.config').read_text() else []
+    arch = 'arch/arm64/include'
+    paths = (arch, arch + '/generated', 'include', arch + '/uapi', arch + '/generated/uapi', 'include/uapi', 'include/generated/uapi')
+    old = b''
+    for turn in range(5):
+        listed, made = out / f'names{turn}', out / f'names{turn}.o'
+        listed.write_bytes(old)
+        text = subprocess.run([tree / 'scripts/kallsyms', *every, '--pc-relative', listed], capture_output=True, check=True).stdout
+        subprocess.run([CROSS + 'gcc', '-nostdinc', *(f'-I{x}' for x in paths), '-include', 'include/linux/kconfig.h', '-D__KERNEL__',
+                        '-D__ASSEMBLY__', '-c', '-x', 'assembler-with-cpp', '-', '-o', made], input=text, cwd=tree, check=True)
+        linked(out / 'vmlinux', made)
+        found = subprocess.check_output([CROSS + 'nm', '-n', out / 'vmlinux'])
+        now = subprocess.run(['sed', '-f', tree / 'scripts/mksysmap'], input=found, capture_output=True, check=True).stdout
+        if now == old:
+            (out / 'System.map').write_bytes(now)
+            return True
+        old = now
+    raise SystemExit('the list of names never fits')
+
+
 def link(tree, out, name, early, late):
     out = out / name
     out.mkdir(parents=True)
@@ -131,10 +155,14 @@ def link(tree, out, name, early, late):
         f'*({s})\n' for s in late) + f'. = ALIGN(4096); bird_late_end = .; {rest} bird_rest_end = .;', 1)
     (out / 'vmlinux.lds').write_text(script)
     objects = [x for x in ('.vmlinux.export.o', 'init/version-timestamp.o') if (tree / x).exists()]
-    subprocess.run([CROSS + 'ld', '-EL', '-maarch64elf', '-z', 'noexecstack', '--no-warn-rwx-segments',
-                    '--no-undefined', '-X', '--pic-veneer', '--fix-cortex-a53-843419', '-o', out / 'vmlinux',
-                    '-T', out / 'vmlinux.lds', '--whole-archive', 'vmlinux.o', *objects, '--no-whole-archive'],
-                   cwd=tree, check=True)
+
+    def linked(to, *more):
+        subprocess.run([CROSS + 'ld', '-EL', '-maarch64elf', '-z', 'noexecstack', '--no-warn-rwx-segments',
+                        '--no-undefined', '-X', '--pic-veneer', '--fix-cortex-a53-843419', '-o', to,
+                        '-T', out / 'vmlinux.lds', '--whole-archive', 'vmlinux.o', *objects, '--no-whole-archive', *more],
+                       cwd=tree, check=True)
+    if not names(tree, out, linked):
+        linked(out / 'vmlinux')
     if (tree / 'scripts/sorttable').exists():    # as Linux's own last step, or the start sorts its faults itself
         subprocess.run([tree / 'scripts/sorttable', out / 'vmlinux'], check=True)
     subprocess.run([CROSS + 'objcopy', '-O', 'binary', '-S', '-R', '.modinfo', out / 'vmlinux', out / 'Image'], check=True)

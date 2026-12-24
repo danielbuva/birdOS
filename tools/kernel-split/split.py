@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Take the late code out of a kernel that order.py linked, and put it behind the early archive.
 
-    split.py LINKED ARCHIVE OUT     LINKED has vmlinux and Image. OUT gets Image, KERNEL and
-                                    bird-initramfs.cpio.gz. Needs pyelftools and zstd.
+    split.py LINKED ARCHIVE OUT     LINKED has vmlinux and Image. OUT gets Image, KERNEL,
+                                    bird-initramfs.cpio.gz and late-code. Needs pyelftools and zstd.
+    split.py --join ARCHIVE LATE-CODE FILE      the same late code behind another archive
 
 The front keeps a table with every block's place, size and sum, so late code of another
 kernel is refused. bird-late.c in kernel-split.patch reads it and brings the blocks in.
@@ -14,8 +15,6 @@ import runpy
 import struct
 import subprocess
 import sys
-
-from elftools.elf.elffile import ELFFile
 
 BLOCK, BLOCKS, PAGE = 128 << 10, 64, 4096     # as in bird-late.c
 branch = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'kernel/bird-boot/branch.py'))
@@ -53,6 +52,7 @@ def pack(data, *more):
 
 def split(linked, archive):
     """The front of the Image and the archive's file with the late code."""
+    from elftools.elf.elffile import ELFFile    # not needed to join
     image = (linked / 'Image').read_bytes()
     with open(linked / 'vmlinux', 'rb') as f:
         at = {s.name: s['st_value'] for s in ELFFile(f).get_section_by_name('.symtab').iter_symbols()
@@ -72,18 +72,29 @@ def split(linked, archive):
     words = struct.pack('<2I', place, len(frames)) + b''.join(rows)
     front = image[:start] + bytes(end - start) + image[end:]
     front = front[:table] + words + front[table + len(words):]
-    return front, archive + bytes(-len(archive) % PAGE) + b''.join(frames)
+    return front, join(archive, b''.join(frames))
+
+
+def join(archive, late):
+    """The kernel finds the late code from the file's end. It begins on a page of its own."""
+    return archive + bytes(-len(archive) % PAGE) + late
 
 
 def main():
+    if sys.argv[1] == '--join':
+        archive, late, out = map(Path, sys.argv[2:])
+        out.write_bytes(join(archive.read_bytes(), late.read_bytes()))
+        return
     linked, archive, out = map(Path, sys.argv[1:])
     out.mkdir(parents=True, exist_ok=True)
     front, both = split(linked, archive.read_bytes())
     (out / 'Image').write_bytes(front)
     (out / 'KERNEL').write_bytes(branch['MARK'] + pack(branch['change'](front, 1), '--check'))
     (out / 'bird-initramfs.cpio.gz').write_bytes(both)
+    late = both[len(join(archive.read_bytes(), b'')):]
+    (out / 'late-code').write_bytes(late)
     print(*(f'{name} {(out / name).stat().st_size}' for name in ('KERNEL', 'bird-initramfs.cpio.gz')),
-          f'late code {len(both) - archive.stat().st_size}')
+          f'late-code {len(late)}')
 
 
 if __name__ == '__main__':

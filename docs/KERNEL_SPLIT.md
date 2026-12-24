@@ -39,6 +39,9 @@ at 1.8 V. The card's rail, `cldo3`, stays at its 3.3 V. The power chip's driver 
 **Next, all with dani beside A:** the module test, then the split from memory with [birdjump](../kernel/uboot-fast/jump/README.md), then a loader file with the late archive. From memory everything has
 arrived when Linux begins, so that tries maps, caches and missing code on the real chip without a new loader. Only the arrival is left for the last step.
 
+**With the function names in**, as today's builds have them, 70 ms less are read before the jump (E, 5.61 to 3.95 MB). Without the names the driver files of an
+older build are refused, so a trial on a unit with an older SYSTEM needs a kernel with names.
+
 **Limits.** The emulator has no caches, so the [module test](../tools/kernel-split/publish/README.md) on A decides first. Early messages with `earlycon` need late code before anything can bring it: such
 a start hangs until the loader's watchdog ends it. Only GCC 14.2 has built it, not the recipe's compiler. No time here is a handheld's.
 

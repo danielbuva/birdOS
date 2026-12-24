@@ -58,18 +58,29 @@ static bool mount_archive(int fd, const char *dir)
     int control = open("/dev/loop-control", O_RDWR | O_CLOEXEC);
     if (control < 0)
         return false;
-    int number = ioctl(control, LOOP_CTL_GET_FREE);
-    close(control);
-    if (number < 0)
-        return false;
+    struct loop_config setup = { .fd = fd, .info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR };
     char path[40];
-    snprintf(path, sizeof(path), "/dev/loop%d", number);
-    int loop = open(path, O_RDONLY | O_CLOEXEC);
+    int loop = -1, number = 0;
+    /* Finding a free device and taking it are two steps, and another mount may
+     * take it in between. Ask again then, or a sound part reads as damaged. */
+    for (int attempt = 0; attempt < 8 && loop < 0; attempt++) {
+        number = ioctl(control, LOOP_CTL_GET_FREE);
+        if (number < 0)
+            break;
+        snprintf(path, sizeof(path), "/dev/loop%d", number);
+        loop = open(path, O_RDONLY | O_CLOEXEC);
+        if (loop >= 0 && ioctl(loop, LOOP_CONFIGURE, &setup)) {
+            bool taken = errno == EBUSY;
+            close(loop);
+            loop = -1;
+            if (!taken)
+                break;
+        }
+    }
+    close(control);
     if (loop < 0)
         return false;
-    struct loop_config setup = { .fd = fd, .info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR };
-    bool ok = !ioctl(loop, LOOP_CONFIGURE, &setup) &&
-              !mount(path, dir, "squashfs", MS_RDONLY | MS_NODEV | MS_NOSUID, NULL);
+    bool ok = !mount(path, dir, "squashfs", MS_RDONLY | MS_NODEV | MS_NOSUID, NULL);
     close(loop);
     if (ok)
         no_read_ahead(number);
