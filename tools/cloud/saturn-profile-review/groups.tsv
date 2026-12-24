@@ -1,0 +1,30 @@
+mode	cpu	group	modeled_cycles	percent_of_thread
+step	0	68000 / bus	1045629	0.033
+step	0	diagnostic/harness	2101566558	67.327
+step	0	library/loader	462442089	14.815
+step	0	other/unclassified	244271679	7.826
+step	0	sound chip/DSP	1030805	0.033
+step	0	sound scheduling/sync	20138373	0.645
+step	0	unattributed (including anonymous code)	225850632	7.235
+step	0	video bookkeeping (no draw)	65106465	2.086
+step	1	68000 / bus	193521902	17.815
+step	1	diagnostic/harness	8982070	0.827
+step	1	library/loader	208150	0.019
+step	1	other/unclassified	13818963	1.272
+step	1	sound chip/DSP	545961603	50.258
+step	1	sound scheduling/sync	323821786	29.809
+step	1	unattributed (including anonymous code)	1480	0.000
+batch	0	68000 / bus	40968706	1.311
+batch	0	diagnostic/harness	2080690104	66.569
+batch	0	library/loader	355116962	11.361
+batch	0	other/unclassified	237697572	7.605
+batch	0	sound chip/DSP	109260941	3.496
+batch	0	sound scheduling/sync	10563031	0.338
+batch	0	unattributed (including anonymous code)	225973655	7.230
+batch	0	video bookkeeping (no draw)	65354638	2.091
+batch	1	68000 / bus	167107438	25.272
+batch	1	diagnostic/harness	5675205	0.858
+batch	1	library/loader	616716	0.093
+batch	1	other/unclassified	13391341	2.025
+batch	1	sound chip/DSP	474452703	71.752
+batch	1	unattributed (including anonymous code)	0	0.000
