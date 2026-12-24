@@ -1,7 +1,7 @@
 # birdOS supervisor
 
 State: **the only PID 1**. Every SYSTEM build contains bird-init and there is
-no systemd variant. B and C run it since 2026-12-21. udevd and hwdb are still
+no systemd variant. A and C run it (C was first, on 2026-12-21). udevd and hwdb are still
 in SYSTEM, and the button, hotplug, lid and jack checks are
 [open](#milestones). Sections below keep the systemd figures as the baseline.
 

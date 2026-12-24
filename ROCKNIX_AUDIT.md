@@ -19,7 +19,7 @@ workloads before retiring a dependency. Follow the [dev plan](DEV_PLAN.md).
 
 ## Stage 1 ownership map
 
-Solid arrows trace the build that B and C run. Dotted arrows show build
+Solid arrows trace the build that A and C run. Dotted arrows show build
 inputs and private checks. The installed SYSTEM is the multilib profile.
 Full, native and split are other profiles from the same source.
 
