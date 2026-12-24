@@ -5,6 +5,7 @@ with a picture of one's own behind our menu (docs/START_PICTURE.md).
 themes.py ID       Manage > Appearance > Themes: ask, then change the start
 themes.py picture  Manage > Appearance > Start picture
 themes.py renew    after the chosen theme was updated or removed
+themes.py failed   the menu stopped: leave a theme of one's own, 0 when it did
 
 A theme is an app package (docs/APPS.md) with the line "menu 1". Its folder
 early/ holds the menu for the start: the program `menu` and its files, listed in
@@ -14,6 +15,11 @@ archive from the build's own one: every part of it except our menu, then the
 theme's files, and those only at /opt/bird/bird-launcher and in /opt/bird/theme.
 The selector then names that archive. No theme brings an /init, a check, a key
 or a tool of the start.
+
+Two more things may be in /opt/bird/theme. One is start.bird, a theme the person
+converted (docs/ES_THEMES.md). It is data and has no signature: the signed program
+that reads it draws all of it once, as nobody, before it is taken. The other is
+`choice`, a look's few digits from the card, for its first picture.
 
 Our archive and the build's folder are never written. Exit 10 asks for a restart.
 """
@@ -56,6 +62,13 @@ PICTURE = "start-picture"
 STATE = "Bird/state"
 STAGED = f"{STATE}/{PICTURE}-new.rgb"  # What the Photos app leaves: the screen as RGB.
 WALL = "opt/bird/launcher-base.xrgb"
+# A theme the person converted themselves, for the package that draws such files.
+OWN, OWN_APP = "own-theme", "plumage"
+OWN_FILE = f"Bird/app-files/{OWN_APP}/start.bird"
+OWN_LIMIT = 512 << 10
+TRY_SECONDS = 8  # The program stops itself after five.
+REFUSED = {1: "it is not a converted theme", 2: "it draws too much at once"}
+CHOICE = re.compile(rb"[0-9]{1,8}\n")
 SCREEN = (720, 480)
 # The parts of the screen our menu doesn't paint over, as launcher_theme.py
 # derives them from themes/bird-default. The test compares.
@@ -117,7 +130,7 @@ def packed(parts):
     return gzip.compress(body + bytes(-len(body) % 512), 9, mtime=0)
 
 
-def with_theme(archive, files):
+def with_theme(archive, files, growth=GROWTH_LIMIT):
     """The signed archive with files (name: bytes) of a theme for our menu's."""
     out, had = [], set()
     for stored, body in pieces(archive):
@@ -134,7 +147,7 @@ def with_theme(archive, files):
         theme.append(entry(where, mode, data, number))
     out.append(packed(theme))
     joined = b"".join(part + bytes(-len(part) % 512) for part in out[:-1]) + out[-1]
-    u.require(len(joined) <= len(archive) + GROWTH_LIMIT, "the theme is too big")
+    u.require(len(joined) <= len(archive) + growth, "the theme is too big")
     return joined
 
 
@@ -336,10 +349,16 @@ def early(folder, theme, number, keys):
 
 
 def installed(data, theme):
-    """The number of an installed app, or None. A picture's is of what it holds."""
+    """The number of an installed app, or None. A picture's is of what it holds,
+    and so is that of a theme of one's own."""
     if theme == PICTURE:
         found = pictures(data)
         return found[0].stem.rsplit("-", 1)[1] if found else None
+    if theme == OWN:
+        try:
+            return own_number(data, own(data))
+        except (OSError, ValueError):
+            return None
     try:
         lines = (data/"Bird/apps/installed.tsv").read_text().splitlines()
     except FileNotFoundError:
@@ -352,6 +371,68 @@ def mounted(theme):
     """The folder of an installed package, mounted by whoever mounts all of them."""
     out = subprocess.run([SCOPE, "menu", theme], stdout=subprocess.PIPE, check=True, text=True).stdout.strip()
     return next(p for p in Path(out).parents if (p/"app.tsv").is_file())
+
+
+# ---- what the person puts into a theme's start ----
+def own(data):
+    """The start file the person's converter wrote."""
+    path = u.regular(data/OWN_FILE)
+    u.require(64 <= path.stat().st_size <= OWN_LIMIT, REFUSED[1])
+    return path.read_bytes()
+
+
+def own_number(data, body):
+    """Of the file and of the program that draws it: another of either is new."""
+    app = installed(data, OWN_APP)
+    return number_of(app.encode() + b"\n" + body) if app else None
+
+
+def try_own(program, body, work):
+    """Let the signed program draw all of it in memory. Whatever a bad file does
+    to it happens here and not in a start."""
+    work.mkdir(parents=True, exist_ok=True)
+    copy = work/"own-theme"
+    copy.write_bytes(body)
+    try:
+        code = subprocess.run([program, "--try", copy], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              env={}, timeout=TRY_SECONDS).returncode
+    except subprocess.TimeoutExpired:
+        code = -1
+    finally:
+        copy.unlink()
+    u.require(not code, REFUSED.get(code, "it would stop the menu" if code < 0 else "it can not be tried"))
+
+
+def choice(data, theme):
+    """The digits a look keeps on the card for its first picture, or None."""
+    path = data/STATE/f"theme-choice-{theme}"
+    try:
+        body = path.read_bytes() if u.regular(path).stat().st_size <= 9 else b""
+    except (OSError, ValueError):
+        return None
+    return body if CHOICE.fullmatch(body) else None
+
+
+def built_choice(flash):
+    """The digits in the archive the selector names, or None."""
+    release, (theme, number) = u.selected(flash/u.SELECTOR), chosen(flash)
+    archive = u.regular(flash/u.THEMES/release/f"{theme}-{number}.cpio.gz").read_bytes()
+    for name, whole in entries(pieces(archive)[-1][1]):
+        if name == f"{FILES}/choice":
+            size = int(whole[54:62], 16)
+            return whole[-(size + 3 & ~3):][:size]
+    return None
+
+
+def outdated(flash, data):
+    """The start still shows an older file or older digits than the card has."""
+    theme, number = chosen(flash)
+    if theme == OWN:
+        return installed(data, OWN) not in (None, number)
+    try:
+        return choice(data, theme) not in (None, built_choice(flash))
+    except (OSError, ValueError, zlib.error):  # Damaged: its row must still lead back to ours.
+        return False
 
 
 # ---- the choice ----
@@ -387,18 +468,25 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     """Start this build with an installed theme from now on. The archive is whole
     on the card before the selector names it, so a cut leaves the old choice."""
     boot, desc = signed(flash, data, release)
-    number = installed(data, theme)
+    app, package, body = theme, None, None
+    if theme == OWN:
+        app, body = OWN_APP, own(data)
+    number = own_number(data, body) if body else installed(data, theme)
     u.require(number, "the theme is not installed")
-    package = None
     if theme == PICTURE:
         base = u.regular(kept(data, number)).read_bytes()
         u.require(number_of(base) == number, "the picture is damaged")
         content = with_picture((boot/ARCHIVE).read_bytes(), base)
         u.require(fits((boot/ARCHIVE).read_bytes(), content), "this picture has too much detail")
     else:
-        package = folder(theme)
-        files = early(package, theme, number, boot/"update/trust.pubs")
-        content = with_theme((boot/ARCHIVE).read_bytes(), files)
+        package = folder(app)
+        files = early(package, app, installed(data, app), boot/"update/trust.pubs")
+        if digits := choice(data, app):
+            files["choice"] = digits
+        if body:
+            try_own(package/"bin/menu", body, work)
+            files["start.bird"] = body
+        content = with_theme((boot/ARCHIVE).read_bytes(), files, 0 if body else GROWTH_LIMIT)
     name = f"{theme}-{number}"
     target = flash/u.THEMES/release/f"{name}.cpio.gz"
     u.check_selector_scratch(flash)
@@ -416,7 +504,7 @@ def use(flash, data, release, theme, work, *, folder=mounted):
           flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
     u.require(chosen(flash) == (theme, number) and u.selected(flash/u.SELECTOR) == release, "the choice failed")
     u.tidy(flash)
-    keep_sounds(data, work, package, theme)
+    keep_sounds(data, work, package, app)
 
 
 def leave(flash, data, release, work):
@@ -497,6 +585,12 @@ def run(card, argv):
             return 0
         theme, = argv
         now = chosen(card.flash)
+        if theme == "failed":
+            if not now or now[0] != OWN:
+                return 1
+            card.change(leave, card.running, work)
+            print("bird theme: the person's own is left", flush=True)
+            return 0
         check_files(card.volume, card.data)
         check_loader(card.disk)
         if theme == "picture":
@@ -511,7 +605,18 @@ def run(card, argv):
             return RESTART
         lines = (card.data/"Bird/apps/installed.tsv").read_text().splitlines()
         name = next(f[5] for f in (line.split("\t") for line in lines) if f[:2] == ["app", theme])
-        if now and now[0] == theme:
+        # One package draws the converted theme it brings, or the person's own.
+        pick = OWN if theme == OWN_APP and os.path.lexists(card.data/OWN_FILE) else theme
+        here = now and now[0] in (theme, OWN if theme == OWN_APP else theme)
+        if here and (now[0] == theme != pick or outdated(card.flash, card.data)):
+            what = "THE NEW THEME FILE" if pick == OWN else "YOUR CHOICES IN "+name
+            if console.ask(f"START WITH {what}?", "", "THE NEXT START SHOWS IT", "", "A  USE IT", "B  NEXT"):
+                u.require(card.charged(), "charge the battery first")
+                console.show("ONE MOMENT", "DO NOT TURN OFF")
+                card.change(use, card.running, pick, work)
+                console.tell("THE NEXT START SHOWS IT")
+                return 0
+        if here:
             if not console.ask("GO BACK TO THE BIRDOS MENU?", "", "THE HANDHELD RESTARTS", "",
                                "A  GO BACK", "B  KEEP "+name):
                 return 0
@@ -523,13 +628,13 @@ def run(card, argv):
                 return 0
             u.require(card.charged(), "charge the battery first")
             console.show("ONE MOMENT", "DO NOT TURN OFF")
-            card.change(use, card.running, theme, work)
+            card.change(use, card.running, pick, work)
         console.show("RESTARTING")
         return RESTART
     except (OSError, ValueError, KeyError, UnicodeError, StopIteration, json.JSONDecodeError,
             subprocess.SubprocessError) as error:
         print(f"bird theme: {error}", flush=True)
-        if argv != ["renew"]:
+        if argv not in (["renew"], ["failed"]):
             console.tell(f"{name} CAN NOT BE USED", str(error))
         return 1
 

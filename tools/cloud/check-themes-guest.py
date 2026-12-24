@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Choose, use, update, break and remove an added theme on an emulated ARM64 machine.
+"""Choose, use, update, break and remove an added theme on an emulated ARM64 machine,
+the same with a theme file the person converted, and with a look's own digits.
 
 usage: check-themes-guest.py IMAGE ROOT PYTHON_ROOT [--only WORD] [--cuts N]
 
@@ -107,9 +108,13 @@ int main(void)
     read(fd, line, sizeof(line) - 1);
     char *early = strstr(line, " early=");
 #ifdef THEME
-    int picture = open("/opt/bird/theme/picture", O_RDONLY), n = read(picture, text, sizeof(text) - 1);
+    int picture = open(PICTURE, O_RDONLY), n = read(picture, text, sizeof(text) - 1);
     text[n < 0 ? 0 : n] = 0;
-    printf("GUEST early %s number %d with %s\n", THEME, NUMBER, text);
+    text[strcspn(text, "\n")] = 0;
+    printf("GUEST early %s number %d with %s", THEME, NUMBER, text);
+    n = read(open("/opt/bird/theme/choice", O_RDONLY), text, sizeof(text) - 1);
+    text[n < 0 ? 0 : n] = 0;
+    printf(" digits %s\n", text);
 #else
     printf("GUEST early ours, theme folder %s\n", access("/opt/bird/theme", F_OK) ? "absent" : "there");
 #endif
@@ -135,8 +140,15 @@ int main(void)
 # One word of plan= for each later start of a menu:
 #   app:ADDRESS[:KEYS]   opens a row and presses KEYS on the page it brings
 #   add:FILE  remove:ID  the store's work, then the store's way out
+#   own:WORD  digits:N   what the person or a look puts on the card
 #   crash  show  off
+# --try is how themes.py asks whether a converted theme may be taken.
 MENU = r"""#!/bin/bash
+if [ "$1" = --try ]; then
+	read -r word <"$2"
+	[ "$word" != bad ] || kill -SEGV $$
+	exit 0
+fi
 exec >/dev/console 2>&1
 read -r line </proc/cmdline
 plan=${line##*plan=} plan=${plan%% *} n=0
@@ -158,6 +170,8 @@ app:*)
 	) &
 	exit 23 ;;
 add:*|remove:*) echo "${step/:/ }" >/run/store; echo store >/run/bird/bird-launch-request; exit 23 ;;
+own:*) printf '%s\n%04000d' "${step#*:}" 0 >/storage/bird-data/Bird/app-files/plumage/start.bird; exit 13 ;;
+digits:*) echo "${step#*:}" >/storage/bird-data/Bird/state/theme-choice-plain; exit 13 ;;
 crash) kill -SEGV $$ ;;
 show)
 	sed 's/^/GUEST list /' /storage/bird-data/Bird/apps/installed.tsv
@@ -168,6 +182,8 @@ off) exit 11 ;;
 esac
 """
 
+OWN_BODY = b"mine\n" + bytes(4000)
+OWN = f"{t.OWN}-" + t.number_of(b"1\n" + OWN_BODY)
 WAIT = "exec busybox sleep 9999"
 STORE = r"""#!/bin/bash
 read -r verb what </run/store
@@ -254,21 +270,21 @@ class Card:
         return self
 
 
-def package(work, key, build_key, number):
-    folder = work/f"plain-{number}"
-    for name in ("bin", "early", "LICENSES"):
-        (folder/name).mkdir(parents=True)
+def package(work, key, build_key, number, name="plain", picture="/opt/bird/theme/picture"):
+    folder = work/f"{name}-{number}"
+    for part in ("bin", "early", "LICENSES"):
+        (folder/part).mkdir(parents=True)
     (folder/"LICENSES/x").write_text("GPL\n")
     (work/"early.c").write_text(EARLY)
-    cc(folder/"early/menu", work/"early.c", "-static", '-DTHEME="plain"', f"-DNUMBER={number}")
+    cc(folder/"early/menu", work/"early.c", "-static", f'-DTHEME="{name}"', f"-DNUMBER={number}", f'-DPICTURE="{picture}"')
     (folder/"early/picture").write_text(f"picture {number}")
-    (folder/"bin/menu").write_text(MENU.replace("NAME", f"plain-{number}"))
+    (folder/"bin/menu").write_text(MENU.replace("NAME", f"{name}-{number}"))
     (folder/"bin/menu").chmod(0o755)
     (folder/"app.tsv").write_text(
-        f"birdapp\t1\nid\tplain\nnumber\t{number}\nversion\t1.{number}\nname\tPlain\nabout\tA test menu\n"
+        f"birdapp\t1\nid\t{name}\nnumber\t{number}\nversion\t1.{number}\nname\tPlain\nabout\tA test menu\n"
         "license\tGPL-2.0-or-later\nsource\thttps://example.org/\nstart\tscreen\tbin/menu\n"
-        f"row\t{A.THEMES}\tPLAIN\nmenu\t1\n")
-    out = work/f"plain-{number}.birdapp"
+        f"row\t{A.THEMES}\t{name.upper()}\nmenu\t1\n")
+    out = work/f"{name}-{number}.birdapp"
     A.pack(folder, key, out, build_key)
     return out
 
@@ -314,7 +330,7 @@ def make(work, image, system, python):
     base = t.packed(tools)
     ours = t.packed([t.entry("init", 0o100755, INIT.encode()),
                      t.entry("loader.sh", 0o100644, b"BIRD_LOADER_RELEASE=v1\n"),
-                     t.entry("opt/bird/launcher-base.xrgb", 0o100644, bytes(100000)),
+                     t.entry("opt/bird/launcher-base.xrgb", 0o100644, random.Random(1).randbytes(100000)),
                      t.entry(t.MENU, 0o100755, early.read_bytes())])
     fixtures.archive = lambda version: base + bytes(-len(base) % 512) + ours
     bundle = work/"bundle"
@@ -366,8 +382,10 @@ def make(work, image, system, python):
     for number in (1, 2):
         shutil.copy(package(work, keys["apps"], keys["build"], number), seed)
     clock = apps.package(work, keys["apps"], "clock", 1, 4096)
+    converted = package(work, keys["apps"], keys["build"], 1, t.OWN_APP, "/opt/bird/theme/start.bird")
+    fixtures.put(seed, t.OWN_FILE, OWN_BODY)
     lines = []
-    for file in (seed/"plain-1.birdapp", clock):
+    for file in (seed/"plain-1.birdapp", clock, converted):
         app = A.read(file)
         shutil.copy(file, seed/"Bird/apps"/f"{app['id']}-{app['number']}.birdapp")
         lines += A.installed(app, file.stat().st_size)
@@ -425,6 +443,28 @@ def main():
         card.says("GUEST later plain-1 crash", "GUEST screen --notice THE MENU STOPPED", "GUEST later ours off")
         card.boot("off", "early=13").says("GUEST later plain-1 off")  # Once more at the next start.
 
+    def converted(card):
+        """A theme without a signature: tried first, and out of the start after one crash."""
+        def again():
+            card.starts(None).boot("app:plumage:a", "early=13").says("GUEST press a").starts(OWN)
+        again()
+        card.boot("app:clock,off", "early=23:clock")
+        card.says("GUEST early plumage number 1 with mine", "GUEST app clock-1", "GUEST later plumage-1 app:clock",
+                  "GUEST later plumage-1 off").starts(OWN)
+        card.boot("off", "early=crash")
+        card.says("GUEST early plumage", "GUEST early menu ended 139", "GUEST screen --notice YOUR THEME STOPPED",
+                  "GUEST later ours off")
+        again()
+        card.boot("crash,off", "early=13")
+        card.says("GUEST later plumage-1 crash", "GUEST screen --notice YOUR THEME STOPPED", "GUEST later ours off")
+        card.starts(None).boot("own:bad,app:plumage:aa,show,off", "early=13")
+        card.says("GUEST press a", "GUEST log bird theme: it would stop the menu", "GUEST later ours off").starts(None)
+
+    def digits(card):
+        choose(card).boot("digits:2071,app:plain:aa,off", "early=13")
+        card.says("GUEST early plain number 1", "GUEST press a", "GUEST later plain-1 off").starts("plain-1")
+        card.boot("off", "early=13").says("GUEST early plain number 1 with picture 1 digits 2071", "GUEST later plain-1 off")
+
     def updated(card):
         choose(card).boot("add:plain-2.birdapp,off", "early=13")
         card.says("GUEST later plain-1", "GUEST store add 0", "GUEST later plain-2 off").starts("plain-2")
@@ -464,6 +504,8 @@ def main():
         made = make(work, args.image, args.root, args.python)
         case("chosen and back", whole)
         case("crashes", crashes)
+        case("converted", converted)
+        case("digits", digits)
         case("updated", updated)
         case("removed", removed)
         case("damaged", damaged)

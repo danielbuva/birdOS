@@ -218,7 +218,7 @@ class Supervisor(unittest.TestCase):
             (folder/"mount").write_text(f'#!/bin/sh\necho "$@" >{folder}/mounted\n')
             os.chmod(folder/"mount", 0o755)
             env = dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}", BIRD_START_MENUS=str(folder/"menus"),
-                       BIRD_START_SELECTOR=str(folder/"selector"), BIRD_START_WALL="/wall", BIRD_START_STATE="/state")
+                       START_SELECTOR=str(folder/"selector"), BIRD_START_WALL="/wall", BIRD_START_STATE="/state")
             subprocess.run(["bash", "-euc", lines + "show_start_picture\nwait\n"], env=env, check=True)
             return (folder/"mounted").read_text() if (folder/"mounted").exists() else None
 
