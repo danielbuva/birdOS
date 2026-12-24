@@ -271,6 +271,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-appearance-picture",
+    "name": "Start picture",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-appearance-sound",
     "name": "Menu sound",
     "root": "manage",
