@@ -366,6 +366,32 @@ def cockatoo():
         extra4=(tune(55, 60, (784, 988, 880, 1175), 1.03), 3600))
 
 
+def shearwater():
+    """A seabird's shelf: a skim of air for each cover, soft wooden knocks."""
+    def skim(seed, ms, a, b):
+        return noise(ms, 500, a, b, seed=seed, swell=True)
+    return dict(
+        move=(mix((0, skim(131, 55, 1500, 4200)), (30, tone(30, 700, decay=8, partials=WOOD))), 3600),
+        open=(mix((0, skim(132, 220, 900, 5200)), (130, tone(190, 784, decay=80, partials=BELL))), 4600),
+        back=(mix((0, skim(133, 200, 5200, 900)), (120, tone(160, 392, decay=60, partials=WOOD))), 4200),
+        value=(tone(55, 1047, decay=18, partials=WOOD), 3000),
+        error=(mix((0, tone(80, 165, decay=40, partials=WOOD)), (120, tone(120, 147, decay=60, partials=WOOD))), 5600))
+
+
+def albatross():
+    """An accordion: a short reed note for each fold, a breath of bellows."""
+    reed = ((1, 1.0), (2, 0.5), (3, 0.3), (4, 0.15), (5, 0.08))
+    def note(ms, f, decay):
+        return mix((0, tone(ms, f, attack=8, decay=decay, partials=reed)),
+                   (0, tone(ms, f * 1.008, attack=8, decay=decay, partials=reed)))
+    return dict(
+        move=(note(60, 523, 22), 2800),
+        open=(mix((0, note(130, 392, 70)), (65, note(130, 494, 70)), (130, note(200, 587, 90))), 4200),
+        back=(mix((0, note(130, 587, 60)), (75, note(200, 392, 90))), 3800),
+        value=(note(70, 784, 26), 2600),
+        error=(mix((0, note(90, 185, 50)), (120, note(140, 175, 70))), 4600))
+
+
 def condor():
     """A very large bird and very large letters: low, broad, unhurried."""
     broad = ((1, 1.0), (2, 0.5), (3, 0.2), (4, 0.08))
@@ -773,19 +799,6 @@ def raven():
         error=(mix((0, croak(150, 420)), (175, croak(190, 380))), 4600))
 
 
-def lovebird():
-    """Two small birds and two wooden panels: a hop's chirp, and two voices answering."""
-    def peep(a, b, ms=38):
-        return chirp(ms, a, b)
-    return dict(
-        move=(mix((0, tone(16, 420, decay=5, partials=WOOD)), (6, peep(2900, 3600, 30))), 2600),
-        open=(mix((0, peep(2600, 3300, 60)), (75, peep(3200, 4000, 60)), (150, peep(2900, 3500, 90))), 3600),
-        back=(mix((0, peep(3600, 2900, 60)), (80, peep(3000, 2300, 80))), 3200),
-        value=(mix((0, tone(30, 660, decay=8, partials=WOOD)), (10, peep(3400, 3800, 30))), 2400),
-        error=(mix((0, tone(70, 210, decay=30, partials=WOOD)), (110, tone(90, 180, decay=45, partials=WOOD))), 4400),
-        extra1=(noise(180, 500, 1400, 4200, seed=201, swell=True), 2600))
-
-
 def waxwing():
     """A lava lamp: slow round blobs of sound, a warm hum under them."""
     wet = ((1, 1.0), (2.0, 0.16), (3.0, 0.04))
@@ -799,12 +812,26 @@ def waxwing():
         error=(mix((0, bloop(120, 170, 130, 55)), (140, bloop(190, 150, 100, 80))), 4800))
 
 
+def lovebird():
+    """Two small birds and two wooden panels: a hop's chirp, and two voices answering."""
+    def peep(a, b, ms=38):
+        return chirp(ms, a, b)
+    return dict(
+        move=(mix((0, tone(16, 420, decay=5, partials=WOOD)), (6, peep(2900, 3600, 30))), 2600),
+        open=(mix((0, peep(2600, 3300, 60)), (75, peep(3200, 4000, 60)), (150, peep(2900, 3500, 90))), 3600),
+        back=(mix((0, peep(3600, 2900, 60)), (80, peep(3000, 2300, 80))), 3200),
+        value=(mix((0, tone(30, 660, decay=8, partials=WOOD)), (10, peep(3400, 3800, 30))), 2400),
+        error=(mix((0, tone(70, 210, decay=30, partials=WOOD)), (110, tone(90, 180, decay=45, partials=WOOD))), 4400),
+        extra1=(noise(180, 500, 1400, 4200, seed=201, swell=True), 2600))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
-                                 lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing, lovebird, bellbird)}
+                                 lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
+                                 shearwater, bellbird, lovebird)}
 
 
 def sounds(look):
