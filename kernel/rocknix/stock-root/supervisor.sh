@@ -211,10 +211,11 @@ content_running() {
 # What a game that has gone left in /run/bird/unsaved-ID holds up a power off, as
 # RAM is the only place that has it. An empty folder is a game that crashed or was
 # killed before it wrote anything. Anything else is copied to the card, under its
-# own name and never over a save, whole or not at all.
+# own name and never over a save, whole or not at all. The ID is the number of the
+# game's group, which comes back in other starts, so the start is in the name too.
 KEPT_SAVES=${BIRD_KEPT_SAVES:-/storage/bird-data/Bird/unsaved}
 claim_settled() {
-	local id=${1##*/unsaved-} file
+	local id=$BOOT_ID-${1##*/unsaved-} file
 	[ -d "$1" ] && [ ! -L "$1" ] || return 1
 	if content_running; then
 		# This request was already refused for it and goes on.

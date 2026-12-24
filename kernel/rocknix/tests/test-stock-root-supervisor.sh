@@ -748,7 +748,7 @@ printf 'notice bl_power=%s %s\n' "$(cat "$BIRD_TEST_BL_POWER")" "$2" >>"$BIRD_TE
 FAKE
 chmod +x "$TMP/tester"
 CLAIM=$TMP/unsaved-0123456789abcdef0123456789abcdef
-KEPT=$TMP/kept/0123456789abcdef0123456789abcdef
+KEPT=$TMP/kept/deadbeef-0123456789abcdef0123456789abcdef
 for action in request_reboot request_poweroff; do
 	went="save bl_power=4
 systemctl --force ${action#request_}"
@@ -764,6 +764,13 @@ systemctl --force ${action#request_}"
 		[ "$(cat "$EVENTS")" = "$went" ] && diff -r "$CLAIM" "$KEPT"
 		[ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ -e "$CLAIM/$part" ]
 	done
+	# The same ID from another start is another game's.
+	reset_shutdown_case
+	mv "$KEPT" "$TMP/kept/0badcafe-${KEPT##*-}"; printf 'newer' >"$CLAIM/0.data"
+	run_shutdown_case "$action" >"$TMP/out"
+	[ "$(cat "$EVENTS")" = "$went" ] && [ "$(cat "$KEPT/0.data")" = newer ]
+	[ "$(cat "$TMP/kept/0badcafe-${KEPT##*-}/failed")" = progress ]
+	[ "$(ls -A "$TMP/kept" | wc -l)" -eq 2 ]
 	reset_shutdown_case
 	rm -rf "$TMP/kept"; : >"$TMP/kept"
 	status=0
