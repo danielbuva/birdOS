@@ -573,9 +573,23 @@ def finch():
         error=(mix((0, tone(90, 392, decay=35, partials=china)), (120, tone(130, 349, decay=50, partials=china))), 4400))
 
 
+def robin():
+    """A garden through the year: a robin's short notes, a small bell and a soft
+    step on the path."""
+    return dict(
+        move=(mix((0, noise(12, 900, 3200, seed=151, attack=1, decay=3)),
+                  (0, tone(30, 1175, decay=8, partials=WOOD))), 2800),
+        open=(mix((0, chirp(85, 2900, 4100, 0.1, 55)), (100, chirp(70, 3600, 3000, 0.14, 70)),
+                  (175, chirp(120, 3200, 4400, 0.08, 45))), 3900),
+        back=(mix((0, chirp(80, 3900, 3000, 0.1, 60)), (95, chirp(140, 3300, 2300, 0.08, 40))), 3500),
+        value=(tone(120, 2093, decay=40, partials=BELL), 2600),
+        error=(mix((0, tone(80, 311, decay=30, partials=WOOD)), (110, tone(110, 262, decay=40, partials=WOOD))), 4800))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch, nightingale)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch, nightingale,
+                                 robin)}
 
 
 def sounds(look):

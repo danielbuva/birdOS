@@ -9752,6 +9752,9 @@ __asm__(".globl _start\n.type _start, %function\n_start:\n"
         "mov x0, sp\n\tb bird_start\n.size _start, . - _start\n");
 __attribute__((noreturn, used, visibility("hidden"))) void bird_start(const u64 *stack);
 void bird_start(const u64 *stack) {
+#ifdef LOOK_TRY
+    if (stack[0] == 3U && string_equal((const char *)stack[2], "--try")) sys_exit(look_try((const char *)stack[3]));
+#endif
     if (stack[0] > 1U) switched_path = (const char *)stack[2];
 #endif
     static const int priority = 1;
