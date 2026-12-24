@@ -15,8 +15,10 @@ catches up, in about half a second. A selected game's picture stands at the lowe
 postcard. The clock uses the Clock app's zone and turns when the board next changes, so nothing
 wakes up to keep time.
 
-**Sounds** ([sounds/](sounds), one flap and a clatter) are made and wait: a theme can't bring menu
-sounds yet, so **the menu is silent**.
+**Sounds** of its own: a flap for a move and flutters for a board turning
+([`generate-sound.py`](../../tools/stopover/generate-sound.py)), played as any
+[look's sounds](../../docs/FRONTENDS.md#a-looks-sounds) while menu sounds are on. **Never heard on a
+handheld.**
 
 ## Ways to build it, for measuring
 
