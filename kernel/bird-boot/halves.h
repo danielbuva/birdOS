@@ -63,6 +63,8 @@ static u64 place_of(u32 which, u64 used, u64 *run)
 /* The decoder's bytes on their way to the Image, whole words at a time. */
 static bool put(struct half *h, const u8 *from, u64 bytes)
 {
+	u64 at, i, whole;
+
 	if (bytes > h->end - h->at - h->parts)
 		return false;
 	for (; h->parts && bytes; bytes--) {
@@ -73,8 +75,18 @@ static bool put(struct half *h, const u8 *from, u64 bytes)
 		h->at += 4;
 		h->part = h->parts = 0;
 	}
-	for (; bytes >= 4; bytes -= 4, from += 4, h->at += 4)
-		*(u32 *)h->at = branch_undo(get_unaligned((const u32 *)from), h->at - image_at);
+	/* The word's place counts in registers, and most words are neither a BL nor an ADRP. */
+	whole = bytes & ~3UL;
+	for (at = h->at, i = 0; i < whole; i += 4) {
+		u32 word = get_unaligned((const u32 *)(from + i));
+
+		if ((word & 0x98000000) == 0x90000000)		/* what both have in common */
+			word = branch_undo(word, at + i - image_at);
+		*(u32 *)(at + i) = word;
+	}
+	h->at += whole;
+	from += whole;
+	bytes -= whole;
 	for (; bytes; bytes--)
 		h->part |= (u32)*from++ << 8 * h->parts++;
 	return true;

@@ -11,6 +11,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `early.blood` | Before PID 1: the two-lines start (off today) and the menu's storage hand-over |
 | `restart.blood` | The supervisor ending and starting again: a crash, emergency recovery's restart, a power off, the early menu |
 | `first.blood`, `first.py` | The first game beside the supervisor (off), and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
+| `theme.blood` | A theme the person converted: which start, and which crash, takes it out |
 | `cards.blood` | A card going in and out of the second slot: the kernel's report, `bird-dev watch`, PID 1's restart, `bird-second-card.py`, the index, a game chosen meanwhile |
 | `replay.py`, `replay.blood` | Follows recorded starts, see [below](#compared-with-real-starts) |
 | `*_tests.blood`, `run.blood` | The checks, and the planted mistakes that must be found |
@@ -70,6 +71,20 @@ owners and a power off at any moment (613 states):
 `first.py` runs the whole real `supervisor.sh` and the real `bird-first.h` with stand-ins for the menus, the game and PID 1, and kills or
 stops both at random: 3,000 runs clean, three in four with the program as the owner. Five planted mistakes (`--plant`) are all noticed.
 Not in it: the real `run_game()`, the display, the card.
+
+### A theme the person converted
+
+Not in build 20. `theme.blood`: three starts, a theme that works or fails in one of three ways, and up to three of a supervisor crash, a card
+that refuses the change and a cut (2,995 states).
+
+- **A theme that works stays, one that fails is gone at the next start,** and a menu comes back each time. When a crash or a cut comes between
+  the failure and the change, the theme fails once more at the next start and goes then.
+- **Two faults, both found by reading and both now found by the model:** a supervisor that came back during a game chosen early dropped
+  a theme that worked (1e8372f8), and so did START PICTURE chosen in the first menu after a start: the menu left no action for it, so it did
+  nothing at all, with any theme (46543cc0, also in build 20).
+
+Assumed: only a crash or no picture ends the start's menu without an action. A pad that vanishes and does not come back within the menu's own
+tries ends it too and counts as a crash. A menu that hangs with its picture up is not seen by anybody: L2+R2.
 
 ### RetroArch's views, now that applications do not wait for them
 

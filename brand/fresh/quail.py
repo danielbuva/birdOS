@@ -3,8 +3,8 @@
 
 One bold shape, one even outline, flat color. Its quirk: the feather says what it feels. It stands up like
 an exclamation mark when something startles it, hangs when it is tired, and springs when it is glad.
-It looks to one side, with one wing, short legs in the outline's line and a pale underside: a face from the
-front with the beak over the mouth, two paddle wings and a scaled belly looked like Duolingo's owl.
+The face looks a little to one side, with a hint of a tail: a face from the front with the beak over the
+mouth, two paddle wings and a scaled belly looked like Duolingo's owl.
 A pose is a dict of numbers, so any pose can turn into any other; animate.py does that. A color set is a
 change of palette and nothing else, so every pose exists in every set.
 
@@ -18,7 +18,7 @@ from build import HERE, INK, path, stroke, svg
 LINE = 7
 DEEP = '#5A1420'  # the inside of an open mouth
 
-# The official color sets: body, underside, dark tone for lettering, bill. Persimmon is the main one.
+# The official color sets: body, pale and dark tones for scenes and lettering, bill and feet. Persimmon is the main one.
 # The outline and the eyes are always INK.
 SETS = {
     'persimmon': dict(body='#FF8A3C', belly='#FFF1DC', dark='#C9502A', bill='#FFD34D'),
@@ -34,24 +34,24 @@ SETS = {
 }
 MAIN = SETS['persimmon']
 GROUND = 192
-FACE = 138  # the bill; the head is turned to the right
+FACE = 122  # the beak; the face looks a little to the right
 
 # The outline: tail and back, then the feather (six curves, one set for each mood), then the front and belly.
-BACK = 'M8 106C24 112 34 104 47 92C62 79 80 80 87 62'
-FRONT = 'C168 88 188 110 188 139C188 174 154 190 108 190C56 190 14 166 4 114C3 108 4 105 8 106Z'
+BACK = 'M20 140C20 131 18 125 12 119C9 116 11 114 15 114C25 113 34 105 42 95C51 84 57 76 62 66'
+FRONT = 'C162 90 182 110 182 140C182 174 152 190 101 190C50 190 22 174 20 140Z'
 FEATHER = {
-    'rest': (92, 49, 91, 37, 98, 25, 109, 5, 134, -2, 153, 7, 172, 16, 177, 37, 166, 50,
-             156, 62, 139, 59, 133, 47, 129, 40, 120, 42, 119, 51, 118, 63, 127, 70, 139, 75),
-    'spring': (92, 46, 88, 24, 96, 4, 106, -20, 134, -28, 152, -17, 170, -5, 170, 17, 156, 25,
-               143, 32, 130, 24, 128, 13, 126, 6, 117, 9, 117, 21, 115, 46, 123, 67, 139, 75),
-    'droop': (91, 51, 99, 42, 112, 37, 134, 28, 164, 32, 180, 49, 193, 64, 188, 84, 173, 85,
-              160, 86, 157, 74, 150, 68, 144, 63, 135, 62, 131, 66, 129, 70, 133, 73, 139, 75),
-    'flat': (92, 52, 94, 42, 104, 37, 120, 30, 146, 30, 164, 32, 182, 35, 186, 56, 171, 61,
-             157, 65, 148, 56, 138, 54, 130, 52, 124, 53, 123, 59, 123, 66, 129, 71, 139, 75),
-    'bang': (91, 51, 101, 42, 100, 22, 98, 6, 90, -6, 91, -20, 93, -44, 135, -44, 137, -20,
-             138, -6, 130, 6, 128, 22, 127, 32, 126, 40, 127, 50, 129, 61, 132, 71, 139, 75),
+    'rest': (68, 54, 68, 44, 74, 32, 84, 8, 112, -2, 136, 5, 160, 12, 170, 35, 159, 51,
+             149, 65, 128, 62, 121, 48, 117, 41, 108, 43, 107, 53, 107, 65, 116, 72, 130, 78),
+    'spring': (72, 48, 66, 28, 74, 6, 84, -20, 114, -28, 134, -17, 153, -5, 153, 18, 139, 26,
+               126, 33, 113, 25, 111, 14, 109, 7, 101, 10, 101, 22, 100, 48, 112, 71, 130, 78),
+    'droop': (69, 54, 78, 42, 94, 36, 118, 27, 148, 32, 164, 50, 177, 66, 172, 86, 157, 87,
+              144, 88, 140, 75, 134, 68, 128, 62, 119, 61, 115, 65, 112, 70, 119, 75, 130, 78),
+    'flat': (69, 54, 72, 43, 84, 37, 102, 29, 130, 29, 148, 32, 167, 35, 171, 57, 156, 62,
+             142, 66, 132, 56, 122, 54, 113, 52, 107, 54, 107, 60, 108, 68, 117, 74, 130, 78),
+    'bang': (72, 48, 82, 34, 80, 16, 78, 2, 70, -8, 71, -22, 73, -46, 117, -46, 119, -22,
+             120, -8, 111, 2, 109, 18, 107, 32, 106, 42, 108, 52, 111, 65, 118, 73, 130, 78),
 }
-REST = dict(feather=FEATHER['rest'], wide=1, tall=1, lean=0, up=0, wing=0, open=0, gasp=0, eye=1, flat=0, smile=0, look=0, size=1)
+REST = dict(feather=FEATHER['rest'], wide=1, tall=1, lean=0, up=0, open=0, gasp=0, eye=1, flat=0, smile=0, look=0, size=1)
 
 
 def pose(**k):
@@ -61,12 +61,12 @@ def pose(**k):
 
 
 POSES = {
-    'hello': pose(lean=-5, wing=1),
-    'happy': pose(wide=1.04, tall=.96, lean=5, smile=1, wing=.35),
-    'excited': pose(feather='spring', wide=.97, tall=1.04, up=26, wing=1, open=1),
+    'hello': pose(lean=-5),
+    'happy': pose(wide=1.04, tall=.96, lean=5, smile=1),
+    'excited': pose(feather='spring', wide=.97, tall=1.04, up=26, open=1),
     'sleepy': pose(feather='droop', wide=1.07, tall=.9, lean=3, eye=0),
     'unimpressed': pose(feather='flat', flat=1, look=-1, lean=-4),
-    'startled': pose(feather='bang', wide=.95, tall=1.06, up=8, wing=.75, gasp=1, size=1.3),
+    'startled': pose(feather='bang', wide=.95, tall=1.06, up=8, gasp=1, size=1.3),
 }
 
 
@@ -83,21 +83,12 @@ def outline(feather):
     return BACK + curves + FRONT
 
 
-def wing(lifted, c):
-    """One wing, on the side we see. It points at the tail and swings up from the shoulder."""
-    d = 'M12 -9C20 2 12 17 -6 18C-24 19 -39 11 -47 -3C-30 -1 -8 -18 12 -9Z'
-    place = f'translate({74 - 6 * lifted:.1f} {143 - 15 * lifted:.1f}) rotate({6 + 46 * lifted:.1f})'
-    size = f'scale({1 + .5 * lifted:.3f} {1 + .15 * lifted:.3f})'
-    return f'<g transform="{place} {size}">{shape(d, c['body'], LINE / (1 + .3 * lifted))}</g>'
-
-
-def legs():
-    """Two short legs drawn with the outline's own line, for a bird that runs."""
-    return ''.join(stroke(f'M{x} 184V{GROUND + 9}H{x + 13}', INK, LINE) for x in (92, 126))
+def feet(c):
+    return ''.join(oval(x, GROUND, 14, 8, c['bill'], f' stroke="{INK}" stroke-width="{LINE}"') for x in (78, 124))
 
 
 def eyes(p):
-    out, y = '', 118
+    out, y = '', 122
     for x in (FACE - 35, FACE + 29):
         x += 5 * p['look']
         if p['smile'] > .5:
@@ -113,7 +104,7 @@ def eyes(p):
 
 def bill(p, c):
     """A small beak that points where the head does. Glad, it opens sideways; startled, it is a round O."""
-    x, y, o, g = FACE + 5 * p['look'], 128, p['open'], p['gasp']
+    x, y, o, g = FACE + 5 * p['look'], 132, p['open'], p['gasp']
     if g > .3:
         # The beak from the front, all mouth: a peak at the top, and nothing drawn inside but the hole.
         ring = f'M0 -17C9 -16 17 -5 17 5C17 15 9 21 0 21C-9 21 -17 15 -17 5C-17 -5 -9 -16 0 -17Z'
@@ -131,21 +122,18 @@ def bill(p, c):
 
 
 def quail(p=REST, c=MAIN, name='quail'):
-    """The quail in a pose and a color set. Its feet stand on y = 204."""
+    """The quail in a pose and a color set. Its feet stand on y = 203."""
     d = outline(p['feather'])
-    edge = path(d, 'none', f' stroke="{INK}" stroke-width="{LINE}" stroke-linejoin="round"')
-    under = path('M0 150C40 186 120 190 200 128V200H0Z', c['belly'])
-    body = (shape(d, c['body']) + f'<clipPath id="{name}"><path d="{d}"/></clipPath><g clip-path="url(#{name})">{under}</g>'
-            + edge + wing(p['wing'], c))
+    body = (shape(d, c['body']) + stroke('M21 148Q41 148 41 166', INK, LINE) + stroke('M181 146Q161 146 161 164', INK, LINE))
     squash = (f'translate(108 {GROUND - p["up"]:.1f}) rotate({p["lean"]:.2f}) scale({p["wide"]:.3f} {p["tall"]:.3f}) '
               f'translate(-108 -{GROUND})')
-    return f'<g transform="translate(0 {-p["up"]:.1f})">{legs()}</g><g transform="{squash}">{body}{eyes(p)}{bill(p, c)}</g>'
+    return f'<g transform="translate(0 {-p["up"]:.1f})">{feet(c)}</g><g transform="{squash}">{body}{eyes(p)}{bill(p, c)}</g>'
 
 
 def shadow(p):
     """For scenes with a floor: it shrinks as the quail leaves the ground."""
     s = 1 - p['up'] / 90
-    return oval(108, GROUND + 13, 66 * s, 7 * s, INK, ' fill-opacity=".14"')
+    return oval(108, GROUND + 11, 66 * s, 7 * s, INK, ' fill-opacity=".14"')
 
 
 def write(name, body):
