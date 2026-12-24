@@ -24,10 +24,27 @@ on 2026-12-24. **Pin again on the day**, and write down file name and SHA-256.
 | 4 | muOS | 2606.0 Andromeda, RG34XX-SP image name not confirmed | [muos.dev](https://muos.dev/release/current/2606_0) |
 | 5 | Knulli | Scarab 20260511, `knulli-h700-rg34xx-sp-scarab-20260511.img.gz` | [knulli-linux](https://github.com/knulli-cfw/knulli-linux/releases) |
 | 6 | ROCKNIX | 20261202, H700 DDR4 image | [releases](https://github.com/ROCKNIX/distribution/releases) |
-| 7 | PaperPlane | latest release on the day (0.1.0 [measured on B](PAPERPLANE_BOOT.md#measured-on-b-2026-12-22)) | [releases](https://github.com/getpaperplane/paperplane/releases) |
+| 7 | BaseOS + NextUI | BaseOS 1.7.2, `baseos-rg34xxsp-…img.zip`; NextUI as current on the day | [releases](https://github.com/pvaibhav/BaseOS/releases/latest) |
+| 8 | PaperPlane | latest release on the day (0.1.0 [measured on B](PAPERPLANE_BOOT.md#measured-on-b-2026-12-22)) | [releases](https://github.com/getpaperplane/paperplane/releases) |
 
-MinUI and NextUI run on top of stock and are extras. birdOS goes first, so the
-filming sheet is rehearsed on the system we know.
+MinUI and NextUI on top of stock are extras. birdOS goes first, so the filming
+sheet is rehearsed on the system we know.
+
+### BaseOS is filmed with NextUI
+
+[BaseOS](https://github.com/pvaibhav/BaseOS) lists the RG34XX-SP and has no menu
+of its own, so it needs a frontend. **Film it with NextUI**, the current official
+release, on the one card: it runs there without workarounds and covers the
+consoles in our tests. Slot covers only the Game Boy family, so it can't be
+compared. plorpOS and spruceOS also support the handheld and are extras. Label
+it "BaseOS + NextUI" everywhere, with both versions.
+
+- Its 1.7 s (v1.7.2, the README) runs from power-on to **starting** the
+  frontend. Our `start` ends at the complete menu, so the two don't compare.
+- It uses Anbernic's kernel with its own bootloader. Read 26H as on stock.
+- It offers SSH and USB adb, so it can give [its own marks](#marks-each-run-collects).
+- The converter has no rows for it or for NextUI. The converter leg may not
+  recognize the card, which is a result.
 
 ## The unit and the card
 
@@ -143,7 +160,7 @@ first run after an install left out (empty shader caches).
 | 8. Emulators | handheld | 10 min | about 45 min |
 | 9. Battery | handheld | 5 min | about 7 h |
 
-All minutes are estimates, none timed. **Core for all seven: about 4 hours of
+All minutes are estimates, none timed. **Core for all eight: about 4.5 hours of
 dani's time**, one long evening. Flash the next system while the last film is
 being copied off the phone. Battery runs go last, on days of their own.
 

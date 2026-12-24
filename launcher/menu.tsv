@@ -78,6 +78,7 @@ manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
 manage.system.information	INFORMATION	page
 manage.system.information.reserve	RAM RESERVE	info	reserve
+manage.system.information.licenses	LICENSES	open	licenses
 manage.system.diagnostics	DIAGNOSTICS	page
 manage.system.diagnostics.report	PROBLEM REPORT	open	problem-report
 manage.system.benchmarks	BENCHMARKS	later

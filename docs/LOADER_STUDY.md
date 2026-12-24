@@ -128,14 +128,22 @@ filter and 5.03 in four parts for four cores. That is 22 ms of card time at best
 - **A faster card mode:** needs 1.8 V signalling, which this board can't switch ([SD_CARD](SD_CARD.md#the-bus-is-at-its-limit)). Clocks beyond the card's rating would risk saves.
 - **Going on with the ROM's card session:** the ROM leaves no address, mode or width we know ([looked at](FIRST_STAGE_RESULTS.md#continuing-the-rom-card-session)).
 - **Loading a saved picture of a started system** instead of starting: more bytes than kernel and archive together (estimate), and bytes are what costs.
+- **1512 instead of 1008 MHz in the first stage,** as [BaseOS](https://github.com/pvaibhav/BaseOS/blob/main/docs/12-kernel-gzip.md) does: under 0.1 ms (estimate,
+  2026-12-24). Our whole first stage runs [110,845 instructions](loader-web/3b970cbb/SUMMARY.md), about 0.2 ms at two cycles each, so a third off is
+  0.07. With the data cache off the other accesses wait for RAM, on-chip memory and registers, not for the processor. The CPU's rail is
+  at 0.90 V on entry, which carries 1008 MHz ([contract](BOOT_CONTRACT.md)), and 1416 needs 1.10. Asking the power chip for it and
+  waiting costs more than it gives. BaseOS checks and unpacks whole images in its first stage. We unpack in `bird-boot`, at 1416 MHz, beside the card.
+- **BaseOS's other cuts, read the same day:** quick RCU waits, late USB hosts, a quiet serial line and no storage check before a healthy start are in ours
+  in some form. Nothing new for our start.
 - **Jumping before the kernel is complete:** any function could be called before it has arrived. Modules do the same safely.
 
 ## How low it can go
 
 | Usable menu, restart, A | ms |
 | --- | ---: |
-| Today | 628 S |
-| With what is written | 521 E |
+| With Loader 2, 2026-12-23 | 628 S |
+| **Measured on A, 2026-12-24**, build 18 with [bird-boot](../kernel/bird-boot/README.md#on-a) | 499 S |
+| With what was written on 2026-12-23 | 521 E |
 | and the two size cuts of the kernel | 481 E |
 | and ideas 1 and 6 | 442 E |
 | and the first set of modules (about 28) | **about 415 E** |

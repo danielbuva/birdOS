@@ -44,7 +44,14 @@ LOG = "/storage/bird-data/Bird/log"
 RUN = "/run/bird"
 SESSION = RUN + "/content-session.pid"
 MARKER = "/run/bird/bird-first-frame-ready"
-HELPER = "/flash/bird/bird-fixed-control-exit.sh"
+HELPER = ["/flash/bird/bird-fixed-control-exit.sh"]
+PROGRAM = "/usr/bin/bird-scope"
+try:  # builds after 19 end a game without the script
+    with open(PROGRAM, "rb") as handle:
+        if b"/content-exit-latest.log" in handle.read():
+            HELPER = [PROGRAM, "exit"]
+except OSError:
+    pass
 EVIOCGNAME = (2 << 30) | (256 << 16) | (ord("E") << 8) | 0x06
 EVIOCSCLOCKID = (1 << 30) | (4 << 16) | (ord("E") << 8) | 0xA0
 EVENT = struct.Struct("llHHi")
@@ -158,10 +165,10 @@ def current_session():
 def auto_exit(token):
     if field(SESSION, "session_token") != token:
         raise SystemExit("game ended or changed before automatic exit")
-    # Also have the helper check the token under the real session lock.
+    # The script also checks the token under the real session lock.
     env = dict(os.environ, BIRD_EXPECTED_SESSION_TOKEN=token, BIRD_REQUIRE_SESSION_RECORD="1")
     chord = time.clock_gettime(time.CLOCK_REALTIME)
-    subprocess.Popen([HELPER], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    subprocess.Popen(HELPER, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
     return chord
 

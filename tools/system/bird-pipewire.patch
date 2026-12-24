@@ -48,7 +48,7 @@ index e6f5060..9af1f48 100644
        return false;
  
 diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
-index 46f9bff..0e2d6ec 100644
+index 46f9bff..b326e35 100644
 --- a/audio/drivers/pipewire.c
 +++ b/audio/drivers/pipewire.c
 @@ -22,6 +22,8 @@
@@ -170,7 +170,7 @@ index 46f9bff..0e2d6ec 100644
 +   /* birdOS: what a new connection needs, and the thread that makes one */
 +   char *device;
 +   unsigned rate, latency;
-+   bool nonblock, reopened;
++   bool nonblock, reopened, settled;
 +   retro_time_t next_try;
 +   sthread_t *reopen;
     uint8_t buffer[RINGBUFFER_SIZE];
@@ -234,7 +234,7 @@ index 46f9bff..0e2d6ec 100644
  static void pwire_stream_state_changed_cb(void *data,
        enum pw_stream_state old, enum pw_stream_state state, const char *error)
  {
-@@ -592,25 +727,56 @@ static const struct pw_registry_events pwire_registry_events = {
+@@ -592,28 +727,77 @@ static const struct pw_registry_events pwire_registry_events = {
        .global = pwire_registry_event_global,
  };
  
@@ -277,6 +277,22 @@ index 46f9bff..0e2d6ec 100644
 +   spa_ringbuffer_write_update(&audio->ring, half);
 +}
 +
++/* birdOS: buffers below 64 ms are measured on the handheld's own outputs only.
++ * With a USB or Bluetooth headset there, keep 64. The first connection
++ * decides, because rate control asks for the size once. */
++static void pwire_settle(pipewire_audio_t *audio)
++{
++   size_t i;
++   struct string_list *list = audio->pw->devicelist;
++   if (audio->settled)
++      return;
++   audio->settled = true;
++   for (i = 0; list && i < list->size; i++)
++      if (   !strncmp(list->elems[i].data, "bluez_output.", 13)
++          || !strncmp(list->elems[i].data, "alsa_output.usb-", 16))
++         audio->latency = MAX(audio->latency, 64);
++}
++
 +static bool pwire_open(pipewire_audio_t *audio)
  {
     int                         res;
@@ -289,7 +305,7 @@ index 46f9bff..0e2d6ec 100644
 -   pipewire_audio_t         *audio = (pipewire_audio_t*)calloc(1, sizeof(*audio));
 +   const char              *device = audio->device;
 +   unsigned                   rate = audio->rate;
-+   unsigned                latency = audio->latency;
++   unsigned                latency;
     struct spa_pod_builder        b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
  
 -   if (!audio)
@@ -302,7 +318,12 @@ index 46f9bff..0e2d6ec 100644
  
     /* unlock, run the loop and wait, this will trigger the callbacks */
     pipewire_core_wait_resync(audio->pw);
-@@ -636,8 +802,8 @@ static void *pwire_init(const char *device, unsigned rate,
++   pwire_settle(audio);
++   latency = audio->latency;
+ 
+    audio->info.format   = is_little_endian() ? SPA_AUDIO_FORMAT_F32_LE : SPA_AUDIO_FORMAT_F32_BE;
+    audio->info.channels = DEFAULT_CHANNELS;
+@@ -636,8 +820,8 @@ static void *pwire_init(const char *device, unsigned rate,
     if (device)
        pw_properties_set(props, PW_KEY_TARGET_OBJECT, device);
  
@@ -313,7 +334,7 @@ index 46f9bff..0e2d6ec 100644
     pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%d", rate);
     audio->stream = pw_stream_new(audio->pw->core, PW_RARCH_APPNAME, props);
  
-@@ -649,6 +815,13 @@ static void *pwire_init(const char *device, unsigned rate,
+@@ -649,6 +833,13 @@ static void *pwire_init(const char *device, unsigned rate,
  
     params[0] = spa_format_audio_raw_build(&b, SPA_PARAM_EnumFormat, &audio->info);
  
@@ -327,7 +348,7 @@ index 46f9bff..0e2d6ec 100644
     /* Now connect this stream. We ask that our process function is
      * called in a realtime thread. */
     res = pw_stream_connect(audio->stream,
-@@ -661,19 +834,105 @@ static void *pwire_init(const char *device, unsigned rate,
+@@ -661,19 +852,105 @@ static void *pwire_init(const char *device, unsigned rate,
     if (res < 0)
        goto unlock_error;
  
@@ -441,7 +462,7 @@ index 46f9bff..0e2d6ec 100644
     RARCH_ERR("[PipeWire] Failed to initialize audio.\n");
     pwire_free(audio);
     return NULL;
-@@ -684,9 +943,8 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+@@ -684,9 +961,8 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
     int32_t   filled, avail;
     uint32_t            idx;
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
@@ -452,7 +473,7 @@ index 46f9bff..0e2d6ec 100644
        return 0;  /* wait for stream to become ready */
  
     if (len > audio->highwater_mark)
-@@ -717,8 +975,9 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+@@ -717,8 +993,9 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
              break;
           }
  
@@ -463,7 +484,7 @@ index 46f9bff..0e2d6ec 100644
           {
              pw_thread_loop_unlock(audio->pw->thread_loop);
              return -1;
-@@ -741,6 +1000,13 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+@@ -741,6 +1018,13 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
     }
  #endif
  
@@ -477,7 +498,7 @@ index 46f9bff..0e2d6ec 100644
     spa_ringbuffer_write_data(&audio->ring,
           audio->buffer, RINGBUFFER_SIZE,
           idx & RINGBUFFER_MASK, buf_, len);
-@@ -754,20 +1020,22 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+@@ -754,20 +1038,22 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
  static bool pwire_stop(void *data)
  {
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
@@ -505,7 +526,7 @@ index 46f9bff..0e2d6ec 100644
  
     return res;
  }
-@@ -776,15 +1044,16 @@ static bool pwire_start(void *data, bool is_shutdown)
+@@ -776,15 +1062,16 @@ static bool pwire_start(void *data, bool is_shutdown)
  {
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
  
@@ -526,7 +547,7 @@ index 46f9bff..0e2d6ec 100644
              return pipewire_stream_set_active(audio->pw->thread_loop, audio->stream, true);
           default:
              break;
-@@ -797,37 +1066,21 @@ static bool pwire_start(void *data, bool is_shutdown)
+@@ -797,37 +1084,21 @@ static bool pwire_start(void *data, bool is_shutdown)
  static bool pwire_alive(void *data)
  {
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
@@ -568,7 +589,7 @@ index 46f9bff..0e2d6ec 100644
  }
  
  static bool pwire_use_float(void *data) { return true; }
-@@ -836,7 +1089,7 @@ static void *pwire_device_list_new(void *data)
+@@ -836,7 +1107,7 @@ static void *pwire_device_list_new(void *data)
  {
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
  
@@ -577,7 +598,7 @@ index 46f9bff..0e2d6ec 100644
        return string_list_clone(audio->pw->devicelist);
  
     return NULL;
-@@ -854,14 +1107,13 @@ static size_t pwire_write_avail(void *data)
+@@ -854,14 +1125,13 @@ static size_t pwire_write_avail(void *data)
  {
     uint32_t idx, written, length;
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
@@ -594,7 +615,7 @@ index 46f9bff..0e2d6ec 100644
     pw_thread_loop_unlock(audio->pw->thread_loop);
  
     return length;
-@@ -870,7 +1122,7 @@ static size_t pwire_write_avail(void *data)
+@@ -870,7 +1140,7 @@ static size_t pwire_write_avail(void *data)
  static size_t pwire_buffer_size(void *data)
  {
     pipewire_audio_t *audio = (pipewire_audio_t*)data;

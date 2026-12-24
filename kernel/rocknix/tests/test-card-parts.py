@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 
 ROOT = Path(__file__).resolve().parents[3]
 PROVISION = ROOT/"kernel/rocknix/provision"
@@ -228,3 +229,113 @@ int main(void) {{
     assert "damaged" in compose(["games"], ok=False)
     compose(["books"])  # never fetched, so its damage does not matter
     print("ok - unknown packs, long choices and damaged parts are refused")
+
+
+def extract(image, out):
+    """Copy the DATA volume of a card image into a folder."""
+    with open(image, "rb") as f:
+        data = card_parts.Data(f)
+
+        def walk(folder, clusters):
+            folder.mkdir(exist_ok=True)
+            for name, (_, attributes, first, size, flat) in data.listing(clusters).items():
+                chain = data.chain(first, size, flat) if size else []
+                if attributes & 0x10:
+                    walk(folder/name, chain)
+                    continue
+                with open(folder/name, "wb") as to:
+                    for i, cluster in enumerate(chain):
+                        block = data.read(data.at(cluster), data.cluster)[:size - i*data.cluster]
+                        # Storage is mostly zeros. Keep the copy sparse.
+                        to.write(block) if block.strip(b"\0") else to.seek(len(block), 1)
+                    to.truncate(size)
+        walk(out, data.root_clusters())
+
+
+# The same path with a signed build: sign it with parts, make the image the way
+# a release would, choose in the page's code, and hand the card that comes out to
+# the updater.
+sys.path.insert(0, str(ROOT/"kernel/rocknix/tests"))
+import offline  # noqa: E402
+import image as imager  # noqa: E402
+from layout import STORAGE  # noqa: E402
+fixture = importlib.import_module("test-offline").fixture
+
+PARTS = {"koreader": [], "portmaster-runtime": [], "compat32": ["portmaster-runtime"], "arcade": [], "ppsspp": []}
+EXTRA = "ds"
+
+with tempfile.TemporaryDirectory(prefix="bird-card-signed.") as name:
+    work = Path(name)
+    key, pub = work/"key", work/"key.pub"
+    subprocess.run(["openssl", "genrsa", "-out", key, "3072"], check=True, capture_output=True)
+    subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-out", pub], check=True)
+
+    def signed(release, number, needs, extras=()):
+        """A small build with these parts, signed by the command a release uses."""
+        bundle = work/release
+        fixture(bundle/"boot", bundle/"runtime", release, ["music"])
+        shutil.rmtree(bundle/"runtime/packs")
+        (bundle/"runtime/components.json").unlink()  # a build with parts has none
+        (bundle/"runtime/packs").mkdir()
+        for part in needs:
+            (bundle/"runtime"/offline.pack_file(part)).write_bytes(f"{part} of {release}\n".encode()*5000)
+        layout = work/f"{release}.json"
+        layout.write_text(json.dumps({"parts": {
+            part: {"packed": True, "requires": wants, "extra": part in extras} for part, wants in needs.items()}}))
+        offline.main(["build-sign", "--build", str(number), "--follows", str(number-1),
+                      "--packs", str(layout), str(bundle), str(key)])
+        return bundle
+
+    first = signed(RELEASE, 1, PARTS)
+    seed, loader = work/"seed", work/"loader"
+    with seed.open("wb") as f:
+        f.truncate(256 << 20)
+        f.seek(1080)
+        f.write(b"\x53\xefuser settings")
+    loader.write_bytes(b"not a loader\n"*100)
+    # Only the pinned storage and loader are stand-ins.
+    imager.SOURCE_SEED = imager.digest(seed)
+    imager.stage_source_loader = lambda source, sha, to, start: shutil.copyfile(source, to)
+    (work/"made").mkdir()
+    imager.assemble(types.SimpleNamespace(
+        layout="A", sectors=(144 + 2048)*2048, boot_mib=imager.BOOT_MIB, signed=pub, build=first, storage=seed,
+        fresh_loader=loader, loader_sha256=offline.LOADER, growable=None, output=work/"full.img",
+        host_fs=True), work/"made")
+    packs = f"Bird/runtime/{RELEASE}/packs"
+    plan = card_parts.split(work/"full.img", work/"parts", RELEASE, packs, CHOICES, TILES)
+    assert set(plan["packs"]) == set(PARTS)
+
+    # The page's own code writes the choices.
+    chosen = ["arcade", "compat32", "portmaster-runtime"]
+    (work/"run.js").write_text(
+        (ROOT/"site/plans.js").read_text().replace("window.birdPlans", "globalThis.birdPlans")
+        + (ROOT/"site/compose.js").read_text() + NODE)
+    text = subprocess.run(["node", "-e", "globalThis.window = globalThis;" + (ROOT/"site/plans.js").read_text()
+                           + f";process.stdout.write(birdPlans.choiceFile({json.dumps(sorted(PARTS))}, "
+                             f"{json.dumps(chosen)}, []))"], check=True, capture_output=True, text=True).stdout
+    subprocess.run(["node", work/"run.js", work/"parts", work/"card.img.gz", ",".join(chosen), text,
+                    "play quit\n", ""], check=True)
+    with open(work/"card.img", "wb") as f:
+        subprocess.run(["bsdcat", work/"card.img.gz"], stdout=f, check=True)
+
+    flash, data = work/"flash", work/"card-data"
+    flash.mkdir()
+    bird = geometry("A", (144 + 2048)*2048)["BIRD"].start*512
+    subprocess.run(["mcopy", "-i", f"{work/'card.img'}@@{bird}", "-s", "::*", flash], check=True)
+    extract(work/"card.img", data)
+    held = lambda release: sorted(p.stem for p in (data/f"Bird/runtime/{release}/packs").glob("*.birdpack"))
+    assert held(RELEASE) == chosen
+    assert offline.installed_build(flash, data, pub)["release"] == RELEASE
+    print("ok - the card the page makes from a signed build passes the updater's check")
+
+    # An update holds every part. The card takes the ones it chose, and no part
+    # that is new to it and marked extra.
+    second = signed("v0.1.0-alpha.2-i1111111", 2, {**PARTS, EXTRA: []}, extras=[EXTRA])
+    offline.install_build(flash, data, second, pub)
+    release = "v0.1.0-alpha.2-i1111111"
+    assert held(release) == chosen, held(release)
+    assert offline.installed_build(flash, data, pub)["release"] == release
+    offline.accept_build(flash, data, pub)
+    assert not (data/f"Bird/runtime/{RELEASE}").exists()
+    assert (data/STORAGE).stat().st_size == 256 << 20
+    print("ok - that card updates with the parts it chose")

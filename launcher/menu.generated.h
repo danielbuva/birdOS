@@ -29,6 +29,7 @@
 #define ACTION_WIFI 21
 #define ACTION_SLEEP 22
 #define ACTION_OPEN_APP 23
+#define ACTION_LICENSES 24
 
 #define MENU_INFO_RESERVE 0U
 #define MENU_INFO_SECOND_CARD 1U
@@ -119,8 +120,9 @@
 #define MENU_NODE_MANAGE_HARDWARE_SLEEP_OFF 60U
 #define MENU_NODE_MANAGE_HARDWARE_SLEEP_RESUME 61U
 #define MENU_NODE_MANAGE_SYSTEM_INFORMATION_RESERVE 62U
-#define MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT 63U
-#define MENU_NODE_COUNT 64U
+#define MENU_NODE_MANAGE_SYSTEM_INFORMATION_LICENSES 63U
+#define MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT 64U
+#define MENU_NODE_COUNT 65U
 #define MENU_APPS 32U
 #define MENU_PAGE_MAX 9U
 #define MENU_TILES 9U
@@ -129,9 +131,9 @@
 
 /* A language file: 8 letters, the identity of the English texts, then every text
  * with a 0 after it: the nodes, each choice's label and note, the words. */
-#define MENU_TEXT_IDENTITY 2203461740U
-#define MENU_TEXT_COUNT 197U
-#define MENU_TEXT_BYTES 2625U
+#define MENU_TEXT_IDENTITY 85312686U
+#define MENU_TEXT_COUNT 198U
+#define MENU_TEXT_BYTES 2635U
 
 #define WORD_LOADING 0U
 #define WORD_SELECT 1U
@@ -239,8 +241,8 @@ static struct menu_node menu_node[MENU_NODE_COUNT + MENU_APPS] = {
     [MENU_NODE_MANAGE_NETWORK_WIFI] = {"WI-FI", "menu-manage-network-wifi", "wifi", 0, MENU_KIND_OPEN, ACTION_WIFI, 21, 0, 0, 0},
     [MENU_NODE_MANAGE_NETWORK_BLUETOOTH] = {"BLUETOOTH", "menu-manage-network-bluetooth", "bluetooth", 0, MENU_KIND_OPEN, ACTION_BLUETOOTH, 21, 0, 0, 0},
     [MENU_NODE_MANAGE_SYSTEM_LANGUAGE] = {"LANGUAGE", "menu-manage-system-language", 0, 0, MENU_KIND_SETTING, SETTING_LANGUAGE, 22, 0, 0, 0},
-    [MENU_NODE_MANAGE_SYSTEM_INFORMATION] = {"INFORMATION", "menu-manage-system-information", 0, 0, MENU_KIND_PAGE, 0, 22, 62, 1, 0},
-    [MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS] = {"DIAGNOSTICS", "menu-manage-system-diagnostics", 0, 0, MENU_KIND_PAGE, 0, 22, 63, 1, 0},
+    [MENU_NODE_MANAGE_SYSTEM_INFORMATION] = {"INFORMATION", "menu-manage-system-information", 0, 0, MENU_KIND_PAGE, 0, 22, 62, 2, 0},
+    [MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS] = {"DIAGNOSTICS", "menu-manage-system-diagnostics", 0, 0, MENU_KIND_PAGE, 0, 22, 64, 1, 0},
     [MENU_NODE_MANAGE_CONTENT_SAVES_IMPORT] = {"IMPORT SAVES", "menu-manage-content-saves-import", "save-import", 0, MENU_KIND_OPEN, ACTION_IMPORT_SAVES, 28, 0, 0, 0},
     [MENU_NODE_MANAGE_APPEARANCE_TILES_1] = {"TILE 1", "menu-manage-appearance-tiles-1", 0, 0, MENU_KIND_SETTING, SETTING_TILE_1, 32, 0, 0, 0},
     [MENU_NODE_MANAGE_APPEARANCE_TILES_2] = {"TILE 2", "menu-manage-appearance-tiles-2", 0, 0, MENU_KIND_SETTING, SETTING_TILE_2, 32, 0, 0, 0},
@@ -260,6 +262,7 @@ static struct menu_node menu_node[MENU_NODE_COUNT + MENU_APPS] = {
     [MENU_NODE_MANAGE_HARDWARE_SLEEP_OFF] = {"OFF AFTER", "menu-manage-hardware-sleep-off", 0, 0, MENU_KIND_SETTING, SETTING_OFF_AFTER, 38, 0, 0, 0},
     [MENU_NODE_MANAGE_HARDWARE_SLEEP_RESUME] = {"RESUME GAME", "menu-manage-hardware-sleep-resume", 0, 0, MENU_KIND_SETTING, SETTING_RESUME_GAME, 38, 0, 0, 0},
     [MENU_NODE_MANAGE_SYSTEM_INFORMATION_RESERVE] = {"RAM RESERVE", "menu-manage-system-information-reserve", 0, 0, MENU_KIND_INFO, MENU_INFO_RESERVE, 42, 0, 0, 0},
+    [MENU_NODE_MANAGE_SYSTEM_INFORMATION_LICENSES] = {"LICENSES", "menu-manage-system-information-licenses", 0, 0, MENU_KIND_OPEN, ACTION_LICENSES, 42, 0, 0, 0},
     [MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT] = {"PROBLEM REPORT", "menu-manage-system-diagnostics-report", 0, 0, MENU_KIND_OPEN, ACTION_PROBLEM_REPORT, 43, 0, 0, 0},
 };
 
