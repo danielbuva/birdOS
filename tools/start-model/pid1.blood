@@ -93,6 +93,8 @@ pub struct R {
     pub no_views_wait: bool = false,
     /// bird-run's games for the panel are the small player's: they start without PipeWire (small_player() in bird-run.h).
     pub small: bool = false,
+    /// `bird-scope first` may start the game before the supervisor answers (first.blood).
+    pub first: bool = false,
     /// Leave out the games run-content.sh starts.
     pub no_script: bool = false,
     /// PipeWire no longer waits for bird-mounts.
@@ -135,6 +137,8 @@ pub fn requires_now(r: R, i: u8) -> u64 {
 pub fn uses_now(i: u8) -> u64 {
     // Its row for PipeWire stands for the script's launch, an actor of its own.
     if i == PIPEWIRE { return bit(BIRD_DEV) }
+    // The program that may start the first game only waits. That game is the actor below too.
+    if i == BIRD_FIRST_GAME { return bit(ROCKNIX_AUTOMOUNT) }
     if i == ROCKNIX_AUTOSTART { bit(USERCONFIG) | bit(ROCKNIX_AUTOMOUNT) } else { uses_of(i) }
 }
 
@@ -163,8 +167,6 @@ pub fn uses(s: S, who: u8, needs: u64) -> S {
         if !has(needs, i) || has(s.made, i) { continue }
         if gone(s, i) {
             t.broken = true
-        } else if who == 14u8 && i == SEATD {
-            // test-bird-init.py's known gap: nothing orders it, only the game below counts.
         } else if t.who == 0u8 {
             t.who = who
             t.what = i + 1u8
@@ -331,7 +333,7 @@ impl verify.Model<S, A> for M {
         if m.r.press && s.game == 0u8 {
             for kind: u8 in 0..4u8 { if kind != 3u8 || !m.r.no_script { out.push(A.Press { kind }) } }
         }
-        if s.game == 1u8 && supervisor(s) { out.push(A.Dispatch) }
+        if s.game == 1u8 && (supervisor(s) || m.r.first && s.kind != 3u8 && has(s.running, BIRD_FIRST_GAME)) { out.push(A.Dispatch) }
         if s.game == 2u8 {
             // bird-run.h, wait_views(): RetroArch waits until bird-mounts has
             // ended. The script has no such wait, only PipeWire's order.
@@ -570,5 +572,6 @@ pub fn core_set() -> u64 {
 pub fn boot_set() -> u64 {
     let all = 0u64
     for i: u8 in 0..N { all = all | bit(i) }
-    all & ~on_demand_set()
+    // Nothing waits for bird-first-game, which has a test of its own: with it this gets too large.
+    all & ~on_demand_set() & ~bit(BIRD_FIRST_GAME)
 }

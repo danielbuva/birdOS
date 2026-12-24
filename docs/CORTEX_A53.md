@@ -206,7 +206,7 @@ without leaving the loop. The literals' four streams go side by side.
 | Sequences in registers, by hand | 10.6 | measured on A and B |
 | The best of 135 forms of the sequences | 6.7% less than that | measured on B |
 | The best of 138 forms of the literals | 4.3% less than that | measured on B |
-| The two, written out without switches | another 1.8% | estimated |
+| **The committed patch against Linux's own**, 12 rounds | **32% fewer**, 31% for the blocks of a game's start | measured on B |
 | The best of 47 forms of the decoding tables | about 1.6% less | measured on B |
 
 [check-zstd.sh](../tools/system/check-zstd.sh) compares both decoders on 1,500
@@ -247,10 +247,12 @@ Two functions run in every Dreamcast game on its busiest thread. In a fight of S
 sound took 5.9% of that thread and display lists 4.3% (measured on A, with what belongs to them).
 The loop above built 121 forms of the first and 38 of the second:
 
-| | Before | After (estimates) |
-| --- | ---: | ---: |
-| One sample of the sound chip, about 12 of 64 channels playing | 2,795 cycles | 1,560 |
-| 32 bytes of a display list | 47 cycles | 31 |
+| | Before | After (estimates) | The whole test program, measured on B, 12 rounds |
+| --- | ---: | ---: | ---: |
+| One sample of the sound chip, about 12 of 64 channels playing | 2,795 cycles | 1,560 | 36% fewer cycles, 34% in the committed form |
+| 32 bytes of a display list | 47 cycles | 31 | 19% fewer |
+
+The test program's own work is in the last column. For the same whole runs the estimates were 37 and 21%.
 
 What pays in [the channels](../tools/system/flycast-voices.patch): a word with one bit for each
 playing channel instead of a look at all 64, volumes kept until the envelope moves, an envelope as one
@@ -262,7 +264,27 @@ addresses.
 [check-flycast-fast.py](../tools/cloud/check-flycast-fast.py) runs old and new side by side with random
 registers, lists and saved states. A Dreamcast program that plays random notes and sends random
 lists gave the same sound and the same saved state in the whole core, apart from the pointers in it that
-move at every start (all emulated). In no build yet. Owed: B's measurement, then Soulcalibur's fight.
+move at every start (all emulated). In no build yet. Owed: Soulcalibur's fight.
+
+## Programs find their libraries sooner
+
+Every program here binds all its symbols before `main`. For each one the loader asks the libraries one after the other,
+in the order the program lists them. RetroArch asks 3,476 times, half of the answers are in the C library, and that
+stands 20th of 28. [library-order.py](../tools/system/library-order.py) puts the most asked ones first. It
+changes the order of the list in the finished file and no other byte.
+
+| `--version`, user cycles, middle of 25 on B | Libraries looked at | Before | After |
+| --- | ---: | ---: | ---: |
+| RetroArch of build 18 | 59,044, now 21,039 | 10.77 million | 8.51 (1.6 ms less) |
+| PPSSPP of build 18 | 101,450, now 45,607 | 25.51 million | 21.77 (2.6 ms less) |
+
+A core and Mesa's driver, opened later, also ask in this order: 2,471 looks become about 900 and 5,324 about 1,400.
+Real loader, emulated: of 3,356 and 5,262 answers only `frexp`, `modf` and their like now come from libc instead of libm,
+where glibc has the same functions. The script refuses any other change. Libraries still start after those they need;
+libstdc++ now starts last of all, as nothing else there needs it.
+
+`library_order=1` in [console.sh](../tools/system/console.sh), **off, in no build**. Owed: every program opened once with it, and
+a game's start on a unit, before and after.
 
 ## A kernel for this processor only
 

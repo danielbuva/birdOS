@@ -30,12 +30,18 @@ panel_light=0
 # and the light 20 ms after the picture on the original panel, not 120. Filmed on A
 # from memory, 2026-12-24 (docs/KERNEL_SPECIALIZATION.md#first-light). For the build after 18.
 panel_early=1
+# The HDMI, CEC and HDMI sound drivers as modules, not in the file every start reads
+# (docs/HDMI.md#the-drivers-leave-the-image). Off until A has started with it.
+hdmi_modules=0
+# The panel's picture on a TV: the bird-tv module and the sound driver HDMI needs
+# (docs/HDMI.md). Needs hdmi_modules. Off until someone has seen it on a TV.
+tv_out=0
 prepare_only=0
 case $# in
     0) ;;
-    6)
+    6|7)
         [[ $1 == --prepare-only && $2 == /* && $3 == /* &&
-           $4 =~ ^[012]$ && $5 =~ ^[01]$ && $6 =~ ^[01]$ ]] || exit 2
+           $4 =~ ^[012]$ && $5 =~ ^[01]$ && $6 =~ ^[01]$ && ${7:-0} =~ ^[01]$ ]] || exit 2
         # tools/cloud/check-recipe.py verifies the immutable cache first.
         prepare_only=1
         inputs=$2
@@ -43,6 +49,7 @@ case $# in
         panel_rates=$4
         panel_light=$5
         panel_early=$6
+        tv_out=${7:-0} hdmi_modules=${7:-0}
         recipe=$(cd "$(dirname "$0")" && pwd -P)
         integration=$recipe/../../kernel/rocknix
         contract=$recipe/../../launcher
@@ -51,6 +58,7 @@ case $# in
         ;;
     *) exit 2 ;;
 esac
+[ "$tv_out" = 0 ] || [ "$hdmi_modules" = 1 ]
 out=$work/boot/linux
 tree=$work/boot/kernel
 mkdir -p "$work/boot"
@@ -91,6 +99,7 @@ d2aed27b7d840743170a86d60616bdc0a54261bfbf4701c2d9f8c12aa6466185  drivers/power/
 39d04e1f6da95165b9f196af2c83991e4fde15ab7513b121b117e536a5021cdb  drivers/phy/allwinner/phy-sun4i-usb.c
 569f057d214352d9bb566b694d7272f4d1ed87adace2ba4e11e11ac1014e7a0f  drivers/clk/sunxi-ng/ccu-sun50i-h616.c
 b351031ca4c506bc9a0b054d2686302d07075ad05e76d1bea18929a9c3c608bb  sound/soc/sunxi/sun4i-codec.c
+f29ce3f732d40ad155d78a8b6d6f8e61524c307a0fa7535257add6119098bcba  drivers/dma/sun6i-dma.c
 EOF
 recipe_patch "$recipe/axp717.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-power.patch" -p1 --fuzz=0
@@ -100,6 +109,8 @@ recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-clock-range.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-pll-search.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
+# The crackle in every game: a misread position stopped the sound (docs/AUDIO_SESSION.md).
+recipe_patch "$recipe/h700-dma-position.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
 recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0
 # The power key hold that starts the unit (docs/POWER_KEY.md).
@@ -137,6 +148,9 @@ sed -n '/if (scodec->clk_request != clk_freq/,/^\t}$/p' "$codec" >"$checks/codec
 cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-codec.c" -o "$checks/check-codec"
 "$checks/check-codec"
 ! grep -Eq '[mu]sleep|[mu]delay' "$codec"
+sed -n '/^static size_t sun6i_get_chan_size(/,/^}/p' drivers/dma/sun6i-dma.c >"$checks/dma-position.inc"
+cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-dma.c" -o "$checks/check-dma"
+"$checks/check-dma"
 rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
     recipe_patch "$integration/trim/$patch.patch" -p1 --fuzz=0
@@ -242,13 +256,19 @@ records_beside=0
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
+# Take over the core that helped the loader unpack this kernel. Only a kernel file
+# from kernel/bird-boot/pair.py needs it (kernel/bird-boot/README.md). Off with that.
+held_core=0
+[ "$held_core" = 0 ] || recipe_patch "$recipe/held-core.patch" -p1 --fuzz=0
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
 # buttons, sound, display, serial ports and USB keep their turn, or their numbers would
 # depend on who is first. driver_async_probe= on the command line brings the old order back.
-# Off until its first starts on A.
-drivers_beside=0
+# On for build 20: on A with build 19 from memory the menu came 7 ms and applications 10 ms
+# sooner (medians of 8), every device as before. The watchdog's driver stays in line: a trial
+# from memory can't try it.
+drivers_beside=1
 if [ "$drivers_beside" = 1 ]; then
-    beside=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sunxi-wdt,sun8i-ce,axp20x-adc,sun8i-thermal
+    beside=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sun8i-ce,axp20x-adc,sun8i-thermal
     beside+=,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks
     sed -i "s/^static char async_probe_drv_names\[ASYNC_DRV_NAMES_MAX_LEN\];$/static char async_probe_drv_names[ASYNC_DRV_NAMES_MAX_LEN] = \"$beside\";/" \
         drivers/base/dd.c
@@ -306,8 +326,10 @@ sha256sum -c - <<EOF
 $original_sha  $original
 3ecd82f153a07ce86097a6cf3326484b235a9d6c5556e5ad56299a490096d3c2  $revised
 EOF
+# After every other display patch: it adds to the same files.
+[ "$tv_out" = 0 ] || recipe_patch "$recipe/h700-tv.patch" -p1 --fuzz=0
 if [ "$prepare_only" = 1 ]; then
-    echo "Kernel source preparation passed (panel_rates=$panel_rates panel_light=$panel_light panel_early=$panel_early)"
+    echo "Kernel source preparation passed (panel_rates=$panel_rates panel_light=$panel_light panel_early=$panel_early tv_out=$tv_out)"
     exit 0
 fi
 # Layout trial: all early userspace goes into the external archive.
@@ -394,6 +416,17 @@ trng=1
 if [ "$trng" = 1 ]; then
     for option in CRYPTO_DEV_SUN8I_CE CRYPTO_DEV_SUN8I_CE_TRNG; do scripts/config --enable "$option"; done
 fi
+# No start needs them: the panel's tree switches HDMI off, and only bird-tv turns it on.
+if [ "$hdmi_modules" = 1 ]; then
+    absent+=' CEC_GPIO CEC_CORE DRM_DW_HDMI_AHB_AUDIO DRM_DW_HDMI_GP_AUDIO'
+    for option in CEC_GPIO DRM_DW_HDMI_AHB_AUDIO DRM_DW_HDMI_GP_AUDIO; do scripts/config --disable "$option"; done
+    for option in DRM_SUN8I_DW_HDMI DRM_DW_HDMI DRM_DW_HDMI_I2S_AUDIO SND_SOC_HDMI_CODEC; do
+        scripts/config --module "$option"
+    done
+fi
+if [ "$tv_out" = 1 ]; then
+    for option in DRM_SUN4I_BIRD_TV SND_SUN50I_H616_AHUB_HDMI SND_SIMPLE_CARD; do scripts/config --module "$option"; done
+fi
 # Three-level page tables, one step less on a deep TLB miss and two pages less
 # for each process. Off until B has played on it
 # (docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
@@ -432,6 +465,14 @@ for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
     ! grep -q "^CONFIG_$option=" .config || { echo "$option is still enabled" >&2; exit 1; }
 done
 [ "$trng" = 0 ] || grep -qx CONFIG_CRYPTO_DEV_SUN8I_CE_TRNG=y .config
+if [ "$hdmi_modules" = 1 ]; then
+    for option in DRM_DISPLAY_HELPER DRM_SUN8I_DW_HDMI DRM_DW_HDMI DRM_DW_HDMI_I2S_AUDIO SND_SOC_HDMI_CODEC; do
+        grep -qx "CONFIG_$option=m" .config
+    done
+fi
+if [ "$tv_out" = 1 ]; then
+    for option in DRM_SUN4I_BIRD_TV SND_SUN50I_H616_AHUB_HDMI SND_SIMPLE_CARD; do grep -qx "CONFIG_$option=m" .config; done
+fi
 [ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
 # Bug checkers are for the guest (tools/cloud/debug-kernel). Each of them slows
 # every start and every frame, so none may reach a kernel that ships.

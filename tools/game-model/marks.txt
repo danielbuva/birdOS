@@ -18,7 +18,7 @@ a29aabf6a77259d7  tools/system/bird-players.c:change_to
 c97fcd53bd567993  tools/system/bird-menu.h:bird_menu_run
 7556a954ac60dff7  tools/system/bird-menu.h:bird_menu_open
 580fe3973b8e9e76  kernel/rocknix/stock-root/bird-kiosk.c:game_menu_open
-1c9f28579d988cb8  kernel/rocknix/stock-root/supervisor.sh:run_games
+8f170eb73622f3a2  kernel/rocknix/stock-root/supervisor.sh:run_games
 744f7302e545ad66  kernel/rocknix/stock-root/supervisor.sh:take_switch
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players
 6c87b51cfd88f0c5  kernel/rocknix/stock-root/supervisor.sh:run_together

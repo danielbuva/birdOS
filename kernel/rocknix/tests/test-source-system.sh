@@ -228,6 +228,17 @@ EOF
     cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-codec.c" -o check-codec
     ./check-codec
 )
+# The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
+(
+    cd "$BIRD_SOURCE_DIR"
+    for side in + -; do
+        sed -n "/^@@/,\$s/^[ $side]//p" "$OLDPWD/$dir/h700-dma-position.patch" |
+            sed -n '/^static size_t sun6i_get_chan_size(/,/^}/p' >dma-position.inc
+        cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-dma.c" -o "check-dma$side"
+    done
+    ./check-dma+
+    ! ./check-dma-
+)
 # Exercise the actual dual-route decisions with simulated ID, power
 # and ADC reads. A refcount imbalance must fail even on error paths.
 (
@@ -357,7 +368,7 @@ static int value(const char *path) {
     return online;
 }
 static bool get(const char *path, char *out, size_t size) {
-    if (!strcmp(path, "/sys/class/drm/card1-HDMI-A-1/status"))
+    if (!strcmp(path, "/sys/module/bird_tv/parameters/picture"))
         return tv && (size_t)snprintf(out, size, "%s", tv) < size;
     assert(!strcmp(path, "/mock/battery/status"));
     return status && (size_t)snprintf(out, size, "%s", status) < size;
