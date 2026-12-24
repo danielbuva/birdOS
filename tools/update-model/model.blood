@@ -12,7 +12,7 @@ pub const RU: u8 = 3u8   // its blocks are marked used
 pub const J: u8 = 4u8    // build.json
 pub const SG: u8 = 5u8   // build.sig
 pub const TH: u8 = 6u8   // a start archive with a theme, for this build
-pub const SEL: u8 = 21u8   // the build the selector names, plus 4 with a theme
+pub const SEL: u8 = 21u8   // the build the selector names, plus 4 with a theme, plus 8 with the revised screen's tree
 pub const SELOK: u8 = 22u8 // the selector can be read
 pub const INC: u8 = 23u8   // the unpacked update: 0, 1 half, 2 whole
 pub const INCU: u8 = 24u8  // its blocks are marked used
@@ -56,6 +56,9 @@ pub struct Code {
     pub drops_half: bool = true,
     /// A build whose deletion was cut off can be installed again.
     pub ends_half: bool = true,
+    /// A build goes on with the screen the selector names, and one without that start file is refused (a5f57b1f).
+    pub same_screen: bool = true,
+    pub fits: bool = true,
 }
 
 pub fn main_code() -> Code { .{} }
@@ -90,6 +93,12 @@ pub struct M {
     pub no_shared: bool = false,
     /// Also ask: can the newest build still be reached?
     pub check_way_on: bool = true,
+    /// The builds with a start file for the revised screen, one bit each.
+    pub screens: u8 = 7u8,
+    /// This handheld has that screen. `asks`: the held keys may ask it, which is all a card made for the other one needs.
+    pub revised: bool = false,
+    pub asks: bool = false,
+    pub starts_right: bool = true,
 }
 
 pub fn code(m: M, b: u8) -> Code {
@@ -114,6 +123,7 @@ pub enum Op {
     Back { usb: bool },
     RescueBack,
     Repair,
+    Screen,
     ThemeUse,
     ThemeLeave,
 }
@@ -141,6 +151,8 @@ pub struct S {
     pub lost: bool,
     pub damaged: bool,
     pub nextb: bool,
+    /// The card has started with the tree of this handheld's screen.
+    pub right: bool,
 }
 
 @derive(Eq, Ord, Hash, Copy)
@@ -160,7 +172,11 @@ pub fn get(c: [u8; 32], f: u8) -> u8 { c[f.to_u64()] }
 pub fn selected(c: [u8; 32]) -> u8 {
     if get(c, SELOK) == 0u8 { NONE } else { get(c, SEL) % 4u8 }
 }
-pub fn themed(c: [u8; 32]) -> bool { get(c, SEL) >= 4u8 }
+pub fn themed(c: [u8; 32]) -> bool { get(c, SEL) / 4u8 % 2u8 == 1u8 }
+pub fn revised(c: [u8; 32]) -> bool { get(c, SEL) >= 8u8 }
+
+/// offline.fits_screen.
+pub fn fits(m: M, v: Code, c: [u8; 32], b: u8) -> bool { !v.fits || !revised(c) || (m.screens & (1u8 << b)) != 0u8 }
 
 pub fn described(c: [u8; 32], b: u8) -> bool { get(c, at(b, J)) == 1u8 || get(c, at(b, SG)) == 1u8 }
 
@@ -213,8 +229,10 @@ pub fn create(v: Code, mut out: Vec<I>, name: u8, used: u8, bird: bool) {
 }
 
 /// offline.publish of the selector.
-pub fn select(v: Code, mut out: Vec<I>, b: u8, theme: bool) {
+pub fn select(m: M, v: Code, c: [u8; 32], mut out: Vec<I>, b: u8, theme: bool) {
     let val = if theme { b + 4u8 } else { b }
+    // Planted: without the rule a missing start file would be the usual one.
+    if v.same_screen && revised(c) && (m.screens & (1u8 << b)) != 0u8 { val = val + 8u8 }
     if v.exchange {
         out.push(I.W { f: SEL, v: val })
     } else {
@@ -365,6 +383,8 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
                     return false // "KEEP THIS NEW VERSION?" comes first
                 }
                 if !v.loader2 { return false }
+                // Refused before anything is unpacked. What went before stays done.
+                if !fits(m, n, c, x) { return out.len() != 0 }
                 let gone = other(c, a)
                 // One that is half deleted is no base to install the same again.
                 let half = gone == x && get(c, at(x, BT)) == 3u8 && n.ends_half
@@ -372,14 +392,18 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
                     if !keep(n, c, a, mut out) { return false }
                     c = seen(found, out)
                 }
-                // handheld.clear_strays: half builds that no description names.
+                // handheld.clear_strays: half builds that no description names, and any half deleted runtime.
                 for b: u8 in 0..3u8 {
+                    if b != a && get(c, at(b, RT)) == 3u8 && (b == x || described(c, b)) {
+                        erase(n, mut out, at(b, RT), at(b, RU), false)
+                    }
                     if b != a && b != x && !described(c, b) {
                         if get(c, at(b, BT)) != 0u8 { erase(n, mut out, at(b, BT), at(b, BU), true) }
                         if get(c, at(b, RT)) != 0u8 { erase(n, mut out, at(b, RT), at(b, RU), false) }
                     }
                 }
             } else {
+                if !fits(m, n, c, x) { return false }
                 for b: u8 in 0..3u8 {
                     if b != a && b != x && described(c, b) { return false } // "accept or switch back"
                 }
@@ -401,7 +425,7 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
                 }
             }
             out.push(I.Prec { b: a })
-            select(n, mut out, x, false)
+            select(m, n, c, mut out, x, false)
             erase(n, mut out, INC, INCU, false)
             true
         },
@@ -433,9 +457,10 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
             }
             if o == NONE || o == 8u8 || o > a || !intact(c, o) { return false }
             if !usb && s.nextb && !v.nextb { return false }
+            if !fits(m, v, c, o) { return false }
             if !usb { clear_incoming(v, c, s.share, mut out) }
             out.push(I.Prec { b: NONE })
-            select(v, mut out, o, false)
+            select(m, v, c, mut out, o, false)
             tidy_themes(v, c, NONE, mut out)
             true
         },
@@ -444,9 +469,18 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
             let a = selected(c)
             if a == NONE || get(c, at(a, BT)) != 2u8 || get(c, at(a, J)) == 0u8 { return false }
             let o = other(c, a)
-            if o == NONE || o == 8u8 || o > a || !intact(c, o) { return false }
+            if o == NONE || o == 8u8 || o > a || !intact(c, o) || !fits(m, code(m, a), c, o) { return false }
             out.push(I.Prec { b: NONE })
-            select(code(m, a), mut out, o, false)
+            select(m, code(m, a), c, mut out, o, false)
+            true
+        },
+        Op.Screen => {
+            // bird-rescue screen: the build's own start file for the screen that answers. A theme is left.
+            let a = selected(c)
+            if a == NONE || get(c, at(a, BT)) != 2u8 || get(c, at(a, J)) == 0u8 || get(c, at(a, SG)) == 0u8 { return false }
+            if (m.screens & (1u8 << a)) == 0u8 || revised(c) == m.revised { return false }
+            out.push(I.W { f: SEL, v: if m.revised { a + 8u8 } else { a } })
+            out.push(I.F { bird: true })
             true
         },
         Op.Repair => {
@@ -464,7 +498,7 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
             if !v.themes || active(v, c) != run || themed(c) { return false }
             out.push(I.W { f: at(run, TH), v: 1u8 })
             out.push(I.F { bird: true })
-            select(v, mut out, run, true)
+            select(m, v, c, mut out, run, true)
             tidy_themes(v, c, run, mut out)
             true
         },
@@ -472,7 +506,7 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
             if run == OFF { return false }
             let v = code(m, run)
             if !v.themes || active(v, c) != run || !themed(c) { return false }
-            select(v, mut out, run, false)
+            select(m, v, c, mut out, run, false)
             tidy_themes(v, c, NONE, mut out)
             true
         },
@@ -518,14 +552,14 @@ pub fn whole(m: M, s: S, op: Op) -> Option<S> {
 /// Is the newest build, 2, still reachable by ordinary means? Tries what a person
 /// would, restarting after each step.
 pub fn way_on(m: M, s: S, depth: u8) -> bool {
-    if selected(s.c) == 2u8 && intact(s.c, 2u8) { return true }
+    if selected(s.c) == 2u8 && intact(s.c, 2u8) && revised(s.c) == m.revised { return true }
     if depth == 0u8 { return false }
     let ops: Vec<Op> = []
     offered(m, s, mut ops)
     for k in 0..ops.len() {
         let op = ops[k]
         let again = match (op) { Op.Install { x, .. } => x == 2u8, Op.Keep { .. } => true, Op.Back { .. } => true,
-            Op.RescueBack => true, Op.Repair => true, _ => false }
+            Op.RescueBack => true, Op.Repair => true, Op.Screen => true, _ => false }
         if !again { continue }
         match (whole(m, s, op)) {
             Option.Some(t) => {
@@ -541,11 +575,13 @@ pub fn way_on(m: M, s: S, depth: u8) -> bool {
 
 /// What a person can ask for now.
 pub fn offered(m: M, s: S, mut out: Vec<Op>) {
+    // With the other screen's tree it stays black: no menu to choose from.
+    let sees = revised(s.c) == m.revised
     for x: u8 in 1..3u8 {
-        if m.menu { out.push(Op.Install { x, usb: false }) }
+        if m.menu && sees { out.push(Op.Install { x, usb: false }) }
         if m.usb { out.push(Op.Install { x, usb: true }) }
     }
-    if m.menu {
+    if m.menu && sees {
         out.push(Op.Keep { usb: false })
         out.push(Op.Back { usb: false })
     }
@@ -557,7 +593,8 @@ pub fn offered(m: M, s: S, mut out: Vec<Op>) {
         out.push(Op.RescueBack)
         out.push(Op.Repair)
     }
-    if m.themes {
+    if m.asks { out.push(Op.Screen) }
+    if m.themes && sees {
         out.push(Op.ThemeUse)
         out.push(Op.ThemeLeave)
     }
@@ -582,6 +619,7 @@ impl verify.Named<A> for M {
                 Op.Back { usb } => if usb { "USB: revert" } else { "menu: go back" },
                 Op.RescueBack => "L2+R2: go back",
                 Op.Repair => "L2+R2: repair",
+                Op.Screen => "L2+R2: the screen is asked which one it is",
                 Op.ThemeUse => "choose a theme",
                 Op.ThemeLeave => "leave the theme",
             },
@@ -622,8 +660,9 @@ impl verify.Model<S, A> for M {
         c[at(0u8, J).to_u64()] = 1u8
         c[at(0u8, SG).to_u64()] = 1u8
         c[SELOK.to_u64()] = 1u8
+        if m.revised == m.starts_right { c[SEL.to_u64()] = 8u8 }
         out.push(S { d: c, c, running: 0u8, busy: false, op: Op.Repair, start: c, start_share: 0u8, pc: 0u8, cuts: 0u8,
-            prec: NONE, share: 0u8, lost: false, damaged: false, nextb: false })
+            prec: NONE, share: 0u8, lost: false, damaged: false, nextb: false, right: m.starts_right })
     }
 
     fn actions(m: Self, s: S, mut out: Vec<A>) {
@@ -707,6 +746,7 @@ impl verify.Model<S, A> for M {
             },
             A.Loader => { t.nextb = true },
         }
+        t.right = s.right || (!t.busy && revised(t.c) == m.revised)
         Option.Some { value: t }
     }
 
@@ -719,6 +759,9 @@ impl verify.Model<S, A> for M {
         }
         if s.running == OFF && !starts(s.c, s.share, s.damaged) {
             broken.push(bad("start", "no whole build starts"))
+        }
+        if s.right && !s.busy && revised(s.c) != m.revised {
+            broken.push(bad("screen", "it starts with the other screen's tree, and stays black"))
         }
         let p = s.prec
         if p != NONE && !s.busy {
@@ -736,7 +779,9 @@ impl verify.Model<S, A> for M {
                 broken.push(bad("repair", "L2+R2 can not replace the damaged SYSTEM"))
             }
         }
-        if m.check_way_on && !s.busy && s.running != OFF && !s.damaged && !way_on(m, s, 3u8) {
+        // A newest build without a start file for this screen is refused for good.
+        if m.check_way_on && (!m.revised || m.screens >= 4u8) && !s.busy && s.running != OFF && !s.damaged
+            && !way_on(m, s, if s.right { 3u8 } else { 4u8 }) {
             broken.push(bad("way-on", "no ordinary step leads to the newest build"))
         }
     }

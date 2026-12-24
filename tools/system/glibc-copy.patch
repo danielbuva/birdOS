@@ -1,0 +1,57 @@
+SPDX-License-Identifier: LGPL-2.1-or-later
+birdOS: memcpy and memmove ask for each line 512 bytes early, from 1,168 bytes on.
+
+The Cortex-A53 has too few lines on their way from memory by itself, so a long copy
+mostly waits. See docs/CORTEX_A53.md#copies-that-ask-early. tools/system/check-copy.sh
+compares old and new.
+
+--- a/sysdeps/aarch64/memcpy.S
++++ b/sysdeps/aarch64/memcpy.S
+@@ -39,6 +39,7 @@
+ #define B_h	x9
+ #define C_lw	w10
+ #define tmp1	x14
++#define dstend2	x15
+ 
+ #define A_q	q0
+ #define B_q	q1
+@@ -162,6 +163,8 @@
+ 	ldp	C_q, D_q, [src, 48]
+ 	subs	count, count, 128 + 16	/* Test and readjust count.  */
+ 	b.ls	L(copy64_from_end)
++	cmp	count, 1024
++	b.hs	L(copy_far)
+ L(loop64):
+ 	stp	A_q, B_q, [dst, 16]
+ 	ldp	A_q, B_q, [src, 80]
+@@ -181,6 +184,30 @@
+ 	stp	E_q, F_q, [dstend, -64]
+ 	stp	A_q, B_q, [dstend, -32]
+ 	ret
++
++	/* The Cortex-A53 has too few lines on their way from memory by itself.
++	   Ask for each one 512 bytes early, and never past the end.  */
++	.p2align 4
++L(copy_far):
++	sub	count, count, 512
++	mov	tmp1, 0
++1:	add	dstend2, src, tmp1
++	prfm	pldl1keep, [dstend2, 128]
++	add	tmp1, tmp1, 64
++	cmp	tmp1, 448
++	b.lo	1b
++L(loop_far):
++	prfm	pldl1keep, [src, 592]
++	stp	A_q, B_q, [dst, 16]
++	ldp	A_q, B_q, [src, 80]
++	stp	C_q, D_q, [dst, 48]
++	ldp	C_q, D_q, [src, 112]
++	add	src, src, 64
++	add	dst, dst, 64
++	subs	count, count, 64
++	b.hi	L(loop_far)
++	add	count, count, 512
++	b	L(loop64)
+ 
+ END (MEMCPY)
+ libc_hidden_builtin_def (MEMCPY)

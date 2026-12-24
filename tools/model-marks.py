@@ -53,7 +53,7 @@ MODELS = {
     "tools/update-model": {
         PROVISION + "offline.py": ("p", """half_deleted sync_volume erase drop put_over exchange tidy tidy_themes ready clear
             publish retire installed_build publish_description select_build install_build accept_build revert_build
-            repair_build"""),
+            repair_build start_file fits_screen"""),
         PROVISION + "handheld.py": ("p", "settle offer clear_strays apply run"),
         "bird-update.py": ("p", "receive device"),
         "launcher/bird-rescue.c": ("a", ""),
