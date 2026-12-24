@@ -87,6 +87,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "ATOMISWAVE": ("atomiswave", "awave"),
     "C64": ("commodore 64", "commodore64"),
     "CAVESTORY": ("cave story",),
+    "SCUMMVM": ("scumm",),
     "CHANNELF": ("channel f", "fairchild"),
     "CHIP8": ("chip-8", "chip 8", "chai", "schip"),
     "COLECO": ("colecovision",),

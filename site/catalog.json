@@ -96,6 +96,17 @@
    },
    {
     "requires": [],
+    "id": "scummvm",
+    "part": "scummvm",
+    "bytes": 130000000,
+    "name": "ScummVM",
+    "desc": "Point-and-click adventures.",
+    "covers": [
+     "sys-scummvm"
+    ]
+   },
+   {
+    "requires": [],
     "id": "save-import",
     "part": "save-import",
     "bytes": 16384,
@@ -252,6 +263,18 @@
    {
     "id": "menu-manage-appearance-tiles",
     "name": "Home tiles",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-sound",
+    "name": "Menu sound",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-saver",
+    "name": "Screensaver",
     "root": "manage",
     "depth": 1
    },
@@ -1171,6 +1194,20 @@
    "requires": []
   },
   {
+   "id": "sys-scummvm",
+   "group": "computers",
+   "name": "Scummvm",
+   "desc": "ScummVM. One folder per game, with a Name.scummvm file in it that holds the game ID.",
+   "packs": [
+    "core-scummvm"
+   ],
+   "folder": "SCUMMVM",
+   "core": "scummvm",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
    "id": "sys-segacd",
    "group": "consoles",
    "name": "Sega CD",
@@ -1812,6 +1849,10 @@
    "bytes": 135311,
    "download_bytes": 49152
   },
+  "core-scummvm": {
+   "bytes": 225166000,
+   "download_bytes": 130000000
+  },
   "core-snes9x": {
    "bytes": 2244030,
    "download_bytes": 851968
@@ -2065,6 +2106,7 @@
     "sys-ps",
     "sys-quake",
     "sys-saturn",
+    "sys-scummvm",
     "sys-segacd",
     "sys-segapico",
     "sys-sg1000",
