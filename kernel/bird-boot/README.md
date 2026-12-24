@@ -153,8 +153,8 @@ finishes, fourteen that U-Boot finishes and three where nothing can start.
 `ONLY=REGEX` picks some of them. Emulated times say nothing about speed. Don't run more than three at once on four
 CPUs: the emulated panel tells a command from a register by a pause of 3 ms, and a slow host makes it report a fault (seen once).
 
-Both workarounds for the Cortex-A53's errata 835769 and 843419 are on, as in Linux. They cost 10 of 25,031 instructions and no byte.
-Without the first, nine 64-bit multiply-adds with Brotli, four without, stood right behind a load or store.
+The workarounds for the Cortex-A53's errata 835769 and 843419 are on. [B's chip has both repaired](../../docs/CORTEX_A53.md#its-known-faults), so our units
+should not need them. They stay because a loader has to be right on every batch and they cost 10 of 25,031 instructions and no byte.
 
 ## The instruction cache at the jump
 
