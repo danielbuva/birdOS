@@ -23,9 +23,9 @@ for name, files in PARTS.items():
     assert re.findall(r"^\+\+\+ b/(.*)$", patch, re.M) == files, name
 
 # These two are not part of start_code: they change what /sys holds or who does the work.
-for switch, name, file in (("interrupt_files_off", "no-interrupt-files", "kernel/irq/irqdesc.c"),
-                           ("packet_numbers", "packet-numbers", "net/ipv4/route.c")):
-    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0"], switch
+for switch, name, file, state in (("interrupt_files_off", "no-interrupt-files", "kernel/irq/irqdesc.c", "1"),
+                                  ("packet_numbers", "packet-numbers", "net/ipv4/route.c", "0")):
+    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == [state], switch
     assert f'[ "${switch}" = 0 ] || recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n' in RECIPE
     patch = (ROOT / f"tools/system/{name}.patch").read_text()
     assert re.findall(r"^\+\+\+ b/(\S*)", patch, re.M) == [file], name
