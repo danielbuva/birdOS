@@ -36,6 +36,8 @@ timing controller and is not changed.
 - **S1** Each NIGHT LIGHT step on the menu: white turns warm, and nothing else moves. If the app says the screen does not
   take colour settings, stop here.
 - **S2** Each COLOURS choice on a colour chart or a bright game. Red stays red in VIVID (channel order), GREY has no tint.
+- **S8** Night hours: the timer fires while the screen is off, then wake. The colours are right, at the latest five
+  minutes later, and `screen-apply` is still running. No register write on a unit until its owner gives a slot.
 - **S7** Each COLOUR BLIND choice on a colour chart and in a game. Grey has no tint. Someone who is colour blind says
   whether it helps: the factors are textbook ones and have not been judged by eye.
 - **S3** DIMMEST with brightness at minimum: still readable. Full white with every setting back at usual matches a unit

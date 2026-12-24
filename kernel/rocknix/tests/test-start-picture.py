@@ -91,6 +91,20 @@ class Wallpaper(unittest.TestCase):
         self.assertEqual([name for name in before if before[name] != after[name]], [t.WALL])
         self.assertIn(base, after[t.WALL])
 
+    def test_the_piece_with_the_picture_does_not_grow(self):
+        def two(wall, other):
+            first = t.packed([t.entry(t.WALL, 0o100644, wall)])
+            second = t.packed([t.entry("late", 0o100644, other)])
+            return first + bytes(-len(first) % 512) + second
+        noise = random.Random(3).randbytes
+        old, late = two(noise(1000), noise(3000)), two(noise(1100), noise(2000))
+        self.assertLess(len(late), len(old))  # Smaller as a whole,
+        self.assertFalse(t.fits(old, late))  # but the first piece grew.
+        self.assertTrue(t.fits(old, two(noise(900), noise(3000))[:len(old)]))
+        base, content = t.fitted(archive("v1"), PHOTO)
+        for (ours, _), (new, _) in zip(t.pieces(archive("v1")), t.pieces(content)):
+            self.assertLessEqual(len(new), len(ours))
+
     def test_what_is_not_a_picture_is_refused(self):
         with self.assertRaisesRegex(ValueError, "damaged"):
             t.wallpaper(b"short")

@@ -39,11 +39,12 @@ int main(void)
         struct itimerspec at = {0};
         uint64_t fired;
         screen_matrix(&screen, screen_evening(), m);
-        if (!screen_write(regs, m))
-            return 1;
+        bool written = screen_write(regs, m);
         if (timer < 0)
-            return hours;
-        at.it_value.tv_sec = next_change(time(NULL));
+            return !written;
+        /* The screen may be off and not take a write: the hours go on, and it
+         * is tried again soon. */
+        at.it_value.tv_sec = written ? next_change(time(NULL)) : time(NULL) + 300;
         /* A clock that is set ends the sleep, and the hour is read again. */
         if (timerfd_settime(timer, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &at, NULL))
             return 1;

@@ -180,13 +180,20 @@ def with_picture(archive, base):
     return b"".join(part + bytes(-len(part) % 512) for part in out[:-1]) + out[-1]
 
 
+def fits(archive, content):
+    """No larger than ours, as a whole and piece by piece: a start may one day
+    read the pieces apart, and the one with the picture must not grow either."""
+    return len(content) <= len(archive) and all(
+        len(new) <= len(old) for (old, _), (new, _) in zip(pieces(archive), pieces(content)))
+
+
 def fitted(archive, rgb):
     """(wallpaper, start archive) for a picture, never larger than ours, so a
     start takes no longer than with our own."""
     for levels, block in PLAINER:
         base = wallpaper(plainer(rgb, levels, block))
         content = with_picture(archive, base)
-        if len(content) <= len(archive):
+        if fits(archive, content):
             return base, content
     raise ValueError("this picture has too much detail")
 
@@ -302,7 +309,7 @@ def use(flash, data, release, theme, work, *, folder=mounted):
         base = u.regular(kept(data, number)).read_bytes()
         u.require(number_of(base) == number, "the picture is damaged")
         content = with_picture((boot/ARCHIVE).read_bytes(), base)
-        u.require(len(content) <= len((boot/ARCHIVE).read_bytes()), "this picture has too much detail")
+        u.require(fits((boot/ARCHIVE).read_bytes(), content), "this picture has too much detail")
     else:
         files = early(folder(theme), theme, number, boot/"update/trust.pubs")
         content = with_theme((boot/ARCHIVE).read_bytes(), files)
