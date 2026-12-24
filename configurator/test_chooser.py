@@ -999,6 +999,13 @@ class Chooser(unittest.TestCase):
         self.page.wait_for_function(
             "y => Math.abs(document.querySelector('#q-move a[href=\"#folders\"]').getBoundingClientRect().y - y) < 3", arg=before)
 
+    def test_reload_keeps_what_was_open(self):
+        self.offer.update(self.public)
+        self.open()
+        self.page.evaluate("document.getElementById('menu-layout').open = true")
+        self.page.reload()
+        expect(self.page.locator("#menu-layout")).to_have_attribute("open", "")
+
     def test_find_and_undo(self):
         self.offer.update(self.public)
         self.open()

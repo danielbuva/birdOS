@@ -352,7 +352,7 @@
   <details class="card fold" id="themes" hidden>
     <summary><strong>Menu look</strong><span class="state" id="themes-state"></span></summary>
     <div class="body">
-      <p class="meta">A new card shows the birdOS menu. Tick as many other looks as you like to have them on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. It keeps your pick, and you switch back in the same place.</p>
+      <p class="meta">A new card shows the birdOS menu. Tick as many other looks as you like to have them on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. Pick any you might want now: adding one later means making the card again. It keeps your pick, and you switch back in the same place.</p>
       <div id="look-filters" role="group" aria-label="Show"></div>
       <label id="look-sort"><input type="checkbox" id="look-small"> Smallest first</label>
       <p class="meta" id="look-count" aria-live="polite"></p>
@@ -2566,7 +2566,12 @@
   });
   // 4: a reload returns to the same place, once the page has grown to hold it.
   window.addEventListener("pagehide", function () {
-    try { sessionStorage.setItem("birdos-y", String(window.scrollY)); history.scrollRestoration = "manual"; } catch (e) { }
+    try {
+      sessionStorage.setItem("birdos-y", String(window.scrollY));
+      // What was open, or the same place is somewhere else.
+      sessionStorage.setItem("birdos-open", Array.from(document.querySelectorAll("details[open][id]"), function (d) { return d.id; }).join(" "));
+      history.scrollRestoration = "manual";
+    } catch (e) { }
   });
 
   function checkManifest(m) {
@@ -2627,7 +2632,10 @@
     arrive(mine, arrived);
     try {
       var nav = performance.getEntriesByType("navigation")[0];
-      if (nav && nav.type !== "navigate") window.scrollTo(0, Number(sessionStorage.getItem("birdos-y")) || 0);
+      if (nav && nav.type !== "navigate") {
+        (sessionStorage.getItem("birdos-open") || "").split(" ").forEach(function (id) { if (id && $(id)) $(id).open = true; });
+        window.scrollTo(0, Number(sessionStorage.getItem("birdos-y")) || 0);
+      }
       history.scrollRestoration = "auto";
     } catch (e) { }
     if (anchor) goTo(anchor);
