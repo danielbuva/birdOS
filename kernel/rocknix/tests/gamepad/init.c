@@ -110,31 +110,32 @@ static int conversions(void)
 }
 
 /* Returns the real time between scans of the four axes. */
-static double stick(int interval)
+static double stick(int interval, int from, int to)
 {
 	double ms[N];
 	char name[32];
 	int value;
 	put(POLL, interval);
+	put(BENCH "sample", from);
 	int first = conversions();
 	double start = now();
 	wait_ms(900);
 	double period = (now() - start) * 4 / (conversions() - first);
 	for (int i = 0; i < N; i++) {
-		wait_ms(25 + rand() % 1000 / 100.0);
+		wait_ms(20 + rand() % 2000 / 100.0);	/* whole periods of every rate here */
 		while (event(EV_ABS, &value, 0)) {}
 		double at = now();
-		put(BENCH "sample", i & 1 ? 2000 : 2600);
+		put(BENCH "sample", i & 1 ? from : to);
 		double stamp = event(EV_ABS, &value, 200);
 		need(stamp);
 		ms[i] = stamp - at;
 		if (ms[i] <= 0) {	/* the tail of the previous movement */
 			redo();
-			put(BENCH "sample", i & 1 ? 2600 : 2000);
+			put(BENCH "sample", i & 1 ? to : from);
 			i--;
 		}
 	}
-	sprintf(name, "stick, poll=%d", interval);
+	sprintf(name, "stick, poll=%d%s", interval, from == 2000 ? "" : ", held");
 	show(name, ms);
 	printf("%-22s every %.2f ms\n", "  scans", period);
 	put(BENCH "sample", 2000);
@@ -216,17 +217,34 @@ int main(void)
 	int fd = open(POLL, O_RDONLY);
 	need(fd >= 0 && read(fd, name, sizeof(name)) > 0);
 	int chosen = atoi(name);
-	stick(10);
-	stick(5);
-	double period = stick(chosen);
+	stick(10, 2000, 2600);
+	stick(5, 2000, 2600);
+	double period = stick(chosen, 2000, 2600);
+	double fast = stick(chosen, 2600, 2900);
 	printf("driver default: poll=%d\n", chosen);
+	/* A pause ends the scans between two polls as well. */
+	put(BENCH "sample", 2600);
+	wait_ms(50);
 	put(POLL, 0);
+	wait_ms(10);
 	int before = conversions();
 	wait_ms(50);
 	need(conversions() == before);
+	/* Closing between two polls with a stick held out. */
 	put(POLL, chosen);
+	for (int i = 0; i < 50; i++) {
+		wait_ms(7 + i % 7);
+		close(pad);
+		before = conversions();
+		wait_ms(8);
+		need(conversions() == before);
+		pad = open("/dev/input/event0", O_RDONLY | O_NONBLOCK);
+		need(pad >= 0);
+		put(BENCH "sample", i & 1 ? 2900 : 2000);
+	}
+	put(BENCH "sample", 2000);
 	if (CHECK_SCANS)
-		need(period < 8);
+		need(period < 8 && fast < 8);
 	printf("%d rounds repeated after a stall\n", redone);
 	puts("PASS gamepad guest");
 	reboot(RB_POWER_OFF);

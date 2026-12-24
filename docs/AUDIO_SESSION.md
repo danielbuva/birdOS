@@ -366,18 +366,21 @@ noted. The table above predates that fix.
   total. SDL runs the callback at nice -20. No real Box86 or 32-bit game was tried.
 - Not tried: real save states, SD card stalls, DraStic, USB, Bluetooth and HDMI.
 
-The code waits in [sound-48ms.patch](../tools/system/sound-48ms.patch), which no build
-reads: `git apply tools/system/sound-48ms.patch` once it has passed on a unit.
+**48 ms needs no code of its own any more** (2026-12-24). `audio_latency` is already a setting for each
+system, so `gb.audiolatency=48`, or a core's override, is the whole change. It stays 64 everywhere until the trial on light
+systems (`late.py sound`, [how](FRAME_LATENCY.md#trial-on-a-unit-check-b6)) has passed.
+The SDL value for ports waits in [sound-ports.patch](../tools/system/sound-ports.patch), which no build
+reads: `git apply tools/system/sound-ports.patch` once it has passed on a unit.
 
 **USB and Bluetooth headsets keep today's buffers**, because 48 ms and 1024 frames are measured on
 the handheld's own outputs only. RetroArch looks at the outputs when a game starts its sound and
-stays at 64 ms if one of them is a headset (guest: 49.9 ms and 512 frames, as at 64). A port gets
+stays at 64 ms if one of them is a headset (guest: 49.9 ms and 512 frames, as at 64; in `bird-pipewire.patch` since 2026-12-24). A port gets
 the SDL value only with no USB sound card and nothing connected over Bluetooth, a pad included. A headset connected
 during a game meets the shorter buffer until the next game.
 
 **Left out of the build of December 23, 2026, untried on a unit.** Soulcalibur stalled for up to
 114 ms in its intro on A (build 13, PipeWire 1.2.8), so 64 ms is already too little there and 48 can only
-break up more. The patch sets one value for every core, so it can't land as it is. Next step: set 48
+break up more. That patch set one value for every core, so it was taken apart. Next step: set 48
 only for light systems that hold full speed, such as Game Boy, and run the trial on those. Heavy
 systems (Dreamcast, N64) keep 64 or need more.
 
