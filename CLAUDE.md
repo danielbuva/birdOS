@@ -32,19 +32,37 @@ only what the task needs:
 | Warbler: the menu as a classic music player, its Listen player, and skins (.wsz) | [warbler](apps/warbler/README.md) |
 | Art Book Next as a look: layouts, the art pack made from the author's files, credits and terms | [artbook](apps/artbook/README.md) |
 | Lifelist, the bird book theme: plates, sightings from Playtime, its legal points | [lifelist](apps/lifelist/README.md) |
+| Linnet, the pressed-flower journal theme: plants, page turn, game cards, cost | [linnet](apps/linnet/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
 | ES-DE and Batocera themes converted ahead of time: what is kept and lost, speed, safety, licenses | [ES_THEMES](docs/ES_THEMES.md) |
+| Turnstone, the view from an evening train: a stop for each press, its cost, credit | [turnstone](apps/turnstone/README.md) |
 | tern, the endless strip theme: buttons, what a scrolling frame costs, why the panel is not panned | [tern](apps/tern/README.md) |
+| Nightingale, the night sky theme: constellations that draw themselves, tonight's moon, its cost | [nightingale](apps/nightingale/README.md) |
 | Halcyon, the floating island theme: how it moves, its cost, credit | [halcyon](apps/halcyon/README.md) |
+| Kingfisher, the glass aquarium theme: a grid of tiles, what moves, what is kept drawn, its cost | [kingfisher](apps/kingfisher/README.md) |
 | Treecreeper, the bonsai theme in text characters: it grows as the person plays, its cost | [treecreeper](apps/treecreeper/README.md) |
+| Hummingbird, the charm bracelet theme: charms that swing and settle, cost | [hummingbird](apps/hummingbird/README.md) |
 | Owlet, the rainy window theme with an owl: what moves, its rest, the clock, its cost | [owlet](apps/owlet/README.md) |
+| Roller, the pinball table theme: bumpers, lamps, the dot display, its cost | [roller](apps/roller/README.md) |
+| Goldcrest, boxes inside boxes: the zoom, what a box shows, its cost | [goldcrest](apps/goldcrest/README.md) |
+| Fantail, the fan of paint swatches: how it swings, its cost | [fantail](apps/fantail/README.md) |
+| Finch, the café theme in soft colours: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
 | Raven, the haunted house theme: the rooms are Home, portraits, its cost | [raven](apps/raven/README.md) |
 | Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |
+| Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
+| Duckling, the menu for ages 2 to 4: only while locked, friends instead of names, what was found about small children | [duckling](apps/duckling/README.md) |
+| Shrike, the action anime theme: slanted slashes, our own bird warrior, its cost | [shrike](apps/shrike/README.md) |
+| Kestrel, the film computer theme: frames that draw in, real readouts, its cost | [kestrel](apps/kestrel/README.md) |
 | Lorikeet, one strong colour for each console: box art, a details page, its movement and cost | [lorikeet](apps/lorikeet/README.md) |
 | Bowerbird, the early-1990s desktop theme: icons, windows, outlines, its cost | [bowerbird](apps/bowerbird/README.md) |
+| Swift, the sticker wall theme (ages 11 to 13): the wall, made-up covers, its cost | [swift](apps/swift/README.md) |
+| Tanager, the bright icon grid theme with widgets: buttons, how it moves, its cost, credit | [tanager](apps/tanager/README.md) |
+| Magpie, the island map theme for ages 8 to 10: things to find, stamps for games without art, its cost | [magpie](apps/magpie/README.md) |
 | birdcube, the glass cube theme: buttons, cost, live drawing against pictures, legal points | [birdcube](apps/birdcube/README.md) |
 | Dipper, the liquid border theme: tiles and panels that swell out of the screen's edge, cost | [Dipper](apps/dipper/README.md) |
+| Lyrebird, a theme the player makes their own: photo, colour, layout, favorites up front | [lyrebird](apps/lyrebird/README.md) |
 | wheelbird, the click-wheel style theme: lists, split view, shelf of covers, costs, legal points | [wheelbird](apps/wheelbird/README.md) |
+| Violetear, the violet tile theme: the tiles that divide anew, its cost | [violetear](apps/violetear/README.md) |
 | Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
 | A picture of one's own behind the menu at start | [START_PICTURE](docs/START_PICTURE.md) |
@@ -61,7 +79,7 @@ only what the task needs:
 | RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
-| Models of the start, saves, power, updates, sound, a game's life and the split kernel, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [sound](tools/sound-model/README.md), [a game's life](tools/game-model/README.md), [split kernel](tools/kernel-split/model) |
+| Models of the start, saves, power, updates, sound, a game's life, the loader and the split kernel, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [sound](tools/sound-model/README.md), [a game's life](tools/game-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model) |
 | Can a save be lost: model, exFAT power-cut test, all-night run on a handheld | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
