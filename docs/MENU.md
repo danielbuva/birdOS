@@ -127,6 +127,11 @@ isn't on the card is not shown, and a system with one core says **Only one**.
 
 On no unit. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.
 
+## Start picture
+
+On no unit. **Manage > Appearance > Start picture** (action 28) chooses the picture behind the menu:
+[a picture of your own](START_PICTURE.md).
+
 ## Players
 
 On no unit. **Manage > Players** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).

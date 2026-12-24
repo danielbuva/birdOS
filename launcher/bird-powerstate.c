@@ -364,8 +364,10 @@ static void refresh_power_state(int log_mode) {
     show_light();
 
     /* One mark per percent, so an empty battery costs at most that much of
-     * the playtime record. */
-    if (old_capacity >= 0 && capacity != old_capacity) bird_playlog('a', 0);
+     * the playtime record, and one when the cable comes or goes. */
+    if (old_capacity >= 0 &&
+        (capacity != old_capacity || (discharging >= 0 && discharging != old_discharging)))
+        bird_playlog('a', 0);
 
     if (log_mode == 2 ||
         (log_mode == 1 && (discharging != old_discharging ||

@@ -55,7 +55,7 @@ class Card:
         for name in ("usr/bin", "run/bird", "run/bird-data", "storage/bird-data", "storage/roms",
                      "storage/.config", "storage/openbor/Saves", "proc", "dev"):
             (self.top/name).mkdir(parents=True)
-        flags = ["-static", "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror"]
+        flags = ["-static", "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-DWRITER_SECONDS=3"]
         run(CC, *flags, f"-I{ROOT/'apps/kit'}", f"-I{ROOT/'launcher'}", "-o", self.top/"usr/bin/bird-players",
             ROOT/"tools/system/bird-players.c", ROOT/"apps/kit/bird-kit.c", ROOT/"apps/kit/qrcodegen.c")
         (at/"scope.c").write_text(SCOPE)
@@ -179,6 +179,16 @@ def program(card):
     check(card.enter() == 1 and not card.covered(), "half of the folders stayed in place")
     (card.card/"Bird/players/2/savestates").unlink()
     check(card.enter() == 0, "it did not recover")
+
+    # One stuck on a dead card holds nobody for good, and keeps its folders.
+    with open(card.top/"run/bird/save-writer.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        card.put("Bird/state/player", "damaged")
+        began = time.monotonic()
+        check(card.enter() == 1 and 1.5 < time.monotonic() - began < 6, "the wait has no end")
+        check(card.who() == "-\n" and card.covered(), "folders taken from a stuck writer")
+    card.put("Bird/state/player", "2\n")
+    check(card.enter() == 0 and card.who() == "2\n", "it did not recover from a stuck writer")
 
     # A save still on its way goes by the usual paths: its folders stay until it is there.
     for name in ("save-queue.lock", "save-writer.lock"):

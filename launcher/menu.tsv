@@ -56,6 +56,7 @@ manage.appearance.tiles.7	7	setting	tile-7
 manage.appearance.tiles.8	8	setting	tile-8
 manage.appearance.tiles.9	9	setting	tile-9
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
+manage.appearance.picture	START PICTURE	open	start-picture
 manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
 manage.appearance.sound	MENU SOUND	setting	menu-sound
 manage.appearance.saver	SCREENSAVER	setting	screensaver
