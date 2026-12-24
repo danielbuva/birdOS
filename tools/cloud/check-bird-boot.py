@@ -224,6 +224,7 @@ def main():
             ('revised panel', {'dtb.img': Path(revised).read_bytes()}, {}, ours, 0),
             ('files in pieces', {}, {'scattered': True}, ours, 0),
             ('a kernel packed for arm64', {'KERNEL': MARK + (work / 'arm64.zst').read_bytes()}, {'scattered': True}, ours, 0),
+            ('a kernel packed for arm64 in one piece', {'KERNEL': MARK + (work / 'arm64.zst').read_bytes()}, {}, ours, 0),
             ('a Linux that says when it runs', {'selector': SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 ').encode()},
              {'count': ran}, ours, 0),
             ('Linux waits for the archive', late, {'count': ran, 'late': True}, ours, 0),
