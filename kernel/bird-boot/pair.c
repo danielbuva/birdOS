@@ -6,6 +6,7 @@
  *
  * The second core is switched on through BL31 once, here, and never off again.
  * After its half it waits in a reserved page until Linux takes it from there.
+ * If it has not come when it is needed, this core takes its half.
  */
 #include "boot.h"
 #include "branch.h"
@@ -16,8 +17,12 @@
 #define FEED	0x2000UL		/* packed bytes at once, below 1 ms */
 #define FEED_TICKS	(1 * TICKS_MS)
 #define PSCI_CPU_ON	0xc4000003UL
-#define PARKED		0		/* offsets in the page the core waits in, as in start.S */
-#define PEN_CODE	128
+/* Offsets in the page the core waits in, as in start.S. A line for each writer. */
+#define PARKED		0		/* the second core: it uses no other memory now */
+#define HERE		4		/* the second core: BL31 started it */
+#define TAKEN		128		/* this core: too late, its half is taken */
+#define SECOND		136		/* this core: where its work begins */
+#define PEN_CODE	192
 
 struct half {
 	BrotliDecoderState *state;
@@ -33,7 +38,7 @@ static struct half half[2];
 static struct pair_head head;		/* a copy: the card has yet to send the real one */
 static const u8 *source;
 static u64 arrived __attribute__((aligned(64)));
-static bool second_on, second_done;
+static bool second_on, second_done, taken;
 
 static void *take(void *of, size_t bytes)
 {
@@ -139,14 +144,15 @@ void pair_second(void)
 	__atomic_store_n(&second_done, true, __ATOMIC_RELEASE);
 }
 
-_Static_assert(PEN == 0x4bff1000 && PEN_CODE == 128, "start.S has the same numbers");
+_Static_assert(PEN == 0x4bff1000 && PARKED == 0 && HERE == 4 && TAKEN == 128 && SECOND == 136 && PEN_CODE == 192,
+	       "start.S has the same numbers");
 
-static u32 cpu_on(u64 core, u64 entry)
+static u32 cpu_on(u64 core, u64 entry, u64 context)
 {
 	register u64 x0 asm("x0") = PSCI_CPU_ON;
 	register u64 x1 asm("x1") = core;
 	register u64 x2 asm("x2") = entry;
-	register u64 x3 asm("x3") = 0;
+	register u64 x3 asm("x3") = context;
 
 	asm volatile("dsb sy; smc #0" : "+r" (x0), "+r" (x1), "+r" (x2), "+r" (x3) : :
 		     "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17",
@@ -157,9 +163,29 @@ static u32 cpu_on(u64 core, u64 entry)
 static bool switch_on(void)
 {
 	memset((void *)PEN, 0, PEN_ROOM);
-	memcpy((void *)(PEN + PEN_CODE), pen_code, pen_end - pen_code);
+	*(u64 *)(PEN + SECOND) = (u64)second;
+	memcpy((void *)(PEN + PEN_CODE), arrive, pen_end - arrive);
 	cache_write(PEN, PEN + PEN_ROOM);
-	return !cpu_on(1, (u64)second);
+	return !cpu_on(1, PEN + PEN_CODE, PEN);
+}
+
+/* What the second core wrote with its caches off. */
+static bool told_by_second(u64 what)
+{
+	cache_drop(PEN + what, PEN + what + 4);
+	return *(volatile u32 *)(PEN + what);
+}
+
+/*
+ * Do the second half here if that core has not come. It writes HERE, then reads
+ * TAKEN. This core writes TAKEN, then reads HERE. So at least one of them sees the
+ * other, and a core that comes later goes to its pen and touches nothing.
+ */
+static void take_over(void)
+{
+	*(volatile u32 *)(PEN + TAKEN) = 1;
+	cache_write(PEN + TAKEN, PEN + TAKEN + 4);
+	taken = !told_by_second(HERE);
 }
 
 bool pair_known(const void *start)
@@ -198,7 +224,7 @@ bool pair_begin(const struct pair_head *first, u64 from, u32 bytes, u64 room)
 	return true;
 }
 
-/* Linux gets the second core only if it came. Without it this core does both halves. */
+/* Linux gets a core that BL31 calls on, even one that has not come yet. */
 bool pair_second_on(void)
 {
 	return second_on;
@@ -214,7 +240,7 @@ void pair_unpack(u64 there, u64 to_come)
 	__atomic_store_n(&arrived, there, __ATOMIC_RELEASE);
 	asm volatile("dsb ish; sev");
 	while (!to_come || counter() + FEED_TICKS < until) {
-		if (!feed(0, there) && (second_on || !feed(1, there)))
+		if (!feed(0, there) && ((second_on && !taken) || !feed(1, there)))
 			return;
 		bird_panel_poll();
 	}
@@ -223,17 +249,24 @@ void pair_unpack(u64 there, u64 to_come)
 /* Bytes of the Image, or 0. On return the second core uses no memory but its page. */
 u64 pair_end(void)
 {
-	volatile u32 *parked = (u32 *)(PEN + PARKED);
-	u64 since = counter();
+	u64 since;
 
 	pair_unpack(~0UL, 0);
-	while (second_on) {
-		cache_drop(PEN + PARKED, PEN + PARKED + 4);
-		if (__atomic_load_n(&second_done, __ATOMIC_ACQUIRE) && *parked)
-			break;
+	if (second_on && !told_by_second(HERE))
+		take_over();
+	since = counter();
+	while (second_on && !taken) {
+		if (told_by_second(PARKED)) {
+			if (__atomic_load_n(&second_done, __ATOMIC_ACQUIRE))
+				break;
+			taken = true;			/* it came too late and left its half alone */
+		}
+		/* It may still write. Only a restart stops it. */
 		if (counter() - since > 1000 * TICKS_MS)
 			return 0;
 		bird_panel_poll();
 	}
+	if (taken)
+		pair_unpack(~0UL, 0);
 	return half[0].finished && half[1].finished ? head.image : 0;
 }

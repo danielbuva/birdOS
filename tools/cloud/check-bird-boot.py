@@ -41,6 +41,8 @@ SELECTOR = f'''LABEL BIRD
   FDT {RELEASE}/dtb.img
   APPEND {shared['APPEND']}
 '''
+# start.S: the second core's first two instructions
+ARRIVE = struct.pack('<2I', 0x52800021, 0xb9000401)
 
 
 def run(*command, **more):
@@ -199,8 +201,7 @@ def main():
         (work / 'proper').write_bytes(proper)
         run(BOOT / 'build.sh', archive, work / 'proper', UBOOT_SECTOR, work / 'build', stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
-        (work / 'bird-boot.bin').write_bytes(b''.join((work / 'build' / name).read_bytes()
-                                                     for name in ('bird-boot.bin', 'bird-boot.dtb')))
+        loader = b''.join((work / 'build' / name).read_bytes() for name in ('bird-boot.bin', 'bird-boot.dtb'))
         run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector',
             '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / 'stage')
         run(BOOT / 'check/jump-payload.sh', archive, work / 'lab', work / 'proper', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -261,6 +262,9 @@ def main():
                 ('two halves', two, {'held': True}, ours, 0),
                 ('two halves in pieces', two, {'held': True, 'scattered': True}, ours, 0),
                 ('two halves, and Linux waits for the archive', {**late, **two}, {'held': True, 'count': ran, 'late': True}, ours, 0),
+                # Its first instruction becomes an endless loop, or it finds its half taken.
+                ('the second core never comes', two, {'held': True, 'second': (0, 0x14000000), 'cores': b'0,2-3\n'}, ours, 0),
+                ('the second core comes too late', two, {'held': True, 'second': (16, 0x14000003)}, ours, 0),
                 # U-Boot can't read such a kernel, so nothing starts.
                 ('the first half damaged', spoiled(middle + 1000), {}, None, 2),
                 ('the second half damaged', spoiled(middle + 65536 + 1000), {}, None, 2),
@@ -276,6 +280,11 @@ def main():
             if options.get('uboot'):
                 damage[5000] ^= 1
             (work / 'uboot').write_bytes(damage)
+            program = bytearray(loader)
+            if options.get('second'):
+                at, instruction = options['second']
+                struct.pack_into('<I', program, program.index(ARRIVE) + at, instruction)
+            (work / 'bird-boot.bin').write_bytes(program)
             if 'KERNEL' not in files:
                 files['KERNEL-old'] = kernel
                 image_file, start, pieces = *card(work, {**files, 'KERNEL': b'x'}, False)[:2], 1
@@ -299,7 +308,7 @@ def main():
                 bad.append(f'started by {started}')
             if said.count('watchdog') != restarts:
                 bad.append(f'{said.count("watchdog")} restarts')
-            if who and (bool(found['held']) != bool(options.get('held')) or found['cores'] != b'0-3\n'):
+            if who and (bool(found['held']) != bool(options.get('held')) or found['cores'] != options.get('cores', b'0-3\n')):
                 bad.append('the second core')
             if options.get('scattered') and pieces < 3:
                 bad.append('not in pieces')

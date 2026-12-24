@@ -179,11 +179,46 @@ hide behind the card, so core 1 takes the second half ([numbers from A](../../do
 - **The second core** is switched on once, through BL31 (`CPU_ON`). It decodes, then waits with its caches and MMU off in a page of its own,
   `bird,held-core` in Linux's tree. Linux takes it from that page, with `held_core=1` in
   [kernel.sh](../../tools/system/kernel.sh). `pair.py` refuses a kernel without it.
-- **If core 1 doesn't come,** core 0 does both halves, later but right.
+- **If core 1 doesn't come,** core 0 does both halves, later but right. A core that comes even later finds its half taken
+  and only waits ([below](#between-the-two-cores)).
 - **A damaged half** restarts, as a damaged zstd kernel does. U-Boot behind bird-boot can't read such a file either, so after the second
   restart nothing starts. That is the open question before a loader file: an ordinary KERNEL beside it for U-Boot, or the step in U-Boot.
-- The emulated check tests it when `BROTLI_TGZ` is set: three good starts with all four cores in Linux, and four kinds of damage. The
+- The emulated check tests it when `BROTLI_TGZ` is set: three good starts with all four cores in Linux, a
+  core that never comes (Linux runs on three), one that comes too late (Linux gets all four) and four kinds of damage. The
   emulator has no caches, so the cache work between the cores is only reviewed.
+
+### Between the two cores
+
+Only reviewed on paper, against Arm's ARMv8-A and Cortex-A53 manuals. Both cores map RAM write-back and inner shareable at the
+same place, and BL31 sets `SMPEN` on each core before it hands it over, so with their caches on the hardware keeps them in step.
+Only the moments with a cache off, and the card's controller, need care:
+
+| Memory | Writes | Reads | What makes it safe |
+| --- | --- | --- | --- |
+| The program at `BASE`, its page table and its constants | the first stage, before this program | core 1, before its caches are on | Core 0 writes back and clears those lines at its start and never writes them after. Core 1 reads only instructions, constants and the table until its MMU is on |
+| The page `PEN`, 4 KiB at `0x4bff1000` | core 0, once | core 1, uncached | `cache_write` to memory and `dsb sy` before `CPU_ON` |
+| `half[]`, `head`, `source`, core 1's stack | core 0 before `CPU_ON`, then core 1 alone its own half | core 1, cached | Coherent, and `dsb sy` before the call |
+| The packed kernel at `STAGED` | the card's controller | both, cached | `cache_drop` after the bytes came, before `arrived` says so (release and acquire). It reaches both cores: `dc ivac` on inner shareable memory is broadcast. Lines a core fetched too early go with it |
+| Second half of the Image, `KERNEL + split` to its end, and the decoder's memory from `0x48000000` | core 1, cached | Linux on core 0, uncached at first | Core 1 cleans its own L1 and the shared L2 by set and way in `leave()`, then writes `PARKED`. Core 0 does the same with its L1 and the L2 before Linux, after it saw `PARKED` |
+| `second_done` | core 1, cached, release | core 0, acquire | Read only after `PARKED`, so the half's own result comes with it |
+| `PARKED` and `HERE`, one line | core 1, uncached | core 0 | Core 0 never writes the line after `CPU_ON` and drops it before every look |
+| `TAKEN`, a line of its own | core 0, written back at once | core 1, uncached | `dsb sy` on both sides |
+
+**Who does the second half.** Core 1 writes `HERE`, then reads `TAKEN`. Core 0, when its own half is finished and core 1 has not come,
+writes `TAKEN`, then reads `HERE`. Each write is in memory before the read that follows, so at least one of them sees the other:
+
+| Core 0 sees `HERE` | Core 1 sees `TAKEN` | Then |
+| --- | --- | --- |
+| no | yes, whenever it comes | Core 0 does both halves. Core 1 stays in `PEN`, which Linux keeps free, and Linux may still take it from there |
+| yes | yes | Core 1 writes `PARKED` without `second_done`. Core 0 does both halves |
+| yes | no | Core 1 does its half |
+
+**A core that came and then hangs** may still write, and no core can switch off another. So after 1 s the watchdog restarts, which
+resets both, and the count leads to U-Boot. It is never overtaken by core 0. In
+[the model](../../tools/loader-model/cores.blood) that is `GivesUp`.
+
+**The model asks for something else in one place:** core 1 off before Linux, by the firmware's word. Here it stays on, in a page of its own that Linux
+keeps free, because switching a core off is not proven on this chip ([C's restart](../../docs/C_RESTART.md)). U-Boot is only reached by a restart.
 
 ## Into a loader file
 

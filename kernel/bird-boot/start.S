@@ -85,21 +85,36 @@ second:
 	ldr	x0, =second_stack_end
 	mov	sp, x0
 	bl	pair_second
-	ldr	x0, =0x4bff1080			/* PEN + PEN_CODE */
 	ldr	x1, =0x4bff1000			/* PEN */
+	add	x0, x1, #192 + (pen - arrive)	/* PEN_CODE, the copy of pen */
 	mov	x4, xzr
 	b	leave
 
-/* Runs in its own page, x0 = PEN. Linux writes where to go and sends an event. */
+/*
+ * Copied to the page the second core waits in, x0 = PEN. BL31 enters at
+ * arrive, so a core that comes at any time finds this code, even under Linux.
+ * It says that it is here, then looks whether the first core has taken its
+ * half. The first core writes and looks in the other order (take_over()), so
+ * never do both unpack it. Memory is uncached here: each access is done in turn.
+ */
 	.balign	64
-	.globl	pen, pen_end
+	.globl	arrive, pen_end
+arrive:
+	mov	w1, #1
+	str	w1, [x0, #4]			/* HERE */
+	dsb	sy
+	ldr	w1, [x0, #128]			/* TAKEN */
+	cbnz	w1, pen
+	ldr	x1, [x0, #136]			/* SECOND */
+	br	x1
+/* Linux writes where to go and sends an event. */
 pen:
 	mov	w1, #1
-	str	w1, [x0]
+	str	w1, [x0]			/* PARKED */
 	dsb	sy
 	sev
 1:	wfe
-	ldr	x1, [x0, #64]
+	ldr	x1, [x0, #64]			/* RELEASE */
 	cbz	x1, 1b
 	mov	x0, xzr
 	br	x1
