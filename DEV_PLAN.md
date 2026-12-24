@@ -189,10 +189,10 @@ latest build, then boot latency again.
 
 | What | State |
 | --- | --- |
-| A | Build 17 (`9d5b19a8`), kept on 24 December, with no older build beside it. Loader 2 (`3b970cbb`) |
+| A | Build 18 (`52d1f6ba`) since 24 December, with 17 (`9d5b19a8`) beside it as the way back until dani says keep. Loader 2 (`3b970cbb`) |
 | C | Build 17 since 24 December, with 15 beside it as the way back until dani says keep. Loader `fe50103b` |
 | B | PaperPlane, the baseline to beat. birdOS goes on it only if dani says so |
-| Build 18 (`52d1f6ba`) | Signed, installed nowhere. From memory on A, ten starts each: applications ready 490 ms against 620 with build 17, menu 128 against 130, Linux time (measured). Its power-cut check was still running on 24 December |
+| Build 18 (`52d1f6ba`) | On A. Applications ready 470 ms, menu 131, storage 343, Linux time (measured, one ordinary start, n=1). From memory before, ten starts each: 490 against 620 with build 17. Its [power-cut check](docs/SOURCE_SYSTEM_HANDOFF.md) passed except Keep: remove 17 only over USB with `main`'s `bird-update.py accept`, after Keep and repair have run again |
 | Build 19 | On `main`, not built. A test candidate comes first |
 
 **What `main` holds for build 19**, checked on a computer or in the emulator unless a page says it ran on A:

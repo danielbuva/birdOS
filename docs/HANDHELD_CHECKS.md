@@ -7,7 +7,7 @@ This is the only list of physical checks. Pages that own a subject hold the step
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
 minimum and the 70% cap.
 
-Reviewed 2026-12-24. A and C run build 17. A has no older build; C keeps
+Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
 [build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
 PaperPlane: checks written for B move to A. Trials
 are off by default and stay out of an ordinary build.
