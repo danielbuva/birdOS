@@ -59,6 +59,12 @@ def audit(path):
                     return section.data()[a - start:b - start]
             raise ValueError(f"no linked table bytes at {a:#x}..{b:#x}")
 
+        # A miss there would overwrite ESR, FAR and ELR before they are read.
+        for start, end in (("__entry_text_start", "__entry_text_end"), ("__noinstr_text_start", "__noinstr_text_end")):
+            if syms[start] >= syms[end] or overlap(syms[start], syms[end] - syms[start], low, high):
+                raise ValueError(f"entry code is late or empty: {start}")
+        print("entry code: in front")
+
         tables = [("alternatives", "__alt_instructions", "__alt_instructions_end"),
                   ("switches", "__start___jump_table", "__stop___jump_table")]
         constants = sorted(s for s in syms if s.startswith("__start_runtime_"))

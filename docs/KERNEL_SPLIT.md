@@ -23,14 +23,21 @@ What differs from the design further down:
 - **Three drivers register only when all late code is there and checked**: the card's, the watchdog's, and the step that turns unused clocks off. So a restart for bad data can
   only come while nothing is mounted, the loader's watchdog still runs, and nobody takes the card from the loader's read.
 - **A piece counts when the controller has finished the one after it.** The last one counts when controller and card say so.
+- **The thread stays off core 0.** Each block takes it a millisecond or two with interrupts off (E), and the devices' interrupts go to core 0.
 - The restart stops the card, sets the watchdog to half a second and only then prints why. All of it goes around Linux's drivers.
 
 **Tried in the emulator, four real threads, bird-boot and U-Boot:** late code 0 to 300 ms after everything else, met by a task, a read, an interrupt, under a lock and on four cores at once.
 The card stops in the archive, in the late code or at its end, the code never comes, comes after four seconds, is damaged, cut off or left out, and code
-that is needed to bring code in: each ends in a restart for the right reason, about 10 s in all with the slow emulated card.
+that is needed to bring code in or to wait for it: each ends in a restart for the right reason, about 10 s in all with the slow emulated card.
 
 **What the whole start taught:** the audit's list, with the additions of two earlier rounds, still lacked about 240 functions that build 18's start runs
 before its first mount. Each costs one wait, so a list made by hand never ends. `needed.py` reads one recorded start and gives the whole list. It has to be run for every kernel that ships.
+
+**The card's supply while its read goes on,** by reading and from C's kernel log: Linux moves a rail only when it is outside its limits, and says so. C's log has one such line, for the speaker
+at 1.8 V. The card's rail, `cldo3`, stays at its 3.3 V. The power chip's driver sets no mode or frequency here, and only the card's own driver asks for its pins.
+
+**Next, all with dani beside A:** the module test, then the split from memory with [birdjump](../kernel/uboot-fast/jump/README.md), then a loader file with the late archive. From memory everything has
+arrived when Linux begins, so that tries maps, caches and missing code on the real chip without a new loader. Only the arrival is left for the last step.
 
 **Limits.** The emulator has no caches, so the [module test](../tools/kernel-split/publish/README.md) on A decides first. Early messages with `earlycon` need late code before anything can bring it: such
 a start hangs until the loader's watchdog ends it. Only GCC 14.2 has built it, not the recipe's compiler. No time here is a handheld's.

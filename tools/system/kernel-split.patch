@@ -214,7 +214,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  obj-$(CONFIG_PTDUMP)		+= ptdump.o
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late-test.h
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,124 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Test kernels only, in no build. Runs into missing code in every way that
@@ -222,6 +222,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + *
 + *   bird.late_hold=MS   nothing but the archive has arrived until that long after the first miss
 + *   bird.late_own=1     the core that brings in code runs into missing code
++ *   bird.late_own=2     so does one that waits for it
 + */
 +#include <linux/spinlock.h>
 +
@@ -241,7 +242,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#define RIGHT(name, n) (name(n) == n * 2654435761u + n)
 +
 +static u64 test_until;
-+static bool test_own;
++static u32 test_own;
 +static u32 test_right;
 +static atomic_t test_cores = ATOMIC_INIT(0);
 +static DEFINE_RAW_SPINLOCK(test_lock);
@@ -253,8 +254,14 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +static void test_step(void)
 +{
-+	if (test_own && !RIGHT(bird_probe_own, 6))
-+		test_own = false;
++	if (test_own == 1 && !RIGHT(bird_probe_own, 6))
++		test_own = 0;
++}
++
++static void test_serve(void)
++{
++	if (test_own == 2 && !RIGHT(bird_probe_own, 6))
++		test_own = 0;
 +}
 +
 +static u32 __init test_number(const char *name)
@@ -334,7 +341,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,438 @@
+@@ -0,0 +1,462 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -425,6 +432,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static unsigned long stacks;
 +static DECLARE_BITMAP(done, BLOCKS);
 +static atomic_t owner = ATOMIC_INIT(NOBODY);
++static bool serving[NR_CPUS];		/* a core is on its extra stack */
 +
 +/* For the log, and to find functions that belong in front. */
 +static atomic_t misses = ATOMIC_INIT(0);
@@ -436,6 +444,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#else
 +static __always_inline bool test_held(u64 bytes) { return false; }
 +static __always_inline void test_step(void) { }
++static __always_inline void test_serve(void) { }
 +static __always_inline void test_setup(void) { }
 +static __always_inline void test_say(const char *why) { }
 +#endif
@@ -651,6 +660,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	while (!test_bit_acquire(i, done)) {
 +		if (now() > limit)
 +			bird_late_restart("missing code did not arrive in time");
++		test_serve();
 +		step(i);
 +		cpu_relax();
 +	}
@@ -662,14 +672,18 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +/* From the exception, which came from an address or a read of late code. All interrupts are off. */
 +void noinstr bird_late_miss(unsigned long address)
 +{
-+	unsigned int n;
++	unsigned int core = raw_smp_processor_id(), n;
 +
 +	/* Too early for all of this. The loader's watchdog runs and ends it. */
 +	while (!stacks)
 +		cpu_relax();
 +	/* The one that brings in code ran into missing code. Nobody else would ever do it. */
-+	if (raw_atomic_read(&owner) == raw_smp_processor_id())
++	if (raw_atomic_read(&owner) == core)
 +		bird_late_restart("bringing in code needs missing code");
++	/* Its stack is in use, by the wait for another core. */
++	if (serving[core])
++		bird_late_restart("waiting for code needs missing code");
++	serving[core] = true;
 +	n = raw_atomic_fetch_inc_relaxed(&misses);
 +	if (n < ARRAY_SIZE(missed))
 +		missed[n] = address;
@@ -680,9 +694,10 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	"	mov	sp, %1\n"
 +	"	bl	bird_late_serve\n"
 +	"	mov	sp, x19\n"
-+	: : "r" (address), "r" (stacks + raw_smp_processor_id() * THREAD_ALIGN + THREAD_SIZE)
++	: : "r" (address), "r" (stacks + core * THREAD_ALIGN + THREAD_SIZE)
 +	: "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
 +	  "x17", "x18", "x19", "x30", "cc", "memory");
++	WRITE_ONCE(serving[core], false);
 +}
 +
 +/* After the maps, before the page allocator. */
@@ -758,18 +773,34 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	free_reserved_area((void *)stacks, (void *)stacks + NR_CPUS * THREAD_ALIGN, -1, NULL);
 +	free_reserved_area(workspace, workspace + workspace_size, -1, NULL);
 +	free_reserved_area((void *)packed, (void *)PAGE_ALIGN(packed + table.packed), -1, NULL);
++	/* Whoever comes while these run waits behind them, in the same list. */
 +	mutex_lock(&calls_lock);
++	for (i = 0; i < waiting; i++) {
++		int (*call)(void) = calls[i];
++
++		mutex_unlock(&calls_lock);
++		call();
++		mutex_lock(&calls_lock);
++	}
 +	ready = true;
 +	mutex_unlock(&calls_lock);
-+	for (i = 0; i < waiting; i++)
-+		calls[i]();
 +	return 0;
 +}
 +
 +static int __init bird_late_begin(void)
 +{
-+	if (bird_late_split() && IS_ERR(kthread_run(bird_late_background, NULL, "bird-late")))
++	struct task_struct *task;
++	static struct cpumask others __initdata;
++
++	if (!bird_late_split())
++		return 0;
++	task = kthread_create(bird_late_background, NULL, "bird-late");
++	if (IS_ERR(task))
 +		panic("bird-late: no thread");
++	/* Each block takes a millisecond or two with interrupts off. The devices' go to core 0. */
++	if (cpumask_andnot(&others, cpu_online_mask, cpumask_of(0)))
++		kthread_bind_mask(task, &others);
++	wake_up_process(task);
 +	return 0;
 +}
 +core_initcall(bird_late_begin);

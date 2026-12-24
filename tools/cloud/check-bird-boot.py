@@ -187,6 +187,7 @@ def late_code(linked, late):
         ('the late code never arrives', files(), {**again, 'lost': name, 'why': 'never reached memory|a block is damaged'}, theirs, 1),
         ('late code after four seconds', files('bird.late_hold=4000 '), {**none, 'why': 'did not arrive in time'}, None, 2),
         ('missing code where code is brought in', files('bird.late_own=1 '), {**none, 'why': 'bringing in code needs missing code'}, None, 2),
+        ('missing code where a core waits for code', files('bird.late_own=2 '), {**none, 'why': 'waiting for code needs missing code'}, None, 2),
         ('the first block damaged', files(data=spoiled(first + 1000)), damaged, None, 2),
         ('the last block damaged', files(data=spoiled(len(both) - 1000)), damaged, None, 2),
         ('the file is short', files(data=both[:-5000]), damaged, None, 2),

@@ -270,3 +270,8 @@ block_write_full_folio
 __mmc_send_status
 proc_fd_access_allowed
 do_splice_direct_actor
+kthread_bind_mask
+__kthread_bind_mask
+kthread_create_on_node
+_cpumask_andnot
+__bitmap_andnot
