@@ -349,7 +349,8 @@
       "tools/system/parallel-microcode.patch",
       "tools/system/parallel-renderer.patch",
       "tools/system/parallel-repeat.patch",
-      "tools/system/parallel-start.patch"
+      "tools/system/parallel-start.patch",
+      "tools/system/parallel-textures.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "fbc32797e66f54007784a93fa7f2972227f086f862edaa1203efd29a80eb55a6"

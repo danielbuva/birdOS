@@ -172,7 +172,7 @@ whatever lies at the same depth as what is already drawn. To try with the next c
 
 ## Nintendo's program for flat pictures
 
-[parallel-backgrounds.patch](../../system/parallel-backgrounds.patch), last. Menus, letters and backgrounds of many
+[parallel-backgrounds.patch](../../system/parallel-backgrounds.patch). Menus, letters and backgrounds of many
 games come from S2DEX, Nintendo's own program for flat pictures. gln64 drew **every background of it black**:
 
 - The copy out of the console's memory took the size of that memory for a mask, so each byte landed on the first place.
@@ -186,6 +186,15 @@ what Nintendo's description asks for. Before: 18 of 20 wrong. Now: none, with Op
 the chosen lists. GLideN64 reads the status of version 1 from the wrong place. Both are left alone.
 **Owed on C:** Harvest Moon 64, Donkey Kong 64 and Tsumi to Batsu with gln64, then the speed of one game that worked before.
 If Harvest Moon is right, it goes back to gln64.
+
+## Slower the longer it runs
+
+[parallel-textures.patch](../../system/parallel-textures.patch), last. gln64 compared each new texture with every one it
+kept. It keeps 8 MB, which is up to 16,000 small ones, each somewhere else in memory. Now 1024 short lists by their sum
+hold them. With a cartridge of our own that makes 60 new textures a picture, 600 pictures took 16.5 s on x86 and take
+1.35 s, and they are the same. On the A53 with its slower memory such a walk is likely a millisecond or more, so
+this may be Harvest Moon 64's 9 % and some of the dips in other games. **Owed on C:** Harvest Moon 64 with gln64,
+and the lowest speeds of the 36 games again.
 
 ## All games at once, without a handheld
 
