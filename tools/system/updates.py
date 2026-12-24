@@ -19,7 +19,7 @@ FULL = "v6.23-fullsource"
 SPLIT = "v6.23-source"
 NATIVE = "v6.23-native"
 KERNEL = "d2f7b709ffefe69df998a83dbdfb2ebf0b274598b4c36f8b28fcca90e44f6931"
-SEED = "42cc4a726efe151678d1eafb736f00648fdf75a41c30fae8d8635ab2ffaf8b6f"
+SEED = "5abb9fca7fde0d7f95219822f2a2112784fcb9c260714872d3d49e7b7afe5980"
 
 
 def _isolated(name):

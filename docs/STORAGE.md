@@ -14,7 +14,7 @@ checks the output digest. Investigate any mismatch rather than updating the
 pin to match the host. Never replace an installed filesystem with this seed.
 
 The independent builder alone passes `--source`. Its blank STORAGE
-(`42cc4a726efe`, 22,020,096 bytes used) starts with the fixed panel
+(`5abb9fca7fde`, 21,889,024 bytes used) starts with the fixed panel
 profiles, preferred display mode, RetroArch menu commands and Gambatte
 default. The machine-ID file is empty. PID 1 creates a local ID on the
 first boot. The [source rehearsal](../tools/system/updates.py) pins this
@@ -66,6 +66,7 @@ Never apply this step to an existing filesystem.
 | Password-disabled seed, 6d3953bc | 22,003,712 B | 72 / 16,384 |
 | The same with core parking off, d6d63598 | 22,003,712 B | 72 / 16,384 |
 | Without the unread swap policy, 9df578fa | 21,999,616 B | 71 / 16,384 |
+| Without `orphan_file`, 9f427051 | 21,868,544 B | 70 / 16,384 |
 | Captured after offline reclamation | 101,314,560 B | 1,481 / 4,096 |
 
 The seed includes the system settings and backup, fixed suspend
@@ -134,6 +135,32 @@ a0d3b7b changed them again (stock `d6d63598` to `9df578fa`, source `df0e74fa`
 to `42cc4a72`): `.config/swap.conf` is no longer seeded, because only
 ROCKNIX's memory manager read it and nothing starts that. It is the one
 seeded file that changed, 4096 bytes and one inode fewer.
+
+On 2026-12-24 they changed to `9f427051` (stock) and `5abb9fca` (source): no `orphan_file`, 32 blocks and
+one inode fewer, the same files. The old recipe still gave both old digests on the same computer that day.
+A card image for build 18 or older needs that build's own checkout and seed.
+
+## `/storage` without `orphan_file`
+
+ext4 keeps a list of files that are deleted but still open, so that a start after a power cut can free them. Our
+images keep it in a file of 128 KB, made for servers that delete on many cores at once. Linux reads all of
+it at every mount: 13 ms on A, 13 to 15 ms to gain (estimate). Without that file the list is in the superblock, as in every
+ext4 before 2021. What a power cut can cost is the same.
+
+**New cards** (on `main`, in no build yet): the seed is made without it.
+
+**Cards in use: a proposal, nothing is built.** It touches how a file system with settings in it is opened, so it needs the
+power-cut check and dani's yes.
+
+| Way | What happens to the card | Judgement |
+| --- | --- | --- |
+| **A. Linux skips the empty list** | **Nothing is converted.** ext4 has a flag, `orphan_present`, which is set while the file system is in use and cleared when it is closed cleanly. Clear means that the list is empty. A few lines at the top of `ext4_init_orphan_info()` leave the file unread then, and Linux falls back to the list in the superblock by itself, code that is already there for a full file. After a power cut the flag is set, and that one start reads the file as today | **Recommended.** Works on every card, can be taken back with the kernel. Read in Linux 7.0's source, not tried |
+| B. `tune2fs -O ^orphan_file` once | Several blocks of the file system change, while `/storage` is closed. A power cut in the middle needs an undo file and a repair at the next start. Can't run from the updater's screen, where `/storage` is open | Same gain, more that can go wrong |
+| C. Leave it | | 13 ms at every start |
+
+What A has to pass: the mount reads no block of the list after a clean power off (count in the emulator), `e2fsck -fn` is clean after
+deleting open files and cutting the power at every recorded write, and a card used that way starts with an older build and its
+kernel, which is what going back needs.
 
 ## Fresh-account audit
 
