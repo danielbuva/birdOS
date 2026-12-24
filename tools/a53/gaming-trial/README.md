@@ -96,6 +96,8 @@ cards as `vmu0/`; keep a copy on the host.
 | `pspmarks.py OUT N OLD ASSETS NEW ASSETS SYSTEM GAME...` | Where a PSP start goes: two PPSSPP programs by turns, both in memory, with a fresh and a used settings folder; process, EGL, GPU, first buffer, first picture, sound |
 | `pspagain.py OUT N GAME...` | Starts of a PSP game in a row: whether each takes bird-scope's direct way, and the settings lines it looks at after each |
 | `pspfirst.py OUT PROGRAM ASSETS GAME` | Which files a PSP start opens, in order, and what a first start gains when they are in memory already. `psp-start-list.txt` is one such start, `psp-start-gaps.txt` every long call and gap of its two main threads |
+| `pspsample.py`, under `quiet.sh`, then `samplesum.py` on the Mac | What a warm PSP start computes: 1 ms samples of `sched.c` by turns with undisturbed starts, summed by function for each thread until the first picture. Not run on a unit yet |
+| `drvsum.py RUNDIR` on the Mac | The runs of `drv.sh` with different Mesa drivers: speed, breaks, the two busiest threads, memory, and which pictures are the same bytes |
 | `kiosks.py`, under `quiet.sh` | **Before a new bird-kiosk replaces the installed one**: PSP and DS starts with both by turns, the keymap a program gets, and the volume keys in a game |
 | `scanout.py`, under `quiet.sh` | Whether the trial kiosk with `kiosk-scanout.patch` puts a program's own picture on the panel: its log, pictures, the volume bar, ten exits, `CmaFree`. `GPU=1` with `many.py` then gives the graphics chip's time for each program |
 | `steps.c` | Every call of all programs behind one start, with times (three times slower while it looks). `warm-start-list.txt` is one such start |
