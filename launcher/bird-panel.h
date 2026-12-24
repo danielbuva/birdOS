@@ -7,7 +7,8 @@
  * "revised":
  *
  *   - the panel's own ID. The original panel's controller (NV3052C) answers
- *     305201, read on A and C. No revised panel has been read yet.
+ *     305201, read on A and C. No revised panel has been read yet. A panel
+ *     that is awake but whose ID can't be read is not the original either.
  *   - pin PE6 with its pull-up on. The vendor's loader calls low the original
  *     panel and high the revised one, and looks at nothing else.
  *
@@ -39,6 +40,9 @@ struct values { u64 bits, mask; };
 #define GET_VALUES 0xc010b40eUL
 #define INPUT_PULL_UP ((1 << 2) | (1 << 8))
 
+#define STILL_WAKING -11 /* EAGAIN */
+
+/* 1 yes, 0 no, -1 no answer yet */
 static int says_original(void) {
     char id[8];
     long got;
@@ -47,6 +51,7 @@ static int says_original(void) {
     if (fd < 0) return -1;
     got = sys_read(fd, id, sizeof id);
     sys_close(fd);
+    if (got < 0 && got != STILL_WAKING) return 0; /* awake, but the read failed */
     if (got != 7 || id[6] != '\n') return -1;
     for (i = 0; i < 6 && id[i] == ORIGINAL[i]; i++) {}
     return i == 6;

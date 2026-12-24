@@ -56,13 +56,13 @@ TV output needs no tree of its own: a module switches it on in either one after 
 | Step | What happens to the choice |
 | --- | --- |
 | First start of a fresh card | After the card is grown, `bird-rescue screen` asks. Revised: it copies the other start file and restarts once. The marker `bird-grow` goes last. No answer: the marker stays and the next start asks again |
-| Update, Keep, go back, themes | The new start file is the one for the same screen. A build without it is refused before anything is written |
+| Update, Keep, go back, themes | The new start file is the one for the same screen. A build without it is refused before anything is written or deleted |
 | Repair | Keeps it. With a torn start file the handheld's own repair asks the screen. The updater on a computer can't, and writes the original's |
 | **A card moved to a handheld with the other screen** | Dark picture. **Power off, hold L2 and R2, power on**: before card mode shows anything it asks, copies the right file and restarts |
 
 [bird-panel.h](../launcher/bird-panel.h) asks, inside [bird-rescue.c](../launcher/bird-rescue.c), so an
-ordinary start loads none of it. ID 305201 means original. Any other answer *and* PE6 high means
-revised. Everything else changes nothing. The tree and the start archive are checked against the
+ordinary start loads none of it. ID 305201 means original. Any other answer, or a failed
+read of a panel that is awake, *and* PE6 high means revised. Everything else changes nothing. The tree and the start archive are checked against the
 signed description before the switch. Switching leaves an added theme, because it copies the signed file.
 
 ## Checks

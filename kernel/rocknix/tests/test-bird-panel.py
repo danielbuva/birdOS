@@ -53,6 +53,7 @@ static long sys_read(long fd, void *to, u64 size) {
     assert(fd == 100 && size == 8);
     if (busy) { busy--; return -11; }            /* still waking */
     id = ids[asked++];
+    if (id[0] == '!') return -5;                 /* awake, but the read failed */
     memcpy(to, id, strlen(id));
     return (long)strlen(id);
 }
@@ -86,7 +87,7 @@ static int run(const char *a, const char *b, const char *c, int level) {
     return result;
 }
 int main(void) {
-    const char *ok = "305201\n", *no = "970300\n", *none = "ffffff\n";
+    const char *ok = "305201\n", *no = "970300\n", *none = "ffffff\n", *failed = "!";
     assert(run(ok, no, no, 1) == 0 && asked == 1 && !pin_reads);  /* one answer settles it */
     assert(run(none, no, ok, 1) == 0 && !pin_reads);              /* a wrong read is asked again */
     busy = 5;
@@ -95,6 +96,12 @@ int main(void) {
     assert(run(none, none, none, 1) == REVISED_PANEL);
     assert(run(no, no, no, 0) == 0);                              /* they disagree: original */
     assert(run(no, no, no, -1) == UNKNOWN_PANEL);                             /* the pin can't be read */
+    assert(run(failed, failed, failed, 1) == REVISED_PANEL);
+    assert(run(failed, failed, failed, 0) == 0);
+    assert(run(failed, ok, no, 1) == 0 && !pin_reads);            /* one failed read is asked again */
+    busy = 100;
+    assert(run(no, no, no, 1) == UNKNOWN_PANEL && !pin_reads);    /* it never woke */
+    busy = 0;
     assert(run(NULL, NULL, NULL, 1) == UNKNOWN_PANEL && !pin_reads);          /* the panel never answered */
     assert(run("30520\n", "3052011", NULL, 1) == UNKNOWN_PANEL);              /* not an ID */
     puts("ok");
