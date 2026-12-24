@@ -770,6 +770,16 @@ app() {
 	[ "$(tr '\n' ';' <"$CALLS")" = "$2" ]
 }
 app clock/timer "client app $REQUEST;"
+# Moonlight is refused once the screen time is up. A tool is not asked about.
+read_apps() { :; }
+play_limit_begin() { echo gate >>"$CALLS"; [ ! -e "$TMP/time-up" ]; }
+play_limit_end() { echo fold >>"$CALLS"; }
+app moonlight "gate;client app $REQUEST;fold;"
+: >"$TMP/time-up"
+app moonlight 'gate;'
+[ ! -e "$REQUEST" ]
+app clock "client app $REQUEST;"
+rm "$TMP/time-up"
 : >"$ADDS"
 app clock "client app $REQUEST;index /storage/bird-data;"
 rm "$ADDS"

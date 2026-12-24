@@ -1249,6 +1249,14 @@ run_app() {
 		result=0
 		IFS= read -r address 2>/dev/null <"$REQUEST" || :
 	fi
+	# An app that plays games is refused like a game once the time is up. The
+	# others, such as the clock and the calculator, stay open.
+	local limited=
+	case "$address" in moonlight|moonlight/*)
+		read_apps
+		play_limit_begin || { rm -f "$REQUEST"; return 0; }
+		limited=1 ;;
+	esac
 	transition_boost
 	"$CONTENT_CLIENT" app "$REQUEST" || result=$?
 	if [ "$result" -eq 24 ]; then
@@ -1257,6 +1265,7 @@ run_app() {
 	fi
 	transition_boost
 	wait_content_cleanup
+	[ -z "$limited" ] || play_limit_end
 	printf 'bird app result=%s uptime=' "$result"
 	uptime_now
 	[ ! -e "$LIBRARY_CHANGED" ] || renew_library app
