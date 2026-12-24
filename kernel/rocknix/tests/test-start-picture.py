@@ -33,7 +33,7 @@ spec.loader.exec_module(bootlogo)
 
 WIDTH, HEIGHT = t.SCREEN
 BIRDOS = ROOT/"firmware/assets/bird-launcher-backdrop.png"
-STATIC_SHA256 = "e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de"
+STATIC_SHA256 = "20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a"
 
 
 def backdrop():
@@ -78,10 +78,14 @@ class Wallpaper(unittest.TestCase):
             packed = t.wallpaper(BACKDROP)
         self.assertEqual(u.hashlib.sha256(packed).hexdigest(), STATIC_SHA256)
 
-    def test_a_photo_is_never_larger_than_ours(self):
+    def test_a_photo_keeps_to_its_room(self):
         signed = archive("v1")
         base, content = t.fitted(signed, PHOTO)
-        self.assertLessEqual(len(content), len(signed))
+        # Our own picture packs far smaller, and does not make a photo coarser.
+        self.assertGreater(t.room(signed), t.PICTURE_ROOM*9//10)
+        self.assertGreater(len(content), len(signed))
+        self.assertLessEqual(len(t.packed([t.entry(t.WALL, 0o100644, base)])), t.PICTURE_ROOM + 512)
+        self.assertLessEqual(len(content), len(signed) + t.room(signed))
         self.assertEqual(len(base), t.BASE_BYTES)
 
         def files(data):
@@ -91,7 +95,7 @@ class Wallpaper(unittest.TestCase):
         self.assertEqual([name for name in before if before[name] != after[name]], [t.WALL])
         self.assertIn(base, after[t.WALL])
 
-    def test_the_piece_with_the_picture_does_not_grow(self):
+    def test_only_the_piece_with_the_picture_may_grow(self):
         def two(wall, other):
             first = t.packed([t.entry(t.WALL, 0o100644, wall)])
             second = t.packed([t.entry("late", 0o100644, other)])
@@ -101,17 +105,22 @@ class Wallpaper(unittest.TestCase):
         old = two(noise(1000), rest)
         grown = two(noise(1100), rest[:2000])
         self.assertLess(len(grown), len(old))  # Smaller as a whole,
-        self.assertFalse(t.fits(old, grown))  # but the piece with the picture grew.
-        self.assertTrue(t.fits(old, two(small, rest)))
+        with patch.object(t, "PICTURE_ROOM", 0):
+            self.assertFalse(t.fits(old, grown))  # but the piece with the picture grew.
+            self.assertTrue(t.fits(old, two(small, rest)))
+        # Only the piece with the picture may use the room.
+        self.assertTrue(t.fits(old, grown))
+        self.assertFalse(t.fits(old, two(small, rest + noise(100))))
         base, content = t.fitted(archive("v1"), PHOTO)
         for (ours, _), (new, _) in zip(t.pieces(archive("v1")), t.pieces(content)):
-            self.assertLessEqual(len(new), len(ours))
+            self.assertLessEqual(len(new), len(ours) + t.room(archive("v1")))
 
     def test_what_is_not_a_picture_is_refused(self):
         with self.assertRaisesRegex(ValueError, "damaged"):
             t.wallpaper(b"short")
         with self.assertRaisesRegex(ValueError, "too much detail"):
-            t.fitted(stand_in("v1"), PHOTO)  # Its wallpaper is a few bytes.
+            with patch.object(t, "PICTURE_ROOM", 1000):
+                t.fitted(archive("v1"), random.Random(9).randbytes(WIDTH*HEIGHT*3))
 
 
 def solid(r, g, b):
@@ -254,7 +263,8 @@ class StartPicture(themed.Themes):
         kept = t.kept(self.data, self.number())
         self.assertEqual(t.number_of(kept.read_bytes()), self.number())
         content = (self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz").read_bytes()
-        self.assertLessEqual(len(content), len((self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()))
+        signed = (self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()
+        self.assertLessEqual(len(content), len(signed) + t.room(signed))
         # The photo again (for its colours), black, then ours, which takes every
         # trace away.
         status, shown = self.pick(False, False, True)
@@ -276,7 +286,8 @@ class StartPicture(themed.Themes):
         kept = t.kept(self.data, self.number()).read_bytes()
         self.assertEqual(kept[t.BASE_BYTES:], t.trailer(t.menu_colors(PHOTO)))
         content = (self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz").read_bytes()
-        self.assertLessEqual(len(content), len((self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()))
+        signed = (self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()
+        self.assertLessEqual(len(content), len(signed) + t.room(signed))
         # Asked for again, nothing changes.
         status, shown = self.pick(True, True)
         self.assertEqual((status, shown[-1]), (0, "NOTHING CHANGED"), shown)

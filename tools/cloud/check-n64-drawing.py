@@ -20,6 +20,7 @@ notices. Angrylion has no licence file: it is a witness on this computer and nev
 CORE.so is the core to check, without it. Four pictures at a time need 8 GB.
 """
 import argparse
+import hashlib
 import importlib.util
 import os
 import random
@@ -140,7 +141,7 @@ def plain(dice):
     texture = dict(kind=RGBA, size=2, wide=4, high=4, cms=0, cmt=0, masks=4, maskt=4, shifts=0, shiftt=0, left=0, top=0,
                    block=True, palette=0, seed=1)
     return dict(shape="tri", two=False, deep=True, filter=2, table=2, mix=TEXTURED * 2, over="opaque", first="pass", cut=0,
-                smooth=True, scale=(0xFFFF, 0xFFFF), zoom=.25, start=(0, 0), fog=None, depth=(0, 0, 0, 0), lod=80,
+                smooth=True, scale=(0xFFFF, 0xFFFF), zoom=.25, start=(0, 0), fog=None, depth=(0, 0, 0, 0), lod=80, colors=0,
                 prim=(250, 200, 90, 160), env=(40, 90, 220, 100), haze=(200, 60, 160, 120), blend=(10, 140, 40, 90),
                 shade=((255, 40, 40, 255), (40, 255, 40, 200), (40, 40, 255, 120), (250, 250, 60, 40)),
                 tex0=texture, tex1=dict(texture, seed=2))
@@ -203,6 +204,13 @@ def formats(dice, state):
     state.update(mix=(shown, TEXTURED[1]) * 2, table=dice.choice((2, 3)))
 
 
+def palettes(dice, state):
+    """The same few pictures again and again, with other colours."""
+    size = dice.randrange(2)
+    state["tex0"].update(kind=CI, size=size, seed=dice.randrange(2), palette=0 if size else dice.randrange(3))
+    state.update(mix=(("0", "0", "0", "tex0"), TEXTURED[1]) * 2, colors=dice.randrange(4), table=dice.choice((2, 3)))
+
+
 def edges(dice, state):
     one = tile(dice)
     state["tex0"].update({name: one[name] for name in
@@ -214,6 +222,14 @@ def edges(dice, state):
 def flat(dice, state):
     state.update(shape=dice.choice(("rect", "flip")), deep=False, filter=dice.choice((0, 2)), zoom=dice.choice((.25, .5, 1)),
                  mix=(("tex0", "0", "prim", "0"), TEXTURED[1]) * 2, start=(dice.choice((0, -4, 4)), dice.choice((0, -4, 4))))
+
+
+def scaled(dice, state):
+    """Flat pictures at any size, mirrored ones too, with the texture's edge inside or not."""
+    flat(dice, state)
+    zoom = dice.choice((.125, .25, .375, .5, .75, 1, 1.5, 2)) * dice.choice((1, 1, -1))
+    state["tex0"].update(shifts=dice.choice((0, 0, 1, 15)), shiftt=dice.choice((0, 0, 1, 15)))
+    state.update(zoom=zoom, start=tuple(dice.choice((0, .5, 1.25, 4)) + (16 if zoom < 0 else 0) for _ in range(2)))
 
 
 def mixed(dice, state):
@@ -237,10 +253,11 @@ def mixed(dice, state):
 
 # The groups, and how many of a hundred cells glN64 with our patches has wrong. What is left are
 # sums the chip lets run over ("mixing" and most of "mixed"), edges cut by how much of a pixel they
-# cover, light added until it runs over, and unfiltered pictures half a texel off ("flat").
+# cover, light added until it runs over, and flat pictures shrunk to half and less ("scaled").
 GROUPS = {"mixing": (mixing, 17), "mixing twice": (mixing_twice, 34), "detail": (detail, 0), "laying over": (laying, 31),
-          "laying over twice": (laying_twice, 32), "fog": (fog, 32), "formats": (formats, 0), "edges": (edges, 5),
-          "flat": (flat, 22), "depth": (None, 9), "mixed": (mixed, 35)}
+          "laying over twice": (laying_twice, 32), "fog": (fog, 32), "formats": (formats, 0), "palettes": (palettes, 0),
+          "edges": (edges, 5),
+          "flat": (flat, 0), "scaled": (scaled, 9), "depth": (None, 9), "mixed": (mixed, 35)}
 
 
 class Grid(commands.Scene):
@@ -255,7 +272,10 @@ class Grid(commands.Scene):
             self.cmd(0xF6000000 | 319 * 4 << 12 | (y + 9) * 4, y * 4)
             self.cmd(0xE7000000)
         dice = random.Random(5)
-        self.palette = self.keep(b"".join(struct.pack(">H", dice.getrandbits(16) | (dice.random() < .8)) for _ in range(256)))
+        colors = [dice.getrandbits(16) | (dice.random() < .8) for _ in range(256)]
+        # The others differ from it in the later colours of each 16 only
+        self.palettes = [self.keep(b"".join(struct.pack(">H", color ^ (0x5A5A * other if at % 16 > 2 else 0) & 0xFFFE)
+                                            for at, color in enumerate(colors))) for other in range(4)]
 
     def picture(self, texture):
         """Random texels, two by two, so that a place more or less shows."""
@@ -300,9 +320,9 @@ class Grid(commands.Scene):
         cmd = self.cmd
         x, y, size = number % ACROSS * CELL + 4, number // ACROSS * CELL + 4, CELL - 8
         new = lambda *names: last is None or any(last[name] != state[name] for name in names)
-        if new("tex0", "tex1"):
+        if new("tex0", "tex1", "colors"):
             cmd(0xE7000000)
-            cmd(0xFD000000 | 2 << 19, self.palette)
+            cmd(0xFD000000 | 2 << 19, self.palettes[state["colors"]])
             cmd(0xE8000000)
             cmd(0xF5000000 | 256, 7 << 24)
             cmd(0xE6000000)
@@ -325,7 +345,7 @@ class Grid(commands.Scene):
         if state["shape"] != "tri":
             cmd((0xE4 if state["shape"] == "rect" else 0xE5) << 24 | (x + size) * 4 << 12 | (y + size) * 4, x * 4 << 12 | y * 4)
             cmd(0xE1000000, (int(s * 32) & 0xFFFF) << 16 | int(t * 32) & 0xFFFF)
-            cmd(0xF1000000, int(step * 1024) << 16 | int(step * 1024))
+            cmd(0xF1000000, (int(step * 1024) & 0xFFFF) << 16 | int(step * 1024) & 0xFFFF)
             return
         self.mode((commands.SMOOTH if state["smooth"] else 4) | (0x10000 if state["fog"] else 0))
         if state["fog"]:
@@ -470,6 +490,12 @@ def main():
             handle, name = tempfile.mkstemp(".z64", dir=folder)
             os.close(handle)
             at.cartridge(name, False, "BIRD DRAWING", areas=areas)
+            # A renderer notes a game's shaders under these eight bytes and builds them all at the next
+            # start. Under one name for every picture that grew to 15 GB of memory.
+            with open(name, "r+b") as cartridge:
+                known = hashlib.sha1(cartridge.read()).digest()[:8]
+                cartridge.seek(0x10)
+                cartridge.write(known)
             return at.run(str(options.tree.resolve() / "lrhost_gl"), str(core.resolve()), name, folder, "opengl", renderer,
                           options=chosen)
 

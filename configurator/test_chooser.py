@@ -91,7 +91,7 @@ class Chooser(unittest.TestCase):
             self.requests.append(path)
             if path == "catalog.json":
                 return route.fulfill(json=self.catalog)
-            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png", "menu-colors.js") or path.startswith("looks/"):
+            if path in ("index.html", "plans.js", "compose.js", "themes.json", "menu.png", "logo.svg", "icon.svg", "menu-colors.js") or path.startswith("looks/"):
                 return route.fulfill(path=SITE / path)
             if path == "default-background.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
@@ -502,18 +502,19 @@ class Chooser(unittest.TestCase):
                              "#lede-new", "#card-note", "#preview-only", "#languages"):
                     expect(self.page.locator(part)).to_be_hidden()
                 text = self.page.locator("main").inner_text().lower()
-                for word in ("portmaster", "wi-fi", "bluetooth", "hdmi", "cartridge menu", "download the"):
+                for word in ("bluetooth", "hdmi", "cartridge menu", "download the"):
                     self.assertNotIn(word, text)
         # Choices are the parts a card can leave out. The rest is listed, not offered.
         self.open()
         self.assertEqual(self.page.locator("#groups input").evaluate_all("e => e.map(i => i.value)"),
-                         ["books", "arcade", "psp", "nds", "scummvm", "scummvm-cjk", "scummvm-ultima"])
+                         ["books", "arcade", "psp", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk",
+                          "scummvm-ultima"])
         # ScummVM is added here by whoever wants it (dani): no preset most people take has it.
         self.assertEqual(self.page.locator("#groups input:checked").evaluate_all(
             "e => e.map(i => i.value).filter(v => v.startsWith('scummvm'))"), [])
         presets = self.page.locator("[data-preset]").evaluate_all("e => e.map(i => i.dataset.preset)")
         self.assertEqual(presets, ["ultra-minimal", "standard", "full"])  # Full differs by ScummVM
-        expect(self.page.locator("#sum-size")).to_have_text("About 289 MB to download")
+        expect(self.page.locator("#sum-size")).to_have_text("About 330 MB to download")
         expect(self.page.locator("#included-tried")).to_contain_text("Game Boy")
         expect(self.page.locator("#included-tried")).to_contain_text("Music player")
         expect(self.page.locator("#included-untried")).to_contain_text("Game Boy Color")
@@ -523,9 +524,10 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#sum-size")).to_have_text("About 171 MB to download")
         # Old links name the systems inside a part.
         for fragment, chosen in [("#p=minimal&add=sys-mame,music", ["arcade"]),
-                                 ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "scummvm", "scummvm-cjk", "scummvm-ultima"]),
+                                 ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk",
+                                   "scummvm-ultima"]),
                                  ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo",
-                                  ["books", "psp", "nds"])]:
+                                  ["books", "psp", "nds", "portmaster"])]:
             self.page.goto("about:blank")
             self.open(fragment)
             self.assertEqual(self.page.locator("#groups input:checked").evaluate_all("e => e.map(i => i.value)"), chosen)
@@ -534,7 +536,9 @@ class Chooser(unittest.TestCase):
             self.upload(old)
             expect(self.page.locator("#plan-status")).to_contain_text("Couldn't open this file")
             self.page.evaluate("document.getElementById('plan-status').textContent = ''")
-        self.assertEqual(set(self.requests), {"index.html", "plans.js", "compose.js", "catalog.json", "menu.png"})
+        # The tab's icon is asked for only by some browsers, and some of the time.
+        self.assertEqual(set(self.requests) - {"icon.svg"},
+                         {"index.html", "plans.js", "compose.js", "catalog.json", "menu.png", "logo.svg"})
 
     def card(self, varied=False):
         """A made-up build: base, a cluster the page edits, and one part per choice."""

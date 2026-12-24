@@ -6,7 +6,7 @@
  "screen": [720, 480],
  "background": {
   "source": "firmware/assets/bird-launcher-backdrop.png",
-  "sha256": "3fdea84fe0c149378db32d1849e55b3fede22c74a613544810be880f48fdb9d3"
+  "sha256": "44917093129322a1e286ab824947cd336bccaddf7e38afbc93788275dd856d4a"
  },
  "static_layers": [],
  "chrome": [

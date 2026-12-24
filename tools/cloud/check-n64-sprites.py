@@ -220,11 +220,72 @@ def half(scene):
         scene.want(field % 4 * 80, field // 4 * 120, 80, 120, color, f"field {field + 1}")
 
 
+def video(scene):
+    """Ogre Battle 64 lays its film out in blocks of 16x16. For it a renderer puts them into the
+    console's picture as well, and nowhere else: what lies behind that picture is the game's."""
+    line = scene.list
+    line.mode(ONE)
+    picture = scene.keep(bytes(320 * 200 * 4) + struct.pack(">H", texel(GREEN)) * 256)
+    block = scene.keep(struct.pack(">I", 0x80508050) * 128)
+    line.raw(0xE7000000)
+    line.raw(0xFF000000 | 2 << 19 | 319, picture)
+    for x in range(0, 128, 16):
+        blocks = bytearray(piece(block, 0, x // 16 + 1, x, 200))
+        blocks[44] = 1                                      # not colours, brightness and tint
+        line.load_rectangle_r(scene.keep(bytes(blocks)))
+    line.raw(0xE7000000)
+    line.raw(0xFF000000 | 2 << 19 | 319, scene.at.FB)
+    line.load_rectangle(scene.keep(piece(picture + 320 * 200 * 4, 0, 9, 16, 16)))
+    scene.want(16, 16, 16, 16, GREEN, "a texture that lies behind the picture")
+
+
+def second_picture(scene):
+    """Yoshi's Story copies pieces into a second picture, a byte for each point, and shows that.
+    Its other rectangles are drawn like any."""
+    line, raw = scene.list, scene.list.raw
+    halves = (0xB4000000, 0xB3000000) if scene.version == 1 else (0xE1000000, 0xF1000000)
+
+    def rectangle(x, y, right, bottom, step):
+        raw(0xE4000000 | right << 14 | bottom << 2, x << 14 | y << 2)
+        raw(halves[0], 0)
+        raw(halves[1], step << 26 | 1 << 10)
+
+    def load(image, kind, across, high, line_words):
+        raw(0xE7000000)
+        raw(0xFD000000 | kind | across - 1, image)
+        raw(0xF5000000 | kind | line_words << 9, 7 << 24)
+        raw(0xE6000000)
+        raw(0xF4000000, 7 << 24 | 15 * 4 << 12 | (high - 1) * 4)
+        raw(0xE7000000)
+        raw(0xF5000000 | kind | line_words << 9, 0)
+        raw(0xF2000000, 15 * 4 << 12 | (high - 1) * 4)
+
+    colour, second = 2 << 19, scene.keep(bytes(320 * 32))
+    line.mode(ONE)
+    load(scene.flat(PINK), colour, 16, 16, 4)
+    rectangle(16, 16, 32, 32, 1)
+    scene.want(16, 16, 16, 16, PINK, "a rectangle of the usual kind")
+
+    # 16 bytes a row, so eight points of the picture it is shown as
+    line.mode(COPY)
+    load(scene.flat(YELLOW), 4 << 21 | 1 << 19, 16, 16, 2)
+    raw(0xFF000000 | 4 << 21 | 1 << 19 | 319, second)
+    rectangle(0, 0, 15, 15, 4)
+    raw(0xE7000000)
+    raw(0xFF000000 | colour | 319, scene.at.FB)
+    line.mode(ONE)
+    load(second, colour, 160, 16, 4)
+    rectangle(48, 16, 56, 32, 1)
+    scene.want(48, 16, 8, 16, YELLOW, "what was copied into the second picture")
+
+
+# By what the cartridge calls itself renderers know a few games.
+CALLED = {"blocks of a film": "OgreBattle64", "a second picture": "YOSHI STORY"}
 SCENES = {"plain pieces": plain, "pieces with a matrix": pieces, "chosen lists": chosen,
           "background, copied": full("colour", True), "background, drawn": full("colour", False),
           "background with a palette, copied": full("palette", True), "background with a palette, drawn": full("palette", False),
           "background moved, copied": full("palette", True, 40), "background moved, drawn": full("colour", False, 40),
-          "background twice as large": half}
+          "background twice as large": half, "blocks of a film": video, "a second picture": second_picture}
 
 
 def compare(frame, wanted):
@@ -264,7 +325,7 @@ def main():
                     scene = Scene(at, version)
                     draw(scene)
                     cartridge = f"{temporary}/scene.z64"
-                    at.cartridge(cartridge, False, "BIRD SPRITES", areas=scene.finish())
+                    at.cartridge(cartridge, False, CALLED.get(name, "BIRD SPRITES"), areas=scene.finish())
                     frame = at.run(host, core, cartridge, temporary, "opengl", renderer)
                     if word.pictures:
                         microcodes.save(frame, word.pictures / f"{renderer}-{version}-{name.replace(' ', '-').replace(',', '')}.png")

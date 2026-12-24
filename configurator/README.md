@@ -426,7 +426,7 @@ then writes `BIRD/bird-theme/` into the zip:
     launcher-base.xrgb   the packed static base, byte-identical to the build's
 
 Byte identity is checked: feeding the default backdrop through the page gives
-the pinned `e6f9ca8e…` static base, and a custom photo's `background.png` run
+the pinned `20ab4aa8…` static base, and a custom photo's `background.png` run
 through `generate-launcher-bootlogo.py` reproduces the page's
 `launcher-base.xrgb` exactly.
 
@@ -444,7 +444,7 @@ verified identity is the default frame's.
 Latency: the first frame copies the same 852,848 bytes either way. The only
 difference is how well the edges compress in the gzip early overlay that U-Boot
 reads at about 21.8 MB/s. The page measures that and shows it: a flat color is
-about 18 ms faster than the default, pure noise about 16 ms slower. Device
+about as fast as the default (a simple drawing), a photo up to about 16 ms slower, pure noise about 33 ms. Device
 timing of a custom-background release is still to be done.
 
 Themes: the visible regions are no longer hard-coded. Each theme in

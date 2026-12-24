@@ -134,11 +134,12 @@ going back (card A); the crash log; the image privacy sweep, once, on a test ima
 | M10 | **A stranger's path works on a new card**: Raspberry Pi Imager, first start, copy games, saves, an update | Never done. There is no spare card or card reader | A thread prepares, dani does it | [INSTALL](INSTALL.md) followed word for word | Yes |
 | M11 | **A way back**: L2 + R2 to the previous build, and the original card for a black screen | Going back worked on A. Repair of a damaged build ran only in the emulator | Design updates and recovery for one build | Steps 3 of [what needs a person](HANDHELD_CHECKS.md#what-needs-a-person) | Yes, holds the buttons |
 | M12 | **Source and license texts** go with the download | On `main`. The [bundle command](ALPHA_SOURCE_OFFER.md) never ran on a real build. Files added since the license review (systems, sounds, filters, fonts, themes, menu designs) are unchecked, also for names and looks copied from other products | Prepare licenses and source download | `MISSING.txt` absent, no `01 MISSING.txt` on the console | No |
-| M13 | The default menu background's origin is known, or it is replaced | Origin not recorded | dani | A license line, or our own picture | Yes |
+| M13 | The default menu background's origin is known, or it is replaced | Replaced on `main` by our own drawing, the quail (dani, 2026-12-24), for the build after 20. Build 20 and older still carry the old one | Design a cute birdOS quail character | Seen on a handheld ([SP6](START_PICTURE.md)) | No |
 | M14 | Testers are told what was never run: the newer screen and the LPDDR3 consoles (512 MB, 1 GB) | Done, in [known problems](#known-problems). No such unit exists here | | Only the hardware can prove they work | No |
 | M15 | The configurator makes the download a person chose (dani, 2026-12-22) | Works in host tests. No build with parts ran on a handheld; the download is off | Make the birdOS page easy to use | [Steps 3 to 7](CHOICES.md#order-to-build-it) | No |
 | M16 | A few themes (dani, 2026-12-22) | Adding and choosing one is on `main`, on no unit. Styles not picked | dani picks | One look on a handheld | Yes, the pick |
 | M17 | [Apps and the app store](#apps-in-the-alpha) (dani, 2026-12-24) | Store off, no apps key, no app ran on a handheld | Try every app like a tester | Checks A1 to A7, then each listed app once | The key and publishing |
+| M18 | Our quail and the name birdOS are not someone else's | Text searches found no such quail; two small, old projects are also called birdOS (2012, 2015). Trademark registers and a search by picture not done | Design a cute birdOS quail character | A reverse-image search of `brand/svg/mark.svg` and a look in the EU, US and WIPO registers | Yes, decides if something close turns up |
 
 M15 to M17 are there because dani asked for them, not because a tester could be harmed without them.
 
@@ -166,7 +167,7 @@ the cause of C's one restart.
 **From anywhere, a few minutes**
 
 1. Later, when the features are enough: say what the alpha holds (M1).
-2. Say where the menu background came from, or have it replaced (M13).
+2. Look through the [mascot check](../brand/README.md) results, once they are in (M18).
 3. Optional: send the DraStic request. Only if those apps are listed: Habbening's OK for the Brattoi
    logo, and RetroAchievements listing "birdOS-Offline".
 

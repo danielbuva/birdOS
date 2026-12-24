@@ -78,7 +78,7 @@ class Player(unittest.TestCase):
         (cls.tmp / "retroarch").chmod(0o755)
         for name, flags in (("bird-play", []), ("test-play", ["-DPLAY_TEST"])):
             subprocess.run([PLAYER / "build.sh", cls.tmp / name, CC, "-O1", "-g", "-DPLAY_GUEST", f'-DPLAY_ROOT="{cls.root}"',
-                            f'-DPLAY_OTHER="{cls.tmp}/retroarch"', *flags], check=True)
+                            f'-DPLAY_OTHER="{cls.tmp}/retroarch"', '-DBIRD_SAVE_RUN="run"', *flags], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -87,6 +87,8 @@ class Player(unittest.TestCase):
     def setUp(self):
         shutil.rmtree(self.root, ignore_errors=True)
         shutil.rmtree(self.tmp / "card", ignore_errors=True)
+        shutil.rmtree(self.tmp / "run", ignore_errors=True)
+        (self.tmp / "run").mkdir()
         self.config = self.root / "storage/.config"
         self.state = self.root / "storage/bird-data/Bird/state"
         self.args = [str(self.tmp / "card" / p) for p in ("GB/Game.gb", "Saves", "States")]
@@ -166,7 +168,7 @@ class Player(unittest.TestCase):
         if writer:
             env["BIRD_SAVE_WRITER"] = "1"
         return subprocess.run([self.tmp / tool, "--bird-session", "gb", "gambatte", *self.args], env=env,
-                              capture_output=True, text=True, timeout=60)
+                              cwd=self.tmp, capture_output=True, text=True, timeout=60)
 
     def test_becomes_retroarch(self):
         """What it can't do goes to RetroArch with the same words, and nothing was written."""
@@ -179,15 +181,7 @@ class Player(unittest.TestCase):
         self.assertEqual(p.stdout, f"RetroArch --bird-session gb gambatte {' '.join(self.args)}\n")
         self.assertFalse([f for d in self.args[1:] for f in pathlib.Path(d).iterdir()])
 
-    def run_bird(self):
-        """The player keeps copies under /run/bird, which only root may make."""
-        try:
-            pathlib.Path("/run/bird").mkdir(exist_ok=True)
-        except PermissionError:
-            self.skipTest("needs /run/bird")
-
     def test_goes_on(self):
-        self.run_bird()
         battery = pathlib.Path(self.args[1], "Game.srm")
 
         def count():
@@ -210,7 +204,6 @@ class Player(unittest.TestCase):
 
     def test_an_older_slot_leaves_the_newer_battery_file(self):
         """Until the game itself saves, on the card is what it saved last (bird-pair.h, BIRD_HELD)."""
-        self.run_bird()
         self.assertEqual(self.play("run 50\nsave\nrun 20\nload\nbattery\n").returncode, 0)
         self.assertEqual(self.battery(), 70)
         self.assertEqual(self.play("battery\n").returncode, 0)     # resumed at 50
@@ -235,11 +228,10 @@ class Player(unittest.TestCase):
     def test_a_refused_copy_in_memory_blocks_nothing(self):
         """The card did not take a state and the game's own save is newer by now: the copy in
         memory goes to a slot, and this session's state is saved (bird_state_refused)."""
-        self.run_bird()
         states = pathlib.Path(self.args[2])
         states.rename(states.with_name("gone"))
         p = self.play("run 50\n")
-        self.addCleanup(shutil.rmtree, re.search(r"/run/bird/unsaved-\w{32}", p.stderr)[0])
+        self.addCleanup(shutil.rmtree, self.tmp / re.search(r"run/unsaved-\w{32}", p.stderr)[0])
         self.assertEqual(p.returncode, 74, p.stderr)
         states.with_name("gone").rename(states)
         config = self.config / "system/configs/system.cfg"
@@ -253,7 +245,6 @@ class Player(unittest.TestCase):
     def test_a_refused_state_stays(self):
         """It could not go to a slot, so nothing may take its place: not after a restart, and
         ALL SETTINGS would go on without this moment."""
-        self.run_bird()
         self.assertEqual(self.play("run 50\n").returncode, 0)
         states = pathlib.Path(self.args[2])
         for i in range(1, 1000):    # no slot is free
