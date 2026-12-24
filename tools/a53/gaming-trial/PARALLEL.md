@@ -228,7 +228,7 @@ master of 2026-12-23 lacks all of it.
 | Kirby 64 and others with a version H | Multiplied matrices by itself instead of when told |
 
 [check-n64-commands.py](../../cloud/check-n64-commands.py) names each program as the games do and uses these commands in
-13 scenes. All 13 were wrong and all are right now, on x86 with OpenGL. GLideN64 passes too. Not run on a handheld.
+15 scenes. All 15 were wrong and all are right now, on x86 with OpenGL. GLideN64 passes too. Not run on a handheld.
 
 Left out because few games need it: the programs of T3DUX, F3DTEXA, F3DSETA and F3DAM, lights at a place in Majora's
 Mask (it draws with Glide64), upside-down viewports, and games that draw nearer than the front of the picture. World
@@ -281,6 +281,14 @@ a renderer we don't ship, and the picture was shown only after an ordinary list.
 [check-n64-direct.py](../../cloud/check-n64-direct.py) gives nine, each after the signal of the one before: none of the three
 renderers showed one, with [parallel-direct.patch](../../system/parallel-direct.patch) all do. It may be why Harvest Moon 64 waits
 for a signal with glN64, which C has to show.
+
+## Small pictures beside the screen
+
+For a shadow, a mirror or a portrait a game draws into a small picture of its own. glN64 has one window and drew that into
+the corner of the screen as well, and clearing it cleared all that had been drawn. With
+[parallel-aside.patch](../../system/parallel-aside.patch) a small picture stays off the screen. Fills go into the console's memory
+and come back as a texture; shapes and textured pieces in it are still missing, so a shadow is a plain square or not there.
+Two scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py) show it.
 
 ## Any numbers a game may send
 
