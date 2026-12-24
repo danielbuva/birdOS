@@ -967,6 +967,7 @@ static void put_second_card_away(void)
         if (umount2(m[n].where, 0))
             mount(NULL, m[n].where, NULL, MS_REMOUNT | MS_RDONLY, NULL);
     detach_second_card(false);
+    sync_device(SECOND_DEVICE);  /* Its mark for cleanly closed, too. */
 }
 
 static bool second_card_mounted(void)
