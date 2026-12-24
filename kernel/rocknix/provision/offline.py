@@ -25,7 +25,10 @@ LOADERS = {LOADER: LOADER_BYTES,
            # Loader 2, on A since 2026-12-23, and Loader 1, A's way back
            # (docs/FIRST_STAGE_RESULTS.md).
            "3b970cbb6ebb0bb0aaa7d7e510abffc2ac42d065f474602574c4916d460da448": 475_136,
-           "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136}
+           "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136,
+           # next-b, on no card yet: bird-boot in U-Boot's place and U-Boot at
+           # sector 384 of the card (kernel/bird-boot/README.md).
+           "1c9d2aa601d868af8b53c67a88ac4a32206d88e1608071bdb2739e9d75f40761": 579_072}
 # The largest stored kernel measured on a handheld, an LZ4 one. The zstd
 # kernel is smaller. This loader's own limit is higher.
 KERNEL_LIMIT = 17_563_981

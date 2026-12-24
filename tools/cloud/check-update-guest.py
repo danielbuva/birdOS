@@ -22,11 +22,13 @@ QEMU_GUEST_TIMEOUT use the shared rescue guest boot diagnostics. --chain-step
 prepares a separate fresh synthetic card from the signed host oracle, not
 a continuation of a prior guest or an independently replayed full chain.
 
---link is a card that got the second supported loader after its build, whose
-updater is COMMIT's and which was signed for the first loader only. Its own
-Tools > Update has to refuse, so bird-update.py brings the next build. Later
-ones come through Tools > Update again. Random bytes of the real lengths stand
-in for both loaders.
+--link is a card that got a newer loader after its build, whose updater is
+COMMIT's and which was signed for the loaders COMMIT knows. The card holds the
+first loader COMMIT does not know. With an older build beside it, its own Tools >
+Update has to refuse, so bird-update.py brings the next build. Later ones come
+through Tools > Update again. A build that knows only the first loader refuses
+alone too, a newer one lets the next build decide. Random bytes of the real
+lengths stand in for the loaders.
 """
 from concurrent.futures import ThreadPoolExecutor
 import argparse
@@ -311,12 +313,20 @@ def committed(commit, path):
     return found.stdout if found.returncode == 0 else None
 
 
+def known(commit):
+    """How many of our loaders COMMIT's updater supports: the oldest ones."""
+    text = committed(commit, ROOT/"kernel/rocknix/provision/offline.py").decode()
+    has = [real in text for real in REAL]
+    assert has == sorted(has, reverse=True) and has[0] and not has[-1], "COMMIT knows every loader"
+    return sum(has)
+
+
 def prepare(work, count=2, *, parts=False, since=None, dress=None):
-    """since: the commit whose updater v1 and v2 carry, signed for the first loader only.
+    """since: the commit whose updater v1 and v2 carry, signed for the loaders it knows.
     dress(name, boot, public) may change a release before it is signed."""
     u.LOADER, u.LOADER_BYTES = DIGESTS[0], len(LOADERS[0])
     supported = u.LOADERS = {digest: len(loader) for digest, loader in zip(DIGESTS, LOADERS)}
-    first = {u.LOADER: u.LOADER_BYTES}
+    first = dict(list(supported.items())[:known(since)]) if since else {}
     key = work/"release"
     run("openssl", "genrsa", "-out", key, "3072", stderr=subprocess.DEVNULL)
     run("openssl", "pkey", "-in", key, "-pubout", "-out", f"{key}.pub")
@@ -512,6 +522,8 @@ def main(kernel, python, busybox, *modules):
 def link(commit, kernel, python, busybox, *modules):
     """v1 and v2 stand for the two old builds on the card, v2 running. v3 comes
     over the developer link, v4 through v3's Tools > Update."""
+    count = known(commit)
+    ours = DIGESTS[count]  # The one on the card.
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         tree, public = prepare(work, 4, since=commit)
@@ -526,14 +538,14 @@ def link(commit, kernel, python, busybox, *modules):
         shutil.copytree(tree, after)
         os.truncate(data/u.STORAGE, len(STORAGE_SEED))
         states = []
-        for step in (u.accept_build, lambda *a: u.install_build(*a[:2], work/"v3", a[2], loader=DIGESTS[1]),
-                     u.accept_build, lambda *a: u.install_build(*a[:2], work/"v4", a[2], loader=DIGESTS[1])):
+        for step in (u.accept_build, lambda *a: u.install_build(*a[:2], work/"v3", a[2], loader=ours),
+                     u.accept_build, lambda *a: u.install_build(*a[:2], work/"v4", a[2], loader=ours)):
             step(after/"boot", after/"data", public)
             states.append(expected(after))
         accepted, installed, kept, later = states
         went_back = {**installed, "f/"+u.SELECTOR: accepted["f/"+u.SELECTOR]}
 
-        guest = Guest(work, kernel, python, busybox, modules, loader=LOADERS[1], link=(work/"v3", public))
+        guest = Guest(work, kernel, python, busybox, modules, loader=LOADERS[count], link=(work/"v3", public))
         fresh = guest.card("fresh", tree)
 
         def copy(name, source):
@@ -553,18 +565,24 @@ def link(commit, kernel, python, busybox, *modules):
 
         sent = {"d/Bird/incoming/update/"+name: sha for name, (_, sha) in u.inventory(work/"v3").items()}
         card = copy("card", fresh)
-        refuses(card, before, "this card does not hold the supported loader")
+        refuses(card, before, "supported loader")
         print("ok the old build's Tools > Update refuses, and changes nothing", flush=True)
         over_link(card, "install", 1, "v2", {**before, **sent}, "accept or switch back the previous update first")
         print("ok link install refuses while an older build is there", flush=True)
         over_link(card, "accept", 0, "v2", {**accepted, **sent}, '"action":"accepted"')
         print("ok link accept", flush=True)
         ready = copy("ready", card)
+        if count > 1:  # Builds since 16 leave the loader to the build that comes.
+            alone = copy("alone", card)
+            guest.offer(alone, work/"v3")
+            check(guest, alone, guest.press(alone, "A"), 10, "v2", installed, storage)
+            alone.unlink()
+            print("ok the old build alone takes the next one in Tools > Update", flush=True)
         over_link(card, "install", 0, "v2", installed, '"kernel_extents":1')
         print("ok link install", flush=True)
         back = copy("back", card)
         check(guest, back, guest.press(back, "BA"), 10, "v3", went_back, storage)
-        refuses(back, went_back, "this card does not hold the supported loader")
+        refuses(back, went_back, "supported loader")
         print("ok go back from Tools > Update, where the old build refuses again", flush=True)
         over_link(back, "install", 0, "v2", installed, '"action":"installed"')
         over_link(back, "revert", 0, "v3", went_back, '"action":"reverted"')
