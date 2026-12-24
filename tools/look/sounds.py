@@ -897,13 +897,27 @@ def waxbill():
         error=(mix((0, tone(80, 277, decay=30, partials=soft)), (110, tone(110, 233, decay=40, partials=soft))), 4600))
 
 
+def courser():
+    """A quiet station: a ticking stop, two soft door notes and a train
+    drawing out. Made here, not after any city's."""
+    horn = ((1, 1.0), (2, 0.35), (3, 0.12))
+    return dict(
+        move=(mix((0, tone(30, 1175, decay=8, partials=WOOD)), (0, noise(8, 2500, 7000, seed=151, decay=2))), 3000),
+        open=(mix((0, tone(150, 698, decay=60, partials=horn)), (95, tone(200, 932, decay=80, partials=horn))), 4400),
+        back=(mix((0, tone(130, 932, decay=50, partials=horn)), (90, tone(200, 622, decay=75, partials=horn))), 4000),
+        value=(tone(40, 1397, decay=12, partials=horn), 2800),
+        error=(mix((0, tone(110, 247, decay=60, partials=horn)), (135, tone(140, 233, decay=70, partials=horn))), 4600),
+        extra1=(mix((0, noise(260, 250, 700, 3400, seed=152, swell=True)),
+                    (60, tone(180, 220, 440, attack=50, decay=70, partials=horn))), 3400))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, phoebe, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
-                                 shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, goshawk, waxbill)}
+                                 shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, goshawk, waxbill, courser)}
 
 
 def sounds(look):
