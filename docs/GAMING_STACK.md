@@ -751,6 +751,20 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
   [bird-psp.h](../tools/system/bird-psp.h), checked in the provider build). It happens on PPSSPP's own save thread, so the game doesn't
   wait. Owed on A: one real save, left, and loaded again. Homebrew that writes files by itself is not covered.
 
+### Before build 20
+
+`main` has these since 2026-12-24, after 19 was closed at acc80a67. Each stays out of a signed build until its row has passed on a
+unit. What it replaces is one revert away.
+
+| Change | Passed | Owed on C |
+| --- | --- | --- |
+| [PPSSPP 2.0.2](#wipeout-on-psp) | 15 games, two races | The sound reserve in a saved Ridge Racer race, the game's own save made by the old version, and by the new one read by the old, resume without a wrapper (PR1 to PR4) |
+| [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) in place of Mupen64Plus-Next | Three games on A | 36 games old against new, battery saves with progress both ways with a Controller Pak |
+| [The lean RetroArch start](#what-a-retroarch-start-leaves-out), [starting while the file comes in](#starting-while-the-file-comes-in) | Host | Ten warm starts each, pads and a USB keyboard, the first message, a save and a normal close |
+| Kiosk: 13 keys, keyboards after the first picture | Host | Eight starts each of a DS and a PSP game, a USB keyboard, the volume box, gptokeyb in a port |
+| SDL looks for pads itself in DS and ports | Host | Buttons in both, a pad plugged in later |
+| Light cores: quicker starts (NES, SNES, Mega Drive, Master System, PC Engine, 2600, GBA, arcade, C64, Amiga) | Same pictures, sound and memory on a computer | One game each: start, sound, own save, old position |
+
 ### Resume here
 
 Work continues since 2026-12-23. The runs are on A, because B's card carries
