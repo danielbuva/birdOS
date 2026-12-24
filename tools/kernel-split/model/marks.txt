@@ -1,1 +1,2 @@
-166ce761927c92ed  docs/KERNEL_SPLIT.md:The changed design
+855106149e920bee  docs/KERNEL_SPLIT.md:The changed design
+c2ce9d7ca198444d  tools/system/kernel-split.patch
