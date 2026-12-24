@@ -330,7 +330,7 @@
   <details class="card fold" id="themes" hidden>
     <summary><strong>Menu look</strong><span class="state" id="themes-state"></span></summary>
     <div class="body">
-      <p class="meta">A new card shows the birdOS menu. Tick another look to have it on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. It keeps your pick, and you switch back in the same place. Untested means nobody has tried it on a console with this version; the birdOS menu stays on the card.</p>
+      <p class="meta">A new card shows the birdOS menu. Tick another look to have it on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. It keeps your pick, and you switch back in the same place. Untested means nobody has tried it on a console with this version; the birdOS menu stays on the card. If a look ever hangs, turn on while holding L2 and R2: it offers to start with the birdOS menu.</p>
       <div class="opt look">
         <span></span><span class="name">birdOS</span><span class="sz">always there</span>
         <img src="menu.png" alt="The birdOS menu: a list of Play, Listen, Read and so on">
@@ -940,6 +940,7 @@
   // A look's picture, and what it costs against our menu. Only a handheld's
   // numbers are shown: until there are some, it says so.
   var COSTS = [["menu", "Start to a usable menu"], ["ready", "Start to games and apps ready"], ["battery", "Battery"], ["memory", "Memory"]];
+  function untriedLook(id) { return !((catalog.offer.looks || {})[id] || {}).measured; }
   function addLook(row, id, name) {
     var look = (catalog.offer.looks || {})[id] || {}, list = el("ul", { "class": "costs" });
     row.classList.add("look");
@@ -1181,7 +1182,7 @@
     function row(text, action, run) { rows.push([text, action, run]); }
     d.del.forEach(function (i) { row("Without " + byId[i].name, "Put back", function () { toggle(i, true); }); });
     d.add.forEach(function (i) { row("With " + byId[i].name, "Remove", function () { toggle(i, false); }); });
-    apps.forEach(function (id) { row(all[id].menu ? all[id].name + ", an extra menu look: " + SWITCH : "App: " + all[id].name, "Remove", function () { chosenApps.delete(id); render(); }); });
+    apps.forEach(function (id) { row(all[id].menu ? all[id].name + ", an extra menu look" + (untriedLook(id) ? " (untested)" : "") + ": " + SWITCH : "App: " + all[id].name, "Remove", function () { chosenApps.delete(id); render(); }); });
     langs.forEach(function (c) {
       row("Language: " + tongueName(c) + (startIn === c ? ", starts in it" : ""), "Remove", function () { setLanguage(c, false); });
     });
@@ -1256,7 +1257,7 @@
         where: "Language" + (langs.has(c) ? ", picked" : ", not picked") });
     });
     if (tongues().length) out.push({ name: "Language", words: "languages translation", where: "Section", fold: "tongues", at: "#tongues summary" });
-    [["Apps", "apps app store", "apps", offer.parts.apps], ["Menu look", "theme themes look looks skin skins menu appearance launcher frontend style interface change look menu theme custom theme different look change menu psp menu ps3 bird", "themes", offer.parts.apps],
+    [["Apps", "apps app store", "apps", offer.parts.apps], ["Menu look", "theme themes look looks skin skins menu appearance launcher frontend style interface change look menu theme custom theme different look change menu psp menu ps3 bird design customize", "themes", offer.parts.apps],
      ["Home screen", "home screen tiles menu order", "menu-layout", offer.parts.menu]].forEach(function (f) {
       if (f[3] && !$(f[2]).hidden) out.push({ name: f[0], words: f[1], where: "Section", fold: f[2], at: "#" + f[2] + " summary" });
     });
@@ -1265,7 +1266,7 @@
     });
     catalog.options.forEach(function (o) {
       out.push({ check: true, name: o.name, words: o.desc + " " + (ALIASES[o.id] || "") + " " + (o.covers || []).map(function (c) { return ALIASES[c] || c; }).join(" "),
-        where: selected.has(o.id) ? "Optional part, on your card" : "Optional part, not on your card", fold: "fold-parts", at: '#groups input[value="' + o.id + '"]' });
+        where: "Optional part" + (offer.tried.includes(o.id) ? "" : ", untested") + (selected.has(o.id) ? ", on your card" : ", not on your card"), fold: "fold-parts", at: '#groups input[value="' + o.id + '"]' });
     });
     (catalog.included || []).forEach(function (o) {
       out.push({ name: o.name, words: ALIASES[o.id] || "", where: "Always included" + (offer.tried.includes(o.id) ? "" : ", untested"),
@@ -1275,8 +1276,8 @@
     Object.keys(all).forEach(function (id) {
       var theme = !!all[id].menu;
       out.push({ name: all[id].name,
-        check: true, words: all[id].about + " " + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + (theme ? " theme menu look skin launcher xmb cross custom theme different look change menu psp menu ps3 bird" : ""),
-        where: (theme ? "Menu look" : "App") + (chosenApps.has(id) ? ", picked" : ", not picked"),
+        check: true, words: all[id].about + " " + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + (theme ? " theme menu look skin launcher xmb cross custom theme different look change menu psp menu ps3 bird design customize" : ""),
+        where: (theme ? "Menu look" + (untriedLook(id) ? ", untested" : "") : "App") + (chosenApps.has(id) ? ", picked" : ", not picked"),
         fold: theme ? "themes" : "apps", at: '#' + (theme ? "theme" : "app") + '-list input[value="' + id + '"]' });
     });
     if (offer.parts.menu) catalog.menu.rows.forEach(function (r) {
@@ -1297,7 +1298,15 @@
     box.replaceChildren();
     if (!q || !catalog) return;
     // Names first, so "nes" finds the NES before what only mentions it.
-    var hits = things().filter(function (x) { return starts(x.name, q) || starts(x.words || "", q); })
+    // Failing as one name, every word of it, without the filler: "new menu style".
+    var parts = $("find").value.trim().split(/\s+/).map(function (w) { return words(w).join(""); })
+      .filter(function (w) { return w && !/^(a|an|the|new|other|another|switch|change|different)$/.test(w); });
+    function matches(x) {
+      var all = x.name + " " + (x.words || "");
+      return starts(x.name, q) || starts(x.words || "", q) ||
+        parts.length > 1 && parts.every(function (w) { return starts(all, w); });
+    }
+    var hits = things().filter(matches)
       .sort(function (a, b) { return !starts(a.name, q) - !starts(b.name, q); });
     function show(x) {
       $(x.fold).open = true;
