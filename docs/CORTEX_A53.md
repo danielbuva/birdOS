@@ -70,8 +70,8 @@ saves 3 cycles for each step, not a wrong guess.
 | --- | --- | --- | --- |
 | [zstd's sequence decoder](#system-unpacks-faster), start-up blocks | 13.5 cycles a byte, 102 MB/s | 10.6, 130 MB/s | measured alone on A. In kernel.sh, off |
 | Gambatte, 720 frames of `Frame.gb`: sound resampler vectorized | 1,505 million cycles | 1,133 (25% fewer) | measured alone on A, same output. In [cores.sh](../tools/system/cores.sh) |
-| [Short paths in mGBA](#short-paths-in-mgba) | 4,435 | 3,812 (14.1% fewer) | **estimated**, same output (emulated). In cores.sh |
-| [Five cores laid out for what runs](#cores-laid-out-for-what-runs) | | 4 to 14% fewer | **estimated**, same output (emulated). Gambatte alone measured on A: 1,133 to 1,036, and 1,135 to 1,043 on a color cartridge outside the training. In cores.sh |
+| [Short paths in mGBA](#short-paths-in-mgba) | 4,385 | 3,793 (13.5% fewer) | measured alone on A, same output (emulated). In cores.sh, in no installed build |
+| [Five cores laid out for what runs](#cores-laid-out-for-what-runs) | | 5 to 12% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
 | The seven core runs and zstd with GCC's A53 rules corrected | | -1.2% to +0.8%, zstd 1% faster | measured alone on A. **Not worth it**: [below](#correcting-gccs-rules-does-not-pay) |
 | [Pixel loops](#pixel-loops-that-wait-for-their-own-index) of the Genesis, PC Engine, SNES and NES cores | | 2 to 19% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
 | Genesis Plus GX linked with LLD | 3,338 | 3,264 (2.2% fewer) | measured alone on A, same output. Not in a recipe |
@@ -140,22 +140,28 @@ the counts: likely paths fall through, hot code sits together, hot loops are
 vectorized. No play data and no profile is kept in the repository. The build stops
 unless both play the cartridges alike, and two builds are byte for byte the same.
 
-**Estimated** with cycles.py against the cores without it, 400 frames, million
-cycles, the output is the same (emulated). A has not measured it yet:
+Measured alone on A against the cores without it, one round, best of three runs,
+million cycles. The output is the same (emulated):
 
 | Program | In the training | Before | After |
 | --- | --- | ---: | ---: |
-| Super Nintendo `Frame.sfc` | yes | 2,586 | 2,227 (13.9% fewer) |
-| Mega Drive `Frame.md` | yes | 1,575 | 1,413 (10.2%) |
-| Master System `Frame.sms` | yes | 796 | 718 (9.9%) |
-| Game Boy `Frame.gb` | yes | 696 | 627 (9.9%) |
-| PC Engine `Frame.pce` | yes | 1,228 | 1,155 (5.9%) |
-| NES `Frame.nes` | yes | 2,901 | 2,772 (4.5%) |
-| Master System, held notes | no | 1,196 | 1,071 (10.5%) |
-| Game Boy, register instructions | no | 749 | 715 (4.6%) |
-| NES, turbo check | no | 3,041 | 2,870 (5.6%) |
+| Super Nintendo `Frame.sfc` | yes | 2,766 | 2,435 (12.0% fewer) |
+| Master System `Frame.sms` | yes | 860 | 780 (9.3%) |
+| Mega Drive `Frame.md` | yes | 1,703 | 1,550 (9.0%) |
+| Game Boy `Frame.gb` | yes | 737 | 678 (8.0%) |
+| PC Engine `Frame.pce` | yes | 1,257 | 1,194 (5.0%) |
+| NES `Frame.nes` | yes | 3,010 | 2,868 (4.7%) |
+| Master System, held notes | no | 1,280 | 1,135 (11.3%) |
+| Game Boy Color | no | 738 | 680 (7.8%) |
+| Game Boy, register instructions | no | 782 | 729 (6.8%) |
+| NES, turbo check | no | 3,180 | 3,012 (5.3%) |
 
-Thirteen Game Boy test programs outside the training all gained, 3.7 to 12.1%.
+The Super Nintendo core now waits 11 instead of 52 million cycles for the
+instruction cache. cycles.py had put these gains between 4.5 and 13.9%, each within
+2 points of A except the Game Boy register test (2.2). No real game is measured yet.
+
+Thirteen Game Boy test programs outside the training all gained, 3.7 to 12.1%
+(estimated).
 Counterexample: the Genesis core trained on the Mega Drive alone ran the Master
 System 1.8% slower, so it trains on both.
 
@@ -172,10 +178,11 @@ changes three things:
 - Reads and writes of work memory, and reads of the cartridge, answer without a
   stack frame. Everything else takes the old switch, unchanged.
 
-**Estimated**: 4,435 to 3,812 million cycles for 460 frames, 14.1% fewer. Same
+Measured alone on A: 4,385 to 3,793 million cycles for 460 frames, 13.5% fewer, and
+3,313 to 3,195 (3.6%) in a test of the sound channels. Same
 pictures and sound in eight test cartridges and 120 random ones that read and
 write everywhere with the clock running (emulated). `test-mgba-fast.py` compares
-the new paths with the switch. A has not measured it yet.
+the new paths with the switch.
 
 Two things that did not pay there (estimated): training it like the five cores
 gives 4% fewer cycles, or 6% more without guessed indirect calls. And Buildroot's
