@@ -142,6 +142,66 @@ retroarch_save_profile() {
 	} >"$RAD_APPEND" || return 1
 }
 
+# Play > Together (docs/NETPLAY.md): bird-link left a session for one game.
+# Without its file this is one test a launch. $1 is the game.
+netplay_for() {
+	RAD_NET_DIR=${BIRD_NETPLAY_DIR:-${BIRD_RETROARCH_ROOT:-}/run/bird/netplay}
+	local game=
+	[ -e "$RAD_NET_DIR/args" ] && IFS= read -r game <"$RAD_NET_DIR/game" && [ "$game" = "$1" ]
+}
+
+# Adds the link to the launch that retroarch_direct prepared, and protects the
+# saves: the guest of a two-player game gets the host's save from RetroArch, so
+# its own folders are swapped for ones in RAM. Every other side plays on its
+# real save, with a copy kept from just before.
+#
+# The resume point holds the cartridge's memory too: loaded at the next start it
+# would take the game's save back to before the link, and undo a trade. So it is
+# put aside, and returned only when the link left the save as it was. After a
+# power cut it stays aside and the game starts from its save.
+retroarch_netplay() {
+	local role= kind= copy file
+	RAD_NET=()
+	RAD_NET_COPY=
+	netplay_for "$RAD_ROM" || return 0
+	IFS= read -r role <"$RAD_NET_DIR/role" && IFS= read -r kind <"$RAD_NET_DIR/kind" || return 1
+	# Without the save profile nothing says where this game's saves are.
+	[ -n "${RAD_SAVE:-}" ] || return 1
+	mapfile -t RAD_NET <"$RAD_NET_DIR/args"
+	RAD_APPEND="$RAD_APPEND|$RAD_NET_DIR/append.cfg"
+	if [ "$role:$kind" = join:netplay ]; then
+		mkdir -p "$RAD_NET_DIR/guest/saves" "$RAD_NET_DIR/guest/states" || return 1
+		printf 'savefile_directory = "%s"\nsavestate_directory = "%s"\n' \
+			"$RAD_NET_DIR/guest/saves" "$RAD_NET_DIR/guest/states" >"$RAD_NET_DIR/guest.cfg" || return 1
+		RAD_APPEND="$RAD_APPEND|$RAD_NET_DIR/guest.cfg"
+		RAD_NET+=(--sram-mode noload-nosave)
+		# The frontend applies these over every file it reads.
+		[ -z "${BIRD_PROVIDER_DIR:-}" ] || export \
+			BIRD_PROVIDER_SAVES="$RAD_NET_DIR/guest/saves" BIRD_PROVIDER_STATES="$RAD_NET_DIR/guest/states"
+	else
+		copy=$RAD_DATA/Bird/link-backup/$RAD_CORE/$RAD_TITLE
+		rm -rf "$copy" "$copy.resume" && mkdir -p "$copy" "$copy.resume" &&
+			cp -a "$RAD_SAVE/." "$copy/" || return 1
+		for file in "$RAD_STATE"/*.state.auto*; do
+			[ ! -e "$file" ] || mv "$file" "$copy.resume/" || return 1
+		done
+		sync || return 1
+		RAD_NET_COPY=$copy
+	fi
+}
+
+# Gives the resume point back if the link left the save alone.
+retroarch_netplay_end() {
+	local file
+	[ -n "${RAD_NET_COPY:-}" ] || return 0
+	for file in "$RAD_SAVE"/*.srm; do
+		[ ! -e "$file" ] || cmp -s "$file" "$RAD_NET_COPY/${file##*/}" || return 0
+	done
+	for file in "$RAD_NET_COPY.resume"/*; do
+		[ ! -e "$file" ] || mv "$file" "$RAD_STATE/" || return 1
+	done
+}
+
 # Run one RetroArch game without ROCKNIX's runemu.sh. That wrapper spends about
 # 1.4 s per launch, mostly asking setsettings.sh for some forty settings that
 # only change when its inputs do. Its output is kept per platform and core, and
@@ -235,6 +295,7 @@ retroarch_direct() {
 	else
 		cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
 	fi
+	retroarch_netplay || return 1
 	read -r -a RAD_OPTIONS <"$RAD_KEY.opts" || :
 	# Same for an unset shader.
 	[ "${RAD_OPTIONS[*]:-}" != '--set-shader /tmp/shaders/' ] || RAD_OPTIONS=()
@@ -254,9 +315,10 @@ retroarch_direct() {
 			;;
 	esac
 	"$RAD_ROOT/usr/bin/retroarch" -L "${BIRD_PROVIDER_DIR:-/tmp/cores}/${RAD_CORE}_libretro.so" \
-		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} --config "$RAD_CONFIG" \
+		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} ${RAD_NET[@]+"${RAD_NET[@]}"} --config "$RAD_CONFIG" \
 		--appendconfig "$RAD_APPEND" "$RAD_ROM" >>"$RAD_OUTPUT" 2>&1
 	RAD_RESULT=$?
+	retroarch_netplay_end || :
 	# Reap the delayed switch first so an exit at three seconds cannot undo
 	# the boost. The supervisor restores the menu policy after the frame.
 	if [ -n "$RAD_GOVERNOR_PID" ]; then
@@ -343,6 +405,9 @@ if [ "${1:-}" = --retroarch ]; then
 	set +u
 	retroarch_direct "$2" "$3" "$4"
 	RESULT=$?
+	# The full wrapper knows nothing of the link and would write a guest's
+	# saves, so a linked game does not fall back to it.
+	if [ "$RESULT" -eq 64 ] && netplay_for "$4"; then exit 1; fi
 	[ "$RESULT" -ne 64 ] || exec /usr/bin/runemu.sh "$4" "-P$2" \
 		"--core=$3" --emulator=retroarch --controllers=""
 	exit "$RESULT"
@@ -2643,6 +2708,7 @@ run_selected() {
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
 				-f /storage/bird-data/Bird/state/save-profile &&
+				! -e /run/bird/netplay/args &&
 				( $BIRD_CORE != gambatte || -f /storage/.config/retroarch/config/Gambatte/Gambatte.opt ) ]]; then
 				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
 				local RAD_SAVE RAD_STATE RAD_TITLE

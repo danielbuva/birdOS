@@ -24,7 +24,7 @@ import sys
 
 HEAL_BYTES = 16 << 20
 END = 0xFFFFFFF8
-OURS = re.compile(r"/Bird/(incoming|runtime/\.[^/]+\.(?:installing|deleting)|runtime/(?:[^/]+/)?\.bird-write)(?=/|$)")
+OURS = re.compile(r"/Bird/(incoming|update|runtime/\.[^/]+\.(?:installing|deleting)|runtime/(?:[^/]+/)?\.bird-write)(?=/|$)")
 LOST = re.compile(r"/Bird/\.lost-\d+")
 WHOLE = re.compile(rb"\xc0\xc1+[\xe0-\xff]*")  # What follows a file's first entry.
 
