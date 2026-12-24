@@ -15,7 +15,8 @@ Blood ships.** It checks the design and the Linux driver, not a handheld.
    game reaches the card. Reproduced on the real code by [check-claims.c](../system/check-claims.c)
    and [check-claims-psp.cpp](../system/check-claims-psp.cpp).
 2. **Power lost while a file is replaced on exFAT can remove its name (fixed on main, in no build yet).**
-   See below. A rename to a new name can still lose it (open).
+   See below. A rename to a new name can still lose it: fixed where the background writer keeps a
+   state in a slot, open elsewhere.
 3. **A second card can take over a deleted game's saves (saves now kept).** Play a game from the first card,
    delete its file, then start another game of the same file name from the second card: it gets the
    first one's saves and writes over them. Run against the real `bird-scope`. It is the same steps
@@ -48,6 +49,10 @@ again with the 7.0.11 one birdOS builds, with the same result.
   a file set aside. A long name with 2 files before it was lost in 8 of 16 cuts made shorter
   (`.state.auto` to `.state3`) and 4 of 16 made longer (`.srm` to `.srm.bird-1`), each also in 1 of
   5 with writes in order. Short names, and the other folder layouts tried, held.
+
+  The background writer now copies a state to its slot instead. Still renaming, because something
+  waits for them: a state that did not fit at a start, the save before leaving when there is no
+  writer, and the two ways a conflicting battery file is set aside.
 
 ## Run it
 
