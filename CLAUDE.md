@@ -31,6 +31,7 @@ only what the task needs:
 | xmbird, the cross-menu theme: what it shows, its cost, its legal points, how to build and film it | [xmbird](apps/xmbird/README.md) |
 | Lifelist, the bird book theme: plates, sightings from Playtime, its legal points | [lifelist](apps/lifelist/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
+| Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |
 | birdcube, the glass cube theme: buttons, cost, live drawing against pictures, legal points | [birdcube](apps/birdcube/README.md) |
 | Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
