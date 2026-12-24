@@ -47,6 +47,9 @@ def beside(name):
 
 drawing, sprites = beside("drawing"), beside("sprites")
 MEMORY = 0x800000
+# For these cartridges glN64 has ways of its own
+KNOWN = ("OgreBattle64", "MarioGolf64", "CONKER BFD", "MarioTennis", "Pilot Wings64", "THE LEGEND OF ZELDA", "LEGORacers",
+         "Blast Corps", "YOSHI STORY", "PAPER MARIO", "Perfect Dark", "Beetle Adventure")
 FAILED = 99                                                 # what AddressSanitizer ends with
 
 
@@ -192,7 +195,8 @@ def main():
         with tempfile.TemporaryDirectory() as folder:
             os.mkdir(folder + "/sys")
             cartridge = folder + "/run.z64"
-            at.cartridge(cartridge, False, "BIRD MEMORY", areas=make(at, random.Random(seed)))
+            called = ("BIRD MEMORY", *KNOWN)[seed % (len(KNOWN) + 1)]
+            at.cartridge(cartridge, False, called, areas=make(at, random.Random(seed)))
             with open(cartridge, "r+b") as file:            # a name of its own, see check-n64-drawing.py
                 name = hashlib.sha1(file.read()).digest()[:8]
                 file.seek(0x10)
