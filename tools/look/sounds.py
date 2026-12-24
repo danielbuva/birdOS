@@ -875,7 +875,7 @@ LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonho
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
-                                 shearwater, bellbird, lovebird, dunnock, roadrunner)}
+                                 shearwater, bellbird, lovebird, dunnock, roadrunner, albatross)}
 
 
 def sounds(look):

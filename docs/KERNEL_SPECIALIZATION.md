@@ -281,7 +281,7 @@ the power chip over a 100 kHz bus while the other CPUs had nothing to do.
 | --- | --- | ---: |
 | Clocks, RTC, DMA and the power chip's pins and bus register at `subsys_initcall`. The bus probes on its own thread beside the fs initcalls | Their own suppliers come first in that order | 38 ms on the critical path |
 | Bus at 400 kHz, not Linux's 100 kHz default | The [loader](../kernel/uboot-fast/base.config) already runs this bus at 400 kHz | same 38 ms |
-| No device initcall runs before the power chip's regulators exist | A pin controller that appears halfway through a driver's devices would number them by luck | none, it is the guard |
+| No device initcall runs before the power chip's regulators exist | Without them nearly every driver would be put off, and numbers would come by luck | none, it is the guard |
 | Module parameters enter sysfs on another thread | `kernel_init` waits for it before `/init` | about 6 ms |
 | 24 virtual DMA channels, not 100 | Any channel serves any request. Each was also a sysfs device | about 4 ms |
 | TF1 waits 1 ms twice before the first command, not 10 ms | SD asks for 1 ms and 74 clocks. The rail is always on and the loader has just read the card | 18 ms of storage, not `/init` |
@@ -301,6 +301,10 @@ with the HDMI-off and HDMI-on trees. `/init` came 16% earlier with HDMI off
 runs. Both kernels were built with Ubuntu GCC 13.3 on top of
 [small-tables.patch](../tools/system/small-tables.patch).
 The uncompressed Image is the same size. The modules were not built.
+
+**With [`drivers_beside`](BOOT_TECHNIQUES.md#drivers-side-by-side), on for build 20,** the pin controller probes on another core and can appear halfway
+through another driver's devices. What protects the numbers then is the wait before the input drivers: whoever hands out a number a program knows
+starts only when all earlier drivers and their retries are through.
 
 An earlier version let retries start as soon as the power chip was up. With a
 slow bus it gave the console UART `ttyS1`. That is why the guard exists and

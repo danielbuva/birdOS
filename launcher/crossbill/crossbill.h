@@ -288,9 +288,9 @@ static void cw_home(void) {
             }
         } else {
             if (node->kind == MENU_KIND_LIST && list_known(node->target)) n = list_count(node->target);
+            const char *s = ink_title(node->label, words, sizeof(words));
+            while (*s && length < 60U) line[length++] = *s++;
             if (n) {
-                const char *s = ink_title(node->label, words, sizeof(words));
-                while (*s && length < 60U) line[length++] = *s++;
                 line[length++] = ':', line[length++] = ' ';
                 length = append_number(line, length, n);
             }
