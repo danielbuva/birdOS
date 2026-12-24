@@ -68,6 +68,8 @@
       "tools/system/h700-codec.patch",
       "tools/system/h700-dma-position.patch",
       "tools/system/h700-uart.patch",
+      "tools/system/bluetooth-index-list.patch",
+      "tools/system/rtw88-sdio-tx-padding.patch",
       "tools/system/axp717-reason.patch",
       "tools/system/axp717-power-key.patch",
       "tools/system/small-tables.patch",

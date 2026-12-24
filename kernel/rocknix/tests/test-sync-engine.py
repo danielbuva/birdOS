@@ -29,7 +29,9 @@ import sync_web as web  # noqa: E402
 
 GAME, OTHER, CLOCKED = "GBA/Test Quest (USA).gba", "GBA/shelf/Sky Racer.gba", "GB/Block Drop.gb"
 ROUTES = ios.read_routes(REPO/"kernel/rocknix/stock-root/run-content.sh")
+MORE = engine.other_cores(REPO/"kernel/rocknix/stock-root/run-content.sh")
 INDEX = ios.load_index()
+MGBA = ".mgba.srm"
 
 
 def save(seed, size=8192):
@@ -53,20 +55,140 @@ class Base(unittest.TestCase):
         for game in games:
             (data/"ROMS"/game).parent.mkdir(parents=True, exist_ok=True)
             (data/"ROMS"/game).write_bytes(b"game")
-        return engine.Card(data, ROUTES, INDEX, data/"home", data/"run")
+        return engine.Card(data, ROUTES, INDEX, data/"home", data/"run", more=MORE)
 
-    def put(self, card, title, data, clock=None):
-        path = self.path(card, title)
+    def put(self, card, title, data, clock=None, suffix=".srm"):
+        path = self.path(card, title, suffix)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         if clock:
             path.with_suffix(".rtc").write_bytes(clock)
 
-    def path(self, card, title):
-        return card.data/card.item(title, ".srm").path
+    def path(self, card, title, suffix=".srm"):
+        return card.data/card.item(title, suffix).path
 
     def kept(self, card):
         return {p.read_bytes() for p in card.kept.rglob("*") if p.is_file()}
+
+
+class Emulators:
+    """One game played with two emulators, for every kind of store."""
+
+    def test_every_emulator_has_a_save_of_its_own(self):
+        """Carried over by the game's start, both even hold the same bytes, with a clock each."""
+        self.put(self.one, CLOCKED, save(1), b"clock")
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+        self.put(self.one, CLOCKED, save(1), b"other clock", MGBA)
+        self.assertEqual(self.run_(self.one, [CLOCKED]), (1, 0, 0, 1))
+        self.assertEqual(self.run_(self.one), (0, 0, 0, 2))
+        self.assertEqual(self.run_(self.two), (0, 2, 0, 0))
+        for suffix, clock in ((".srm", b"clock"), (MGBA, b"other clock")):
+            self.assertEqual(self.path(self.two, CLOCKED, suffix).read_bytes(), save(1))
+            self.assertEqual(self.path(self.two, CLOCKED, suffix).with_suffix(".rtc").read_bytes(), clock)
+        # One goes on, the other stays, on both handhelds.
+        self.put(self.two, CLOCKED, save(2), suffix=MGBA)
+        self.assertEqual(self.run_(self.two, [CLOCKED]), (1, 0, 0, 1))
+        self.assertEqual(self.run_(self.one), (0, 1, 0, 1))
+        self.assertEqual(self.path(self.one, CLOCKED).read_bytes(), save(1))
+        self.assertEqual(self.path(self.one, CLOCKED, MGBA).read_bytes(), save(2))
+        self.assertIn(save(1), self.kept(self.one))
+        # Both changed counts for each alone.
+        self.put(self.one, CLOCKED, save(3), suffix=MGBA)
+        self.put(self.two, CLOCKED, save(4), suffix=MGBA)
+        self.put(self.two, CLOCKED, save(5))
+        self.run_(self.one)
+        sync = self.sync(self.two)
+        result = sync.run()
+        self.assertEqual([i.suffix for i in result.sent], [".srm"])
+        self.assertEqual([i.said for i in result.asked], ["Block Drop (mGBA)"])
+        sync.answer(result.asked[0], False)
+        self.assertEqual(self.path(self.two, CLOCKED, MGBA).read_bytes(), save(3))
+        self.assertEqual(self.path(self.two, CLOCKED).read_bytes(), save(5))
+
+    def test_an_emulator_this_card_does_not_have(self):
+        """Its save comes along if birdOS knows it, and is left alone if not."""
+        self.put(self.one, CLOCKED, save(1))
+        self.put(self.one, CLOCKED, save(2), suffix=MGBA)
+        self.run_(self.one)
+        self.two.more = {}                  # a birdOS from before there was a choice
+        self.assertEqual(self.run_(self.two), (0, 1, 0, 0))
+        self.put(self.two, CLOCKED, save(3))
+        self.assertEqual(self.run_(self.two), (1, 0, 0, 0))
+        self.assertEqual({p.read_bytes() for p in (self.two.data/"Saves").rglob("*.srm")}, {save(3)})
+        self.assertEqual(self.run_(self.one), (0, 1, 0, 1))
+        self.assertEqual(self.path(self.one, CLOCKED, MGBA).read_bytes(), save(2))
+
+
+class Choices(Base):
+    def test_the_list(self):
+        self.assertEqual(MORE["GB"], ("mgba",))
+        self.assertEqual(MORE["MS"], ("genesis_plus_gx", "picodrive"))
+        for folder, cores in MORE.items():
+            self.assertIn(folder, ROUTES)
+            self.assertNotIn(ROUTES[folder][0], cores)
+            for core in cores:
+                self.assertIn(core, engine.EMULATORS)
+        script = self.top/"run-content.sh"
+        script.write_text("nothing\n")
+        self.assertEqual(engine.other_cores(script), {})
+        script.write_text("\nother_cores() {\n\tcase $1 in\n\t\tGB) printf mgba ;;\n\tesac\n}\n")
+        with self.assertRaises(ValueError):
+            engine.other_cores(script)      # never silently without them
+
+    def test_the_usual_one_stays_the_usual_one(self):
+        """In a store Game.srm is the usual emulator's. If a build makes another one the
+        usual, stores and agreed.json need a step that renames first (docs/SYNC.md)."""
+        self.assertEqual({folder: ROUTES[folder][0] for folder in MORE}, {
+            "GB": "gambatte", "GBC": "gambatte", "MD": "genesis_plus_gx", "SEGACD": "genesis_plus_gx",
+            "MS": "gearsystem", "GG": "gearsystem", "MAME": "mame2003_plus", "FBNEO": "fbneo", "CPS1": "fbneo",
+            "CPS2": "fbneo", "NEOGEO": "fbneo"})
+
+    def test_only_emulators_count(self):
+        """The note who ran last, copies beside a save and strange folders are no saves."""
+        card = self.card("a")
+        self.put(card, CLOCKED, save(1), suffix=MGBA)
+        path = self.path(card, CLOCKED, MGBA)
+        path.with_name("Block Drop.srm.bird-1").write_bytes(save(2))
+        path.with_name("Block Drop.bird-1.srm").write_bytes(save(2))
+        for place in (".cores", "tgbdual_p2", "mgba"):
+            note = card.data/"Saves"/place/CLOCKED
+            note.mkdir(parents=True)
+            (note/"Block Drop.srm").write_bytes(save(3))
+        (card.data/"Saves/.cores/GB/Other.gb").write_text("mgba\n")
+        self.assertEqual([(i.title, i.suffix, i.core, i.here) for i in card.saved()],
+                         [(CLOCKED, MGBA, "mgba", engine.md5(save(1)))])
+
+    def test_a_game_with_such_a_name(self):
+        """Game.mgba.gb owns Game.mgba.srm. mGBA's save of Game.gb stays here then."""
+        odd = "GB/Block Drop.mgba.gb"
+        card = self.card("a", (CLOCKED, odd))
+        self.assertEqual(card.save_of("GB", "Block Drop.mgba.srm"), (odd, ".srm"))
+        self.assertTrue(card.alone(card.item(odd, ".srm")))
+        self.assertTrue(card.alone(card.item(CLOCKED, ".srm")))
+        self.assertFalse(card.alone(card.item(CLOCKED, MGBA)))
+        card = self.card("b", (CLOCKED,))
+        self.assertEqual(card.save_of("GB", "Block Drop.mgba.srm"), (CLOCKED, MGBA))
+        self.assertIsNone(card.save_of("GB", "Block Drop.picodrive.srm"))
+        self.assertIsNone(card.save_of("GB", "Block Drop.mgba.rtc"[:-4]))
+
+    def test_older_saves_go_back_to_their_emulator(self):
+        card = self.card("a")
+        for suffix, first in ((".srm", 100), (MGBA, 200)):
+            for n in range(engine.KEEP + 3):
+                self.put(card, CLOCKED, save(first + n), suffix=suffix)
+                card.replace(card.look(card.item(CLOCKED, suffix)), save(first + 50), 1e9)
+        # Each emulator has 20 of its own.
+        names = [name for name, _, _ in card.copies(CLOCKED)]
+        self.assertEqual({s: sum(card.kept_suffix(n) == s for n in names) for s in (".srm", MGBA)},
+                         {".srm": engine.KEEP, MGBA: engine.KEEP})
+        name = next(n for n in names if (card.kept/CLOCKED/n).read_bytes() == save(210))
+        card.restore(CLOCKED, name)
+        self.assertEqual(self.path(card, CLOCKED, MGBA).read_bytes(), save(210))
+        self.assertEqual(self.path(card, CLOCKED).read_bytes(), save(150))
+        card.more = {}
+        with self.assertRaisesRegex(ValueError, "no mGBA"):
+            card.restore(CLOCKED, name)
+        self.assertEqual(self.path(card, CLOCKED).read_bytes(), save(150))
 
 
 class Rules(unittest.TestCase):
@@ -128,13 +250,15 @@ class SecondCard(Base):
 
 
 class Replace(Base):
-    def cuts(self, exfat):
+    def cuts(self, exfat, title=GAME, suffix=".srm"):
         """Run a replacement, cut before and after every change to the disk."""
         old, new, step = save(1), save(2), 0
         while True:
             card = self.card(f"cut-{exfat}-{step}")
-            self.put(card, GAME, old, b"old clock")
-            item = card.look(card.item(GAME, ".srm"))
+            self.put(card, title, old, b"old clock", suffix)
+            if suffix != ".srm":
+                self.put(card, title, save(3), b"usual clock")
+            item = card.look(card.item(title, suffix))
             count = [0]
             real = {n: getattr(os, n) for n in ("write", "fsync", "replace", "rename", "unlink", "utime")}
 
@@ -165,9 +289,9 @@ class Replace(Base):
             finally:
                 for name in real:
                     setattr(os, name, real[name])
-            path = self.path(card, GAME)
+            path = self.path(card, title, suffix)
             # At any moment: the old or new save is whole, or finish() has all it needs.
-            after = engine.Card(card.data, ROUTES, INDEX, card.home, card.run)
+            after = engine.Card(card.data, ROUTES, INDEX, card.home, card.run, more=MORE)
             after.finish()
             data = path.read_bytes()
             self.assertIn(data, (old, new), f"step {step}")
@@ -175,9 +299,12 @@ class Replace(Base):
                 self.assertIn(old, self.kept(card), f"step {step}: old save not kept")
                 self.assertEqual(path.with_suffix(".rtc").read_bytes(), b"new clock")
             self.assertFalse((card.home/"replacing.json").exists())
-            again = after.look(after.item(GAME, ".srm"))
+            again = after.look(after.item(title, suffix))
             after.replace(again, new, 1e9)
             self.assertEqual(path.read_bytes(), new)
+            if suffix != ".srm":            # the usual emulator's was never touched
+                usual = self.path(card, title)
+                self.assertEqual((usual.read_bytes(), usual.with_suffix(".rtc").read_bytes()), (save(3), b"usual clock"))
             if done:
                 return step
             step += 1
@@ -187,6 +314,10 @@ class Replace(Base):
 
     def test_a_cut_while_exfat_swaps(self):
         self.assertGreater(self.cuts(True), 20)
+
+    def test_a_cut_with_another_emulator(self):
+        self.assertGreater(self.cuts(False, CLOCKED, MGBA), 20)
+        self.assertGreater(self.cuts(True, CLOCKED, MGBA), 20)
 
     def test_progress_after_a_cut_stays(self):
         card = self.card("a")
@@ -378,8 +509,10 @@ class Lab:
 
     def add(self, rom, data, device, slot="autosave", core="mgba", suffix=".srm", name=None, digest=True):
         number = len(self.saves) + 1
-        self.saves.append({"id": number, "rom_id": rom, "slot": slot, "emulator": core, "file_name": name or f"x{suffix}",
-                           "file_extension": suffix[1:], "file_size_bytes": len(data), "missing_from_fs": False,
+        name = name or f"x{suffix}"
+        self.saves.append({"id": number, "rom_id": rom, "slot": slot, "emulator": core, "file_name": name,
+                           # Its own pattern, backend/models/base.py: "mgba.srm" of Game.mgba.srm.
+                           "file_extension": re.search(r"\.(([a-z]+\.)*\w+)$", name)[1], "file_size_bytes": len(data), "missing_from_fs": False,
                            "content_hash": engine.digest(suffix, data) if digest else None,
                            "updated_at": f"2026-02-01T00:{number // 60:02}:{number % 60:02}Z"})
         self.bytes[number] = data
@@ -399,7 +532,7 @@ class Lab:
                          f"{stem} [2026-02-01_00-00-00]{dot}{suffix}"),)
 
 
-class Server(Base):
+class Server(Emulators, Base):
     def setUp(self):
         super().setUp()
         os.environ["no_proxy"] = "*"
@@ -427,11 +560,35 @@ class Server(Base):
         self.assertEqual(self.path(self.two, GAME).read_bytes(), save(1))
         self.assertEqual(self.path(self.two, CLOCKED).with_suffix(".rtc").read_bytes(), b"clock")
         # The clock must never look like a save to another client.
-        self.assertEqual({s["slot"] for s in self.lab.saves if s["file_extension"] == "rtc"}, {"birdos-clock"})
+        self.assertEqual({s["slot"] for s in self.lab.saves if s["file_name"].endswith(".rtc")}, {"birdos-clock"})
         self.put(self.two, GAME, save(3))
         self.assertEqual(self.run_(self.two, [GAME]), (1, 0, 0, 0))
         self.assertEqual(self.run_(self.one), (0, 1, 0, 1))
         self.assertIn(save(1), self.kept(self.one))
+
+    def test_other_clients_still_find_the_usual_save(self):
+        """They take the newest of the slot "autosave", whichever emulator is named."""
+        self.put(self.one, CLOCKED, save(1), b"clock")
+        self.run_(self.one)
+        self.put(self.one, CLOCKED, save(2), b"clock", MGBA)
+        self.run_(self.one)
+        self.assertEqual([(s["slot"], s["emulator"]) for s in self.lab.saves], [
+            ("autosave", "gambatte"), ("birdos-clock", "gambatte"),
+            ("birdos-save-mgba", "mgba"), ("birdos-clock-mgba", "mgba")])
+        # A yes to another emulator's save was for the usual one's place only.
+        self.lab.add(3, save(3), "phone", core="sameboy")
+        sync = self.sync(self.one)
+        sync.answer(sync.run().asked[0], False)
+        self.lab.add(3, save(4), "phone", core="sameboy", slot="birdos-save-mgba")
+        self.assertEqual([i.why for i in self.sync(self.one).run().asked], ["other core"])
+
+    def test_a_name_with_two_dots(self):
+        """RomM 5.5.2 puts its date before .srm. A server that leaves the name whole
+        calls all of "mgba.srm" the extension."""
+        save_ = self.lab.add(3, save(1), "phone", slot="birdos-save-mgba", name="Block Drop.mgba.srm")
+        self.assertEqual(save_["file_extension"], "mgba.srm")
+        self.assertEqual(self.run_(self.one), (0, 1, 0, 0))
+        self.assertEqual(self.path(self.one, CLOCKED, MGBA).read_bytes(), save(1))
 
     def test_both_changed(self):
         for mine in (True, False):

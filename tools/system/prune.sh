@@ -80,7 +80,7 @@ drop 'keymap tools' usr/bin/chvt usr/bin/deallocvt usr/bin/dumpkeys usr/bin/fgco
     usr/bin/getkeycodes usr/bin/kbd* usr/bin/loadkeys usr/bin/loadunimap usr/bin/mapscrn \
     usr/bin/openvt usr/bin/psf* usr/bin/setkeycodes usr/bin/setleds usr/bin/setmetamode \
     usr/bin/setvtrgb usr/bin/showconsolefont usr/bin/showkey usr/bin/unicode_*
-drop 'Bluetooth test tools' usr/bin/bluemoon usr/bin/btattach usr/bin/hex2hcd usr/bin/isotest \
+drop 'Bluetooth test tools' usr/bin/bluemoon usr/bin/btattach usr/bin/btmon usr/bin/hex2hcd usr/bin/isotest \
     usr/bin/l2ping usr/bin/l2test usr/bin/mpris-proxy usr/bin/rctest
 drop 'PipeWire test tools' usr/bin/spa-* usr/bin/pw-cat usr/bin/pw-play usr/bin/pw-record \
     usr/bin/pw-midi* usr/bin/pw-dsdplay usr/bin/pw-encplay usr/bin/pw-reserve usr/bin/pw-dot \
