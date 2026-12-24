@@ -259,7 +259,7 @@ unless it says measured.
    - Late code needs a checksum of its own before anything in it runs, and reads of constants inside it wait like jumps into it.
 4. **BIRD and the data partition as two lines** instead of one, 30 to 50 ms to applications
    ([study](APPS_READY_PATH.md#what-could-change-ranked)). After build 18's marks from A, which show what is left there.
-   [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer.
+   [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer. The two lines are written, off, and pass in the emulator, which can't show their gain.
 5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
    the full second attempt must stay at 400 kHz.
 6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so dani.
@@ -270,7 +270,7 @@ unless it says measured.
   for build 18. A start from memory can't show it, so it shows only once 18 is installed.
 - **`fw_devlink=off`, about 8 ms.** One word on the command line, tried on A from memory in build 18's slot, after 18's own eight
   starts. It goes in only if the device numbers and HDMI stay the same, and suspend order and unused supplies have been looked at.
-- **A device tree without disabled nodes and `__symbols__`, 6 to 8 ms.** Here, after `next-b`, because `bird-boot`'s edits and the overlays use the tree.
+- **A device tree without disabled nodes and `__symbols__`, about 3 ms in the emulator** instead of the 6 to 8 estimated. Written, off. On A after `next-b`, because `bird-boot`'s edits and the overlays use the tree.
 - **Pin interrupts on demand and work in the wait for the power chip, about 5 ms each.** Dot, after the kernel split's step 2.
 - Not waiting for all page records, 10 to 15 ms: last, it has the highest risk.
 
