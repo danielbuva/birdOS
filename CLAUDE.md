@@ -28,6 +28,8 @@ only what the task needs:
 | App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
 | Clock, calendar, alarms and timer; calculator; the command line; the photo viewer; button shortcuts; game picture | [clock](apps/clock/README.md), [calculator](apps/calculator/README.md), [terminal](apps/terminal/README.md), [photos](apps/photos/README.md), [shortcuts](apps/shortcuts/README.md), [picture](apps/picture/README.md) |
 | Bezels, scanlines and LCD grid: the display plane, what it costs, checks | [PICTURE_FRAMES](docs/PICTURE_FRAMES.md) |
+| Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
+| A picture of one's own behind the menu at start | [START_PICTURE](docs/START_PICTURE.md) |
 | File transfer, the file browser, and Wi-Fi or a phone form for an app's job | [TRANSFER](docs/TRANSFER.md) |
 | SSH and SFTP from a computer: the safety design | [REMOTE_ACCESS](docs/REMOTE_ACCESS.md) |
 | Web browser: WPE WebKit, its buttons and its closed box | [browser](apps/browser/README.md) |

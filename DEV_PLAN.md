@@ -201,6 +201,9 @@ kernel start cuts and page records, the first game's files read ahead, saves wri
 an [exFAT fix](docs/ALPHA.md#what-blocks-each-release) for a save lost in a power cut, the charge limit while
 switched off, [games on a second card](docs/SECOND_CARD.md) and [added themes](docs/FRONTENDS.md).
 
+**For build 20**, host-tested and on no unit: [screen colours](apps/screen/README.md) and [battery history](apps/battery/README.md)
+(apps), and [a picture of one's own behind the menu](docs/START_PICTURE.md).
+
 **What is running:** start-up work ([BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work), with three cloud
 studies: Linux starting while the card still copies, apps ready sooner, and
 [four Linux cuts before the menu](docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), written, off, waiting for A), [heavy and light games](docs/GAMING_STACK.md#resume-here), and a comparison of the save and
