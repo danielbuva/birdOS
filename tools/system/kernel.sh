@@ -179,6 +179,12 @@ delay_test=0
 if [ "$delay_test" = 1 ]; then
     recipe_patch "$recipe/bird-delay.patch" -p1 --fuzz=0
 fi
+# Test kernels only, in no build: one line in the log says how long each part takes
+# before Linux's own clock runs (docs/LINUX_BEFORE_MENU.md#where-the-time-goes).
+early_marks=0
+if [ "$early_marks" = 1 ]; then
+    recipe_patch "$recipe/early-marks.patch" -p1 --fuzz=0
+fi
 # Slow code in Linux's own start, written again with the same results: matching
 # drivers to devices, texts of events nobody listens to, page records, names in
 # the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).

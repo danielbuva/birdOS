@@ -45,6 +45,8 @@ million instructions (G) about 6 million search the flat device tree, 4.2
 million write page records for the first 128 MB, 2.5 million compare
 `compatible` strings, 0.6 million sum the tree and 0.6 million sort jump
 labels. Row 4 takes about 4 of the 27 ms (E).
+A test kernel with `early_marks=1` in `kernel.sh` prints where these 27 ms go: `dmesg | grep bird_marks`, thirteen points in
+microseconds since Linux's first instruction. It works in the emulator. No unit has run it.
 
 After it, on A with build 15's kernel (M, medians of 20 starts, ranges about
 ±1 ms; the driver names between two messages come from the emulator):

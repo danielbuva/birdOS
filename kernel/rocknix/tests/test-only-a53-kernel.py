@@ -29,7 +29,7 @@ for path in sorted(TRIM.glob("expected/tier*.config")):
         assert found and (found[1] or "n") == before, (path.name, symbol)
 
 for switch, step in (("only_a53", "bird-only-a53.config"), ("zstd_registers", "zstd-registers.patch"),
-                     ("delay_test", "bird-delay.patch")):
+                     ("delay_test", "bird-delay.patch"), ("early_marks", "early-marks.patch")):
     assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0"], switch
     before, trial = RECIPE.split(f'if [ "${switch}" = 1 ]; then', 1)
     trial, after = trial.split("\nfi\n", 1)
