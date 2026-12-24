@@ -70,9 +70,6 @@ static void bird_menu_rows(const struct menu_host *m, const settings_t *settings
 #if __has_include("bird-zoom.h")
    menu_row(m, "zoom", "ZOOM", bird_zoom_name(&bird_zoom), "<", "MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT");
 #endif
-#if __has_include("bird-zoom.h")
-   menu_row(m, "zoom", "ZOOM", bird_zoom_name(&bird_zoom), "<", "MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT");
-#endif
    menu_row(m, "reset", "RESTART GAME", "", "!", "WHAT ISN'T SAVED IN THE GAME IS LOST");
    menu_row(m, "settings", "ALL SETTINGS", "", "", "PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS");
    menu_send(m, "go");
@@ -100,14 +97,6 @@ static void bird_menu_turn(settings_t *settings, const char *id, int by)
       const char *content = path_get(RARCH_PATH_CONTENT);
       int levels = (int)ARRAY_SIZE(bird_stats_names);
       bird_stats_set(content, (bird_stats_level(content) + by + levels) % levels, true);
-      return;
-   }
-#endif
-#if __has_include("bird-zoom.h")
-   if (!strcmp(id, "zoom"))
-   {
-      if (bird_zoom_word(&bird_zoom, by < 0 ? "back" : "next"))
-         video_driver_apply_state_changes();
       return;
    }
 #endif

@@ -5,7 +5,7 @@ The driver's real register writes go to a pretend encoder that stores its blocks
 as they are, the recorder's own code puts them into a ring, and the saver makes
 the file. ffmpeg then has to find every picture, exactly, at its time, and the
 sound beside it. The colours and the real encoder need a unit."""
-import array, os, pathlib, shutil, subprocess, sys, tempfile
+import array, os, pathlib, shutil, subprocess, sys, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 TESTS = ROOT / "kernel/rocknix/tests"
@@ -149,10 +149,34 @@ with tempfile.TemporaryDirectory() as tmp:
 
     import fcntl
     run(tmp / "host", ring, "short")
-    with open(ring) as held:
+    with open(ring.parent / "save.lock", "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
         assert save() == 2
-    print("ok - a second press while one is being written")
+    print("ok - a second press while one is being written, in this game or the next")
+
+    # After the game nobody else would list it in Watch.
+    lister = tmp / "python3"
+    lister.write_text(f"#!/bin/sh\necho \"$1\" >{tmp}/listed\n")
+    lister.chmod(0o755)
+    text = (ROOT / "tools/system/bird-clip-save.c").read_text().replace('"/usr/bin/python3"', f'"{lister}"')
+    (tmp / "after.c").write_text(text)
+    group = tmp / "group"
+    group.mkdir()
+    (group / "cgroup.procs").touch()
+    run(CC, *WARN, *paths, f'-DCLIP_GROUP="{group}"', '-DLIBRARY_INDEX="index"', "-o", tmp / "after", tmp / "after.c",
+        *libs.stdout.split())
+    for playing in (True, False):
+        (tmp / "osd").write_text("none\n") if playing else (tmp / "osd").unlink()
+        run(tmp / "host", ring, "short")
+        assert subprocess.run([tmp / "after"], timeout=10).returncode == 0
+        end = time.time() + 20
+        while time.time() < end and not (ring.parent / "saved" if playing else tmp / "listed").exists():
+            time.sleep(0.05)
+        time.sleep(0.2)
+        assert (ring.parent / "saved").exists() == playing and (tmp / "listed").exists() != playing
+        (ring.parent / "saved").unlink(missing_ok=True)
+        assert (group / "cgroup.procs").read_text() == "0", "it stays in the game's group"
+    print("ok - it leaves the game's group, and Watch gets it with the game open or over")
 
     average, worst, calm = map(int, run(tmp / "host", "rate").split())
     assert average < 400000 * 1.1 and worst < 44 and calm == 22, (average, worst, calm)

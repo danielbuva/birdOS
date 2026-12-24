@@ -43,6 +43,13 @@
 #ifndef CLIP_OSD
 #define CLIP_OSD "/run/bird/osd-target"
 #endif
+#ifndef CLIP_GROUP
+#define CLIP_GROUP "/sys/fs/cgroup/system.slice/bird-clip.scope"
+#endif
+#ifndef LIBRARY_INDEX
+#define LIBRARY_INDEX "/flash/bird/bird-library-index.py"
+#endif
+#define CLIP_LOCK CLIP_DIR "/save.lock"
 #define KEEP_FREE (16 << 20) /* for saves */
 #define SECOND 1000000000LL
 
@@ -258,6 +265,34 @@ static bool settle(const char *path, int flags)
     return ok;
 }
 
+#ifndef CLIP_STAY
+/* The in-game menu starts this from inside the game's group, which has to be
+ * empty before the menu comes back: a group of its own, or the way out of the
+ * game waits for the clip, or ends it. */
+static void leave_game(void)
+{
+    mkdir(CLIP_GROUP, 0755);
+    int fd = open(CLIP_GROUP "/cgroup.procs", O_WRONLY | O_CLOEXEC);
+    if (fd < 0 || write(fd, "0", 1) != 1)
+        fprintf(stderr, "bird-clip-save: no group of its own\n");
+    if (fd >= 0)
+        close(fd);
+}
+#endif
+
+/* Watch gets it. The supervisor looks for the word as a game ends, after the
+ * game's owner has removed CLIP_OSD. When that is over already this does it. */
+static void list_clip(void)
+{
+    close(open(CLIP_SAVED, O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
+#ifndef CLIP_STAY
+    if (access(CLIP_OSD, F_OK) && access("/storage/bird-data/Bird/dev/no-library-index", F_OK) &&
+        !unlink(CLIP_SAVED))
+        execl("/usr/bin/python3", "python3", LIBRARY_INDEX, "--pause-while",
+              "/run/bird/content-runner-*.state", "/storage/bird-data", (char *)NULL);
+#endif
+}
+
 int main(void)
 {
     char name[512];
@@ -266,8 +301,10 @@ int main(void)
     int fd = open(CLIP_RING, O_RDONLY | O_CLOEXEC);
     if (fd < 0)
         return 1;
-    /* Held until the child is through, so a second press can't make two. */
-    if (flock(fd, LOCK_EX | LOCK_NB))
+    /* Held until the child is through, so a second press can't make two, nor one
+     * in the next game, whose ring is another file. */
+    int lock = open(CLIP_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB))
         return 2;
     const struct clip_ring *ring = mmap(NULL, sizeof(*ring), PROT_READ, MAP_SHARED, fd, 0);
     clip = mmap(NULL, sizeof(*clip), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -294,6 +331,7 @@ int main(void)
     if (pid)
         return pid < 0;
     setsid();
+    leave_game();
 #endif
     setpriority(PRIO_PROCESS, 0, 19);
     sched_setscheduler(0, SCHED_IDLE, &(struct sched_param){0});
@@ -301,9 +339,8 @@ int main(void)
     /* A name that is there is a whole file: written, on the card, then named. */
     if (write_file(&c, PART) && settle(PART, O_RDWR) && !rename(PART, name) &&
         settle(CLIPS, O_RDONLY | O_DIRECTORY)) {
-        /* The supervisor lists it in Watch once the game has ended. */
-        close(open(CLIP_SAVED, O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
         say("CLIP SAVED");
+        list_clip();
         return 0;
     }
     unlink(PART);

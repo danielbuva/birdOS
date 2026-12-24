@@ -57,7 +57,7 @@ static volatile uint32_t *panel;
 static short dirty_from[KIT_H], dirty_to[KIT_H];
 static bool dirty, qr_shown;
 static void (*on_show)(void);
-static bool grab_wanted;
+static bool grab_wanted, grabbed;
 
 /* ---- Drawing ---- */
 
@@ -609,7 +609,7 @@ void kit_close(void)
     kit_show();
     if (panel)
         kit_light();
-    grab_wanted = false;
+    grab_wanted = grabbed = false;
     outer_wait = NULL;
     if (panel)
         munmap((void *)panel, sizeof(canvas));
@@ -769,9 +769,10 @@ static void try_grab(void)
 {
     if (!nothing_held() || ioctl(pad, EVIOCGRAB, 1))
         return;
-    if (nothing_held())
+    if (nothing_held()) {
         grab_wanted = false;
-    else
+        grabbed = true;
+    } else
         ioctl(pad, EVIOCGRAB, 0);
 }
 
@@ -806,6 +807,13 @@ static void pad_event(const struct input_event *e)
     }
 }
 
+static bool in_standby(void)
+{
+    char path[256];
+    snprintf(path, sizeof(path), "%s/standby.state", KIT_RUN);
+    return !access(path, F_OK);
+}
+
 /* Reads one device's next events. False: it is gone. */
 static bool fill_queue(int fd, int source)
 {
@@ -816,15 +824,15 @@ static bool fill_queue(int fd, int source)
         return false;
     queued = (int)(n / (ssize_t)sizeof(*queue));
     queue_at = 0;
+    /* Standby takes the buttons from everybody, but not from who has them alone:
+     * what is pressed in a bag does nothing here. */
+    if (!source && grabbed && in_standby()) {
+        queue[0] = (struct input_event){ .type = EV_SYN, .code = SYN_DROPPED };
+        queue[1] = (struct input_event){ .type = EV_SYN, .code = SYN_REPORT };
+        queued = 2;
+    }
     queue_source = source;
     return true;
-}
-
-static bool in_standby(void)
-{
-    char path[256];
-    snprintf(path, sizeof(path), "%s/standby.state", KIT_RUN);
-    return !access(path, F_OK);
 }
 
 /* Tells when standby ends, or when something else lit the panel. */

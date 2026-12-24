@@ -29,6 +29,9 @@ is on the screen where it lies, so nothing copies it and the game is never asked
   owner (`bird-run.h`) ends the recorder and waits for it before the menu starts, 200 ms at most and 200 ms more after a KILL. One
   that is stuck in the driver even then is left behind, and `/run/bird/clip-stuck` keeps clips off until a restart.
 - **Watch:** the saver leaves `/run/bird/clip/saved`, and the supervisor then renews the list behind the menu.
+  A clip that is ready only after the game has ended is listed by the saver itself.
+- **The saver has a group of its own**, `bird-clip.scope`. In the game's group the menu would wait for the clip, and
+  leaving the game with Select and Start would end it. One is written at a time, also across two games (`clip/save.lock`).
 - **At least 16 MB stay free** for saves. Below that the saver says NO ROOM FOR A CLIP.
 
 ### Why not from the buttons
@@ -61,7 +64,7 @@ cost a frame, and only a unit can show it.
 
 - [`test-clip.py`](../kernel/rocknix/tests/test-clip.py): the driver's real register writes go to a pretend encoder,
   the recorder's code fills the ring, the saver writes the file, ffmpeg reads it. Every picture is exact and at its time,
-  sound within 3 ms. Also a ring that went round, a still picture, no sound, too little, a second press.
+  sound within 3 ms. Also a ring that went round, a still picture, no sound, too little, a second press in the same game or the next, an end after the game's.
 - Linux 7.0.11 for ARM in QEMU, with its virtual display and the same pretend encoder in the driver: 2,459 pictures of a
   test game, none late, with the recorder on and off. The game owned the display although the recorder came first. A hold of three seconds
   was cut out, and time followed the pictures within one refresh. The console's picture came back when the recorder had ended.

@@ -4,6 +4,7 @@ the way out. A stand-in plays the host. Needs Linux and a compiler; the guide's 
 come from the network once, without them the menu is tried without its guide row."""
 import os
 import pathlib
+import re
 import shutil
 import signal
 import socket
@@ -190,6 +191,40 @@ class Menu(unittest.TestCase):
             host.hear()
         host.press("a")
         self.assertEqual(host.hear(), ["pick", "reset"])
+        host.end()
+
+    def test_no_row_twice(self):
+        rows = re.findall(r'menu_row\(m, "([^"]+)"', (ROOT / "tools/system/bird-menu.h").read_text())
+        self.assertIn("zoom", rows)
+        self.assertEqual(rows.count("zoom"), 1)
+
+    def test_a_bag_presses_nothing(self):
+        """Standby can't take the buttons from a menu that has them alone, and its
+        presses arrive at the wake: none may act, whatever was held."""
+        host = Host(PROGRAMS[self.guide])
+        shim = host.folder / "grab.so"          # the pad here is a pipe, which has no grab
+        shim.with_suffix(".c").write_text(
+            "#include <stdarg.h>\n#include <sys/ioctl.h>\n#include <linux/input.h>\n#include <sys/syscall.h>\n"
+            "#include <unistd.h>\nint ioctl(int fd, unsigned long what, ...) { va_list a; va_start(a, what);"
+            " void *p = va_arg(a, void *); va_end(a);"
+            " return what == EVIOCGRAB || (what >> 8 & 0xff) == 'E' && (what & 0xff) == 0x18 ? 0 : (int)syscall(SYS_ioctl, fd, what, p); }\n")
+        subprocess.run([CC, "-shared", "-fPIC", "-o", shim, shim.with_suffix(".c")], check=True)
+        host.environment["LD_PRELOAD"] = str(shim)
+        host.open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        state = host.folder / "standby.state"
+        state.touch()
+        host.press("down", "right", "a", "b")
+        os.write(host.pad, struct.pack("<qqHHi", 0, 0, 1, 314, 1) + bytes(24))
+        host.press("start")
+        with self.assertRaises(TimeoutError):
+            host.socket.settimeout(0.3)
+            host.hear()
+        self.assertEqual(host.injected(), [])
+        state.unlink()
+        host.press("down", "right")             # awake again, and still at the first row
+        self.assertEqual(host.hear(), ["right", "save"])
         host.end()
 
     def test_quit_is_select_and_start(self):

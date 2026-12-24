@@ -49,6 +49,9 @@ Menu + Y showed RetroArch's speed before. With this menu that has a row of its o
 **All settings** opens RetroArch's own full menu, so every option of every core is there and none can go
 stale in a copy. Drawing its entries in our look is possible later, from RetroArch's own list.
 
+**Asleep, a press does nothing.** Standby takes the buttons from everybody, but it can't take them from this menu,
+which has them alone. So the kit drops what arrives while `/run/bird/standby.state` exists.
+
 ## Adding a row
 
 * **In every game:** `own_rows()` in `game-menu.c`, and what A does beside `"guide"` and `"clip"` there.
