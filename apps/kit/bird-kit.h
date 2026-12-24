@@ -112,6 +112,8 @@ void kit_text(int x, int y, int scale, uint32_t color, const char *text);
 void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *text);
 void kit_text_right(int right, int y, int scale, uint32_t color, const char *text);
 void kit_text_center(int y, int scale, uint32_t color, const char *text);
+/* n sixteenths of a colour over another one, for something dimmer than KIT_QUIET. */
+uint32_t kit_mix(uint32_t color, uint32_t behind, int n);
 /* What the buttons do, small: "A OPEN   L1 R1 NEXT   B BACK", two spaces or more between
  * them. A button's name at the front stands on a button. behind is the colour it is drawn
  * over. As wide as kit_text at scale 2, and 5 pixels higher and lower. kit_help uses it. */
