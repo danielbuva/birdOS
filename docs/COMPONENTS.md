@@ -407,7 +407,7 @@ portmaster-runtime, which waits for task 44.
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 15 | ≈0.0 MB | 15 |
+| ours | 14 | ≈0.0 MB | 14 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
 | part | 30 | ≈476 MB | 4 |
@@ -431,7 +431,6 @@ portmaster-runtime, which waits for task 44.
 | bird-phone | ? | An app or the store, for its own job | ours | Wi-Fi for a job and the form on the phone |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
-| Menu languages | ? | The menu, only when another language is chosen | ours | Its words, 2 KB each |
 | Import saves | 0.0 MB | Manage > Content > Saves | part | Already the save-import part |
 | Core identities, first-use copy | ? | Each RetroArch launch; first start of a card | ours | One small read for each core; seeds settings |
 

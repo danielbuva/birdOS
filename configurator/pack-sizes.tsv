@@ -51,3 +51,20 @@ python	18170628	684
 save-import	36369	3
 usb-host	1565624	16
 wifi	8707076	15
+# The cores added 2026-12-24 are cross-compiled with the cloud's gcc, not yet from a SYSTEM.
+core-81	474619	2
+core-arduous	203536	2
+core-atari800	1002721	2
+core-beetle-supergrafx	3803217	2
+core-freechaf	134981	2
+core-hatari	3516139	2
+core-jaxe	68742	2
+core-nxengine	918937	2
+core-o2em	363955	2
+core-prboom	3792641	2
+core-px68k	1432859	2
+core-sameduck	135311	2
+core-tyrquake	966733	2
+core-uzem	139274	2
+core-vircon32	1317079	2
+core-wasm4	199856	2

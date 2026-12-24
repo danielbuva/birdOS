@@ -862,5 +862,254 @@
     "patches": [],
     "restriction": "non-commercial",
     "sha256": "2f91938caf7e431e0668d7d6f27d5a883e6cd42cb74cb9335cd09786014ca5e8"
+  },
+  "core/jaxe.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/jaxe.tgz:LICENSE, sha256:377943d2666977d476532c5ae19ca14b6d5d223d20e94daffba67b7993b5273a",
+      "core/jaxe.tgz:fonts/license.txt, sha256:5bf8b8f7cc1551fb89c4ee95a26a5a2aa99a385b99a4c0dea9e31a0608ec5cb0"
+    ],
+    "license": "MIT",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "66e8336f4262e67a7ff63d7a371f33b1e3dfef727049779dd12163250aa9cb44"
+  },
+  "core/arduous.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/arduous.tgz:COPYING, sha256:3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    ],
+    "license": "GPL-3.0-or-later; links simavr GPL-3.0",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "429260d32caea678cb9429f4e5107d0886511645048e950dad6e82fae61e762d"
+  },
+  "core/wasm4.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/wasm4.tgz:LICENSE.txt, sha256:57dece2bb0324db24532eba37aa2f9103e2f7f96bfbfea535358bf66ba5a1f1b"
+    ],
+    "license": "ISC",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "4e339ed3f4c2d08f47c6a40cedee51190e53a830d7074a2aebdd874d3b9b6947"
+  },
+  "core/sameduck.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/sameduck.tgz:LICENSE, sha256:429744ec081f13c856b1ed9726a591d7d6c2151a371601c004e110b28d0bf237"
+    ],
+    "license": "MIT/Expat (SameBoy)",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "101bd2876c0b6c63abc91b3971fa1c203c955d4a86a5c54ce6172ee5ab729456"
+  },
+  "core/prboom.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/prboom.tgz:COPYING, sha256:1cba07ce0f6d1366d84b7cc62b76966ba79075e5f379c1e230c3ff0635fa789f",
+      "core/prboom.tgz:deps/fluidlite/LICENSE, sha256:a5564e99fd7f49e1344152a8c5bc1d420d5f973b30e010946764db0b5b9e668c"
+    ],
+    "license": "GPL-2.0-or-later; FluidLite LGPL-2.1-or-later; prboom.wad compiled in",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "36a069cf09053388d719e2694a509cb8d2d152137b66adbef8fccba8373f8879"
+  },
+  "core/hatari.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/hatari.tgz:readme.txt, sha256:ce87474a5f49b500e8e13b90a4684bdf758747b6476f66e93820da161374c974",
+      "core/hatari.tgz:gpl.txt, sha256:ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6"
+    ],
+    "license": "GPL-2.0-or-later; no TOS ROM included",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "f45c64793a082f1d5a33cb32560276cfd32945912c958066e422f819489817d8"
+  },
+  "core/px68k.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/px68k.tgz:COPYING, sha256:61e0922747762a12e88a47ab66ef4ed026148361900440086b4863145973a374",
+      "core/px68k.tgz:README.MD, sha256:0ea6c97c1718b17eb766690538b86585ec38f7b0815436a47e1045b45496888b"
+    ],
+    "license": "GPL-2.0 text shipped by the libretro fork; origin WinX68k; no BIOS included",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "a7b34f42503ec93d51d99e4a17a68ea7f58ec937fd068096cfe9214e3fe3e99a"
+  },
+  "core/o2em.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/o2em.tgz:COPYING, sha256:4c6b33d7cf4defd77d2e71ca6eae932139367d3a354ff034cffb5268527c0b4d",
+      "core/o2em.tgz:README.md, sha256:b3aaec56bf52a440f4ee07f3b04742956de52c504cc8ad27ff97315ce9071ddf"
+    ],
+    "license": "Artistic-2.0; no BIOS included",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "d69453c179d1a4b63d3f937060bb255c3f02db904e7b2d22ae79042bce3997f1"
+  },
+  "core/freechaf.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/freechaf.tgz:LICENSE, sha256:31d8814725a58fe4f946446f2e72b913b7b17cfc8f9e75c43fe51a1ac594c956"
+    ],
+    "license": "GPL-3.0-or-later; no BIOS included",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "a814911cb293b6102d4106d5addc4e29cda15d20275e3b43a8f6d9c8a80b8fee"
+  },
+  "core/uzem.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/uzem.tgz:avr8.cpp, sha256:89039748d67da4fbb6cad2dda010e0d58ca2deba27a7908e9534e1a5d5ae89e5",
+      "core/uzem.tgz:SDEmulator.cpp, sha256:97396d23a6e40c0ba7f5994019740f84d706efcf3334bd41f9747a117c31745d"
+    ],
+    "license": "MIT file notices; SD emulator MIT",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "b51bc49a11891c97cb98228798de9dcb9d15327f15aac21cab190d184d2e1d68"
+  },
+  "core/vircon32.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/vircon32.tgz:LICENSE.md, sha256:0842026dd8b7ec46c8988e0c112cee5e7a7945f9909f4a8b2afff691322c7c05",
+      "core/vircon32.tgz:embed-binaries/LICENSE, sha256:12680bd1abee94f7f06279d5a1021b4b98e2e4bca22b77163efdababde965c65"
+    ],
+    "license": "BSD-3-Clause; bundled BIOS under its own notice",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX vircon32-lr/patches/0000-fix-opengl.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "b3e59585b778022aba9074652003bc6133404f19003207f07c06c463231e6551"
+  },
+  "core/atari800.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/atari800.tgz:atari800/COPYING, sha256:e6d6a009505e345fe949e1310334fcb0747f28dae2856759de102ab66b722cb4",
+      "core/atari800.tgz:atari800/src/roms/altirraos_800.c, sha256:f4cfbcf6c15c5b1293566bd23ee20ac2b43ff1bfdf1e958fd0e52da8e9903f6b"
+    ],
+    "license": "GPL-2.0-or-later; AltirraOS replacement ROMs under their all-permissive notice",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "475f072f17059a23f402ee2744c00476aba5b7c819b1af3b38c933e45bdf2947"
+  },
+  "core/81.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/81.tgz:LICENSE, sha256:12ac5047f2af0522f06798b1589ffc4599bc29c91f954d7874e0320634e777c0",
+      "core/81.tgz:README.md, sha256:0b59e910381b769c2879236362d88ad4fc34b06063e0d56a5e5a4984f1e9b0d8"
+    ],
+    "license": "GPL-3.0-or-later; Sinclair ROMs included by upstream, permission as for Spectrum ROMs",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "fe8645529ce2140d29d2cad65dc2144bb3a41d858fd23345f85e412081d26aad"
+  },
+  "core/tyrquake.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/tyrquake.tgz:LICENSE.txt, sha256:70402dc11b4b91b2e2b4821592ff9cb31ff2f4c6f3dedae15efde5395c7ee170"
+    ],
+    "license": "GPL-2.0-or-later",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "57d42b71613c092303cf8be817ef3d84c867e3c7ec9d61f06bd890c26d4c15c2"
+  },
+  "core/beetle_supergrafx.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/beetle_supergrafx.tgz:COPYING, sha256:a6996dcf0c334281f734560926e079b2dbbd5b78e81c0ca00a413ec01e1cd2fb"
+    ],
+    "license": "GPL-2.0-or-later Mednafen code",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "7fbe720bd6173bac54e76b1f772b11179a3c5aae0f2d6e14f040df71311e2976"
+  },
+  "core/nxengine.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/nxengine.tgz:nxengine/LICENSE, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    ],
+    "license": "GPL-3.0; no game data included",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "81aa24816218c2fa0ddd0f429aa20e663ed903ff573633be8bc5bc812eeb38b7"
+  },
+  "core/arduous-simavr.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/arduous-simavr.tgz:COPYING, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    ],
+    "license": "GPL-3.0-or-later (simavr)",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "eb142c8125b43d67a42a4aaa3751a9e0a9b07bfad35c6b7fe5650c45304a8860"
+  },
+  "core/wasm4-wasm3.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/wasm4-wasm3.tgz:LICENSE, sha256:c67aa5c0d77ea831c9a9a025fcbdb69d8241da5d7c673243ae34b1a660afcda2"
+    ],
+    "license": "MIT (wasm3)",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "c053196f4076b0649ead668c37f55673350aa2b6437afcf5c2acf43248dbf3c8"
+  },
+  "core/jaxe-libretro-common.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/jaxe-libretro-common.tgz:include/libretro.h, sha256:7e61792e17843954a71bf52b2e88c571baa07436519fa708ed487785a109ceb8"
+    ],
+    "license": "MIT file notices (libretro-common)",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "9451d8775f9660057b4703822b74307550c202773071ee0ff601738d5e1683fa"
+  },
+  "core/freechaf-libretro-common.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/freechaf-libretro-common.tgz:include/libretro.h, sha256:711a1a82dc9afcd2245212aa02952dd1a712c620b9684e2d14c59b486b0d5c8c"
+    ],
+    "license": "MIT file notices (libretro-common)",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "7cdbb699523119146060ded8ba5fd580455e94501747611c15a2eb5bf80da1e7"
   }
 }
