@@ -95,11 +95,11 @@ static long sys_exchange(const char *one, const char *other) {
 static long sync_volume(const char *path) {
     int fd = open(path, O_RDONLY);
     if (fd < 0) return -1;
+    long result = 0;
 #ifdef __linux__
-    long result = syncfs(fd);
-#else
-    long result = fsync(fd);
+    result = syncfs(fd);
 #endif
+    if (result >= 0) result = fsync(fd);
     close(fd);
     return result;
 }
@@ -185,10 +185,13 @@ static int on_fat(const char *path) {
     u64 s[15];
     return call(43, (long)path, (long)s, 0, 0, 0) >= 0 && s[0] == 0x4d44;
 }
+/* syncfs leaves the card's own write cache alone on FAT and exFAT. fsync empties
+ * it, and does nothing on a card without one. */
 static long sync_volume(const char *path) {
     long result, fd = call(56, HERE, (long)path, 0, 0, 0);
     if (fd < 0) return fd;
     result = call(267, fd, 0, 0, 0, 0);
+    if (result >= 0) result = sys_fsync(fd);
     sys_close(fd);
     return result;
 }

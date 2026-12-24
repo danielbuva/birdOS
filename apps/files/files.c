@@ -426,7 +426,7 @@ static int job(int argc, char **argv)
             written++;
     } else
         return 2;
-    if (syncfs(files.root) && !problems)
+    if (files_settle(files.root) && !problems)
         trouble("", "The card didn't take it");
     if (problems > 1)
         printf("end\t%.180s, and %d more\n", problem, problems - 1);

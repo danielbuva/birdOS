@@ -5,8 +5,8 @@ folders in /sys/kernel/irq before the menu. No program on the system reads them.
 /proc/interrupts and /proc/irq stay.
 
 diff -Nru a/kernel/irq/irqdesc.c b/kernel/irq/irqdesc.c
---- a/kernel/irq/irqdesc.c	2026-12-24 02:43:08.204193015 +0000
-+++ b/kernel/irq/irqdesc.c	2026-12-24 02:43:08.205878494 +0000
+--- a/kernel/irq/irqdesc.c
++++ b/kernel/irq/irqdesc.c
 @@ -383,23 +383,11 @@
  		kobject_del(&desc->kobj);
  }

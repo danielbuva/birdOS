@@ -513,7 +513,7 @@ static int adopt_all(void)
         return 1;
     /* The marker must not reach the card before the copies. */
     int fd = open(DATA, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    ok = fd >= 0 && !syncfs(fd);
+    ok = fd >= 0 && !syncfs(fd) && !fsync(fd);  /* syncfs leaves the card's own cache. */
     if (fd >= 0)
         close(fd);
     fd = ok ? open(ADOPTED, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644) : -1;
