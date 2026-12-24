@@ -142,6 +142,23 @@ class Handheld(built.BuildFixture):
         self.assertEqual(u.stored_builds(self.data), ["v1", "v3"])
         self.assertFalse((self.flash/"bird-releases/v2").exists())
 
+    def half_a_description(self, missing):
+        self.copy("v2", 2, 1)
+        self.press(True)
+        self.press(False, True)
+        (self.data/f"Bird/runtime/v2.{missing}").unlink()
+        self.copy("v3", 3, 1)
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v3"), shown)
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v3"])
+        self.assertFalse((self.flash/"bird-releases/v2").exists())
+
+    def test_a_newer_file_after_a_description_without_signature(self):
+        self.half_a_description("build.sig")
+
+    def test_a_newer_file_after_only_a_signature(self):
+        self.half_a_description("build.json")
+
     def test_cancel_changes_nothing(self):
         self.copy("v2", 2, 1)
         before = u.inventory(self.flash), u.inventory(self.data)

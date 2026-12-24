@@ -178,6 +178,25 @@ Wi-Fi before that card goes into any computer.** macOS may check it by itself.
 saves aren't touched. The ways out are going back to the old build with L2+R2, or `offline.py build-repair` from `main`
 under Linux with a card reader. The fix is on `main` and in build 18's commits. `bird-update.py` has no repair.
 
+**Build 18 is signed and installed nowhere. Its power-cut check has not run yet** (2026-12-24, `v0.1.0-alpha.1-i52d1f6b`,
+development key, floor 3). Its source is `52d1f6ba`: `295bf331` plus a line without which the static musl didn't build.
+The kernel, early archive, Dreamcast core and SYSTEM are compiled anew, the rest comes from 17's stages, whose sources did
+not change. In the guest it started in all three variants, with 512, 1024 and 2048 MiB, with four test games and both rows
+of an installed app. `offline.py build-verify` accepts it for four loaders, bird-boot's `1c9d2aa6` included. Eight starts on
+A from memory come before any install.
+
+| Build 18 | SHA-256 |
+| --- | --- |
+| SYSTEM, 285,048,832 bytes | `b3ce2a1745307a1590ea143198b80aaa3b7253a93020d9366049a8a88028e23c` |
+| KERNEL, 5,936,851 bytes | `0d26b559bad1fd82a81de7ac4d326db1f05e06e880ed8313d4b3f0c720cb3f49` |
+| Early archive | `f1bb35edc2316d064ad64fe0b271a29066735175511d0aab1b98614eaffd9302` |
+| The `.birdupdate` file | `8914423a5d045106b5abfdb007d7f6b38ebb3e6993fb1b1d5a9b688299fe1d6b` |
+
+**After an installed app was used, an ordinary power off leaves the games partition marked as not cleanly closed**
+(guest, build 18, both variants; the code is the same in 15 and 17). The app's package stays mounted, so the partition can't
+go read-only. Without an app the mark is gone after the power off. C's log of a refused remount names a port's runtime file, the
+same cause. The writes are synced before that, but the mark never goes away by itself. The fix belongs in build 19.
+
 Order: A, then C. B keeps PaperPlane. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
 and its `-armhf` pair hold its stages and the checked downloads.
 

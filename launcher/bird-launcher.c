@@ -1836,6 +1836,7 @@ static u32 read_setting(u32 index);
  * Quit > Sleep. The setting is read once, when the menu goes dim, and one
  * deadline follows: an idle menu wakes no more often than before. */
 static u64 menu_sleep_ms; /* 0: not planned */
+static u8 menu_slept;     /* a deadline passed while the handheld slept */
 
 static __attribute__((noinline, minsize)) void plan_menu_sleep(void) {
     const char *text = menu_setting[SETTING_AUTO_SLEEP].choice[
@@ -1845,12 +1846,23 @@ static __attribute__((noinline, minsize)) void plan_menu_sleep(void) {
     menu_sleep_ms = minutes ? boot_ms() + minutes * 60000U : 0U;
 }
 
-/* On a cable there is nothing to save, so look again later. */
+/* On a cable there is nothing to save, so look again later. The lid or the
+ * power button can put the handheld to sleep with this menu still running,
+ * and a second request would wake it: then wait, and after the wake give a
+ * whole wait again. */
 static __attribute__((noinline, minsize)) int menu_sleep_due(long poll_result) {
     char online[2];
     if (poll_result != 0 || !menu_sleep_ms || boot_ms() < menu_sleep_ms)
         return 0;
     plan_menu_sleep();
+    if (read_small_file(LIVE_ROOT "/run/bird/standby.state", online, sizeof(online)) >= 0) {
+        menu_slept = 1;
+        return 0;
+    }
+    if (menu_slept) {
+        menu_slept = 0;
+        return 0;
+    }
     return read_small_file(LIVE_ROOT "/sys/class/power_supply/axp20x-usb/online",
                            online, sizeof(online)) > 0 && online[0] == '0';
 }
@@ -1910,6 +1922,7 @@ static int service_menu_dim(long poll_result) {
         boot_ms() < menu_dim_deadline_ms)
         return 0;
     dim_menu();
+    menu_slept = 0;
     plan_menu_sleep();
     if (recent_compact_due) compact_recent();
     return 1;
