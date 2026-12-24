@@ -1,0 +1,51 @@
+[    0.000000] Linux version 7.0.11 (bird@rg34xxsp) (aarch64-birdos-linux-gnu-gcc.br_real (Buildroot 2025.02.20) 14.4.0, GNU ld (GNU Binutils) 2.43.1) #1 SMP PREEMPT 2026-07-01 04:53:00 UTC
+[    0.063895] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.064196] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.064246] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.064711] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.075612] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.076148] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.087213]     boot=LABEL=BIRD
+[    0.087217]     disk=FILE=BIRD-STORAGE
+[    0.087220]     bird_release=v0.1.0-alpha.1-i4c5c0d5
+[    0.100153] bird-init step=load_modules
+[    0.100399] bird-init step=recovery_mode
+[    0.103064] bird-init step=check_disks
+[    0.110704] mmc0: new high speed SDHC card at address 0001
+[    0.111351] mmcblk0: mmc0:0001 (card model left out)
+[    0.113097]  mmcblk0: p1 p2
+[    0.116398] Checking disk(s):  /dev/mmcblk0p1
+[    0.148674] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.149315] bird-init step=mount_flash
+[    0.152336] bird-init step=card_mode
+[    0.152503] bird-init step=release_loader
+[    0.162240] bird-init release=mount_setup
+[    0.163411] bird-init release=inventory
+[    0.165319] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.213917] bird-init release=wait_images
+[    0.230053] bird-init release=bind
+[    0.233195] bird-init step=release_loader_done
+[    0.233277] bird-init step=mount_sysroot
+[    0.262385] bird-init step=mount_storage
+[    0.262614] bird-init step=storage_image
+[    0.291168] bird-init step=storage_namespace
+[    0.294417] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.301859] bird-init step=storage_done
+[    0.302238] bird-init step=load_splash
+[    0.302327] bird-init step=check_update
+[    0.304636] bird-init step=prepare_sysroot
+[    0.305515] mmc2: new high speed SDIO card at address 0001
+[    0.329011] bird-init step=done
+[    0.329078] bird-handoff mark=before-handoff
+[    0.329917] bird-handoff mark=before-moves
+[    0.330081] bird-handoff mark=overlays-enter
+[    0.330275] bird-handoff mark=overlays-direct
+[    0.330282] bird-handoff mark=overlays-exit
+[    0.331057] bird-handoff mark=switch-root
+[    0.353184] bird-fixed-controls: start
+[    0.353272] bird-fixed-controls: gamepad-ready
+[    0.353295] bird-fixed-controls: volume-ready
+[    0.353318] bird-fixed-controls: power-ready
+[    0.353348] bird-fixed-controls: lid-ready
+[    1.101940] configfs-gadget.birdlink gadget.0 gadget: renamed from usb0
+[    2.062770] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
