@@ -275,6 +275,13 @@ unless it says measured.
 - **Pin interrupts on demand and work in the wait for the power chip, about 5 ms each.** Dot, after the kernel split's step 2.
 - Not waiting for all page records, 10 to 15 ms: last, it has the highest risk.
 
+**Looked at and left: Linux keeps the card session `bird-boot` already has.** [Codex's study](https://github.com/danielbuva/birdOS/blob/codex/card-handover/docs/CARD_HANDOVER.md)
+(2026-12-24, 18 starts on A): Linux takes 50 ms to find the card again, but only the last 5.0 ms (n=8) or 7.3 ms (n=10) are waited for. The rest runs
+beside the menu's start. So 5 to 8 ms for storage at best, none for the menu, for a record of the card's identity that must never outlive a swap or a restart.
+`TWO_LINES` doesn't change that, because both lines start only when the card is there. **The [kernel split](KERNEL_SPLIT.md#after-codexs-contract-alive-with-one-change)
+could**: Linux then starts sooner and its card driver later, so most of the 50 ms would be waited for. Look again once the split runs on A. First try the cheap part,
+Linux's own pause of 10 to 20 ms when the card's first answer is "busy" (`SD_APP_OP_COND_PERIOD_US` in `mmc_send_app_op_cond`), at 1 ms. How often A's card says so is not measured.
+
 Not now: a sector record and reading before BL31 (2 to 3 ms each, more to keep right). RAM training and anything beside it stay as they are.
 
 **What is left in the loader, by time** (2026-12-23, from Codex's [map](LOADER_WEB.md) and A's own marks; a count of
