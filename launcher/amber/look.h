@@ -7,9 +7,15 @@
 #define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
 #define LOOK_PICTURES 1
 /* For the film's counts: "full" is Home drawn whole, "wave" one frame of the
- * turning disk. */
+ * turning disk, with what lies over it already kept. */
 #define LOOK_FILM_COST(motion) \
     do { \
-        if (motion) am_phase += 2U; \
-        am_compose(0, AH); \
+        if (motion) { \
+            while (am_unkept) \
+                am_keep(); \
+            am_phase++; \
+            am_spin(); \
+        } else { \
+            am_compose(0, AH); \
+        } \
     } while (0)
