@@ -160,7 +160,8 @@ should not need them. They stay because a loader has to be right on every batch 
 
 BL31 enters with it off, and Linux used to be entered the same way. Now `start.S` switches it on after the first lines are written
 back, `leave()` keeps it on while it cleans the data caches, then empties it and leaves it on for Linux. Linux's `booting.rst`
-allows that as long as nothing old is in it. U-Boot still gets it off.
+allows that as long as nothing old is in it. For U-Boot it goes off before the cleaning,
+because U-Boot is moved over this program.
 By count, about 120,000 instructions in `leave()` and Linux's first 29,600 no longer come from RAM one line at a time.
 **Expected 1.5 to 2 ms, not measured.** The emulator has no caches. All its starts pass. In no loader file.
 

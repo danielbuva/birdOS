@@ -166,7 +166,8 @@ fault:
  * The instruction cache stays on for the loop over every line, which would
  * else fetch each instruction from RAM. With icache it stays on for the next
  * program too, emptied: Linux allows both (booting.rst) and runs its first
- * 30,000 instructions with the MMU off.
+ * 30,000 instructions with the MMU off. With bytes to move it goes off first:
+ * a fetch would leave lines in the L2 of the memory that is overwritten here.
  */
 	.balign	64
 	.globl	leave, leave_end
@@ -180,7 +181,9 @@ leave:
 	mrs	x0, sctlr_el2
 	bic	x0, x0, #(1 << 0)		/* MMU */
 	bic	x0, x0, #(1 << 2)		/* data cache */
-	msr	sctlr_el2, x0
+	cbz	x24, 0f
+	bic	x0, x0, #(1 << 12)		/* instruction cache */
+0:	msr	sctlr_el2, x0
 	isb
 	/* Every line of every level, as the architecture manual does it. */
 	dsb	sy
