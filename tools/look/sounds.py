@@ -346,6 +346,26 @@ def dipper():
         error=(mix((0, tone(90, 230, 150, decay=45)), (110, tone(130, 200, 120, decay=60))), 4800))
 
 
+def cockatoo():
+    """A friendly bird and wooden toys: soft pops and little whistles."""
+    def pop(seed, f):
+        return mix((0, noise(8, 600, 2500, seed=seed, decay=2)), (0, tone(32, f, f * 1.25, decay=10)))
+    def whistle(ms, a, b):
+        return tone(ms, a, b, attack=6, decay=ms * 0.5, partials=((1, 1.0), (2, 0.12)))
+    def tune(step, ms, notes, rise):
+        return mix(*((i * step, whistle(ms, f, f * rise)) for i, f in enumerate(notes)))
+    return dict(
+        move=(pop(110, 520), 3000),
+        open=(tune(50, 80, (700, 880, 1050), 1.4), 4200),
+        back=(mix((0, whistle(55, 1100, 800)), (55, whistle(90, 880, 520))), 3800),
+        value=(pop(111, 780), 3000),
+        error=(mix((0, whistle(70, 420, 330)), (80, whistle(100, 330, 392))), 3600),
+        extra1=(mix((0, whistle(70, 880, 1320)), (70, whistle(120, 1320, 1175))), 3800),
+        extra2=(tune(32, 48, (523, 659, 784, 1047, 1319), 1.15), 3600),
+        extra3=(mix((0, pop(112, 400)), (75, whistle(80, 700, 1400))), 3600),
+        extra4=(tune(55, 60, (784, 988, 880, 1175), 1.03), 3600))
+
+
 def condor():
     """A very large bird and very large letters: low, broad, unhurried."""
     broad = ((1, 1.0), (2, 0.5), (3, 0.2), (4, 0.08))
@@ -488,8 +508,8 @@ def duckling():
 
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
-                                 linnet, swift, magpie, duckling)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern,
+                                 lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo)}
 
 
 def sounds(look):
