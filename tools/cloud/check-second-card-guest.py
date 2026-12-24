@@ -446,6 +446,7 @@ def main(system):
 
         def qmp(*commands):
             with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(30)    # The console is not read meanwhile.
                 s.connect(str(work/"qmp"))
                 f = s.makefile("rw")
                 f.readline()
