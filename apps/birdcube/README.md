@@ -28,21 +28,23 @@ letters. B goes back, and from the root's first screen to the cube.
 | --- | --- | --- |
 | The cube tumbles in at the start, under a live menu | 700 ms | `-DCUBE_INTRO_MS=0U` |
 | A quarter turn | 300 ms | `-DCUBE_TURN_MS=0U` |
-| From a face into its screen: the cube falls to a point, a ring of squares opens, the rows come in | 1.1 s; rows start to show at about 390 ms | `-DCUBE_BURST_MS=0U` |
+| From a face into its screen: the rows are there at once, while the cube falls to a point, a ring of squares opens and the screen's name and the grid form | 1.1 s, rows readable in the first frame | `-DCUBE_BURST_MS=0U` for none of it, `-DCUBE_DIVE_FAITHFUL=1` for the original's order |
 | Back to the cube | 260 ms | `-DCUBE_BACK_MS=0U` |
 | The idle sway | 30 frames a second for a minute after a press | `-DCUBE_SWAY_MS=0U` |
 
-No press waits for a movement: it acts at once and the next frame shows where it led. What the movements do delay is
-what can be **read**: after A on the cube the new screen's rows are faint until about half a second in. The sway waits
+No press waits for a movement: it acts at once and the next frame shows where it led. Nor does reading: the original
+brings a screen's rows in only after its squares have flown (faint until about half a second in, whole at 1.1 s), and
+birdcube shows them in the first frame, because latency comes first. The original's order stays as a switch, to
+compare. The sway waits
 for the card as [every look's does](../../docs/FRONTENDS.md#adding-a-look), or with `-DLOOK_ANIMATE_AFTER_APPS`
 until applications are ready. The tumble at the start does not wait: it plays from the first frame.
 
-**Not there yet:** sounds of its own, the clock, game clips, pictures in rows or behind, the colours of the in-game
+**Not there yet:** the clock, game clips, pictures in rows or behind, the colours of the in-game
 menu, smooth accented letters (words that need them use the menu's square letters, and **no other language has been
 looked at**).
 
 For the joint start and memory trial (`tools/look/trial.py`), [`trial-variants`](../../tools/birdcube/trial-variants)
-adds the look without the tumble, without the burst into a screen, and held still.
+adds the look in the original's order, without the tumble, without the burst into a screen, and held still.
 
 ## Cost
 
@@ -55,6 +57,7 @@ Counted with qemu (instructions of the whole frame, host). Times on an A53 are e
 | A frame of a turn | 5.1 million; 60 a second while it turns |
 | A frame of the idle sway | 4.5 million; 30 a second, about a tenth of one core. **Battery cost not measured** |
 | A frame of a list | 2.1 million |
+| The first frames after A on the cube | About 7 million, the cube and the list together (their sum, not counted) |
 
 ### Drawn live or from pictures made beforehand
 
@@ -93,3 +96,7 @@ python3 -B tools/look/demo.py birdcube /tmp/out      # film the real menu on a c
 sh tools/look/build.sh birdcube /tmp/cube            # both programs
 sh apps/birdcube/build.sh FOLDER                     # the theme's folder; signed where the keys are
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

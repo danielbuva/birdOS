@@ -105,6 +105,10 @@ for dir in logind resolved sleep timesyncd; do
     ln -s "/storage/.config/$dir.conf.d" "etc/systemd/$dir.conf.d"
 done
 ln -s /storage/.config/modprobe.d etc/modprobe.d
+# By itself the resolver tells everyone on the Wi-Fi this handheld's name, on
+# two ports nothing here needs open. Looking up .local names keeps working.
+mkdir -p usr/lib/systemd/resolved.conf.d
+printf '%s\n' '[Resolve]' LLMNR=resolve MulticastDNS=resolve >usr/lib/systemd/resolved.conf.d/00-bird.conf
 ln -s ../libexec/iwd usr/lib/iwd
 ln -s ../../libexec/sftp-server usr/lib/openssh/sftp-server
 install -m644 "$vendor/network/networkmanager/config/NetworkManager.conf" etc/NetworkManager/
@@ -313,6 +317,9 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
+# Our own player for the light consoles (apps/player/README.md), off without its file.
+BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 \
+    -s -fpie -pie -Wl,-z,relro,-z,now
 # The menu's sounds and music (docs/MENU.md). Started only when chosen.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \

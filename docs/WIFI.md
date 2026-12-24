@@ -150,6 +150,14 @@ a handheld: [B41](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
   any file but the 0600 profile. The log says what happened, never which
   network. A failed join leaves the saved networks exactly as they were.
 
+## What others on the network can see
+
+Our own code opens no port on Wi-Fi unless sharing, SSH, network play or a sync
+app is on, and each says so on its screen. Builds up to 19 also answer name
+questions (LLMNR and mDNS) with the handheld's name; from 20 on the resolver
+only asks and never answers. A file in `/storage/.config/resolved.conf.d`
+changes that for one card.
+
 ## What was questioned and left for later
 
 - **NetworkManager on top of iwd.** birdOS runs D-Bus, iwd, NetworkManager,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A wake and the output standby muted (tools/system/bird-gain.c), against a real
+"""A wake and the output standby muted, and release (tools/system/bird-gain.c), against a real
 PulseAudio with two null outputs. check-run.py holds the rest, in the guest."""
 import os
 import pathlib
@@ -74,6 +74,17 @@ with tempfile.TemporaryDirectory() as temporary:
             assert subprocess.run([tool, "wake", codec], env=env, stdin=old, timeout=5).returncode
         assert muted("codec"), "a wake that is over changed the output"
         print("ok - a wake releases the output that standby muted, in use or not, and no other")
+
+        # The small player (apps/player) plays straight to the chip the service lets go of.
+        def state_of(name):
+            return next(line.split()[-1] for line in pactl("list", "short", "sinks").splitlines() if name in line)
+        pactl("set-default-sink", "codec")
+        before = state_of("headset")
+        assert state_of("codec") != "SUSPENDED"
+        assert not gain("release")[0]
+        assert state_of("codec") == "SUSPENDED" and state_of("headset") == before
+        assert not gain("release")[0], "a second time does no harm"
+        print("ok - release closes the output in use and no other")
     finally:
         server.kill()
         server.wait()

@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Compare the update model with birdOS's own updater.
+
+usage: replay.py [--runs N] [--steps N] [--seed S]
+
+Random orders of installs, Keep, going back and starts, on disposable folders,
+with the updater's own code: handheld.py behind the menu, offline.py as
+bird-update.py calls it over USB. Half of them lose power before one of their
+writes. What is in the folders after each has to be what the model allows
+(replay.blood). The same logs then have to refute the model with one of its
+rules left out. Blocks, flushes and their order are not in it: a folder has
+none (tools/cloud/check-update-writes.py has them). Needs Linux and Blood.
+"""
+import argparse
+import concurrent.futures
+import contextlib
+import importlib
+import io
+import os
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.dont_write_bytecode = True
+sys.path[:0] = [str(ROOT/"kernel/rocknix/tests"), str(ROOT)]
+KEEP, BACK, INSTALL = 0, 1, 2       # the last one plus the build, 1 or 2
+FRESH, EVENT = 5, 17                # a new card, and the numbers of an event
+
+
+class Cut(BaseException):
+    """The power goes. No handler of the updater catches it."""
+
+
+class Power:
+    """Ends everything before the n-th write of an operation."""
+    left, root = None, "/nowhere"
+
+    def __call__(self, event, args):
+        if self.left is None:
+            return
+        if event == "open":
+            path, _, flags = args
+            if not flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
+                return
+        elif event in ("os.rename", "os.remove", "os.mkdir", "os.rmdir"):
+            path = args[0]
+        else:
+            return
+        if isinstance(path, int) or not os.fsdecode(path).startswith(self.root):
+            return
+        self.left -= 1
+        if self.left <= 0:
+            raise Cut
+
+
+def history(t, u, power, dice, steps, log):
+    """One card until only its newest build is left. Returns the steps that are left."""
+    card = t.Handheld("test_install_then_keep")
+    card.setUp()
+    names = ("v1", "v2", "v3")
+    exchange = u.exchange
+
+    def swap(one, other):       # not a call that the audit hook sees
+        power("os.rename", (str(one),))
+        return exchange(one, other)
+
+    with patch.object(u, "exchange", swap):
+        bundles = [None, card.bundle("v2", 2, 1), card.bundle("v3", 3, 1)]
+        files = {n: sum(1 for p in root.rglob("*") if p.is_file()) for n, root in
+                 (("v1", card.flash/"bird-releases/v1"), ("v2", bundles[1]/"boot"), ("v3", bundles[2]/"boot"))}
+        power.root = str(card.root)
+        while steps > 0:
+            steps -= 1
+            what, usb = dice.choice((KEEP, BACK, BACK, INSTALL + 1, INSTALL + 2)), dice.random() < .3
+            for old in card.data.glob("*.birdupdate"):
+                old.unlink()
+            if what > INSTALL and not usb:
+                shutil.copy(card.root/f"pack-{what}", card.data/"new.birdupdate") if (card.root/f"pack-{what}").exists() \
+                    else pack(t.h, bundles[what - INSTALL], card.root/f"pack-{what}", card.data/"new.birdupdate")
+            power.left = int(2 ** dice.uniform(0, 8)) if dice.random() < .5 else None
+            cut = False
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    (over_usb if usb else at_menu)(t, card, u, what, bundles)
+            except Cut:
+                cut = True
+            power.left = None
+            log += [what, usb, cut, *look(card, u, names, files)]
+            if log[-EVENT + 3] == 2 and not any(log[-12:-4]):
+                break
+    card.doCleanups()
+    return steps
+
+
+def record(job):
+    seed, steps = job
+    dice = random.Random(seed)
+    t = importlib.import_module("test-handheld")
+    import offline as u
+    power = Power()
+    sys.addaudithook(power)
+    t.Handheld.setUpClass()
+    log = []
+    while steps > 0:
+        steps = history(t, u, power, dice, steps, log)
+        log += [FRESH] + [0]*(EVENT - 1)
+    t.Handheld.doClassCleanups()
+    return "".join(chr(97 + int(x)) for x in log)
+
+
+def pack(h, bundle, kept, out):
+    h.pack(bundle, out)
+    shutil.copy(out, kept)
+
+
+def at_menu(t, card, u, what, bundles):
+    class Person(t.Answers):
+        def ask(self, *lines):
+            text = " ".join(lines)
+            return ("KEEP THIS" in text and what == KEEP or "GO BACK TO" in text and what == BACK
+                    or "INSTALL THIS" in text and what > INSTALL)
+    machine = card.card()
+    machine.console = Person()
+    handed = []
+
+    def execv(python, argv):
+        handed.append(argv)
+        raise SystemExit
+    with patch.object(os, "execv", execv):
+        try:
+            t.h.run(machine, [])
+        except SystemExit:
+            t.h.run(machine, handed[0][3:])
+
+
+def over_usb(t, card, u, what, bundles):
+    """bird-update.py's device(), whose mounts need a handheld."""
+    incoming = card.data/"Bird/incoming/update"
+    running = u.selected(card.flash/u.SELECTOR)
+    try:
+        if what > INSTALL:
+            u.clear(incoming)
+            shutil.copytree(bundles[what - INSTALL], incoming)
+            u.install_build(card.flash, card.data, incoming, card.trusted, loader=t.h.check_loader(card.root/"disk"))
+            u.clear(incoming)
+        else:
+            assert u.selected(card.flash/u.SELECTOR) == running
+            (u.accept_build if what == KEEP else u.revert_build)(card.flash, card.data, card.trusted)
+    except (OSError, ValueError, KeyError, EOFError):
+        pass
+
+
+def look(card, u, names, files):
+    out = [names.index(u.selected(card.flash/u.SELECTOR)), (card.data/"Bird/incoming/update").exists()]
+    for name in names:
+        boot, runtime = u.paths(card.flash, card.data, name)
+        count = sum(1 for p in boot.rglob("*") if p.is_file()) if boot.is_dir() else None
+        out += [2 if count == files[name] else 3 if count is not None else int(u.staging(boot).exists()),
+                2 if runtime.is_dir() else 3 if runtime.with_name(f".{name}.deleting").exists()
+                else int(u.staging(runtime).exists()),
+                *(p.exists() for p in u.described(card.data, name))]
+    return out
+
+
+def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("--runs", type=int, default=200)
+    ask.add_argument("--steps", type=int, default=25)
+    ask.add_argument("--seed", type=int, default=1)
+    ask = ask.parse_args()
+    with concurrent.futures.ProcessPoolExecutor(max_tasks_per_child=1) as pool:
+        logs = list(pool.map(record, [(ask.seed + n, ask.steps) for n in range(ask.runs)]))
+    tmp = Path(tempfile.mkdtemp(prefix="replay-"))
+    try:
+        out = ["namespace up", "pub fn recorded(n: u32) -> str {"]
+        out += [f'    if n == {n}u32 {{ return "{log}" }}' for n, log in enumerate(logs)]
+        out += ['    ""', "}",
+                f'test "replay: the model allows what the code did" {{ assert refused({len(logs)}u32, 0u8, true) == 0u32 }}',
+                'test "replay: a rule less is noticed" {',
+                f"    for how: u8 in 1u8..4u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}"]
+        shutil.copytree(HERE, tmp/"model", ignore=shutil.ignore_patterns("*_tests.blood", "__pycache__"))
+        (tmp/"model/logs.blood").write_text("\n".join(out) + "\n")
+        print(f"{len(logs)} runs, {len(logs)*ask.steps} operations")
+        subprocess.run(["blood", "pkg", "lock"], cwd=tmp/"model", check=True, capture_output=True)
+        found = subprocess.run(["blood", "test", "-k", "replay", "--show-output", "--timeout=600"], cwd=tmp/"model",
+                               capture_output=True, text=True)
+        print("\n".join(dict.fromkeys((found.stdout + found.stderr).splitlines())))
+        return found.returncode
+    finally:
+        shutil.rmtree(tmp)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

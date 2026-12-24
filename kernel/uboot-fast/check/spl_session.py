@@ -4,13 +4,20 @@
 The card here has a state, unlike the script in spl_waits: each command is
 answered only if a real card would answer it in that state, and data moves only
 when both ends agree on the number of lines and the clock is one the card is in.
-The ROM's two words in SRAM are written before the first instruction.
+The ROM's two words in SRAM are written before the first instruction, and so are
+the counter readings it leaves on its stack. What the stage notes of all this
+for bird-boot is checked after every case.
 All time here is synthetic.
 """
 import random
+import struct
 
 OCR, RCA = 0x55198, 0x551a4      # where the ROM leaves them
 MEDIA = 0x20028                  # eGON header: which card slot and copy
+TICKS = 0x54e14, 0x54ea4, 0x54fec, 0x5505c        # the ROM's counter readings
+SEEDS = 0x2a000, 0x31000, 0x3f000, 0x61000        # synthetic ones
+NOTE, MAGIC = 0x200a0, 0x31534342                  # include/bird_card_note.h
+UNCLAIMED, CLOCK, STATUS, LINES, DESELECT, SETUP, TAKEN = range(1, 8)
 GOOD_OCR, GOOD_RCA = 0xc0ff8000, 0x59b4
 IDLE, READY, IDENT, STBY, TRAN, DATA, RCV, PRG = range(8)
 FAST_DEFAULT, FAST_HIGH = 0x8100010b, 0x8100000b     # 25 and 50 MHz
@@ -106,11 +113,36 @@ class Session:
         self.b.uc.mem_write(OCR, ocr.to_bytes(4, "little"))
         self.b.uc.mem_write(RCA, rca.to_bytes(4, "little"))
         self.b.uc.mem_write(MEDIA, bytes([self.card.media]))
+        for at, value in zip(TICKS, SEEDS):
+            self.b.uc.mem_write(at, value.to_bytes(4, "little"))
         self.b.host[0xc] = 0
         if self.card.media == 0x10:
             # The ROM took the copy at sector 512, so the images are read from there on too.
             self.b.base += SECOND
             self.b.expected = [(lba + SECOND, n) for lba, n in self.b.expected]
+
+    def outcome(self):
+        """How far the note should say the session got."""
+        c = self.card
+        if self.expect != "refused":
+            return TAKEN if self.expect == "taken" else UNCLAIMED
+        if c.kind == "clock":
+            return CLOCK if c.at <= 2 else SETUP
+        if c.kind:
+            return STATUS if c.at == 1 else LINES if c.at <= 3 else DESELECT if c.at == 4 else SETUP
+        return SETUP if c.csd_v1 else STATUS
+
+    def note(self):
+        magic, outcome, ocr, rca, status, *ticks = struct.unpack("<9I", self.b.uc.mem_read(NOTE, 36))
+        assert (magic, ocr, rca, tuple(ticks)) == (MAGIC, *self.card.words, SEEDS), (self.name, hex(magic), ticks)
+        assert outcome == self.outcome(), (self.name, outcome, self.outcome())
+        # The card's own status word, or zero if CMD13 was never answered.
+        if outcome > STATUS:
+            assert status == 0x900, (self.name, hex(status))
+        elif outcome < STATUS or self.card.kind or self.card.gone:
+            assert not status, (self.name, hex(status))
+        elif status:
+            assert status & 0xfff99f08 != 0x900, (self.name, hex(status))
 
     def clock(self):
         """A clock-only controller command. True makes it hang."""
@@ -219,6 +251,7 @@ class Session:
 
     def check(self):
         b, c = self.b, self.card
+        self.note()
         assert b.pc == (b.sym["hang"] if c.gone else b.sym_atf), (self.name, hex(b.pc))
         assert b.uc.mem_read(b.sym["bird_session"], 1) == b"\0", self.name
         assert b.uc.mem_read(b.sym["bird_full_waits"], 1) == b"\1", self.name

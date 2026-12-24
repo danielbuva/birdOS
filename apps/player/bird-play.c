@@ -1,0 +1,564 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* birdOS's own small game player for the light systems (README.md). It runs the same
+ * cores as RetroArch, keeps the same saves, and is started the same way:
+ *
+ *   bird-play --bird-session PLATFORM CORE GAME SAVES STATES
+ *
+ * Off: bird-scope starts it only while Bird/dev/small-player is on the card. Whatever it
+ * can't do as RetroArch would, it leaves to RetroArch before anything was opened or
+ * written: it becomes RetroArch, with the same arguments.
+ *
+ *   bird-play --fit PLATFORM CORE GAME SAVES STATES     only says whether, and why not
+ */
+#include <arpa/inet.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <time.h>
+#define MENU_HOST
+#include "bird-game-menu.h"
+
+static volatile sig_atomic_t ended;
+static bool play_talks;
+#include "play-saves.h"
+#include "play-fit.h"
+#include "play-pad.h"
+#include "play-screen.h"
+#include "play-sound.h"
+
+#define PLAY_LOCK PLAY_STATE "lock"
+#ifndef PLAY_WORD
+#define PLAY_WORD PLAY_ROOT "/storage/bird-data/Bird/dev/small-player"
+#endif
+#ifndef PLAY_OTHER
+#define PLAY_OTHER "/usr/bin/retroarch"
+#endif
+
+static struct {
+    char **args;
+    bool hidden;                /* pictures nobody should see: before the resumed state */
+    bool drew;                  /* this turn had a picture */
+    bool asked;                 /* the core looked at the buttons this turn */
+    bool sound;                 /* this turn is heard */
+    bool leave;                 /* to RetroArch, with everything */
+    int menu;                   /* 1 the game's, 2 the guide */
+    int socket;
+    int64_t quit_until;
+    bool fps;
+    int64_t fps_from;
+    unsigned fps_count, turns;
+} play = { .socket = -1 };
+
+static void on_signal(int signal) { (void)signal; ended = 1; }
+
+static double uptime(void) { return now_ns(CLOCK_BOOTTIME) / 1e9; }
+
+/* ---- RetroArch instead ---- */
+
+/* It may start before the sound service, as we do. RetroArch may not: bird-scope let
+ * this program go first and RetroArch needs the service within its own first second. */
+static void sound_service(void)
+{
+#ifndef PLAY_GUEST
+    for (int i = 0; i < 150 && !ended && access("/run/0-runtime-dir/pipewire-0", F_OK); i++)
+        usleep(20000);
+#endif
+}
+
+static int other(void)
+{
+    char *args[] = { (char *)PLAY_OTHER, play.args[1], play.args[2], play.args[3], play.args[4], play.args[5], play.args[6], NULL };
+    if (*bird_pending)
+        rmdir(bird_pending);    /* ours, and still empty. RetroArch makes its own */
+    if (ended)
+        return 0;
+    sound_service();
+    fflush(NULL);
+    execv(PLAY_OTHER, args);
+    perror(PLAY_OTHER);
+    return 1;
+}
+
+/* ---- What the core calls ---- */
+
+static void video(const void *data, unsigned w, unsigned h, size_t pitch)
+{
+    if (data && data != (const void *)-1) {
+        play_frame = (struct screenshot_task_state){ data, w, h, core.format, pitch };
+        play.drew = true;
+    } else
+        data = NULL;
+    if (play.hidden || (core.fast && screen.queued >= 0))
+        return;
+#ifndef PLAY_TEST
+    screen_show(data, w, h, pitch, core.format);
+#endif
+}
+
+static void audio(int16_t left, int16_t right)
+{
+    if (play.sound)
+        sound_single(left, right);
+}
+
+static size_t audio_batch(const int16_t *data, size_t frames)
+{
+    return play.sound ? sound_batch(data, frames) : frames;
+}
+
+static void poll_pad(void)
+{
+    play.asked = true;
+    pad_poll();
+}
+
+/* ---- Commands of the rest of birdOS (bird-fixed-controls.c, ring.c) ---- */
+
+static void commands_open(void)
+{
+    struct sockaddr_in at = { .sin_family = AF_INET, .sin_port = htons(55355), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    play.socket = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (play.socket >= 0 && bind(play.socket, (struct sockaddr *)&at, sizeof(at)))
+        perror("bird-play: commands");
+}
+
+static void commands(void)
+{
+    char text[512];
+    ssize_t n;
+    while (play.socket >= 0 && (n = recv(play.socket, text, sizeof(text) - 1, 0)) > 0) {
+        text[n] = 0;
+        text[strcspn(text, "\r\n")] = 0;
+        if (!strncmp(text, "SHOW_MSG ", 9))
+            play_say(text + 9, 3000);
+        else if (!strcmp(text, "BIRD_MENU game"))
+            play.menu = 1;
+        else if (!strcmp(text, "BIRD_MENU guide"))
+            play.menu = 2;
+        else if (!strcmp(text, "BIRD_SOUND_AWAY"))
+            sound_away();
+        else if (!strcmp(text, "SAVE_STATE"))
+            slot_save(play_settings.ints.state_slot);
+        else if (!strcmp(text, "LOAD_STATE"))
+            slot_load();
+    }
+}
+
+/* ---- The in-game menu (docs/GAME_MENU.md): the same rows as bird-menu.h ---- */
+
+static bool locked(void) { return !access(PLAY_LOCK, F_OK); }
+
+/* All of RetroArch's settings are RetroArch's: it goes on from this very moment. */
+static void leave(void)
+{
+    if (locked())
+        return;
+    if (!fit.resume || !saves_supported() || bird_blocked)
+        play_say("Turn on automatic saving to open all settings from here.", 4000);
+    else
+        play.leave = true;
+}
+
+static void menu_rows(const struct menu_host *m)
+{
+    if (saves_supported()) {
+        char path[PATH_MAX_LENGTH], slot[16], note[64], old[64];
+        struct stat st;
+        const int number = play_settings.ints.state_slot;
+        const bool fresh = play_settings.bools.savestate_auto_index;
+        state_path(path, sizeof(path), number);
+        const bool exists = !stat(path, &st) && st.st_size;
+        if (number < 0)
+            strcpy(slot, "AUTO");
+        else
+            snprintf(slot, sizeof(slot), "%d", number);
+        if (exists) {
+            menu_age(note, sizeof(note), "SAVED", st.st_mtime);
+            menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
+        }
+        menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
+                 fresh ? "KEEPS THE OLDER ONES" : exists ? old : "THIS PLACE IS FREE");
+        menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "NOTHING SAVED HERE");
+        if (undo_load.data)
+            menu_row(m, "unload", "UNDO LOAD", "", "k", "BACK TO WHERE YOU WERE BEFORE LOADING");
+        if (undo_save.fd >= 0)
+            menu_row(m, "unsave", "UNDO SAVE", "", "k", "BRINGS BACK THE STATE THAT WAS REPLACED");
+    }
+    menu_row(m, "reset", "RESTART GAME", "", "!", "WHAT ISN'T SAVED IN THE GAME IS LOST");
+    menu_row(m, "settings", "ALL SETTINGS", "", "", "PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS");
+    menu_send(m, "go");
+}
+
+/* Places 0 to 9 go round. With automatic numbers one walks along all. */
+static void menu_turn(int by)
+{
+    const bool more = play_settings.bools.savestate_auto_index || play_settings.ints.state_slot > 9;
+    int slot = play_settings.ints.state_slot + by;
+    if (slot < 0)
+        slot = more ? 0 : 9;
+    else if (slot > (more ? 999 : 9))
+        slot = more ? 999 : 0;
+    play_settings.ints.state_slot = slot;
+}
+
+static void restart(void)
+{
+    core.reset();
+    bird_resume_reset();
+    play_say("Reset", 2000);
+}
+
+static void menu_pick(const char *id)
+{
+    if (!strcmp(id, "save"))
+        slot_save(play_settings.ints.state_slot);
+    else if (!strcmp(id, "load"))
+        slot_load();
+    else if (!strcmp(id, "unload"))
+        slot_undo_load();
+    else if (!strcmp(id, "unsave"))
+        slot_undo_save();
+    else if (!strcmp(id, "reset"))
+        restart();
+    else if (!strcmp(id, "settings"))
+        leave();
+}
+
+static bool menu_run(bool guide)
+{
+    struct menu_host m;
+    char text[MENU_MESSAGE], picked[16] = "", *id;
+    int file = panel_open();
+    bool seen = false;
+    if (file < 0)
+        return false;
+    bool ok = menu_start(&m, file);
+    close(file);
+    if (!ok) {
+        panel_close();
+        return false;
+    }
+    slot_finish(true);          /* its time belongs in the rows */
+    pad_still();
+    sound_pause(true);
+    if ((size_t)snprintf(text, sizeof(text), "game\t%s", play_content) < sizeof(text))
+        menu_send(&m, text);
+    if (guide)
+        menu_send(&m, "guide");
+    menu_rows(&m);
+    while (!ended) {
+        struct pollfd p = { m.socket, POLLIN, 0 };
+        int part[4];
+        /* The limit is for a signal that comes just before the wait. */
+        if (poll(&p, 1, 500) <= 0)
+            continue;
+        if (!menu_hear(&m, text, sizeof(text), &id))
+            break;
+        if (!strcmp(text, "show")) {
+            if (!seen)
+                menu_hold(true);
+            if (!menu_part(id, part) || !panel_show(part[0], part[1], part[2], part[3]))
+                break;
+            seen = true;
+        } else if (!strcmp(text, "left") || !strcmp(text, "right")) {
+            if (!strcmp(id, "save") || !strcmp(id, "load"))
+                menu_turn(*text == 'l' ? -1 : 1);
+            menu_rows(&m);
+        } else if (!strcmp(text, "pick")) {
+            snprintf(picked, sizeof(picked), "%s", id);
+            break;
+        }
+    }
+    menu_end(&m);
+    panel_close();
+    menu_hold(false);
+    pad_poll();
+    pad.pressed = 0;
+    sound_pause(false);
+    bird_pace_idle(&screen.pace);
+    screen.sequence = 0;        /* nothing was late meanwhile */
+    if (*picked)
+        menu_pick(picked);
+    return seen;
+}
+
+/* ---- The hold button's actions, RetroArch's usual ones ---- */
+
+static void hotkeys(void)
+{
+    unsigned pressed = pad.pressed;
+    pad.pressed = 0;
+    if (!pressed || !pad.menu)
+        return;
+    if (pressed & BIT(R))
+        slot_save(play_settings.ints.state_slot);
+    if (pressed & BIT(L))
+        slot_load();
+    if (pressed & BIT(X))
+        leave();
+    if (pressed & BIT(R2)) {
+        core.fast = !core.fast;
+        play_say(core.fast ? "Fast forward" : "Normal speed", 1000);
+        bird_pace_idle(&screen.pace);
+    }
+    /* With the birdOS menu this one is the guide, and comes as a command. */
+    if (pressed & BIT(Y) && access(PLAY_ROOT "/run/bird/game-menu", F_OK)) {
+        play.fps = !play.fps;
+        play.fps_from = 0;
+    }
+    if (pressed & BIT(START)) {
+        if (now_ns(CLOCK_MONOTONIC) < play.quit_until)
+            ended = 1;
+        play.quit_until = now_ns(CLOCK_MONOTONIC) + 2000000000LL;
+        play_say("Press again to quit...", 2000);
+    }
+}
+
+static void fps(void)
+{
+    char text[32];
+    const int64_t now = now_ns(CLOCK_MONOTONIC);
+    play.fps_count++;
+    if (!play.fps_from || now - play.fps_from < 1000000000LL) {
+        if (!play.fps_from) {
+            play.fps_from = now;
+            play.fps_count = 0;
+        }
+        return;
+    }
+    snprintf(text, sizeof(text), "%.1f FPS", play.fps_count * 1e9 / (double)(now - play.fps_from));
+    play_say(text, 1100);
+    play.fps_from = now;
+    play.fps_count = 0;
+}
+
+/* ---- A game ---- */
+
+static void rates(void)
+{
+    const double want = core.av.timing.fps, given = core.av.timing.sample_rate;
+    screen_rate(want);
+    /* As RetroArch: up to 5% the game follows the display and sound follows the game. */
+    const double off = want > 0 && screen.hz > 0 ? screen.hz / want : 1;
+    sound_rate(given * (fabs(off - 1) <= 0.05 ? off : 1));
+}
+
+/* A game slower than the display, before sound is there to hold it back. */
+static void slow_down(void)
+{
+    static int64_t next;
+    const int64_t now = now_ns(CLOCK_MONOTONIC), turn = core.av.timing.fps > 0 ? (int64_t)(1e9 / core.av.timing.fps) : 0;
+    if (!turn || core.fast || core.av.timing.fps > screen.hz * 0.95 || (atomic_load(&sound.fd) >= 0 && !sound.paused)) {
+        next = 0;
+        return;
+    }
+    next = next && next > now - turn ? next + turn : now + turn;
+    struct timespec t = { next / 1000000000LL, next % 1000000000LL };
+    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, NULL);
+}
+
+static void turn(void)
+{
+    play.drew = play.asked = false;
+    core.run();
+    /* Some cores look only when the game does. The hold button works all the same. */
+    if (!play.asked)
+        pad_poll();
+    sound_flush();
+}
+
+/* The first pictures go nowhere: a resumed game must not flash its title, and a state
+ * needs a core that has run. The state's file is read meanwhile. */
+static void warm_up(void)
+{
+    enum { FIRST = 2 };         /* bird-resume.h: RetroArch applies it at the same place */
+    if (fit.resume)
+        resume_begin();
+    if (bird_resume != BIRD_RESUME_READING)
+        return;
+    play.hidden = true;
+    for (int i = 0; i < FIRST && !ended; i++)
+        turn();
+    resume_join();
+    if (bird_resume_waiting())
+        bird_resume_apply();
+    core.options_changed = true;        /* a state can bring old options back */
+    play.hidden = false;
+}
+
+static void loop(void)
+{
+#ifndef PLAY_TEST
+    screen_turn(fit.late && !core.fast);
+#endif
+    commands();
+    hotkeys();
+    if (play.menu) {
+        const bool guide = play.menu == 2;
+        play.menu = 0;
+        core.fast = false;
+        if (!menu_run(guide) && !ended)
+            leave();
+    }
+    if (ended || play.leave)
+        return;
+    slow_down();
+    turn();
+    if (core.shape_changed) {
+        core.shape_changed = false;
+        rates();
+    }
+    slot_finish(false);
+    battery_step();
+    sound_step();
+    if (play.fps)
+        fps();
+    /* Behind the first pictures: which place the next state gets. */
+    if (++play.turns == 30)
+        slots_find();
+}
+
+/* The first line that says something to a person who reads the log. */
+static void report(void)
+{
+    fprintf(stderr, "bird-play: first picture %.3f, first sound %.3f, pictures %llu, late %llu, sound breaks %llu, "
+            "display %.3f Hz, game %.3f\n", screen.first_ns / 1e9, sound.first_ns / 1e9,
+            (unsigned long long)screen.shown, (unsigned long long)screen.late, (unsigned long long)sound.breaks,
+            screen.hz, core.av.timing.fps);
+}
+
+#ifdef PLAY_TEST
+static void test_play(void);
+#endif
+
+int main(int argc, char **argv)
+{
+    static char game_folder[1024], stem[1024], path[4300];
+    const bool ask = argc == 7 && !strcmp(argv[1], "--fit");
+    struct sigaction action = { .sa_handler = on_signal };
+    const char *dir = getenv("BIRD_PROVIDER_DIR"), *slash;
+    char *word;
+    int64_t size;
+    play.args = argv;
+    if (argc != 7 || (!ask && strcmp(argv[1], "--bird-session")))
+        return 2;
+    sigaction(SIGTERM, &action, NULL);
+    sigaction(SIGINT, &action, NULL);
+    sigaction(SIGHUP, &action, NULL);
+    signal(SIGPIPE, SIG_IGN);
+    const double started = uptime();
+    if ((word = (char *)read_file(PLAY_WORD, &size))) {
+        fit.late = strstr(word, "late") != NULL;
+        play_talks = strstr(word, "log") != NULL;
+        free(word);
+    }
+
+    /* 1. Is this ours? */
+    if (!fit_settings(argv) || !fit_devices())
+        goto unfit;
+    core.saves = argv[5];
+    core.language = fit_language();
+    snprintf(path, sizeof(path), "%s/%s_libretro.so", dir && *dir ? dir : "/usr/lib/libretro", argv[3]);
+    if (!core_open(path)) {
+        nothing("the core");
+        goto unfit;
+    }
+    slash = strrchr(argv[4], '/');
+    if (!slash || (size_t)snprintf(stem, sizeof(stem), "%s", slash + 1) >= sizeof(stem) ||
+        (size_t)snprintf(game_folder, sizeof(game_folder), "%.*s", (int)(slash - argv[4]), argv[4]) >= sizeof(game_folder)) {
+        nothing("the game's name");
+        goto unfit;
+    }
+    if (strrchr(stem, '.') && strrchr(stem, '.') > stem)
+        *strrchr(stem, '.') = 0;
+    const char *folder = strrchr(game_folder, '/') ? strrchr(game_folder, '/') + 1 : game_folder;
+    if (!fit_files(folder, stem))
+        goto unfit;
+    if (ask) {
+        puts("bird-play plays this");
+        return 0;
+    }
+#ifndef PLAY_TEST
+    /* GBA's slow frames need a picture ahead at times. The others fit in one refresh. */
+    if (!screen_open(!strcmp(argv[3], "mgba") ? 3 : 2)) {
+        nothing("this display");
+        goto unfit;
+    }
+    screen.ratio = fit.ratio;
+    if (!pad_open()) {
+        nothing("the buttons");
+        goto unfit;
+    }
+#endif
+    pad.stick = fit.stick;
+
+    /* 2. The game. Up to here nothing was written, and up to its refusal nothing is. */
+    if (!bird_save_start())
+        return 1;
+    options_find(fit.config, folder, stem);
+    core.set_environment(environment);
+    core.set_video_refresh(video);
+    core.set_audio_sample(audio);
+    core.set_audio_sample_batch(audio_batch);
+    core.set_input_poll(poll_pad);
+    core.set_input_state(pad_input);
+    core.init();
+    if (!core_load(argv[4])) {
+        nothing("this game");
+        core.deinit();
+        dlclose(core.lib);
+        goto unfit;
+    }
+    core.get_system_av_info(&core.av);
+    core.set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    core.shape_changed = false;
+    play_settings.bools.savestate_auto_index = fit.keep;
+    play_settings.uints.savestate_max_keep = (unsigned)fit.most_kept;
+    if (!saves_open(argv[4], argv[5], argv[6]))
+        return bird_save_finish() ? 1 : 74;
+    rates();
+    battery_load();
+    commands_open();
+    sound_start();
+    warm_up();
+    /* The cartridge as the state left it, or as the card has it. */
+    bird_autosave_resume();
+    play.sound = true;
+
+    /* 3. Play. */
+#ifdef PLAY_TEST
+    test_play();
+#else
+    while (!ended && !play.leave && !core.closed)
+        loop();
+#endif
+
+    /* 4. The end, or RetroArch from here on. */
+    pad_still();
+    if (play.leave)
+        unsetenv("BIRD_SAVE_WRITER");   /* to the card, now: it is read again in a moment */
+    sound_end();
+    if (play.socket >= 0)
+        close(play.socket);
+    bool saved = saves_close(fit.resume);
+    screen_close();
+    fprintf(stderr, "bird-play: started %.3f, left %.3f\n", started, uptime());
+    report();
+    if (!saved)
+        return 74;
+    if (play.leave && !ended) {
+        setenv("BIRD_SAVE_WRITER", "1", 1);
+        *bird_pending = 0;
+        return other();
+    }
+    return 0;
+unfit:
+    if (ask) {
+        printf("RetroArch plays this: %s\n", fit.why);
+        return 3;
+    }
+    fprintf(stderr, "bird-play: RetroArch plays this: %s\n", fit.why);
+    return other();
+}
+#ifdef PLAY_TEST
+#include "play-test.h"
+#endif

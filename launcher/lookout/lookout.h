@@ -476,7 +476,7 @@ static void lk_next_root(int direction) {
         (void)go_to_menu_page(MENU_NODE_HOME, row[at]);
         if (node->kind == MENU_KIND_PAGE) (void)go_to_menu_page(row[at], 0U);
         else open_place(ITEM_NODE | row[at]);
-        chime(CHIME_MOVE);
+        chime('1'); /* the lever: a new card */
         return;
     }
 }
@@ -500,7 +500,7 @@ static int look_press(u32 code, int *redraw) {
         u32 next = card * LK_CARD + selection % LK_CARD;
         reset_selected_text_scroll();
         selection = next < count ? next : count - 1U;
-        chime(CHIME_MOVE);
+        chime('1'); /* the lever: a new card */
     } else if (level == 1U) {
         lk_next_root(direction);
     }
