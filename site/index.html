@@ -506,9 +506,12 @@
         <li>Copy the update file to the top of BIRD-DATA. Leave BIRD alone. Eject.</li>
         <li>Start the handheld and choose Manage &gt; Software &gt; Updates.</li></ol>
       <p><strong>Didn't work?</strong> Check it is the update file and not the card file, that it is at the top of BIRD-DATA and that it copied completely. Then <a class="fb" data-template="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">report a problem</a>. Don't rewrite the card for this.</p></details>
+    <details class="q" id="q-looks" data-after hidden><summary>How do I switch the menu look, or go back?</summary>
+      <p>On the handheld, open Manage &gt; Appearance &gt; Themes and pick a look. Pick the same place again to go back to the birdOS menu.</p>
+      <p>If a look hangs, turn the handheld off, then turn it on while holding L2 and R2 and choose to start with the birdOS menu. Don't make the card again for this.</p></details>
     <details class="q" id="q-worked" data-after><summary>It worked before and now it doesn't start</summary>
       <ol><li>Copy your games and saves off the card first (Quit, then Shutdown, if the menu still comes up; say no to repair or format; use BIRD-DATA only; eject). If the drive can't be read, stop and <a class="fb" data-template="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">report a problem</a>.</li>
-        <li>If it started failing after an update, go back: hold L2 and R2 while it starts.</li>
+        <li>If it started failing after an update, go back: hold L2 and R2 while it starts. The same after <a href="#q-looks">switching to another menu look</a>.</li>
         <li>Only then <a href="#make">make the card again</a>, and <a href="#q-change">copy your games and saves back</a>.</li></ol></details>
     <details class="q" id="q-change" data-after><summary>I left something out, or want to change the card</summary>
       <p id="change-add">The home screen is changed on the handheld, under Manage &gt; Appearance &gt; Home tiles.</p>
@@ -1034,6 +1037,7 @@
   function renderLooks() {
     var all = appsOffered(), box = $("theme-list"), ids = lookIds();
     $("themes").hidden = $("get-looks").hidden = !ids.length || view() !== "fresh";
+    $("q-looks").hidden = !offer.download || !ids.length;
     if (!ids.length) return;
     if (!box.childElementCount) {
       var ours = el("div", { "class": "lookcard", "data-look": "" });
@@ -1326,7 +1330,12 @@
     function row(text, action, run) { rows.push([text, action, run]); }
     d.del.forEach(function (i) { row("Without " + byId[i].name, "Put back", function () { toggle(i, true); }); });
     d.add.forEach(function (i) { row("With " + byId[i].name, "Remove", function () { toggle(i, false); }); });
-    apps.forEach(function (id) { row(all[id].menu ? all[id].name + ", an extra menu look" + (untriedLook(id) ? " (untested)" : "") + ": " + SWITCH : "App: " + all[id].name, "Remove", function () { chosenApps.delete(id); render(); }); });
+    function drop(id) { return function () { chosenApps.delete(id); render(); }; }
+    apps.forEach(function (id) { if (!all[id].menu) row("App: " + all[id].name, "Remove", drop(id)); });
+    // How to switch is said once, over one short line for each look.
+    var extra = apps.filter(function (id) { return all[id].menu; });
+    if (extra.length) row("Extra menu looks: " + SWITCH, null);
+    extra.forEach(function (id) { row(all[id].name + (untriedLook(id) ? ", untested" : "") + ", +" + size(all[id].download), "Remove", drop(id)); });
     langs.forEach(function (c) {
       row("Language: " + tongueName(c) + (startIn === c ? ", starts in it" : ""), "Remove", function () { setLanguage(c, false); });
     });
@@ -1336,13 +1345,15 @@
     box.replaceChildren();
     var looks = apps.filter(function (id) { return all[id].menu; }).map(function (id) { return all[id].name; });
     $("step-look").hidden = !looks.length;
-    $("step-look").textContent = " It is the birdOS menu at first. For " + looks.join(" or ") + ", " + SWITCH + ".";
-    rows.forEach(function (r, n) {
-      var li = el("li", null, r[0]), b = el("button", { type: "button", "class": "linkish" }, r[1]);
+    $("step-look").textContent = " It is the birdOS menu at first. For " + (looks.length > 2 ? "your other looks" : looks.join(" or ")) + ", " + SWITCH + ".";
+    var n = -1;
+    rows.forEach(function (r) {
+      if (!r[1]) { box.append(el("li", null, r[0])); return; }
+      var at = ++n, li = el("li", null, r[0]), b = el("button", { type: "button", "class": "linkish" }, r[1]);
       b.addEventListener("click", function () {
         r[2]();
         // The keyboard stays in the list, or goes to its heading once empty.
-        var left = box.querySelectorAll("button"), next = left[Math.min(n, left.length - 1)] || $("summary-name");
+        var left = box.querySelectorAll("button"), next = left[Math.min(at, left.length - 1)] || $("summary-name");
         next.setAttribute("tabindex", next.tagName === "BUTTON" ? "0" : "-1");
         next.focus({ preventScroll: true });
       });
