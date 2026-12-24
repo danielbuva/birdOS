@@ -349,7 +349,7 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 # The Bluetooth switch and pairing (docs/BLUETOOTH.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract \
+    -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract -I/kit/launcher \
     -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1
 # Tools > Import saves (docs/DATA_V1.md). The supervisor runs it with the
 # system's python3; a card made without that choice leaves the folder out.
