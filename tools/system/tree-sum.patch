@@ -1,0 +1,92 @@
+Subject: of: a quicker sum over the packed device tree
+
+Linux sums the tree when it finds it and again before it shows /sys/firmware/fdt,
+to notice a change in between. CRC32 runs there without the CPU's instructions,
+which are switched on later: 0.7 million instructions each time. xxh64 finds the
+same accidents with a tenth of that. Nobody else sees the sum.
+
+diff -Nru a/drivers/of/Kconfig b/drivers/of/Kconfig
+--- a/drivers/of/Kconfig	2026-12-24 02:57:42.777211580 +0000
++++ b/drivers/of/Kconfig	2026-12-24 02:57:42.780722843 +0000
+@@ -66,6 +66,7 @@
+ 	select DTC
+ 	select LIBFDT
+ 	select CRC32
++	select XXHASH
+ 
+ config OF_EARLY_FLATTREE
+ 	def_bool OF && !(SPARC || ALPHA || HEXAGON || M68K || PARISC || S390)
+diff -Nru a/drivers/of/fdt.c b/drivers/of/fdt.c
+--- a/drivers/of/fdt.c	2026-12-24 02:57:42.768919698 +0000
++++ b/drivers/of/fdt.c	2026-12-24 02:57:42.771233257 +0000
+@@ -9,7 +9,6 @@
+ #define pr_fmt(fmt)	"OF: fdt: " fmt
+ 
+ #include <linux/crash_dump.h>
+-#include <linux/crc32.h>
+ #include <linux/kernel.h>
+ #include <linux/initrd.h>
+ #include <linux/memblock.h>
+@@ -24,6 +23,7 @@
+ #include <linux/debugfs.h>
+ #include <linux/serial_core.h>
+ #include <linux/sysfs.h>
++#include <linux/xxhash.h>
+ #include <linux/random.h>
+ #include <linux/kexec_handover.h>
+ 
+@@ -461,7 +461,7 @@
+ 
+ #ifdef CONFIG_OF_EARLY_FLATTREE
+ 
+-static u32 of_fdt_crc32;
++static u64 of_fdt_sum;
+ 
+ /*
+  * fdt_reserve_elfcorehdr() - reserves memory for elf core header
+@@ -1105,9 +1105,9 @@
+ 		/* try to clear seed so it won't be found. */
+ 		fdt_nop_property(initial_boot_params, node, "rng-seed");
+ 
+-		/* update CRC check value */
+-		of_fdt_crc32 = crc32_be(~0, initial_boot_params,
+-				fdt_totalsize(initial_boot_params));
++		/* update the check value */
++		of_fdt_sum = xxh64(initial_boot_params,
++				fdt_totalsize(initial_boot_params), 0);
+ 	}
+ 
+ 	/* Retrieve command line */
+@@ -1205,8 +1205,8 @@
+ 	/* Setup flat device-tree pointer */
+ 	initial_boot_params = dt_virt;
+ 	initial_boot_params_pa = dt_phys;
+-	of_fdt_crc32 = crc32_be(~0, initial_boot_params,
+-				fdt_totalsize(initial_boot_params));
++	of_fdt_sum = xxh64(initial_boot_params,
++				fdt_totalsize(initial_boot_params), 0);
+ 
+ 	/* Initialize {size,address}-cells info */
+ 	early_init_dt_scan_root();
+@@ -1285,7 +1285,7 @@
+ 			pr_err("invalid size in dtb_empty_root\n");
+ 			return;
+ 		}
+-		of_fdt_crc32 = crc32_be(~0, fdt, fdt_totalsize(fdt));
++		of_fdt_sum = xxh64(fdt, fdt_totalsize(fdt), 0);
+ 		fdt = copy_device_tree(fdt);
+ 	}
+ 
+@@ -1325,9 +1325,9 @@
+ 	if (!initial_boot_params)
+ 		return 0;
+ 
+-	if (of_fdt_crc32 != crc32_be(~0, initial_boot_params,
+-				     fdt_totalsize(initial_boot_params))) {
+-		pr_warn("not creating '/sys/firmware/fdt': CRC check failed\n");
++	if (of_fdt_sum != xxh64(initial_boot_params,
++				     fdt_totalsize(initial_boot_params), 0)) {
++		pr_warn("not creating '/sys/firmware/fdt': it has changed\n");
+ 		return 0;
+ 	}
+ 	bin_attr_fdt.private = initial_boot_params;

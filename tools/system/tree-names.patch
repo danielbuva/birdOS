@@ -1,18 +1,51 @@
-Check once how much of the device tree is left for a node's name, not once for
-each of its letters. Linux reads the packed tree about ten times before its
-clock starts.
---- a/scripts/dtc/libfdt/fdt.c
-+++ b/scripts/dtc/libfdt/fdt.c
-@@ -162,7 +162,7 @@
+Subject: libfdt: read the packed device tree without asking the header each time
+
+fdt_next_tag() is called 22,000 times before Linux's clock starts. For each
+piece of a tag, and for each letter of a node's name, fdt_offset_ptr() read four
+numbers of the header again and checked against them. Now the limit is worked out
+once for a tag. Every tree, damaged ones too, gives the same answer.
+
+diff -Nru a/scripts/dtc/libfdt/fdt.c b/scripts/dtc/libfdt/fdt.c
+--- a/scripts/dtc/libfdt/fdt.c	2026-12-24 02:57:42.746892236 +0000
++++ b/scripts/dtc/libfdt/fdt.c	2026-12-24 02:57:42.748688824 +0000
+@@ -159,37 +159,53 @@
+ 	return fdt_offset_ptr_(fdt, offset);
+ }
+ 
++/*
++ * The bytes of the structure block that may be read, negative when there are
++ * none. fdt_offset_ptr() asks the header the same for each piece of a tag.
++ */
++static int64_t fdt_struct_limit_(const void *fdt)
++{
++	int64_t limit = (int64_t)fdt_totalsize(fdt) - fdt_off_dt_struct(fdt);
++
++	if ((can_assume(LATEST) || fdt_version(fdt) >= 0x11) &&
++	    limit > fdt_size_dt_struct(fdt))
++		limit = fdt_size_dt_struct(fdt);
++	return limit;
++}
++
  uint32_t fdt_next_tag(const void *fdt, int startoffset, int *nextoffset)
  {
- 	const fdt32_t *tagp, *lenp;
+-	const fdt32_t *tagp, *lenp;
 -	uint32_t tag, len, sum;
++	const int64_t limit = fdt_struct_limit_(fdt);
++	const char *start = fdt_offset_ptr_(fdt, 0);
 +	uint32_t tag, len, sum, left;
  	int offset = startoffset;
- 	const char *p;
+-	const char *p;
  
-@@ -176,12 +176,18 @@
+ 	*nextoffset = -FDT_ERR_TRUNCATED;
+-	tagp = fdt_offset_ptr(fdt, offset, FDT_TAGSIZE);
+-	if (!can_assume(VALID_DTB) && !tagp)
++	if (!can_assume(VALID_DTB) &&
++	    (offset < 0 || offset + (int64_t)FDT_TAGSIZE > limit))
+ 		return FDT_END; /* premature end */
+-	tag = fdt32_to_cpu(*tagp);
++	tag = fdt32_to_cpu(*(const fdt32_t *)(start + offset));
+ 	offset += FDT_TAGSIZE;
+ 
  	*nextoffset = -FDT_ERR_BADSTRUCTURE;
  	switch (tag) {
  	case FDT_BEGIN_NODE:
@@ -20,18 +53,35 @@ clock starts.
 -		do {
 -			p = fdt_offset_ptr(fdt, offset++, 1);
 -		} while (p && (*p != '\0'));
+-		if (!can_assume(VALID_DTB) && !p)
 +		/* skip name: one check of what is left, not one for each letter */
-+		p = fdt_offset_ptr(fdt, offset, 1);
- 		if (!can_assume(VALID_DTB) && !p)
- 			return FDT_END; /* premature end */
-+		left = fdt_totalsize(fdt) - fdt_off_dt_struct(fdt) - offset;
-+		if ((can_assume(LATEST) || fdt_version(fdt) >= 0x11) &&
-+		    left > fdt_size_dt_struct(fdt) - offset)
-+			left = fdt_size_dt_struct(fdt) - offset;
-+		len = strnlen(p, left);
-+		if (!can_assume(VALID_DTB) && len == left)
++		if (!can_assume(VALID_DTB) && offset >= limit)
 +			return FDT_END; /* premature end */
++		left = limit - offset;
++		len = strnlen(start + offset, left);
++		if (!can_assume(VALID_DTB) && len == left)
+ 			return FDT_END; /* premature end */
 +		offset += len + 1;
  		break;
  
  	case FDT_PROP:
+-		lenp = fdt_offset_ptr(fdt, offset, sizeof(*lenp));
+-		if (!can_assume(VALID_DTB) && !lenp)
++		if (!can_assume(VALID_DTB) &&
++		    offset + (int64_t)sizeof(fdt32_t) > limit)
+ 			return FDT_END; /* premature end */
+ 
+-		len = fdt32_to_cpu(*lenp);
++		len = fdt32_to_cpu(*(const fdt32_t *)(start + offset));
+ 		sum = len + offset;
+ 		if (!can_assume(VALID_DTB) &&
+ 		    (INT_MAX <= sum || sum < (uint32_t) offset))
+@@ -213,7 +229,7 @@
+ 		return FDT_END;
+ 	}
+ 
+-	if (!fdt_offset_ptr(fdt, startoffset, offset - startoffset))
++	if ((int64_t)startoffset + (uint32_t)(offset - startoffset) > limit)
+ 		return FDT_END; /* premature end */
+ 
+ 	*nextoffset = FDT_TAGALIGN(offset);

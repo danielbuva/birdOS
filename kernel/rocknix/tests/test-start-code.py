@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The five quicker pieces of Linux's start are off, each has its own switch, start_code turns
+"""The six quicker pieces of Linux's start are off, each has its own switch, start_code turns
 all of them on, and each patch only touches the file it is about."""
 from pathlib import Path
 import re
@@ -11,6 +11,7 @@ PARTS = {
     "quiet-events": ["lib/kobject_uevent.c"],
     "page-records": ["mm/internal.h", "mm/mm_init.c", "mm/page_alloc.c"],
     "tree-names": ["scripts/dtc/libfdt/fdt.c"],
+    "tree-sum": ["drivers/of/Kconfig", "drivers/of/fdt.c"],
     "sysfs-activate": ["fs/kernfs/dir.c"],
 }
 assert re.findall(r"^start_code=(.*)$", RECIPE, re.M) == ["0"]
@@ -35,4 +36,4 @@ check = (ROOT / "tools/cloud/page-records-check.patch").read_text()
 assert re.findall(r"^\+\+\+ b/(.*)$", check, re.M) == ["mm/mm_init.c"]
 assert "page records: %d blocks, %d differ" in check
 assert r"page records: (\d+) blocks, (\d+) differ" in (ROOT / "tools/cloud/check-start-code.py").read_text()
-print("ok - five quicker pieces of Linux's start, opt-in, one switch each")
+print("ok - six quicker pieces of Linux's start, opt-in, one switch each")

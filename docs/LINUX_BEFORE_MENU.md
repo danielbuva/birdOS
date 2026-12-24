@@ -87,8 +87,9 @@ Unpacking the archive and waiting are in the total, so it is not a share of the 
 | `driver_match` | For each entry of each driver's table, Linux looks for the node's `compatible` again and compares letter by letter without regard to case | -1.8 | -10.5 |
 | `quiet_events` | The text of about 1,100 events is put together while no program can listen | | -9.9 |
 | `sysfs_activate` | For each of 14,000 new files the lock is let go, taken again and an empty tree walked | | -3.3 |
-| `tree_names` | Names in the packed device tree are checked letter by letter, bounds included | -1.1 | |
-| all | | **13.2** | **100.0** |
+| `tree_names` | For each piece of the packed device tree, and each letter of a name, four numbers of its header are read again | -2.6 | |
+| `tree_sum` | A CRC over the tree, twice, before the CPU's instructions for it are switched on. xxh64 does the same job | -0.7 | -0.7 |
+| all | | **11.0** | **99.3** |
 
 **Page records: about 12 of the 19 ms** (E, from [the measured loop](#row-2-write-them-once)). The form matters: four pairs of stores in rising
 order and no read in between. On A clearing the line first takes 70 ms and `stnp` 8 with one core and 13 with four (M). GCC reordered the
@@ -96,7 +97,7 @@ stores of the same loop in C, so the patch writes them in assembly, and Linux no
 
 **The other four: open.** About 10 ms on A (E): together 27 million instructions fewer, and `fw_devlink=off` gave 4 ms for its 10 million (M).
 
-**Then nothing sticks out any more.** After these five no single function on the way to the menu costs more than about 5% (G). What is
+**Then nothing sticks out any more.** After these six no single function on the way to the menu costs more than about 5% (G). What is
 left in quantity is files in `/sys`: 12,911 names, about 1,100 instructions each. 2,729 are `/sys/kernel/irq`, 2,148 the
 device tree (row 7), 1,789 the `power` folders of devices. Two more switches, off:
 
@@ -123,6 +124,7 @@ memory with five ways to reserve parts of it, all 12,911 names in `/sys` with mo
 listens only after the start and asks for them, as `bird-dev` and udev do. With `page-records-check.patch` the kernel also makes every record the old way beside
 the new one: 2,256 blocks of 1,024, no difference, and one wrong record put in on purpose is found. `check-boot-order.py --all-devices` passes.
 
+- **The packed tree:** [check-tree-tags.sh](../tools/cloud/check-tree-tags.sh) asks the old and the new code 90 million times, on our tree and on damaged ones. Same answers.
 - **Another loader:** only free blocks of 4 MB that nothing touches take the short way. What a loader reserves, down to one page, goes the old way.
   Linux still waits for all records, so row 2's risk is not in here.
 - **An event before anyone listens** is lost with the old kernel too. The count in `/sys/kernel/uevent_seqnum` still rises.

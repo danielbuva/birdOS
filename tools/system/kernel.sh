@@ -188,17 +188,19 @@ fi
 # Slow code in Linux's own start, written again with the same results: matching
 # drivers to devices, texts of events nobody listens to, page records, names in
 # the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).
-# start_code=1 turns all five on. Off until A has started with them.
+# start_code=1 turns all six on. Off until A has started with them.
 start_code=0
 driver_match=$start_code
 quiet_events=$start_code
 page_records=$start_code
 tree_names=$start_code
+tree_sum=$start_code
 sysfs_activate=$start_code
 [ "$driver_match" = 0 ] || recipe_patch "$recipe/driver-match.patch" -p1 --fuzz=0
 [ "$quiet_events" = 0 ] || recipe_patch "$recipe/quiet-events.patch" -p1 --fuzz=0
 [ "$page_records" = 0 ] || recipe_patch "$recipe/page-records.patch" -p1 --fuzz=0
 [ "$tree_names" = 0 ] || recipe_patch "$recipe/tree-names.patch" -p1 --fuzz=0
+[ "$tree_sum" = 0 ] || recipe_patch "$recipe/tree-sum.patch" -p1 --fuzz=0
 [ "$sysfs_activate" = 0 ] || recipe_patch "$recipe/sysfs-activate.patch" -p1 --fuzz=0
 # Two more, on their own because they change more than speed: /sys/kernel/irq is
 # gone, and a table of random numbers is filled beside the start.
