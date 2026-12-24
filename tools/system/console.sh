@@ -504,6 +504,14 @@ sh /recipe/units.sh "$units"
 while read -r _ where _ options _; do
     grep -qF "{ \"$where\", \"${options#X-mount.mkdir,}\" }" /recipe/bird-init.h
 done <"$units/bird-mounts.fstab"
+# Nor does it look up its folders' owners or the modules' device nodes.
+sed -nE 's/^    \{ "[^"]*", 0[0-7]+, ([0-9]+), ([0-9]+) \}, \/\* ([a-z-]+).*/\3:x:\1:\2:/p' \
+    /recipe/bird-init.h | sort -u >/tmp/bird-owners
+[ "$(wc -l </tmp/bird-owners)" = 2 ]
+[ "$(grep -cE '", 0[0-7]+, [0-9]+, [0-9]+ \}' /recipe/bird-init.h)" = 3 ]
+while read -r owner; do grep -q "^$owner" etc/passwd; done </tmp/bird-owners
+diff <(sed -nE 's/^    \{ "\/dev\/([^"]*)", ([0-9]+), ([0-9]+), 0[0-7]+ \},$/\1 c\2:\3/p' /recipe/bird-init.h | sort) \
+    <(awk '!/^#/ { print $2, $3 }' usr/lib/kernel-overlays/base/lib/modules/7.0.11/modules.devname | sort)
 [ "$(wc -l <"$units/bird-mounts.fstab")" = "$(grep -c '^    { "/tmp/[a-z]*", "lowerdir=' /recipe/bird-init.h)" ]
 if [[ ${BIRD_ALPHA_PARTS:-} == 1 ]]; then
     [[ $2 = console-multilib && $vendor = /work/console-multilib-alpha-parts ]]

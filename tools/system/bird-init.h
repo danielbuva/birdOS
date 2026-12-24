@@ -24,8 +24,9 @@ static const struct { const char *what, *where, *type, *opts; unsigned long flag
 };
 
 /* From the tmpfiles.d inputs that have a consumer on this device. */
-/* An owner is a name in the image's /etc/passwd, for daemons that drop to it. */
-static const struct { const char *path; mode_t mode; const char *owner; } directories[] = {
+/* An owner, for daemons that drop to it, is the user the comment starts with:
+ * its two numbers in the image's /etc/passwd. console.sh fails when they differ. */
+static const struct { const char *path; mode_t mode; unsigned uid, gid; } directories[] = {
     { "/run/bird", 0755 },
     { "/run/bird/log", 0750 },
     { "/run/user", 0755 },
@@ -35,15 +36,15 @@ static const struct { const char *path; mode_t mode; const char *owner; } direct
     { "/run/pipewire", 0755 },     /* systemd's RuntimeDirectory=pipewire */
     { "/run/udev", 0755 },
     { "/run/systemd", 0755 },
-    { "/run/systemd/resolve", 0755, "systemd-resolve" }, /* RuntimeDirectory= of the network stack */
-    { "/run/systemd/timesync", 0755, "systemd-timesync" },
+    { "/run/systemd/resolve", 0755, 103, 107 }, /* systemd-resolve, RuntimeDirectory= of the network stack */
+    { "/run/systemd/timesync", 0755, 104, 108 }, /* systemd-timesync */
     { "/var/run/0-runtime-dir", 0700 },
     { "/var/run/0-runtime-dir/pulse", 0755 },
     { "/var/log", 0755 },
     { "/var/cache", 0755 },
     { "/var/lib", 0755 },
     { "/var/lib/systemd", 0755 },
-    { "/var/lib/systemd/timesync", 0755, "systemd-timesync" },
+    { "/var/lib/systemd/timesync", 0755, 104, 108 }, /* systemd-timesync */
     { "/var/spool", 0755 },
     { "/var/empty", 0600 },
     { "/var/tmp", 01777 },
@@ -73,6 +74,13 @@ static const struct { const char *path; mode_t mode; const char *owner; } direct
     { "/run/bird-powerstate", 0700 },     /* powerstate's RuntimeDirectory= */
     { "/run/bird-screen-off-charge", 0700 }, /* its unit's RuntimeDirectory= */
     { "/storage/.ssh", 0700 },
+};
+
+/* The modules that name a device node. console.sh fails when this is not
+ * the kernel's modules.devname. */
+static const struct { const char *path; unsigned major, minor; mode_t mode; } nodes[] = {
+    { "/dev/net/tun", 10, 200, 0666 },
+    { "/dev/uhid", 10, 239, 0600 },
 };
 
 static const struct { const char *path, *target; } links[] = {

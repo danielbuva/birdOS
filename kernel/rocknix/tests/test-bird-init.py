@@ -106,7 +106,7 @@ def stand_ins(text):
         body += f'{fields[:-1].rstrip().rstrip(",")}, .argv = ARGV("/bin/sh", TROOT "/stand-in", "{name}") }},\n'
     # Mounts, owners and kernel settings are PID 1's.
     head = re.sub(r"(\} (?:mounts|sysctls)\[\] = )\{.*?\n\};", r"\1{ { 0 } };", head, flags=re.S)
-    head = re.sub(r'(\{ "[^"]*", 0\d+), "[^"]*" \}', r"\1 }", head)
+    head = re.sub(r'(\{ "[^"]*", 0\d+), \d+, \d+ \}', r"\1 }", head)
     return head + "static const struct service services[] = {\n" + body + "};\n", names, ready
 
 
