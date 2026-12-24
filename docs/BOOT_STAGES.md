@@ -242,8 +242,9 @@ unless it says measured.
    (sums), menu and applications as before. The panel answered awake and on in all ten. Nobody was watching the screen.
    The film must also show whether the light flashes: `bird-early.sh` turns the backlight on by itself, before the panel
    driver's second 120 ms wait is over.
-2. **Linux waits for the archive** instead of the loader, 35 ms. Holds up: written and passing on the emulated board. It needs the word
-   `bird.unfinished=1` in the selector, so it can't come before that.
+2. **Linux waits for the archive** instead of the loader, up to 35 ms. Holds up: written, off, and since 2026-12-24 passing on the emulated
+   board with all of build 19's kernel cuts and with the real early start. It needs two words in the selector and one trial on A with
+   somebody beside it: [can the boot ROM read a card that was still sending?](../kernel/bird-boot/README.md#a-card-that-was-still-sending)
 3. **Only the kernel code a start uses comes before the jump**, the rest arrives while Linux starts, about 120 ms. The largest
    gain left. [Judged in KERNEL_SPLIT](KERNEL_SPLIT.md#the-finer-split), and accepted here as the way to do "less kernel before the menu". Dot builds its steps 1 and 2 on
    `dot/kernel-split`, emulator only. On A only after 1 and 2 have run there, because it stands on both.
@@ -272,7 +273,8 @@ unless it says measured.
 - **`fw_devlink=off`, about 8 ms.** One word on the command line, tried on A from memory in build 18's slot, after 18's own eight
   starts. It goes in only if the device numbers and HDMI stay the same, and suspend order and unused supplies have been looked at.
 - **A device tree without disabled nodes and `__symbols__`, about 3 ms in the emulator** instead of the 6 to 8 estimated. Written, off. On A after `next-b`, because `bird-boot`'s edits and the overlays use the tree.
-- **Pin interrupts on demand and work in the wait for the power chip, about 5 ms each.** Dot, after the kernel split's step 2.
+- **Four cuts, 10 to 15 ms together**: tree files on another core, the power chip first, less memory set-up, and not waiting for the page records.
+  [Written, off](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), checked in the emulator. Each needs its own starts from memory on A, `records_beside` last.
 - [Page records written once](LINUX_BEFORE_MENU.md#row-2-write-them-once), about 12 ms with no risk of a missing record. The A53 optimizer thread writes it.
 
 **Looked at and left: Linux keeps the card session `bird-boot` already has.** [Codex's study](https://github.com/danielbuva/birdOS/blob/codex/card-handover/docs/CARD_HANDOVER.md)
@@ -318,6 +320,9 @@ instructions says little here, because most of the time is the card's):
   If one is still there after a transfer that was reported as good, the card is read again through the CPU. Without it
   BL31 would start from memory that never got it, and A would stay dark (found by the review of loader 2). 116 bytes. The
   linked replay drops each of the 15 pieces in turn and gets one retry with the right images. On no unit.
+- **`spl:card-25mhz`**: the card's set-up leaves 400 kHz once the card has its address, about 4 ms (estimate, by its clocks). Any
+  wrong answer there ends in the full second attempt at 400 kHz. 85 linked set-up replays, and 42 RAM set-up traces
+  are unchanged ([what is covered](../kernel/uboot-fast/README.md#build)). On no unit.
 - **The small cuts go in with those two** (dani, 2026-12-23), each worth well under a millisecond by its count:
   - three lookups of absolute image positions that always miss (6,792 instructions). Our packager must then guarantee
     offsets, and the bounds checks of all three targets stay

@@ -3,6 +3,9 @@ enum bird_resume_phase bird_resume;
 static retro_task_t *resume_task;
 static load_task_data_t *resume_data;
 static bool bird_resume_applying;
+#ifdef HAVE_PIPEWIRE
+extern bool pwire_resumed;
+#endif
 static char resume_path[PATH_MAX_LENGTH]; /* empty for an entry state */
 
 static void bird_resume_discard(load_task_data_t *data)
@@ -157,7 +160,12 @@ void bird_resume_apply(void)
    else
       bird_resume_discard(data);
    if (bird_resume == BIRD_RESUME_IDLE)
+   {
       RARCH_LOG("[State] Resume applied.\n");
+#ifdef HAVE_PIPEWIRE
+      pwire_resumed = true; /* how its sound begins: bird-pipewire.patch */
+#endif
+   }
    if (bird_resume == BIRD_RESUME_FAILED && *resume_path)
       bird_resume_keep(why);
 failed:

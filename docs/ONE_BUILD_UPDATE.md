@@ -570,8 +570,9 @@ disk check can repair it.
 **A file with only its short name.** FAT keeps a long name in entries of its own, and they can lie in another sector
 than the short name. A cut between the two sectors while an old build is deleted leaves `DTB.IMG` where `dtb.img` was.
 Builds up to 18 then stop at every later Keep with "changed retirement candidate", and at every update, because the old build is still
-there. No build that starts and no save is touched. It was 2 of 187 cut points when a small build that the updater had installed was
-deleted (guest, 2026-12-24); the earlier runs deleted one that `cp` had put there, where no name lay across two sectors. On `main` such a
+there. No build that starts and no save is touched. Build 18's own check with real files found it in 8 of 337 cut points of Keep. A name can also
+lose only its first part. Linux then shows the short name too, compared in the guest on every kind of card this leaves (2026-12-24). The small builds now have
+70 files in `bird/`, as a real one, and every cut of Keep that leaves such a name was finished by the guest's updater, also when build 18's own Keep was cut. On `main` such a
 name counts as the old build's, for the build after 18. A card that is stuck gets on with `bird-update.py accept` from `main`.
 
 A start file that is already empty needs a card reader, or the running build writing it again

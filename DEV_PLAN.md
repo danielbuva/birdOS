@@ -202,8 +202,8 @@ an [exFAT fix](docs/ALPHA.md#what-blocks-each-release) for a save lost in a powe
 switched off, [games on a second card](docs/SECOND_CARD.md) and [added themes](docs/FRONTENDS.md).
 
 **What is running:** start-up work ([BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work), with three cloud
-studies being built: Linux starting while the card still copies, smaller Linux cuts before the menu, apps
-ready sooner), [heavy and light games](docs/GAMING_STACK.md#resume-here), and a comparison of the save and
+studies: Linux starting while the card still copies, apps ready sooner, and
+[four Linux cuts before the menu](docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), written, off, waiting for A), [heavy and light games](docs/GAMING_STACK.md#resume-here), and a comparison of the save and
 start models with real recordings. The [safety checks of the handhelds](docs/HANDHELD_CHECKS.md) are one list.
 
 **Branches that stay until their work lands:**
@@ -339,7 +339,7 @@ What is wrong today, and where the fix stands. Testers' wording is in
 
 | Defect | Seen | State |
 | --- | --- | --- |
-| C restarted once by itself | 2026-12-14, C | [Cause unknown](docs/C_RESTART.md). Core parking, the first suspect, is off since build 12 |
+| C restarted once by itself | 2026-12-14, C | [Cause unknown](docs/C_RESTART.md). It did not come back in a [stress run](docs/C_RESTART.md#the-stress-run-on-c) on 2026-12-24, so C has no limits of its own any more |
 | A renamed save can carry a wrong exFAT checksum, so a repair tool may offer to delete it | Guest, all builds up to 13 | Fixed on `main` (d727405e), in build 17 on A. On older builds answer no to such a tool ([P4](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)) |
 | A power cut while a save is replaced can leave no save of that name, or an older one that comes back later | Emulator, all builds up to 18, not seen on a unit | Fixed on `main` ([exfat-replace.patch](tools/system/exfat-replace.patch), [check](tools/cloud/README.md#exfat-replace-check)), in no build. Its cost on A is not timed |
 | A start without its storage shows a menu that opens nothing | A, a trial packed wrongly | Fixed on `main` (16f06d2): a message, then off. In build 17 on A |

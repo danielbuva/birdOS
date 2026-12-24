@@ -616,6 +616,7 @@ IMPORT_SAVES=$TMP/import.py
 # shows the not-saved screen, and either way the menu comes back.
 awk '/^run_problem_report\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/report.sh"
 # shellcheck source=/dev/null
+settle_logs() { :; }
 . "$TMP/report.sh"
 printf '#!/bin/sh\necho "$#:$*" >"%s"\nexit 1\n' "$TMP/report-tester.args" >"$TMP/fake-report-tester"
 chmod 0755 "$TMP/fake-report-tester"
@@ -711,6 +712,7 @@ run_shutdown_case() (
 	SHUTDOWN_LOG=$TMP/shutdown.log
 	# shellcheck source=/dev/null
 	. "$SHUTDOWN_FUNCTIONS"
+	settle_logs() { :; }
 	"$@"
 )
 printf '12.50 1.00\n' >"$TMP/uptime"
@@ -849,6 +851,63 @@ reset_shutdown_case
 )
 grep -A1 -Fx '	transition_settle' "$SUPERVISOR" | grep -Fqx '	reap_launcher "$LAUNCHER_PID"'
 [ "$(grep -c '^	transition_boost$' "$SUPERVISOR")" -eq 4 ]
+
+# The last boot's logs are copied when a menu is up, not before a chosen game.
+# logs OLD_ID: this boot's lines before and after, across a restarted shell.
+sed -n '/^LOGS_DUE=$/,/^printf .bird supervisor boot_id/p' "$SUPERVISOR" | sed '$d' >"$TMP/logs.sh"
+printf 'fi\n' >>"$TMP/logs.sh"
+logs() (
+	LOG_DIR=$TMP/logs FIRST_LOG=$TMP/first.log REQUEST_MODE= BOOT_ID=$1
+	LOG=$LOG_DIR/stock-root-supervisor.log LOG_BOOT_ID=$LOG_DIR/id SHUTDOWN_LOG=$LOG_DIR/shutdown-latest.log
+	EARLY_LATEST=$LOG_DIR/early-initramfs-latest.log EARLY_LOG=$TMP/early.log EARLY_PID=$TMP/early.pid
+	. "$TMP/logs.sh"
+	echo "one $2"
+	[ "$2" != dies ] || exit 0
+	# Nothing of the last boot has moved yet.
+	[ "$2" != whole ] || [ "$(cat "$LOG")" = "last boot" ]
+	[ "$2" != stopped ] || { leave_logs; exit 0; }
+	EARLY_DUE=$3
+	settle_logs
+	echo "two $2"
+	settle_logs
+)
+mkdir "$TMP/logs"
+echo 'last boot' >"$TMP/logs/stock-root-supervisor.log"
+echo 'last menu' >"$TMP/logs/early-initramfs-latest.log"
+echo 'last end' >"$TMP/logs/shutdown-latest.log"
+echo aaaaaaaa >"$TMP/logs/id"
+echo 'this menu' >"$TMP/early.log"
+echo 7 >"$TMP/early.pid"
+logs bbbbbbbb dies ''
+[ "$(cat "$TMP/logs/stock-root-supervisor.log" "$TMP/logs/id")" = 'last boot
+aaaaaaaa' ]
+# A power off in the first game: this boot's lines under its own name, no copies.
+logs cccccccc stopped ''
+[ "$(cat "$TMP/logs/stock-root-supervisor-cccccccc.log")" = 'one dies
+one stopped' ]
+[ "$(cat "$TMP/logs/stock-root-supervisor.log" "$TMP/logs/id")" = 'last boot
+aaaaaaaa' ]
+[ ! -e "$TMP/logs/stock-root-supervisor-aaaaaaaa.log" ]
+echo 'one dies' >"$TMP/first.log"
+logs bbbbbbbb whole open
+[ "$(cat "$TMP/logs/stock-root-supervisor.log")" = 'one dies
+one whole
+two whole' ]
+[ -e "$TMP/early.pid" ] && [ "$(cat "$TMP/logs/early-initramfs-latest.log")" = 'this menu' ]
+[ "$(cat "$TMP/logs/stock-root-supervisor-aaaaaaaa.log" "$TMP/logs/early-initramfs-aaaaaaaa.log" \
+	"$TMP/logs/shutdown-aaaaaaaa.log")" = 'last boot
+last menu
+last end' ]
+[ -f "$TMP/logs/shutdown-latest.log" ] && [ ! -s "$TMP/logs/shutdown-latest.log" ]
+logs bbbbbbbb again ended
+[ "$(tail -n 2 "$TMP/logs/stock-root-supervisor.log")" = 'one again
+two again' ]
+[ ! -e "$TMP/early.pid" ] && [ ! -e "$TMP/logs/stock-root-supervisor-bbbbbbbb.log" ]
+# Both ways a menu gets there, and before anything writes to those logs.
+grep -A2 -Fx '	EARLY_DUE=open' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+grep -B1 -Fx '	after_game_start' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+sed -n '/^supervisor_signal() {/,/^}/p' "$SUPERVISOR" | grep -Fqx '	leave_logs'
+grep -A1 -F '= ordered ] || backlight_power 4' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 
 # The development entry runs only the request and never rotates logs.
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"
