@@ -20,17 +20,22 @@
  * rocknix_tuple() in run-content.sh for what plays in RetroArch; the test compares. */
 static const struct { const char *folder, *name; } all[] = {
     {"32X", "sega32x"}, {"A2600", "atari2600"}, {"A5200", "atari5200"}, {"A7800", "atari7800"},
-    {"AMIGA", "amiga"}, {"ATOMISWAVE", "atomiswave"}, {"C64", "c64"}, {"COLECO", "colecovision"},
-    {"CPC", "amstradcpc"}, {"CPS1", "cps1"}, {"CPS2", "cps2"}, {"CPS3", "cps3"}, {"DOS", "pc"},
+    {"AMIGA", "amiga"}, {"ARDUBOY", "arduboy"}, {"ATARI800", "atari800"}, {"ATARIST", "atarist"},
+    {"ATOMISWAVE", "atomiswave"}, {"C64", "c64"}, {"CAVESTORY", "cavestory"},
+    {"CHANNELF", "channelf"}, {"CHIP8", "chip8"}, {"COLECO", "colecovision"}, {"CPC", "amstradcpc"},
+    {"CPS1", "cps1"}, {"CPS2", "cps2"}, {"CPS3", "cps3"}, {"DOOM", "doom"}, {"DOS", "pc"},
     {"DREAMCAST", "dreamcast"}, {"FBNEO", "fbneo"}, {"FC", "famicom"}, {"GB", "gb"}, {"GBA", "gba"},
     {"GBC", "gbc"}, {"GG", "gamegear"}, {"GW", "gameandwatch"}, {"HBMAME", "arcade"},
     {"INTV", "intellivision"}, {"LYNX", "atarilynx"}, {"MAME", "mame"}, {"MD", "megadrive"},
-    {"MS", "mastersystem"}, {"MSX", "msx"}, {"N64", "n64"}, {"NAOMI", "naomi"}, {"NEOCD", "neocd"},
-    {"NEOGEO", "neogeo"}, {"NGP", "ngpc"}, {"PCE", "pcengine"}, {"PCECD", "pcenginecd"},
-    {"PICO", "pico-8"}, {"POKEMINI", "pokemini"}, {"PS", "psx"}, {"SATURN", "saturn"},
-    {"SEGACD", "segacd"}, {"SG1000", "sg-1000"}, {"SGB", "sgb"}, {"SNES", "snes"},
-    {"SUPERVISION", "supervision"}, {"TIC80", "tic-80"},
-    {"VB", "virtualboy"}, {"VECTREX", "vectrex"}, {"WS", "wonderswancolor"}, {"ZXS", "zxspectrum"},
+    {"MEGADUCK", "megaduck"}, {"MS", "mastersystem"}, {"MSX", "msx"}, {"N64", "n64"},
+    {"NAOMI", "naomi"}, {"NEOCD", "neocd"}, {"NEOGEO", "neogeo"}, {"NGP", "ngpc"},
+    {"ODYSSEY2", "odyssey2"}, {"PCE", "pcengine"}, {"PCECD", "pcenginecd"}, {"PICO", "pico-8"},
+    {"POKEMINI", "pokemini"}, {"PS", "psx"}, {"QUAKE", "quake"}, {"SATURN", "saturn"},
+    {"SEGACD", "segacd"}, {"SEGAPICO", "segapico"}, {"SG1000", "sg-1000"}, {"SGB", "sgb"},
+    {"SNES", "snes"}, {"SUPERGRAFX", "supergrafx"}, {"SUPERVISION", "supervision"},
+    {"TIC80", "tic-80"}, {"UZEBOX", "uzebox"}, {"VB", "virtualboy"}, {"VECTREX", "vectrex"},
+    {"VIRCON32", "vircon32"}, {"WASM4", "wasm4"}, {"WS", "wonderswancolor"}, {"X68000", "x68000"},
+    {"ZX81", "zx81"}, {"ZXS", "zxspectrum"},
 };
 #define ALL (int)(sizeof(all) / sizeof(*all))
 
