@@ -32,7 +32,7 @@ screen. A dot in the id puts a row on the page before it.
 | Kind | A does |
 | --- | --- |
 | `page` | Opens the rows below it |
-| `list` | Opens a list from the card: systems, ports, favorites, recent, listen, read, watch |
+| `list` | Opens a list from the card: systems, ports, favorites, recent, search, listen, read, watch, collections |
 | `open` | Ends the menu with an [action](SUPERVISOR.md); the supervisor runs the app and comes back |
 | `setting` | Changes the value in place |
 | `info` | Nothing. The row shows a fact |
@@ -163,7 +163,7 @@ For all of them:
 
 ## Sounds, screensaver and clips
 
-Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS7).
+Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS10).
 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
@@ -173,10 +173,31 @@ Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on
 
 **Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
 datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
-skips the service. It starts after applications are ready, and lets go of the sound device when a game starts, in
+skips the service. It starts after applications are ready ([the first press](#the-first-press) covers the time before), and lets go of the sound device when a game starts, in
 standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
 our own tune when there are none. The tune and the clicks are made by the program from numbers
 (`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
+
+### The first press
+
+With Clicks or Both, the first press after the picture is heard (dani, 2026-12-24). Host-tested with a stand-in sound
+chip, on no unit (MS8 to MS10). The sound service only comes once applications are ready, so until then a second
+program plays: `bird-click` (`kernel/rocknix/stock-root/bird-click.c`, 4 KB, no libraries).
+
+| Step | When | |
+| --- | --- | --- |
+| `post-flash.sh` starts it | Release check passed and BIRD-DATA mounted, about 225 ms after Linux starts (estimate) | Only if `Bird/state/click-level` is there |
+| It takes the menu's socket | At once | Presses wait there |
+| It sets the mixer as last heard, opens the codec | About 270 ms more (measured on C) | A press that waited sounds now |
+| `bird-chime` asks for the socket | When the sound service is up | It lets go at the next half second without a press, 3 s at the latest |
+| PipeWire opens the card | Once `bird-click` is gone (`BIRD_CODEC_JOB`) | It stays powered, so nothing should pop |
+
+A press can be made at about 380 ms and the codec is ready at about 495, so a very early click is up to about 115 ms
+late, never missing (estimate). It also lets go at once for a game or an app, and after 8 seconds whatever happens.
+
+`click-level` is the codec's mixer as it was when `bird-chime` last saw it, so volume and route are the person's. It
+is removed when clicks are turned off, and when sound goes to a TV or a headset. With no file, nothing is started:
+the start with sounds off tests for it once.
 
 **Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) or
 "BIRDOS", at a new place every 10 seconds. The first press only ends it. The screen still dims, 5 minutes after the
@@ -215,12 +236,12 @@ when the file does.
 | `app:portmaster`, `app:clock/timer` | An app, or one of several rows of an installed one |
 | `menu-play-ports` | A page of this tree |
 
-Playlists will get a line of their own once the catalogue has them. It has none today.
+A playlist is a [collection](COLLECTIONS.md) of songs.
 
 **Recent** ([its page](RECENT_GAMES.md)): opening a game, song, book, film or app puts it
 first. It is never there twice. Moving through menus and changing settings don't count.
 
-**Favorites:** Y adds or removes the selected row, on a game, song, book, film, album,
+**Favorites:** Y opens "Add to", where Favorites is the first row and [collections](COLLECTIONS.md) follow. It takes a game, song, book, film, album,
 system, app or page. Not on the roots, and under Manage and Quit only on the
 input tester. Places come first in the order they were added, then games in library
 order. Up to 128 places, any number of games. B from something opened there leads back to it.
@@ -233,10 +254,10 @@ show this page like any other.
 
 ## Tiles
 
-**Manage > Appearance > Home tiles** changes any of the nine. There are ten roots: the nine
-above and Favorites. A tile that takes a root another tile has swaps with it.
+**Manage > Appearance > Home tiles** changes any of the nine, on rows 1 to 9. There are eleven roots: the nine
+above, Favorites and Collections. A tile that takes a root another tile has swaps with it.
 
-- **The root without a tile stays in reach.** Favorites is then the last row of Play, any
+- **A root without a tile stays in reach.** Favorites and Collections are then the last rows of Play, any
   other root the last row of Manage.
 - **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
 - `Bird/state/home-tiles` holds the nine ids on one line, such as
@@ -309,7 +330,7 @@ Kid and kiosk mode (dani, 2026-12-24). Host-tested, on no unit (M7).
 | Can play | Everything | What a grown-up made a favorite, and what is inside it |
 | Recent and the Menu button | Yes | No |
 | Manage, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
-| Y (favorite) | Off | Off |
+| Y (Add to) | Off | Off |
 
 So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. [Search](#search) is not there in Kids, and a favorite of it does nothing.
 
@@ -336,7 +357,7 @@ a page on this card and holds the rules of point 1. Read the `.tsv` when it isn'
 [FRONTENDS](FRONTENDS.md#adding-one). Keep these the same:
 
 1. Labels, order and trails, the hidden rows, and the rule for the root without a tile.
-2. Addresses in `favorites.txt` and `recent.txt`, and lines you don't know stay in the file.
+2. Addresses in `favorites.txt`, `recent.txt` and `collections/NAME.txt`, and lines you don't know stay in the file.
 3. The files of the settings.
 4. The rows of installed apps, with their rules.
 5. The language, with `read_menu_language()` in the tree's header. The letters with a mark are small letters in the texts.

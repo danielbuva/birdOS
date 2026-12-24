@@ -1,7 +1,8 @@
 # PaperPlane's emulators against ours
 
 dani, 2026-12-23: PaperPlane's emulators are the comparison for games. Where birdOS is
-behind, learn what their core does and improve ours. PaperPlane stays on B for good.
+behind, learn what their core does and improve ours. It was on B until
+2026-12-24; these numbers stay the baseline.
 The start and menu are in [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md); what we do about it is in
 [the gaming stack](GAMING_STACK.md).
 
@@ -130,4 +131,4 @@ copy ([licences](PAPERPLANE_BOOT.md#licences)); its Mesa patch says MIT and its 
 ## Repeating it
 
 The recorder, the scripts and a saved position for most games are in the ignored `kernel/work/paperplane/cores`.
-B's version is `pp-84dd3df9`: read the build id first, and measure again if PaperPlane was updated.
+B had `pp-84dd3df9`. PaperPlane left B on 2026-12-24, so a repeat needs a card of its own. Read the build id first.

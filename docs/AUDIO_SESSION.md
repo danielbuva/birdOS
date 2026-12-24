@@ -202,6 +202,9 @@ when a person turns menu sounds on. It holds no stream while a game runs, in sta
 to a game's sound path. Its buffer is 160 ms at most and it starts after 40 ms. Host-tested against a PulseAudio null
 sink, not yet against our module on a unit.
 
+With clicks on, `bird-click` opens the codec directly before the service starts, and the service waits for it in
+place of its own `aplay` job ([MENU](MENU.md#the-first-press)).
+
 ## If the sound process dies in a game
 
 The daemon returns in 1.1 s on C, but clients do not reconnect by themselves.

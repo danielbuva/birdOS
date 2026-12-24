@@ -2811,20 +2811,20 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0xa1f08a398ae2a6b0UL,
+    ok &= check_full_render_golden(0x13281c10f0844ae0UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x119e0f02eea1dae4UL,
+    ok &= check_full_render_golden(0xa016191f2d50f030UL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0x954a4318d182a544UL,
+    ok &= check_full_render_golden(0x9a0cadc984032dd0UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
@@ -2832,13 +2832,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(0U, 1);
     favorites_loaded = 1;
     selected_status = "ROM STORAGE READY";
-    ok &= check_full_render_golden(0x7aebc764de1748acUL,
+    ok &= check_full_render_golden(0x959b380e55ab0bc8UL,
                                    "Phase 9 Games pixels changed");
 
     setup_full_render_golden();
     view = VIEW_FAVORITES;
     selected_status = "FAVORITES LOAD WITH STORAGE";
-    ok &= check_full_render_golden(0x393a30d500f4dfa4UL,
+    ok &= check_full_render_golden(0xbc9421957aec12a4UL,
                                    "Phase 9 loading-Favorites pixels changed");
 
     setup_full_render_golden();
@@ -2847,13 +2847,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(1U, 1);
     favorites_loaded = 1;
     selected_status = "FAVORITES READY";
-    ok &= check_full_render_golden(0x8e62f95496db9214UL,
+    ok &= check_full_render_golden(0xd5148a22b6c6d3d0UL,
                                    "Phase 9 Favorites pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_CATEGORIES;
     selected_status = "AUDIO CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x2684fea1d49b7ee8UL,
+    ok &= check_full_render_golden(0x414d567c6c1675e4UL,
                                    "Phase 9 media-category pixels changed");
 
     setup_full_render_golden();
@@ -2867,13 +2867,13 @@ static int run_full_render_golden_tests(void) {
                         CATALOG_READ_CATEGORY_FIRST) ==
                         CATALOG_LAUNCH_KOREADER,
                 "embedded Read catalog did not retain five KOReader entries");
-    ok &= check_full_render_golden(0xf7be4d42cc9dd260UL,
+    ok &= check_full_render_golden(0x06019b4a03745a2cUL,
                                    "Phase 9 Read-category pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_ENTRIES;
     selected_status = "MEDIA STORAGE READY";
-    ok &= check_full_render_golden(0x68fb73baa7e700bcUL,
+    ok &= check_full_render_golden(0x2c03070062d877d8UL,
                                    "Phase 9 media-entry pixels changed");
 
     setup_full_render_golden();
@@ -3352,6 +3352,7 @@ static int run_dirty_region_render_tests(void) {
     old_first = viewport_first(view, selection);
     selection = 1U;
     selected_status = "DIRECT EVDEV INPUT READY";
+    pending_render_invalid |= RENDER_INVALID_HELP; /* X left the help line */
     draw_selection_update(old_selection, old_first);
     ok &= dirty_framebuffer_matches_full(
         1U, "Play-menu dirty movement differs from a full render");
@@ -4156,7 +4157,11 @@ static int run_navigation_batch_tests(void) {
     storage_ready = 1;
     event.code = BTN_NORTH;
     action = handle_batched_input_event(&batch, &event);
-    ok &= check(action == ACTION_NONE && is_favorite(0U),
+    ok &= check(action == ACTION_NONE && view == VIEW_ADD && !is_favorite(0U),
+                "Y did not open the Add to page");
+    event.code = BTN_EAST;
+    action = handle_batched_input_event(&batch, &event);
+    ok &= check(action == ACTION_NONE && view == VIEW_GAMES && is_favorite(0U),
                 "favorite mapping changed during batching");
 
     /* The explicit cap prevents a permanently busy evdev source from keeping
@@ -4219,6 +4224,8 @@ static int run_navigation_batch_tests(void) {
     event.code = BTN_DPAD_DOWN;
     (void)handle_batched_input_event(&batch, &event);
     event.code = BTN_NORTH;
+    action = handle_batched_input_event(&batch, &event);
+    event.code = BTN_EAST;
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE && !batch.active && selection == 1U &&
                     !is_favorite(0U) && is_favorite(1U),
@@ -4905,7 +4912,7 @@ static int run_card_menu_tests(void) {
                     !strncmp(fake_write_capture,
                              "play listen read watch tools create recent manage quit\n", 55) &&
                     strstr(fake_rename_new_path, "home-tiles") != 0 &&
-                    !strcmp(current_selected_text(), "TILE 5  TOOLS"),
+                    !strcmp(current_selected_text(), "5  TOOLS"),
                 "a tile did not swap with the next root");
     memcpy(tile_seen, home_tile, sizeof(tile_seen));
     recall_home_tiles();
@@ -4919,7 +4926,7 @@ static int run_card_menu_tests(void) {
     for (u32 i = 0U; i < 3U; i++) (void)select_current();
     ok &= check(home_tile[4] == MENU_NODE_FAVORITES && home_tile[6] == MENU_NODE_RECENT &&
                     home_tile[7] == MENU_NODE_MANAGE && home_tile[8] == MENU_NODE_QUIT &&
-                    spare_root() == MENU_NODE_CREATE,
+                    root_has_no_tile(MENU_NODE_CREATE) && root_has_no_tile(MENU_NODE_COLLECTIONS),
                 "Favorites did not take the place of Create");
     setup_test_framebuffer(1U, fake_framebuffer);
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
@@ -5026,12 +5033,20 @@ static int run_card_menu_tests(void) {
     return ok;
 }
 
+/* Y opens "Add to" with Favorites first, so Y then A marks. */
+static void mark_favorite(void) {
+    struct input_event event = { .type = EV_KEY, .code = BTN_NORTH, .value = 1 };
+    (void)handle_event(&event);
+    if (view != VIEW_ADD) return;
+    event.code = BTN_EAST;
+    (void)handle_event(&event);
+}
+
 /* Favorites holds anything with an address, kept as lines that a rescan or a
  * missing thing cannot damage. */
 static int run_place_favorite_tests(void) {
     static char saved[4096];
     char stored[1024];
-    struct input_event event = { .type = EV_KEY, .code = BTN_NORTH, .value = 1 };
     const char *song = catalog_media_entry_path(0U);
     const char *album = catalog_media_category_name(0U);
     int ok = 1;
@@ -5047,21 +5062,21 @@ static int run_place_favorite_tests(void) {
     media_section = CATALOG_MEDIA_SECTION_LISTEN;
     selection = 0U;
     draw_screen();
-    (void)handle_event(&event);
+    mark_favorite();
     ok &= dirty_framebuffer_matches_full(1U, "marking a song differs from a full render");
     setup_test_framebuffer(1U, fake_framebuffer);
     view = VIEW_MEDIA_CATEGORIES;
-    (void)handle_event(&event);
+    mark_favorite();
     view = VIEW_SYSTEMS;
     selection = 1U;
-    (void)handle_event(&event);
+    mark_favorite();
     open_test_page(MENU_NODE_PLAY_PORTS, MENU_NODE_PLAY_PORTS_PORTMASTER);
-    (void)handle_event(&event);
+    mark_favorite();
     begin_fake_file_write_capture();
     view = VIEW_GAMES;
     active_system = 0U;
     selection = 0U;
-    (void)handle_event(&event);
+    mark_favorite();
     end_fake_file_write_capture();
     ok &= check(favorite_place_count == 4U && favorite_count == 1U &&
                     is_item_favorite(ITEM_MEDIA) && is_item_favorite(ITEM_CATEGORY) &&
@@ -5077,9 +5092,9 @@ static int run_place_favorite_tests(void) {
 
     /* Settings and the roots are not favorites. */
     open_test_page(MENU_NODE_HOME, 0U);
-    (void)handle_event(&event);
+    mark_favorite();
     open_test_page(MENU_NODE_MANAGE_NETWORK, 0U);
-    (void)handle_event(&event);
+    mark_favorite();
     ok &= check(favorite_rows() == 5U, "a root or a setting became a favorite");
 
     /* Read back in the same order, with a missing song and a line from a
@@ -5133,7 +5148,7 @@ static int run_place_favorite_tests(void) {
     setup_test_framebuffer(1U, fake_framebuffer);
     draw_screen();
     reset_fake_file(FAKE_FD, 0, 0);
-    (void)handle_event(&event);
+    mark_favorite();
     ok &= check(view == VIEW_MENU && menu_page == MENU_NODE_PLAY && !favorite_rows(),
                 "an empty Favorites stayed open");
     ok &= dirty_framebuffer_matches_full(1U, "leaving Favorites differs from a full render");

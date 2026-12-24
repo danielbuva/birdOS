@@ -46,15 +46,15 @@ manage.software.applications.store	APP STORE	later
 manage.software.updates	UPDATES	open	update
 manage.appearance	APPEARANCE	page
 manage.appearance.tiles	HOME TILES	page
-manage.appearance.tiles.1	TILE 1	setting	tile-1
-manage.appearance.tiles.2	TILE 2	setting	tile-2
-manage.appearance.tiles.3	TILE 3	setting	tile-3
-manage.appearance.tiles.4	TILE 4	setting	tile-4
-manage.appearance.tiles.5	TILE 5	setting	tile-5
-manage.appearance.tiles.6	TILE 6	setting	tile-6
-manage.appearance.tiles.7	TILE 7	setting	tile-7
-manage.appearance.tiles.8	TILE 8	setting	tile-8
-manage.appearance.tiles.9	TILE 9	setting	tile-9
+manage.appearance.tiles.1	1	setting	tile-1
+manage.appearance.tiles.2	2	setting	tile-2
+manage.appearance.tiles.3	3	setting	tile-3
+manage.appearance.tiles.4	4	setting	tile-4
+manage.appearance.tiles.5	5	setting	tile-5
+manage.appearance.tiles.6	6	setting	tile-6
+manage.appearance.tiles.7	7	setting	tile-7
+manage.appearance.tiles.8	8	setting	tile-8
+manage.appearance.tiles.9	9	setting	tile-9
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
 manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
 manage.appearance.sound	MENU SOUND	setting	menu-sound
@@ -84,6 +84,7 @@ manage.players	PLAYERS	open	players
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
 manage.system.gamelanguage	USE IN GAMES	setting	game-language
+manage.system.morelanguages	MORE LANGUAGES	later
 manage.system.lock	LOCK MODE	setting	lock-mode
 manage.system.code	UNLOCK CODE	setting	lock-code
 manage.system.information	INFORMATION	page
@@ -99,6 +100,7 @@ quit.sleep	SLEEP	open	sleep
 quit.restart	RESTART	power	reboot
 quit.shutdown	SHUTDOWN	power	shutdown
 favorites	FAVORITES	list	favorites
+collections	COLLECTIONS	list	collections
 #
 # setting	store	choice	value	note
 # word: one word in the file of that name. The first choice is the one without a
@@ -181,8 +183,12 @@ play	PLAY
 cancel	CANCEL
 back	BACK
 page	PAGE
-favorite	FAV
-unfavorite	DEL
+add-to	ADD TO
+edit	EDIT
+random	RANDOM
+add	ADD
+remove	REMOVE
+new-collection	NEW COLLECTION
 type	TYPE
 erase	ERASE
 space	SPC

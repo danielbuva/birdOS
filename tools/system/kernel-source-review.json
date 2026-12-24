@@ -85,7 +85,7 @@
       "tools/system/kernel.sh: constrain SquashFS decompressor count",
       "tools/system/boot-order.patch",
       "tools/system/kernel.sh: replace joypad driver, add contract header and Makefile entry; copy pinned H700 DTS and panel firmware",
-      "tools/system/h700-reclock.patch and tools/system/panel-timing.py (conditional panel_rates=1, currently disabled)",
+      "tools/system/panel-timing.py (console records, conditional panel_rates=1, currently disabled); tools/system/h700-reclock.patch (conditional panel_rates=2, currently disabled)",
       "tools/system/kernel.sh: tier1-none.config and scripts/config edits, .config and both device trees",
       "tools/system/crashlog.dtso",
       "tools/system/vdd-dram.dtso",

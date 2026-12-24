@@ -18,7 +18,8 @@ TEXTS = ROOT / "launcher/menu-text"   # LANGUAGE.tsv: English, a tab, the same i
 STATE = "/storage/bird-data/Bird/state"
 
 KINDS = ("page", "list", "open", "setting", "info", "power", "apps", "later")
-LISTS = ("systems", "ports", "favorites", "recent", "search", "listen", "read", "watch")
+LISTS = ("systems", "ports", "favorites", "recent", "search", "listen", "read", "watch",
+         "collections")
 INFOS = ("reserve", "second-card")
 # How a frontend tells the supervisor what to do next: its exit status.
 ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
@@ -27,11 +28,13 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "open-app": 23,  # which app is in the request file
            "licenses": 24,
            "together": 25,
+           "collections": 26,  # what to do is in the request file
            "players": 27}
 STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
-TILES = 9          # the first nine roots; at most one more waits for a tile
+TILES = 9          # the first nine roots; at most two more wait for a tile
 MAX_ROWS = 9
+WAITING = ("MORE LANGUAGES",)
 MAX_APPS = 32       # rows that installed apps bring, on top of the fixed ones
 MAX_NODES = 128    # behind the roots: one bit each in the launcher's mask of hidden rows
 MAX_TEXT = 18      # what a row shows without scrolling
@@ -186,7 +189,7 @@ def live(home: Node, settings: dict[str, Setting]) -> list[Node]:
                 child.kind = "page"  # the launcher hides it until an app is on it
             child.parent, child.index = node.index, len(order)
             order.append(child)
-    if not TILES <= len(home.children) <= TILES + 1:
+    if not TILES <= len(home.children) <= TILES + 2:
         raise SystemExit(f"{SOURCE.name}: {len(home.children)} roots for {TILES} tiles")
     for name in ("manage", "quit"):
         if name not in [root.id for root in home.children[:TILES]]:
@@ -372,6 +375,9 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
         marked = w.translate(MARKS) != w and any(c in ACCENTED + "\u0419\u0401" for c in w)
         if " " not in w and k not in ("on", "off") and not k.startswith("card-") and marked:
             stop(f"the help line and the picture panel have no room for a mark: {w!r}")
+    # A row that is switched on later is translated already (menu.tsv, later).
+    for waiting in WAITING:
+        say(waiting, MAX_TEXT)
     if unused:
         stop(f"the menu has no {sorted(unused)[0]!r}")
     fit(own, mine, said, stop)

@@ -22,10 +22,9 @@ the stage's end is used, so a few ms between them can be the marks.
 
 **birdOS is C on build 13** ([log](../kernel/boot-logs/README.md#build-13-on-c-stage-by-stage)),
 except where B is named. Different units: C's first stage is about 80 ms slower
-than B's on the same loader. PaperPlane stays on B for good as the baseline to beat (dani,
-2026-12-23), so the same film and restarts with birdOS will come from A with the finished build:
-two handhelds of one model. B's own older birdOS times are used where they exist. If PaperPlane on B no
-longer reports `pp-84dd3df9`, these numbers are for an older version. Its emulators are in
+than B's on the same loader. These numbers stay the baseline to beat. They are for `pp-84dd3df9`.
+B runs birdOS again since 2026-12-24, so the same film and restarts can come from B itself, the
+same unit. B's own older birdOS times are used where they exist. A newer PaperPlane needs a card of its own. Its emulators are in
 [PAPERPLANE_GAMES](PAPERPLANE_GAMES.md).
 
 | Stage, on a restart | PaperPlane, B | birdOS, C | Faster |

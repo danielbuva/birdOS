@@ -154,8 +154,11 @@ static const struct service services[] = {
      * first plays on a dummy output until the speaker appears. */
     { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts bird-dev",
       .argv = ARGV("/usr/bin/busybox", "sh", "-c",
-                   "aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null & "
-                   "export BIRD_CODEC_JOB=$!; "
+                   /* bird-click, with menu clicks on, already holds it. */
+                   "h=; [ ! -f /run/bird-click.pid ] || read h </run/bird-click.pid; "
+                   "[ -n \"$h\" ] && kill -0 $h 2>/dev/null || { "
+                   "aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null & h=$!; }; "
+                   "export BIRD_CODEC_JOB=$h; "
                    "exec /usr/bin/pipewire -c bird.conf"),
       .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV,
       .ready_path = "/var/run/0-runtime-dir/pulse/native" },
