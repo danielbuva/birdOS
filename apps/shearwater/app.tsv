@@ -3,7 +3,7 @@ id	shearwater
 number	1
 version	0.1
 name	Shearwater
-about	A shelf of covers turned in depth; each stands upright as you reach it
+about	A shelf of turned covers; the one you reach stands upright
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu
