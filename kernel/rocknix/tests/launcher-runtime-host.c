@@ -3176,8 +3176,8 @@ static int run_choices_tests(void) {
                 "Start did not open the system's choices");
     draw_screen();
     search_shot("choices-system");
-    usual = choices.emulators->cores[0];
-    other = choices.emulators->cores[1];
+    usual = play_cores[choices.emulators->cores[0]];
+    other = play_cores[choices.emulators->cores[1]];
 
     setup_test_framebuffer(1U, fake_framebuffer);
     draw_screen();
