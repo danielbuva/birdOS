@@ -37,6 +37,7 @@ only what the task needs:
 | Halcyon, the floating island theme: how it moves, its cost, credit | [halcyon](apps/halcyon/README.md) |
 | Treecreeper, the bonsai theme in text characters: it grows as the person plays, its cost | [treecreeper](apps/treecreeper/README.md) |
 | Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |
+| Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
 | Bowerbird, the early-1990s desktop theme: icons, windows, outlines, its cost | [bowerbird](apps/bowerbird/README.md) |
 | birdcube, the glass cube theme: buttons, cost, live drawing against pictures, legal points | [birdcube](apps/birdcube/README.md) |
 | Dipper, the liquid border theme: tiles and panels that swell out of the screen's edge, cost | [Dipper](apps/dipper/README.md) |

@@ -1,0 +1,48 @@
+1500 p 01-home
+900 r
+900 r
+900 l
+700 l
+900 Z
+900 p 02-sing
+1400 a
+1500 p 03-play
+900 r
+1000 p 04-systems-row
+900 a
+1500 p 05-systems
+900 l
+800 a
+1500 p 06-pictures
+900 r
+1000 r
+900 p 07-pictures-more
+900 b
+800 r
+800 a
+1500 p 08-friends
+700 r
+700 r
+900 p 09-friends-more
+900 y
+1200 p 10-add-to
+700 a
+700 p 11-added
+700 b
+1200 x
+1500 p 12-random
+900 e
+600 p 13-peek
+900 e
+900 p 14-boo
+1200 b
+900 b
+700 b
+900 l
+900 p 15-evening
+900 a
+1500 p 16-bye
+900 b
+700 r
+1500 p 17-home-end
+2000 .
