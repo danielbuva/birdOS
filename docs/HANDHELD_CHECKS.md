@@ -344,7 +344,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
 | Updates over Wi-Fi (UW1 to UW4, in no build) | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#over-wi-fi) | Host-tested and in an ARM guest, on no unit |
-| Playtime (in build 17) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, in build 17, not run |
+| Playtime (in build 17; history and year in review for build 20) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, not run |
 | File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
 | Remote access, SSH and SFTP (R1 to R7, in no build) | [REMOTE_ACCESS](REMOTE_ACCESS.md#on-a-handheld) | Host-tested with a real sshd, on no unit |
 | RomM, own cloud, Tailscale, Syncthing (need the app hooks) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, in build 17, not run |
