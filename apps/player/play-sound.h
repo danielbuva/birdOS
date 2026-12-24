@@ -4,6 +4,8 @@
  * in between. The sound service holds the codec otherwise. It lets go of it when asked
  * (bird-gain release), once it is there and has set the volume, so a game right after
  * power on shows its picture first and is heard as soon as that is true.
+ * It holds SOUND_HELD locked beside the codec. A service that died and starts again
+ * waits for that lock (bird-init.h), or it would find the codec taken and stay silent.
  *
  * The same rate control as RetroArch's: up to 0.5% more or fewer samples keep the
  * buffer half full, and no step can be heard. */
@@ -15,6 +17,7 @@
 #include <sound/asound.h>
 #include <spawn.h>
 #include <stdatomic.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -23,11 +26,13 @@
 enum { SOUND_RATE = 48000, SOUND_PERIOD = 256, SOUND_PERIODS = 10, SOUND_ROOM = SOUND_PERIOD * SOUND_PERIODS,
        TAPS = 16, PHASES = 256, SOUND_MOST = 4096 };
 
+#define SOUND_HELD "/run/bird-player.sound"
 typedef float four __attribute__((vector_size(16)));
 static struct {
     pthread_t thread;
     bool running;                       /* the thread */
     atomic_int fd;                      /* the open codec, or -1 */
+    int lock;
     atomic_bool stop;
     int64_t away, stepped;              /* CLOCK_MONOTONIC, ns: somebody else plays until then */
     bool paused, fresh;                 /* fresh: open, and silent until the next sound */
@@ -37,7 +42,7 @@ static struct {
     unsigned single;
     /* what a trial wants to know */
     uint64_t breaks, first_ns;
-} sound = { .fd = -1 };
+} sound = { .fd = -1, .lock = -1 };
 /* Out here they take no room in the file. */
 static struct {
     float table[PHASES + 1][TAPS] __attribute__((aligned(16)));
@@ -203,6 +208,23 @@ static bool sound_released(void)
 #endif
 }
 
+static void sound_let_go(void)
+{
+    if (sound.lock >= 0)
+        close(sound.lock);
+    sound.lock = -1;
+}
+
+/* Without a lock file the game is still heard. */
+static bool sound_hold(void)
+{
+    sound.lock = open(SOUND_HELD, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (sound.lock < 0 || !flock(sound.lock, LOCK_EX | LOCK_NB))
+        return true;
+    sound_let_go();
+    return false;
+}
+
 static void *sound_wait(void *unused)
 {
     sigset_t all;
@@ -211,7 +233,7 @@ static void *sound_wait(void *unused)
     pthread_sigmask(SIG_BLOCK, &all, NULL);
     /* 30 seconds, then the game stays silent. The pauses are short while power on is recent. */
     for (int i = 0; i < 400 && !atomic_load(&sound.stop); i++) {
-        if (sound_released()) {
+        if (sound_released() && sound_hold()) {
             int fd = sound_open();
             if (fd >= 0) {
                 if (!sound.first_ns) {
@@ -222,10 +244,12 @@ static void *sound_wait(void *unused)
                 atomic_store(&sound.fd, fd);
                 return NULL;
             }
-            if (errno != EBUSY && errno != ENODEV) {
+            const bool wait = errno == EBUSY || errno == ENODEV;
+            if (!wait)
                 perror("bird-play: sound");
+            sound_let_go();
+            if (!wait)
                 return NULL;
-            }
         }
         usleep(i < 100 ? 20000 : 100000);
     }
@@ -252,6 +276,7 @@ static void sound_end(void)
         ioctl(fd, SNDRV_PCM_IOCTL_DROP);
         close(fd);
     }
+    sound_let_go();
 }
 
 /* The menu is open: nothing of the game is heard, and it goes on with a fresh buffer. */

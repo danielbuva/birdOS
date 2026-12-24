@@ -13,6 +13,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stddef.h>
+#include <sys/param.h>     /* MIN, which RetroArch has of its own */
 #include "play-core.h"
 
 /* ---- What RetroArch has around them ---- */

@@ -366,6 +366,32 @@ def cockatoo():
         extra4=(tune(55, 60, (784, 988, 880, 1175), 1.03), 3600))
 
 
+def shearwater():
+    """A seabird's shelf: a skim of air for each cover, soft wooden knocks."""
+    def skim(seed, ms, a, b):
+        return noise(ms, 500, a, b, seed=seed, swell=True)
+    return dict(
+        move=(mix((0, skim(131, 55, 1500, 4200)), (30, tone(30, 700, decay=8, partials=WOOD))), 3600),
+        open=(mix((0, skim(132, 220, 900, 5200)), (130, tone(190, 784, decay=80, partials=BELL))), 4600),
+        back=(mix((0, skim(133, 200, 5200, 900)), (120, tone(160, 392, decay=60, partials=WOOD))), 4200),
+        value=(tone(55, 1047, decay=18, partials=WOOD), 3000),
+        error=(mix((0, tone(80, 165, decay=40, partials=WOOD)), (120, tone(120, 147, decay=60, partials=WOOD))), 5600))
+
+
+def albatross():
+    """An accordion: a short reed note for each fold, a breath of bellows."""
+    reed = ((1, 1.0), (2, 0.5), (3, 0.3), (4, 0.15), (5, 0.08))
+    def note(ms, f, decay):
+        return mix((0, tone(ms, f, attack=8, decay=decay, partials=reed)),
+                   (0, tone(ms, f * 1.008, attack=8, decay=decay, partials=reed)))
+    return dict(
+        move=(note(60, 523, 22), 2800),
+        open=(mix((0, note(130, 392, 70)), (65, note(130, 494, 70)), (130, note(200, 587, 90))), 4200),
+        back=(mix((0, note(130, 587, 60)), (75, note(200, 392, 90))), 3800),
+        value=(note(70, 784, 26), 2600),
+        error=(mix((0, note(90, 185, 50)), (120, note(140, 175, 70))), 4600))
+
+
 def condor():
     """A very large bird and very large letters: low, broad, unhurried."""
     broad = ((1, 1.0), (2, 0.5), (3, 0.2), (4, 0.08))
@@ -418,6 +444,24 @@ def tern():
                     (130, tone(30, 1568, decay=9))), 3600))
 
 
+def bellbird():
+    """An arena: a relay behind the scoreboard, a small crowd, a horn."""
+    brass = ((1, 1.0), (2, 0.6), (3, 0.4), (4, 0.22), (5, 0.12))
+    def crowd(ms, seed):
+        # Many voices: two bands of noise that swell and fall, ours from numbers.
+        return mix((0, noise(ms, 300, 1100, 1700, seed=seed, swell=True)),
+                   (0, noise(ms, 900, 2600, 2000, seed=seed + 1, swell=True)))
+    relay = noise(9, 1500, 5500, seed=141, attack=1, decay=2)
+    return dict(
+        move=(mix((0, relay), (0, tone(30, 990, decay=7, partials=WOOD))), 3000),
+        open=(mix((0, crowd(390, 142)), (0, tone(90, 392, attack=6, partials=brass)),
+                  (95, tone(200, 523, attack=6, decay=110, partials=brass))), 4200),
+        back=(mix((0, tone(90, 160, 95, decay=30)), (105, tone(130, 130, 80, decay=40)),
+                  (0, noise(14, 200, 1800, seed=144, decay=4))), 4800),
+        value=(mix((0, relay), (28, tone(45, 1480, decay=12, partials=WOOD))), 3000),
+        error=(tone(300, 147, wave="square", attack=4, partials=((1, 1.0), (1.02, 0.8))), 3400))
+
+
 def nightingale():
     """A night sky: a music box's small notes, far apart."""
     box = ((1, 1.0), (4.0, 0.16), (6.9, 0.04))
@@ -447,6 +491,24 @@ def swift():
         # the next sticker off the pile: a peel, then its edge lifting
         extra1=(mix((0, noise(110, 900, 2500, 7000, seed=115, attack=8, swell=True)),
                     (100, tone(40, 1244, 1660, decay=12))), 3800))
+
+
+def phoebe():
+    """Magic on a small bird's wing: glass bells, chimes running upward, a
+    breath of sparkle."""
+    bell = ((1, 1.0), (2.0, 0.35), (3.01, 0.18), (4.2, 0.08))
+    def chime(ms, f, decay):
+        return tone(ms, f, attack=2, decay=decay, partials=bell)
+    def run(step, ms, notes, decay):
+        return mix(*((i * step, chime(ms, f, decay)) for i, f in enumerate(notes)))
+    def dust(at, ms, seed):
+        return (at, noise(ms, 5000, 11000, seed=seed, swell=True))
+    return dict(
+        move=(chime(60, 2093, 22), 2600),
+        open=(mix((0, run(45, 190, (1047, 1319, 1568, 2093), 70)), dust(60, 200, 141)), 4200),
+        back=(run(55, 170, (1568, 1175, 880), 60), 3800),
+        value=(run(30, 80, (1760, 2349), 24), 2800),
+        error=(mix((0, chime(130, 392, 50)), (120, chime(200, 370, 80))), 4400))
 
 
 def lyrebird():
@@ -768,12 +830,52 @@ def waxwing():
         error=(mix((0, bloop(120, 170, 130, 55)), (140, bloop(190, 150, 100, 80))), 4800))
 
 
+def lovebird():
+    """Two small birds and two wooden panels: a hop's chirp, and two voices answering."""
+    def peep(a, b, ms=38):
+        return chirp(ms, a, b)
+    return dict(
+        move=(mix((0, tone(16, 420, decay=5, partials=WOOD)), (6, peep(2900, 3600, 30))), 2600),
+        open=(mix((0, peep(2600, 3300, 60)), (75, peep(3200, 4000, 60)), (150, peep(2900, 3500, 90))), 3600),
+        back=(mix((0, peep(3600, 2900, 60)), (80, peep(3000, 2300, 80))), 3200),
+        value=(mix((0, tone(30, 660, decay=8, partials=WOOD)), (10, peep(3400, 3800, 30))), 2400),
+        error=(mix((0, tone(70, 210, decay=30, partials=WOOD)), (110, tone(90, 180, decay=45, partials=WOOD))), 4400),
+        extra1=(noise(180, 500, 1400, 4200, seed=201, swell=True), 2600))
+
+
+def dunnock():
+    """As little as a row of squares: one dry tick, lower or higher."""
+    return dict(
+        move=(tone(16, 1400, decay=4), 2200),
+        open=(mix((0, tone(30, 900, decay=9)), (38, tone(34, 1800, decay=10))), 3000),
+        back=(mix((0, tone(30, 1800, decay=9)), (38, tone(34, 900, decay=10))), 2800),
+        value=(tone(16, 2100, decay=4), 2200),
+        error=(mix((0, tone(40, 300, decay=14)), (70, tone(50, 300, decay=18))), 4000))
+
+
+def roadrunner():
+    """A road at sunset: soft synthesizer notes, an engine of air, two bird beeps."""
+    saw = ((1, 1.0), (2, 0.45), (3, 0.28), (4, 0.16), (5, 0.1))
+    def synth(ms, a, b=None, decay=None):
+        return tone(ms, a, b, attack=6, decay=decay or ms * 0.45, partials=saw)
+    def beep(f):
+        return tone(55, f, f * 1.06, wave="square", attack=2, decay=30)
+    return dict(
+        move=(synth(60, 440, 466, 20), 2800),
+        open=(mix(*((at, synth(200, f, decay=75)) for at, f in ((0, 330), (55, 494), (110, 659)))), 3600),
+        back=(mix((0, synth(170, 494, decay=65)), (65, synth(200, 330, decay=80))), 3400),
+        value=(synth(55, 659, 740, 18), 2400),
+        error=(mix((0, synth(120, 156, 147, 70)), (130, synth(180, 139, 110, 90))), 4400),
+        extra1=(mix((0, beep(1320)), (90, beep(1320))), 2000))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
+                                 bowerbird, dipper, phoebe, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
-                                 lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing)}
+                                 lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
+                                 shearwater, bellbird, lovebird, dunnock, roadrunner)}
 
 
 def sounds(look):

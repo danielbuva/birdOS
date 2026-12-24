@@ -56,4 +56,18 @@ sleep 0.5
 [ ! -e "$TMP/run/bird-click.pid" ]
 sound
 [ -e "$TMP/aplay" ]
+
+# The small player had the speaker when the service died: the new one waits for it.
+rm "$TMP/no-copy" "$TMP/aplay"
+flock "$TMP/run/bird-player.sound" sleep 0.6 &
+sleep 0.2
+sound &
+sleep 0.2
+[ ! -e "$TMP/aplay" ]
+wait
+[ -e "$TMP/aplay" ]
+# Left behind by a player that is gone: no wait.
+rm "$TMP/aplay"
+sound
+[ -e "$TMP/aplay" ]
 echo 'ok the speaker at the start'

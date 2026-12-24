@@ -1,0 +1,11 @@
+birdapp	1
+id	dunnock
+number	1
+version	0.1
+name	Dunnock
+about	One row of squares on black
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	DUNNOCK
+menu	1

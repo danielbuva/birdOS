@@ -17,6 +17,7 @@ MEDIA = 0x20028                  # eGON header: which card slot and copy
 TICKS = 0x54e14, 0x54ea4, 0x54fec, 0x5505c        # the ROM's counter readings
 SEEDS = 0x2a000, 0x31000, 0x3f000, 0x61000        # synthetic ones
 NOTE, MAGIC = 0x200a0, 0x31534342                  # include/bird_card_note.h
+UNFINISHED = 0x07000118          # bird-boot's and U-Boot's count: "BSF", then the number
 UNCLAIMED, CLOCK, STATUS, LINES, DESELECT, SETUP, TAKEN = range(1, 8)
 GOOD_OCR, GOOD_RCA = 0xc0ff8000, 0x59b4
 IDLE, READY, IDENT, STBY, TRAN, DATA, RCV, PRG = range(8)
@@ -31,11 +32,13 @@ class Card:
     """What the case says about the hand-over. Defaults are what the dump's ROM does."""
 
     def __init__(self, ocr=GOOD_OCR, rca=GOOD_RCA, state=TRAN, width=4, high=False, media=0,
-                 status=0, not_ready=False, csd_v1=False, at=0, kind="", gone=False):
+                 status=0, not_ready=False, csd_v1=False, at=0, kind="", gone=False,
+                 count=0):
         self.words = ocr, rca
         self.state, self.width, self.high, self.media = state, width, high, media
         self.status, self.not_ready, self.csd_v1 = status, not_ready, csd_v1
         self.at, self.kind, self.gone = at, kind, gone
+        self.count = count
 
 
 def untouched(**args):
@@ -58,6 +61,9 @@ CASES = {
     "one-line": taken(width=1),
     "one-line-high-speed": taken(width=1, high=True),
     "second-copy-at-sector-512": taken(media=0x10),
+    "count-cleared": taken(count=0x42534600),
+    "one-start-unfinished": untouched(count=0x42534601),
+    "three-starts-unfinished": untouched(count=0x42534603),
     "words-zero": untouched(ocr=0, rca=0),
     "rca-zero": untouched(rca=0),
     "byte-addressed": untouched(ocr=0x80ff8000),
@@ -116,6 +122,7 @@ class Session:
         for at, value in zip(TICKS, SEEDS):
             self.b.uc.mem_write(at, value.to_bytes(4, "little"))
         self.b.host[0xc] = 0
+        self.b.regs[UNFINISHED] = self.card.count
         if self.card.media == 0x10:
             # The ROM took the copy at sector 512, so the images are read from there on too.
             self.b.base += SECOND
