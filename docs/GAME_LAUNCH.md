@@ -21,6 +21,78 @@
      it can't be laid over an installed build for a few minutes like the others.
   4. Row 3 goes away for every game that row 1 covers. Row 5 has the smallest gain and the most ways to go wrong. Leave it.
 
+## The first game after power-on
+
+Study, 2026-12-24. **M** measured, **C** counted in build 19's files, **E** estimated. Nothing here was run for this study on a unit.
+
+### From power-on, for a person who presses as the menu appears
+
+A, a restart with loader next-b, ms from the chip's counter. The power key's hold (128 ms) comes before.
+
+| | Build 19 (E) | Build 20 (E) | Everything written (E) |
+| --- | ---: | ---: | ---: |
+| Usable menu, the press is kept | 525 | 525 | 505 |
+| Applications ready, the game starts and its files are still being read | 870 | 870 | 700 |
+| First Game Boy picture | about 1650 | about 1500 | about 1200 to 1300 |
+
+The last row rests on 779 ms from a press as the read begins (M, A, build 15, [first game's read](SD_CARD.md#needs-c)).
+Build 20's [lean start](GAMING_STACK.md#what-a-retroarch-start-leaves-out) and code order have no time from a unit.
+"Everything written" adds the start-up cuts for applications ready ([audit](BOOT_AUDIT.md)) and the read ahead below.
+Someone who presses a second or more after applications are ready gets the picture about 0.3 s after the press.
+
+### What the unpacking holds (C)
+
+Build 19's list for a Game Boy game, as `bird-ready unpack` reads it: 46.1 MB, 15.8 MB packed. About 5 MB of that is
+libraries the system has already loaded (sorted by name, so approximate). Only a game needs **33.0 MB, 10.6 MB
+packed**, about 0.45 s of the card.
+
+| How those 33 MB are stored | On the card | Card time | Unpacking |
+| --- | ---: | ---: | --- |
+| zstd 19, as now | 10.6 MB | 0.45 s | about 0.2 s of one core |
+| lz4 high | 14.2 MB | 0.60 s | a third or so of that |
+| not packed | 33.0 MB | 1.39 s | none |
+
+A faster format loses: what it saves in unpacking it pays on the card. One packed run cuts 23 separate reads to
+11, a few milliseconds. Which single pages a game touches is not known: A's cold starts left about 60% of
+RetroArch's and Mesa's 128 KiB blocks in memory, and a block is the least that is read.
+
+What could win is **overlap**. `unpack` takes 0.9 to 1.0 s for about 0.75 s of card time, because one block is read,
+then unpacked, then the next. A second reader that brings the packed bytes in ahead would save up to about 0.2 s (E).
+
+### The second start, about 185 ms to sound and 242 to picture (M)
+
+The [timeline](#timeline-on-a) has it: hand-over 11, new process and settings 27, core, game and screen 54, then
+input search, shaders, fonts and the sound client about 90, and 50 more to the picture. Build 20 removes the
+searches, font work, core lists and second sound connection. Mesa's device search (about 30) and 27 libraries (24) stay.
+
+### The speaker's 270 ms
+
+It starts about when applications are ready. A first launch with RetroArch today lasts longer, so it is not on the
+line. With the files already in memory (0.25 s to sound) it is about even, and a faster player would wait for it.
+Waking it from the early archive is [row 7](APPS_READY_PATH.md) there.
+
+### The least a light system needs (E, design only)
+
+A small program that loads the core, shows its pictures on one [display plane](PLANE_DISPLAY.md) and writes to the
+codec itself, as [PLAYING_GAMES](PLAYING_GAMES.md) describes. No Mesa, PipeWire, fonts or RetroArch.
+
+| From the press, everything in memory | ms |
+| --- | ---: |
+| Hand-over and a new small process | 10 to 15 |
+| Core, cartridge and save | 5 to 15 |
+| First frame of the game, and the plane's buffer | 10 |
+| Wait for the screen | 8 average, 17 at most |
+| Sound, codec already awake | beside the above |
+| **First picture** | **40 to 60** |
+
+Right after power-on it needs about 1 MB from the card (the program, Gambatte and the C++ library), about 50 ms, and
+only storage, the screen and the codec, not applications ready. That puts a Game Boy picture at **about 0.85 to 0.9 s
+from the counter**, the only route here under one second. It would lose RetroArch's menus and messages, filters,
+rewind, netplay, achievements and remaps until each is built again.
+
+RetroArch taking over behind it is possible through a save state in memory, but it means two programs that own one
+save and a visible change of picture and sound. Not advised: one of them should own the whole session.
+
 ## Ranked by time the player might save
 
 **Try the display plane first.** On unit A, Game Boy took **242 ms** warm.

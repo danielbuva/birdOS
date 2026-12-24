@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Two people on one handheld (docs/PLAYERS.md): model.blood's game, with the folders under it
+/// changing. A copy in RAM is known by its path alone. Can one reach the other person's card?
+namespace saves
+
+/// What one person has on the card while the other one's is seen.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Mine { pub file: bool, pub fver: u8, pub fbat: u8, pub fold: u8, pub bat: u8, pub srm: bool, pub slot: u8, pub saved: u8 }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Two {
+    /// The game, the copies in RAM and the card of `view`. `games` says who plays: 1 or 2,
+    /// so that a claim's `id` says whose it is.
+    pub s: S,
+    pub other: Mine,
+    pub view: u8,
+    /// Whose folders the usual paths show: 1, 2, or 3 while some are one's and some the other's.
+    pub seen: u8,
+    /// /run/bird/player: 1 not there, 2 the second person, 3 "-".
+    pub now: u8,
+    /// Bird/state/player.
+    pub choice: u8,
+    /// How far bird-players is: 0 idle, 1 "-" is written, 2 all uncovered, 3 half mounted,
+    /// 4 mounted, 5 /run/bird/player is written, 6 it failed.
+    pub step: u8,
+    pub to: u8,
+    /// The supervisor may start games.
+    pub ready: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Do {
+    Game { a: A },
+    /// The screen: to the other person. The supervisor: what the card says.
+    Change, Enter,
+    /// The next step of either, or it fails.
+    Next, Fails,
+    /// The screen is killed, or the supervisor and all it runs.
+    ScreenDies, SupervisorDies,
+}
+
+@derive(Copy)
+pub struct Pair {
+    pub m: M,
+    /// A change waits: 0 for nothing, 1 for states on their way to the card, 2 for anything in RAM,
+    /// 3 for anything that a start could still read.
+    pub wait: u8 = 3u8,
+    /// Nothing starts until the folders are in place.
+    pub refuse: bool = true,
+    /// A supervisor that starts again puts them in place again.
+    pub again: bool = true,
+}
+
+pub fn first_two() -> Two {
+    let s = start_state()
+    s.games = 1u8
+    Two { s, other: Mine { file: false, fver: 0u8, fbat: 0u8, fold: 0u8, bat: 0u8, srm: false, slot: 0u8, saved: 0u8 },
+        view: 1u8, seen: 1u8, now: 1u8, choice: 1u8, step: 0u8, to: 0u8, ready: true, bad: 0u8 }
+}
+
+/// The usual paths show `who`.
+pub fn show(t: Two, who: u8) -> Two {
+    let n = t
+    n.seen = who
+    if who == 3u8 || who == t.view { return n }
+    let s = t.s
+    n.other = Mine { file: s.file, fver: s.fver, fbat: s.fbat, fold: s.fold, bat: s.bat, srm: s.srm, slot: s.slot, saved: s.saved }
+    let o = t.other
+    n.s.file = o.file
+    n.s.fver = o.fver
+    n.s.fbat = o.fbat
+    n.s.fold = o.fold
+    n.s.fat = if o.file { 1u8 } else { 0u8 }
+    n.s.bat = o.bat
+    n.s.srm = o.srm
+    n.s.slot = o.slot
+    n.s.saved = o.saved
+    // What only the other person's rescue could use says nothing about this one's saves.
+    if n.s.a.st == 4u8 { n.s.a.ver = 0u8
+        n.s.a.bat = 0u8 }
+    if n.s.b.st == 4u8 { n.s.b.ver = 0u8
+        n.s.b.bat = 0u8 }
+    n.s.games = who
+    n.view = who
+    n
+}
+
+/// `superseded` holds nobody up: it only gets its owner's name.
+pub fn waits(c: Claim) -> bool { c.st != 0u8 && c.st != 4u8 }
+
+pub fn stops(t: Two, wait: u8) -> bool {
+    if wait == 0u8 { return false }
+    if wait == 3u8 { return waits(t.s.a) || waits(t.s.b) }
+    if wait == 1u8 { return t.s.a.st == 1u8 || t.s.b.st == 1u8 }
+    t.s.a.st != 0u8 || t.s.b.st != 0u8
+}
+
+/// put_in_place() and the choice after it, a step at a time.
+pub fn go_on(p: Pair, t: Two) -> Two {
+    let n = t
+    n.step = t.step + 1u8
+    if t.step == 1u8 { return show(n, 1u8) }
+    if t.step == 2u8 {
+        // The first person needs no mounts.
+        if t.to == 1u8 {
+            n.step = 5u8
+            n.now = 1u8
+            return n
+        }
+        return show(n, 3u8)
+    }
+    if t.step == 3u8 { return show(n, t.to) }
+    if t.step == 4u8 {
+        n.now = t.to
+        return n
+    }
+    if t.step == 5u8 {
+        n.choice = t.to
+        n.ready = true
+    }
+    if t.step == 6u8 {
+        // Back to what the card says.
+        n.step = 1u8
+        n.now = 3u8
+        n.to = t.choice
+        return n
+    }
+    n.step = 0u8
+    n.to = 0u8
+    n
+}
+
+/// A step that touches the paths: only right while they show the one it belongs to.
+pub fn whose(p: Pair, t: Two, a: A) -> u8 {
+    if a == A.Start {
+        let c = pick(p.m, t.s)
+        if t.seen != t.choice { return 1u8 }
+        if c.st != 0u8 && c.id != t.seen { return 2u8 }
+    }
+    let writes = if a is A.WriteCut { .. } { true } else { a == A.WriteOk }
+    if writes {
+        let c = if next_job(p.m, t.s) == 1u8 { t.s.a } else { t.s.b }
+        if c.id != t.seen { return 3u8 }
+    }
+    0u8
+}
+
+impl verify.Named<Do> for Pair {
+    fn action_name(p: Self, d: Do) -> str {
+        match (d) {
+            Do.Game { a } => verify.Named.action_name(p.m, a),
+            Do.Change => "the other person is chosen",
+            Do.Enter => "the supervisor puts the folders in place",
+            Do.Next => "the next step of that",
+            Do.Fails => "a step of that fails",
+            Do.ScreenDies => "the Players screen is killed",
+            Do.SupervisorDies => "the supervisor ends and starts again",
+        }
+    }
+}
+
+impl verify.Model<Two, Do> for Pair {
+    fn init(_p: Self, mut out: Vec<Two>) { out.push(first_two()) }
+
+    fn actions(p: Self, t: Two, mut out: Vec<Do>) {
+        if t.bad != 0u8 || t.s.bad != 0u8 { return }
+        let all: Vec<A> = []
+        verify.Model.actions(p.m, t.s, mut all)
+        for i: u64 in 0..all.len() {
+            let a = all[i]
+            // The writer and the card don't wait for the screen.
+            if a == A.Start && (t.step != 0u8 || (p.refuse && !t.ready)) { continue }
+            // The screen writes nothing while nobody's folders are in place.
+            if a == A.Retry && (t.step != 0u8 || !t.ready) { continue }
+            if a == A.PowerOff && t.step != 0u8 { continue }
+            out.push(Do.Game { a })
+        }
+        if t.step != 0u8 {
+            out.push(Do.Next)
+            if t.step < 6u8 { out.push(Do.Fails) }
+            out.push(Do.ScreenDies)
+        } else if !t.s.running {
+            if !stops(t, p.wait) { out.push(Do.Change) }
+            if !t.ready { out.push(Do.Enter) }
+        }
+        if !t.s.running { out.push(Do.SupervisorDies) }
+    }
+
+    fn step(p: Self, t: Two, d: Do) -> Option<Two> {
+        let n = t
+        match (d) {
+            Do.Game { a } => {
+                n.bad = whose(p, t, a)
+                if verify.Model.step(p.m, t.s, a) is Option.Some { value } { n.s = value } else { return Option.None }
+                if a == A.BatteryDies || a == A.PowerOff {
+                    // No mount outlives a start.
+                    n = show(n, 1u8)
+                    n.now = 1u8
+                    n.step = 0u8
+                    n.to = 0u8
+                    n.ready = false
+                }
+                n.s.games = n.view
+            },
+            Do.Change => {
+                n.to = 3u8 - t.choice
+                n.step = 1u8
+                n.now = 3u8
+                n.ready = false
+            },
+            Do.Enter => {
+                if t.now == t.choice { n.ready = true } else {
+                    n.to = t.choice
+                    n.step = 1u8
+                    n.now = 3u8
+                }
+            },
+            Do.Next => { n = go_on(p, t) },
+            Do.Fails => { n.step = 6u8 },
+            Do.ScreenDies => {
+                n.step = 0u8
+                n.to = 0u8
+                n.ready = false
+            },
+            Do.SupervisorDies => {
+                n.step = 0u8
+                n.to = 0u8
+                n.ready = !p.again
+            },
+        }
+        Option.Some { value: n }
+    }
+
+    fn check(p: Self, t: Two, mut broken: Vec<verify.FailureId>) {
+        if t.bad == 1u8 { broken.push(verify.FailureId.invariant("other-player", verify.FailureKind.Custom("a game started in another person's folders"))) }
+        if t.bad == 2u8 { broken.push(verify.FailureId.invariant("other-state", verify.FailureKind.Custom("a game went on from another person's save"))) }
+        if t.bad == 3u8 { broken.push(verify.FailureId.invariant("other-card", verify.FailureKind.Custom("a save was written into another person's folder"))) }
+        verify.Model.check(p.m, t.s, mut broken)
+    }
+}
+
+pub fn run_pair(name: str, p: Pair, holds: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Pair, Two, Do>(p)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            assert holds
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(p, steps[i])}") }
+            }
+            assert !holds
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

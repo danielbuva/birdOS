@@ -24,6 +24,7 @@ static struct entry {
 static int entry_count;
 static char catalogue[STORE_CATALOGUE_TEXT + 1];
 static bool quit;
+static char catalogue_help[96];
 
 /* ---- the connection ---- */
 static struct {
@@ -734,4 +735,129 @@ static int screen(void)
         posix_spawn(&off, STORE_PHONE, NULL, NULL, (char *const[]){ "bird-phone", "off", NULL }, environ);
     }
     return open_it ? STORE_OPENS : 0;
+}
+
+/* ---- More languages: Manage > System (docs/LANGUAGES.md) ---- */
+/* The released ones, as under `language` in launcher/menu.tsv; a test holds the
+ * two together. A card can't choose a language its menu doesn't know. */
+static const struct { const char *code, *name; } released[] = {
+    { "es", "ESPAÑOL" }, { "pt", "BRASIL" },
+};
+#define RELEASED ((int)(sizeof(released) / sizeof(*released)))
+
+static struct {
+    struct store_language offer;
+    bool offered, there, old;
+} tongues[RELEASED];
+
+static void load_languages(void)
+{
+    if (app_load(STORE_CATALOGUE, catalogue, sizeof(catalogue)) <= 0)
+        *catalogue = 0;
+    for (int i = 0; i < RELEASED; i++) {
+        char content[65];
+        tongues[i].offered = language_offered(catalogue, released[i].code, &tongues[i].offer);
+        tongues[i].there = language_content(released[i].code, content);
+        tongues[i].old = tongues[i].there && tongues[i].offered && strcmp(content, tongues[i].offer.content);
+    }
+}
+
+static const char *language_label(void *data, int row)
+{
+    (void)data;
+    return released[row].name;
+}
+
+static const char *language_value(void *data, int row)
+{
+    (void)data;
+    return tongues[row].old ? "NEW" : tongues[row].there ? "ON CARD" :
+           tongues[row].offered ? size_text(tongues[row].offer.bytes) : "NOT ON CARD";
+}
+
+static void draw_languages(struct kit_list *list, const char *said)
+{
+    int i = list->selected < 0 || list->selected >= RELEASED ? 0 : list->selected;
+    bool fetch = tongues[i].offered && (!tongues[i].there || tongues[i].old);
+    kit_page("MORE LANGUAGES");
+    list->count = RELEASED;
+    kit_list_draw(list);
+    /* What a press did, or else why there is nothing to fetch. */
+    if (!said && net.joining)
+        said = "CONNECTING";
+    else if (!said && net.listing)
+        said = "CHECKING";
+    else if (!said && !net.online)
+        said = *net.say ? net.say : "NO CONNECTION";
+    else if (!said)
+        said = net.say;
+    kit_status(said);
+    if (!net.online && !net.joining)
+        kit_text_center(330, 2, KIT_QUIET, "NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES");
+    snprintf(catalogue_help, sizeof(catalogue_help), "%s%s%sB BACK", fetch ? kit_word("A ADD   ") : "",
+             tongues[i].there ? kit_word("X REMOVE   ") : "",
+             !net.online && !net.joining ? kit_word("Y LOOK AGAIN   ") : "");
+    kit_help(catalogue_help);
+}
+
+static int languages_screen(void)
+{
+    struct kit_list list = { .label = language_label, .value = language_value };
+    const char *said = NULL;
+    if (!kit_open(0))
+        return 1;
+    signal(SIGPIPE, SIG_IGN);
+    kit_watch(net.from, 2, net_ready, NULL);
+    store_tick = work_tick;
+    load_languages();
+    net_join();
+    draw_languages(&list, NULL);
+    while (!quit) {
+        struct kit_event e = kit_wait_press(-1);
+        int i = list.selected;
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+            break;
+        if (e.type == KIT_POSTED) {
+            net.news = false;
+            load_languages();
+        } else if (kit_list_event(&list, e)) {
+            said = NULL;
+        } else if (e.type == KIT_PRESS && e.code == KIT_A && tongues[i].offered &&
+                   (!tongues[i].there || tongues[i].old)) {
+            if (!net.online) {
+                net_join();
+                said = NULL;
+            } else {
+                work_start(released[i].name);
+                const char *why = language_download(released[i].code, &tongues[i].offer);
+                said = why ? why : "CHOOSE IT UNDER MANAGE > SYSTEM > LANGUAGE";
+                load_languages();
+            }
+        } else if (e.type == KIT_PRESS && e.code == KIT_X && tongues[i].there) {
+            char title[40];
+            snprintf(title, sizeof(title), kit_word("REMOVE %s?"), released[i].name);
+            if (kit_confirm(title, "You can add it again later.", "REMOVE", "KEEP IT")) {
+                said = language_remove(released[i].code);
+                load_languages();
+            }
+        } else if (e.type == KIT_PRESS && e.code == KIT_Y && !net.listing) {
+            said = NULL;
+            if (net.online)
+                net_list();
+            else
+                net_join();
+        } else {
+            continue;
+        }
+        draw_languages(&list, said);
+    }
+    kit_close();
+    if (net.listing)
+        kill(net.lister, SIGKILL);
+    net_drop();
+    if (!access("/run/bird/network-request", F_OK)) {
+        pid_t off;
+        posix_spawn(&off, STORE_PHONE, NULL, NULL, (char *const[]){ "bird-phone", "off", NULL }, environ);
+    }
+    return 0;
 }

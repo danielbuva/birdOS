@@ -14,6 +14,7 @@ CC, SYSTEMD_CFLAGS, SYSTEMD_LIBS = systemd_flags()
 
 WRITER = r'''#!/bin/sh
 [ "$1" = --bird-write-save ] || exit 99
+if [ "$2" = films ]; then echo films >>@RUN@/order; rm @RUN@/film-*; exit; fi
 claim=@RUN@/unsaved-$2
 echo "$2" >>@RUN@/calls
 case $(cat "$claim/job") in
@@ -58,8 +59,8 @@ with tempfile.TemporaryDirectory() as tmp:
         path.unlink(missing_ok=True)
         return got
 
-    def save(expected=0):
-        assert subprocess.run([client, "save"], timeout=20).returncode == expected
+    def save(expected=0, how="save"):
+        assert subprocess.run([client, how], timeout=20).returncode == expected
 
     save()
     assert not calls() and not list(run.iterdir())
@@ -85,6 +86,49 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (path / "failed").exists() and (path / "0.data").read_text() == "state"
         assert not (path / "job").exists()
         shutil.rmtree(path)
+
+    # Asked for again, once there is room: what the card refused, oldest first. One
+    # that a later save has replaced stays as it is. An ordinary run tries none.
+    refused = [claim(number, "full") for number in (13, 12, 14)]
+    for path in refused:
+        (path / "0.path").write_text(f"/a/{path.name}.state")
+    save(74)
+    assert calls() == [13, 12, 14]
+    (refused[1] / "superseded").touch()
+    save()
+    save(74, "save-again")
+    assert calls() == [13, 14]
+    for path in refused:
+        assert (path / "failed").exists() and not (path / "job").exists()
+        (path / "failed").write_text("ok")
+        os.utime(path / "failed", (1000 - int(path.name[-1], 16),) * 2)
+    save(0, "save-again")
+    assert calls() == [14, 13]
+    assert (refused[1] / "0.data").read_text() == "state" and not refused[0].exists() and not refused[2].exists()
+    shutil.rmtree(refused[1])
+
+    # Several of one game: only the latest may go back, whatever became of it. A game
+    # that was killed can have put its state on the card and left only 0.data here.
+    def dated(number, part, date, target="/a/Game.state"):
+        path = run / f"unsaved-{number:032x}"
+        path.mkdir()
+        (path / "0.path").write_text(target)
+        for name in {"0.data", part}:
+            (path / name).write_text("ok")
+            os.utime(path / name, (date, date))
+        return path
+    old, new = dated(15, "failed", 1000), dated(16, "0.data", 2000)
+    dated(17, "failed", 3000, "/a/Game 2.state")
+    save(0, "save-again")
+    assert calls() == [17] and (old / "failed").exists()
+    (new / "superseded").touch()
+    save(0, "save-again")
+    assert calls() == [15]
+    shutil.rmtree(new)
+    old, new = dated(18, "failed", 1000), dated(15, "failed", 2000)
+    save(0, "save-again")
+    assert calls() == [15] and (old / "failed").exists()
+    shutil.rmtree(old)
 
     # A second caller waits for the running writer and does not repeat it.
     claim(10, "slow"), claim(11, "slow")
@@ -150,6 +194,20 @@ int main(int argc, char **argv)
     (run / "osd-target").write_text("retroarch\n")     # the next game is already starting
     subprocess.run([Path(tmp) / "sync", "played"], check=True)
     assert order.read_text().split("\n") == ["menu ", "game ", *synced]
+    # Films come last and only without a game. Then the newest two wait.
+    films = [run / f"film-{n:020d}" for n in (3, 1, 2)]
+    for film in films:
+        film.touch()
+    order.unlink()
+    subprocess.run([Path(tmp) / "sync", "played"], check=True)
+    assert order.read_text().split("\n") == ["menu ", "game ", *synced]
+    assert [film.exists() for film in films] == [True, False, True]
+    (run / "osd-target").unlink()
+    order.unlink()
+    save()                         # what a power off waits for
+    assert not order.exists() and films[0].exists()
+    subprocess.run([Path(tmp) / "sync", "played"], check=True)
+    assert order.read_text().split("\n") == ["menu ", *synced[:-1], "films", ""] and not films[0].exists()
     assert calls() == [12] and (Path(tmp) / "slice/bird-save.scope").is_dir()
 
     # Out of memory, the game goes first and the writer behind the menu last.
@@ -164,6 +222,6 @@ int main(int argc, char **argv)
                     "-o", Path(tmp) / "oom", probe], check=True)
     assert subprocess.check_output([Path(tmp) / "oom"], text=True) == "500\n"
     writer_start = source[source.index("static void start_saves(bool played)"):]
-    assert writer_start.index("oom_score(OOM_SAVE);") < writer_start.index("drain_saves();")
+    assert writer_start.index("oom_score(OOM_SAVE);") < writer_start.index("drain_saves(false);")
     assert "oom_score(OOM_GAME);" in (ROOT / "tools/system/bird-run.h").read_text()
 print("PASS background save queue")

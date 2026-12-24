@@ -32,8 +32,9 @@ STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock co
 LABELLED = ("word", "code")  # their choices have texts of their own
 TILES = 9          # the first nine roots; at most one more waits for a tile
 MAX_ROWS = 9
+WAITING = ("MORE LANGUAGES",)
 MAX_APPS = 32       # rows that installed apps bring, on top of the fixed ones
-MAX_NODES = 64     # behind the roots: one bit each in the launcher's mask of hidden rows
+MAX_NODES = 128    # behind the roots: one bit each in the launcher's mask of hidden rows
 MAX_TEXT = 18      # what a row shows without scrolling
 MAX_PAGE_TEXT = 14  # what the name down the side has room for
 MAX_NOTE = 30      # the line under the list
@@ -372,6 +373,9 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
         marked = w.translate(MARKS) != w and any(c in ACCENTED + "\u0419\u0401" for c in w)
         if " " not in w and k not in ("on", "off") and not k.startswith("card-") and marked:
             stop(f"the help line and the picture panel have no room for a mark: {w!r}")
+    # A row that is switched on later is translated already (menu.tsv, later).
+    for waiting in WAITING:
+        say(waiting, MAX_TEXT)
     if unused:
         stop(f"the menu has no {sorted(unused)[0]!r}")
     fit(own, mine, said, stop)
