@@ -1867,6 +1867,16 @@
     });
   });
   $("linked-see").addEventListener("click", function () { $("summary").scrollIntoView(); });
+  $("languages").addEventListener("change", function () {
+    if (document.querySelector("input[name=languages]:checked").value === "all") languages = "all";
+    else {
+      var tags = new Set(["en"]);
+      $("language-choices").querySelectorAll("input:checked").forEach(function (cb) { tags.add(cb.value); });
+      languages = Array.from(tags).sort().join(",");
+    }
+    renderSource();
+  });
+  $("download").addEventListener("click", download);
 
   var phone = window.matchMedia("(pointer: coarse) and (max-width: 60rem)").matches;
   var shareText = phone ? "Send to computer" : "Copy link";

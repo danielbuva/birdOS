@@ -196,6 +196,12 @@
   ],
   "rows": [
    {
+    "id": "menu-play-search",
+    "name": "Search",
+    "root": "play",
+    "depth": 0
+   },
+   {
     "id": "menu-play-systems",
     "name": "Systems",
     "root": "play",
@@ -336,6 +342,12 @@
    {
     "id": "menu-manage-system-language",
     "name": "Language",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-system-lock",
+    "name": "Lock mode",
     "root": "manage",
     "depth": 1
    },
