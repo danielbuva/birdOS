@@ -1,4 +1,5 @@
 # On the unit, under quiet.sh, lab.sh and shadow.sh on, `steps` beside it. argv: OUT PROGRAM ASSETS GAME   What the first PSP start after a restart reads, and what having it in memory is worth.
+# The menu has to stand on GAME (firsts.py's rule), for 1.
 # 1. One start of PROGRAM with `steps` on the supervisor (three times slower): first-files.txt lists every file that bird-kiosk and what it starts open, in order: ms from the request, who, bytes, path; `buffer` and `picture` are lines in it.
 #    first-maps.txt: what both have mapped at the first picture.  2. The installed program, all of those files that lie in SYSTEM, the assets, SYSTEM's own pages and the game dropped (posix_fadvise, file by file): cold = a start then,
 #    ahead = the list read again completely, then the start. By turns, 3 each, and 2 warm ones at the end. first-blocks.txt: which 128 KiB blocks of each file were in memory after the first cold start (and how many of its pages).
@@ -12,8 +13,10 @@ def start(way, trace=False):
     o['before'] = round(sum(sum(vector(f)) for f in FILES)*4/1024, 1); o['packed'] = cached('/flash/SYSTEM'); o['game'] = cached(G); k = None; m = {}
     if trace: k = sp.Popen([L+'steps', sp.check_output(['pidof', 'supervisor.sh'], text=True).split()[0], '14'], stdout=open(L+'steps.txt', 'w'), stderr=sp.PIPE, text=True)
     w = Panel(None); w.start(); time.sleep(.4); t0 = now(); o['mono'] = round(t0*1000, 1); ms = lambda t: round((t-t0)*1000)
-    for n, b in (('bird-launch-request', f'1\nx\nG\n{G}\n'), ('bird-launch-action', '10\n')): open(P+n+'.lab', 'w').write(b); os.rename(P+n+'.lab', P+n)
-    os.kill(int(menu()[0][6:]), signal.SIGTERM)   # the menu ends and its supervisor, which steps watches, sees the request
+    if trace: key(305, 1); time.sleep(.1); key(305, 0)   # the menu stands on GAME: only its own way keeps the supervisor that steps watches
+    else:
+        for n, b in (('bird-launch-request', f'1\nx\nG\n{G}\n'), ('bird-launch-action', '10\n')): open(P+n+'.lab', 'w').write(b); os.rename(P+n+'.lab', P+n)
+        sp.run(['systemctl', '--no-block', 'restart', 'essway'], timeout=20)
     try:
         o['session'] = ms(wait(lambda: re.search('^control_group=/', r(REC), re.M), 20, 'no session')); o['sound'] = ms(wait(sounds, 60, 'no sound')); q = now()
         while now()-q < 45 and not any(not p for _, _, p in w.rows): time.sleep(.02)

@@ -1,0 +1,198 @@
+# The first PSP start on A, build 17, 2026-12-24 (pspfirst.py): each file in the order it is first opened. ms from the button, the program, bytes, path, then the 128 KiB blocks of it
+# that were in memory after a start with the file's pages dropped before. ms and order: PPSSPP 2f2f694f, recorded with `steps`, about 1.6 times slower. Blocks: the installed PPSSPP, so its own line
+# is not the new program's, and libcurl, libatomic and fribidi are only opened by the new one. panfrost_dri.so and sun4i-drm_dri.so are one file. Settings, logs, shader cache and the game are left out.
+18 bird-scope 113800 /usr/bin/bird-scope 0
+19 bird-scope 27456 /etc/ld.so.cache
+20 bird-scope 1063312 /usr/lib/libsystemd.so.0.39.0 0 2-8
+20 bird-scope 1609888 /usr/lib/libc.so.6 0-12
+21 bird-scope 46928 /usr/lib/libcap.so.2.73 0
+30 bird-kiosk 26504 /flash/bird/bird-kiosk
+31 bird-kiosk 1168968 /usr/lib/libwlroots-0.19.so 0-8
+32 bird-kiosk 92696 /usr/lib/libwayland-server.so.0.23.1 0
+32 bird-kiosk 464672 /usr/lib/libxkbcommon.so.0.9.2 0-3
+33 bird-kiosk 91952 /usr/lib/libdrm.so.2.124.0 0
+34 bird-kiosk 612152 /usr/lib/libpixman-1.so.0.44.2 0-4
+34 bird-kiosk 575344 /usr/lib/libm.so.6 0-4
+35 bird-kiosk 232104 /usr/lib/libEGL.so.1.0.0 0-1
+35 bird-kiosk 63600 /usr/lib/libgbm.so.1.0.0 0
+36 bird-kiosk 50592 /usr/lib/libGLESv2.so.2.0.0 0
+35 ppsspp 21057816 /usr/bin/ppsspp 0-13 15-16 18-60 66-68 70-74 77 81-82 87 89 96-100 102-112 114-118 132-135
+36 bird-kiosk 346560 /usr/lib/libudev.so.1.7.9 0-2
+36 timeout 1392280 /usr/bin/coreutils 0-1 3-10
+37 ppsspp 702160 /usr/lib/libfreetype.so.6.20.2 0-3 5
+37 bird-kiosk 38640 /usr/lib/libseat.so.1 0
+37 ppsspp 120616 /usr/lib/libfribidi.so.0.4.0 none
+38 bird-kiosk 206464 /usr/lib/libdisplay-info.so.0.2.0 0-1
+38 ppsspp 206624 /usr/lib/libpng16.so.16.59.0 0-1
+38 bird-kiosk 338992 /usr/lib/libinput.so.10.13.0 0-2
+38 ppsspp 87840 /usr/lib/libz.so.1.4 0
+39 bird-kiosk 68088 /usr/lib/libwayland-client.so.0.23.1 0
+40 bird-kiosk 165640 /usr/lib/libxcb.so.1.1.0 0-1
+40 ppsspp 1291376 /usr/lib/libX11.so.6.4.0 0-1 9
+40 bird-kiosk 14048 /usr/lib/libxcb-composite.so.0.0.0 0
+41 ppsspp 76640 /usr/lib/libXext.so.6.4.0 0
+41 ppsspp 2598816 /usr/lib/libavformat.so.60.16.100 0-2 18-19
+41 bird-kiosk 54992 /usr/lib/libxcb-ewmh.so.2.0.0 0
+42 ppsspp 12138336 /usr/lib/libavcodec.so.60.31.102 0-3 5 89-92
+42 bird-volume.sh 12473 /flash/bird/bird-volume.sh
+42 bird-kiosk 17976 /usr/lib/libxcb-icccm.so.4.0.0 0
+42 ppsspp 390944 /usr/lib/libswscale.so.7.5.100 0 2
+43 bird-kiosk 55008 /usr/lib/libxcb-render.so.0.0.0 0
+43 ppsspp 767816 /usr/lib/libavutil.so.58.29.100 0 5
+43 bird-kiosk 14048 /usr/lib/libxcb-res.so.0.0.0 0
+44 ppsspp 2345272 /usr/lib/libstdc++.so.6.0.33 0-10 13 17
+44 bird-kiosk 34528 /usr/lib/libxcb-xfixes.so.0.0.0 0
+45 bird-kiosk 38752 /usr/lib/libffi.so.8.1.4 0
+45 ppsspp 129088 /usr/lib/libgcc_s.so.1 0
+46 bird-kiosk 304992 /usr/lib/libglapi.so.0.0.0 0-2
+46 ppsspp 70352 /usr/lib/libbz2.so.1.0.8 0
+46 bird-kiosk 169680 /usr/lib/libexpat.so.1.13.1 0-1
+48 bird-volume.sh 267 /etc/nsswitch.conf
+48 bird-kiosk 22144 /usr/lib/libmtdev.so.1.0.0 0
+49 bird-volume.sh 638 /etc/passwd
+49 bird-kiosk 116544 /usr/lib/libevdev.so.2.3.0 0
+50 bird-kiosk 13952 /usr/lib/libXau.so.6.0.0 0
+51 bird-kiosk 22144 /usr/lib/libXdmcp.so.6.0.0 0
+52 ppsspp 1044024 /usr/lib/libssl.so.3 0-1 7
+53 ppsspp 5651360 /usr/lib/libcrypto.so.3 0-23 25-28 33-34 39-43
+54 ppsspp 96032 /usr/lib/libswresample.so.4.12.100 0
+55 ppsspp 177952 /usr/lib/liblzma.so.5.6.4 0-1
+55 ppsspp 341712 /usr/lib/libopus.so.0.9.0 0 2
+64 bird-kiosk 39445 /usr/share/X11/xkb/rules/evdev 0
+64 awk 833992 /usr/bin/busybox 0-2 4-6
+65 bird-kiosk 24525 /usr/share/X11/xkb/keycodes/evdev 0
+65 awk 55360 /usr/lib/libresolv.so.2 0
+67 bird-kiosk 2176 /usr/share/X11/xkb/keycodes/aliases 0
+68 bird-kiosk 179 /usr/share/X11/xkb/types/complete 0
+69 bird-kiosk 595 /usr/share/X11/xkb/types/basic 0
+69 bird-kiosk 218 /usr/share/X11/xkb/types/mousekeys 0
+70 bird-kiosk 2450 /usr/share/X11/xkb/types/pc 0
+71 bird-kiosk 432 /usr/share/X11/xkb/types/iso9995 0
+71 bird-kiosk 7527 /usr/share/X11/xkb/types/level5 0
+73 bird-kiosk 4474 /usr/share/X11/xkb/types/extra 0
+74 bird-kiosk 1741 /usr/share/X11/xkb/types/numpad 0
+76 bird-kiosk 228 /usr/share/X11/xkb/compat/complete 0
+76 bird-kiosk 996 /usr/share/X11/xkb/compat/basic 0
+77 bird-kiosk 469 /usr/share/X11/xkb/compat/ledcaps 0
+77 bird-kiosk 466 /usr/share/X11/xkb/compat/lednum 0
+77 bird-kiosk 1492 /usr/share/X11/xkb/compat/iso9995 0
+78 bird-kiosk 4578 /usr/share/X11/xkb/compat/mousekeys 0
+79 bird-kiosk 1121 /usr/share/X11/xkb/compat/accessx 0
+80 bird-kiosk 2456 /usr/share/X11/xkb/compat/misc 0
+80 bird-kiosk 486 /usr/share/X11/xkb/compat/ledscroll 0
+81 bird-kiosk 1842 /usr/share/X11/xkb/compat/xfree86 0
+82 bird-kiosk 1272 /usr/share/X11/xkb/compat/level5 0
+82 bird-kiosk 507 /usr/share/X11/xkb/compat/caps 0
+83 bird-kiosk 2726 /usr/share/X11/xkb/symbols/pc 0
+83 bird-kiosk 1803 /usr/share/X11/xkb/symbols/srvr_ctrl 0
+84 bird-kiosk 23758 /usr/share/X11/xkb/symbols/keypad 0
+86 bird-kiosk 118260 /usr/share/X11/xkb/symbols/us 0
+88 bird-kiosk 78920 /usr/share/X11/xkb/symbols/inet 0
+91 amixer 55216 /usr/bin/amixer 0
+92 amixer 1104216 /usr/lib/libasound.so.2.0.0 0-3 6 8
+96 amixer 10119 /usr/share/alsa/alsa.conf 0
+99 amixer 1842 /usr/share/alsa/alsa.conf.d/50-pipewire.conf 0
+100 amixer 226 /usr/share/alsa/alsa.conf.d/99-pipewire-default.conf 0
+100 amixer 1511 /usr/share/alsa/cards/aliases.conf 0
+101 amixer 539 /usr/share/alsa/ctl/default.conf 0
+102 == session
+103 amixer 760 /usr/share/alsa/pcm/default.conf 0
+103 amixer 1708 /usr/share/alsa/pcm/dmix.conf 0
+104 amixer 1590 /usr/share/alsa/pcm/dsnoop.conf 0
+104 amixer 1186 /usr/share/alsa/pcm/hdmi.conf 0
+118 ppsspp 114 /usr/share/zoneinfo/posix/Etc/UTC 0
+122 ppsspp 5688 /usr/lib/libwayland-egl.so.1.23.1 0
+124 ppsspp 30920 /usr/lib/libwayland-cursor.so.0.23.1 0
+125 bird-kiosk 13523720 /usr/lib/dri/sun4i-drm_dri.so 0-10 12 14 17-18 21 24-32 35-40 43-52 56-62 64-66 87 89-91 99-103
+127 bird-kiosk 579376 /usr/lib/libzstd.so.1.5.7 0 3-4
+154 bird-gain 14224 /usr/bin/bird-gain 0
+155 bird-gain 330424 /usr/lib/libpulse.so.0.24.3 0-2
+156 bird-gain 509760 /usr/lib/pulseaudio/libpulsecommon-17.0.so 0-3
+157 bird-gain 341936 /usr/lib/libdbus-1.so.3.32.4 0-2
+158 bird-gain 465768 /usr/lib/libsndfile.so.1.0.37 0 2-3
+164 bird-gain 1201 /etc/pulse/client.conf
+191 flock 38832 /usr/bin/flock 0
+306 == buffer
+308 bird-kiosk 245 /usr/share/libinput/10-generic-keyboard.quirks 0
+309 bird-kiosk 197 /usr/share/libinput/10-generic-mouse.quirks 0
+309 bird-kiosk 110 /usr/share/libinput/10-generic-trackball.quirks 0
+309 bird-kiosk 100 /usr/share/libinput/30-vendor-a4tech.quirks 0
+310 bird-kiosk 307 /usr/share/libinput/30-vendor-aiptek.quirks 0
+310 bird-kiosk 894 /usr/share/libinput/30-vendor-alps.quirks 0
+310 bird-kiosk 575 /usr/share/libinput/30-vendor-contour.quirks 0
+311 bird-kiosk 272 /usr/share/libinput/30-vendor-cypress.quirks 0
+311 bird-kiosk 250 /usr/share/libinput/30-vendor-elantech.quirks 0
+311 bird-kiosk 111 /usr/share/libinput/30-vendor-glorious.quirks 0
+312 bird-kiosk 205 /usr/share/libinput/30-vendor-huion.quirks 0
+312 bird-kiosk 1099 /usr/share/libinput/30-vendor-ibm.quirks 0
+312 bird-kiosk 230 /usr/share/libinput/30-vendor-ite.quirks 0
+313 bird-kiosk 187 /usr/share/libinput/30-vendor-kensington.quirks 0
+313 bird-kiosk 2519 /usr/share/libinput/30-vendor-logitech.quirks 0
+313 bird-kiosk 1952 /usr/share/libinput/30-vendor-madcatz.quirks 0
+314 bird-kiosk 1207 /usr/share/libinput/30-vendor-microsoft.quirks 0
+314 bird-kiosk 92 /usr/share/libinput/30-vendor-oracle.quirks 0
+314 bird-kiosk 82 /usr/share/libinput/30-vendor-qemu.quirks 0
+315 bird-kiosk 6106 /usr/share/libinput/30-vendor-razer.quirks 0
+316 bird-kiosk 510 /usr/share/libinput/30-vendor-synaptics.quirks 0
+316 bird-kiosk 120 /usr/share/libinput/30-vendor-trust.quirks 0
+316 bird-kiosk 213 /usr/share/libinput/30-vendor-uniwill.quirks 0
+317 bird-kiosk 245 /usr/share/libinput/30-vendor-vmware.quirks 0
+317 bird-kiosk 676 /usr/share/libinput/30-vendor-wacom.quirks 0
+317 bird-kiosk 266 /usr/share/libinput/50-system-acer.quirks 0
+318 bird-kiosk 3305 /usr/share/libinput/50-system-apple.quirks 0
+318 bird-kiosk 1535 /usr/share/libinput/50-system-asus.quirks 0
+318 bird-kiosk 425 /usr/share/libinput/50-system-chicony.quirks 0
+319 bird-kiosk 218 /usr/share/libinput/50-system-chuwi.quirks 0
+319 bird-kiosk 1522 /usr/share/libinput/50-system-cyborg.quirks 0
+319 bird-kiosk 3693 /usr/share/libinput/50-system-dell.quirks 0
+320 bird-kiosk 351 /usr/share/libinput/50-system-framework.quirks 0
+320 bird-kiosk 159 /usr/share/libinput/50-system-gigabyte.quirks 0
+321 bird-kiosk 3987 /usr/share/libinput/50-system-google.quirks 0
+321 bird-kiosk 158 /usr/share/libinput/50-system-gpd.quirks 0
+322 bird-kiosk 506 /usr/share/libinput/50-system-graviton.quirks 0
+322 bird-kiosk 222 /usr/share/libinput/50-system-honor.quirks 0
+322 bird-kiosk 3479 /usr/share/libinput/50-system-hp.quirks 0
+323 bird-kiosk 658 /usr/share/libinput/50-system-huawei.quirks 0
+323 bird-kiosk 276 /usr/share/libinput/50-system-icl.quirks 0
+323 bird-kiosk 11393 /usr/share/libinput/50-system-lenovo.quirks 0
+324 bird-kiosk 194 /usr/share/libinput/50-system-lg.quirks 0
+325 bird-kiosk 361 /usr/share/libinput/50-system-minisforum.quirks 0
+325 bird-kiosk 132 /usr/share/libinput/50-system-pine64.quirks 0
+325 bird-kiosk 246 /usr/share/libinput/50-system-sony.quirks 0
+326 bird-kiosk 161 /usr/share/libinput/50-system-starlabs.quirks 0
+326 bird-kiosk 575 /usr/share/libinput/50-system-system76.quirks 0
+326 bird-kiosk 150 /usr/share/libinput/50-system-toshiba.quirks 0
+327 bird-kiosk 173 /usr/share/libinput/50-system-vaio.quirks 0
+605 ppsspp 591275 /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt 0-4
+1072 ppsspp 732784 /usr/lib/libcurl.so.4.8.0 none
+1073 ppsspp 38816 /usr/lib/libatomic.so.1.2.0 none
+1079 ppsspp 12411 /etc/ssl/openssl.cnf
+1100 ppsspp 62093 /usr/config/ppsspp/assets/lang/en_US.ini 0
+1110 PoolW-IO-4 32420 /usr/config/ppsspp/assets/sfx_back.wav none
+1111 PoolW-IO-4 27724 /usr/config/ppsspp/assets/sfx_select.wav none
+1111 PoolW-IO-4 45268 /usr/config/ppsspp/assets/sfx_confirm.wav none
+1112 PoolW-IO-4 38348 /usr/config/ppsspp/assets/sfx_toggle_on.wav none
+1113 PoolW-IO-4 34148 /usr/config/ppsspp/assets/sfx_toggle_off.wav none
+1114 PoolW-IO-4 81690 /usr/config/ppsspp/assets/sfx_achievement_unlocked.wav none
+1115 PoolW-IO-4 94726 /usr/config/ppsspp/assets/sfx_leaderbord_submitted.wav none
+1131 ppsspp 13523720 /usr/lib/dri/panfrost_dri.so 0-10 12 14 17-18 21 24-32 35-40 43-52 56-62 64-66 87 89-91 99-103
+1185 ppsspp 277 /usr/share/X11/locale/locale.alias 0
+1186 ppsspp 12500 /usr/share/X11/locale/compose.dir 0
+1258 ppsspp 5994 /usr/config/ppsspp/assets/ui_images/icon.png none
+1282 == sound
+1297 EmuThread 1078 /usr/config/ppsspp/assets/themes/1995.ini none
+1297 EmuThread 1060 /usr/config/ppsspp/assets/themes/alpine.ini none
+1298 EmuThread 1662 /usr/config/ppsspp/assets/themes/defaultthemes.ini none
+1298 EmuThread 1132 /usr/config/ppsspp/assets/themes/slateforest.ini none
+1299 EmuThread 1114 /usr/config/ppsspp/assets/themes/strawberry.ini none
+1299 EmuThread 1183 /usr/config/ppsspp/assets/themes/vinewood.ini none
+1319 ExecLoader 49061 /usr/config/ppsspp/assets/compat.ini none
+1372 ExecLoader 1297 /usr/config/ppsspp/assets/langregion.ini none
+1777 EmuThread 264010 /usr/config/ppsspp/assets/ui_images/images.svg none
+1834 EmuThread 1748 /usr/config/ppsspp/assets/ui_images/bg.png none
+1835 EmuThread 2001 /usr/config/ppsspp/assets/ui_images/drop_shadow.png none
+1838 EmuThread 5689 /usr/config/ppsspp/assets/ui_images/icon_gold.png none
+1839 EmuThread 438 /usr/config/ppsspp/assets/ui_images/psp_display.png none
+1842 EmuThread 4048 /usr/config/ppsspp/assets/ui_images/retroachievements_logo.png none
+2139 == picture
+- bird-kiosk 198352 /usr/lib/ld-linux-aarch64.so.1 0-1
