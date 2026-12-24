@@ -106,6 +106,7 @@ B always returns to the menu and changes nothing, so the question comes again. D
   may not ask. Both saves are still in their folders.
 - The way back to the usual emulator, chosen before this build and first started after it, asks nothing: there is no note, and looking would cost
   every start.
+- A game whose file name is over about 230 bytes without its ending starts without question or note: `bird-carry` has no room for its other names.
 - With three emulators and no note, two others with a save: only the newest is offered.
 - If `bird-carry` can't run at all, the game starts as before, with a line in the log. The question comes at the next start.
 

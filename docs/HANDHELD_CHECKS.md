@@ -194,7 +194,8 @@ change Buildroot and FFmpeg, and no Docker build of them has run yet.
 - **M9 Emulator and power:** [the rules](MENU.md#emulator-and-power). Start on Game Boy, choose mGBA, play: it offers to bring the save (SC1). Start on one game, choose Saver, and see `scaling_max_freq` drop in it and not in the next game. Mega Drive with PicoDrive and one arcade game with the other core start. Also from a search result and after a restart.
 - **SC1 to SC3 [Saves that move with the emulator](SAVE_CARRY.md)**, a build after 20, a test game only. **SC1** Game Boy with a save: choose mGBA,
   BRING IT ALONG, the save is there. Play on and save, go back to Gambatte: WHICH SAVE DO YOU WANT? with two dates, mGBA lit, and its save loads.
-  B at a question returns to the menu and it asks again. Also as the very first game after a start. **SC2** An arcade game with a save: THE SAVE STAYS BEHIND,
+  B at a question returns to the menu and it asks again. Leave a game right after its
+  first save, switch the emulator at once and start it again: the save is offered. Also as the very first game after a start. **SC2** An arcade game with a save: THE SAVE STAYS BEHIND,
   and it is back after switching back. Power off while a question stands, once for a game that `run-content.sh` starts: how long does it take? **SC3** Time from A to the first picture of a game nobody switched, before and after.
 - **PL1 to PL10 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) comes first: it guards saves.
 - **M5 Languages:** [the rules](LANGUAGES.md). The card needs `Bird/languages/es.birdlang` and `pt.birdlang`, from `generate-launcher-menu.py --languages`.
