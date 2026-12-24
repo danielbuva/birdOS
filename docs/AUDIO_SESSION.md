@@ -289,7 +289,8 @@ can be hit, whatever its buffer.
 | | Now | With the fix |
 | --- | --- | --- |
 | C, V-Rally 3, stops in four minutes, build 17 | 5, then 1, 4 and 3 | owed |
-| A, N64 games, stops in 11 minutes, build 18 | at least 7 | owed |
+| A, N64 games, stops in 11 minutes, build 18 | at least 7 | not repeated |
+| A, Majora's Mask, Paper Mario, Banjo-Kazooie, stops in five minutes each from power-on, build 19 from memory | 4, 3 and 3 | **0, 0 and 0** |
 | C, block ends read wrong when asked without a pause | 953 of 1876 | 0 of 5628 |
 
 The fix is Linux's own, [c90b6973daa3](https://git.kernel.org/linus/c90b6973daa3)
@@ -298,7 +299,8 @@ not in 7.0.11): read the address again, and start over if it moved. It is in [h7
 The last row is that rule run beside a playing game from a small program that
 only reads the engine's registers. It costs one more register read, and at worst
 about 1.5 us at a block's end. The buffers stay as they are, so a press is heard
-no later. Owed: a kernel with it on C, the same four minutes, muted.
+no later. With it A's sound ran at 48,000.0 frames a second for the whole 15 minutes, without an underrun or a new kernel
+message (2026-12-24, volume 0). Owed: V-Rally 3 on C, three times four minutes, with a build that has it, and dani's ears.
 
 ### Clicks at a game's edges
 

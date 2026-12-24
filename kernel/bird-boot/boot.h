@@ -34,7 +34,7 @@
 #define LINE		64UL
 
 /* start.S */
-void leave(u64 entry, u64 tree, u64 to, u64 from, u64 bytes) __attribute__((noreturn));
+void leave(u64 entry, u64 tree, u64 to, u64 from, u64 bytes, u64 icache) __attribute__((noreturn));
 extern char leave_end[];
 
 #ifdef __aarch64__
@@ -70,6 +70,7 @@ enum { OK = 0, ODD = -1, BROKEN = -2 };
 
 /* card.c */
 typedef void arrived_fn(u64 bytes, u64 to_come);
+void card_renew(void);				/* check/stress.h */
 int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived);
 int card_leave(u32 sector, u64 to, u32 sectors, u64 at);
 int card_going(void);
