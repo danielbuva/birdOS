@@ -32,7 +32,7 @@ screen. A dot in the id puts a row on the page before it.
 | Kind | A does |
 | --- | --- |
 | `page` | Opens the rows below it |
-| `list` | Opens a list from the card: systems, ports, favorites, recent, listen, read, watch |
+| `list` | Opens a list from the card: systems, ports, favorites, recent, search, listen, read, watch, collections |
 | `open` | Ends the menu with an [action](SUPERVISOR.md); the supervisor runs the app and comes back |
 | `setting` | Changes the value in place |
 | `info` | Nothing. The row shows a fact |
@@ -236,12 +236,12 @@ when the file does.
 | `app:portmaster`, `app:clock/timer` | An app, or one of several rows of an installed one |
 | `menu-play-ports` | A page of this tree |
 
-Playlists will get a line of their own once the catalogue has them. It has none today.
+A playlist is a [collection](COLLECTIONS.md) of songs.
 
 **Recent** ([its page](RECENT_GAMES.md)): opening a game, song, book, film or app puts it
 first. It is never there twice. Moving through menus and changing settings don't count.
 
-**Favorites:** Y adds or removes the selected row, on a game, song, book, film, album,
+**Favorites:** Y opens "Add to", where Favorites is the first row and [collections](COLLECTIONS.md) follow. It takes a game, song, book, film, album,
 system, app or page. Not on the roots, and under Manage and Quit only on the
 input tester. Places come first in the order they were added, then games in library
 order. Up to 128 places, any number of games. B from something opened there leads back to it.
@@ -254,10 +254,10 @@ show this page like any other.
 
 ## Tiles
 
-**Manage > Appearance > Home tiles** changes any of the nine. There are ten roots: the nine
-above and Favorites. A tile that takes a root another tile has swaps with it.
+**Manage > Appearance > Home tiles** changes any of the nine, on rows 1 to 9. There are eleven roots: the nine
+above, Favorites and Collections. A tile that takes a root another tile has swaps with it.
 
-- **The root without a tile stays in reach.** Favorites is then the last row of Play, any
+- **A root without a tile stays in reach.** Favorites and Collections are then the last rows of Play, any
   other root the last row of Manage.
 - **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
 - `Bird/state/home-tiles` holds the nine ids on one line, such as
@@ -330,7 +330,7 @@ Kid and kiosk mode (dani, 2026-12-24). Host-tested, on no unit (M7).
 | Can play | Everything | What a grown-up made a favorite, and what is inside it |
 | Recent and the Menu button | Yes | No |
 | Manage, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
-| Y (favorite) | Off | Off |
+| Y (Add to) | Off | Off |
 
 So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. [Search](#search) is not there in Kids, and a favorite of it does nothing.
 
@@ -357,7 +357,7 @@ a page on this card and holds the rules of point 1. Read the `.tsv` when it isn'
 [FRONTENDS](FRONTENDS.md#adding-one). Keep these the same:
 
 1. Labels, order and trails, the hidden rows, and the rule for the root without a tile.
-2. Addresses in `favorites.txt` and `recent.txt`, and lines you don't know stay in the file.
+2. Addresses in `favorites.txt`, `recent.txt` and `collections/NAME.txt`, and lines you don't know stay in the file.
 3. The files of the settings.
 4. The rows of installed apps, with their rules.
 5. The language, with `read_menu_language()` in the tree's header. The letters with a mark are small letters in the texts.

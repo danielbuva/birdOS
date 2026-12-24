@@ -21,6 +21,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   the same row.
 - **Your own Home.** Change any of the nine tiles, and mark games, songs,
   albums, systems and apps as favorites with one button.
+- **Collections.** Make your own lists from any system, play a list of songs,
+  and let the handheld pick a random game.
 - **Kid and kiosk mode.** One button combination locks the menu: play only, or
   only the games you picked.
 - **Players.** Several people share a handheld, each with their own saves, Recent

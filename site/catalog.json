@@ -177,6 +177,10 @@
    {
     "id": "favorites",
     "name": "Favorites"
+   },
+   {
+    "id": "collections",
+    "name": "Collections"
    }
   ],
   "tiles": [
@@ -252,6 +256,18 @@
    {
     "id": "menu-manage-appearance-tiles",
     "name": "Home tiles",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-sound",
+    "name": "Menu sound",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-saver",
+    "name": "Screensaver",
     "root": "manage",
     "depth": 1
    },

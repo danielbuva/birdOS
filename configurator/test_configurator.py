@@ -149,7 +149,7 @@ for (const diff of [
             # The rules of the rescue tool and the updater for a line of choices.txt.
             self.assertRegex(row, r"^[a-z0-9-]{1,40}$")
         self.assertEqual(len(menu["tiles"]), 9)
-        self.assertEqual(len(menu["roots"]), 10)
+        self.assertEqual(len(menu["roots"]), 11)
         self.assertLess(set(menu["fixed"]), set(menu["tiles"]))
         # Nothing here may take away updating or switching off.
         for kept in ("menu-manage-software-updates", "menu-quit-shutdown"):

@@ -13,7 +13,7 @@ unit ([what a unit must check](#on-a-handheld)).
 | --- | --- |
 | Saves in games, of every system, with DS, PSP, the Dreamcast memory card and OpenBOR | Games, music, books, films and where each was left off |
 | Save states, and going on where a game was left | **Ports: one set of saves.** A guest can't start them or PortMaster |
-| Recent, Favorites (collections follow when they are on main) | Settings, emulator choices, buttons, themes, Wi-Fi |
+| Recent, Favorites, [collections](COLLECTIONS.md) | Settings, emulator choices, buttons, themes, Wi-Fi |
 | Play time, in the [journal](PLAYTIME.md) | Screen time and its limit |
 | DraStic's settings, copied from the first player once | Screenshots, apps and their data |
 
@@ -53,7 +53,7 @@ first player's files, and it is what sync and backup use.
 | --- | --- |
 | `Bird/state/player` | The ID who plays, with a line end. No file, or `1`: the first player |
 | `Bird/players/names` | `ID<tab>NAME<tab>KIND` lines. Kind is `player`, `kid`, `guest` or `removed`. Ignore fields after it. Lost or damaged, the players return as PLAYER 2 and so on, from their folders |
-| `Bird/players/ID/` | `favorites.txt`, `recent.txt` and the folders above |
+| `Bird/players/ID/` | `favorites.txt`, `recent.txt`, `collections/` and the folders above |
 | `Bird/players/ID/key` | Written by the first backup. Says who this is on any card, as a number is only good on one. It goes with a guest's saves, so the next guest never gets the last one's back |
 | `Bird/players/ID/sync/` | Saves a backup replaced, 20 for each game |
 | `/run/bird/player` | Exists while somebody else plays. Their ID, or `-` while the folders are being changed and when nobody's could be put in place |

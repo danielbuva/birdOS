@@ -1091,6 +1091,13 @@ run_wifi() {
 	return 0
 }
 
+# Play > Collections (docs/COLLECTIONS.md): the menu asks for a name, a new one
+# or another one, and this screen takes it.
+run_collection_name() {
+	"$INPUT_TESTER" --collection || printf 'bird collection screen failed; returning to launcher\n'
+	return 0
+}
+
 # Play > Together (docs/NETPLAY.md). The screen opens the link and leaves with
 # 23 to have its game started; the link and the radio go after the game.
 TOGETHER=${BIRD_TOGETHER:-/usr/bin/bird-together}
@@ -1200,6 +1207,7 @@ dispatch_handoff_action() {
 		23) consume_handoff_action && run_app ;;
 		24) consume_handoff_action && run_licenses ;;
 		25) consume_handoff_action && run_together ;;
+		26) consume_handoff_action && run_collection_name ;;
 		27) consume_handoff_action && run_players ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
@@ -1213,7 +1221,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|27) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1659,7 +1667,7 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
-	case "$RESULT" in 1[0-9]|2[0-57]) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-7]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
@@ -1682,6 +1690,7 @@ while :; do
 		23) run_app ;;
 		24) run_licenses ;;
 		25) run_together ;;
+		26) run_collection_name ;;
 		27) run_players ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
