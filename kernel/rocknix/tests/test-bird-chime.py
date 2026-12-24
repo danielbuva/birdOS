@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as temporary:
     player.chmod(0o755)
     name = f"bird-chime-test-{os.getpid()}"
     built = subprocess.run([CC, "-Wall", "-Wextra", "-Werror", "-O2", "-std=gnu11", f'-DROOT="{root}"',
-                            f'-DPROCESSES="{tmp}/proc"', f'-DADDRESS="{name}"', f'-DPLAYER="{player}"',
+                            f'-DPROCESSES="{tmp}/proc"', f'-DMIXER="{tmp}/no-mixer"', f'-DADDRESS="{name}"', f'-DPLAYER="{player}"',
                             str(SOURCE), "-o", str(program), "-lpulse"], capture_output=True, text=True)
     if "pulse/pulseaudio.h" in built.stderr:
         print("SKIP: needs the development files of libpulse")
@@ -92,7 +92,14 @@ with tempfile.TemporaryDirectory() as temporary:
             samples = array.array("h", data[:len(data) // 2 * 2])
             return max((abs(v) for v in samples), default=0)
 
+        # bird-click has the socket: asked for it once the server is there, and taken when free.
+        holder = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        holder.bind("\0" + name)
+        holder.settimeout(5)
         chime = start("clicks")
+        assert holder.recv(1) == b"r", "did not ask for the socket"
+        holder.close()
+        time.sleep(0.4)
         assert streams() == 0, "a stream before any press"
         peak = loudest(2.0, lambda: tell("m"))
         assert 1500 < peak < 8000, f"a click peaked at {peak}"

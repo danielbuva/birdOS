@@ -323,6 +323,11 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# One message on the panel, for run-content.sh: a game's BIOS file is missing.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-ask /kit/apps/kit/bird-ask.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # Play > Together (docs/NETPLAY.md). Idle until its row is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \

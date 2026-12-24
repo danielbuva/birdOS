@@ -122,7 +122,8 @@ static bool app_word(const char *s, size_t n)
 static bool app_id_ok(const char *id)
 {
     size_t n = strlen(id);
-    return n >= 2 && n <= APP_ID && app_word(id, n) && strcmp(id, "store");
+    /* store and languages are the menu's addresses for the store's screens. */
+    return n >= 2 && n <= APP_ID && app_word(id, n) && strcmp(id, "store") && strcmp(id, "languages");
 }
 
 /* A plain path below some folder. */

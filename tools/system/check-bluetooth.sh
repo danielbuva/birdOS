@@ -40,6 +40,52 @@ printf '#!/usr/bin/bash\necho "load $*" >>/run/units\n' >/run/bin/modprobe
 chmod +x /run/bin/modprobe
 
 dbus-daemon --config-file=/etc/dbus-check.conf --fork --nopidfile
+if [ "${1:-}" = link ]; then
+    # Two handhelds in one machine: the joining one is hci0, the hosting one
+    # hci1. A file echoed back through both halves of the relay is the game.
+    export BIRD_BLUETOOTH_PROGRAM=/run/bin/bird-bluetooth
+    /usr/bin/busybox ip link set lo up
+    "$here/check-bluetooth-air" >/run/air.log 2>&1 &
+    powered() { dbus-send --system --print-reply --dest=org.bluez "/org/bluez/$1" \
+        org.freedesktop.DBus.Properties.Get string:org.bluez.Adapter1 string:Powered 2>/dev/null |
+        grep -q 'boolean true'; }
+    power() { dbus-send --system --print-reply --dest=org.bluez "/org/bluez/$1" \
+        org.freedesktop.DBus.Properties.Set string:org.bluez.Adapter1 string:Powered variant:boolean:true >/dev/null; }
+    ok "daemon starts" bird-bluetooth on
+    ok "two adapters" until_ok 100 test -e /sys/class/bluetooth/hci1
+    for a in hci0 hci1; do until_ok 100 power $a; ok "$a powered" until_ok 100 powered $a; done
+
+    mkdir -p /run/host /run/guest
+    /usr/bin/busybox nc -ll -p 7000 -e /usr/bin/cat & echo_server=$!
+    export BIRD_BTLINK_GAME=7000,7001 BIRD_BTLINK_LOCAL=7002,7003
+    BIRD_BT_DEVICE=1 "$here/bird-linkd" host 4821 /run/host >/run/host.log 2>&1 & host=$!
+    sleep 1
+    t=$(ms)
+    "$here/bird-linkd" guest 4821 /run/guest >/run/guest.log 2>&1 & guest=$!
+    ok "guest finds the host and gets in" until_ok 400 test -e /run/guest/up
+    echo "     after $(($(ms) - t)) ms"
+    ls /run/host /run/guest
+    head -c 200000 /dev/urandom >/run/sent
+    # The sender stays open: the relay ends a connection when the game does.
+    { cat /run/sent; sleep 25; } | timeout 30 /usr/bin/busybox nc 127.0.0.1 7002 >/run/back &
+    t=$(ms)
+    for i in 1 2 3 4 5 6 7 8 9 10; do sleep 2; echo "     $(($(ms) - t)) ms $(wc -c </run/back) bytes"; [ "$(wc -c </run/back)" -ge 200000 ] && break; done
+    ok "200 KB there and back" /usr/bin/busybox cmp /run/sent /run/back
+    kill $guest $host $echo_server 2>/dev/null
+    cat /run/host.log /run/guest.log
+    # The measuring probe, as the units run it. Last: run first, it left the
+    # relay's connect timing out in two runs of three in this emulator.
+    "$here/bird-linkprobe" serve bt >/run/probe.log 2>&1 & probe=$!
+    sleep 2
+    cat /run/probe.log
+    ok "probe: reachable and findable" grep -q "page_scan=1 inquiry_scan=1" /run/probe.log
+    address=$(sed -n 's/.*this handheld: \([0-9A-F:]*\) .*/\1/p' /run/probe.log)
+    ok "probe: round trips" "$here/bird-linkprobe" ping bt "$address" 100
+    kill $probe 2>/dev/null
+
+    [ "$failed" = 0 ] && echo 'PASS bluetooth link' || tail -40 /run/bluetoothd.log
+    exit "$failed"
+fi
 if [ "${1:-}" = le ]; then
     [ "$#" = 2 ] || exit 2
     export BIRD_BT_DEBUG=-d

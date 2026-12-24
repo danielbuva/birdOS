@@ -541,6 +541,53 @@ static void draw_picture(void)
     draw_info();
 }
 
+/* What is on the screen, without the line below, kept for birdOS to show at
+ * start (docs/START_PICTURE.md): 720 x 480 pixels of R, G and B. */
+static bool keep_start_picture(void)
+{
+    const char *path = getenv("BIRD_START_PICTURE");
+    char temp[512];
+    const uint32_t *pixel = kit_canvas();
+    if (!path)
+        path = "/storage/bird-data/Bird/state/start-picture-new.rgb";
+    snprintf(temp, sizeof(temp), "%s.new", path);
+    FILE *f = fopen(temp, "w");
+    if (!f)
+        return false;
+    for (int i = 0; i < KIT_W * KIT_H; i++) {
+        unsigned char rgb[3] = {pixel[i] >> 16, pixel[i] >> 8, pixel[i]};
+        fwrite(rgb, 1, 3, f);
+    }
+    bool ok = !ferror(f) && !fflush(f) && !fsync(fileno(f));
+    ok = !fclose(f) && ok && !rename(temp, path);
+    if (!ok)
+        unlink(temp);
+    return ok;
+}
+
+/* True when the screen shows the whole work, not the small picture inside a file. */
+static bool sharp(void)
+{
+    const struct entry *e = &entry[chosen];
+    if (level)
+        return zoom[level - 1].entry == chosen && zoom[level - 1].turn == e->turn &&
+               zoom[level - 1].picture->state == DONE;
+    return e->fit != NOTHING && fit[e->fit].turn == e->turn && fit[e->fit].picture->state == DONE;
+}
+
+static void offer_start_picture(void)
+{
+    if (!sharp() || !kit_confirm("START PICTURE", "SHOW THIS WHEN THE HANDHELD STARTS?", "YES", "NO"))
+        return;
+    bool was = info;
+    info = false;
+    draw_picture();
+    bool ok = keep_start_picture();
+    info = was;
+    kit_message("START PICTURE", ok ? "NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE" : "IT COULD NOT BE SAVED");
+    draw_picture();
+}
+
 /* Something was written into shared memory, or a worker ended. */
 static void ready(void *unused)
 {
@@ -680,6 +727,10 @@ static void look(bool show)
                 next = kit_now() + 5000;
                 draw_picture();
             }
+            break;
+        case KIT_SELECT:
+            if (press)
+                offer_start_picture();
             break;
         case KIT_B: case KIT_MENU:
             if (!press)

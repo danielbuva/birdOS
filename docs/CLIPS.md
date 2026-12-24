@@ -26,7 +26,8 @@ is on the screen where it lies, so nothing copies it and the game is never asked
 - **RetroArch is not changed**, nor any other program that plays games. Everything that ends on the
   primary plane can be recorded: RetroArch, PSP, DS, ports.
 - **The menu's picture** comes back when the last program lets go of the display. So the game's
-  owner (`bird-run.h`) ends the recorder and waits for it before the menu starts, 200 ms at most.
+  owner (`bird-run.h`) ends the recorder and waits for it before the menu starts, 200 ms at most and 200 ms more after a KILL. One
+  that is stuck in the driver even then is left behind, and `/run/bird/clip-stuck` keeps clips off until a restart.
 - **Watch:** the saver leaves `/run/bird/clip/saved`, and the supervisor then renews the list behind the menu.
 - **At least 16 MB stay free** for saves. Below that the saver says NO ROOM FOR A CLIP.
 

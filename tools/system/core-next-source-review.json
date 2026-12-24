@@ -1112,5 +1112,43 @@
     ],
     "restriction": "none-recorded",
     "sha256": "7cdbb699523119146060ded8ba5fd580455e94501747611c15a2eb5bf80da1e7"
+  },
+  "core/scummvm.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/scummvm.tgz:COPYING, sha256:3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    ],
+    "license": "GPL-3.0-or-later; bundled fonts, soundfont (GPL-3, deemster) and engine files under their own notices in LICENSES and dists",
+    "patches": [
+      "tools/system/scummvm-data.patch: finds the engine data in the system"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "2f87ca94ce79af39571951f797712e350870c3e56f5b5d288328f377f73d15f9"
+  },
+  "core/scummvm-libretro-deps.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/scummvm-libretro-deps.tgz:libmad/COPYING, sha256:32b1062f7da84967e7019d01ab805935caa7ab7321a7ced0e30ebe75e5df1670",
+      "core/scummvm-libretro-deps.tgz:libfaad/COPYING, sha256:d3baf3a54943cf12a994c85867a18dec84f810901b2f2878ddfd77efcc3c150f",
+      "core/scummvm-libretro-deps.tgz:tremor/COPYING, sha256:d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814"
+    ],
+    "license": "GPL-2.0-or-later (libmad, FAAD2), BSD (Tremor, Vorbis, Ogg) and the other libraries under their own notices",
+    "patches": [
+      "patches.tgz: none"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "5adffd4f94d21d7efb6c6a224e34f1921faeda3f46083f36d158493dd4c952dd"
+  },
+  "core/scummvm-libretro-common.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/scummvm-libretro-common.tgz:include/libretro.h, sha256:951c20c2e74b4e1cdfac69b702acb499902e8988e86de973d0922e23f50270ca"
+    ],
+    "license": "MIT file notices (libretro-common)",
+    "patches": [
+      "patches.tgz: none"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "b464f796ff9752f9fb53c4ced9a0346e428fdbf7786032abac79d106d7170fcd"
   }
 }

@@ -5,16 +5,20 @@
  *
  * While a game runs, every EVERY pictures one small copy goes into a ring in
  * /run/bird, a plain mapped file, so nothing is left to do when the game ends:
- * the exit moves the file into its claim, and the process that writes the state
- * behind the menu writes the film beside it. The film names the state it
- * belongs to. Any other state plays no film.
+ * the exit moves the file into its claim. Once the state is on the card and the
+ * menu is back, a process that nobody waits for writes the film beside it. A
+ * power off drops what isn't written. The film names the state it belongs to.
+ * Any other state plays no film.
  *
  * Pictures, not the emulator run again: that takes no second core, and what the
  * person saw is what they get.
  *
  * Off unless the card has Bird/state/last-time with the word "on". A game asks
  * for that when the first picture is due, never while it starts. */
+#include <dirent.h>
 #include <limits.h>
+#include <signal.h>
+#include <stddef.h>
 #include <sys/mman.h>
 #include <time.h>
 #ifndef BIRD_RECAP_WORD
@@ -220,29 +224,93 @@ static struct bird_film *bird_film_open(const char *path, uint32_t state)
    return NULL;
 }
 
-/* The writer, once the state is on the card. A short session keeps the end of
- * the film of the state it went on from. Losing a film loses no progress, so
- * nothing here fails the save. Can be cut anywhere and run again: until the new
- * film is there, the old one still names the old state. */
-static void bird_recap_write(const char *claim, const char *path, uint32_t state,
-      const char *note)
+/* The writer, once the state is on the card: the ring leaves the claim, with the
+ * state and the path it belongs to. That is a write and a rename in RAM, so
+ * neither a power off nor the next save waits for a film. */
+static void bird_recap_pass(const char *claim, const char *path, uint32_t state)
 {
-   char file[PATH_MAX_LENGTH + 8];
+   char file[96], to[96];
+   struct timespec now;
+   struct stat st;
+   size_t n = strlen(path);
+   int fd;
+   snprintf(file, sizeof(file), "%s/recap", claim);
+   if ((fd = open(file, O_WRONLY | O_CLOEXEC | O_NOFOLLOW)) < 0)
+      return;
+   clock_gettime(CLOCK_BOOTTIME, &now);
+   snprintf(to, sizeof(to), BIRD_SAVE_RUN "/film-%011lld%09ld", (long long)now.tv_sec, now.tv_nsec);
+   /* A run that was cut may have added the path already. */
+   if (!fstat(fd, &st) && (uint64_t)st.st_size >= BIRD_FILM_RING && !ftruncate(fd, BIRD_FILM_RING) &&
+         pwrite(fd, &state, sizeof(state), offsetof(struct bird_film, state)) == sizeof(state) &&
+         pwrite(fd, path, n, BIRD_FILM_RING) == (ssize_t)n)
+      rename(file, to);
+   close(fd);
+}
+
+/* Only a film's own process has this, for TERM: a power off gets the card back
+ * at once, and what was written of the film is gone. */
+static char recap_stage[PATH_MAX_LENGTH + 32];
+static void bird_recap_stop(int number)
+{
+   (void)number;
+   if (*recap_stage)
+      unlink(recap_stage);
+   _exit(0);
+}
+
+/* The packed film from RAM to the card, in pieces small enough that TERM never
+ * waits for more than one. */
+static bool bird_recap_land(const char *from, const char *to)
+{
+   static char data[65536];
+   struct bird_save *save;
+   sigset_t term, before;
+   off_t at = 0;
+   ssize_t n = -1;
+   bool ok;
+   int fd = open(from, O_RDONLY | O_CLOEXEC);
+   sigemptyset(&term);
+   sigaddset(&term, SIGTERM);
+   sigprocmask(SIG_BLOCK, &term, &before);
+   if ((save = bird_save_begin(to, false)))
+      snprintf(recap_stage, sizeof(recap_stage), "%s", save->stage);
+   sigprocmask(SIG_SETMASK, &before, NULL);
+   ok = save && fd >= 0;
+   while (ok && (n = read(fd, data, sizeof(data))) > 0)
+   {
+      ok  = bird_save_chunk(save, data, n) && !sync_file_range(save->fd, at, n,
+            SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER);
+      at += n;
+   }
+   ok = bird_save_end(save, ok && !n && at, NULL);
+   *recap_stage = 0;
+   if (fd >= 0)
+      close(fd);
+   return ok;
+}
+
+/* One waiting ring to its film. A short session keeps the end of the film of the
+ * state it went on from. */
+static void bird_recap_write(const char *waiting)
+{
+   char path[PATH_MAX_LENGTH], file[PATH_MAX_LENGTH + 8], packed[96];
    struct bird_film head, *ring, *old = NULL;
    struct bird_save *save;
    struct stat st;
    uint32_t have, first, keep = 0, i;
    const uint16_t *pixels;
+   ssize_t n;
    bool ok;
    int fd;
-   snprintf(file, sizeof(file), "%s/recap", claim);
-   if ((fd = open(file, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)) < 0)
+   if ((fd = open(waiting, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)) < 0)
       return;
-   ring = !fstat(fd, &st) && (uint64_t)st.st_size == BIRD_FILM_RING ? (struct bird_film*)
+   n    = pread(fd, path, sizeof(path) - 1, BIRD_FILM_RING);
+   ring = n > 0 && !fstat(fd, &st) && (uint64_t)st.st_size == BIRD_FILM_RING + (uint64_t)n ? (struct bird_film*)
       mmap(NULL, BIRD_FILM_RING, PROT_READ, MAP_PRIVATE, fd, 0) : (struct bird_film*)MAP_FAILED;
    close(fd);
-   if (ring == MAP_FAILED)
+   if (ring == (struct bird_film*)MAP_FAILED)
       return;
+   path[n] = 0;
    if (!bird_film_ok(ring))
       goto done;
    have  = MIN(ring->taken, (uint32_t)BIRD_FILM);
@@ -251,21 +319,21 @@ static void bird_recap_write(const char *claim, const char *path, uint32_t state
    {
       if ((old = bird_film_open(path, ring->from)))
          keep = MIN(old->taken, BIRD_FILM - have);
-      else if ((old = bird_film_open(path, state)))
-         goto done;  /* written before the writer was cut */
+      else if ((old = bird_film_open(path, ring->state)))
+         goto done;  /* written before this was cut */
    }
    if (!(have + keep) || snprintf(file, sizeof(file), "%s" BIRD_RECAP_END, path) >= (int)sizeof(file))
       goto done;
    memset(&head, 0, sizeof(head));
    memcpy(head.tag, BIRD_FILM_TAG, 8);
-   head.state = state;
+   head.state = ring->state;
    head.taken = have + keep;
    for (i = 0; i < keep; i++)
       head.size[i] = old->size[old->taken - keep + i];
    for (i = 0; i < have; i++)
       head.size[keep + i] = ring->size[(first + i) % BIRD_FILM];
-   save = bird_save_begin(file, true);
-   bird_save_note(save, note);
+   snprintf(packed, sizeof(packed), BIRD_SAVE_RUN "/packed-film");
+   save = bird_save_begin(packed, true);
    ok   = bird_save_chunk(save, &head, sizeof(head));
    if (keep)
    {
@@ -283,11 +351,48 @@ static void bird_recap_write(const char *claim, const char *path, uint32_t state
       ok = bird_save_chunk(save, ring->pixels + slot * BIRD_FILM_SLOT,
             bird_film_pixels(ring, slot) * 2);
    }
-   if (!bird_save_end(save, ok, NULL))
+   if (!bird_save_end(save, ok, NULL) || !bird_recap_land(packed, file))
       fprintf(stderr, "Bird save: no film for %s\n", path);
+   unlink(packed);
 done:
    free(old);
    munmap(ring, BIRD_FILM_RING);
+}
+
+/* `retroarch --bird-write-save films`, seconds after a game and with no save
+ * waiting (bird-save-queue.h). Oldest first. Whatever happens to it, no
+ * progress is in here. */
+static int bird_recap_films(void)
+{
+   struct dirent **list;
+   int i, n, lock = open(BIRD_SAVE_RUN "/films.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+   struct flock whole = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
+   /* Another one is at it. What it doesn't see waits for the next game's end.
+    * This kind of lock names its holder, for who has to stop it: bird-players.c. */
+   if (lock < 0)
+      return 0;
+   if (fcntl(lock, F_SETLK, &whole))
+   {
+      close(lock);
+      return 0;
+   }
+   signal(SIGTERM, bird_recap_stop);
+   n = scandir(BIRD_SAVE_RUN, &list, NULL, alphasort);
+   for (i = 0; i < n; i++)
+   {
+      char file[96];
+      if (!strncmp(list[i]->d_name, "film-", 5) && strlen(list[i]->d_name) == 25)
+      {
+         snprintf(file, sizeof(file), BIRD_SAVE_RUN "/%.32s", list[i]->d_name);
+         bird_recap_write(file);
+         unlink(file);
+      }
+      free(list[i]);
+   }
+   if (n >= 0)
+      free(list);
+   close(lock);
+   return 0;
 }
 
 /* ---- The next start ---- */

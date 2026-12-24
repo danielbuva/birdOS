@@ -1,0 +1,223 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * What the battery journal says (README.md). The handheld can't measure the
+ * current it draws, so everything here comes from the gauge's whole percents
+ * and the clock, and an estimate is given as a range. */
+#ifndef BIRD_BATTERY_HISTORY_H
+#define BIRD_BATTERY_HISTORY_H
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define PLAUSIBLE 1700000000LL
+#define LONGEST_STEP 3600       /* one percent never lasts this long awake */
+#define RECENT_SECONDS (6 * 3600)
+#define ENOUGH_PERCENT 5
+#define ENOUGH_SECONDS 1200
+#define GAUGE_DOUBT 2           /* percent: a whole step may be missing at each end */
+#define MAX_TITLES 128
+
+struct mark { char type, boot[9], state; long up; long long epoch; int percent; };
+struct play { char boot[9]; long from, to; char *path; };
+struct use { long seconds; int percent; };
+struct title_use { const char *path; struct use use; };
+
+struct history {
+    struct mark *marks;
+    size_t count;
+    struct play *plays;
+    size_t play_count;
+    struct use games, menu, asleep;     /* the recent ones, then all sleep */
+    struct title_use titles[MAX_TITLES];
+    int title_count;
+};
+
+static inline void *history_more(void *at, size_t count, size_t size)
+{
+    if (count && (count < 64 || (count & (count - 1))))
+        return at;
+    at = realloc(at, (count ? count * 2 : 64) * size);
+    if (!at)
+        exit(1);
+    return at;
+}
+
+/* "<type> <boot> <uptime> <epoch> <percent> <d|c>". A torn line is skipped. */
+static inline void history_marks(struct history *h, const char *path)
+{
+    char line[256];
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return;
+    while (fgets(line, sizeof(line), f)) {
+        struct mark m = {0};
+        if (!strchr(line, '\n') ||
+            sscanf(line, "%c %8s %ld %lld %d %c", &m.type, m.boot, &m.up, &m.epoch, &m.percent, &m.state) != 6 ||
+            !strchr("asw", m.type) || strlen(m.boot) != 8 || m.up < 0 || m.percent < 0 || m.percent > 100 ||
+            (m.state != 'c' && m.state != 'd'))
+            continue;
+        h->marks = history_more(h->marks, h->count, sizeof(m));
+        h->marks[h->count++] = m;
+    }
+    fclose(f);
+}
+
+/* Games and ports from the playtime journal: "g" with an address, then "e". */
+static inline void history_plays(struct history *h, const char *path)
+{
+    static const char roms[] = "/storage/roms/";
+    char line[1024];
+    bool open = false;
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return;
+    while (fgets(line, sizeof(line), f)) {
+        char type, boot[9];
+        long up;
+        long long epoch;
+        int at = 0;
+        char *end = strchr(line, '\n');
+        if (!end)
+            continue;
+        *end = 0;
+        if (sscanf(line, "%c %8s %ld %lld%n", &type, boot, &up, &epoch, &at) != 4 || (type != 'g' && type != 'e'))
+            continue;
+        if (open) { /* also a start that never saw its end */
+            struct play *p = &h->plays[h->play_count - 1];
+            if (!strcmp(p->boot, boot))
+                p->to = up;
+            open = false;
+        }
+        if (type != 'g' || line[at] != ' ' || strncmp(line + at + 1, roms, sizeof(roms) - 1))
+            continue;
+        h->plays = history_more(h->plays, h->play_count, sizeof(*h->plays));
+        struct play *p = &h->plays[h->play_count++];
+        memcpy(p->boot, boot, sizeof(boot));
+        p->from = up;
+        p->to = -1; /* still running, or cut off: until the boot's last mark */
+        p->path = strdup(line + at + 1);
+        open = true;
+    }
+    fclose(f);
+}
+
+static inline const struct play *history_game(const struct history *h, const char *boot, long up)
+{
+    for (size_t i = h->play_count; i--;) {
+        const struct play *p = &h->plays[i];
+        if (!strcmp(p->boot, boot) && p->from <= up && (p->to < 0 || up <= p->to))
+            return p;
+    }
+    return NULL;
+}
+
+static inline void history_add(struct use *use, long seconds, int percent)
+{
+    use->seconds += seconds;
+    use->percent += percent;
+}
+
+/* Newest first, so the estimates follow how the handheld is used now. */
+static inline void history_sum(struct history *h)
+{
+    for (size_t i = h->count; i-- > 1;) {
+        const struct mark *from = &h->marks[i - 1], *to = &h->marks[i];
+        long seconds = to->up - from->up;
+        int lost = from->percent - to->percent;
+        if (strcmp(from->boot, to->boot) || seconds <= 0 || from->state != 'd' || to->state != 'd')
+            continue;
+        if (from->type == 's') {
+            if (to->type == 'w')
+                history_add(&h->asleep, seconds, lost);
+            continue;
+        }
+        if (seconds > LONGEST_STEP)
+            continue;
+        const struct play *p = history_game(h, from->boot, from->up + seconds / 2);
+        struct use *recent = p ? &h->games : &h->menu;
+        if (recent->seconds < RECENT_SECONDS)
+            history_add(recent, seconds, lost);
+        if (!p)
+            continue;
+        int t = 0;
+        while (t < h->title_count && strcmp(h->titles[t].path, p->path))
+            t++;
+        if (t == h->title_count) {
+            if (t == MAX_TITLES)
+                continue;
+            h->titles[h->title_count++].path = p->path;
+        }
+        history_add(&h->titles[t].use, seconds, lost);
+    }
+}
+
+static inline bool history_enough(struct use use)
+{
+    return use.percent >= ENOUGH_PERCENT && use.seconds >= ENOUGH_SECONDS;
+}
+
+/* Seconds that `percent` of charge lasts at this rate: the least and the most. */
+static inline void history_lasts(struct use use, int percent, long *low, long *high)
+{
+    *low = (long)((long long)use.seconds * percent / (use.percent + GAUGE_DOUBT));
+    *high = (long)((long long)use.seconds * percent / (use.percent - GAUGE_DOUBT));
+}
+
+/* "3 H", "2 H 30 TO 3 H 30" and the like, in half hours. */
+static inline void history_half_hours(char *out, size_t size, long seconds)
+{
+    long halves = (seconds + 900) / 1800;
+    if (halves < 2)
+        snprintf(out, size, halves ? "30 MIN" : "UNDER 30 MIN");
+    else
+        snprintf(out, size, halves % 2 ? "%ld H 30" : "%ld H", halves / 2);
+}
+
+static inline void history_range(char *out, size_t size, struct use use, int percent)
+{
+    char low[24], high[24];
+    long least, most;
+    if (!history_enough(use)) {
+        snprintf(out, size, "NOT ENOUGH USE YET");
+        return;
+    }
+    history_lasts(use, percent, &least, &most);
+    history_half_hours(low, sizeof(low), least);
+    history_half_hours(high, sizeof(high), most);
+    if (strcmp(low, high))
+        snprintf(out, size, "%s TO %s", low, high);
+    else
+        snprintf(out, size, "ABOUT %s", low);
+}
+
+/* Keeps the newer half of a journal that has grown too long. A mark appended
+ * during these few calls is lost, which costs one step of the graph. */
+static inline void history_trim(const char *path, long limit)
+{
+    char temp[560];
+    FILE *f = fopen(path, "r"), *out;
+    if (!f)
+        return;
+    if (fseek(f, 0, SEEK_END) || ftell(f) <= limit || fseek(f, -limit / 2, SEEK_END)) {
+        fclose(f);
+        return;
+    }
+    for (int c; (c = fgetc(f)) != EOF && c != '\n';)
+        ;
+    snprintf(temp, sizeof(temp), "%s.new", path);
+    if ((out = fopen(temp, "w"))) {
+        char block[4096];
+        size_t n;
+        bool ok = fputc('\n', out) == '\n';
+        while (ok && (n = fread(block, 1, sizeof(block), f)))
+            ok = fwrite(block, 1, n, out) == n;
+        ok = !fclose(out) && ok;
+        if (!ok || rename(temp, path))
+            remove(temp);
+    }
+    fclose(f);
+}
+
+#endif

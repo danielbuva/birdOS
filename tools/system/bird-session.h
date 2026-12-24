@@ -186,9 +186,7 @@ static const struct bird_word { const char *name; unsigned id; } bird_actions[] 
    {"fps", RARCH_FPS_TOGGLE}, {"fast", RARCH_FAST_FORWARD_KEY},
    {"rewind", RARCH_REWIND}, {"fast-held", RARCH_FAST_FORWARD_HOLD_KEY},
    {"picture", RARCH_SCREENSHOT}, {"next-slot", RARCH_STATE_SLOT_PLUS},
-   {"last-slot", RARCH_STATE_SLOT_MINUS},
-   /* Keeps the song (bird-song.h), until the menu in games is on (docs/GAME_MENU.md). */
-   {"song", RARCH_STREAMING_TOGGLE}
+   {"last-slot", RARCH_STATE_SLOT_MINUS}
 };
 #define BIRD_ACTIONS (sizeof(bird_actions) / sizeof(*bird_actions))
 static const struct bird_word bird_pads[] = {
