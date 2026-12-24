@@ -45,15 +45,6 @@ LANGUAGE	ЯЗЫК
 INFORMATION	СВЕДЕНИЯ
 DIAGNOSTICS	ДИАГНОСТИКА
 IMPORT SAVES	ИМПОРТ
-TILE 1	БЛОК 1
-TILE 2	БЛОК 2
-TILE 3	БЛОК 3
-TILE 4	БЛОК 4
-TILE 5	БЛОК 5
-TILE 6	БЛОК 6
-TILE 7	БЛОК 7
-TILE 8	БЛОК 8
-TILE 9	БЛОК 9
 MENU DIMMING	ЗАТЕМНЕНИЕ
 CHARGE LIMIT	ЗАРЯД ДО
 PASSTHROUGH	ПИТАНИЕ USB
@@ -131,8 +122,6 @@ word.play:PLAY	ПУСК
 CANCEL	ОТМЕНА
 BACK	НАЗАД
 PAGE	СТР
-FAV	ИЗБР
-DEL	УДАЛ
 REPLACE	ЗАМЕНИТЬ
 KEEP	ОСТАВИТЬ
 QUEUED	В ОЧЕРЕДИ
@@ -168,6 +157,21 @@ LOCK MODE	БЛОКИРОВКА
 KIOSK	КИОСК
 KIDS	ДЕТИ
 HOLD L1 L2 R1 R2, SELECT LOCKS	L1 L2 R1 R2, SELECT: ЗАМОК
+COLLECTIONS	ПОДБОРКИ
+ADD TO	КУДА
+EDIT	ИЗМ
+RANDOM	СЛУЧ
+ADD	ДОБ
+REMOVE	УДАЛ
+NEW COLLECTION	НОВАЯ ПОДБОРКА
+1	1
+2	2
+3	3
+4	4
+5	5
+6	6
+7	7
+8	8
 EMULATOR	ЭМУЛЯТОР
 AS SYSTEM	КАК СИСТЕМА
 DEFAULT	ОБЫЧНОЕ

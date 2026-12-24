@@ -140,6 +140,8 @@ PortMaster would have been skipped. `start_portmaster.sh` leaves that one call o
 
 ## Unavailable favorites
 
+A renamed file is found again where it can be told apart: [renamed files](COLLECTIONS.md#renamed-files).
+
 Favorites v1 remains a newline-separated list of exact absolute catalog
 paths, and since 2026-12-23 also of the [other addresses](MENU.md#addresses). Previously a save serialized only the visible bitmap, dropping
 paths when a folder was absent. The loader now marks unresolved paths in

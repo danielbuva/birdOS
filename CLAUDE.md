@@ -3,8 +3,8 @@
 birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
 There is one build, the independent system on `main`, with
 [bird-init](docs/SUPERVISOR.md) as PID 1. There is no systemd variant.
-Units A, B and C are all ours for development. A and C run the build. B runs
-PaperPlane as the baseline to beat, so don't install birdOS on it unless dani says so. When the latest build proves stable it
+Units A, B and C are all ours for development. All three run birdOS (B again
+since 2026-12-24). PaperPlane's measurements stay the baseline to beat; a new one needs a card of its own. When the latest build proves stable it
 replaces the previous one everywhere and is its own recovery build: no
 parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
 build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
@@ -87,6 +87,7 @@ only what the task needs:
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
 | Languages: one optional file each, adding a text, releasing one | [LANGUAGES](docs/LANGUAGES.md) |
 | The menu's tree: roots, rows, settings, home tiles, favorites, for every frontend | [MENU](docs/MENU.md) |
+| Collections, "Add to" on Y, the random game on X | [COLLECTIONS](docs/COLLECTIONS.md) |
 | Players: several people and a guest, each with their own saves and lists | [PLAYERS](docs/PLAYERS.md) |
 | Recent, from its root and the Menu button | [RECENT_GAMES](docs/RECENT_GAMES.md) |
 | From one game straight to another without the menu (Menu held, Select tapped), off until C has tried it | [GAME_SWITCH](docs/GAME_SWITCH.md) |

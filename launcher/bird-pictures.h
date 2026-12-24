@@ -48,7 +48,8 @@ static u64 slide_next_ms;
 
 static __attribute__((noinline, minsize)) int view_takes_pictures(void) {
     return pictures_installed && pictures_mode < PICTURES_OFF &&
-           (view == VIEW_GAMES || view == VIEW_FAVORITES || view == VIEW_RECENT);
+           (view == VIEW_GAMES || view == VIEW_FAVORITES || view == VIEW_RECENT ||
+            view == VIEW_COLLECTION);
 }
 
 static u32 selected_game(void) {

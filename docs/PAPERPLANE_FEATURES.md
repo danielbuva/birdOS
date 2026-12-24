@@ -86,7 +86,7 @@ can be faked. Small files travel many to a request, so a port with thousands of 
 - The index runs after each batch, so new games are there when the screen closes. Today it runs once a start, and since `e401c41f` also after PortMaster (0.54 s on C).
 - WebDAV stays out at first. Finder leaves extra files behind and skips our questions about saves. Add it, without the save folders, only if people miss it.
 
-**Passes when**, on one handheld and in the same room as PaperPlane on B: a 700 MB file is no slower than theirs, a port of
+**Passes when**, on one handheld and in the same room as PaperPlane on a card of its own: a 700 MB file is no slower than theirs, a port of
 2,000 small files is faster, a cut during every kind of write loses nothing old, and start, menu and
 game times match a build without it.
 

@@ -191,7 +191,7 @@ latest build, then boot latency again.
 | --- | --- |
 | A | Build 18 (`52d1f6ba`) since 24 December, with 17 (`9d5b19a8`) beside it as the way back until dani says keep. The loader with [bird-boot](kernel/bird-boot/README.md) (`1c9d2aa6`), on trial |
 | C | Build 17 since 24 December, with 15 beside it as the way back until dani says keep. Loader `fe50103b` |
-| B | PaperPlane, the baseline to beat. birdOS goes on it only if dani says so |
+| B | Build 18 since 24 December, on a freshly written card (dani gave it to the optimizer). Loader `fe50103b`. PaperPlane was wiped, its [measurements](docs/PAPERPLANE_BOOT.md) stay the baseline |
 | Build 18 (`52d1f6ba`) | On A. Applications ready 470 ms, menu 131, storage 343, Linux time (measured, one ordinary start, n=1). From memory before, ten starts each: 490 against 620 with build 17. Its [power-cut check](docs/SOURCE_SYSTEM_HANDOFF.md) passed except Keep: remove 17 only over USB with `main`'s `bird-update.py accept`, after Keep and repair have run again |
 | Build 19 | On `main`, not built. A test candidate comes first |
 

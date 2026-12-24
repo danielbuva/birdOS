@@ -26,14 +26,20 @@ pub struct Two {
     pub to: u8,
     /// The supervisor may start games.
     pub ready: bool,
+    /// A writer has passed its look at /run/bird/player.
+    pub writer: bool,
     pub bad: u8,
 }
 
 @derive(Eq, Ord, Hash, Copy)
 pub enum Do {
     Game { a: A },
+    /// The writer looks at /run/bird/player, then opens the next state. It holds save-queue.lock.
+    WriterStarts,
     /// The screen: to the other person. The supervisor: what the card says.
     Change, Enter,
+    /// The supervisor can't: the choice is unreadable or a mount fails. The usual paths show the first person's.
+    EnterFails,
     /// The next step of either, or it fails.
     Next, Fails,
     /// The screen is killed, or the supervisor and all it runs.
@@ -48,6 +54,10 @@ pub struct Pair {
     pub wait: u8 = 3u8,
     /// Nothing starts until the folders are in place.
     pub refuse: bool = true,
+    /// The writer stops while /run/bird/player says "-", which stays when nobody is in place.
+    pub writer_looks: bool = true,
+    /// "enter" takes save-queue.lock before it changes a folder and holds it to its end.
+    pub enter_locks: bool = true,
     /// A supervisor that starts again puts them in place again.
     pub again: bool = true,
 }
@@ -56,7 +66,7 @@ pub fn first_two() -> Two {
     let s = start_state()
     s.games = 1u8
     Two { s, other: Mine { file: false, fver: 0u8, fbat: 0u8, fold: 0u8, bat: 0u8, srm: false, slot: 0u8, saved: 0u8 },
-        view: 1u8, seen: 1u8, now: 1u8, choice: 1u8, step: 0u8, to: 0u8, ready: true, bad: 0u8 }
+        view: 1u8, seen: 1u8, now: 1u8, choice: 1u8, step: 0u8, to: 0u8, ready: true, writer: false, bad: 0u8 }
 }
 
 /// The usual paths show `who`.
@@ -151,6 +161,8 @@ impl verify.Named<Do> for Pair {
         match (d) {
             Do.Game { a } => verify.Named.action_name(p.m, a),
             Do.Change => "the other person is chosen",
+            Do.EnterFails => "the supervisor can't put the folders in place",
+            Do.WriterStarts => "the writer starts",
             Do.Enter => "the supervisor puts the folders in place",
             Do.Next => "the next step of that",
             Do.Fails => "a step of that fails",
@@ -170,11 +182,18 @@ impl verify.Model<Two, Do> for Pair {
         for i: u64 in 0..all.len() {
             let a = all[i]
             // The writer and the card don't wait for the screen.
+            let writes = if a is A.WriteCut { .. } { true } else { a == A.WriteOk || a == A.WriteFail }
+            if writes && !t.writer { continue }
             if a == A.Start && (t.step != 0u8 || (p.refuse && !t.ready)) { continue }
             // The screen writes nothing while nobody's folders are in place.
             if a == A.Retry && (t.step != 0u8 || !t.ready) { continue }
             if a == A.PowerOff && t.step != 0u8 { continue }
             out.push(Do.Game { a })
+        }
+        if !t.writer && next_job(p.m, t.s) != 0u8 && !(p.writer_looks && t.now == 3u8)
+            && !(p.enter_locks && t.step != 0u8) {
+            // The background one, one from a supervisor before this one, or a power off's.
+            out.push(Do.WriterStarts)
         }
         if t.step != 0u8 {
             out.push(Do.Next)
@@ -182,7 +201,10 @@ impl verify.Model<Two, Do> for Pair {
             out.push(Do.ScreenDies)
         } else if !t.s.running {
             if !stops(t, p.wait) { out.push(Do.Change) }
-            if !t.ready { out.push(Do.Enter) }
+            if !t.ready {
+                if t.now == t.choice || !t.writer || !p.enter_locks { out.push(Do.Enter) }
+                if !t.writer || !p.enter_locks { out.push(Do.EnterFails) }
+            }
         }
         if !t.s.running { out.push(Do.SupervisorDies) }
     }
@@ -202,6 +224,13 @@ impl verify.Model<Two, Do> for Pair {
                     n.ready = false
                 }
                 n.s.games = n.view
+                let ends = if a is A.WriteCut { .. } { true } else { a == A.WriteOk || a == A.WriteFail }
+                if ends || a == A.BatteryDies || a == A.PowerOff { n.writer = false }
+            },
+            Do.WriterStarts => { n.writer = true },
+            Do.EnterFails => {
+                n = show(t, 1u8)
+                n.now = if p.writer_looks { 3u8 } else { 1u8 }
             },
             Do.Change => {
                 n.to = 3u8 - t.choice
