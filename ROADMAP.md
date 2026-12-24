@@ -75,7 +75,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Games on a second SD card.** Put it in and its games join the menu, also a card from another
   system. Your saves stay on the first card.
 - **Better battery life** in the menu, in games and in standby.
-- **Play together.** Two handhelds link directly over Wi-Fi for two-player
+- **Play together.** Two handhelds link directly over Wi-Fi or Bluetooth for two-player
   games, the Game Boy link cable and PSP multiplayer.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.

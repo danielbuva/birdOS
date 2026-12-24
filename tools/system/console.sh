@@ -324,6 +324,9 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 install -m755 /recipe/bird-link.sh usr/bin/bird-link
+# The Bluetooth link's relay. bird-link starts it for one session.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-btlink /recipe/bird-btlink.c
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
 # bird-init's table starts "pipewire -c bird.conf", the one audio process.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
