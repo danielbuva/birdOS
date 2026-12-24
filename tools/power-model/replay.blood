@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Follows what the real bird-standby did (replay.py) through model.blood. Once it has
+/// settled after a step, its state has to be one the model can settle in.
+namespace pw
+
+const EVENT: u64 = 8u64
+const NOTHING: u8 = 16u8
+
+fn rules(how: u8) -> M {
+    let r: Rules = .{ hdmi: true, lower_at_off: true }
+    if how == 1u8 { r.no_lid_guard = true }
+    // A guard less only allows more, which no log can refute: these two forbid what happened.
+    if how == 2u8 { r.failed_off_sleeps = false }
+    if how == 3u8 { r.hdmi = false }
+    M { r }
+}
+
+fn num(log: str, at: u64) -> u8 { log.byte(at) - 97u8 }
+
+/// The step of replay.py as the model's. A save that fails is allowed, not made to.
+fn done_by(m: M, s: S, what: u8) -> S {
+    let a = match (what) {
+        0u8 => A.Close, 1u8 => A.Open, 2u8 => A.Press, 3u8 => A.Hold, 4u8 => A.Plug, 5u8 => A.Unplug,
+        6u8 => A.TvOn, 7u8 => A.TvOff, 8u8 => A.Start, 9u8 => A.Quit, 10u8 => A.Saved,
+        12u8 => A.Play, 13u8 => A.Silent, 14u8 => A.Ring, 15u8 => A.Quiet, _ => return s,
+    }
+    plain(verify.Model.step(m, s, a) ?? s)
+}
+
+/// Without what bird-standby doesn't show.
+fn plain(s: S) -> S {
+    let t = s
+    t.ps_due = false
+    t.charger = true
+    t.cv_low = false
+    t.level = 0u8
+    t.bad = 0u8
+    t.counted = false
+    t
+}
+
+fn settled(s: S) -> bool { s.st == 3u8 || s.q0 == 0u8 && (s.leaving == 0u8 || s.game == 0u8 && s.claim) }
+
+fn seen(s: S, log: str, k: u64) -> bool {
+    let st = if s.st == 3u8 { 2u8 } else { s.st }
+    if st != num(log, k + 2u64) { return false }
+    // Switched off, the flags say nothing any more.
+    if st != 2u8 && (s.flag_lid != (num(log, k + 3u64) != 0u8) || s.flag_button != (num(log, k + 4u64) != 0u8)) { return false }
+    (s.game != 0u8) == (num(log, k + 5u64) != 0u8) && s.claim == (num(log, k + 6u64) != 0u8)
+        && (s.leaving != 0u8) == (num(log, k + 7u64) != 0u8)
+}
+
+@derive(Eq, Copy)
+struct At { s: S, left: u8 }
+
+fn add(mut to: Vec<At>, s: S, left: u8) {
+    let one = At { s, left }
+    for i in 0..to.len() { if to[i] == one { return } }
+    to.push(one)
+}
+
+/// Every state it can settle in after `first` and, at any later moment, `second`.
+fn after(m: M, from: S, first: u8, second: u8, log: str, k: u64, mut out: Vec<S>) {
+    let to: Vec<At> = []
+    // A timer may come before the first.
+    add(mut to, from, 2u8)
+    let i = 0u64
+    while i < to.len() {
+        let at = to[i]
+        i = i + 1u64
+        let s = at.s
+        if at.left == 2u8 { add(mut to, done_by(m, s, first), if second == NOTHING { 0u8 } else { 1u8 }) }
+        else if at.left == 1u8 { add(mut to, done_by(m, s, second), 0u8) }
+        else if settled(s) && seen(s, log, k) {
+            let known = false
+            for j in 0..out.len() { if out[j] == s { known = true } }
+            if !known { out.push(s) }
+        }
+        if s.st == 3u8 { continue }
+        let can: Vec<A> = []
+        verify.Model.actions(m, s, mut can)
+        for j in 0..can.len() {
+            let a = can[j]
+            let own = a == A.Deliver0 || a == A.Timer || a == A.GameLeaves || a == A.GameStays || a == A.OffNow
+                || a == A.SaveFails && (first == 11u8 || second == 11u8)
+            if own { add(mut to, plain(verify.Model.step(m, s, a) ?? s), at.left) }
+        }
+    }
+}
+
+fn begin(m: M) -> S {
+    let all: Vec<S> = []
+    verify.Model.init(m, mut all)
+    plain(all[0])
+}
+
+fn show_event(log: str, k: u64) -> str {
+    let out = ""
+    for i: u64 in 0..EVENT { out = "${out} ${num(log, k + i)}" }
+    out
+}
+
+fn follow(m: M, log: str, loud: bool) -> bool {
+    let now: Vec<S> = [begin(m)]
+    for n: u64 in 0..log.len() / EVENT {
+        let k = n * EVENT
+        let first = num(log, k)
+        let second = num(log, k + 1u64)
+        if first == NOTHING {
+            now = [begin(m)]
+            continue
+        }
+        let to: Vec<S> = []
+        for i in 0..now.len() {
+            after(m, now[i], first, second, log, k, mut to)
+            // Two programs started together: either can be first.
+            if second != NOTHING { after(m, now[i], second, first, log, k, mut to) }
+        }
+        if to.len() == 0 {
+            if loud {
+                let _a = dbg("step ${n}, before: ${show_event(log, k - EVENT)}")
+                let _b = dbg("step ${n}, after:  ${show_event(log, k)}")
+            }
+            return false
+        }
+        now = to
+    }
+    true
+}
+
+/// How many of the logs a model with rule `how` left out can't explain.
+pub fn refused(count: u32, how: u8, loud: bool) -> u32 {
+    let bad = 0u32
+    for n: u32 in 0u32..count {
+        if !follow(rules(how), recorded(n), loud && bad < 6u32) { bad = bad + 1u32 }
+    }
+    let _x = dbg("rule ${how} left out: ${bad} of ${count} refused")
+    bad
+}

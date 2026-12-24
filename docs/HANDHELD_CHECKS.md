@@ -372,6 +372,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | RomM, own cloud, Tailscale, Syncthing (need the app hooks) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, in build 17, not run |
 | RPG Maker games (in no build): a `.easyrpg` game starts with music and sound, saves, finds the save after a restart, and leaves to the menu | [configurator](../configurator/README.md) | Ran on a computer only |
 | ScummVM (in no build): a game with a `Name.scummvm` file starts with its theme and fonts, the pointer is usable with the stick, saving in the game and going back to the menu work, and a card without the part shows no ScummVM games | [configurator](../configurator/README.md) | Built in the cloud, on no unit |
+| Silent games (in no build): a ScummVM folder without a `.scummvm` file shows in the menu after the next boot and starts the right game; a `.cue` whose file is missing shows GAME FILE MISSING with the name, and a good disc game still starts | `bird-library-index.py` `scummvm_hooks`, `scummvm-hook.patch`, `missing_disc_file` | Host tests; the patched file compiled, the core never run with an empty hook |
 | Missing BIOS message (in no build): an Atari ST or Lynx game without its file shows the name, A goes back to the menu; with the file it starts | `run-content.sh`, `missing_bios` | Screen seen under emulation only |
 | New game systems (in no build): for each folder, a game starts, has sound, saves, loads a state and leaves to the menu; 3D speed of Vircon32 and Quake; Atari ST and X68000 key controls with only the buttons; Doom and Cave Story find their files | [configurator](../configurator/README.md) table | Built in the cloud, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
@@ -441,6 +442,26 @@ Settings are under Manage > Appearance.
     `bird-click` was started (no `/run/bird-click`).
 11. **MS11** A look with its own sounds chosen, sounds on: **dani listens:** its sounds in its menu, from the first press
     after a restart, and ours again after going back to the birdOS menu.
+
+### The small player
+
+[bird-play](../apps/player/README.md), off, in no build. The kit lays it over RetroArch with bind mounts until a restart, on
+build 17 or later. Unattended except SP7. Stop at the first lost or changed save.
+
+1. **SP1** `trial.sh fit` for one game of each console. All say "plays this", or a reason that is true for that card.
+2. **SP2** GB, GBA, SNES, NES, MD, ten starts each, press to first picture and to first sound, against RetroArch, in memory and
+   after dropping caches. Passes if both are sooner in every case.
+3. **SP3** Ten minutes each of the heaviest GBA, SNES and MD game: late pictures and sound breaks, against RetroArch in the
+   same scene. Passes with no more of either.
+4. **SP4** Press to picture with play-trace, plain and with `late`. Passes if no later than RetroArch in the same mode.
+5. **SP5** 50 rounds of the counting games: ten seconds of play, exit chord, the next round in the other player.
+   `rom.py read` finds every file whole and growing.
+6. **SP6** Sleep and wake in a game, an alarm in a game and one during sleep, headphones in and out, volume keys, then
+   music in the menu. Each is heard, and the game's sound is back within a second (six after an alarm).
+7. **SP7** **dani plays** each console a few minutes. Colors, size and sound like RetroArch? In-game menu, slots, fast forward?
+8. **SP8** From a build that has it on: a game chosen before applications are ready, three starts from power-off, picture and
+   sound from the counter. The aim is under one second.
+9. **SP9** Ten minutes of GB and GBA on battery each way: power, since the processor draws now.
 
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.

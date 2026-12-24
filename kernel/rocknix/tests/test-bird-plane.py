@@ -36,7 +36,8 @@ def after(patch, name):
 # An experiment until B has compared it: no build may pick it up by accident.
 for script in ("apps.sh", "armhf.sh", "kernel.sh", "compose.sh"):
     text = (SYSTEM/script).read_text()
-    assert "bird-plane" not in text and "h700-plane" not in text, script
+    # The existing plane-finder header does not select the experiment.
+    assert "bird-plane.patch" not in text and "h700-plane.patch" not in text, script
 
 sun4i = "drivers/gpu/drm/sun4i/"
 assert files(kernel_patch) == {sun4i + n for n in (

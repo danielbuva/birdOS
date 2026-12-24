@@ -146,6 +146,8 @@ cores_prepare_source() {
         # also clone its two dependencies, which the lock file already unpacked.
         scummvm)
             recipe_patch "$recipe/scummvm-data.patch" -p1 --fuzz=0
+            # An empty .scummvm file, as the card's index leaves one, means "find out".
+            recipe_patch "$recipe/scummvm-hook.patch" -p1 --fuzz=0
             printf '#!/bin/sh\necho 0\n' >backends/platform/libretro/scripts/configure_submodules.sh ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.

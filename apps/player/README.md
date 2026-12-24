@@ -1,0 +1,116 @@
+# bird-play, the small game player
+
+A player of our own for the light consoles: Game Boy, Color and Advance, NES, SNES, Mega Drive, Master System, Game Gear
+and SG-1000. It runs the same emulator cores as RetroArch, draws straight to the display and plays straight into the
+sound chip. **It is off, in no build and has run on no handheld** (2026-12-24). RetroArch stays the default.
+
+Why: the first game after power-on. RetroArch, Mesa and the sound client have to come off the card first
+([study](../../docs/GAME_LAUNCH.md#the-first-game-after-power-on)). It is also the first piece of
+[how birdOS plays games](../../docs/PLAYING_GAMES.md), with whole pictures and no drawing ahead of the light.
+
+## Turning it on
+
+An empty file `Bird/dev/small-player` on the card, from a build that has `/usr/bin/bird-play`. `late` in it reads the
+buttons as late as the core allows (`bird-pace.h`), `log` writes every message, late picture and sound break to
+`/var/log/exec.log`. Without the file nothing changes: `bird-scope` starts RetroArch, and `bird-ready` reads its files.
+
+`bird-play --fit PLATFORM CORE GAME SAVES STATES` only says whether it would play this game, and if not, why.
+
+## How it works
+
+| File | What it does |
+| --- | --- |
+| `bird-play.c` | Start, loop, hold button, in-game menu, the end |
+| `play-fit.h` | Reads the settings RetroArch would get. At the first one it can't honour it becomes RetroArch, with the same arguments, before anything was opened or written |
+| `play-core.h` | The core: loading, options (the same `.opt` files), games in a `.zip` |
+| `play-saves.h` | Battery files, states, slots, undo. It compiles the files RetroArch gets as patches (`bird-save.h`, `bird-pair.h`, `bird-handover.h`, `bird-resume.h`), so there is one save code and one set of guarantees ([saves](../../tools/save-model/README.md)) |
+| `play-screen.h` | The kernel's display calls. Two pictures, for GBA three. RetroArch's picture size, refresh rates and pacing (`bird-pace.h`) |
+| `play-sound.h` | 48 kHz, 53 ms at most and about 27 as a rule. RetroArch's resampler settings and 0.5% rate control |
+| `play-pad.h` | The built-in buttons, sticks and motor |
+| `play-libretro.h` | The part of libretro.h it uses (MIT). `check-libretro.c` compares it with the whole one |
+
+- **The exit chord, sleep, volume, profiles and play time** work outside the player, as before. Volume is the sound chip's own.
+- **The sound chip has one user at a time.** The player starts without waiting for PipeWire. Once that has set the volume,
+  `bird-gain release` makes it let go, and the player opens the chip. The next program that plays gets it back. An alarm and
+  a sleep tell the player to let go first (`BIRD_SOUND_AWAY`), or the alarm would be silent.
+- **ALL SETTINGS** in the in-game menu, and Menu + X, save this moment, start RetroArch and go on there.
+
+## What it lacks
+
+These start RetroArch instead, by themselves:
+
+- rewind, run-ahead, smoothing, shaders, filters, bezels, scanlines, zoom, whole-number scaling, rotation, frames per second
+- achievements, clips, netplay, kept songs, the performance display, the last-time film
+- a TV, Bluetooth, USB sound, a second pad, own shortcuts or button settings
+- settings or buttons of its own for this game, folder or core, `.7z` files, a `.zip` with several games
+
+These are missing or different in play:
+
+- A pad or headset that connects after the start is not used until the next one. Headphones in the socket work.
+- All settings are a restart away: about as long as a RetroArch start, and only with automatic saving on. RetroArch's
+  menu then has to be opened again. Cheats are there only.
+- The sound chip belongs to the game: the menu's own sounds, or a second program's, wait until it ends.
+- RetroArch's own play-time log and history are not written. birdOS keeps its own.
+- The processor draws each picture, 1.4 MB, where RetroArch uses the GPU. What that costs in time and battery is not known.
+- On a slow moment the sound has at most 53 ms, RetroArch 64 and PipeWire behind it. Breaks have to be counted on a handheld.
+
+## Results, 2026-12-24
+
+**Host** (x86, [check-player.py](../../tools/system/check-player.py), a counting game on each core, against birdOS's RetroArch):
+
+- Gambatte, mGBA, Nestopia, Snes9x, Genesis Plus GX and Gearsystem: after 240 pictures the battery file and state are the same
+  bytes as RetroArch's. A game goes on four times each way. A slot opens on both sides.
+- Killed in play, ended three times during a save, a torn state, an unreadable battery file and a card that takes nothing: each
+  ends as with RetroArch, with nothing lost.
+- Instructions from start to end with two pictures, without drivers: Game Boy 16.8 million against 35.8, NES 25.6 against 29.2 (most
+  is the core). For each picture after that about the same: 1,614,000 against 1,641,000 on Game Boy.
+
+**Files a cold start needs** (arm64 build with Ubuntu's compiler, packed as SYSTEM is), next to
+[33.0 MB, 10.6 MB packed](../../docs/GAME_LAUNCH.md#what-the-unpacking-holds-c) for RetroArch on Game Boy:
+
+| Core | Player, core and C++ library | Packed |
+| --- | ---: | ---: |
+| Gambatte | 4.4 MB | 1.0 MB |
+| mGBA | 3.7 MB | 0.5 MB |
+| Nestopia, Snes9x | 6 MB | 1.4 MB |
+| Gearsystem | 4.2 MB | 1.0 MB |
+
+**Guest** ([guest/run.py](guest/run.py), a whole arm64 machine with a real kernel's display, sound and input). Eight seconds of
+refreshes filmed one by one, on a game whose picture is its count:
+
+- SNES and Master System: in 480 refreshes no picture was left out and none came back. SNES showed 3 to 11 twice, Master System 11 to 61, because the emulated processor
+  was late. Game Boy: none twice, none out of step (its count shows only four shades). On GBA with three pictures the camera
+  sees a picture as soon as it is queued, so it can only say that none came back.
+- The first picture and the open sound chip, a slot saved and loaded by buttons, the in-game menu's panel over the game and
+  silence meanwhile, an alarm that takes the sound, the way to RetroArch, and the menu's picture afterwards: all as meant.
+- Found there and mended: with a game that doesn't read the buttons, the hold button did nothing.
+
+**Trying it without installing:** [trial.sh](trial.sh) builds the program and lays it over RetroArch until a restart.
+
+An emulated machine says nothing about time. **What it must show on C** is in [HANDHELD_CHECKS](../../docs/HANDHELD_CHECKS.md#the-small-player).
+
+## What others do
+
+Read on 2026-12-24 for ideas. No code was taken.
+
+| Player | License | How it plays |
+| --- | --- | --- |
+| minarch in [NextUI](https://github.com/LoveRetro/NextUI) | PolyForm Noncommercial | Not usable in GPL code, not read closely |
+| minarch in [MinUI](https://github.com/shauninman/MinUI) | none given, so ideas only | One SDL file. Writes the battery file over the old one, then `sync()`. States without a container. Nearest-neighbour sound, waits in steps of 1 ms. The core can run on its own thread |
+| [picoarch](https://github.com/shauninman/picoarch) | GPL, LGPL or MAME | SDL, the same way to save |
+| [nanoarch](https://github.com/heuripedes/nanoarch) | BSD-like | 600 lines, OpenGL and ALSA, no saves |
+| [ludo](https://github.com/libretro/ludo) | GPL-3.0 | Go and OpenGL, a desktop program |
+| [minir](https://github.com/Alcaro/minir) | permissive | Desktop |
+
+None replaces a save safely, shares states with RetroArch or shows pictures without SDL or a GPU library. So what was reused is
+our own: the save code, the pacing, the settings reader and RetroArch's formulas.
+
+## Tests
+
+```sh
+./run-host-tests.sh app-player          # a made-up core: which games it takes, saves, becoming RetroArch
+tools/system/check-player.py --retroarch RETROARCH --cores DIR     # both ways with RetroArch, one core in about 20 s
+apps/player/guest/run.py --kernel DIR --cores DIR CORE...           # the emulated machine, about 40 s each
+```
+
+License: GPL-3.0-or-later, because it contains code that follows RetroArch's.
