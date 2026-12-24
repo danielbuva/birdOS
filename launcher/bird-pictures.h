@@ -663,7 +663,14 @@ static __attribute__((noinline, minsize)) void leave_pictures(void) {
     discard_pages(art_table, sizeof(art_table));
 }
 
+#ifdef XMBIRD
+#define XMB_PICTURES 1 /* the theme shows a picture in its own place */
+#else
+#define XMB_PICTURES 0
+#endif
+
 static int picture_wanted(void) {
+    XMB(return selected_game() != picture_item;)
     return pictures_mode == PICTURES_ROWS ? row_without_picture() < MENU_PAGE_ROWS
                                           : selected_game() != picture_item;
 }
@@ -672,7 +679,7 @@ static int picture_wanted(void) {
  * Pictures follow as soon as the start-up work is done. */
 static __attribute__((noinline, minsize)) void restore_pictures(void) {
     if (!view_takes_pictures()) return;
-    if (pictures_mode == PICTURES_BESIDE) {
+    if (!XMB_PICTURES && pictures_mode == PICTURES_BESIDE) {
         beside = BESIDE_OPEN;
         frame_x = FRAME_ASIDE_X;
     }
@@ -724,6 +731,11 @@ static __attribute__((noinline, minsize)) int service_pictures(long poll_result)
         !picture_wanted() || selected_game() != picture_rest_item ||
         boot_ms() < picture_due_ms)
         return 0;
+#ifdef XMBIRD
+    read_picture(picture_rest_item);
+    (void)xmb_frame();
+    return 1;
+#endif
     if (pictures_mode == PICTURES_ROWS) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
         read_row_picture(row_without_picture());

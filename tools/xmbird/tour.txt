@@ -1,0 +1,48 @@
+1500 .
+100 p 01-play
+900 r
+600 r
+900 p 02-read
+600 l
+500 l
+700 d
+500 a
+900 p 03-systems
+500 a
+900 p 04-games
+400 d
+400 d
+900 p 05-games-scrolled
+600 y
+1200 p 06-add-to
+600 b
+600 b
+500 b
+700 s
+600 r
+600 r
+600 r
+600 r
+600 r
+900 p 07-manage
+500 d
+400 d
+400 d
+500 a
+900 p 08-appearance
+500 d
+400 d
+600 a
+900 p 09-value-changed
+600 b
+500 d
+500 a
+900 p 10-hardware
+600 b
+600 b
+700 r
+900 p 11-quit
+700 l
+700 l
+900 p 12-recent
+1800 .
