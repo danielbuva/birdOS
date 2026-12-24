@@ -459,10 +459,42 @@ def fantail():
         error=(mix((0, noise(60, 300, 900, seed=161)), (110, noise(80, 250, 700, seed=162))), 4200))
 
 
+def linnet():
+    """A journal of pressed flowers: dry petals, a page, and small plucked notes."""
+    pluck = ((1, 1.0), (2.0, 0.22), (5.4, 0.04))
+
+    def petal(seed):
+        return noise(16, 2200, 5500, seed=seed, attack=2, decay=4)
+    return dict(
+        move=(mix((0, petal(141)), (0, tone(30, 1175, decay=8, partials=pluck))), 2200),
+        open=(mix(*((at, tone(260, f, attack=4, decay=85, partials=pluck))
+                    for at, f in ((0, 784), (65, 988), (130, 1319)))), 3600),
+        back=(mix((0, tone(180, 988, attack=4, decay=60, partials=pluck)),
+                  (70, tone(230, 659, attack=4, decay=85, partials=pluck))), 3200),
+        value=(tone(60, 1568, decay=18, partials=pluck), 2200),
+        error=(mix((0, tone(100, 294, decay=45, partials=pluck)), (120, tone(130, 262, decay=60, partials=pluck))), 4200),
+        extra1=(mix((0, noise(260, 500, 1400, 5200, seed=142, swell=True)),
+                    (205, noise(45, 400, 2400, seed=143, decay=9))), 3400))
+
+
+def duckling():
+    """For a child of 2 to 4: round wooden notes with a soft start, and a small peep. All quiet."""
+    wood = ((1, 1.0), (2, 0.12), (4, 0.04))
+    def note(f, ms=140, decay=55):
+        return tone(ms, f, decay=decay, attack=10, partials=wood)
+    peep = tone(70, 1500, 2100, attack=15, decay=40)
+    return dict(
+        move=(note(523), 2600),
+        open=(mix((0, note(523, 150, 60)), (80, note(659, 150, 60)), (160, note(784, 180, 75))), 3000),
+        back=(mix((0, note(659, 150, 55)), (90, note(523, 180, 75))), 2800),
+        value=(note(659), 2400),
+        error=(note(392, 220, 90), 2600),
+        extra1=(mix((0, peep), (110, peep)), 2200))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird,
-                                 fantail, swift, cockatoo)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, swift, cockatoo, linnet, duckling)}
 
 
 def sounds(look):

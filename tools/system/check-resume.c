@@ -51,7 +51,7 @@ int bird_keep_slot(void) { return free_slot; }
 static bool pending, later;
 bool bird_state_pending(const char *path) { assert(!strcmp(path, "Game.state.auto")); return pending; }
 void bird_keep_later(void) { later = true; }
-int bird_state_keep(const char *path, int slot)
+int bird_state_refused(const char *path, int slot)
 {
    assert(!strcmp(path, "Game.state.auto") && slot == free_slot);
    kept++;
