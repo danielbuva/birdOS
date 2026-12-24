@@ -1,7 +1,8 @@
 From: Christian Lugnberg
 Subject: dmaengine: sun6i: fix non-atomic read of DMA position registers
 
-Linux c90b6973daa3 (September 10, 2026), not in 7.0.11. Reviewed-by Frank Li.
+Linux c90b6973daa37f4c283342dff881ae001dea4fe6 (August 17, 2026): in 7.3, and as
+9eb91f821db9 in 7.2.8. Not in 7.0.11. Reviewed-by Frank Li.
 
 The driver reads the address of the next block and then the bytes left in this
 one. When a block ends between or beside the two reads, the new block's full

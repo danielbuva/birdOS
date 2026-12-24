@@ -293,8 +293,8 @@ can be hit, whatever its buffer.
 | C, block ends read wrong when asked without a pause | 953 of 1876 | 0 of 5628 |
 
 The fix is Linux's own, [c90b6973daa3](https://git.kernel.org/linus/c90b6973daa3)
-(September 2026, not in 7.0.11): read the address again, and start over if it
-moved. It is in [h700-dma-position.patch](../tools/system/h700-dma-position.patch).
+(August 2026; in 7.3 and [7.2.8](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.2.8),
+not in 7.0.11): read the address again, and start over if it moved. It is in [h700-dma-position.patch](../tools/system/h700-dma-position.patch).
 The last row is that rule run beside a playing game from a small program that
 only reads the engine's registers. It costs one more register read, and at worst
 about 1.5 us at a block's end. The buffers stay as they are, so a press is heard
