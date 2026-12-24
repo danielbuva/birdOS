@@ -780,7 +780,9 @@ compiles and links on a computer (2026-12-24). After 19 is out, from one commit 
    beetle_pce_fast stella vice_x64 puae2021 flycast2021`, then `mupen64plus_next`, then the 16 new ones. The other
    cores stay as they are.
 4. `providers`: PPSSPP, the kiosk and DraStic's parts. `port-libs` after it, for the SDL that ports use.
-5. `clients`, `saves`, then `system-multilib`, which also builds the launch programs and the in-game menu, and its
+5. `kernel` for the module of [clips](CLIPS.md), and `bird-clip-trial` with the SDK. Neither has met the SDK yet: if one
+   stops the build, it comes out and the rest goes on.
+6. `clients`, `saves`, then `system-multilib`, which also builds the launch programs and the in-game menu, and its
    test. The start's file order is taken again from this SYSTEM.
 
 On C, all from memory first, in this order: what can lose a save (a normal close, two stops during a save, old saves
