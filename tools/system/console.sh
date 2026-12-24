@@ -416,7 +416,11 @@ source /recipe/alone.sh
 alone_prepare
 # Their only library goes with them.
 install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
-alone -Os -o usr/bin/bird-ready /recipe/bird-ready.c
+# A game's memory in pieces of 64 KB (docs/CORTEX_A53.md#memory-in-larger-pieces). Off until
+# whole starts and full memory have been tried with it.
+large_pieces=0
+[ "$large_pieces" = 0 ] || pieces=-DBIRD_LARGE_PIECES
+alone -Os ${pieces:+"$pieces"} -o usr/bin/bird-ready /recipe/bird-ready.c
 # Wi-Fi for an app's job and the form on the phone (docs/TRANSFER.md). An idle
 # file: no app, no run.
 mkdir -p /tmp/phone

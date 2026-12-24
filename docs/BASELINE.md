@@ -66,6 +66,8 @@ the loader is not in them. "18" is build 18 started the same way.
 | 19, pack, `driver_async_probe=` a list of twelve | 92.5 (91 to 97) | 306 (304 to 312) | 410 (410 to 420) |
 | 19, pack, `swiotlb=512` | 99.5 (95 to 102) | 314 (307 to 339) | 420 (410 to 440) |
 | 19, pack, both words | 92 (91 to 102) | 307.5 (304 to 311) | 410 (400 to 420) |
+| 19, pack, `early_warm=2` | 98 (97 to 102) | 316 | 380 (370 to 390) |
+| 19, pack, the list and `early_warm=2`, as in build 20 | 92 (90 to 94) | 312 (307 to 338) | 375 (370 to 400) |
 
 - The list: `sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sunxi-wdt,sun8i-ce,axp20x-adc,sun8i-thermal,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks`.
   Devices, nodes and dmesg errors and warnings were those of a start without it. `sunxi-wdt` could not be tried: the
@@ -73,6 +75,10 @@ the loader is not in them. "18" is build 18 started the same way.
 - Two lines save nothing at the hand-over: the data partition is done at about the same time either way, and the
   release line's wait for the images grows from 23 to 94 ms. That both lines read the card at once is the likely
   cause, not traced.
+- The two gains do not add up: with `early_warm=2` the list helps the menu, not applications. The menu's shell takes
+  over at 550 ms with both, 560 with `early_warm=2` alone, 595 in plain 19 (medians of 8).
+- Build 19 with the sound repair `def5078e` as its only kernel change: sound streams that stopped and started again,
+  five minutes a game, went from 4, 3 and 3 to none (Majora's Mask, Paper Mario, Banjo-Kazooie).
 - One ordinary restart out of 19 was clean.
 
 Median start of each step, ms of uptime:

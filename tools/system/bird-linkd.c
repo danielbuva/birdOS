@@ -623,7 +623,7 @@ static int find(const char *code, int *radio)
         static uint8_t found[64][6], no[64];
         int count = 0, result = 0, refused = 0;
         char line[512];
-        pid_t child;
+        pid_t child = 0;  /* Set whenever there is a stream; the SDK's compiler can't tell. */
         FILE *scan = search(program ? program : "/usr/bin/bird-bluetooth", &child);
         while (result != 1 && !ended && scan && fgets(line, sizeof(line), scan))
             if (count < 64 && hosting(line, found[count])) {
