@@ -423,6 +423,16 @@ def clear_strays(flash, data, keep):
                 u.clear(tree)
 
 
+def half_gone(card, desc):
+    """This very build is on the card and the power went while it was being
+    deleted. An install takes a whole folder as it is, and refuses any other."""
+    if desc["release"] == card.running or desc["release"] not in u.stored_builds(card.data):
+        return False
+    boot = u.paths(card.flash, card.data, desc["release"])[0]
+    return boot.is_dir() and {p.relative_to(boot).as_posix(): p.stat().st_size for p in boot.rglob("*") if p.is_file()} \
+        != {name: size for name, (size, _) in desc["boot"].items()}
+
+
 def apply(card, path, trust):
     """The new build's half. Its offline.py checks and installs everything."""
     console = card.console
@@ -452,6 +462,8 @@ def apply(card, path, trust):
     need = 2*total + SPARE
     u.require(shutil.disk_usage(card.data).free >= need, f"free up {need >> 20} mb on the card")
     others = [n for n in u.stored_builds(card.data) if n not in (card.running, desc["release"])]
+    if not others and half_gone(card, desc):
+        others = [desc["release"]]
     if others:  # A version the user went back from.
         card.change(u.accept_build, card.both_keys(others[0]))
     card.change(clear_strays, {card.running, desc["release"]})

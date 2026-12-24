@@ -24,6 +24,9 @@ that carry no other license notice. It is `GPL-2.0-or-later`.
   Fusion Pixel, a font by TakWolf and others, under the
   [SIL Open Font License 1.1](LICENSES/OFL-1.1.txt). A language file built from
   them carries that license for those characters.
+- `brand/fonts/departure-mono.woff2` is Departure Mono by Helena Zhang, under the
+  SIL Open Font License 1.1 (text beside it). The pictures in `brand/svg/` have
+  their letters drawn from it and from Inter (also OFL 1.1).
 - The cartridge art in `themes/cart-original/art/` is described in its
   [NOTICE](themes/cart-original/art/NOTICE.md).
 - Third-party files kept here, such as the headers and libraries in

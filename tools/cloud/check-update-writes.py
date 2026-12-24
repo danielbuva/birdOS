@@ -63,7 +63,6 @@ between two flushes in any order. Instead of every cut it looks at the cards wit
 one or two of those writes missing, or one there before all others. A card with a
 file whose blocks are marked free is allowed if the file is the update's own
 temporary one: the next step moves it out of the way, which is tried with new saves.
-So is the rescue tool's log, which the next start writes again.
 
 A card may tear a write inside a sector, or say that it stored what it only
 cached. Neither is tried. Needs fsck.fat and what check-update-guest.py needs.
@@ -768,8 +767,7 @@ def look(job, shuffle=None):
             free += 1
             chosen.setdefault("first marked free", number)
             chosen["last marked free"] = number
-            # Every start looks for such marks and writes the rescue tool's log again (card_map.heal).
-            named = [path for path in card.data.unmarked if not card_map.OURS.match(path) and path != "/Bird/log/rescue.txt"]
+            named = [path for path in card.data.unmarked if not card_map.OURS.match(path)]
             if shuffle and named:
                 problems.append(f"write {number}: marked free {named[:5]}")
             for path in card.data.unmarked:
@@ -1224,7 +1222,10 @@ def main():
             shutil.copytree(after, kept_tree, ignore=shutil.ignore_patterns("storage.ext4"))
 
         damage(after)
+        # A repair replaces its log. The other repairs start without one.
+        (after/"data"/rescue_guest.LOG).write_text("an older repair\n"*90)
         damaged = guest.card("damaged", after)
+        (after/"data"/rescue_guest.LOG).unlink()
         case("repair", damaged, lambda card: rescuer.boot(card, "repair", release=new), (new,), (new,), kept)
 
         # The steps to take again on the real volumes after a cut, and what they leave.

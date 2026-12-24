@@ -5,7 +5,7 @@
 namespace up
 
 /// Three builds: 0 is on the card, 1 and 2 are newer. Each has these card fields.
-pub const BT: u8 = 0u8   // boot folder on BIRD: 0 none, 1 half (.installing), 2 whole
+pub const BT: u8 = 0u8   // boot folder on BIRD: 0 none, 1 half (.installing), 2 whole, 3 half deleted
 pub const BU: u8 = 1u8   // its blocks are marked used
 pub const RT: u8 = 2u8   // runtime folder on BIRD-DATA: 0, 1 half, 2 whole, 3 .deleting
 pub const RU: u8 = 3u8   // its blocks are marked used
@@ -54,13 +54,15 @@ pub struct Code {
     pub nextb: bool = true,
     /// Accept also drops a build that has only half its description (cb8c4bc6).
     pub drops_half: bool = true,
+    /// A build whose deletion was cut off can be installed again.
+    pub ends_half: bool = true,
 }
 
 pub fn main_code() -> Code { .{} }
-pub fn code17() -> Code { .{ names_first: false, replace: false, themes: false, nextb: false, drops_half: false } }
+pub fn code17() -> Code { .{ names_first: false, replace: false, themes: false, nextb: false, drops_half: false, ends_half: false } }
 pub fn code15() -> Code {
     .{ exchange: false, mark_first: false, aside: false, names_first: false, doomed: false,
-       replace: false, card_check: false, themes: false, loader2: false, nextb: false, drops_half: false }
+       replace: false, card_check: false, themes: false, loader2: false, nextb: false, drops_half: false, ends_half: false }
 }
 
 /// One run. `v0..v2` are the builds' own code. A computer brings `v2`, the newest.
@@ -266,7 +268,11 @@ pub fn clear_incoming(v: Code, c: [u8; 32], share: u8, mut out: Vec<I>) {
 /// accept_build for one other build. False: "undescribed build trees".
 pub fn remove(v: Code, c: [u8; 32], b: u8, mut out: Vec<I>) -> bool {
     if get(c, at(b, J)) == 1u8 && get(c, at(b, SG)) == 1u8 {
-        if get(c, at(b, BT)) != 0u8 { erase(v, mut out, at(b, BT), at(b, BU), true) }
+        if get(c, at(b, BT)) >= 2u8 {
+            // File by file under its own name.
+            out.push(I.W { f: at(b, BT), v: 3u8 })
+            erase(v, mut out, at(b, BT), at(b, BU), true)
+        }
         if get(c, at(b, RT)) != 0u8 && get(c, at(b, RT)) != 3u8 {
             if v.doomed {
                 out.push(I.W { f: at(b, RT), v: 3u8 })
@@ -276,14 +282,17 @@ pub fn remove(v: Code, c: [u8; 32], b: u8, mut out: Vec<I>) -> bool {
         }
     } else {
         let rt = get(c, at(b, RT))
-        if get(c, at(b, BT)) == 2u8 || rt == 2u8 {
+        if get(c, at(b, BT)) >= 2u8 || rt == 2u8 {
             if !v.drops_half { return false }
             if rt == 2u8 {
                 out.push(I.W { f: at(b, RT), v: 3u8 })
                 out.push(I.F { bird: false })
                 erase(v, mut out, at(b, RT), at(b, RU), false)
             }
-            if get(c, at(b, BT)) == 2u8 { erase(v, mut out, at(b, BT), at(b, BU), true) }
+            if get(c, at(b, BT)) >= 2u8 {
+                out.push(I.W { f: at(b, BT), v: 3u8 })
+                erase(v, mut out, at(b, BT), at(b, BU), true)
+            }
         }
     }
     for f: u8 in [J, SG] {
@@ -334,11 +343,20 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
             let v = if usb { m.v2 } else { code(m, run) }
             if !check_card(v, mut c, s.share, mut out) { return false }
             let a = active(v, c)
+            if !usb && a != NONE && a == run && x <= a {
+                // Nothing to install, but a lone signature still goes.
+                let o = other(c, a)
+                if o == NONE || o == 8u8 || get(c, at(o, J)) != 0u8 { return false }
+                clear_incoming(v, c, s.share, mut out)
+                return keep(v, seen(found, out), a, mut out)
+            }
             if a == NONE || x <= a || (!usb && a != run) || !admits(m, s.nextb, x) { return false }
             // The new build's own installer on the handheld, main's from a computer.
             let n = if usb { m.v2 } else { code(m, x) }
             if !usb {
-
+                // Before the menu asks anything.
+                clear_incoming(v, c, s.share, mut out)
+                c = seen(found, out)
                 let o = other(c, a)
                 if o == 8u8 { return false }
                 if o != NONE && get(c, at(o, J)) == 0u8 {
@@ -348,8 +366,11 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
                 }
                 if !v.loader2 { return false }
                 let gone = other(c, a)
-                if gone != NONE && gone != 8u8 && gone != x && get(c, at(gone, J)) == 1u8 {
+                // One that is half deleted is no base to install the same again.
+                let half = gone == x && get(c, at(x, BT)) == 3u8 && n.ends_half
+                if gone != NONE && gone != 8u8 && (gone != x || half) && get(c, at(gone, J)) == 1u8 {
                     if !keep(n, c, a, mut out) { return false }
+                    c = seen(found, out)
                 }
                 // handheld.clear_strays: half builds that no description names.
                 for b: u8 in 0..3u8 {
@@ -366,6 +387,7 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
             // What the installer finds after that tidying.
             c = seen(found, out)
             // stage(): an existing folder must be the signed one.
+            if get(c, at(x, BT)) == 3u8 { return false }
             if get(c, at(x, RT)) == 2u8 && (get(c, at(x, RU)) == 0u8 || (get(c, BAD) & (1u8 << x)) != 0u8) { return false }
             clear_incoming(v, c, s.share, mut out)
             c = seen(found, out)
@@ -390,7 +412,10 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
             let a = active(v, c)
             if a == NONE || a != run { return false }
             if !usb {
+                clear_incoming(v, c, s.share, mut out)
                 let o = other(c, a)
+                // Only a signature is left: it goes without a question.
+                if o != NONE && o != 8u8 && get(c, at(o, J)) == 0u8 { return keep(v, seen(found, out), a, mut out) }
                 // The menu asks only about an older one, on a loader it knows.
                 if o == NONE || o == 8u8 || o > a || (s.nextb && !v.nextb) { return false }
             }
@@ -402,8 +427,13 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
             let a = active(v, c)
             if a == NONE || (!usb && a != run) { return false }
             let o = other(c, a)
+            if !usb && o != NONE && o != 8u8 && get(c, at(o, J)) == 0u8 {
+                clear_incoming(v, c, s.share, mut out)
+                return keep(v, seen(found, out), a, mut out)
+            }
             if o == NONE || o == 8u8 || o > a || !intact(c, o) { return false }
             if !usb && s.nextb && !v.nextb { return false }
+            if !usb { clear_incoming(v, c, s.share, mut out) }
             out.push(I.Prec { b: NONE })
             select(v, mut out, o, false)
             tidy_themes(v, c, NONE, mut out)
