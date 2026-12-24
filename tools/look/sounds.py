@@ -622,6 +622,21 @@ def goldcrest():
         extra1=(mix((0, tone(35, 5200, 5600, decay=14)), (60, tone(35, 5200, 5600, decay=14))), 1600))
 
 
+def crossbill():
+    """A puzzle at the kitchen table: a tile set down, a pencil, and the bird's
+    dry double call."""
+    tile_ = ((1, 1.0), (2.8, 0.3), (5.2, 0.1))
+    return dict(
+        move=(mix((0, tone(22, 940, decay=5, partials=tile_)), (0, noise(4, 2000, 5000, seed=191, attack=1, decay=1))), 2900),
+        open=(mix((0, tone(30, 700, decay=8, partials=tile_)), (55, tone(30, 880, decay=8, partials=tile_)),
+                  (110, tone(55, 1175, decay=16, partials=tile_))), 3900),
+        back=(mix((0, tone(30, 880, decay=8, partials=tile_)), (55, tone(60, 587, decay=18, partials=tile_))), 3900),
+        value=(mix((0, noise(26, 2500, 6500, seed=192, attack=4, decay=9)),
+                   (34, noise(30, 2000, 5500, seed=193, attack=4, decay=11))), 2600),
+        error=(mix((0, tone(60, 220, decay=20, partials=tile_)), (95, tone(80, 196, decay=28, partials=tile_))), 5000),
+        extra1=(mix((0, tone(40, 3500, 2900, decay=13)), (70, tone(40, 3500, 2900, decay=13))), 1700))
+
+
 def robin():
     """A garden through the year: a robin's short notes, a small bell and a soft
     step on the path."""
@@ -758,12 +773,25 @@ def raven():
         error=(mix((0, croak(150, 420)), (175, croak(190, 380))), 4600))
 
 
+def waxwing():
+    """A lava lamp: slow round blobs of sound, a warm hum under them."""
+    wet = ((1, 1.0), (2.0, 0.16), (3.0, 0.04))
+    def bloop(ms, a, b, decay):
+        return tone(ms, a, b, attack=8, decay=decay, partials=wet)
+    return dict(
+        move=(bloop(75, 250, 420, 28), 3600),
+        open=(mix((0, bloop(210, 180, 430, 90)), (110, bloop(150, 330, 660, 55))), 4400),
+        back=(mix((0, bloop(200, 440, 190, 85)), (130, bloop(120, 300, 210, 45))), 4200),
+        value=(bloop(55, 500, 760, 20), 2800),
+        error=(mix((0, bloop(120, 170, 130, 55)), (140, bloop(190, 150, 100, 80))), 4800))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
-                                 nightingale, goldcrest, robin, turnstone, kestrel, kingfisher, lorikeet, owlet,
-                                 tanager, violetear, cardinal, raven, skylark, bellbird)}
+                                 nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
+                                 lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing, bellbird)}
 
 
 def sounds(look):
