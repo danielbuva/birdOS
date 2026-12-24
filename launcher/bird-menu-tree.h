@@ -358,39 +358,81 @@ static __attribute__((noinline, minsize)) void read_app_rows(void) {
 static const u8 *menu_glyphs;
 static u32 menu_wide_glyphs;
 
-/* Puts every text of the menu in one language (docs/MENU.md, Languages). The
- * file belongs to one build: any other one leaves all as it was. The texts in
- * use stay whole while the next ones are read. Rows of installed apps keep the
- * name they brought. */
-static __attribute__((noinline, minsize, unused)) int read_menu_language(const char *path) {
-    static char texts[2][MENU_TEXT_BYTES + 1U];
-    static u32 side;
-    char *at = texts[side];
-    long size = read_small_file(path, at, sizeof(texts[0]));
-    u32 id = 0U, count = 0U;
-    if (size <= 12 || !string_starts_with(at, "BIRDMENU")) return 0;
-    for (u32 i = 12U; i-- > 8U;) id = id << 8 | (u8)at[i];
-    long end = 12; /* after the last text; the rest is glyphs */
-    while (end < size && count < MENU_TEXT_COUNT) count += !at[end++];
-    if (id != MENU_TEXT_IDENTITY || count != MENU_TEXT_COUNT || at[end - 1]) return 0;
-    u32 glyph_bytes = (u32)(size - end);
-    u32 narrow = glyph_bytes ? (u8)at[end] : 0U;
-    if (narrow > 31U || (glyph_bytes && (glyph_bytes < 1U + narrow * 8U ||
-                                         (glyph_bytes - 1U - narrow * 8U) % 24U)))
-        return 0;
-    menu_glyphs = glyph_bytes ? (const u8 *)at + end : 0;
-    menu_wide_glyphs = glyph_bytes ? (glyph_bytes - 1U - narrow * 8U) / 24U : 0U;
-    side ^= 1U;
-    at += 12;
-#define NEXT_TEXT(slot) do { slot = at; while (*at++) {} } while (0)
-    for (u32 i = 0U; i < MENU_NODE_COUNT; i++) NEXT_TEXT(menu_node[i].label);
+static u32 menu_u32(const char *at) {
+    u32 value = 0U;
+    for (u32 i = 4U; i--;) value = value << 8 | (u8)at[i];
+    return value;
+}
+
+/* Where each text of the menu is kept, in the order of menu_text_key. */
+static __attribute__((noinline, minsize)) void menu_text_slots(const char ***slot) {
+    u32 n = 0U;
+    for (u32 i = 0U; i < MENU_NODE_COUNT; i++) slot[n++] = &menu_node[i].label;
     for (u32 i = 0U; i < SETTING_COUNT; i++)
         for (u32 j = 0U; j < menu_setting[i].count; j++) {
-            NEXT_TEXT(menu_setting[i].choice[j].label);
-            NEXT_TEXT(menu_setting[i].choice[j].note);
+            slot[n++] = &menu_setting[i].choice[j].label;
+            slot[n++] = &menu_setting[i].choice[j].note;
         }
-    for (u32 i = 0U; i < WORD_COUNT; i++) NEXT_TEXT(menu_word[i]);
-#undef NEXT_TEXT
+    for (u32 i = 0U; i < WORD_COUNT; i++) slot[n++] = &menu_word[i];
+}
+
+/* Puts every text of the menu in one language (docs/LANGUAGES.md), or back in
+ * English for path 0. A text the file doesn't have stays English, and a file
+ * that is missing or damaged leaves all as it was. The texts in use stay whole
+ * while the next ones are read. Rows of installed apps keep the name they
+ * brought. */
+static __attribute__((noinline, minsize, unused)) int read_menu_language(const char *path) {
+    static char texts[2][MENU_TEXT_BYTES + 1U];
+    static const char *english[MENU_TEXT_COUNT];
+    static const char *found[2U * MENU_TEXT_COUNT];
+    static const char **slot[MENU_TEXT_COUNT];
+    static u32 side, ready;
+    char *file = texts[side];
+    const char *keys = 0, *at = 0, *end = 0;
+    u32 count = 0U, glyph_bytes = 0U, narrow = 0U;
+    if (path) {
+        long size = read_small_file(path, file, sizeof(texts[0]));
+        if (size <= 24 || !string_starts_with(file, "BIRDLANG")) return 0;
+        u32 bytes = menu_u32(file + 8);
+        if (bytes < 4U || bytes > (u32)size - 20U) return 0;
+        end = file + 20 + bytes;
+        count = menu_u32(file + 20);
+        if (count > 2U * MENU_TEXT_COUNT || 4U + 4U * count > bytes) return 0;
+        keys = file + 24;
+        at = keys + 4U * count;
+        for (u32 i = 0U; i < count; i++) {
+            found[i] = at;
+            while (at < end && *at) at++;
+            if (at++ == end) return 0;
+        }
+        glyph_bytes = (u32)(end - at);
+        narrow = glyph_bytes ? (u8)*at : 0U;
+        if (narrow > 31U || (glyph_bytes && (glyph_bytes < 1U + narrow * 8U ||
+                                             (glyph_bytes - 1U - narrow * 8U) % 24U)))
+            return 0;
+    }
+    if (!ready) {
+        menu_text_slots(slot);
+        for (u32 i = 0U; i < MENU_TEXT_COUNT; i++) english[i] = *slot[i];
+        ready = 1U;
+    }
+    for (u32 i = 0U; i < MENU_TEXT_COUNT; i++) {
+        u32 key = menu_text_key[i], low = 0U, high = count;
+        const char *text = english[i];
+        while (key && low < high) {
+            u32 middle = (low + high) / 2U, other = menu_u32(keys + 4U * middle);
+            if (other == key) {
+                text = found[middle];
+                break;
+            }
+            if (other < key) low = middle + 1U;
+            else high = middle;
+        }
+        *slot[i] = text;
+    }
+    menu_glyphs = glyph_bytes ? (const u8 *)at : 0;
+    menu_wide_glyphs = glyph_bytes ? (glyph_bytes - 1U - narrow * 8U) / 24U : 0U;
+    if (path) side ^= 1U;
     return 1;
 }
 

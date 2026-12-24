@@ -6250,14 +6250,13 @@ static __attribute__((noinline, minsize)) void show_setting(u32 node, u32 value)
     draw_setting();
 }
 
-/* Every text comes from the language's own file, English too: the menu may
- * hold another one by now. */
+/* English is in the menu; another language is a file the card may hold. */
 static __attribute__((noinline, minsize)) int use_language(u32 choice) {
-    static const char folder[] = LIVE_ROOT "/usr/share/bird-menu/";
+    static const char folder[] = LIVE_STORAGE_ROOT "/bird-data/Bird/languages/";
     const char *name = menu_setting[SETTING_LANGUAGE].choice[choice].value;
-    char path[sizeof(folder) + 16U];
-    (void)append_text(path, append_text(path, 0U, folder), name[0] ? name : "en");
-    if (!read_menu_language(path)) {
+    char path[sizeof(folder) + 24U];
+    (void)append_text(path, append_text(path, append_text(path, 0U, folder), name), ".birdlang");
+    if (!read_menu_language(name[0] ? path : 0)) {
         log_text("menu_language result=unreadable\n");
         return 0;
     }
@@ -6274,17 +6273,19 @@ static void show_view(void);
 
 /* The whole screen reads differently, so all of it is drawn, before the card
  * is written as with every setting. */
-static __attribute__((noinline, minsize)) void change_language(u32 node, u32 previous, u32 value) {
-    int known = use_language(value), failed = 1;
-    if (known) {
-        (void)set_setting_value(node, value);
-        show_view();
-        failed = write_setting(SETTING_LANGUAGE, value);
-    }
+/* A language whose file the card doesn't have is passed over. English needs
+ * none, so this ends. */
+static __attribute__((noinline, minsize)) void change_language(
+    u32 node, u32 previous, u32 value, int direction) {
+    int failed;
+    while (!use_language(value)) value = next_setting_value(SETTING_LANGUAGE, value, direction);
+    (void)set_setting_value(node, value);
+    show_view();
+    failed = write_setting(SETTING_LANGUAGE, value);
     log_text(failed ? "setting menu_language result=failed\n"
                     : "setting menu_language result=ready\n");
     if (!failed) return;
-    if (known) (void)use_language(previous);
+    (void)use_language(previous);
     setting_failed = 1;
     pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     (void)set_setting_value(node, previous);
@@ -6323,7 +6324,7 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     for (u32 i = 0U; i < MENU_TILES; i++) tiles[i] = home_tile[i];
     value = next_setting_value(index, previous, direction);
     if (index == SETTING_LANGUAGE) {
-        change_language(node, previous, value);
+        change_language(node, previous, value, direction);
         return;
     }
     show_setting(node, value);
