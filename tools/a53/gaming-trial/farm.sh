@@ -26,7 +26,7 @@ work=${WORK:-$repo/kernel/work}
 FARM=${FARM:-$work/gaming-baseline/farm} INPUTS=${INPUTS:-$work/gaming-baseline/one/inputs}
 SDK=${SDK:-birdlab-one} VOLUME=${VOLUME:-birdlab-farm} IMAGE=${IMAGE:-bird-source:2025.02.20}
 LIST=${LIST:-$work/gaming-c/many/n64.txt} OLD=${OLD-$work/gaming-c/next4/n64-19/mupen64plus_next_libretro.so}
-ROMS=${ROMS:-$work/gaming-c/many/roms:$work/gaming-baseline/games-in}
+ROMS=${ROMS:-$work/gaming-c/many/roms:$work/gaming-baseline/games-in:$FARM/games}   # links are passed over: one may lead to another drive, and those are never mounted
 LISTED=${LISTED:-Conker|Majora|Harvest Moon 64} BESIDE=${BESIDE:-keep18-hold}
 FROZEN=${FROZEN:-"Ogre Battle|Yoshi|Kirby|Donkey Kong 64|Diddy Kong|GoldenEye|Paper Mario|Mario Party 3|Ridge Racer|Mario Tennis|Super Mario 64|Mario Kart 64|Majora|Banjo-Kazooie|F-Zero X|Smash"}
 BEFORE=${BEFORE:-$work/gaming-baseline/one/out/cores/mupen64plus_next_libretro.so}   # the core a film once ended
@@ -172,7 +172,7 @@ draw() {
     local word=$1 name=$2 game folder found= folders; shift 2
     IFS=: read -ra folders <<<"$ROMS"
     game=$(grep -E -- "$word" "$LIST" | head -1); [ -n "$game" ] || stop "no game with $word"
-    for folder in "${folders[@]}"; do [ ! -f "$folder/$game" ] || { found=$folder/$game; break; }; done
+    for folder in "${folders[@]}"; do [ ! -f "$folder/$game" ] || [ -L "$folder/$game" ] || { found=$folder/$game; break; }; done
     [ -n "$found" ] || stop "not on this Mac: $game"
     mkdir -p "$FARM/out/$name"
     box "$name" -v "$found:/game/${game##*/}:ro" -v "$VOLUME:/farm:ro" -v "$FARM/main/tools/cloud:/tools/cloud:ro" -v "$INPUTS:/inputs:ro" \
@@ -224,7 +224,7 @@ compare() {
     while read -r game; do
         [ -n "$game" ] && grep -qE -- "$word" <<<"$game" && grep -qiE -- "$ONLY" <<<"$game" || continue
         found=
-        for folder in "${folders[@]}"; do [ ! -f "$folder/$game" ] || { found=$folder/$game; break; }; done
+        for folder in "${folders[@]}"; do [ ! -f "$folder/$game" ] || [ -L "$folder/$game" ] || { found=$folder/$game; break; }; done
         [ -n "$found" ] || { echo "not on this Mac: $game"; continue; }
         mounts+=(-v "$found:/games/${game##*/}:ro"); count=$((count + 1))
     done <"$LIST"
