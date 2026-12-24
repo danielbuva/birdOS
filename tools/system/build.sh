@@ -194,9 +194,7 @@ case "$cmd" in
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")
         done
         # Wi-Fi for a job and the phone form (docs/TRANSFER.md).
-        extra+=(-v "$repo/tools/phone:/phone:ro")
-        # The menu's words in other languages (docs/MENU.md).
-        extra+=(-v "$repo/generate-launcher-menu.py:/kit/generate-launcher-menu.py:ro") ;;
+        extra+=(-v "$repo/tools/phone:/phone:ro") ;;
 esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in

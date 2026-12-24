@@ -262,33 +262,9 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 
 ## Languages
 
-Host-tested, on no unit ([M5](HANDHELD_CHECKS.md)). **Manage > System > Language**: English, Spanish or Brazilian Portuguese.
-The whole menu changes with the press. Names of games, folders and installed apps stay as they are, and so do
-the screens outside the menu: Wi-Fi, Bluetooth, the input tester, updates, messages and the apps.
-
-- **English costs nothing.** The program holds English only. Another language is one file of 2 KB in SYSTEM,
-  `/usr/share/bird-menu/es`, read once the card is there. The menu after a game knows the language from the menu before it: in
-  English it reads nothing more, in another language it reads that file before its first picture.
-- **A cold start draws its first picture in English**, because no file can be read yet, and changes when the card is there, like
-  changed [tiles](#tiles). On A that is about 0.3 s later, and the screen lights in between (estimate). [The register](#the-first-picture) that would
-  cure the tiles has room for a language too.
-- **The texts** are in [launcher/menu-text](../launcher/menu-text), one file for each language: the English text, a tab, the translation. The words the
-  menu says besides its rows are the last part of `menu.tsv`. The generator refuses a missing text, one that doesn't fit, one the menu no longer has, and a mark on
-  a word in the help line, which has no room for it.
-- **To add a language:** its file, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the launcher's font.
-  The console build writes the files with `generate-launcher-menu.py --languages`.
-- **Hidden until a reader has checked it** (dani): a file without a line in `menu.tsv` is checked like the others and goes into no build.
-  French, German, Italian, Russian, Chinese (simplified), Japanese and Korean wait this way. Our translations, nobody who reads
-  them has seen them. To release one, add its line, with its name in Latin letters: the English menu has no other letters.
-- **A file of another build** changes nothing: it carries the identity of the English texts. The menu then stays as it was and says that the setting was not saved.
-- **Russian, Chinese, Japanese and Korean** bring their letters in their own file (about 7 KB for Chinese), so the other
-  languages carry none. Russian letters are five by seven like ours. The others are 12 by 12, drawn at two screen dots each, and
-  take two letter cells, so a row holds nine. They come from [glyphs.txt](../launcher/menu-text/glyphs.txt): after a text changes,
-  run `python3 tools/menu-glyphs.py FONT.ttf` ([licence](../LICENSING.md)). In English the menu pays one test per letter drawn
-  and about 1 KB of program (compiled, not timed on a device).
-- **For the reader to judge:** the wide characters stand apart, the name down the side lies on its side like the Latin ones,
-  and Japanese uses the Chinese shapes of the shared characters.
-- Spanish and Portuguese are ours too and no native speaker has read them.
+**Manage > System > Language**. English is built in. Every other language is one file the card may or may not hold,
+and a press passes over the ones it doesn't. The design, the file and how to add texts are in
+[LANGUAGES](LANGUAGES.md).
 
 ## Locking the menu
 

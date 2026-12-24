@@ -154,7 +154,7 @@ tile-9	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 #
 # word	text
 # What the menu says besides its rows. The other languages, row by row and word
-# by word, are in launcher/menu-text (docs/MENU.md, Languages).
+# by word, are in launcher/menu-text (docs/LANGUAGES.md).
 loading	LOADING
 code	CODE
 wrong-code	WRONG CODE
