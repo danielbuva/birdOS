@@ -57,7 +57,7 @@ clang -w -I"$ROOT" -o "$TMP/moon" "$TMP/moon.c"
 
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 timeout 300 python3 -B "$ROOT/tools/look/demo.py" nightingale "$TMP/out" >"$TMP/log"
-grep -q 'frame .* 11-back' "$TMP/log"
+grep -q 'frame .* 20-home-again' "$TMP/log"
 # A press: the figure is partly drawn at once, whole a second later, and then
 # nothing changes.
 printf '1500 .\n100 d\n60 p drawing\n1500 p drawn\n5000 p still\n' >"$TMP/draw.txt"
