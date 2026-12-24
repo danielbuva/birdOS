@@ -75,6 +75,8 @@ first person's. A writer then put another person's state there; this model misse
 code before 8af34d3c and holds since, with a writer that looks at `/run/bird/player` and an "enter" that takes the queue's lock and,
 since 2ee2d1d6, the writer's own, which outlives a killed queue: either
 one alone is not enough. `finish_saves` also skips the writer, a second guard that the model does not need.
+Since d88849f6 "enter" gives up after 100 s on a stuck writer and leaves the folders to it, so "-" can also mean that
+someone's are still in place. That holds too. Had it uncovered them, the writer could wake up and write into the other person's.
 
 **A refused state that is tried again.** The Players screen puts a refused state back into the queue, but only the newest copy of a path.
 The first version (eaf3b5be) took every one, and one can be older than what is on the card: a state is refused, the next closing saves

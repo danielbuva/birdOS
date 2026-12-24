@@ -22,6 +22,7 @@
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 
 #define CARD "/run/bird-data/"              /* the card itself, never covered */
 #define PLAYERS CARD "Bird/players/"        /* what may lie on exFAT */
@@ -162,15 +163,27 @@ static bool in_place(const char *id)
 
 /* A save on its way to the card is still going to the folders of before. The
  * queue first, then the one writer, which can outlive a queue that was killed.
- * Both are held until this program ends. */
-static void after_the_writer(void)
+ * Both are held until this program ends. False: it is stuck in the card. The
+ * supervisor waits for us, so the power button would wait too. */
+#ifndef WRITER_SECONDS
+#define WRITER_SECONDS 100      /* two tries of 45 s, and the supervisor's own limit */
+#endif
+static bool after_the_writer(void)
 {
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    const time_t end = t.tv_sec + WRITER_SECONDS;
     static const char *const locks[] = { "/run/bird/save-queue.lock", "/run/bird/save-writer.lock" };
     for (int i = 0; i < 2; i++) {
         int lock = open(locks[i], O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-        while (lock >= 0 && flock(lock, LOCK_EX) && errno == EINTR)
-            ;
+        while (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) && (errno == EWOULDBLOCK || errno == EINTR)) {
+            clock_gettime(CLOCK_BOOTTIME, &t);
+            if (t.tv_sec >= end)
+                return false;
+            usleep(50000);
+        }
     }
+    return true;
 }
 
 /* The BIOS files of the card show in a player's own folder. An empty file is
@@ -264,7 +277,13 @@ static int enter(void)
     /* A supervisor that started again finds it all in place. */
     if (known && in_place(id))
         return 0;
-    after_the_writer();
+    if (!after_the_writer()) {
+        /* Its folders stay, as it may wake up. With "-" nothing starts and no
+         * other save is written, and a power off keeps what is in RAM. */
+        store(PLAYER_NOW, "-\n");
+        fputs("bird players: a save is stuck on its way to the card\n", stderr);
+        return 1;
+    }
     if (known && put_in_place(id))
         return 0;
     nobody();

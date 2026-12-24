@@ -16,7 +16,8 @@ pub struct Two {
     pub view: u8,
     /// Whose folders the usual paths show: 1, 2, or 3 while some are one's and some the other's.
     pub seen: u8,
-    /// /run/bird/player: 1 not there, 2 the second person, 3 "-".
+    /// /run/bird/player: 1 not there, 2 the second person, 3 "-": not to be relied on. The paths may
+    /// be uncovered, half done, or still someone's, for a writer that got stuck.
     pub now: u8,
     /// Bird/state/player.
     pub choice: u8,
@@ -40,6 +41,8 @@ pub enum Do {
     Change, Enter,
     /// The supervisor can't: the choice is unreadable or a mount fails. The usual paths show the first person's.
     EnterFails,
+    /// A writer holds the locks for 100 s: "enter" gives up. The writer can still wake up.
+    EnterStuck,
     /// The next step of either, or it fails.
     Next, Fails,
     /// The screen is killed, or the supervisor and all it runs.
@@ -58,6 +61,8 @@ pub struct Pair {
     pub writer_looks: bool = true,
     /// "enter" takes save-queue.lock before it changes a folder and holds it to its end.
     pub enter_locks: bool = true,
+    /// When it gives up on a stuck writer, it leaves the folders to it.
+    pub stuck_stays: bool = true,
     /// A supervisor that starts again puts them in place again.
     pub again: bool = true,
 }
@@ -162,6 +167,7 @@ impl verify.Named<Do> for Pair {
             Do.Game { a } => verify.Named.action_name(p.m, a),
             Do.Change => "the other person is chosen",
             Do.EnterFails => "the supervisor can't put the folders in place",
+            Do.EnterStuck => "the supervisor gives up on a stuck writer",
             Do.WriterStarts => "the writer starts",
             Do.Enter => "the supervisor puts the folders in place",
             Do.Next => "the next step of that",
@@ -204,6 +210,8 @@ impl verify.Model<Two, Do> for Pair {
             if !t.ready {
                 if t.now == t.choice || !t.writer || !p.enter_locks { out.push(Do.Enter) }
                 if !t.writer || !p.enter_locks { out.push(Do.EnterFails) }
+                // Also with an unreadable choice, while the folders are in place.
+                if t.writer && p.enter_locks { out.push(Do.EnterStuck) }
             }
         }
         if !t.s.running { out.push(Do.SupervisorDies) }
@@ -231,6 +239,10 @@ impl verify.Model<Two, Do> for Pair {
             Do.EnterFails => {
                 n = show(t, 1u8)
                 n.now = if p.writer_looks { 3u8 } else { 1u8 }
+            },
+            Do.EnterStuck => {
+                if !p.stuck_stays { n = show(t, 1u8) }
+                n.now = 3u8
             },
             Do.Change => {
                 n.to = 3u8 - t.choice

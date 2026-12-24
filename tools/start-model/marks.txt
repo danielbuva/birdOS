@@ -27,7 +27,7 @@ bde59a1d1601059c  kernel/rocknix/stock-root/supervisor.sh:adopt_early_launcher
 6d079618bc7ff15f  kernel/rocknix/stock-root/supervisor.sh:supervisor_signal
 22c950edaa081a38  kernel/rocknix/stock-root/supervisor.sh:leave_logs
 feb5ddbfe2475cbc  launcher/bird-launcher.c:probe_storage
-c160ce12858c590b  launcher/bird-launcher.c:select_current
+9c757d270dc9b982  launcher/bird-launcher.c:select_current
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
 b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
 7ae81b30a45494de  tools/system/bird-dev.c:second_card
@@ -35,4 +35,4 @@ b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
 39f35741699ae4e1  tools/system/bird-owner.h:second_ready
 edff33e3ce5656b0  bird-second-card.py
 188055920a736c45  kernel/rocknix/provision/two_lines.py
-a7e81b1db80593bd  kernel/rocknix/stock-root/post-flash.sh
+13c59c0d6cdc9a9f  kernel/rocknix/stock-root/post-flash.sh
