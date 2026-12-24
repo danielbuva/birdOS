@@ -18,7 +18,7 @@ db71cd270aa14344  tools/system/bird-handover.h:bird_state_open
 f10dd4fca4c08770  tools/system/bird-handover.h:bird_job_run
 24f2ea7525ab8ab3  tools/system/bird-handover.h:bird_write_save
 4ef07f18cc7a35a9  tools/system/bird-resume.h:bird_resume_keep
-0ac5e5cad5efde69  tools/system/bird-resume.h:bird_resume_apply
+bf47c4b00886b2b6  tools/system/bird-resume.h:bird_resume_apply
 7fe255c6702dd532  tools/system/bird-save-queue.h:next_save
 8db92ecc1c977afc  tools/system/bird-save-queue.h:write_save
 f6b3d14783be8849  tools/system/bird-save-queue.h:drain_saves

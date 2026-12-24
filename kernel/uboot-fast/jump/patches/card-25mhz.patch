@@ -1,0 +1,20 @@
+SPDX-License-Identifier: GPL-2.0+
+RG34XX-SP legacy SPL only, after card-waits. An SD card takes up to 25 MHz
+from the moment it has its address (CMD3). The first setup leaves 400 kHz
+there and not after the last question. Every answer from there on carries a
+CRC, and any error ends this attempt. The second one stays at 400 kHz.
+
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -2604,6 +2604,11 @@
+ 
+ 		if (IS_SD(mmc))
+ 			mmc->rca = (cmd.response[0] >> 16) & 0xffff;
++
++		/* The first attempt has ended by now if this is no SD card. */
++		if (!bird_full_waits &&
++		    mmc_set_clock(mmc, 25000000, MMC_CLK_ENABLE))
++			return -EIO;
+ 	}
+ 
+ 	/* Get the Card-Specific Data */

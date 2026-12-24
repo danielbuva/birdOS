@@ -5,7 +5,7 @@ recorded in the document that owns it.
 
 This is the only list of physical checks. Pages that own a subject hold the steps,
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
-minimum, 70% cap and C's CPU mask.
+minimum and the 70% cap.
 
 Reviewed 2026-12-24. A and C run build 17. A has no older build; C keeps
 [build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
@@ -261,7 +261,7 @@ Watch for these:
   6. `idle_power.py OUT.json light=25 rest=1`, [unplugged and then charging](IDLE_POWER.md#measuring-it). The cores are without power most of the time, and `rest=1` draws less by more than its margin. If not, drop the whole thing.
   7. `bird-nav-latency.py` with the launcher on core 0 and the state on, against `base`: no slower. G1 in Gambatte, Snes9x and N64 with the request held (`exec 9>/dev/cpu_dma_latency; echo 0 >&9` in a shell that stays open): no change, and `play-trace` shows `powered_down_pct` 0 and no more late pictures, ABBA.
   8. An hour at the menu with the state on at a fixed clock, then an hour on `ondemand`. No restart, no hang, clean kernel log. Any restart: stop, keep the crash log, write it in C_RESTART.
-- **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh, never on C):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
+- **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
   1. `play-trace` says `address_bits` 39. The menu comes up, `bird-bench.py boot` and `mem` are no worse than the baseline, and `PageTables` in `/proc/meminfo` at the menu is lower.
   2. Everything that maps memory its own way starts and plays ten minutes: PPSSPP, Crazy Taxi, Mario 64, a Saturn game, a DS game, a PlayStation game, GBA, a film, KOReader, OpenBOR, a 64-bit port, a 32-bit port, a Box86 and a Box64 port, one Mono port. Load a save state and leave each one normally. Any crash or refused start ends the trial: keep the log.
   3. PSP, Dreamcast, N64 and DS, same scene, two starts of each build in ABBA order, 60 s each: `play-trace --label GAME --arm va39`, then the same with `--tlb`. Reject if late pictures or CPU time rise. `TLB misses` should not change. Lower CPU time at the same misses is the gain.
@@ -293,7 +293,7 @@ Watch for these:
 - **B36 PortMaster after its own update (a build with the new `control.txt`, needs Wi-Fi):** open PortMaster and say yes to the update it offers. It restarts itself and may look at the system once for some seconds. Its list must still offer ports (not all "incompatible"). Leave, start one port twice and compare the second start with one before the update: no slower. `ls ROMS/Ports/PortMaster/device_info_*.env` may show one file from that first look, no newer one after the ports.
 - **B37 Auto sleep under a sleeping handheld (a build after 17):** set Hardware > Sleep > Auto sleep to 5 min, unplugged. At the menu press power and leave it for 7 minutes: the screen stays dark. Wake it and touch nothing: it sleeps again after 5 to 10 minutes. The same with the lid.
 - **B38 The charge limit while off (build 19 or later, A, about 4 hours, mostly waiting):** limit 70, battery 40 to 55%. (1) Quit > Shutdown with a wall charger in. It must stay off. (2) After 3 hours unplug, then start it and at once read `capacity`, `voltage_now` and `voltage_max` in `/sys/class/power_supply/battery/`. Expect about 4.0 V or less. The percentage is the finding: our gauge's 70% has read 4.10 V, so it may show well under 70. This run also answers B31: before step (1), let it charge to the cap once, unplug, leave the menu open 30 minutes and read the same two values. 4.2 V or near 100% means the voltage did not hold. `voltage_max` must read 4200000. Note a percentage that jumps to 100 while the voltage is near 4.0 V: the gauge counted the low voltage as full. (3) With it off and unplugged, put the cable in: does it start, and does the screen light? Again with the lid shut: about ten seconds after the start it must be asleep. [What it does and why](../tools/system/README.md#the-limit-while-switched-off).
-- **B39 How a game's sound begins (the first build with it, needs ears):** play Crazy Taxi into a race, leave, and start it again five times: no click and no burst before the music, which fades in within about half a second and doesn't break. The same with Soulcalibur, a Game Boy and a SNES game, going on and from the beginning: nothing that matters is missing at the start. [What it does and why](AUDIO_SESSION.md#how-a-games-sound-begins).
+- **B39 How a game's sound begins (the first build with it, needs ears):** play Crazy Taxi into a race, leave, and start it again five times: no click and no burst before the music, which fades in within about half a second and doesn't break. The same with Soulcalibur. A Game Boy and a SNES game, going on and from the beginning: nothing is missing at the start. [What it does and why](AUDIO_SESSION.md#how-a-games-sound-begins).
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Checks kept with their subject
@@ -341,6 +341,6 @@ Not repeated above. Each page holds the steps and what would reject the change.
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.
 - A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
-- C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only), loops 6 and 7 on B only.
+- C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only). The [stress run](C_RESTART.md#the-stress-run-on-c) did what loops 6 and 7 were for.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.
 - HDMI: [HDMI](HDMI.md) device checks with a TV: sound at boot with and without it, plugged in and pulled out with music playing, headphones and Bluetooth.

@@ -459,7 +459,7 @@ independent of CPU and GPU notifier order and USB role policy.
 The kernel build [tests the patched clock paths](check-phy.c) including
 each acquisition failure. These are host models and linked AArch64
 checks. C's installed kernel lacks debugfs clock counters. No reset,
-latency or energy inference. See [current limits on testing](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+latency or energy inference.
 
 ### Codec power-up
 
@@ -790,7 +790,7 @@ This is scheduling work, not a measured battery saving.
   battery difference on B. A kernel pause that needs no restore was
   [guest-tested and not merged](../../docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged).
 - Linux has no registered CPU idle driver and no qualified deep sleep.
-  Both wait on the [reset evidence](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+  Both need a [trial loader](../../docs/DEEP_SLEEP.md).
 
 The native handoff runs `check-charge.py` on the exact card binary
 with regular files in a second isolated root. No device mounts enter

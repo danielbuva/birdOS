@@ -48,7 +48,7 @@ index e6f5060..9af1f48 100644
        return false;
  
 diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
-index 46f9bff..33462f0 100644
+index 46f9bff..0e2d6ec 100644
 --- a/audio/drivers/pipewire.c
 +++ b/audio/drivers/pipewire.c
 @@ -22,6 +22,8 @@
@@ -60,17 +60,21 @@ index 46f9bff..33462f0 100644
  
  #include "../common/pipewire.h"
  #include "../audio_driver.h"
-@@ -36,6 +38,71 @@
+@@ -36,6 +38,98 @@
  #define MIC_DEFAULT_CHANNELS   1
  #endif
  
-+/* birdOS: how a stream begins. A game that goes on from a saved position has
-+ * no translated code yet, so it falls behind for half a second or more: a
-+ * burst at full level, a hole, then breaks. Until it has kept up for STEADY
-+ * the graph gets silence, and then the sound fades in. The ring is read at
-+ * the normal pace meanwhile and starts at the level that rate control holds
-+ * anyway, so play gets no extra delay. A game that never keeps up is heard
-+ * after LIMIT. Only the graph's thread uses this, except full. */
++/* birdOS: how the sound begins when a game goes on from a saved position. A
++ * core that translates code has none translated yet, so it can fall behind for
++ * half a second or more: a burst at full level, a hole, then breaks. So the
++ * first sound waits for the next, at most QUICK. A game that keeps up starts
++ * there with a short fade and loses nothing. One that doesn't gets silence
++ * until it has kept up for STEADY, and is heard after LIMIT if it never does.
++ * The ring is read at the normal pace meanwhile and starts at the level that
++ * rate control holds anyway, so play gets no extra delay. A game that starts
++ * from power-on is left alone. Only the graph's thread uses this, except full,
++ * from and armed. */
++#define PWIRE_QUICK_MS  50
 +#define PWIRE_STEADY_MS 150
 +#define PWIRE_LIMIT_MS  1000
 +#define PWIRE_FADE_MS   20
@@ -78,11 +82,16 @@ index 46f9bff..33462f0 100644
 +{
 +   bool on;
 +   bool full;        /* the game waits for room in the ring */
++   bool behind;      /* the game didn't keep up at first */
++   bool armed;       /* the game goes on from a position, from is set */
++   uint32_t from;    /* the ring index of its first sound */
++   uint32_t first;   /* frames in the ring when that sound was first seen */
 +   uint32_t steady;  /* frames taken without a miss, the fade included */
 +   uint32_t waited;  /* frames since the first sound arrived */
 +};
 +
-+/* Whether to leave the ring alone this time. After a miss it first fills to
++/* Whether to leave the ring alone this time. At first until a second batch and
++ * one and a half 60 Hz pictures are there. A game that is behind first fills it to
 + * the level right after a picture's sound came in: the half that rate control
 + * holds before it, and one 60 Hz picture. While still silent, coming within a
 + * sixth of the half counts as a miss. All sizes in frames. */
@@ -90,16 +99,31 @@ index 46f9bff..33462f0 100644
 +      int32_t avail, uint32_t want, uint32_t half)
 +{
 +   uint32_t need = rate * PWIRE_STEADY_MS / 1000;
++   bool full     = __atomic_load_n(&b->full, __ATOMIC_RELAXED);
 +   if (avail > 0 || b->waited)
 +      b->waited += want;
++   if (!b->behind)
++   {
++      if (b->steady)
++         return false;
++      if (avail > 0 && !b->first)
++         b->first = avail;
++      if (full || (avail >= (int32_t)(rate / 40) && (uint32_t)avail > b->first))
++      {
++         b->steady = need;
++         return false;
++      }
++      b->behind = b->waited > rate * PWIRE_QUICK_MS / 1000;
++      if (!b->behind)
++         return true;
++   }
 +   if (b->waited >= (uint64_t)rate * PWIRE_LIMIT_MS / 1000)
 +   {
 +      b->steady = MAX(b->steady, need);
 +      return false;
 +   }
 +   if (avail >= (int32_t)(want + (b->steady < need ? half / 6 : 0))
-+         && (b->steady || avail >= (int32_t)(half + rate / 60)
-+            || __atomic_load_n(&b->full, __ATOMIC_RELAXED)))
++         && (b->steady || full || avail >= (int32_t)(half + rate / 60)))
 +      return false;
 +   b->steady = 0;
 +   return true;
@@ -129,17 +153,20 @@ index 46f9bff..33462f0 100644
 +   b->on = b->steady < need + fade;
 +}
 +
++/* Set by bird-resume.h on the thread that also writes the sound. */
++bool pwire_resumed;
++
  typedef struct pipewire_audio
  {
     pipewire_core_t *pw;
-@@ -43,8 +110,16 @@ typedef struct pipewire_audio
+@@ -43,8 +137,16 @@ typedef struct pipewire_audio
     struct spa_hook stream_listener;
     struct spa_audio_info_raw info;
     uint32_t highwater_mark;
 +   uint32_t rate_control_size; /* birdOS: the buffer as rate control sees it */
     uint32_t frame_size;
     struct spa_ringbuffer ring;
-+   struct pwire_begin begin; /* birdOS: until the sound has begun */
++   struct pwire_begin begin; /* birdOS: how the sound begins */
 +   /* birdOS: what a new connection needs, and the thread that makes one */
 +   char *device;
 +   unsigned rate, latency;
@@ -149,10 +176,26 @@ index 46f9bff..33462f0 100644
     uint8_t buffer[RINGBUFFER_SIZE];
  } pipewire_audio_t;
  
-@@ -516,6 +591,22 @@ static void pwire_playback_process_cb(void *data)
+@@ -516,6 +618,38 @@ static void pwire_playback_process_cb(void *data)
  
     avail = spa_ringbuffer_get_read_index(&audio->ring, &idx);
  
++   if (__atomic_load_n(&audio->begin.armed, __ATOMIC_ACQUIRE))
++   {
++      /* What is left from before the position was loaded goes. */
++      int32_t old = audio->begin.from - idx;
++      if (old > 0)
++      {
++         idx   += old;
++         avail -= old;
++         spa_ringbuffer_read_update(&audio->ring, idx);
++      }
++      audio->begin.behind = false;
++      audio->begin.first  = audio->begin.steady = audio->begin.waited = 0;
++      audio->begin.on     = true;
++      __atomic_store_n(&audio->begin.armed, false, __ATOMIC_RELEASE);
++   }
++
 +   if (audio->begin.on)
 +   {
 +      uint32_t half  = audio->rate_control_size / audio->frame_size / 2;
@@ -172,7 +215,7 @@ index 46f9bff..33462f0 100644
     if (avail <= 0)
        /* fill rest buffer with silence */
        memset(p, 0x00, n_bytes);
-@@ -530,6 +621,9 @@ static void pwire_playback_process_cb(void *data)
+@@ -530,6 +664,9 @@ static void pwire_playback_process_cb(void *data)
  
        idx += n_bytes;
        spa_ringbuffer_read_update(&audio->ring, idx);
@@ -182,7 +225,7 @@ index 46f9bff..33462f0 100644
     }
  
     buf->datas[0].chunk->offset = 0;
-@@ -540,8 +634,6 @@ static void pwire_playback_process_cb(void *data)
+@@ -540,8 +677,6 @@ static void pwire_playback_process_cb(void *data)
     pw_thread_loop_signal(audio->pw->thread_loop, false);
  }
  
@@ -191,7 +234,7 @@ index 46f9bff..33462f0 100644
  static void pwire_stream_state_changed_cb(void *data,
        enum pw_stream_state old, enum pw_stream_state state, const char *error)
  {
-@@ -592,25 +684,56 @@ static const struct pw_registry_events pwire_registry_events = {
+@@ -592,25 +727,56 @@ static const struct pw_registry_events pwire_registry_events = {
        .global = pwire_registry_event_global,
  };
  
@@ -259,7 +302,7 @@ index 46f9bff..33462f0 100644
  
     /* unlock, run the loop and wait, this will trigger the callbacks */
     pipewire_core_wait_resync(audio->pw);
-@@ -636,8 +759,8 @@ static void *pwire_init(const char *device, unsigned rate,
+@@ -636,8 +802,8 @@ static void *pwire_init(const char *device, unsigned rate,
     if (device)
        pw_properties_set(props, PW_KEY_TARGET_OBJECT, device);
  
@@ -270,7 +313,7 @@ index 46f9bff..33462f0 100644
     pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%d", rate);
     audio->stream = pw_stream_new(audio->pw->core, PW_RARCH_APPNAME, props);
  
-@@ -649,6 +772,14 @@ static void *pwire_init(const char *device, unsigned rate,
+@@ -649,6 +815,13 @@ static void *pwire_init(const char *device, unsigned rate,
  
     params[0] = spa_format_audio_raw_build(&b, SPA_PARAM_EnumFormat, &audio->info);
  
@@ -280,12 +323,11 @@ index 46f9bff..33462f0 100644
 +   if (audio->rate_control_size < audio->highwater_mark)
 +      pwire_fill_half(audio);
 +   memset(&audio->begin, 0, sizeof(audio->begin));
-+   audio->begin.on = true;
 +
     /* Now connect this stream. We ask that our process function is
      * called in a realtime thread. */
     res = pw_stream_connect(audio->stream,
-@@ -661,19 +792,105 @@ static void *pwire_init(const char *device, unsigned rate,
+@@ -661,19 +834,105 @@ static void *pwire_init(const char *device, unsigned rate,
     if (res < 0)
        goto unlock_error;
  
@@ -399,7 +441,7 @@ index 46f9bff..33462f0 100644
     RARCH_ERR("[PipeWire] Failed to initialize audio.\n");
     pwire_free(audio);
     return NULL;
-@@ -684,9 +901,8 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+@@ -684,9 +943,8 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
     int32_t   filled, avail;
     uint32_t            idx;
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
@@ -410,7 +452,7 @@ index 46f9bff..33462f0 100644
        return 0;  /* wait for stream to become ready */
  
     if (len > audio->highwater_mark)
-@@ -717,8 +933,9 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+@@ -717,8 +975,9 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
              break;
           }
  
@@ -421,15 +463,21 @@ index 46f9bff..33462f0 100644
           {
              pw_thread_loop_unlock(audio->pw->thread_loop);
              return -1;
-@@ -741,6 +958,7 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+@@ -741,6 +1000,13 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
     }
  #endif
  
 +   __atomic_store_n(&audio->begin.full, false, __ATOMIC_RELAXED);
++   if (pwire_resumed && !__atomic_load_n(&audio->begin.armed, __ATOMIC_ACQUIRE))
++   {
++      pwire_resumed     = false;
++      audio->begin.from = idx;
++      __atomic_store_n(&audio->begin.armed, true, __ATOMIC_RELEASE);
++   }
     spa_ringbuffer_write_data(&audio->ring,
           audio->buffer, RINGBUFFER_SIZE,
           idx & RINGBUFFER_MASK, buf_, len);
-@@ -754,20 +972,22 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+@@ -754,20 +1020,22 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
  static bool pwire_stop(void *data)
  {
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
@@ -457,7 +505,7 @@ index 46f9bff..33462f0 100644
  
     return res;
  }
-@@ -776,15 +996,16 @@ static bool pwire_start(void *data, bool is_shutdown)
+@@ -776,15 +1044,16 @@ static bool pwire_start(void *data, bool is_shutdown)
  {
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
  
@@ -478,7 +526,7 @@ index 46f9bff..33462f0 100644
              return pipewire_stream_set_active(audio->pw->thread_loop, audio->stream, true);
           default:
              break;
-@@ -797,37 +1018,21 @@ static bool pwire_start(void *data, bool is_shutdown)
+@@ -797,37 +1066,21 @@ static bool pwire_start(void *data, bool is_shutdown)
  static bool pwire_alive(void *data)
  {
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
@@ -520,7 +568,7 @@ index 46f9bff..33462f0 100644
  }
  
  static bool pwire_use_float(void *data) { return true; }
-@@ -836,7 +1041,7 @@ static void *pwire_device_list_new(void *data)
+@@ -836,7 +1089,7 @@ static void *pwire_device_list_new(void *data)
  {
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
  
@@ -529,7 +577,7 @@ index 46f9bff..33462f0 100644
        return string_list_clone(audio->pw->devicelist);
  
     return NULL;
-@@ -854,14 +1059,13 @@ static size_t pwire_write_avail(void *data)
+@@ -854,14 +1107,13 @@ static size_t pwire_write_avail(void *data)
  {
     uint32_t idx, written, length;
     pipewire_audio_t *audio = (pipewire_audio_t*)data;
@@ -546,7 +594,7 @@ index 46f9bff..33462f0 100644
     pw_thread_loop_unlock(audio->pw->thread_loop);
  
     return length;
-@@ -870,7 +1074,7 @@ static size_t pwire_write_avail(void *data)
+@@ -870,7 +1122,7 @@ static size_t pwire_write_avail(void *data)
  static size_t pwire_buffer_size(void *data)
  {
     pipewire_audio_t *audio = (pipewire_audio_t*)data;

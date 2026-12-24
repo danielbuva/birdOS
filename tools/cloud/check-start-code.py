@@ -159,8 +159,9 @@ def memory(text):
     kept = re.findall(r'^(MemTotal:.*|CmaTotal:.*|Node \d+, zone.*|\s+(?:spanned|present|managed) .*)$',
                       text, re.M)
     # records-beside.patch prints this line once the DMA pool no longer counts as reserved.
-    # MemTotal above holds all that is reserved in the end.
-    return kept + re.findall(r'\] Memory: \S+?/(\S+) available \((.*), \d+K reserved,(.*)$', text, re.M)
+    # MemTotal above holds all that is reserved in the end. The sizes of the kernel's own parts are
+    # left out: another 4 KB of constants is not a difference in what Linux manages.
+    return kept + re.findall(r'\] Memory: \S+?/(\S+) available \(.*, \d+K reserved,(.*)$', text, re.M)
 
 
 def plain(line):

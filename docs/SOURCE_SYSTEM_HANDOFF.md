@@ -729,11 +729,10 @@ a supply event. The builds of that time had no RAM or block pstore
 backend. Every build since has a [crash log](CRASH_LOG.md)
 (a note on the card plus the PMIC power-off cause; RAM does not survive a
 restart on C). Preserve the
-existing recovery media. Keep C's CPU mask fixed. No hotplug or
-system sleep cycles on that unit.
+existing recovery media.
 
-Ranked candidate causes and the checks that would confirm them are in
-[C's restart](C_RESTART.md) (analysis only).
+A [stress run](C_RESTART.md#the-stress-run-on-c) on 2026-12-24 did not bring it back, so C's old limits on core
+switching and standby are gone. Ranked candidate causes are in [C's restart](C_RESTART.md). None is proven.
 
 Separate the following checks. None identifies a cause for C's reset.
 
