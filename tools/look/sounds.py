@@ -418,6 +418,24 @@ def tern():
                     (130, tone(30, 1568, decay=9))), 3600))
 
 
+def bellbird():
+    """An arena: a relay behind the scoreboard, a small crowd, a horn."""
+    brass = ((1, 1.0), (2, 0.6), (3, 0.4), (4, 0.22), (5, 0.12))
+    def crowd(ms, seed):
+        # Many voices: two bands of noise that swell and fall, ours from numbers.
+        return mix((0, noise(ms, 300, 1100, 1700, seed=seed, swell=True)),
+                   (0, noise(ms, 900, 2600, 2000, seed=seed + 1, swell=True)))
+    relay = noise(9, 1500, 5500, seed=141, attack=1, decay=2)
+    return dict(
+        move=(mix((0, relay), (0, tone(30, 990, decay=7, partials=WOOD))), 3000),
+        open=(mix((0, crowd(390, 142)), (0, tone(90, 392, attack=6, partials=brass)),
+                  (95, tone(200, 523, attack=6, decay=110, partials=brass))), 4200),
+        back=(mix((0, tone(90, 160, 95, decay=30)), (105, tone(130, 130, 80, decay=40)),
+                  (0, noise(14, 200, 1800, seed=144, decay=4))), 4800),
+        value=(mix((0, relay), (28, tone(45, 1480, decay=12, partials=WOOD))), 3000),
+        error=(tone(300, 147, wave="square", attack=4, partials=((1, 1.0), (1.02, 0.8))), 3400))
+
+
 def nightingale():
     """A night sky: a music box's small notes, far apart."""
     box = ((1, 1.0), (4.0, 0.16), (6.9, 0.04))
@@ -604,6 +622,21 @@ def goldcrest():
         extra1=(mix((0, tone(35, 5200, 5600, decay=14)), (60, tone(35, 5200, 5600, decay=14))), 1600))
 
 
+def crossbill():
+    """A puzzle at the kitchen table: a tile set down, a pencil, and the bird's
+    dry double call."""
+    tile_ = ((1, 1.0), (2.8, 0.3), (5.2, 0.1))
+    return dict(
+        move=(mix((0, tone(22, 940, decay=5, partials=tile_)), (0, noise(4, 2000, 5000, seed=191, attack=1, decay=1))), 2900),
+        open=(mix((0, tone(30, 700, decay=8, partials=tile_)), (55, tone(30, 880, decay=8, partials=tile_)),
+                  (110, tone(55, 1175, decay=16, partials=tile_))), 3900),
+        back=(mix((0, tone(30, 880, decay=8, partials=tile_)), (55, tone(60, 587, decay=18, partials=tile_))), 3900),
+        value=(mix((0, noise(26, 2500, 6500, seed=192, attack=4, decay=9)),
+                   (34, noise(30, 2000, 5500, seed=193, attack=4, decay=11))), 2600),
+        error=(mix((0, tone(60, 220, decay=20, partials=tile_)), (95, tone(80, 196, decay=28, partials=tile_))), 5000),
+        extra1=(mix((0, tone(40, 3500, 2900, decay=13)), (70, tone(40, 3500, 2900, decay=13))), 1700))
+
+
 def robin():
     """A garden through the year: a robin's short notes, a small bell and a soft
     step on the path."""
@@ -773,8 +806,8 @@ LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonho
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
-                                 nightingale, goldcrest, robin, turnstone, kestrel, kingfisher, lorikeet, owlet,
-                                 tanager, violetear, cardinal, raven, skylark, waxwing, roadrunner)}
+                                 nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
+                                 lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing, bellbird, roadrunner)}
 
 
 def sounds(look):
