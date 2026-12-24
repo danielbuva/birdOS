@@ -101,6 +101,11 @@ against both the present core and this one without the patch, and memory.
 A game whose table entry shares its number with others of the same settings now gets these
 settings, also when the file itself is not in the table, such as a translation. Before, it got the defaults.
 
+Games that go to GLideN64 started about 3 s later on C than with build 19's core, every time.
+[parallel-programs.patch](../../system/parallel-programs.patch) opens the renderer once instead of twice and no longer
+builds 68 programs a game hardly uses. Here a start takes 0.37 s instead of 0.89 and a second one 0.18 instead of 0.45.
+Not measured on C yet.
+
 ## Brightness
 
 [parallel-gamma.patch](../../system/parallel-gamma.patch). Star Fox 64 came out much too dark on A. It
