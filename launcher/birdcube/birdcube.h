@@ -38,6 +38,9 @@
 #ifndef CUBE_BURST_MS
 #define CUBE_BURST_MS 1100U  /* from a face into its screen; 0: at once */
 #endif
+#ifndef CUBE_DIVE_FAITHFUL
+#define CUBE_DIVE_FAITHFUL 0 /* 1: as the original, the rows wait for the squares */
+#endif
 #ifndef CUBE_BACK_MS
 #define CUBE_BACK_MS 260U
 #endif
@@ -671,18 +674,35 @@ static void cube_search_keys(u32 tone) {
     }
 }
 
-/* The rows of whatever list is on, the chosen one in big squares. */
-static void cube_list(u32 root, float come) {
+/* The way from a face into its screen, t from 0 to 255: the cube falls away to
+ * a point and a ring of squares opens. strength: how bright, of 256. */
+static void cube_burst(u32 tone, u32 t, u32 strength) {
+    if (t < 56U) cube_draw(-0.16f, 0.07f, 1.0f - (float)t / 58.0f, -1, 256U);
+    if (t >= 40U && t < 160U)
+        for (u32 i = 0U; i < 48U; i++) {
+            float angle = (float)i * 0.1309f + (float)t / 120.0f;
+            float reach = 14.0f + (float)(t - 40U) * 1.9f + (float)(i % 3U) * 9.0f;
+            cube_fill((int)CUBE_X + (int)(cube_cos(angle) * reach),
+                      (int)CUBE_Y + (int)(cube_sin(angle) * reach * 0.8f), 7, 7, tone,
+                      (160U - t) * 2U * strength >> 8);
+        }
+}
+
+/* The rows of whatever list is on, the chosen one in big squares. come: how far
+ * the rows have come in; gather: the name's squares and the grid. under: where
+ * the burst is if it goes on behind the rows, or 256. */
+static void cube_list(u32 root, float come, float gather, u32 under) {
     struct cube_look look = cube_look_of(root);
     u32 tone = look.tone, count = current_count();
-    u32 fade = (u32)(come * 256.0f), fly = fade;
+    u32 fade = (u32)(come * 256.0f), fly = (u32)(gather * 256.0f);
     u32 shown = view == VIEW_SEARCH ? 4U : CUBE_LIST_ROWS;
     u32 chosen = selection, first;
     const char *place = view == VIEW_CHOICES ? item_name(choices.item)
                         : view == VIEW_ADD ? item_name(add_item) : cube_place(root);
     char words[96];
     cube_runs = 0;
-    cube_grid(cube_mix(0x808090U, tone, 90U), fade * 70U >> 8);
+    cube_grid(cube_mix(0x808090U, tone, 90U), fly * 70U >> 8);
+    if (under < 256U) cube_burst(tone, under, 130U);
     if (view == VIEW_CHOICES) count = CHOICES_ROWS;
     if (view == VIEW_ADD) count = add_rows();
     if (view == VIEW_SEARCH) {
@@ -732,7 +752,8 @@ static void cube_list(u32 root, float come) {
                 if (since > 1200U) skip = (int)((since - 1200U) / 250U % (u32)(length - room + 4));
                 if (skip > length - room) skip = length - room;
             }
-            cube_dot_text(84, y - 14, name + skip, 4, tone, alpha, (u32)room, fly);
+            cube_dot_text(84, y - 14, name + skip, 4, tone, alpha, (u32)room,
+                          CUBE_DIVE_FAITHFUL ? fly : 256U);
         } else {
             (void)cube_text(&cube_mid, 84, y, name, 0xc8c8d8U, alpha * 200U >> 8,
                             value ? 380 : 560);
@@ -741,7 +762,8 @@ static void cube_list(u32 root, float come) {
             if (lit) {
                 int width = cube_dot_width(value, 3);
                 if (width > 160) width = 160;
-                cube_dot_text(618 - width, y - 10, value, 3, 0xffffffU, alpha, 9U, fly);
+                cube_dot_text(618 - width, y - 10, value, 3, 0xffffffU, alpha, 9U,
+                              CUBE_DIVE_FAITHFUL ? fly : 256U);
                 if (view == VIEW_CHOICES ||
                     (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING)) {
                     cube_dot_text(618 - width - 24, y - 10, "<", 3, tone, alpha, 1U, 256U);
@@ -867,27 +889,23 @@ static void cube_compose(int top, int end) {
             cube_footer(0);
         }
     } else if (cube_anim == CUBE_DIVE && now < cube_anim_at + CUBE_BURST_MS) {
-        /* The cube falls away to a point, a ring of squares opens, and they
-         * settle into the name of the screen while its rows come in. */
+        /* The squares settle into the name of the screen. Its rows are there
+         * from the first frame and the rest forms around them; the faithful
+         * way brings them in after the burst, as the original does. */
         u32 t = (u32)(now - cube_anim_at) * 256U / (CUBE_BURST_MS + !CUBE_BURST_MS);
         float come = t < 90U ? 0.0f : (float)(t - 90U) / 166.0f;
-        u32 tone = cube_look_of(root).tone;
-        cube_list(root, come);
-        if (t < 56U) cube_draw(-0.16f, 0.07f, 1.0f - (float)t / 58.0f, -1, 256U);
-        if (t >= 40U && t < 160U)
-            for (u32 i = 0U; i < 48U; i++) {
-                float angle = (float)i * 0.1309f + (float)t / 120.0f;
-                float reach = 14.0f + (float)(t - 40U) * 1.9f + (float)(i % 3U) * 9.0f;
-                cube_fill((int)CUBE_X + (int)(cube_cos(angle) * reach),
-                          (int)CUBE_Y + (int)(cube_sin(angle) * reach * 0.8f), 7, 7, tone,
-                          (160U - t) * 2U);
-            }
+        if (CUBE_DIVE_FAITHFUL) {
+            cube_list(root, come, come, 256U);
+            cube_burst(cube_look_of(root).tone, t, 256U);
+        } else {
+            cube_list(root, 1.0f, (float)t / 256.0f, t);
+        }
         cube_status();
         cube_footer((int)level);
     } else {
         float come = 1.0f;
         if (cube_anim == CUBE_STEP) come = 0.35f + 0.65f * cube_ease(now, CUBE_BACK_MS);
-        cube_list(root, come);
+        cube_list(root, CUBE_DIVE_FAITHFUL ? come : 1.0f, come, 256U);
         cube_status();
         cube_footer((int)level);
     }
