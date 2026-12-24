@@ -6,8 +6,9 @@ The idea of a plain row under a wide, colored sky is Hsushi's "Purple Skies", a 
 times on Themezer. Its page states no license, so **none of its art is here**: the sky, the icons, the sounds and the
 drawing are our own. The letters are Nunito (SIL Open Font License).
 
-State: in the source, **on no unit**, in no build. Computer films and the host test only; the
-[frontend check](../../docs/FRONTENDS.md#adding-one) has not been run in the emulated handheld.
+State: in the source, **on no unit**, in no build. Computer films, the host test, and on 2026-12-24 the
+[frontend check](../../docs/FRONTENDS.md#adding-one) in the emulated handheld (Ubuntu 6.8 arm64 kernel, plans
+`adaaa=10 uaa=22 uaua=11`): passed, with no wake-ups in the quiet seconds. Its times say nothing about a handheld.
 
 ## What it shows
 
