@@ -87,6 +87,8 @@ every OpenGL ES process, the kiosk and its client both. See
 [mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
 driver, by the list in [mesa-start.txt](mesa-start.txt) and [start-order.awk](start-order.awk).
 A start then reads 1.3 instead of 3.3 MB of it from SYSTEM (x86-64, shaders cached).
+[mesa-mapped-bo.patch](mesa-mapped-bo.patch) keeps a buffer mapped while it waits to be used again
+([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
