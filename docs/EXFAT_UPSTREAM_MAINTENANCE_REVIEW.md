@@ -103,3 +103,69 @@ shorter-name checksum fix's exFAT regression gate; the ext4 cut matrix
 was not rerun. This is the existing disposable virtual RAW publisher,
 not the full production update path, actual core/RZIP behavior, real
 torn-media/power loss or canonical H700/device acceptance.
+
+## Recheck against build 20 source (host + guest, 2026-12-24)
+
+Prepared source `4580ce033313267715d74af7c949db7056419fb8`,
+locked Linux 7.0.11 and ROCKNIX archives, default panel_early=1.
+Kernel recipe, pins, exFAT reviews and guest fixtures are unchanged
+through current `f66f2b18`. **No option selected.**
+
+All eight review patches apply in their documented order with
+zero fuzz; namei offsets up to 72 lines reflect the selected
+replacement change. The other seven maintenance patches (rows
+2, 8, 3 in that order) also apply with zero fuzz, no rejects.
+The old exact source oracle correctly refused the changed base;
+the same existing valid metadata oracle against the actual
+eight-patch tree reported normal_in_place=2, separate_move=1,
+relocation_disposals=0, deletion_callbacks=2.
+
+**The eight alone no longer compile.** The selected
+[replacement patch](../tools/system/exfat-replace.patch) adds
+`exfat_replace_file`, whose two helper calls still use the
+old signatures after preserve-secondary changes them. The actual
+compiler reports both too-few-arguments calls in namei.c (lines
+1240 and 1253 of the prepared eight-patch tree). Zero-fuzz
+application is not a link gate.
+
+Experimental, **unselected**
+[compatibility bridge](../tools/system/exfat-review-replace-bridge.patch)
+applies after all eight. It uses their existing extra-entry count
+for both source and destination before any modification. A
+nonempty valid secondary set goes to the ordinary reviewed
+metadata-preserving path, and an inconsistent count returns EIO.
+For the ordinary fast path, the new helper arguments describe
+zero benign entries and no benign-cluster disposal. Existing
+write, flush, replacement and publication order stays unchanged.
+This is a candidate integration patch, not a proof of actual
+vendor-extension recovery.
+
+### Matched guest matrix
+
+GCC 14.2, ARM64 virtual guest via QEMU10.0.13 TCG, exfatprogs
+1.2.9, static BusyBox SHA-256
+`7d93682be37cf6ed46699f6fff546b80bf133cf8ec342c2d04bc23387f78bc34`.
+Both linked Images 6,793,224 B, identical resolved grow+update
+guest config SHA
+`e43ff4ac3f15053a9cf6dbffe929b7fcc978ad1441c74d5c24f1ff48c3bba841`.
+All ten exFAT objects were actually rebuilt across the candidate
+compile and bridge retry.
+
+| Existing test | Selected baseline | Eight reviews + bridge |
+|---|---:|---:|
+| RAW exFAT save publication cuts recovered | 32/32 | 32/32 |
+| All three strict read-only fsck checks per cut | 0/0/0 in all 32 | 0/0/0 in all 32 |
+| Replacement matrix (24 saves replaced twice) | 3,026 cards, 390 writes | 3,026 cards, 390 writes |
+| Missing / duplicate / marked-free / damaged / checksum | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| Later-save rollback | 0 | 0 |
+
+Baseline Image SHA-256
+`2a2f166c93f09e7c50f2cf0b394fc311f29eb7414a31ac335835ef8289980d58`;
+eight plus bridge
+`6ead457521ec096a7c8a694c1d4a44dd5a894dccdc504520cddd0d840ca51544`.
+Existing `check-save-guest.py IMAGE BUSYBOX --filesystems exfat`
+and `check-exfat-replace.py IMAGE` ran unchanged. No loss observed
+on either. The RAW runner's final PARTIAL label is intentional:
+all exFAT cuts selected, other filesystems not rerun. Real
+vendor-secondary cases, physical power cuts, controller/DMA
+behavior, and the canonical full build remain separate gates.

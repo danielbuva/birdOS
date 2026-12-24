@@ -56,5 +56,35 @@ int main()
     probe.begin(nullptr, 0, page); // new cold session / unsupported context
     assert(!probe.capture(0, 16) && !probe.matches(0, 16));
     assert(probe.compare(ram.data(), ram.size()) == 0);
-    std::puts("10 ordinary backed-page probe checks PASS; no native code reuse");
+    // Repeated independent transactions on the same allocation: a prior
+    // successful comparison must never count as evidence for a new capture.
+    // The selected bytes are synthetic ordinary data, not executable code.
+    uint32_t seed = 0x17c00da5;
+    for (size_t j = 0; j < 4096; ++j)
+    {
+        seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+        size_t offset = seed % (4 * page);
+        size_t first = offset - offset % page;
+        probe.begin(ram.data(), ram.size(), page);
+        assert(probe.capture(first, page));
+        assert(!probe.matches(first, page));
+        assert(probe.compare(ram.data(), ram.size()) == 1);
+        assert(probe.matches(first, page));
+        ram[offset] ^= 1;
+        assert(probe.compare(ram.data(), ram.size()) == 0);
+        assert(!probe.matches(first, page));
+        assert(!probe.matches(offset, 1));
+        ram[offset] ^= 1;
+        assert(probe.compare(ram.data(), ram.size()) == 1);
+        assert(probe.matches(first, page));
+
+        // A cold/failed transaction must clear an earlier successful result.
+        probe.begin(nullptr, 0, page);
+        assert(!probe.matches(first, page));
+        assert(probe.compare(ram.data(), ram.size()) == 0);
+        probe.begin(ram.data(), ram.size(), page);
+        assert(probe.capture(first, page));
+        assert(!probe.matches(first, page));
+    }
+    std::puts("10 ordinary backed-page probe checks + 4096 repeated transactions PASS; no native code reuse");
 }

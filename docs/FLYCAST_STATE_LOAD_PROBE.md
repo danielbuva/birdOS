@@ -120,3 +120,23 @@ ordinary changed-code and mode/fallback cases, and identical interpreter/
 JIT behavior. The full-reset oracle remains authoritative. No new state
 compatibility promise, no physical results and no fix for the 20-second
 symptom claimed here.
+
+## Repeated transaction gate (host, 2026-12-24)
+
+Verified pinned selected source plus the unselected probe applies without
+fuzz. The existing page test now also exercises 4,096 deterministic
+independent captures on the same ordinary RAM allocation, including one
+changed byte per captured page, a prior positive comparison, and a
+cold/failed transaction followed by a fresh snapshot. Every changed
+page is rejected by the diagnostic and prior successes are cleared.
+Native GCC 14.2 with warnings-as-errors and ASan/UBSan (leak detection
+disabled in the restricted VM) both pass. This is a test of read-only
+diagnostic evidence, not evidence that any block may execute after load.
+
+The selected restore owns more state than the backed bytes. Before a
+live retention experiment, require a coordinated, independently reviewed
+translation-validity contract covering context, normal invalidation,
+ownership, failure and synchronization. The present probe deliberately
+does not certify those facts. Keep the existing reset, all normal checks
+and protection boundaries. No retained native execution, no production
+switch, no sound-stutter or latency claim from these host checks.
