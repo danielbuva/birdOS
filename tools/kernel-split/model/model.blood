@@ -1,0 +1,481 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Waiting rules of the birdOS kernel split, after docs/KERNEL_SPLIT.md "The changed design".
+/// A side check: no birdOS build or test depends on it.
+namespace ks
+
+/// One CPU. `boot`: 0 off, 1 starting (front code only), 2 running.
+/// `want`: late block (+1) whose miss it is handling. `pc`: step of the unpack it is in (holds the flag).
+/// `lk`: a Linux lock taken with interrupts off: 0 none, 1 spinning for it, 2 holds it.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Cpu {
+    pub boot: u8,
+    pub irqoff: bool,
+    pub lk: u8,
+    pub want: u8,
+    pub pc: u8,
+    pub parked: bool,
+    pub dead: bool,
+    pub acked: bool,
+}
+
+/// `flag`, `lock`, `stop`, `panicked` hold a CPU number plus one, 0 for none. Masks are per block.
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    pub c0: Cpu,
+    pub c1: Cpu,
+    pub c2: Cpu,
+    pub c3: Cpu,
+    pub arrived: u8,
+    pub stalled: bool,
+    pub bad: u8,
+    pub done: u8,
+    pub filled: u8,
+    pub checked: u8,
+    pub mapped: u8,
+    pub writable: u8,
+    pub flag: u8,
+    pub lock: u8,
+    pub stop: u8,
+    pub panicked: u8,
+    pub restarted: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    Start { c: u8 }, Up { c: u8 },
+    IrqOff { c: u8 }, IrqOn { c: u8 },
+    LockWant { c: u8 }, LockGet { c: u8 }, Unlock { c: u8 },
+    Touch { c: u8, b: u8 },
+    StopReq { c: u8 }, Park { c: u8 }, StopEnd { c: u8 },
+    Panic { c: u8 }, StopIpi { c: u8 }, PanicReset,
+    Take { c: u8 }, Step { c: u8 }, Return { c: u8 }, Deadline { c: u8 },
+    RecursiveMiss { c: u8 },
+    Ack { c: u8 },
+    Arrive { good: bool }, Stall, Watchdog, Off,
+}
+
+/// Which rules the model follows. All false is the design on the page.
+@derive(Copy)
+pub struct Rules {
+    /// Codex's case: only CPU 0 unpacks and publishing calls every other CPU.
+    pub old_call: bool = false,
+    /// Publishing takes the Linux lock.
+    pub publish_takes_lock: bool = false,
+    /// No flag: anyone may start the next step.
+    pub no_flag: bool = false,
+    /// Pages are entered before the sum is checked.
+    pub enter_early: bool = false,
+    /// Write permission is not taken away.
+    pub keep_writable: bool = false,
+    /// A CPU that misses only waits; it never unpacks itself.
+    pub waiter_only_waits: bool = false,
+    /// Faults injected: the unpacker itself runs into late code.
+    pub recursive_miss: bool = false,
+    /// The handler restarts at once when the flag is its own.
+    pub own_flag_restarts: bool = false,
+    /// The loader's 16 s watchdog is there.
+    pub watchdog: bool = false,
+    /// The card may stop, and a block may arrive wrong.
+    pub card_fails: bool = false,
+    /// Somebody may panic.
+    pub panics: bool = false,
+    /// A Linux lock and a stop_machine-like request exist.
+    pub lock: bool = false,
+    pub stop: bool = false,
+    /// The last CPU is still starting.
+    pub late_cpu: bool = false,
+}
+
+@derive(Copy)
+pub struct M { pub n: u8, pub blocks: u8, pub r: Rules }
+
+pub fn cpu(s: S, c: u8) -> Cpu {
+    if c == 0 { s.c0 } else if c == 1 { s.c1 } else if c == 2 { s.c2 } else { s.c3 }
+}
+
+pub fn put(s: S, c: u8, x: Cpu) -> S {
+    let t = s
+    if c == 0 { t.c0 = x } else if c == 1 { t.c1 = x } else if c == 2 { t.c2 = x } else { t.c3 = x }
+    t
+}
+
+pub fn bit(b: u8) -> u8 { 1u8 << b }
+
+pub fn has(mask: u8, b: u8) -> bool { (mask & bit(b)) != 0u8 }
+
+/// Running, not stopped, and with interrupts on: it can take an IPI.
+pub fn irqs_on(x: Cpu) -> bool {
+    x.boot == 2u8 && !x.irqoff && x.lk == 0u8 && x.want == 0u8 && x.pc == 0u8 && !x.parked && !x.dead
+}
+
+/// Free to do ordinary kernel work, which may run any code.
+pub fn ordinary(s: S, c: u8) -> bool {
+    let x = cpu(s, c)
+    x.boot == 2u8 && x.want == 0u8 && x.pc == 0u8 && !x.parked && !x.dead && x.lk != 1u8 && s.panicked != c + 1u8
+}
+
+pub fn others_parked(m: M, s: S, c: u8) -> bool {
+    let all = true
+    for o: u8 in 0..m.n {
+        let y = cpu(s, o)
+        if o != c && y.boot == 2u8 && !y.parked && !y.dead { all = false }
+    }
+    all
+}
+
+pub fn others_acked(m: M, s: S, c: u8) -> bool {
+    let all = true
+    for o: u8 in 0..m.n {
+        let y = cpu(s, o)
+        if o != c && y.boot == 2u8 && !y.acked && !y.dead { all = false }
+    }
+    all
+}
+
+/// May `c` start the next step now?
+pub fn can_take(m: M, s: S, c: u8) -> bool {
+    (m.r.no_flag || s.flag == 0u8)
+        && (!m.r.old_call || c == 0u8)
+        && s.done < m.blocks && s.arrived > s.done
+}
+
+impl verify.Named<A> for M {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.Start { c } => "cpu${c} starts",
+            A.Up { c } => "cpu${c} up",
+            A.IrqOff { c } => "cpu${c} irqs off",
+            A.IrqOn { c } => "cpu${c} irqs on",
+            A.LockWant { c } => "cpu${c} wants lock",
+            A.LockGet { c } => "cpu${c} gets lock",
+            A.Unlock { c } => "cpu${c} unlocks",
+            A.Touch { c, b } => "cpu${c} runs into missing block ${b}",
+            A.StopReq { c } => "cpu${c} asks to stop all",
+            A.Park { c } => "cpu${c} parks",
+            A.StopEnd { c } => "cpu${c} releases all",
+            A.Panic { c } => "cpu${c} panics",
+            A.StopIpi { c } => "cpu${c} stopped by panic",
+            A.PanicReset => "panic resets",
+            A.Take { c } => "cpu${c} takes flag",
+            A.Step { c } => "cpu${c} step",
+            A.Return { c } => "cpu${c} returns from miss",
+            A.Deadline { c } => "cpu${c} deadline restart",
+            A.RecursiveMiss { c } => "cpu${c} misses inside the unpacker",
+            A.Ack { c } => "cpu${c} answers the call",
+            A.Arrive { good } => if good { "block arrives" } else { "block arrives wrong" },
+            A.Stall => "card stops",
+            A.Watchdog => "watchdog restarts",
+            A.Off => "restarted",
+        }
+    }
+}
+
+impl verify.Model<S, A> for M {
+    fn init(m: Self, mut out: Vec<S>) {
+        let up = Cpu { boot: 2u8, irqoff: false, lk: 0u8, want: 0u8, pc: 0u8, parked: false, dead: false, acked: false }
+        let none = Cpu { boot: 0u8, irqoff: false, lk: 0u8, want: 0u8, pc: 0u8, parked: false, dead: false, acked: false }
+        let s = S {
+            c0: none, c1: none, c2: none, c3: none,
+            arrived: 0u8, stalled: false, bad: 0u8, done: 0u8, filled: 0u8, checked: 0u8, mapped: 0u8,
+            writable: 0u8, flag: 0u8, lock: 0u8, stop: 0u8, panicked: 0u8, restarted: false,
+        }
+        for c: u8 in 0..m.n {
+            let late = m.r.late_cpu && c + 1u8 == m.n
+            s = put(s, c, if late { none } else { up })
+        }
+        out.push(s)
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.restarted {
+            out.push(A.Off)
+            return
+        }
+        for c: u8 in 0..m.n {
+            let x = cpu(s, c)
+            if x.dead { continue }
+            if x.boot == 0u8 {
+                if s.stop == 0u8 { out.push(A.Start { c }) }
+                continue
+            }
+            if x.boot == 1u8 {
+                out.push(A.Up { c })
+                continue
+            }
+            if s.panicked == c + 1u8 { continue }
+            if s.panicked != 0u8 && irqs_on(x) { out.push(A.StopIpi { c }) }
+            if ordinary(s, c) {
+                if x.lk == 0u8 {
+                    if x.irqoff { out.push(A.IrqOn { c }) } else { out.push(A.IrqOff { c }) }
+                }
+                if m.r.lock && x.lk == 0u8 { out.push(A.LockWant { c }) }
+                if x.lk == 2u8 { out.push(A.Unlock { c }) }
+                for b: u8 in 0..m.blocks {
+                    if m.r.old_call && c == 0u8 { continue }
+                    if !has(s.mapped, b) { out.push(A.Touch { c, b }) }
+                }
+                if m.r.stop && s.stop == 0u8 && irqs_on(x) { out.push(A.StopReq { c }) }
+                if m.r.panics && s.panicked == 0u8 { out.push(A.Panic { c }) }
+            }
+            if x.lk == 1u8 && s.lock == 0u8 { out.push(A.LockGet { c }) }
+            if s.stop != 0u8 && s.stop != c + 1u8 && irqs_on(x) { out.push(A.Park { c }) }
+            if s.stop == c + 1u8 && x.want == 0u8 && x.pc == 0u8 && others_parked(m, s, c) { out.push(A.StopEnd { c }) }
+            // Publishing under the old rules: the other CPUs answer when their interrupts are on.
+            if m.r.old_call && c != 0u8 && cpu(s, 0u8).pc == 5u8 && !x.acked && irqs_on(x) { out.push(A.Ack { c }) }
+
+            let background = irqs_on(x) && x.lk == 0u8
+            if x.pc == 0u8 && x.want == 0u8 && background && can_take(m, s, c) { out.push(A.Take { c }) }
+            if x.pc == 0u8 && x.want != 0u8 {
+                let b = x.want - 1u8
+                if s.done > b {
+                    out.push(A.Return { c })
+                } else {
+                    if !m.r.waiter_only_waits && can_take(m, s, c) { out.push(A.Take { c }) }
+                    if s.stalled { out.push(A.Deadline { c }) }
+                    if m.r.own_flag_restarts && s.flag == c + 1u8 { out.push(A.Deadline { c }) }
+                }
+            }
+            if x.pc != 0u8 && x.want != 255u8 {
+                let called = !(m.r.old_call && x.pc == 5u8 && !others_acked(m, s, c))
+                let locked_out = m.r.publish_takes_lock && x.pc == 3u8 && s.lock != 0u8 && s.lock != c + 1u8
+                if called && !locked_out { out.push(A.Step { c }) }
+                if m.r.recursive_miss && x.pc == 1u8 && x.want == 0u8 { out.push(A.RecursiveMiss { c }) }
+            }
+            // A CPU stuck in a miss inside its own step: only the handler's choices are left.
+            if x.want == 255u8 && m.r.own_flag_restarts { out.push(A.Deadline { c }) }
+        }
+        if s.arrived < m.blocks && !s.stalled {
+            out.push(A.Arrive { good: true })
+            if m.r.card_fails {
+                out.push(A.Arrive { good: false })
+                out.push(A.Stall)
+            }
+        }
+        if s.panicked != 0u8 { out.push(A.PanicReset) }
+        if m.r.watchdog && s.done < m.blocks { out.push(A.Watchdog) }
+        // A finished unit keeps running; keep the walk from calling that a lock-up.
+        if s.done == m.blocks { out.push(A.Off) }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.Start { c } => { let x = cpu(s, c)
+                x.boot = 1u8
+                t = put(t, c, x) },
+            A.Up { c } => { let x = cpu(s, c)
+                x.boot = 2u8
+                t = put(t, c, x) },
+            A.IrqOff { c } => { let x = cpu(s, c)
+                x.irqoff = true
+                t = put(t, c, x) },
+            A.IrqOn { c } => { let x = cpu(s, c)
+                x.irqoff = false
+                t = put(t, c, x) },
+            A.LockWant { c } => { let x = cpu(s, c)
+                x.lk = 1u8
+                x.irqoff = false
+                t = put(t, c, x) },
+            A.LockGet { c } => { let x = cpu(s, c)
+                x.lk = 2u8
+                t = put(t, c, x)
+                t.lock = c + 1u8 },
+            A.Unlock { c } => { let x = cpu(s, c)
+                x.lk = 0u8
+                t = put(t, c, x)
+                t.lock = 0u8 },
+            A.Touch { c, b } => { let x = cpu(s, c)
+                x.want = b + 1u8
+                t = put(t, c, x) },
+            A.StopReq { c } => { t.stop = c + 1u8 },
+            A.Park { c } => { let x = cpu(s, c)
+                x.parked = true
+                t = put(t, c, x) },
+            A.StopEnd { c } => {
+                t.stop = 0u8
+                for o: u8 in 0..m.n {
+                    let y = cpu(t, o)
+                    y.parked = false
+                    t = put(t, o, y)
+                }
+            },
+            A.Panic { c } => { t.panicked = c + 1u8 },
+            A.StopIpi { c } => { let x = cpu(s, c)
+                x.dead = true
+                t = put(t, c, x) },
+            A.Take { c } => { let x = cpu(s, c)
+                x.pc = 1u8
+                t = put(t, c, x)
+                t.flag = c + 1u8 },
+            A.Step { c } => { t = advance(m, s, c) },
+            A.Return { c } => { let x = cpu(s, c)
+                x.want = 0u8
+                t = put(t, c, x) },
+            A.RecursiveMiss { c } => { let x = cpu(s, c)
+                // 255: a miss from inside the step. It waits for a flag it holds itself.
+                x.want = 255u8
+                t = put(t, c, x) },
+            A.Ack { c } => { let x = cpu(s, c)
+                x.acked = true
+                t = put(t, c, x) },
+            A.Arrive { good } => {
+                if !good { t.bad = t.bad | bit(s.arrived) }
+                t.arrived = s.arrived + 1u8 },
+            A.Stall => { t.stalled = true },
+            A.Deadline { .. } => { t = gone(s) },
+            A.Watchdog => { t = gone(s) },
+            A.PanicReset => { t = gone(s) },
+            A.Off => {},
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        let stepping = 0u8
+        for c: u8 in 0..m.n {
+            if cpu(s, c).pc != 0u8 { stepping = stepping + 1u8 }
+        }
+        if stepping > 1u8 {
+            broken.push(verify.FailureId.invariant("two-unpackers", verify.FailureKind.Custom("two cores unpack at once")))
+        }
+        for b: u8 in 0..m.blocks {
+            if has(s.mapped, b) && (!has(s.filled, b) || !has(s.checked, b) || has(s.bad, b) || has(s.writable, b)) {
+                broken.push(verify.FailureId.invariant("runnable", verify.FailureKind.Custom("runnable block is not ready")))
+            }
+            if s.done > b && !has(s.mapped, b) {
+                broken.push(verify.FailureId.invariant("ready", verify.FailureKind.Custom("ready said of a block not entered")))
+            }
+        }
+    }
+}
+
+/// Every restart ends the run: one state, whatever was going on.
+pub fn gone(s: S) -> S {
+    let off = Cpu { boot: 0u8, irqoff: false, lk: 0u8, want: 0u8, pc: 0u8, parked: false, dead: false, acked: false }
+    S {
+        c0: off, c1: off, c2: off, c3: off,
+        arrived: 0u8, stalled: false, bad: 0u8, done: 0u8, filled: 0u8, checked: 0u8, mapped: 0u8,
+        writable: 0u8, flag: 0u8, lock: 0u8, stop: 0u8, panicked: 0u8, restarted: true,
+    }
+}
+
+/// One micro-step of the flag's holder: fill, check, seal, enter, ready, give the flag back.
+pub fn advance(m: M, s: S, c: u8) -> S {
+    let t = s
+    let x = cpu(s, c)
+    let b = if s.done < m.blocks { s.done } else { m.blocks - 1u8 }
+    if x.pc == 1u8 {
+        t.filled = t.filled | bit(b)
+        t.writable = t.writable | bit(b)
+        x.pc = 2u8
+        if m.r.enter_early { t.mapped = t.mapped | bit(b) }
+    } else if x.pc == 2u8 {
+        if has(s.bad, b) { return gone(s) }
+        t.checked = t.checked | bit(b)
+        x.pc = 3u8
+    } else if x.pc == 3u8 {
+        if !m.r.keep_writable { t.writable = t.writable & ~bit(b) }
+        x.pc = 4u8
+    } else if x.pc == 4u8 {
+        t.mapped = t.mapped | bit(b)
+        x.pc = 5u8
+    } else if x.pc == 5u8 {
+        t.done = b + 1u8
+        x.pc = 6u8
+        for o: u8 in 0..m.n {
+            let y = cpu(t, o)
+            y.acked = false
+            t = put(t, o, y)
+        }
+        x.acked = false
+    } else {
+        x.pc = 0u8
+        t.flag = 0u8
+    }
+    put(t, c, x)
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum P { Waiting { c: u8 }, Free { c: u8 }, StopPending, StopOver, Panicked, Restarted, Loaded }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum L {
+    Go { c: u8 }, Take { c: u8 }, LockGet { c: u8 }, Unlock { c: u8 }, IrqOn { c: u8 }, Park { c: u8 },
+    StopEnd { c: u8 }, Ipi { c: u8 }, Boot { c: u8 }, Deadline { c: u8 }, Ack { c: u8 },
+    Card, Watchdog, PanicReset,
+}
+
+impl verify.Temporal<S, A, P, L> for M {
+    fn law(_m: Self, a: A) -> Option<L> {
+        match (a) {
+            A.Step { c } => Option.Some(L.Go { c }),
+            A.Return { c } => Option.Some(L.Go { c }),
+            A.Take { c } => Option.Some(L.Take { c }),
+            A.LockGet { c } => Option.Some(L.LockGet { c }),
+            A.Unlock { c } => Option.Some(L.Unlock { c }),
+            A.IrqOn { c } => Option.Some(L.IrqOn { c }),
+            A.Park { c } => Option.Some(L.Park { c }),
+            A.StopEnd { c } => Option.Some(L.StopEnd { c }),
+            A.StopIpi { c } => Option.Some(L.Ipi { c }),
+            A.Start { c } => Option.Some(L.Boot { c }),
+            A.Up { c } => Option.Some(L.Boot { c }),
+            A.Deadline { c } => Option.Some(L.Deadline { c }),
+            A.Ack { c } => Option.Some(L.Ack { c }),
+            A.Arrive { .. } => Option.Some(L.Card),
+            A.Watchdog => Option.Some(L.Watchdog),
+            A.PanicReset => Option.Some(L.PanicReset),
+            _ => Option<L>.None,
+        }
+    }
+    fn law_bit(_m: Self, l: L) -> u8 {
+        match (l) {
+            L.Go { c } => c,
+            L.Take { c } => 4u8 + c,
+            L.LockGet { c } => 8u8 + c,
+            L.Unlock { c } => 12u8 + c,
+            L.IrqOn { c } => 16u8 + c,
+            L.Park { c } => 20u8 + c,
+            L.StopEnd { c } => 24u8 + c,
+            L.Ipi { c } => 28u8 + c,
+            L.Boot { c } => 32u8 + c,
+            L.Deadline { c } => 36u8 + c,
+            L.Ack { c } => 40u8 + c,
+            L.Card => 44u8,
+            L.Watchdog => 45u8,
+            L.PanicReset => 46u8,
+        }
+    }
+    fn holds(m: Self, p: P, s: S) -> bool {
+        match (p) {
+            P.Waiting { c } => cpu(s, c).want != 0u8 || cpu(s, c).lk == 1u8,
+            P.Free { c } => (cpu(s, c).want == 0u8 && cpu(s, c).lk != 1u8) || cpu(s, c).dead || s.restarted || s.panicked != 0u8,
+            P.StopPending => s.stop != 0u8,
+            P.StopOver => s.stop == 0u8 || s.restarted || s.panicked != 0u8,
+            P.Panicked => s.panicked != 0u8,
+            P.Restarted => s.restarted,
+            P.Loaded => s.done == m.blocks || s.restarted,
+        }
+    }
+    fn properties(m: Self, mut props: Vec<verify.Property<P>>, mut fair: Vec<verify.Fairness<L>>) {
+        for c: u8 in 0..m.n {
+            props.push(verify.Property.LeadsTo { trigger: P.Waiting { c }, response: P.Free { c } })
+            // Weak: the action stays possible. Strong: it is possible again and again.
+            fair.push(verify.Fairness.Weak { law: L.Go { c } })
+            fair.push(verify.Fairness.Strong { law: L.Take { c } })
+            fair.push(verify.Fairness.Strong { law: L.LockGet { c } })
+            fair.push(verify.Fairness.Strong { law: L.Unlock { c } })
+            fair.push(verify.Fairness.Strong { law: L.IrqOn { c } })
+            fair.push(verify.Fairness.Strong { law: L.Park { c } })
+            fair.push(verify.Fairness.Weak { law: L.StopEnd { c } })
+            fair.push(verify.Fairness.Strong { law: L.Ipi { c } })
+            fair.push(verify.Fairness.Weak { law: L.Boot { c } })
+            fair.push(verify.Fairness.Weak { law: L.Deadline { c } })
+            fair.push(verify.Fairness.Weak { law: L.Ack { c } })
+        }
+        if m.r.stop { props.push(verify.Property.LeadsTo { trigger: P.StopPending, response: P.StopOver }) }
+        if m.r.panics { props.push(verify.Property.LeadsTo { trigger: P.Panicked, response: P.Restarted }) }
+        fair.push(verify.Fairness.Weak { law: L.Card })
+        fair.push(verify.Fairness.Weak { law: L.Watchdog })
+        fair.push(verify.Fairness.Weak { law: L.PanicReset })
+    }
+}

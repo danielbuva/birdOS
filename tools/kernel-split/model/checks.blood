@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace ks
+
+/// What a run is expected to show.
+@derive(Copy, Eq)
+pub enum Expect { Holds, Unsafe, Hangs }
+
+/// Every reachable state checked, then "whoever waits gets through". Fails the test on a surprise.
+pub fn run(name: str, n: u8, blocks: u8, r: Rules, expect: Expect) needs { std.test.Asserts } {
+    let sp = verify.spec<M, S, A>(M { n, blocks, r })
+    // Unsafe runs stop at the first broken state. Hang runs walk everything and judge progress.
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: expect != Expect.Hangs, max_states: .Some(60000000u64) })
+    let what = "${name} [${n} cpu ${blocks} blk]"
+    let safe = report(sp, "${what} safety", found.verdict.clone())
+    if expect == Expect.Unsafe {
+        assert !safe
+        return
+    }
+    assert safe
+    let live = report(sp, "${what} progress", sp.try_liveness(found.space.clone(), .{ name: name.clone() }))
+    assert live == (expect == Expect.Holds)
+}
+
+/// Does the load itself always end, loaded or restarted, also when nobody is waiting for it?
+pub fn ends(name: str, n: u8, blocks: u8, r: Rules, expect: Expect) needs { std.test.Asserts } {
+    let m = M { n, blocks, r }
+    let sp = verify.spec<M, S, A>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: true })
+    let props: Vec<verify.Property<P>> = []
+    let fair: Vec<verify.Fairness<L>> = []
+    verify.Temporal.properties(m, mut props, mut fair)
+    props.clear()
+    props.push(verify.Property.Eventually { pred: P.Loaded })
+    let v = sp.try_liveness_of(found.space.clone(), props, fair, .{ name: name.clone() })
+    let live = report(sp, "${name} [${n} cpu ${blocks} blk] load ends", v)
+    assert live == (expect == Expect.Holds)
+}
+
+/// Prints the verdict and, for a failure, the steps that lead to it. True when proved.
+pub fn report(sp: verify.Spec<M, S, A, verify.Exact<M, S>>, what: str, v: verify.Proof<A>) -> bool {
+    match (v) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${what}: PROVED states=${states} edges=${edges}")
+            }
+            true
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${what}: VIOLATED ${detail}")
+            show_witness(sp, witness)
+            false
+        },
+        _ => {
+            // A walk that stopped early or gave no answer is no proof and no finding.
+            let _x = dbg("${what}: NO VERDICT")
+            assert false
+            false
+        },
+    }
+}
+
+pub fn show_witness(sp: verify.Spec<M, S, A, verify.Exact<M, S>>, w: verify.Witness<A>) {
+    let m = sp.model
+    match (w) {
+        verify.Witness.Trace { steps, .. } => {
+            for i in 0..steps.len() { let _x = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+        },
+        verify.Witness.Lasso { stem, cycle, .. } => {
+            for i in 0..stem.len() { let _x = dbg("    ${verify.Named.action_name(m, stem[i])}") }
+            let _y = dbg("    -- then for ever:")
+            for i in 0..cycle.len() { let _x = dbg("    ${verify.Named.action_name(m, cycle[i])}") }
+        },
+        _ => {},
+    }
+}

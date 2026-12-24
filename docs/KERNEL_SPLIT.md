@@ -169,6 +169,11 @@ the late part's description and the new code, under 1 ms (E).
   while another, with interrupts off, runs into it. Repeated a million times on A, from an ordinary running system. It needs no loader and no start.
 - It stands on `bird-boot` in the loader and on the late archive. Neither is on a unit.
 
+**The waiting rules, checked over every order of events** ([model](../tools/kernel-split/model/README.md), host): no lock-up with up to
+4 CPUs, and Codex's case is found. Two failure rules are missing. A miss inside the unpacker waits for its own flag, past the 3 s limit, so
+the handler restarts when the flag is its own and the wait for the flag has the limit too. A card that stops while nobody waits is noticed by
+nobody, so the background steps check the time too.
+
 ### Order
 
 1. **Dot, emulator:** A's link with the late pages absent, and the steps above. Pass: no late page touched before the menu, on both panels. Then arrivals from 0 to 300 ms with a miss forced

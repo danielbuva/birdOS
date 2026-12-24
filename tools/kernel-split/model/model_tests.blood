@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace ks
+
+
+// The control: Codex's case has to be found, or the model proves nothing.
+test "codex" { run("codex", 2u8, 1u8, .{ old_call: true, waiter_only_waits: true }, Expect.Unsafe) }
+test "codex as a hang" { run("codex as a hang", 3u8, 1u8, .{ old_call: true, waiter_only_waits: true }, Expect.Hangs) }
+
+// The design on the page.
+test "design, 1 cpu" { run("design", 1u8, 2u8, .{ lock: true, card_fails: true }, Expect.Holds) }
+test "design, 2 cpus" { run("design", 2u8, 2u8, .{ lock: true, stop: true, panics: true, card_fails: true, late_cpu: true }, Expect.Holds) }
+test "design, 2 cpus 3 blocks" { run("design", 2u8, 3u8, .{ lock: true, stop: true, panics: true, card_fails: true, late_cpu: true }, Expect.Holds) }
+test "design, 3 cpus" { run("design", 3u8, 2u8, .{ lock: true, stop: true, panics: true, card_fails: true, late_cpu: true }, Expect.Holds) }
+test "design, 4 cpus lock and stop" { run("design", 4u8, 2u8, .{ lock: true, stop: true }, Expect.Holds) }
+test "design, 4 cpus everything" { run("design", 4u8, 2u8, .{ lock: true, stop: true, panics: true, card_fails: true, late_cpu: true }, Expect.Holds) }
+
+// Who ends a load that fails.
+test "load ends, good card" { ends("good card", 3u8, 2u8, .{ lock: true, stop: true, late_cpu: true }, Expect.Holds) }
+test "load ends, failing card" { ends("failing card", 2u8, 2u8, .{ card_fails: true }, Expect.Hangs) }
+test "load ends, failing card, watchdog" { ends("failing card, watchdog", 2u8, 2u8, .{ card_fails: true, watchdog: true }, Expect.Holds) }
+test "miss inside the unpacker" { run("recursive miss", 2u8, 2u8, .{ recursive_miss: true }, Expect.Unsafe) }
+test "miss inside the unpacker, restart on own flag" { run("recursive miss, own flag", 2u8, 2u8, .{ recursive_miss: true, own_flag_restarts: true }, Expect.Holds) }
+test "miss inside the unpacker, watchdog" { run("recursive miss, watchdog", 2u8, 2u8, .{ recursive_miss: true, watchdog: true }, Expect.Holds) }
+
+// Planted mistakes: each has to be found.
+test "no flag" { run("no flag", 2u8, 2u8, .{ no_flag: true }, Expect.Unsafe) }
+test "enter before check" { run("enter before check", 2u8, 1u8, .{ enter_early: true }, Expect.Unsafe) }
+test "left writable" { run("left writable", 2u8, 1u8, .{ keep_writable: true }, Expect.Unsafe) }
+test "publish takes a lock" { run("publish takes a lock", 3u8, 1u8, .{ lock: true, publish_takes_lock: true }, Expect.Unsafe) }
+test "waiter only waits" { run("waiter only waits", 2u8, 1u8, .{ waiter_only_waits: true }, Expect.Unsafe) }
