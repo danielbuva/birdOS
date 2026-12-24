@@ -437,7 +437,8 @@ def apply(card, path, trust):
             why = str(error)
         print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
         if why:
-            console.tell("THE THEME IS OFF FOR NOW", why)
+            what = "THE START PICTURE" if theme[0] == themes.PICTURE else "THE THEME"
+            console.tell(what+" IS OFF FOR NOW", why)
     u.clear(card.incoming)
     u.erase([path])
     os.sync()

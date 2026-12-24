@@ -978,6 +978,7 @@ dispatch_handoff_action() {
 		22) consume_handoff_action && run_sleep ;;
 		23) consume_handoff_action && run_app ;;
 		24) consume_handoff_action && run_licenses ;;
+		25) consume_handoff_action && run_theme picture ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -990,7 +991,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1299,6 +1300,28 @@ start_app_hooks() {
 	) >/dev/null 2>&1 </dev/null &
 }
 
+# A start picture the person chose (themes.py picture). The start file holds it
+# for the first menu. The menu after a game takes its wallpaper from the build's
+# folder, so the chosen one goes over that. The selector says which one the
+# start shows, so both always agree. Behind the menu; a card that never chose a
+# picture or a theme pays one lookup.
+START_MENUS=${BIRD_START_MENUS:-/flash/bird-menu}
+START_SELECTOR=${BIRD_START_SELECTOR:-/flash/extlinux/extlinux.conf}
+START_WALL=${BIRD_START_WALL:-/flash/bird/launcher-base.xrgb}
+START_STATE=${BIRD_START_STATE:-/storage/bird-data/Bird/state}
+show_start_picture() {
+	[ -d "$START_MENUS" ] || return 0
+	(
+		trap - TERM HUP INT
+		selector= number=
+		{ IFS= read -r -d '' selector <"$START_SELECTOR"; } 2>/dev/null || :
+		case "$selector" in */bird-menu/*/start-picture-*) ;; *) exit 0 ;; esac
+		number=${selector##*/start-picture-}
+		number=${number%%.cpio.gz*}
+		exec mount --bind "$START_STATE/start-picture-$number.xrgb" "$START_WALL"
+	) </dev/null &
+}
+
 # The menu reads the catalogue as it starts, so this comes before it (0.54 s
 # on C) and only when something changed. An app says so with one file.
 LIBRARY_CHANGED=${BIRD_LIBRARY_CHANGED:-/run/bird/library-changed}
@@ -1328,6 +1351,7 @@ wait_content_cleanup
 start_save_adoption
 start_library_index
 start_app_hooks
+show_start_picture
 
 if load_early_launcher; then
 	if accept_early_frame "$EARLY_LAUNCHER_PID"; then
@@ -1423,7 +1447,7 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
-	case "$RESULT" in 1[0-9]|2[0-4]) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-5]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
@@ -1445,6 +1469,7 @@ while :; do
 		22) run_sleep ;;
 		23) run_app ;;
 		24) run_licenses ;;
+		25) run_theme picture ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

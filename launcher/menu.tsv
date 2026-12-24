@@ -53,6 +53,7 @@ manage.appearance.tiles.7	TILE 7	setting	tile-7
 manage.appearance.tiles.8	TILE 8	setting	tile-8
 manage.appearance.tiles.9	TILE 9	setting	tile-9
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
+manage.appearance.picture	START PICTURE	open	start-picture
 manage.appearance.frontends	FRONTENDS	later
 manage.appearance.themes	THEMES	apps
 manage.hardware	HARDWARE	page
