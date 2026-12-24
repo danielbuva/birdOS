@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The first game (bird-first.h, off): `bird-scope first` and supervisor.sh both see
+/// the early menu end with a game, and one file name says who starts it. Copied by
+/// hand from bird-first.h, run_game() and recover() in bird-run.h, and from
+/// supervisor.sh: its first lines, first_game, join_first_game, run_content,
+/// wait_content_cleanup and supervisor_signal. One game is chosen, and every
+/// order of steps, crashes and a power off is visited.
+namespace sm
+
+/// The program: 0 waits for the menu, 1 has read the action, 2 has the claim,
+/// 3 its game runs, 4 the game is over and the result not written, 5 gone.
+/// The shell: 0 down, 1 at its first line, 2 waits for the program there,
+/// 3 before its clean-up wait, 4 before the action, 5 has read it, 6 has removed it,
+/// 7 waits for the program, 8 its own owner starts a game, 9 that game runs,
+/// 10 clean-up after a game, 11 its menu, 12 told to end, 13 the script's game.
+@derive(Eq, Ord, Hash, Copy)
+pub struct F {
+    pub early: bool,
+    pub action: bool,
+    /// 0 no file, 1 the shell's empty one, 2 a record, 3 with a result, 4 with "declined".
+    pub claim: u8,
+    pub prog: u8,
+    pub sh: u8,
+    /// A game that runs: 1 of a living owner, 2 of a dead one.
+    pub game: u8,
+    pub starts: u8,
+    pub faults: u8,
+    /// Something went wrong on the way, so the menu alone is an answer too.
+    pub excused: bool,
+    pub off: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum G { Leave, Look, Claim, TooLate, Play, Decline, Over, Result, Shell, Crash, OwnerDies, PowerOff, Stopped }
+
+@derive(Copy)
+pub struct N4 {
+    pub crashes: u8 = 2u8,
+    /// Planted mistakes.
+    /// The shell looks for the file and starts the game without making it.
+    pub no_excl: bool = false,
+    /// A restarted shell does not wait for a game on record.
+    pub no_rejoin: bool = false,
+    /// Nobody ends the game of an owner that died.
+    pub no_recover: bool = false,
+    /// A shell that is told to end leaves the program alone.
+    pub no_stop: bool = false,
+    /// The program takes the claim only after it has started the game.
+    pub late_claim: bool = false,
+    /// The program may stand still between reading the action and the claim, longer than a
+    /// supervisor takes to come back (a second at least).
+    pub stuck: bool = false,
+}
+
+fn begin(s: F) -> F {
+    let t = s
+    if t.game != 0u8 { t.bad = 1u8 }
+    t.starts = t.starts + 1u8
+    if t.starts > 1u8 { t.bad = 1u8 }
+    if t.off { t.bad = 3u8 }
+    t.game = 1u8
+    t
+}
+
+impl verify.Named<G> for N4 {
+    fn action_name(_m: Self, a: G) -> str {
+        match (a) {
+            G.Leave => "the early menu leaves for a game",
+            G.Look => "first: reads the action",
+            G.Claim => "first: links its record",
+            G.TooLate => "first: gives up after 3 s",
+            G.Play => "first: the game starts",
+            G.Decline => "first: declines the game",
+            G.Over => "first: the game ends",
+            G.Result => "first: writes the result and ends",
+            G.Shell => "the shell's next step",
+            G.Crash => "the shell crashes",
+            G.OwnerDies => "a game's owner is killed",
+            G.PowerOff => "power off begins",
+            G.Stopped => "the program is stopped",
+        }
+    }
+}
+
+/// The shell's next step, or none while it waits.
+fn shell(m: N4, s: F) -> Option<F> {
+    let t = s
+    let record = s.claim >= 2u8
+    if s.sh == 0u8 {
+        if s.off { return Option.None }
+        t.sh = 1u8
+    } else if s.sh == 1u8 {
+        t.sh = if record && !s.action && !m.no_rejoin { 2u8 } else { 3u8 }
+    } else if s.sh == 2u8 {
+        if s.prog != 5u8 { return Option.None }
+        t.sh = 3u8
+    } else if s.sh == 3u8 || s.sh == 10u8 {
+        // wait_content_cleanup: a living owner is waited for, a dead one cleaned up after.
+        let skip = record && s.action
+        if s.game == 1u8 && !skip { return Option.None }
+        if s.game == 2u8 && !skip && !m.no_recover { t.game = 0u8 }
+        t.sh = if s.sh == 3u8 { 4u8 } else { 11u8 }
+    } else if s.sh == 4u8 {
+        // It adopts the early menu and waits for its end.
+        if s.early { return Option.None }
+        t.sh = if s.action { 5u8 } else { 11u8 }
+    } else if s.sh == 5u8 {
+        t.action = false
+        t.sh = 6u8
+    } else if s.sh == 6u8 {
+        if s.claim == 0u8 {
+            if !m.no_excl { t.claim = 1u8 }
+            t.sh = 8u8
+        } else {
+            t.sh = if record { 7u8 } else { 8u8 }
+        }
+    } else if s.sh == 7u8 {
+        if s.prog != 5u8 { return Option.None }
+        // Declined: the script gets it, as always.
+        t.sh = if s.claim == 4u8 { 13u8 } else { 10u8 }
+    } else if s.sh == 8u8 || s.sh == 13u8 {
+        t = begin(s)
+        t.sh = 9u8
+    } else if s.sh == 9u8 {
+        t.game = 0u8
+        t.sh = 10u8
+    } else if s.sh == 12u8 {
+        if record && s.prog != 5u8 && !m.no_stop { return Option.None }
+        t.sh = 0u8
+    } else {
+        return Option.None
+    }
+    if t.sh == 11u8 && s.sh != 11u8 && t.game != 0u8 { t.bad = 2u8 }
+    Option.Some { value: t }
+}
+
+impl verify.Model<F, G> for N4 {
+    fn init(_m: Self, mut out: Vec<F>) {
+        out.push(F { early: true, action: false, claim: 0u8, prog: 0u8, sh: 0u8, game: 0u8, starts: 0u8,
+            faults: 0u8, excused: false, off: false, bad: 0u8 })
+    }
+    fn actions(m: Self, s: F, mut out: Vec<G>) {
+        if s.bad != 0u8 { return }
+        if s.early && !s.off { out.push(G.Leave) }
+        if s.prog == 0u8 {
+            if !s.early { out.push(G.Look) }
+            out.push(G.TooLate)
+        }
+        if s.prog == 1u8 { out.push(G.Claim) }
+        if s.prog == 2u8 && !s.off {
+            out.push(G.Play)
+            out.push(G.Decline)
+        }
+        if s.prog == 3u8 { out.push(G.Over) }
+        if s.prog == 4u8 { out.push(G.Result) }
+        if shell(m, s) is Option.Some { .. } { out.push(G.Shell) }
+        let there = s.sh != 0u8 && s.sh != 12u8
+        // The pause before the next shell is a second at least, a claim takes no time.
+        let instant = s.prog == 1u8 && !m.stuck
+        if there && s.faults < m.crashes && !instant { out.push(G.Crash) }
+        if (s.prog >= 2u8 && s.prog <= 4u8 || s.sh == 9u8) && s.faults < m.crashes { out.push(G.OwnerDies) }
+        if !s.off { out.push(G.PowerOff) }
+        if s.off && s.prog != 5u8 && !m.no_stop { out.push(G.Stopped) }
+    }
+    fn step(m: Self, s: F, a: G) -> Option<F> {
+        let t = s
+        match (a) {
+            G.Leave => {
+                t.early = false
+                t.action = true
+            },
+            G.Look => { t.prog = if s.action && s.claim == 0u8 { 1u8 } else { 5u8 } },
+            G.TooLate => { t.prog = 5u8 },
+            G.Claim => {
+                if m.late_claim || s.claim == 0u8 {
+                    t.claim = 2u8
+                    t.prog = 2u8
+                } else {
+                    t.prog = 5u8
+                }
+            },
+            G.Play => {
+                t = begin(s)
+                t.prog = 3u8
+            },
+            G.Decline => {
+                t.claim = 4u8
+                t.prog = 5u8
+            },
+            G.Over => {
+                t.game = 0u8
+                t.prog = 4u8
+            },
+            G.Result => {
+                t.claim = 3u8
+                t.prog = 5u8
+            },
+            G.Shell => { return shell(m, s) },
+            G.Crash => {
+                t.faults = s.faults + 1u8
+                t.excused = true
+                // The shell's own owner is in its group and dies with it.
+                if s.sh == 9u8 { t.game = 2u8 }
+                // `bird-scope recover` runs before the next one.
+                if t.game == 2u8 && !m.no_recover { t.game = 0u8 }
+                t.sh = 0u8
+            },
+            G.OwnerDies => {
+                t.faults = s.faults + 1u8
+                t.excused = true
+                if s.game == 1u8 { t.game = 2u8 }
+                if s.sh == 9u8 { t.sh = 10u8 } else { t.prog = 5u8 }
+            },
+            G.PowerOff => {
+                t.off = true
+                t.excused = true
+                // Its menu and its own game end with it, both as today.
+                if s.sh == 9u8 { t.game = 0u8 }
+                if s.sh != 0u8 { t.sh = 12u8 }
+            },
+            G.Stopped => {
+                t.game = 0u8
+                t.prog = 5u8
+            },
+        }
+        Option.Some { value: t }
+    }
+    fn check(m: Self, s: F, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(verify.FailureId.invariant("twice", verify.FailureKind.Custom("the game is started twice"))) }
+        if s.bad == 2u8 { broken.push(verify.FailureId.invariant("over", verify.FailureKind.Custom("a menu over a running game"))) }
+        if s.bad == 3u8 { broken.push(verify.FailureId.invariant("late", verify.FailureKind.Custom("a game started during a power off"))) }
+        if s.sh == 11u8 && s.starts == 0u8 && !s.excused {
+            broken.push(verify.FailureId.invariant("none", verify.FailureKind.Custom("the chosen game was started by nobody")))
+        }
+        if s.off && s.sh == 0u8 && s.prog != 5u8 && m.no_stop && s.game != 0u8 {
+            broken.push(verify.FailureId.invariant("left", verify.FailureKind.Custom("the shell has ended and its game runs on")))
+        }
+        // No step leads back, crashes are counted: where nothing can happen the run has ended.
+        let next = Vec<G>.new()
+        verify.Model.actions(m, s, mut next)
+        if next.len() == 0u64 && s.bad == 0u8 && !(s.sh == 11u8 || s.off && s.sh == 0u8) {
+            broken.push(verify.FailureId.invariant("stuck", verify.FailureKind.Custom("no menu comes back")))
+        }
+    }
+}
+
+pub fn first_holds(m: N4, name: str) -> bool needs { std.test.Asserts } {
+    let sp = verify.spec<N4, F, G>(m)
+    match (sp.try_explore(.{ name: name.clone(), deadlock: false }).verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            true
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            false
+        },
+        _ => {
+            assert false
+            false
+        },
+    }
+}
+
+test "first game: started once, by one, and the menu comes back" { assert first_holds(.{}, "first game") }
+test "first game planted: the shell does not make the file" { assert !first_holds(.{ no_excl: true }, "no excl") }
+test "first game planted: a new shell does not wait" { assert !first_holds(.{ no_rejoin: true }, "no rejoin") }
+test "first game planted: nobody cleans up" { assert !first_holds(.{ no_recover: true }, "no recover") }
+test "first game planted: told to end, it leaves the game" { assert !first_holds(.{ no_stop: true }, "no stop") }
+test "first game planted: the record replaces the shell's file" { assert !first_holds(.{ late_claim: true }, "late claim") }
+// Not a planted one.
+test "first game: the program stands still before its claim" { let _x = first_holds(.{ stuck: true }, "stuck") }

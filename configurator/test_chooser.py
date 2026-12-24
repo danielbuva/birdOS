@@ -667,7 +667,7 @@ class Chooser(unittest.TestCase):
         theme.check()
         # What a look costs is shown only once a handheld has measured it.
         expect(self.page.locator("#look-unmeasured")).to_contain_text("Not measured yet for any other look")
-        expect(self.page.locator("#look-count")).to_contain_text("On your card too: Night")
+        expect(self.page.locator("#look-mine")).to_contain_text("Night")
         # No look has a handheld's numbers, so nothing is compared.
         expect(self.page.locator("#look-compare")).to_be_hidden()
         # The page that switches looks stays while there is one to switch to.
