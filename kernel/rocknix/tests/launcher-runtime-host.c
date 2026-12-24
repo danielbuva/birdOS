@@ -827,9 +827,36 @@ static int run_glyph_tests(void) {
                  "scaled or rotated glyph runs changed pixels");
 }
 
+/* Letters that came with a language file (docs/MENU.md, Languages). */
+static u32 lit_pixels(const char *text) {
+    u32 lit = 0U;
+    memset(fake_framebuffer, 0, RG34XX_FB_BYTES);
+    for (int x = 100; *text; x += 18) draw_character_scaled(x, 100, *text++, 3, 3, 1U);
+    for (u32 i = 0U; i < RG34XX_FB_BYTES; i += 4U) lit += fake_framebuffer[i] != 0;
+    return lit;
+}
+
+static int run_language_glyph_tests(void) {
+    /* One narrow glyph of one dot, one wide glyph of one dot. */
+    static const u8 table[1 + 8 + 24] = {1, 0, 0x10, [9] = 0x00, 0x08};
+    setup_test_framebuffer(1U, fake_framebuffer);
+    menu_glyphs = table;
+    menu_wide_glyphs = 1U;
+    int ok = check(lit_pixels("\x01") == 9U, "a narrow letter of the language");
+    ok &= check(lit_pixels("\x02\x80") == 4U, "a wide letter of the language");
+    ok &= check(!lit_pixels("\x80") && !lit_pixels("\x02"),
+                "half a wide letter drew something");
+    ok &= check(!lit_pixels("\x02\x81"), "a wide letter past the table");
+    u32 plain = lit_pixels(" A");
+    ok &= check(lit_pixels("\x02" "A") == plain, "a letter after half a wide one");
+    menu_glyphs = 0;
+    ok &= check(!lit_pixels("\x01\x02\x80"), "English draws nothing for other bytes");
+    return ok;
+}
+
 static int run_framebuffer_primitive_tests(void) {
     u32 expected;
-    int ok = run_glyph_tests();
+    int ok = run_glyph_tests() & run_language_glyph_tests();
 
     setup_test_framebuffer(1U, fake_framebuffer);
     ok &= check(framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888 &&
