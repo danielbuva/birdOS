@@ -45,6 +45,7 @@ TITLES = "update/parts.tsv"  # id, then what a person reads
 RESTART, WAITING, RETURNED, NO_FILE = 10, 3, 4, 5
 PARTS = Path("/run/bird/packs")  # bird-part.h mounts them here.
 SCOPE = "/usr/bin/bird-scope"
+WRITERS = {"retroarch", "ppsspp"}  # The parts whose programs write a waiting save.
 SPARE = 64 << 20
 
 
@@ -280,10 +281,12 @@ class Card:
         read-only at power off, and a cut would then lose its space."""
         locks = []
         try:
-            # A state that a game left in memory is written by its emulator's own program.
-            if names and os.access(SCOPE, os.X_OK):
-                subprocess.run([SCOPE, "save"], stdout=subprocess.DEVNULL, timeout=100)
-            u.require(not names or not any(self.parts.parent.glob("unsaved-*")), "a game is still being saved")
+            # What a game left in memory is written by one of these two programs,
+            # so they stay until it is on the card. A core may go: with a full
+            # card its room is what the save waits for.
+            if names:
+                self.save("save")
+            u.require(not WRITERS & set(names) or not self.unsaved(), "a save is not on the card yet, it may need more room")
             for name in sorted(names):
                 self.parts.mkdir(parents=True, exist_ok=True)
                 locks.append(os.open(self.parts/f".{name}.lock", os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600))
@@ -304,6 +307,14 @@ class Card:
         finally:
             for lock in locks:
                 os.close(lock)
+
+    def unsaved(self):
+        return any(self.parts.parent.glob("unsaved-*"))
+
+    def save(self, how):
+        """Write what games left in memory, "save-again" also what the card refused."""
+        if self.unsaved() and os.access(SCOPE, os.X_OK):
+            subprocess.run([SCOPE, how], stdout=subprocess.DEVNULL, timeout=100)
 
     def unmount(self, at):
         import ctypes
@@ -686,6 +697,7 @@ def part(card, action, name=None):
             print("deleted:", other)
         elif action == "delete":
             print("deleted:", *u.delete_part(card.data, desc, name, card.detached))
+            card.save("save-again")
         else:
             u.require(name not in u.AUTOMATIC, "not a part of this build")
             u.only_build(card.data, desc)

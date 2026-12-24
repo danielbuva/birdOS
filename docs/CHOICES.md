@@ -162,12 +162,53 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
 | listed by name, or needed by one that is kept | installed |
 | listed as `-name` | left out |
 | in neither list | installed, since the card's build had that function |
-| in neither list, and marked `extra` in the signed description | left out: no older build had it |
+| in neither list, and marked `extra` in the signed description | left out, unless the person says yes when the update [offers it](#new-parts-in-an-update) |
+| `retroarch` | whatever the list says: installed with the first part that needs it, gone with the last |
 
-A missing or damaged file leaves nothing out. Before selecting a new build the
+A missing or damaged file brings nothing back: the card keeps the parts its running build
+has, and gets those the running build didn't know. Before selecting a new build the
 updater writes down every one of its parts, so the menu, which hides a row only
 for a `-name` line, matches what is on the card. A part that is brand new, not split off
 from the base, needs `"extra": true` in its `alpha-layout.json` row.
+
+### New parts in an update
+
+*For the build after 20. Host tests and emulator, on no unit.*
+
+Before it installs, an update that has `extra` parts the card never heard of names them and asks once: "NEW IN THIS
+VERSION", their names, "ADD ALL 3? 12 MB". B or no answer leaves them out and writes `-name`, so no later update asks again.
+It asks only when there is room for them. Over Wi-Fi it asks before the download, so nothing waits afterwards. A build up to 20
+has already asked its own questions by then, so its update waits 30 seconds for this one and goes on.
+
+The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the signed update. A
+[test](../kernel/rocknix/tests/test-alpha-parts.py) wants a line there for every part.
+
+### Delete or add one part on the handheld
+
+*For the build after 20. Host tests and emulator, on no unit.* The menu's screen calls the running build's `handheld.py`:
+
+| Call | What it does |
+| --- | --- |
+| `part delete NAME` | Deletes the part, whatever can't run without it, and RetroArch with the last part that needs it. Never a save |
+| `part add NAME` | Copies the part, and what it needs, out of an update file of this same build on the card. No other file is unpacked |
+| `part forget` | After going back to the older build: deletes the newer one, which is the way out of status 4 |
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | Refused. The reason is printed |
+| 3 | An update still waits for Keep. Its answer comes first, so a part never differs between two builds |
+| 4 | The older build runs beside a newer one: `part forget` first |
+| 5 | No update file of this build on the card |
+
+The order is what a power cut can't hurt:
+
+- **Delete:** write what games left in memory (`bird-scope save`), take the part's lock `/run/bird/packs/.NAME.lock`, unmount it,
+  remove its empty folder (which ends the copies in services with mounts of their own), wait until no loop device holds the
+  file, write the list, erase the file. A file deleted while still held would keep BIRD-DATA from going read-only at power off.
+- **Add:** the file, checked against the signed description, then the list. What it needs comes first.
+- **A save that waits in memory** is written by RetroArch or PPSSPP, so those two stay until it is on the card. Any other part
+  can go: on a full card its room is just what the save waits for, and it is tried again right after.
 
 ### In the browser
 

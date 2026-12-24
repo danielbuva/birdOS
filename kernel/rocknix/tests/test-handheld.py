@@ -320,17 +320,24 @@ class Handheld(built.BuildFixture):
         self.assertEqual(held(), ["core-gb", "retroarch"])
 
     def test_a_part_that_is_held_stays(self):
-        self.copy("v2", 2, 1, needs={"psp": [], "snes": []})
+        self.copy("v2", 2, 1, needs={"psp": [], "snes": [], "ppsspp": []})
         self.press(True)
         self.press(True)
-        before = (self.data/u.CHOICES).read_bytes()
-        put(self.root/"run", "unsaved-1/job", b"")
-        scope = self.root/"bird-scope"
-        with patch.object(h, "SCOPE", str(scope)):
-            self.assertEqual(self.part("delete", "psp"), (1, "a game is still being saved"))
-            scope.write_text(f"#!/bin/sh\n[ $1 = save ] && rm -r {self.root}/run/unsaved-1\n")
+        scope, waits = self.root/"bird-scope", self.root/"run/unsaved-1"
+
+        def scope_saves(verb):
+            put(self.root/"run", "unsaved-1/job", b"")
+            scope.write_text(f"#!/bin/sh\n[ $1 = {verb} ] && rm -r {waits}\nexit 0\n")
             scope.chmod(0o755)
+        with patch.object(h, "SCOPE", str(scope)):
+            # The card refused a save. Its program stays, another part makes room for it.
+            scope_saves("save-again")
+            self.assertEqual(self.part("delete", "ppsspp"), (1, "a save is not on the card yet, it may need more room"))
+            self.assertTrue(waits.is_dir())
             self.assertEqual(self.part("delete", "psp"), (0, "deleted: psp"))
+            self.assertFalse(waits.exists())
+            scope_saves("save")
+            self.assertEqual(self.part("delete", "ppsspp"), (0, "deleted: ppsspp"))
             scope.unlink()
         h.pack(self.root/"bundle-v2", self.data/("birdos-v2"+h.SUFFIX))
         self.assertEqual(self.part("add", "psp")[0], 0)

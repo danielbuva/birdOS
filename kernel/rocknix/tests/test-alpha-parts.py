@@ -38,6 +38,11 @@ assert named == {"portmaster": "portmaster-runtime", "bluetooth": "bluetooth", "
                  "together": "wifi", "import-saves": "save-import"}, named
 assert {"portmaster-runtime", "save-import"} <= parts.keys()
 
+# The updater and the Emulators screen name every part from one file.
+titles = [line.split("\t") for line in (ROOT/"tools/system/parts.tsv").read_text().splitlines()]
+assert all(len(row) == 2 and all(row) for row in titles), titles
+assert {name for name, _ in titles} == parts.keys() and len(titles) == len(parts), "tools/system/parts.tsv"
+
 
 with tempfile.TemporaryDirectory() as d:
     tmp = Path(d)
