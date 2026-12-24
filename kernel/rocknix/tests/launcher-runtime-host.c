@@ -2753,7 +2753,7 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0xd44ebe86467d260cUL,
+    ok &= check_full_render_golden(0xa1f08a398ae2a6b0UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
@@ -4561,7 +4561,8 @@ static int run_card_menu_tests(void) {
 #define ROW(name) HIDDEN_BIT(MENU_NODE_##name)
     static char padded[4096];
     const u64 ports = ROW(PLAY_PORTS_PORTMASTER), saves = ROW(MANAGE_CONTENT_SAVES_IMPORT),
-              radios = ROW(MANAGE_NETWORK_WIFI) | ROW(MANAGE_NETWORK_BLUETOOTH);
+              radios = ROW(MANAGE_NETWORK_WIFI) | ROW(MANAGE_NETWORK_BLUETOOTH) |
+                       ROW(PLAY_TOGETHER);
     const struct { const char *choices; u64 hidden; } cards[] = {
         {"bird-choices 1\narcade\n-portmaster-runtime\n-save-import\n", ports | saves},
         {0, 0U},
@@ -5069,6 +5070,7 @@ static int run_menu_tree_tests(void) {
         {MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS, MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT, ACTION_PROBLEM_REPORT, "20\n"},
         {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, ACTION_WIFI, "21\n"},
         {MENU_NODE_MANAGE_SYSTEM_INFORMATION, MENU_NODE_MANAGE_SYSTEM_INFORMATION_LICENSES, ACTION_LICENSES, "24\n"},
+        {MENU_NODE_PLAY, MENU_NODE_PLAY_TOGETHER, ACTION_TOGETHER, "25\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_SLEEP, ACTION_SLEEP, "22\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_RESTART, ACTION_REBOOT, "14\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_SHUTDOWN, ACTION_SHUTDOWN, "11\n"},

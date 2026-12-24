@@ -95,6 +95,10 @@ digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
   The program grows by the code and 200 KB of untouched memory. No index, no file.
 - The slot menu and `tools/frontend/plain.c` have no Search row.
 
+## Together
+
+On no unit. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.
+
 ## Game pictures
 
 Host-tested, on no unit (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
