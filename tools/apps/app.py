@@ -245,7 +245,7 @@ def with_early(folder, app, key, copy):
     files = look_early(folder, app)
     need(all(themes.FILE.fullmatch(name) for name in files), "odd file name in early/")
     need(sum(map(len, files.values())) <= themes.UNPACKED_LIMIT, "early/ is too big")
-    text = themes.listing(app["id"], app["number"], files, app["menu"])
+    text = themes.listing(app["id"], app["number"], files, themes.contract(app["menu"]))
     shutil.copytree(folder, copy, symlinks=True)
     (copy/"early.tsv").write_bytes(text)
     (copy/"early.sig").write_bytes(signature(text, key))
