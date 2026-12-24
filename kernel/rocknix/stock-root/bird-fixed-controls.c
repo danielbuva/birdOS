@@ -65,6 +65,11 @@ typedef signed long s64;
 #define EV_SW 0x05
 #define SYN_DROPPED 3
 #define SW_LID 0
+#define EVIOCGSW_8 0x8008451bUL /* the switches' present state */
+/* The lid switch only reports changes, so a start with the lid already shut
+ * (a cable or a press from outside) would stay awake. Look once, after the
+ * start is over. */
+#define BOOT_LID_WAIT_NS 10000000000UL
 #define KEY_VOLUMEDOWN 114
 #define KEY_VOLUMEUP 115
 #define KEY_POWER 116
@@ -163,6 +168,7 @@ struct suspend_state {
     int pending_suspend;
     u64 resume_deadline_ns;
     u64 power_off_at_ns; /* while the press that began a sleep is held */
+    u64 boot_lid_at_ns;
 };
 
 #define SUSPEND_TRACE_BOOT_ID_BYTES 48
@@ -1279,6 +1285,27 @@ static void process_resume_transition(struct suspend_state *suspend) {
     }
 }
 
+static void process_boot_lid(const struct input_source *sources,
+                             struct suspend_state *suspend) {
+    struct suspend_trace_snapshot snapshot;
+    u64 switches = 0;
+    int fd = sources[SOURCE_LID].fd;
+
+    if (!suspend->boot_lid_at_ns || now_ns() < suspend->boot_lid_at_ns) return;
+    suspend->boot_lid_at_ns = 0;
+    /* A sleeping handheld has the lid event already. */
+    if (fd < 0 || path_exists(STANDBY_STATE) ||
+        sys_ioctl(fd, EVIOCGSW_8, &switches) < 0 ||
+        !(switches >> SW_LID & 1U))
+        return;
+    if (suspend->resume_in_flight) {
+        queue_lid_suspend(suspend, 1);
+        return;
+    }
+    capture_suspend_trace(&snapshot, 0, path_exists(POWER_SUSPEND_ACTIVE));
+    (void)run_suspend("lid", "close", "suspend", &snapshot);
+}
+
 static int repeat_is_held(const struct control_state *state) {
     if (state->repeat_direction > 0) return state->volume_up_held;
     if (state->repeat_direction < 0) return state->volume_down_held;
@@ -1317,6 +1344,13 @@ static const struct timespec *poll_timeout(
                        : 1U;
         if (!delay || hold < delay) delay = hold;
     }
+    if (suspend->boot_lid_at_ns) {
+        u64 now = now_ns();
+        u64 wait = suspend->boot_lid_at_ns > now
+                       ? suspend->boot_lid_at_ns - now
+                       : 1U;
+        if (!delay || wait < delay) delay = wait;
+    }
     if (state->repeat_direction && repeat_is_held(state)) {
         u64 now = now_ns();
         u64 repeat_delay = state->repeat_at_ns > now
@@ -1351,6 +1385,7 @@ static void application(void) {
     log_text("bird-fixed-controls: start\n");
     watch_fd = open_input_watch();
     discover_inputs(sources);
+    suspend.boot_lid_at_ns = now_ns() + BOOT_LID_WAIT_NS;
     for (;;) {
         struct timespec timeout;
         const struct timespec *timeout_pointer;
@@ -1418,6 +1453,7 @@ static void application(void) {
             discover_inputs(sources);
         }
         process_resume_transition(&suspend);
+        process_boot_lid(sources, &suspend);
         process_power_hold(&suspend);
         process_repeat(&state);
     }

@@ -23,7 +23,8 @@ test "TV unplugged behind a shut lid" { run("hdmi", .{ hdmi: true }, true) }
 test "switched off by hand on a cable, before" { run("asked off", .{ judge_asked_off: true }, true) }
 test "switched off by hand on a cable, charge voltage lowered" { run("asked off, lowered", .{ judge_asked_off: true, lower_at_off: true }, false) }
 test "cable starts it, voltage put back" { run("cable start", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true }, false) }
-test "cable starts it, lid shut" { run("cable start, lid shut", .{ lower_at_off: true, cable_starts: true }, true) }
+// As before the lid was read at a start.
+test "cable starts it, lid shut, not read" { run("cable start, lid shut", .{ lower_at_off: true, cable_starts: true }, true) }
 test "lowered voltage that nothing puts back" { run("no restore", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true, no_restore: true }, true) }
 // Not covered: no software runs, so the full voltage stays.
 test "forced off on a cable" { run("forced off", .{ lower_at_off: true, forced_off: true }, true) }

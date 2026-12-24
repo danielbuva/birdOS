@@ -349,16 +349,20 @@ a cell. So on SIGTERM, which every shutdown sends, `bird-powerstate` lowers
 | 90, 95 | 4.1 V | 85% |
 | 100 | 4.2 V, unchanged | 100% |
 
-The percentages are a general Li-ion figure, not measured on this cell. If our
-gauge reads low ([B31](../../docs/HANDHELD_CHECKS.md)), 4.0 V shows less than
-70. A flat battery still charges, up to that voltage. A cell already above it
+The percentages are a general Li-ion figure, not measured on this cell. Our
+gauge's 70% has [read 4.10 V](../../docs/UPSTREAM_FIXES.md) with charging
+paused. If that holds, 4.0 V stops well below what the gauge calls 70, which
+is safe but not the number set. [B31 and B38](../../docs/HANDHELD_CHECKS.md)
+settle it. A flat battery still charges, up to that voltage. A cell already above it
 is left alone, never discharged. Above 104% of the setting the chip reports
 over-voltage, so a full cell gets the next setting up.
 
-The kernel's probe sets the board tree's 4.2 V at every start, as it always
-has, so nothing is added to the start. The worker also puts it back when it
-starts, for a restart of the service alone. The voltage is never raised above
-4.2 V. Power off gains two reads and one write on the chip's bus, not timed.
+The kernel's driver sets the board tree's 4.2 V as it probes, at every start
+of our kernel, as it always has. The worker also puts it back when it starts,
+and tries again at every charger tick until it reads back, for a restart of
+the service alone or a probe whose write failed. The voltage is never raised
+above 4.2 V, the value every start had before. Power off gains two reads and
+one write on the chip's bus, not timed.
 
 Where the full 4.2 V stays, and a cable can charge to full while off:
 
@@ -736,6 +740,10 @@ Neither has been observed on a handheld.
 | CPU and GPU governor | `bird-ready` at startup, with the saved setting (the start-up scripts when it hands over), then the supervisor and the content runner | `bird-standby` |
 | CPU ceiling and GPU hold of a [power mode](../../docs/GAMING_STACK.md#modes-in-the-launch-owner) | `bird-scope run` during a game, restored from `/run/bird/perf.state` on exit or by `bird-scope recover` | Left in place; standby changes only governors |
 | Timed shutdown, or [deep sleep](../../docs/DEEP_SLEEP.md) in its place | None | `bird-standby` |
+
+The lid switch reports only changes. So that a start with the lid already shut
+goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
+and sends a shut lid on as a close. Host-tested only.
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists.
 It restores an interrupted warning on its next battery check, up to 40 s
