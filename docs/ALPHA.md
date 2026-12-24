@@ -143,7 +143,7 @@ M15 to M17 are there because dani asked for them, not because a tester could be 
 | Join Wi-Fi and pair a controller on a handheld | One Wi-Fi join, no pad ([checks 8 and 9](HANDHELD_CHECKS.md#what-needs-a-person)) |
 | macOS and Windows with the card: the BIRD drive, their disk checkers | Not tried |
 | Confirm the alpha still ships loader `fe50103b` | A runs the faster `next-b`. A loader never changes by update, so testers would keep the one in the image |
-| HDMI stays hidden until tried | [Device checks](HDMI.md#device-checks) not run |
+| HDMI stays hidden until tried | [Device checks](HDMI.md#on-a-handheld) not run |
 | Box64 and Box86 with the replaced x86 files | Checked as files only |
 | Ask for DraStic permission | Not sent. The alpha does not wait for the answer |
 

@@ -19,7 +19,8 @@ test "deep sleep, cable in the gap, before" { run("deep gap before", .{ deep: tr
 test "deep sleep, cable in the gap, fixed" { run("deep gap fixed", .{ deep: true, deep_rechecks: true }, false) }
 test "lid dispatches out of order" { run("reorder", .{ reorder: true }, true) }
 test "lid dispatches out of order, switch read" { run("reorder, switch read", .{ reorder: true, switch_checks_lid: true }, false) }
-test "TV unplugged behind a shut lid" { run("hdmi", .{ hdmi: true }, true) }
+test "TV unplugged behind a shut lid, before" { run("hdmi before", .{ hdmi: true }, true) }
+test "TV unplugged behind a shut lid, fixed" { run("hdmi fixed", .{ hdmi: true, tv_off_tells: true }, false) }
 test "switched off by hand on a cable, before" { run("asked off", .{ judge_asked_off: true }, true) }
 test "switched off by hand on a cable, charge voltage lowered" { run("asked off, lowered", .{ judge_asked_off: true, lower_at_off: true }, false) }
 test "cable starts it, voltage put back" { run("cable start", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true }, false) }

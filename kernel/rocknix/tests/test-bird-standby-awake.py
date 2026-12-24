@@ -57,4 +57,14 @@ assert "mute" in read("/run/calls"), read("/run/calls")
 print("unlocked but still open: noticed within seconds")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 os.close(lock)
+# A TV holds the picture (docs/HDMI.md): the lid does nothing until it lets go.
+tv, light = "/sys/module/bird_tv/parameters/picture", "/sys/class/backlight/backlight/bl_power"
+put(tv, "connected")
+assert standby("lid", "close").wait(5) == 0 and read(light) == "0"
+put(tv, "disconnected")
+s = standby("lid", "still"); time.sleep(0.5)
+assert s.poll() is None and read(light) == "4"
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0 and read(light) == "0"
+assert standby("lid", "still").wait(5) == 0 and read(light) == "0"
+print("TV unplugged behind a shut lid: sleeps, but not once the lid is open")
 shutil.rmtree(TMP)

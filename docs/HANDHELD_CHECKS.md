@@ -80,8 +80,8 @@ Times are guesses.
 **With a Wi-Fi password, about 5 minutes**
 9. Manage > Network > Wi-Fi: join, then a wrong password, then PortMaster after a restart (section 2, item 7).
 
-**With a TV and an HDMI cable, about 10 minutes**
-10. The device checks in [HDMI](HDMI.md): picture and sound at start with and without the TV, plugged in and pulled out during music.
+**With a TV and an HDMI cable, about 15 minutes, not in build 20**
+10. TV1 to TV13 in [HDMI](HDMI.md#on-a-handheld): menu, games and a film on the TV, plugged in and pulled out while they run. Needs a build with `hdmi_modules=1 tv_out=1`, after `hdmi_modules` has had its own start-up trial.
 
 **Watching the screen on B, about 15 minutes**
 11. First light (P2) and how films look (B17, item 4).
@@ -278,7 +278,7 @@ Watch for these:
   5. **Numbers**, 1080p24 H.264 and HEVC, ten minutes each: CPU time of MPV from `/proc/PID/stat`, dropped pictures from MPV's status line, temperature, clock, the GPU's `runtime_status` (`suspended` while no subtitle changes), battery voltage and current. Time from start to first picture, and for a seek.
   6. **Memory while playing:** `CmaFree` and MPV's own memory for 720p, 1080p H.264, 1080p HEVC 10 bit and 1080p VP9. A 4K film falls back to the CPU at the start and says so. Fill memory with a game's leftovers first and start a film: the pool still empties in time.
   7. **Trouble.** Lid closed and opened in the middle of a film, 20 seeks in a row, a truncated file, leaving during the first second, 20 films one after the other. After each the next film plays. If the log says the decoder timed out, note the film and whether it needs a restart.
-  8. HDMI tree with a TV: the film plays under the kiosk with `--hwdec=drm`, and unplugging the TV in the middle doesn't end it.
+  8. With a TV ([HDMI](HDMI.md#on-a-handheld), TV6): the film plays under the kiosk with `--hwdec=drm`, and unplugging the TV in the middle doesn't end it.
 - **B18 Saturn's sound chip in batches, and save states (one core, never on C):** `tools/system/build.sh fetch-cores yabasanshiro`, then `tools/system/build.sh cores yabasanshiro`. The build runs [check-saturn.py](../tools/system/check-saturn.py) itself: every line must say 0 frames differ and 0 after a resume. That is the first run on a real AArch64 processor, so stop and report if it doesn't. Put the core on B ([why](GAMING_STACK.md#saturns-sound-chip-in-batches)).
   1. The option goes in `/storage/.config/retroarch/config/YabaSanshiro/YabaSanshiro.opt` (folder name from the source, check it): `yabasanshiro_sound_thread = "batch"`. It counts from the next start of a game. Remove the line for the control. RetroArch rewrites the file, so change it with no game running.
   2. Two games, one in 3D, same scene, ABBA, 60 s each: `play-trace --label GAME --arm batch` against no arm, balanced mode, on battery. Expect the sound thread to fall well below the main thread. If it still "never sleeps", the game keeps the chip's interrupt on: note the game and try another.
@@ -446,4 +446,4 @@ Settings are under Manage > Appearance.
 - A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
 - C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only). The [stress run](C_RESTART.md#the-stress-run-on-c) did what loops 6 and 7 were for.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.
-- HDMI: [HDMI](HDMI.md) device checks with a TV: sound at boot with and without it, plugged in and pulled out with music playing, headphones and Bluetooth.
+- HDMI sound: with TV2 to TV9 in [HDMI](HDMI.md#on-a-handheld), also headphones and a Bluetooth headset while on the TV: the jack changes nothing, the headset takes the sound.
