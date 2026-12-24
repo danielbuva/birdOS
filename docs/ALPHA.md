@@ -99,8 +99,8 @@ days, large more. Sizes are estimates and leave out waiting for a person.
 
 | Work | Size |
 | --- | --- |
-| **Keep can cost saves after a power cut.** The [safer deletion](SOURCE_SYSTEM_HANDOFF.md) is not on `main`. Write it, check every card write, and put it in the alpha build | Medium |
-| Build 17 (`84c07774`): sign, its power-cut check, install on A. It finishes a cut Keep on the console, but **don't run Keep with it**. Build 16 does not go on A | Small |
+| **Keep can cost saves after a power cut.** The [safer deletion](SOURCE_SYSTEM_HANDOFF.md) is on `main` and in build 18's commits. Left: build 18's own power-cut check | Small |
+| Build 17 (`9d5b19a8`): signed, and its power-cut check passed. On A since 24 December, kept. Left: C, or build 18 there instead. It finishes a cut Keep on the console, but **don't run Keep with it**. Build 16 does not go on A | Small |
 | The configurator: packs from one build, start them on C, time them, the updater with a chosen set, parts on the release page, then turn the download on ([steps 3 to 7](CHOICES.md#order-to-build-it)) | Large |
 | A few themes. Adding and choosing one is on `main`, not on a handheld. The themes themselves wait for dani's pick of styles | Large |
 | Release build and public image: two release keys, the empty `release` file beside them, `image.py --signed` with the trust file. No image has been made with a release key | Medium |

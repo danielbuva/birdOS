@@ -782,7 +782,10 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
    ok = bird_save_chunk(save, state, size) &&
          bird_save_chunk(save, record->block, record->length);
    if (bird_save_end(save, ok, NULL))
+   {
+      bird_claim_supersede(path, NULL);
       return true;
+   }
 failed:
    if (record->closing && *bird_pending &&
          !bird_rescue(0, path, state, size, record->block, record->length, compress))

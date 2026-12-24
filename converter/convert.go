@@ -299,6 +299,13 @@ func (w *writer) flush() error {
 }
 
 func (w *writer) seek(at int64) error {
+	// Between two files is less than a cluster of nothing. Writing it keeps
+	// the stream whole, which cards like far better than small pieces.
+	if gap := at - w.at - int64(len(w.buf)); gap >= 0 && gap < newCluster && w.at+int64(len(w.buf)) > 0 {
+		w.all += gap
+		_, err := w.Write(make([]byte, gap))
+		return err
+	}
 	err := w.flush()
 	w.at = at
 	return err
@@ -562,6 +569,9 @@ func (j Job) run(say func(string) Progress) (*Plan, error) {
 }
 
 func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
+	if err := apart(j.Card, j.Backup, j.Image); err != nil {
+		return nil, err
+	}
 	base, err := openImage(j.Image, filepath.Dir(j.Backup), j.SHA256)
 	if err != nil {
 		return nil, err
@@ -658,13 +668,20 @@ func writeReport(name string, b *Backup, p *Plan) error {
 
 // goBack puts the old card back. keep, when given, first saves the card as it
 // is now, so what was played on birdOS isn't lost either.
-func goBack(cardPath, backup, keep string, other bool, say func(string) Progress) error {
+// With report the old files are then compared one by one.
+func goBack(cardPath, backup, keep, report string, other bool, say func(string) Progress) error {
+	if err := apart(cardPath, backup, keep, report); err != nil {
+		return err
+	}
 	card, err := openCard(cardPath, true)
 	if err != nil {
 		return err
 	}
 	defer card.Close()
-	return goBackOn(card, backup, keep, other, say)
+	if err := goBackOn(card, backup, keep, other, say); err != nil || report == "" {
+		return err
+	}
+	return compareWith(card, backup, report, say)
 }
 
 func goBackOn(card Card, backup, keep string, other bool, say func(string) Progress) error {

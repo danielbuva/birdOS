@@ -28,6 +28,7 @@ They always go to the first card, so no pulled or full second card can harm one.
 - A game's saves go by its name without where the second card had it. `SNES/.sd2/sfc/Zelda.sfc` saves as `SNES/Zelda.sfc`. Moving a game to the other card, or to a bigger one, keeps its saves.
 - Another card can bring another game of the same name. The first game played from a second card is therefore written down (`Saves/.games`: its size and eight pieces of it, for a disc also of its first track). A different game gets a place of its own, `Zelda.sfc@04552b55`, and starts with a copy of the battery save, so a newer version of a ROM hack goes on. Nothing is moved or replaced.
 - If that can't be settled, the game does not start.
+- A game played only from the first card is not written down. If its file is deleted and another of the same name then comes on a second card, that one takes over its saves (found by [the save model](../tools/save-model/README.md), open).
 - PSP saves go by the disc's code, as always. DS saves go by the file name alone: a different game gets its own the same way, and one that shares its name with a DS game on the first card is left out of the list and reported.
 - Save import, sync and backup use the same names. They leave the places of their own (`@...`) alone, so those are not backed up yet.
 

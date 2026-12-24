@@ -33,6 +33,7 @@ only what the task needs:
 | RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
+| Can a save be lost: model and exFAT power-cut test | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
@@ -46,6 +47,7 @@ only what the task needs:
 | Each piece of Linux's work between the jump and the menu, ranked cuts, and whether a game within one second is possible (study) | [LINUX_BEFORE_MENU](docs/LINUX_BEFORE_MENU.md) |
 | Could the loader show a working menu, or only its background, before Linux? No, and why (study) | [MENU_BEFORE_LINUX](docs/MENU_BEFORE_LINUX.md) |
 | Who waits for whom between the usable menu and applications, when a person could first need each step, and ranked changes (study) | [APPS_READY_PATH](docs/APPS_READY_PATH.md) |
+| From A on a game to its first picture, piece by piece, with ranked ideas (study, checked against the recordings) | [GAME_LAUNCH](docs/GAME_LAUNCH.md) |
 | What another firmware for this handheld does at start, ranked for us | [PAPERPLANE_BOOT](docs/PAPERPLANE_BOOT.md) |
 | Its emulators measured against ours, and where we are behind | [PAPERPLANE_GAMES](docs/PAPERPLANE_GAMES.md) |
 | What a person can do there and not here, ranked, with Wi-Fi transfer designed (plan) | [PAPERPLANE_FEATURES](docs/PAPERPLANE_FEATURES.md) |

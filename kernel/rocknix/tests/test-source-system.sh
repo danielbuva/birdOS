@@ -519,6 +519,19 @@ EOF
             "$OLDPWD/$dir/drastic-save.c" "$OLDPWD/$dir/check-drastic-save.c" -ldl -lz -o check-drastic
         mkdir drastic
         (cd drastic && ../check-drastic)
+        cc -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -Werror -Wno-unused-function \
+            -Wno-missing-field-initializers "$OLDPWD/$dir/check-claims.c" -lz -o claims
+        mkdir claimed
+        (cd claimed && ../claims)
+        sed -n '/^static std::string BirdPending(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-pending.h
+        mkdir -p Common/Crypto   # BirdPending asks nothing of the hash
+        printf '%s\n' '#include <cstdint>' 'struct sha256_context {};' \
+            'void sha256_starts(sha256_context *), sha256_update(sha256_context *, const uint8_t *, size_t),' \
+            '    sha256_finish(sha256_context *, uint8_t *);' >Common/Crypto/sha256.h
+        c++ -std=gnu++17 -Wall -Wextra -Werror -Wno-unused-function -I. -I"$OLDPWD/$dir" \
+            "$OLDPWD/$dir/check-claims-psp.cpp" -o claims-psp
+        mkdir claimed-psp
+        (cd claimed-psp && ../claims-psp)
     else
         echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
     fi

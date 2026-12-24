@@ -1,7 +1,8 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A and C run [build 15](#installed-build-v010-alpha1-i607a8df). B runs PaperPlane as the baseline. The
+A runs build 17 and has no older build. C runs [build 15](#installed-build-v010-alpha1-i607a8df). B runs
+PaperPlane as the baseline. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -11,7 +12,7 @@ the [recipes and contracts](../tools/system/README.md) and the
 
 ## Installed build v0.1.0-alpha.1-i607a8df
 
-On A and C since 23 December 2026, identical bytes, source `607a8df1`, build 15,
+On A (until 24 December) and C since 23 December 2026, identical bytes, source `607a8df1`, build 15,
 development key, through Tools > Update from build 13. B keeps PaperPlane as the baseline.
 
 | Component | SHA-256 |
@@ -27,7 +28,7 @@ and settings were the same after each install. Seen running: on A a Game Boy gam
 Mario 64 and Wipeout Pulse (no picture check, sound only for the last two); on C two ports and a
 Game Boy game, and Wi-Fi on a saved network. Going back to build 13 took 38 s on C.
 
-A can still go back to build 13. C cannot: a [fault in its card's free-space
+A's build 13 was deleted on 24 December to make room for 17. C can't go back to 13: a [fault in its card's free-space
 record](ONE_BUILD_UPDATE.md#two-files-on-one-block) had damaged build 13's SYSTEM, and the
 repair removed it. Parts of build 13 without its SYSTEM are left on C. "Keep" in the next
 update removes them.
@@ -140,16 +141,26 @@ the guest, with and without the owner's firmware on the card, and `offline.py bu
 all three loaders. The power-cut check with the full-size files of 15 and 16 found every install, go back and
 repair whole at each of about 3.6 million cut points. **Keep is why 16 stays off the handhelds:** after a cut there, the
 updater stops at some points and asks for a check on a computer, and in the emulator that repair emptied 1 of 120
-saves at two of four such points. Build 15 has the same fault. The steps below are for 17 too, once it is signed and
-checked, and need dani's go-ahead.
+saves at two of four such points. Build 15 has the same fault. The steps below are for 17 too, which is signed and
+checked. They need dani's go-ahead.
 
-**Build 17 is signed. Its own power-cut check has not run yet, and it is installed nowhere** (2026-12-23,
+**Build 17 is signed, passed its own power-cut check and runs on A since 24 December** (built 2026-12-23,
 `v0.1.0-alpha.1-i9d5b19a`, development key, floor 3). Its source is `9d5b19a8`: `84c07774` plus one fix without which
 the app store didn't compile. In the guest it started with default settings, with the owner's changed files and with a
 new card's. The signed files' recipe also started there with Game Boy, Mega Drive, Super Nintendo and Supervision test
 games in the build's own RetroArch, with sound into a silent output and no picture, and with both rows of a small installed
 app. The app was put on the card directly, not through the store. `offline.py build-verify` accepts the bundle for all
 three loaders. The Supervision core's file is 62,376 bytes, 28,672 as a pack.
+
+The power-cut check ran with the full-size files of 15 and 17, in the emulator only: about 3.44 million cut points in
+install, go back, keep and repair, no failure, and a complete build started twice from every card it tried. After a few
+cuts in an install, a keep or a repair, files are left whose blocks are marked free, all in `Bird/incoming` or
+`Bird/runtime`. That is the fault the safer deletion ends.
+
+On A it went on over USB with the steps below, all three, and dani saw it running. Its card says `write through`, so Linux knows of no write
+cache. The card check found no fault before, between or after the steps, and SYSTEM and KERNEL on A have these
+SHA-256s. After the restart no service failed, and applications were ready at 0.69 s of Linux uptime (n=1). Screen clock registers under 17, for build 18's comparison: PLL-DE
+(`0x03001060`) `0xB8001800`, PLL-VIDEO0 (`0x03001040`) `0xB8000C00`, display engine (`0x03001600`) `0x80000000`.
 
 | Build 17 | SHA-256 |
 | --- | --- |
@@ -166,6 +177,25 @@ Wi-Fi before that card goes into any computer.** macOS may check it by itself.
 **The L2+R2 repair in 16 and 17 can't replace a damaged system file on the games partition.** A missing one works, and
 saves aren't touched. The ways out are going back to the old build with L2+R2, or `offline.py build-repair` from `main`
 under Linux with a card reader. The fix is on `main` and in build 18's commits. `bird-update.py` has no repair.
+
+**Build 18 is signed and installed nowhere. Its power-cut check has not run yet** (2026-12-24, `v0.1.0-alpha.1-i52d1f6b`,
+development key, floor 3). Its source is `52d1f6ba`: `295bf331` plus a line without which the static musl didn't build.
+The kernel, early archive, Dreamcast core and SYSTEM are compiled anew, the rest comes from 17's stages, whose sources did
+not change. In the guest it started in all three variants, with 512, 1024 and 2048 MiB, with four test games and both rows
+of an installed app. `offline.py build-verify` accepts it for four loaders, bird-boot's `1c9d2aa6` included. Eight starts on
+A from memory come before any install.
+
+| Build 18 | SHA-256 |
+| --- | --- |
+| SYSTEM, 285,048,832 bytes | `b3ce2a1745307a1590ea143198b80aaa3b7253a93020d9366049a8a88028e23c` |
+| KERNEL, 5,936,851 bytes | `0d26b559bad1fd82a81de7ac4d326db1f05e06e880ed8313d4b3f0c720cb3f49` |
+| Early archive | `f1bb35edc2316d064ad64fe0b271a29066735175511d0aab1b98614eaffd9302` |
+| The `.birdupdate` file | `8914423a5d045106b5abfdb007d7f6b38ebb3e6993fb1b1d5a9b688299fe1d6b` |
+
+**After an installed app was used, an ordinary power off leaves the games partition marked as not cleanly closed**
+(guest, build 18, both variants; the code is the same in 15 and 17). The app's package stays mounted, so the partition can't
+go read-only. Without an app the mark is gone after the power off. C's log of a refused remount names a port's runtime file, the
+same cause. The writes are synced before that, but the mark never goes away by itself. The fix belongs in build 19.
 
 Order: A, then C. B keeps PaperPlane. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
 and its `-armhf` pair hold its stages and the checked downloads.

@@ -332,15 +332,29 @@ before `/init`. On C, with the canonical build:
 
 ### First light
 
-**Two opt-in trials. The early wake [passes on the emulated
-board](../tools/cloud/README.md#boot-order-guest) and has started on A from
-memory, in no build.** Figures from A, 2026-12-23, n=5 each, kernel time:
+**On for the build after 18 (`panel_early=1`), in no build yet.** Filmed on A at 240 pictures
+a second, from memory, 2026-12-24, one start each. Time the screen is dark:
+
+| Wake | Light after the picture | Dark |
+| --- | ---: | ---: |
+| Linux, build 15's kernel | 120 ms | 867 ms |
+| Loader | 120 | 713 |
+| Loader | 60 | 655 |
+| Loader | **20** | **630** |
+| Loader | 0 | 638 |
+
+No flash, noise, stripes or second blink in any. So the original panel now waits 20 ms, and the revised one keeps
+its file's 120. Without a loader's wake the light comes about 115 ms sooner than today (estimate). In starts from memory the old
+picture shows shifted for 15 to 45 ms, with build 15's kernel too. Ordinary restarts don't have it: on this chip `sun8i_mixer_bind`
+neither resets nor clears the display engine, so it still holds the last kernel's layer. Owed: more filmed starts, and
+a start after switching off.
+
+The early wake alone [passes on the emulated board](../tools/cloud/README.md#boot-order-guest). Figures from A, 2026-12-23, n=5 each, kernel time:
 wake sent at 128 ms instead of 138, picture on at 250 (250 to 253) instead of
 263 (260 to 263), menu usable at 127 to 129 either way. Applications ready at a
 median of 790 ms either way, but two early starts were slow (850 and 930; the
 others 780 to 810). Slow starts of 870 also occur without the option (two of ten
-under Loader 2), so the cause is open. The shorter waits have run on no
-unit. The menu
+under Loader 2), so the cause is open. The menu
 draws into memory about 0.14 s into the kernel, but the panel needs longer to
 show it. The original panel's controller is an NV3052C, set up over a GPIO
 serial bus by the generic `panel-mipi` driver with the values of its panel
@@ -361,8 +375,8 @@ between picture on and backlight.
   wait is shorter. `panel_mipi.early_wake=0` on the command line puts the wake
   back into the mode switch, so one kernel measures both.
 - **Settable waits, for trials.** `panel_mipi.wake_ms=` and
-  `panel_mipi.light_ms=` replace the two 120 ms waits. Without them the panel
-  file's values hold. `wake_ms=5` is what `panel_light=1` and its older patch
+  `panel_mipi.light_ms=` replace the two waits. Without them the first is 120 ms and
+  the second 20 (original panel) or 120 (revised). `wake_ms=5` is what `panel_light=1` and its older patch
   did, so the two switches exclude each other.
 - **What the panel says.** Half a second after the first picture the driver
   reads the panel's power mode (0x10 awake, 0x04 picture on) and its self-test

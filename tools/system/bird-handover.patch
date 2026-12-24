@@ -5,7 +5,7 @@
     if (!_len)
        return false;
 -   if (!path_is_valid(savestate_name_auto))
-+   if (!bird_state_pending(savestate_name_auto) && !path_is_valid(savestate_name_auto))
++   if (!bird_state_held(savestate_name_auto) && !path_is_valid(savestate_name_auto))
        return false;
  
     ret = bird_resume_state(savestate_name_auto);
@@ -26,7 +26,7 @@
  
  /* An automatic state and the battery files it belongs with. */
  enum bird_pair_result
-@@ -115,6 +123,13 @@
+@@ -115,6 +123,14 @@
  bool bird_record_publish(struct bird_record *record, bool closing);
  bool bird_record_commit(const char *path, const void *state, size_t size,
        struct bird_record *record, bool compress, bool worker);
@@ -35,6 +35,7 @@
 +bool bird_save_handed(void);
 +void bird_keep_later(void);
 +bool bird_state_pending(const char *path);
++bool bird_state_held(const char *path);
 +bool bird_state_settle(const char *path);
 +struct intfstream_internal *bird_state_open(const char *path);
  void bird_record_restore(const struct bird_record *record);
