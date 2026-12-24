@@ -119,7 +119,20 @@ def owned_directories(files):
     return directories
 
 
-def inventory_paths(root, *, managed=None, interrupted=False):
+SHORT = re.compile(r"[A-Z0-9_~-]{1,8}(\.[A-Z0-9_~-]{1,3})?")
+
+
+def half_deleted(name, listed):
+    """FAT keeps a long name in entries before the short one, and they can lie in
+    two sectors. After a cut between the two a file or folder that was being
+    deleted has only the short name: DTB.IMG, BIRD-I~1.GZ."""
+    parts = name.split("/")
+    return any(len(parts) == len(known) and all(
+        a == b or SHORT.fullmatch(a) and a[0] == b.lstrip(".")[0].upper() for a, b in zip(parts, known))
+        for known in (k.split("/") for k in listed if k != "."))
+
+
+def inventory_paths(root, *, managed=None, interrupted=False, deleting=False):
     require(root.is_dir() and not root.is_symlink(), "missing component tree")
     folded = set()
     allowed = owned_directories(managed) if managed is not None else None
@@ -131,11 +144,12 @@ def inventory_paths(root, *, managed=None, interrupted=False):
             for entry in entries:
                 p = Path(entry.path)
                 name = p.relative_to(root).as_posix()
-                require(not entry.is_symlink() and re.fullmatch(r"[a-zA-Z0-9_./-]+", name)
+                cut = deleting and half_deleted(name, managed if entry.is_file() else allowed)
+                require(not entry.is_symlink() and (cut or re.fullmatch(r"[a-zA-Z0-9_./-]+", name))
                         and not p.name.endswith(".") and name.lower() not in folded, "unsafe path")
                 folded.add(name.lower())
                 if entry.is_dir():
-                    require(allowed is None or name in allowed, "unexpected installed directory")
+                    require(allowed is None or name in allowed or cut, "unexpected installed directory")
                     pending.append(p)
                 elif interrupted and name in (SCRATCH, GAP):
                     regular(p)  # Always discarded, never reusable payload.
@@ -905,12 +919,13 @@ def retirement_files(root, files, *, content=True):
         return None
     present = {}
     directories = {root.parent, root}
-    for name, path in inventory_paths(root, managed=files):
+    for name, path in inventory_paths(root, managed=files, deleting=not content):
         directories.add(path.parent)
         present[name] = identity(path)
-        # A cut while deleting, then the check at start-up, leaves files short.
-        require(name in files and (record(path) == files[name] if content
-                                   else path.stat().st_size <= files[name][0]), "changed retirement candidate")
+        # A cut while deleting, then the check at start-up, leaves files short,
+        # and some without their long name.
+        require(name in files and (record(path) == files[name] if content else path.stat().st_size <= files[name][0])
+                or not content and name not in files and half_deleted(name, files), "changed retirement candidate")
     require(all(os.access(p, os.W_OK | os.X_OK) for p in directories),
             "retirement directory is read-only")
     return present
@@ -931,7 +946,8 @@ def retire(root, present, checkpoint, files):
     erase(verified(), lambda: checkpoint("cleanup"))
     allowed = owned_directories(files)
     for directory in sorted(root.rglob("*"), reverse=True):
-        require(directory.relative_to(root).as_posix() in allowed, "changed retirement directory")
+        name = directory.relative_to(root).as_posix()
+        require(name in allowed or half_deleted(name, allowed), "changed retirement directory")
     clear(root)  # Only empty folders are left.
     sync_volume(root.parent)
 

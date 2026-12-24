@@ -544,6 +544,13 @@ with "Directory not empty". That was 3 to 368 of about 51,400 cut points, differ
 all while the update was unpacked. Such a folder now goes out of the way, to `Bird/.lost-1`, where a computer's
 disk check can repair it.
 
+**A file with only its short name.** FAT keeps a long name in entries of its own, and they can lie in another sector
+than the short name. A cut between the two sectors while an old build is deleted leaves `DTB.IMG` where `dtb.img` was.
+Builds up to 18 then stop at every later Keep with "changed retirement candidate", and at every update, because the old build is still
+there. No build that starts and no save is touched. It was 2 of 187 cut points when a small build that the updater had installed was
+deleted (guest, 2026-12-24); the earlier runs deleted one that `cp` had put there, where no name lay across two sectors. On `main` such a
+name counts as the old build's, for the build after 18. A card that is stuck gets on with `bird-update.py accept` from `main`.
+
 A start file that is already empty needs a card reader, or the running build writing it again
 before the next restart. The Mac's older card sync (`bird-card-apply.sh`) still renames over the
 selector. Card mode uses it only for builds without the rescue tool.
@@ -583,6 +590,11 @@ and [check-update-writes.py](../tools/cloud/check-update-writes.py) fails if one
 
 Of A's case 20 cut points were played on with 120 new saves: all 120 right, also after `fsck.exfat -y`, after
 removing 13 again, and after a second `fsck.exfat -y`.
+
+One exception, found on 2026-12-24 in 65 of 21,427 cut points of installing a build again from Tools > Update: the name of the
+new folder `Bird/incoming/update` can be on the card before its empty contents. It then shows what an older folder had in those blocks,
+all of it free. Nothing deletes that: the next update first moves `Bird/incoming` out of the way. Tried from the first and the last of
+these cuts with 120 new saves each, all kept.
 
 **Which volume is which.** Up to build 17 (and in 18 without its own commit for this) the updater and the rescue tool ask a file whether it is on FAT with a
 question that exFAT answers too since Linux 6. So replacing a file that still exists on BIRD-DATA tried an exchange,

@@ -261,6 +261,22 @@ class Retiring(BuildFixture):
         u.accept_build(self.flash, self.data, self.pub)
         self.assertEqual(u.stored_builds(self.data), ["v2"])
 
+    def test_a_cut_deletion_that_left_only_short_names(self):
+        """FAT keeps the long name in other entries, sometimes in another sector."""
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        boot = u.paths(self.flash, self.data, "v1")[0]
+        for name, short in (("dtb.img", "DTB.IMG"), ("bird-initramfs.cpio.gz", "BIRD-I~1.GZ"), (".complete", "COMPLE~1"),
+                            ("bird/run-content.sh", "bird/RUN-CO~1.SH"), ("bird", "BIRD")):
+            (boot/name).rename(boot/short)
+        for name in ("notes.txt", "Notes", "XDTB.IMG", "BIRD/EXTRA/DTB.IMG"):
+            put(boot, name, b"")
+            with self.assertRaisesRegex(ValueError, "changed retirement|unexpected installed"):
+                u.accept_build(self.flash, self.data, self.pub)
+            (boot/name).unlink()
+        (boot/"BIRD/EXTRA").rmdir()
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual((u.stored_builds(self.data), boot.exists()), (["v2"], False))
+
 
 class Packs(BuildFixture):
     """A build whose optional parts a card may leave out (docs/CHOICES.md)."""

@@ -19,7 +19,7 @@ from storage_seed import digest, ENV, TREE
 # 1 opens the data partition beside the whole release check (two_lines.py). Has run on no handheld.
 TWO_LINES = 0
 # 1 lets a signed build have bird/ as one file (packed.py, docs/BIRD_PACK.md). Has run on no handheld.
-PACK_BIRD = 0
+PACK_BIRD = 1
 
 
 def run(*cmd, **kwargs):
@@ -135,7 +135,7 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
             continue
         if path.is_symlink() or path.stat().st_size != int(row[3]) or digest(path) != row[4]:
             raise ValueError(f"manifest mismatch {row[1]}")
-    if inputs or digest(seed) != "9df578fae375290dbca3110e32517652ed476348782a004357f1ca5ffaa3c2b4":
+    if inputs or digest(seed) != "9f42705173771952f13a839e491497c8df9c5d3a26d61eadea0504df0726acde":
         raise ValueError("clean storage and SYSTEM inputs required")
     boot = work/"boot"
     card = boot/"bird-releases"/release
