@@ -176,7 +176,8 @@ static bool bird_thumbnail_write(const char *p, const struct bird_image *i, cons
 #include "bird-pair.h"
 /* The film beside a state (docs/LAST_TIME.md) is no progress and fails no save. */
 #define bird_recap_leave(claim) ((void)0)
-#define bird_recap_write(claim, path, state, note) ((void)(note))
+#define bird_recap_pass(claim, path, state) ((void)0)
+#define bird_recap_films() 0
 #define bird_recap_ready(loaded) ((void)0)
 #include "bird-handover.h"
 

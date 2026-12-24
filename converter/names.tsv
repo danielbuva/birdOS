@@ -69,7 +69,7 @@ system	WASM4	.wasm .zip	wasm-4
 system	WS	.zip .ws .wsc	wonderswan|wsc|wonderswan color|wonderswancolor|wswan|wswanc
 system	ZXS	.tzx .z80 .zip	zxspectrum|zx spectrum|spectrum
 system	ZX81	.p .t81 .zip	zx-81|sinclair zx81
-media	LISTEN	.aac .flac .m3u .m3u8 .m4a .mp3 .ogg .opus .wav	music|audio|songs|podcasts|audiobooks
+media	LISTEN	.aac .flac .m3u .m3u8 .m4a .mp3 .ogg .opus .song .wav	music|audio|songs|podcasts|audiobooks
 media	READ	.epub .pdf	books|ebooks|e-books
 media	WATCH	.avi .m2ts .m4v .mkv .mov .mp4 .mpeg .mpg .ts .webm	video|videos|movies|films|tv|shows
 makers			^(?:nintendo|sega|sony|nec|atari|snk|bandai|commodore|sinclair|mattel|gce|coleco|amstrad)(?: - | )
