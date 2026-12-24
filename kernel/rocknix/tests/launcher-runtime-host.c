@@ -4490,6 +4490,23 @@ static int run_back_and_handoff_tests(void) {
                     fake_rename_calls == 1U,
                 "input tester handoff did not publish the canonical action");
 
+    /* Whatever a row opens: without its action the start's menu ends for nothing. */
+    for (u32 node = 1U; node < MENU_NODE_COUNT; node++) {
+        char wanted[4];
+        if (menu_node[node].kind != MENU_KIND_OPEN &&
+            menu_node[node].kind != MENU_KIND_POWER)
+            continue;
+        snprintf(wanted, sizeof(wanted), "%02u\n", (unsigned)menu_node[node].target % 100U);
+        reset_fake_file(FAKE_FD, 0, 0);
+        begin_fake_file_write_capture();
+        result = write_handoff_action(menu_node[node].target);
+        end_fake_file_write_capture();
+        ok &= check(result == 0 && fake_write_capture_bytes == 3U &&
+                        memcmp(fake_write_capture, wanted, 3U) == 0 &&
+                        fake_rename_calls == 1U,
+                    menu_node[node].key);
+    }
+
     /* B in a system returns to its row. */
     setup_navigation_test(&batch, VIEW_GAMES);
     active_system = 3U;

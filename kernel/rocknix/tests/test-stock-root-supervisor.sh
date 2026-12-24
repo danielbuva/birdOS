@@ -660,6 +660,12 @@ LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;failed
 printf 0 >"$THEMES.code"
 # The menu of the start: stopped is one that left no action.
 stopped() { rm -f "$EARLY_JUDGED"; early_menu_stopped; }
+# Every action the menu can leave is one, and is acted on.
+for NUMBER in $(sed -n 's/^#define ACTION_[A-Z_]* //p' "$ROOT/launcher/menu.generated.h"); do
+	printf '%s\n' "$NUMBER" >"$HANDOFF_ACTION"; read_completed_handoff_action
+	sed -n '/^dispatch_handoff_action() {$/,/^}$/p' "$SUPERVISOR" | grep -q "^[[:space:]]*$NUMBER) consume_handoff_action"
+done
+rm "$HANDOFF_ACTION"
 stopped; left 'screen 60s --notice;failed;'
 printf 10 >"$HANDOFF_ACTION"; stopped; left 'screen 60s --notice;failed;'
 printf '10\n' >"$HANDOFF_ACTION"; stopped; left ''
