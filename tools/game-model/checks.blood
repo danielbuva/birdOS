@@ -26,3 +26,51 @@ pub fn life(name: str, r: Rules, broken: bool) needs { std.test.Asserts } {
         },
     }
 }
+
+pub fn relay(name: str, m: Relay, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Relay, L, C>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}
+
+pub fn linked(name: str, m: Linked, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Linked, T, D>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

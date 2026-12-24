@@ -411,6 +411,31 @@ rm -f "$PLAY_LOG"
 [ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
 grep -Eq '^		10\|.*\|27\|28\) return 0 ;;' "$SUPERVISOR"
 
+# A link belongs to the game that Play > Together starts. One left by a supervisor
+# that died is ended before any other game, whose saves it would switch off.
+(
+	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
+	mkdir -p "$TMP/link/state"
+	printf '#!/bin/sh\necho "link $*" >>"%s"\n[ "$1" = tidy ] || rm -rf "%s"\n' "$CALLS" "$TMP/link/run" >"$TMP/link/program"
+	printf '#!/bin/sh\nmkdir -p "%s" && : >"%s/args"\nexit 23\n' "$TMP/link/run" "$TMP/link/run" >"$TMP/link/screen"
+	chmod +x "$TMP/link/program" "$TMP/link/screen"
+	LINK=$TMP/link/program TOGETHER=$TMP/link/screen NETPLAY_DIR=$TMP/link/run PLAYER= PLAYER_LOST=
+	printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
+	: >"$CALLS"
+	run_together >/dev/null
+	[ "$(sed 's/ .*//' "$CALLS" | tr '\n' ' ')" = 'runner link ' ]
+	"$TOGETHER" || :
+	: >"$CALLS"
+	run_content "$REQUEST" >/dev/null || :
+	[ "$(head -n 2 "$CALLS" | sed 's/ .*//' | tr '\n' ' ')" = 'link runner ' ]
+	PLAYER_CHOICE=$TMP/link/state/player
+	: >"$CALLS"
+	tidy_link; wait
+	[ ! -s "$CALLS" ]
+	: >"$TMP/link/state/link-resume"
+	tidy_link; wait
+	[ "$(cat "$CALLS")" = 'link tidy' ]
+)
 
 # A limit runs the gate, a watcher that is stopped again, and the fold. A
 # refusal starts nothing and notes nothing.
