@@ -1003,7 +1003,7 @@ static int look_press(u32 code, int *redraw) {
     (void)go_to_menu_page(MENU_NODE_HOME, row[next]);
     cube_anim = (u32)turn;
     *redraw = 1;
-    chime(CHIME_MOVE);
+    chime('1'); /* the look's sideways sound */
     return 1;
 }
 
