@@ -66,7 +66,7 @@ A menu after a game has the choices from its first frame, from a copy in `/run/b
 shows until the card is there**, then turns into the player's: the choices are one file of a few bytes, read at once.
 Game art and the photo are read only once applications are ready, so that games and apps are not held up.
 
-They can also be in the very first picture (after build 20, host-tested). Closing the panel also writes `Bird/state/theme-choice-lyrebird` on the
+They can also be in the very first picture (from the build after 20, tried in an emulated machine). Closing the panel also writes `Bird/state/theme-choice-lyrebird` on the
 card: up to 8 digits and a newline (here layout, colour, picture, night or paper), the same form for every look. A cold
 start reads `/opt/bird/theme/choice` from the theme's start archive, if there is one. The theme updater puts it there when the
 theme is chosen and when an update makes the start anew. After a later change the theme's own row asks "START WITH YOUR

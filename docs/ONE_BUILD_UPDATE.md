@@ -581,7 +581,7 @@ nothing. Its install could leave the whole kernel without an owner, and nothing 
 Every cut leaves the old or the new choice, with its archive whole. After an install that is cut between the new
 start file and the theme's, the new build starts with our menu, and the theme has to be chosen again.
 
-[A theme the person converted](ES_THEMES.md#a-persons-own-theme-in-the-start) and a look's digits, on a branch for after build 20 (guest, small builds, 2026-12-24):
+[A theme the person converted](ES_THEMES.md#a-persons-own-theme-in-the-start) and a look's digits, on `main` for the build after 20 (guest, small builds, 2026-12-24):
 choosing one, 82 cut points; an update with it chosen, 44,415; the digits written over the archive that the start names, 440. Every
 cut leaves an old or a new start that is whole, and doing the step again ends right. The eight steps above and the repair
 were run once more with this code, all whole. On a card that stores writes in another order: 87, 7,617 and 231 cards, all whole.
