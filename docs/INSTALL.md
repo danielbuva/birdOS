@@ -72,7 +72,7 @@ birdOS does not come with any games.
    `MEDIA/READ`.
 5. **Eject** the card, put it back in the console and turn it on.
 
-Games not showing? Wait a minute, then choose **Quit**, then **Reload**.
+Games not showing? Wait a minute, then choose **Quit**, then **Restart**.
 
 ## Buttons to know
 
