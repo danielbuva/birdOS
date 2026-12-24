@@ -431,11 +431,12 @@ def check_gain():
                     change("wake", b, stdin=receipt, status=1)
                     assert inspect(two) == (b, 100, "yes")
                 SYSTEM_CFG.write_text("audio.volume=30\nsystem.audio.volume=35\n")
+                # Another output is in use by now: only the one standby muted is released.
                 assert select(one) == a
-                change("wake", b, stdin=receipt, status=1)
+                change("wake", b, stdin=receipt)
                 assert inspect(one) == (a, -1, "yes")
                 assert select(two) == b
-                assert inspect(two) == (b, 100, "yes")
+                assert inspect(two) == (b, 35, "no")
                 for setting, percent in (("system.audio.volume=35\naudio.volume=30", 35),
                                          ("audio.volume=30\naudio.volume=00025\nglobal.audio.volume=0", 25),
                                          ("global.audio.volume=0\naudio.volume=", 0)):

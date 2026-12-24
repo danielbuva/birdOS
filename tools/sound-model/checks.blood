@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace snd
+
+/// Every reachable state checked. `broken`: something has to be found, and this is the rule.
+pub fn at_start(name: str, r: Rules, broken: bool) needs { std.test.Asserts } {
+    let m = M { r }
+    let sp = verify.spec<M, S, A>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}
+
+pub fn outputs(name: str, m: Route, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Route, R, B>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

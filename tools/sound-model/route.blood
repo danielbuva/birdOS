@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Which output is muted: bird-standby and bird-gain around a sleep, the outputs that come
+/// and go (headphones, a headset, a TV), and the level that bird-chime keeps for the next start.
+namespace snd
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct R {
+    pub asleep: bool,
+    /// The output bird-standby muted, as its index, name and port: 0 none, 1 the speaker,
+    /// 2 the headphones, 3 the headset or TV.
+    pub saved: u8,
+    pub jack: bool,
+    pub other: bool,
+    /// The headset or TV is another one than the one muted.
+    pub codec_mute: bool,
+    pub other_mute: bool,
+    /// The amplifier's switch, and that standby turned it off.
+    pub amp: bool,
+    pub amp_off: bool,
+    /// bird-chime will look at the mixer. It has seen: 0 nothing, 1 as heard, 2 muted.
+    pub due: bool,
+    pub kept: u8,
+    /// The sound service has died once.
+    pub died: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum B { JackIn, JackOut, OtherOn, OtherOff, Sleep, Wake, Key, Press, Note, Dies }
+
+@derive(Copy)
+pub struct Route {
+    /// A wake unmutes the output that was muted, not only when it is still the one in use.
+    pub by_index: bool = true,
+    /// bird-chime keeps no level while the handheld sleeps.
+    pub note_awake: bool = true,
+    /// A new route of the codec starts audible (level_routes).
+    pub route_audible: bool = true,
+    /// amp_back leaves the amplifier off with headphones in.
+    pub amp_jack: bool = true,
+    /// Bird/state/standby-amp.
+    pub amp: bool = true,
+}
+
+/// The output in use. A headset or TV comes before the codec.
+pub fn used(s: R) -> u8 { if s.other { 3u8 } else if s.jack { 2u8 } else { 1u8 } }
+pub fn muted(s: R) -> bool { if s.other { s.other_mute } else { s.codec_mute } }
+
+impl verify.Named<B> for Route {
+    fn action_name(_m: Self, b: B) -> str {
+        match (b) {
+            B.JackIn => "headphones in",
+            B.JackOut => "headphones out",
+            B.OtherOn => "a headset connects, or a TV",
+            B.OtherOff => "the headset or TV goes",
+            B.Sleep => "sleep",
+            B.Wake => "wake",
+            B.Key => "a volume key",
+            B.Press => "a press in the menu",
+            B.Note => "bird-chime keeps the level",
+            B.Dies => "the sound service dies and comes back",
+        }
+    }
+}
+
+impl verify.Model<R, B> for Route {
+    fn init(_m: Self, mut out: Vec<R>) {
+        out.push(R { asleep: false, saved: 0u8, jack: false, other: false, codec_mute: false, other_mute: false,
+            amp: true, amp_off: false, due: false, kept: 0u8, died: false })
+    }
+
+    fn actions(_m: Self, s: R, mut out: Vec<B>) {
+        if s.jack { out.push(B.JackOut) } else { out.push(B.JackIn) }
+        if s.other { out.push(B.OtherOff) } else { out.push(B.OtherOn) }
+        if s.asleep { out.push(B.Wake) } else {
+            out.push(B.Sleep)
+            out.push(B.Key)
+            if !s.due { out.push(B.Press) }
+        }
+        if s.due { out.push(B.Note) }
+        if !s.died { out.push(B.Dies) }
+    }
+
+    fn step(m: Self, s: R, b: B) -> Option<R> {
+        let t = s
+        match (b) {
+            B.JackIn => { t.jack = true
+                t.amp = false
+                if m.route_audible { t.codec_mute = false } },
+            B.JackOut => { t.jack = false
+                t.amp = true
+                if m.route_audible { t.codec_mute = false } },
+            // A new device, never muted.
+            B.OtherOn => { t.other = true
+                t.other_mute = false
+                if s.saved == 3u8 { t.saved = 4u8 } },
+            B.OtherOff => { t.other = false
+                t.other_mute = false },
+            B.Sleep => {
+                t.asleep = true
+                if !muted(s) {
+                    t.saved = used(s)
+                    if s.other { t.other_mute = true } else { t.codec_mute = true }
+                }
+                if m.amp && s.amp { t.amp = false
+                    t.amp_off = true }
+            },
+            B.Wake => {
+                t.asleep = false
+                if s.amp_off && (!s.jack || !m.amp_jack) { t.amp = true }
+                t.amp_off = false
+                let codec = s.saved == 1u8 || s.saved == 2u8
+                if s.saved == used(s) || m.by_index {
+                    if codec { t.codec_mute = false }
+                    if s.saved == 3u8 { t.other_mute = false }
+                }
+                t.saved = 0u8
+            },
+            B.Key => { if s.other { t.other_mute = false } else { t.codec_mute = false } },
+            B.Press => { t.due = true },
+            B.Note => {
+                t.due = false
+                if !(m.note_awake && s.asleep) {
+                    // A TV or headset: nothing is kept, and the next start has no clicks.
+                    t.kept = if s.other { 0u8 } else if s.codec_mute || (!s.jack && !s.amp) { 2u8 } else { 1u8 }
+                }
+            },
+            B.Dies => { t.died = true
+                t.codec_mute = false
+                t.other_mute = false
+                t.amp = !s.jack },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, s: R, mut broken: Vec<verify.FailureId>) {
+        if !s.asleep && muted(s) { broken.push(rule("mute", move "awake and silent until a volume key or the next game")) }
+        if !s.asleep && !s.other && !s.jack && !s.amp { broken.push(rule("amp", move "awake and the speaker's amplifier is off")) }
+        if !s.asleep && s.jack && s.amp { broken.push(rule("both", move "the speaker plays beside the headphones")) }
+        if s.kept == 2u8 { broken.push(rule("kept", move "the level kept for the next start is silence")) }
+    }
+}

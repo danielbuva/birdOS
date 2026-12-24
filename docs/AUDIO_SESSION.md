@@ -44,6 +44,8 @@ change.
   output are not remembered across a restart. A new route starts unmuted.
 - `bird-standby` still owns mute during standby. Because no mute is stored, the
   `state-routes.lua` patch in `audio.sh` has no job left.
+- A wake releases the output that standby muted, even when a headset has taken over by then. The
+  [sound model](../tools/sound-model/README.md) checks who holds the codec and who muted what.
 - A stream that starts before any card waits for one.
 - A stream that asked not to be moved stays silent if its output disappears.
 - Local clients get full access. There are no sandboxed clients to restrict.

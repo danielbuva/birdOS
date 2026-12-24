@@ -93,6 +93,9 @@ static void keep_level(const char *sink)
         bytes = mixer_save(card, &file);
         close(card);
     }
+    /* Standby mutes the codec after it has written its file. */
+    if (!access(STANDBY, F_OK))
+        return;
     if (!clicks || !bytes) {
         unlink(LEVEL);
         return;
@@ -413,6 +416,16 @@ static void on_look(pa_mainloop_api *a, pa_time_event *e, const struct timeval *
 
 static void on_datagram(pa_mainloop_api *a, pa_io_event *e, int fd, pa_io_event_flags_t f, void *unused);
 
+/* A menu on its way out may have said 'g' before the socket was ours. It is
+ * gone within milliseconds, so a second later it no longer runs. */
+static void on_second_look(pa_mainloop_api *a, pa_time_event *e, const struct timeval *tv, void *unused)
+{
+    (void)tv, (void)unused;
+    a->time_free(e);
+    if (menu && !menu_runs())
+        heard('g');
+}
+
 static void take_socket(void)
 {
     struct timeval tv;
@@ -422,6 +435,10 @@ static void take_socket(void)
         listening = true;
         api->io_new(api, menu_socket, PA_IO_EVENT_INPUT, on_datagram, NULL);
         menu = menu_runs();
+        if (menu) {
+            pa_timeval_add(pa_gettimeofday(&tv), PA_USEC_PER_SEC);
+            api->time_new(api, &tv, on_second_look, NULL);
+        }
         apply();
         note_level();
         return;

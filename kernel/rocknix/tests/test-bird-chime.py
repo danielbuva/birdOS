@@ -131,6 +131,14 @@ with tempfile.TemporaryDirectory() as temporary:
         chime.kill()
         chime.wait()
 
+        # The menu left as it started, and its 'g' went to nobody.
+        chime = start("music")
+        settled(1, "music in the menu")
+        (tmp / "proc/123/comm").write_text("retroarch\n")
+        settled(0, "music over a game")
+        chime.kill()
+        chime.wait()
+
         # A file of the person's goes to the player, which is gone with the menu.
         (music / "song.ogg").write_bytes(b"x")
         chime = start("both")

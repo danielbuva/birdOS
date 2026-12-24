@@ -75,6 +75,7 @@ Times are guesses.
 
 **With the 8BitDo pad, about 5 minutes**
 8. Pair it from Manage > Network > Bluetooth, switch it off and on, forget it (section 2, item 4).
+9. Close the lid on a game with sound from the speaker, switch the headset on, open the lid, switch the headset off: the speaker plays again.
 
 **With a Wi-Fi password, about 5 minutes**
 9. Manage > Network > Wi-Fi: join, then a wrong password, then PortMaster after a restart (section 2, item 7).
