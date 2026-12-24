@@ -398,9 +398,26 @@ def tern():
                     (130, tone(30, 1568, decay=9))), 3600))
 
 
+def swift():
+    """Street stickers: a marker's flick, a sticker slapped on, a board's pop."""
+    def slap(seed, ms=38):
+        return mix((0, noise(ms, 500, 5200, seed=seed, attack=1, decay=7)), (0, tone(ms, 210, 120, decay=12)))
+    punch = ((1, 1.0), (2, 0.45), (3, 0.2))
+    return dict(
+        move=(mix((0, noise(16, 2200, 7500, seed=111, attack=1, decay=4)), (0, tone(30, 740, 1180, decay=9))), 3300),
+        open=(mix((0, slap(112)), (30, tone(110, 440, 880, wave="triangle", decay=55, partials=punch)),
+                  (100, tone(130, 1320, decay=45, partials=punch))), 4800),
+        back=(mix((0, slap(113, 30)), (25, tone(150, 880, 330, wave="triangle", decay=55, partials=punch))), 4300),
+        value=(mix((0, noise(14, 1800, 6000, seed=114, attack=1, decay=3)), (34, tone(40, 1568, decay=12))), 3000),
+        error=(mix((0, tone(90, 196, wave="square", decay=40)), (115, tone(130, 147, wave="square", decay=60))), 3600),
+        # the next sticker off the pile: a peel, then its edge lifting
+        extra1=(mix((0, noise(110, 900, 2500, 7000, seed=115, attack=8, swell=True)),
+                    (100, tone(40, 1244, 1660, decay=12))), 3800))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, swift)}
 
 
 def sounds(look):
