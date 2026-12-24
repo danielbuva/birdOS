@@ -22,7 +22,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 SOURCE = REPO / "tools/system/bird-init.c"
 TABLE = Path(__file__).resolve().parent / "bird-init/table.h"
-IMAGE = "bird-source:2025.02.20"
+IMAGE = "bird-source:2025.02.21"
 
 
 def skip(reason):

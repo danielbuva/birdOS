@@ -3,7 +3,7 @@
 """Make the complete source of one build, to offer beside its download.
 
     python3 -B tools/system/source-bundle.py OUT --commit REV --fetch \\
-        --volume bird-source-2025.02.20
+        --volume bird-source-2025.02.21
 
 OUT must not exist. It gets birdOS at that commit, every locked upstream input,
 Buildroot's legal-info (sources, applied patches, notices), the kernel's final
@@ -35,7 +35,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import locked
 
-IMAGE = "bird-source:2025.02.20"
+IMAGE = "bird-source:2025.02.21"
 # Prebuilt libraries: their sources are locked apart, library by library.
 COMPAT = "providers/compat.tar.gz"
 # Locked inputs that are not source. They stay out of the bundle.

@@ -4,8 +4,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 inputs=${BIRD_SOURCE_DIR:-$repo/kernel/work/composition}
-image=bird-source:2025.02.20
-volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20}
+image=bird-source:2025.02.21
+volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.21}
 cmd=${1:-}
 [[ $volume =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]+$ ]] || exit 2
 selected=false
@@ -160,7 +160,7 @@ case "$cmd" in
             esac
             archive "$hash" "boot/$file" "$url"
         done <"$here/boot.sources"
-        if [[ $cmd != system && $cmd != system-native && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.20; fi
+        if [[ $cmd != system && $cmd != system-native && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.21; fi
         if [[ $cmd = fetch-boot ]]; then
             docker build --platform linux/arm64 -f "$here/Boot.Dockerfile" -t "$image" "$here"
             exit

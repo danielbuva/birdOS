@@ -17,8 +17,8 @@ cmd=${1:-}; shift || :
 case "$cmd" in
 compose)
     [[ $# = 1 && -d $1 ]] || exit 2
-    guest=$(cd "$1" && pwd) volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20} profile=console-multilib
-    from() { docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" bird-source:2025.02.20 tar cf - "$@" | tar --ignore-zeros -xf - -C "$guest"; }
+    guest=$(cd "$1" && pwd) volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.21} profile=console-multilib
+    from() { docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" bird-source:2025.02.21 tar cf - "$@" | tar --ignore-zeros -xf - -C "$guest"; }
     # Keep the boot-test oracle with this exact fixture.
     from -C /work/root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
         -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} \

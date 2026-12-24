@@ -1,7 +1,7 @@
 {
   "ports/cairo/cairo-1.18.4.tar.xz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/cairo/cairo.mk and cairo.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/cairo/cairo.mk and cairo.hash",
       "tools/system/port-libs.sh",
       "COPYING in cairo-1.18.4.tar.xz, sha256:67228a9f7c5f9b67c58f556f1be178f62da4d9e2e6285318d8c74d567255abdf",
       "COPYING-LGPL-2.1 in cairo-1.18.4.tar.xz, sha256:9e9e8608c4cdda51a78cc3a385f4ec9a2e4c96d5ecad74ac8bca5fca3e563b7d",
@@ -9,14 +9,14 @@
     ],
     "license": "LGPL-2.1 or MPL-1.1 (library)",
     "patches": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/cairo/0001-external-cairo-Silence-some-Wincompatible-pointer-ty.patch"
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/cairo/0001-external-cairo-Silence-some-Wincompatible-pointer-ty.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "445ed8208a6e4823de1226a74ca319d3600e83f6369f99b14265006599c32ccb"
   },
   "ports/lame/lame-3.100.tar.gz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/lame/lame.mk and lame.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/lame/lame.mk and lame.hash",
       "tools/system/port-libs.sh",
       "COPYING in lame-3.100.tar.gz, sha256:bfe4a52dc4645385f356a8e83cc54216a293e3b6f1cb4f79f5fc0277abf937fd"
     ],
@@ -27,21 +27,21 @@
   },
   "ports/libgcrypt/libgcrypt-1.11.1.tar.bz2": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/libgcrypt/libgcrypt.mk and libgcrypt.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/libgcrypt/libgcrypt.mk and libgcrypt.hash",
       "tools/system/port-libs.sh",
       "COPYING.LIB in libgcrypt-1.11.1.tar.bz2, sha256:dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
     ],
     "license": "LGPL-2.1+",
     "patches": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/libgcrypt/0001-configure.ac-add-an-option-to-disable-tests.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/libgcrypt/0002-CVE-2026-41989.patch"
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/libgcrypt/0001-configure.ac-add-an-option-to-disable-tests.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/libgcrypt/0002-CVE-2026-41989.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "24e91c9123a46c54e8371f3a3a2502f1198f2893fbfbf59af95bc1c21499b00e"
   },
   "ports/libgpg-error/libgpg-error-1.61.tar.bz2": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/libgpg-error/libgpg-error.mk and libgpg-error.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/libgpg-error/libgpg-error.mk and libgpg-error.hash",
       "tools/system/port-libs.sh",
       "COPYING in libgpg-error-1.61.tar.bz2, sha256:231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c",
       "COPYING.LIB in libgpg-error-1.61.tar.bz2, sha256:a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861"
@@ -53,35 +53,35 @@
   },
   "ports/libgsm/gsm-1.0.22.tar.gz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/libgsm/libgsm.mk and libgsm.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/libgsm/libgsm.mk and libgsm.hash",
       "tools/system/port-libs.sh",
       "COPYRIGHT in gsm-1.0.22.tar.gz, sha256:81c68a3374937ed9b5e4929c709e81a2c4b35b5d1f450ecf8c473e2daea46ff6"
     ],
     "license": "gsm",
     "patches": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/libgsm/0001-Misc-fixes-from-Archlinux.patch"
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/libgsm/0001-Misc-fixes-from-Archlinux.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "f0072e91f6bb85a878b2f6dbf4a0b7c850c4deb8049d554c65340b3bf69df0ac"
   },
   "ports/libtheora/libtheora-1.1.1.tar.xz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/libtheora/libtheora.mk and libtheora.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/libtheora/libtheora.mk and libtheora.hash",
       "tools/system/port-libs.sh",
       "COPYING in libtheora-1.1.1.tar.xz, sha256:8417fad7da775735564e209484a2e011e0fa201e94f01fdbee6e4977e478e6fc",
       "LICENSE in libtheora-1.1.1.tar.xz, sha256:654a0238f789f4435c4818f50005b141d013c5a09a31d861efc1d0d67ba975a4"
     ],
     "license": "BSD-3-Clause",
     "patches": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/libtheora/0001-link-libtheoradec.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/libtheora/0002-fix-autoreconf.patch"
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/libtheora/0001-link-libtheoradec.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/libtheora/0002-fix-autoreconf.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "f36da409947aa2b3dcc6af0a8c2e3144bc19db2ed547d64e9171c59c66561c61"
   },
   "ports/libvdpau/libvdpau-1.5.tar.bz2": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/libvdpau/libvdpau.mk and libvdpau.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/libvdpau/libvdpau.mk and libvdpau.hash",
       "tools/system/port-libs.sh",
       "COPYING in libvdpau-1.5.tar.bz2, sha256:ce4af7294872ff07f6e82ae5f1f5eba926215b1e2fb6d55d64759de082458d61"
     ],
@@ -92,7 +92,7 @@
   },
   "ports/mpg123/mpg123-1.32.8.tar.bz2": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/mpg123/mpg123.mk and mpg123.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/mpg123/mpg123.mk and mpg123.hash",
       "tools/system/port-libs.sh",
       "COPYING in mpg123-1.32.8.tar.bz2, sha256:c22482728a634a8dfdb4ff72a96d4c1ed64cd8f3e79335c401751ac591609366"
     ],
@@ -103,20 +103,20 @@
   },
   "ports/openjpeg/openjpeg-2.5.4.tar.gz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/openjpeg/openjpeg.mk and openjpeg.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/openjpeg/openjpeg.mk and openjpeg.hash",
       "tools/system/port-libs.sh",
       "LICENSE in openjpeg-2.5.4.tar.gz, sha256:a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6"
     ],
     "license": "BSD-2-Clause",
     "patches": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/openjpeg/0001-opj-pi-initialise-encode-avoid-potential-integer-overflow-leading-to-insufficient-memory-allocation.patch"
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/openjpeg/0001-opj-pi-initialise-encode-avoid-potential-integer-overflow-leading-to-insufficient-memory-allocation.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a"
   },
   "ports/pango/pango-1.54.0.tar.xz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/pango/pango.mk and pango.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/pango/pango.mk and pango.hash",
       "tools/system/port-libs.sh",
       "COPYING in pango-1.54.0.tar.xz, sha256:d245807f90032872d1438d741ed21e2490e1175dc8aa3afa5ddb6c8e529b58e5"
     ],
@@ -127,7 +127,7 @@
   },
   "ports/sdl2_gfx/SDL2_gfx-1.0.4.tar.gz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/sdl2_gfx/sdl2_gfx.mk and sdl2_gfx.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/sdl2_gfx/sdl2_gfx.mk and sdl2_gfx.hash",
       "tools/system/port-libs.sh",
       "COPYING in SDL2_gfx-1.0.4.tar.gz, sha256:ec9036525fe1adde787041cce6c4b7fbb262863c238bb9051037e29a57e27bfc"
     ],
@@ -138,20 +138,20 @@
   },
   "ports/speex/speex-1.2.1.tar.gz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/speex/speex.mk and speex.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/speex/speex.mk and speex.hash",
       "tools/system/port-libs.sh",
       "COPYING in speex-1.2.1.tar.gz, sha256:2654a4264b2bfe298dedc508748d140111840c315cc8eb646a3a68c13fa75b01"
     ],
     "license": "BSD-3-Clause",
     "patches": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/speex/0001-thumb2-support.patch"
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/speex/0001-thumb2-support.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "4b44d4f2b38a370a2d98a78329fefc56a0cf93d1c1be70029217baae6628feea"
   },
   "ports/wavpack/wavpack-5.7.0.tar.xz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/wavpack/wavpack.mk and wavpack.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/wavpack/wavpack.mk and wavpack.hash",
       "tools/system/port-libs.sh",
       "COPYING in wavpack-5.7.0.tar.xz, sha256:35a87c7390cd00e51e7a7cbb0486df7897201347e4625779248ace48e7e6cfbc"
     ],
@@ -162,7 +162,7 @@
   },
   "ports/xlib_libXfixes/libXfixes-6.0.1.tar.xz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/x11r7/xlib_libXfixes/xlib_libXfixes.mk and xlib_libXfixes.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/x11r7/xlib_libXfixes/xlib_libXfixes.mk and xlib_libXfixes.hash",
       "tools/system/port-libs.sh",
       "COPYING in libXfixes-6.0.1.tar.xz, sha256:a07d8a5a6972638a745a03983207a1052881c24eea29021fdca7794bea8d7774"
     ],
@@ -173,22 +173,22 @@
   },
   "ports/zip/zip30.tar.gz": {
     "evidence": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/zip.mk and zip.hash",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/zip.mk and zip.hash",
       "tools/system/port-libs.sh",
       "LICENSE in zip30.tar.gz, sha256:8ecd6c1bab449127eb665cef1561e73a8bce52e217375f6f466939e137b1e110"
     ],
     "license": "Info-ZIP",
     "patches": [
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0001-configure-Remove-Check-C-compiler-type-optimization-.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0002-configure-Don-t-use-host-CPP.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0003-Makefile-Use-CFLAGS-from-command-line.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0004-configure-use-LDFLAGS-from-command-line.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0005-unix-configure-remove-GID-UID-size-check.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0006-unix-configure-borrow-the-LFS-test-from-autotools.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0007-timezone.c-needs-time.h-fixes-musl-compile.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0008-fix-musl-static-build.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0009-buffer-overflow-unicode-filename.patch",
-      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0010-buffer-overflow-cve-2018-13410.patch"
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/0001-configure-Remove-Check-C-compiler-type-optimization-.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/0002-configure-Don-t-use-host-CPP.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/0003-Makefile-Use-CFLAGS-from-command-line.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/0004-configure-use-LDFLAGS-from-command-line.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/0005-unix-configure-remove-GID-UID-size-check.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/0006-unix-configure-borrow-the-LFS-test-from-autotools.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/0007-timezone.c-needs-time.h-fixes-musl-compile.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/0008-fix-musl-static-build.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/0009-buffer-overflow-unicode-filename.patch",
+      "buildroot-858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07:package/zip/0010-buffer-overflow-cve-2018-13410.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "f0e8bb1f9b7eb0b01285495a2699df3a4b766784c1765a8f1aeedf63c0806369"

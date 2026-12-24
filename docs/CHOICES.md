@@ -319,7 +319,7 @@ written from the code and have **not been run**.
    ```sh
    BIRD_ALPHA_PARTS=1 tools/system/build.sh system-multilib
    BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$G tools/system/build.sh boot-test
-   docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" bird-source:2025.02.20 \
+   docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" bird-source:2025.02.21 \
        tar cf - -C /work console-multilib-alpha-parts/{SYSTEM,packs} | tar xf - -C "$G"
    ```
 

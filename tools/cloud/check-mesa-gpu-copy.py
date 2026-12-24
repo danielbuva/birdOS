@@ -35,7 +35,7 @@ def main():
     OLD["verify"](a.buildroot, OLD["BRHASH"])
     with tarfile.open(a.buildroot, "r:xz") as f:
         names = sorted(n for n in f.getnames()
-                       if n.startswith("buildroot-2025.02.20/package/mesa3d/") and n.endswith(".patch"))
+                       if n.startswith("buildroot-2025.02.21/package/mesa3d/") and n.endswith(".patch"))
         if len(names) != 10:
             raise ValueError("Buildroot Mesa patches changed")
         for name in names:
