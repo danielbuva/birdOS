@@ -4,7 +4,7 @@ namespace loader
 test "the loader on A" { starts("the loader on A", .{ session: false }, false) }
 test "the card session as written" { starts("the card session as written", .{ asks_count: false }, true) }
 test "the session asks the count" { starts("the session asks the count", .{}, false) }
-test "the late archive as written" { starts("the late archive as written", .{ archive_late: true }, true) }
+test "the late archive, U-Boot while it arrives" { starts("the late archive, U-Boot while it arrives", .{ archive_late: true }, true) }
 test "the late archive, restarts when odd" { starts("the late archive, restarts when odd", .{ archive_late: true, restarts_sending: true }, false) }
 test "a session that hangs" { starts("a session that hangs", .{ hangs: true }, true) }
 test "a session that hangs, counted" { starts("a session that hangs, counted", .{ hangs: true, counts_session: true }, false) }

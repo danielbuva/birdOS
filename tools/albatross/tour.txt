@@ -1,0 +1,62 @@
+1200 p 01-home
+600 d
+400 d
+700 p 02-home-down
+500 u
+500 u
+700 a
+500 d
+600 a
+900 p 03-consoles
+600 d
+600 d
+600 d
+700 p 04-consoles-down
+600 a
+1500 p 05-games
+600 d
+40 p 06-folding
+900 p 07-art
+600 d
+900 p 08-next
+600 y
+900 p 09-add-to
+600 b
+600 b
+600 d
+600 d
+700 p 09b-mega-drive
+700 a
+900 p 10-long-list
+500 C
+900 p 11-next-letter
+300 C
+300 C
+300 C
+300 C
+40 p 12-letters-jumping
+900 p 13-letters
+130 d
+130 d
+130 d
+130 d
+130 d
+130 d
+900 p 14-run-along
+600 b
+600 b
+600 b
+600 b
+500 d
+500 d
+500 d
+500 d
+500 d
+500 d
+700 a
+900 p 15-manage
+600 a
+600 d
+600 a
+900 p 16-settings
+1500 .

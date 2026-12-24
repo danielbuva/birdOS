@@ -18,7 +18,7 @@ needs works. **The loader on A always gets to Linux**, in at most a few restarts
 | Found | State |
 | --- | --- |
 | The ROM's card session is taken again at every restart. If it is good enough for the first stage's read but for none after it, U-Boot can't be read either, and after three starts the light only blinks. Today's set-up would have worked | Proposed: **no session while the count of unfinished starts is not zero**, one word read in `bird_claims()`. With it the model holds |
-| Late archive: bird-boot finds something odd after the archive's read began (a damaged kernel) and reads U-Boot while the controller still sends. That read fails, costs a restart, and U-Boot then starts without its watchdog | Proposed: treat it like a broken read, a restart at once. With it the model holds |
+| Late archive: bird-boot finds something odd after the archive's read began (a damaged kernel) and reads U-Boot while the controller still sends. That read fails, costs a restart, and U-Boot then starts without its watchdog | Done in bird-boot: treated like a broken read, a restart at once. With it the model holds |
 | A first stage that hangs in the session stays dark at every start, as nothing watches it | No such hang is known, every wait in it has a limit. Counting and watching the session would cover it, if the bytes are there |
 
 ### Writing a loader file

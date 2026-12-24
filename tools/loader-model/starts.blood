@@ -66,7 +66,7 @@ pub struct Loader {
     /// Proposed: the session is counted and watched, so a hang in it is tried once.
     pub counts_session: bool = false,
     pub hangs: bool = false,
-    /// Proposed: something odd found while the archive still arrives restarts at once.
+    /// In bird-boot since 2026-12-24: something odd found while the archive still arrives restarts at once.
     pub restarts_sending: bool = false,
     // True safeguards, removed to test the model.
     pub counts: bool = true,
