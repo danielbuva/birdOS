@@ -16,11 +16,12 @@
  *   control=2  leave the old write translation alone: writes should get through
  * The controls show that the test can see the fault it looks for.
  */
-#include <linux/atomic.h>
+#define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/sched.h>
 #include <linux/smp.h>
+#include <linux/stop_machine.h>
 #include <linux/vmalloc.h>
 #include <asm/barrier.h>
 #include <asm/cacheflush.h>
@@ -48,10 +49,10 @@ static pte_t fill_was[PAGES], run_was[PAGES];
 static u64 deadline;
 static u32 first;			/* number of the first round in this batch */
 static u32 opened, taken[NR_CPUS];	/* rounds begun, rounds finished by a core */
-static atomic_t busy;
-static unsigned int participants;
+static int publisher;
+static u32 span;			/* turns of idle() in a little more than one publish() */
 static struct result {
-	u64 calls, late, old, writes, faults;
+	u64 calls, late, ready, old, writes, faults;
 } ____cacheline_aligned result[NR_CPUS];
 
 static u32 value(u32 round, unsigned int slot)
@@ -83,7 +84,7 @@ static void forget(void *address)
 
 	dsb(ishst);
 	for (i = 0; i < PAGES; i++)
-		asm volatile("tlbi vaae1is, %0" :: "r" (((unsigned long)address >> 12) + i));
+		asm volatile("tlbi vaae1is, %0" :: "r" (((unsigned long)address >> 12 & GENMASK_ULL(43, 0)) + i));
 	dsb(ish);
 	isb();
 }
@@ -136,12 +137,38 @@ static bool late(void)
 	return read_sysreg(cntvct_el0) > deadline;
 }
 
-/* On every other core, from the one call that starts a batch. Interrupts are off. */
-static void visitor(void *unused)
+static noinline void idle(u32 turns)
 {
-	int me = smp_processor_id(), i, n;
+	for (; turns; turns--)
+		asm volatile("nop");
+}
+
+/* So that the visitors come at every step of publish(), on a chip of any speed. */
+static void measure(void)
+{
+	u64 begin, publishing, idling;
+	int i;
+
+	preempt_disable();
+	begin = read_sysreg(cntvct_el0);
+	for (i = 0; i < 16; i++) {
+		publish(0);
+		shut();
+	}
+	publishing = read_sysreg(cntvct_el0) - begin;
+	begin = read_sysreg(cntvct_el0);
+	idle(1 << 16);
+	idling = read_sysreg(cntvct_el0) - begin;
+	preempt_enable();
+	span = clamp_t(u64, div64_u64((publishing << 16) + (publishing << 14), max(idling, 1ULL) * 16), 256, 1 << 20);
+}
+
+/* On every other core. */
+static void visitor(int me)
+{
 	struct result *r = &result[me];
 	unsigned long flags;
+	int i, n;
 
 	flags = arch_local_save_flags();
 	asm volatile("msr daifset, #0xf");
@@ -153,13 +180,13 @@ static void visitor(void *unused)
 			cpu_relax();
 		isb();
 		/* From too early to too late, to hit every step of the other core. */
-		for (i = (round * 61 + me * 977) & 4095; i; i--)
-			cpu_relax();
+		idle((round * 2654435761u + me * 0x31415927u) % span);
 		for (i = 0; i < CALLS; i++, slot += 37) {
 			slot %= SLOTS;
 			got = bird_probe((unsigned long)run + slot * SLOT, 0, deadline, &misses);
 			r->calls++;
 			r->late += misses != 0;
+			r->ready += !i && !misses;
 			if (got == ~0ULL)
 				r->faults++;
 			else if ((u32)got != value(round, slot))
@@ -170,21 +197,22 @@ static void visitor(void *unused)
 		smp_store_release(&taken[me], round);
 	}
 	arch_local_irq_restore(flags);
-	atomic_dec_return_release(&busy);
 }
 
-static bool batch(void)
+/*
+ * Every core runs this at once, with its interrupts off. Only stop_machine() can
+ * gather them without a deadlock: a core that already waits in one with its
+ * interrupts off would never answer a call of ours.
+ */
+static int batch(void *unused)
 {
-	unsigned long flags;
-	int cpu, n, me = get_cpu();
+	int cpu, n, me = smp_processor_id();
 	bool good = true;
 
-	deadline = read_sysreg(cntvct_el0) + read_sysreg(cntfrq_el0);
-	participants = num_online_cpus() - 1;
-	atomic_set(&busy, participants);
-	smp_mb();
-	smp_call_function(visitor, NULL, 0);
-	local_irq_save(flags);
+	if (me != publisher) {
+		visitor(me);
+		return 0;
+	}
 	for (n = 0; n < BATCH && good; n++) {
 		u32 round = first + n;
 
@@ -197,20 +225,15 @@ static bool batch(void)
 			}
 		shut();
 	}
-	local_irq_restore(flags);
-	/* The visitors give up at the deadline too, so this ends. */
-	while (atomic_read_acquire(&busy))
-		cpu_relax();
-	put_cpu();
-	first += BATCH;
-	return good;
+	/* The visitors give up at the deadline too. */
+	return good ? 0 : -ETIMEDOUT;
 }
 
 static int __init bird_publish(void)
 {
 	struct result sum = {};
 	bool good = true;
-	int i, cpu, done = 0;
+	int i, cpu, done = 0, failed;
 
 	fill = vmalloc(PAGES * PAGE_SIZE);
 	run = vmalloc(PAGES * PAGE_SIZE);
@@ -226,8 +249,12 @@ static int __init bird_publish(void)
 	}
 	first = 1;
 	shut();
-	for (; good && done < rounds; done += BATCH) {
-		good = batch();
+	measure();
+	publisher = cpumask_first(cpu_online_mask);
+	for (; good && done < rounds; done += BATCH, first += BATCH) {
+		deadline = read_sysreg(cntvct_el0) + read_sysreg(cntfrq_el0);
+		failed = stop_machine(batch, NULL, cpu_online_mask);
+		good = !failed;
 		cond_resched();
 	}
 	shut();
@@ -238,15 +265,17 @@ static int __init bird_publish(void)
 	for_each_online_cpu(cpu) {
 		sum.calls += result[cpu].calls;
 		sum.late += result[cpu].late;
+		sum.ready += result[cpu].ready;
 		sum.old += result[cpu].old;
 		sum.writes += result[cpu].writes;
 		sum.faults += result[cpu].faults;
 	}
-	pr_info("control %u, %d rounds, %u cores visiting: %llu calls, %llu ran into missing code, %llu old code, %llu writes got through, %llu other faults%s\n",
-		control, done, participants, sum.calls, sum.late, sum.old, sum.writes, sum.faults,
+	pr_info("control %u, %d rounds, %u cores visiting: %llu calls, %llu ran into missing code, %llu came first and found it ready, %llu old code, %llu writes got through, %llu other faults%s\n",
+		control, done, num_online_cpus() - 1, sum.calls, sum.late, sum.ready, sum.old, sum.writes, sum.faults,
 		good ? "" : ", TIMED OUT");
 	pr_info("%s\n", control ? "control done" :
-		good && sum.late && !(sum.old | sum.writes | sum.faults) ? "PASS" : "FAIL");
+		!good || sum.old | sum.writes | sum.faults ? "FAIL" :
+		min(sum.late, sum.ready) * 100 < sum.calls ? "TOO FEW came at the right time, says nothing" : "PASS");
 out:
 	vfree(run);
 	vfree(fill);
