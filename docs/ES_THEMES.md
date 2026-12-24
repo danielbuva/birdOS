@@ -1,0 +1,134 @@
+# Converted ES-DE and Batocera themes
+
+A theme for ES-DE or for Batocera's EmulationStation (Knulli and ROCKNIX use the same kind) is turned
+into two files ahead of time. One small program of ours, the look `plumage`, draws them. The
+start never reads a theme's XML, opens a picture file or shapes a font.
+
+State: in the source, **in no build and on no unit**. Everything below was counted or filmed on a computer.
+The emulated-handheld check (`tools/frontend/check.py`) has not been run. Not for build 20.
+
+```sh
+git clone https://github.com/anthonycaccese/art-book-next-es-de THEME
+node tools/es-theme/convert.mjs THEME /tmp/pack [variant=NAME] [scheme=NAME] [view=NAME] [subset.NAME=CHOICE]
+python3 -B tools/plumage/demo.py /tmp/pack /tmp/film      # the real menu on a made-up card
+python3 -B tools/plumage/cost.py /tmp/pack ...            # the table below
+sh apps/plumage/build.sh OUT /tmp/pack CREDITS.txt        # a theme folder, as for any app
+```
+
+`report.json` beside the pack lists the theme's choices and what it lost. Converting takes 1 to 20
+seconds. It needs Node and Playwright's Chromium, which paints; `convert.js` itself is made to run in a page
+too, but there is no such page yet, and nothing converts on the handheld.
+
+## What themes use
+
+Counted on 80 ES-DE themes with 565 variants, and 14 Batocera ones (2026-12-24). Share of the 80:
+
+| Part | Themes | Here |
+| --- | ---: | --- |
+| Pictures; help; texts; battery | 79; 77; 74; 73 | yes |
+| Game video | 73 | its place shows the game's one picture |
+| Row of systems; row of games; grid of games; list | 62; 51; 36; 43 | yes |
+| Badges | 57 | the favorite one only |
+| Description; clock; year | 54; 53; 47 | yes |
+| Star rating | 44 | no: birdOS has none |
+| System video | 20 | no |
+| Turned pictures; turned text that changes | 14; 8 | yes; no |
+| Wheels | 8 | become a straight row |
+| Reflections; animations | 7; 4 | no |
+
+The set covers pictures, texts, help, battery, clock, rows, columns, grids, lists, one picture for each game, the
+favorite mark and a game's details from the scraper. Last played, play time, marquees and a second
+picture for one game are left out.
+
+## birdOS's own pages
+
+The nine roots take a theme's art for something that means the same (Recent takes "last played") or that suits (Read takes the
+Z-machine). A logo that would say something else is replaced by our own word in the theme's
+letters. Settings and folders use the theme's plain list, or one of ours where it has none. Search, "Add
+to" and the Start page are ours, in the theme's letters on its background. Letters in lists are at least 16 pixels
+high, descriptions 13: some themes are made for a television.
+
+## The themes tried
+
+Start is the packed program and first pack; **our own menu is 605 KB** with its wallpaper. "Next system" is what is
+read from the card for it, usually before it is asked for. A frame is x86 instructions
+(callgrind, `cost.py`); one xmbird frame is 12 million by the same count, ours 0.3 million for a page and
+0.05 million for a move.
+
+| Theme | Start | On the card | A frame, usual / most | Next system, usual / most | Lost, besides ratings |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Cathode](https://github.com/hplant6/cathode-es-de), `scheme=classic-red-novid` | 630 KB | 30.8 MB | 3.1 / 8.1 M | 254 / 265 KB | videos, animated frame, reflections, marquees, play time. "Played" and "Completed" are painted on its list and stay empty |
+| [Iconic](https://github.com/Siddy212/iconic-es-de) | 546 KB | 30.7 MB | 2.5 / 7.6 M | 215 / 278 KB | last played, play time |
+| [Canvas](https://github.com/Siddy212/canvas-es-de) | 514 KB | 14.6 MB | 9.9 / 12.7 M | 29 / 179 KB | an animation, last played, play time |
+| [TechDweeb](https://github.com/anthonycaccese/techdweeb-es-de) | 384 KB | 1.1 MB | 3.0 / 6.0 M | 5 / 53 KB | marquees, its sounds |
+| [MinUI Menu](https://github.com/anthonycaccese/minui-menu-es-de) | 294 KB | 0.1 MB | 2.6 / 2.8 M | 0 | nothing |
+| [Analogue OS Menu](https://github.com/anthonycaccese/analogue-os-menu-es-de) | 273 KB | 0 | 2.5 / 2.8 M | 0 | nothing |
+| [Art Book Next](https://github.com/anthonycaccese/art-book-next-es-de) | 597 KB | 4.7 MB | 14.2 / 14.8 M | 50 / 92 KB | nothing |
+| [Carbon](https://github.com/fabricecaruso/es-theme-carbon), `view=detailed` | 485 KB | 2.2 MB | 7.3 / 8.6 M | 17 / 24 KB | boxes of parts, text that is turned |
+| [Knulli](https://github.com/symbuzzer/es-theme-knulli) | 431 KB | 1.7 MB | 2.4 / 3.2 M | 5 / 12 KB | nothing. Systems are written, not drawn as logos |
+| [NSO Menu](https://github.com/anthonycaccese/nso-menu-interpreted-es-de) | 494 KB | 4.2 MB | 3.8 / 6.0 M | 48 / 104 KB | the last game's screenshot on the systems page |
+| [Alekfull NX](https://github.com/anthonycaccese/alekfull-nx-es-de) | 522 KB | 21.8 MB | 6.3 / 7.8 M | 174 / 237 KB | last played, how often |
+| [Epic Noir Next](https://github.com/anthonycaccese/epic-noir-next-es-de) | 429 KB | 2.1 MB | 2.4 / 3.4 M | 22 / 31 KB | the last game's screenshot on the systems page |
+| [Diamond](https://github.com/Weestuarty-es-de/diamond-es-de) | 658 KB | 26.4 MB | 5.5 / 9.1 M | 208 / 278 KB | text that is turned |
+
+**Estimates, never measured on a handheld.** At [42 ms per MB](BOOT_STAGES.md#the-initramfs) eleven of them load no later than our
+menu; Cathode and Diamond load 1 and 2 ms later. 278 KB take about 12 ms from the card, besides unpacking. If xmbird's
+frame is 5 ms, the heaviest here is 6 ms and the copy to the screen. Memory: 12.5 MB more than our menu when its
+picture store is full (9 MB, taken as pictures come).
+
+**Against a theme made by hand.** [Art Book Next by hand](../apps/artbook/README.md) needs 8.2 million for its
+root page and 1.0 for a game list, and starts from 369 KB. Converted it needs 14.2 and 597 KB. A converted theme draws the
+whole screen for every change. One made by hand draws only what changed, so it is lighter on the
+battery. Both should show a press in the next frame.
+
+## What a press does
+
+The next frame is drawn at once with the pictures that are in memory. One that is missing leaves the last background
+standing and never holds up the frame. Pictures are read one at a time between frames: first those on the
+screen, then the neighbors on the side one is moving to. A row slides for 180 ms, one step in on the first frame. Nothing
+wakes up while nobody presses. Until applications are ready only the start's file is used.
+
+## The files
+
+`theme.bird` is on the card (`Bird/app-files/plumage/`), `start.bird` in the early archive (`/opt/bird/theme/`). It holds
+the roots only: Play's page first, then as much as keeps program and file under our own menu's size. Both are the
+same format, "BLK1": [pack.js](../tools/es-theme/pack.js) writes it,
+[pack.h](../launcher/plumage/pack.h) reads it. **Change them together.** Pictures are at their size on
+the 720x480 screen, 256 colors for every 32 lines, packed with LZ4 one by one.
+
+Without a pack, or with a broken one, the plain menu is drawn.
+
+## A theme is a stranger's file
+
+| Where | What holds |
+| --- | --- |
+| XML | A reader of our own without DOCTYPE, entities or outside files. 2 MB and 200,000 elements a file, 64 deep, a limit on includes |
+| Conditions in Batocera themes | A small evaluator of ours. Nothing is run as JavaScript |
+| Paths | Never outside the theme; links are left out |
+| Pictures | Size read before opening, with a limit. SVG is opened as a picture, where scripts and outside files don't work. The browser is offline and gets the theme's files only |
+| The finished pack | Every number is checked before use. `test-plumage.sh` draws damaged and hostile packs under the compiler's checks; 2,400 were tried once, none crashed or hung |
+
+## Whose art it is
+
+We convert what a person adds to their own card. No theme or converted pack is in this repository, and none is shared.
+A pack could be offered only if its license allows it, with the author's credits in the package (`build.sh` refuses
+to go without). As read on 2026-12-24:
+
+| Theme | License |
+| --- | --- |
+| Art Book Next, Alekfull NX, NSO Menu, TechDweeb | CC BY-NC-SA, by their README |
+| Carbon, Diamond | CC BY-NC-SA, by their license text |
+| Canvas, Iconic | Conflicting: the LICENSE file is CC0, the README says CC BY-NC-SA |
+| Knulli | GPL-3.0, some logos CC BY-NC-SA 4.0 |
+| Cathode, MinUI Menu, Analogue OS Menu, Epic Noir Next | None found |
+
+A license on a theme does not cover what others own in it: Iconic, Alekfull, Canvas and Art Book Next show
+characters from commercial games, and nearly all show console makers' logos.
+
+## Open
+
+* **How a person's own theme reaches the start.** Early files need a build key's signature. `start.bird` is data only and checked by its
+  reader, like the [start picture](START_PICTURE.md), so it could go the same way. Proposal for the owner of
+  `themes.py`; until then a converted theme needs a signed package.
+* A page that converts in the browser, and choosing among several converted themes.
+* `tools/frontend/check.py`, then times, memory and battery on a handheld.

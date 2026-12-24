@@ -295,7 +295,9 @@ before starting anything.
 for menu, game, picture, sound and saves in place of RetroArch: the menu stays alive on its own
 screen layer, and a small program draws each game just ahead of the panel's light. dani approved
 step 0 on 2026-12-23: two [lab programs](docs/PLAYING_GAMES.md#step-0-the-two-lab-programs), written and tried off the handheld. They run on A after
-the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)). Their result decides whether `bird-play` for GBA follows.
+the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)). Their result decides whether drawing ahead of the light follows.
+A first [`bird-play`](apps/player/README.md) with whole pictures is on `main` since 2026-12-24, off, for the light consoles: it aims at a first
+game under one second. Host and guest tests pass. **C owes [SP1 to SP9](docs/HANDHELD_CHECKS.md#the-small-player)**, not for build 20.
 
 **[Recent games](docs/RECENT_GAMES.md), built 2026-12-22 (dani asked).** Menu opens
 the list, each game going on where it stopped, and Manage > Content > RECENT LIST sets how many
