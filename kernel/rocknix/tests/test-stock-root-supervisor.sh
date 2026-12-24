@@ -262,6 +262,7 @@ AFTER_GAME= AFTER_PID=
 uptime_now() { echo 1.00; }
 transition_boost() { :; }
 LIBRARY_CHANGED=$TMP/changed
+CLIP_SAVED=$TMP/clip-saved
 port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
 usleep() { :; }
 CONTENT_DECLINED=75 REQUEST=$TMP/request
@@ -576,6 +577,7 @@ grep -A2 -Fx 'choose_launcher' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'choose_l
 eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p' "$SUPERVISOR")"
 LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py
 LIBRARY_CHANGED=$TMP/changed
+CLIP_SAVED=$TMP/clip-saved
 PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
 mkdir "$PORTS_FOLDER"
 : >"$LIBRARY_INDEX"
@@ -590,6 +592,12 @@ portmaster '5:runner --portmaster;'
 printf '%s\n' '#!/bin/sh' 'echo "runner $*" >>"$CALLS"' ': >"$PORTS_FOLDER/New Port.sh"' >"$RUNNER"
 export PORTS_FOLDER
 portmaster '0:runner --portmaster;index /storage/bird-data;'
+portmaster '0:runner --portmaster;'
+# A clip saved in a game: Watch is brought up to date behind the menu, once.
+start_library_index() { echo "index later" >>"$CALLS"; }
+: >"$CLIP_SAVED"
+portmaster '0:runner --portmaster;index later;'
+[ ! -e "$CLIP_SAVED" ]
 portmaster '0:runner --portmaster;'
 # An installed app: the list is renewed only when the app says so.
 CONTENT_CLIENT=$TMP/client APP_STORE=$TMP/store APP_REQUEST=$REQUEST REQUEST=$TMP/app-request

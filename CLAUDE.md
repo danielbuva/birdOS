@@ -85,6 +85,7 @@ only what the task needs:
 | The menu's tree: roots, rows, settings, home tiles, favorites, for every frontend | [MENU](docs/MENU.md) |
 | Recent, from its root and the Menu button | [RECENT_GAMES](docs/RECENT_GAMES.md) |
 | From one game straight to another without the menu (Menu held, Select tapped), off until C has tried it | [GAME_SWITCH](docs/GAME_SWITCH.md) |
+| The last 30 seconds of a game as a video: recorder, encoder driver, saver, what C must find first | [CLIPS](docs/CLIPS.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Wi-Fi: Manage > Network > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
 | How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |

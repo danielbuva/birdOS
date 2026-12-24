@@ -301,6 +301,10 @@ show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). 
 [From one game straight to another](docs/GAME_SWITCH.md) without the menu, built 2026-12-24 (dani
 asked): host-tested and tried in a guest, off, in no build. Next: GS1 to GS8 on C.
 
+**[The last 30 seconds as a video](docs/CLIPS.md), built 2026-12-24 (dani asked).** The H700's own encoder reads
+the picture on the screen, so no game program changes. Host-tested and tried in an emulated Linux, off, hidden, in no build.
+Next: a build with the module, then CL1 on C, which finds the one number nobody has published.
+
 **[The menu's tree](docs/MENU.md), built 2026-12-23 (dani asked).** Nine roots, one file for
 every frontend, simple settings as rows instead of apps, home tiles a person can change, and
 favorites of any kind. In build 17 on A, its check still owed ([M1](docs/HANDHELD_CHECKS.md)). The release
