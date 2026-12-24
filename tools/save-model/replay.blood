@@ -129,6 +129,7 @@ pub fn refused(count: u32, how: u8, loud: bool) -> u32 {
         if how == 6u8 { r.read_ram = false }
         if how == 7u8 { r.copy_first = false }
         if how == 8u8 { r.late_kept = false }
+        if how == 9u8 { r.refused_copy = false }
         let at = follow(r, log, loud && n < 6u32)
         if at < log.len() / 16u64 {
             n += 1u32
