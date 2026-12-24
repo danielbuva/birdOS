@@ -56,6 +56,10 @@ and the next start can't use the copy in RAM, which is older than that save. Not
 too, so the runs hid it until the small player ran without that line. The copy now goes to a slot, and the next state is saved
 (`bird_state_refused()`). It is in RetroArch and in the small player.
 
+**Each further start copied it to one more slot (fixed, on a branch until build 20 is frozen).** The search began above the newest slot, and exFAT
+rounds a file's date down to 10 ms, so a copy from RAM never looked like the one on the card. That cost space, not a save. The test's card
+rounds dates now too. The model does not count slots.
+
 The small player's own faults, found by reading it beside RetroArch's code, each with a test in `test-app-player.py`: ten seconds after an older
 slot was loaded it wrote that slot's battery save over the newer one; a restart in the game lifted the protection of a state that could not be moved;
 ALL SETTINGS lost the moment while a state was protected that way. A request to end while it waits to become RetroArch was lost; that one has no test.

@@ -37,11 +37,20 @@ static ssize_t sim_write(int fd, const void *data, size_t n) { step(); return wr
 static int sim_rename(const char *a, const char *b) { step(); return rename(a, b); }
 static int sim_unlink(const char *a) { step(); return unlink(a); }
 static int sim_fsync(int fd) { (void)fd; step(); return 0; }
+/* The card is exFAT, which keeps 10 ms of a date. */
+static int sim_futimens(int fd, const struct timespec at[2])
+{
+   struct timespec t[2] = { at[0], at[1] };
+   t[0].tv_nsec -= t[0].tv_nsec % 10000000;
+   t[1].tv_nsec -= t[1].tv_nsec % 10000000;
+   return futimens(fd, t);
+}
 static int sim_usleep(unsigned us) { (void)us; return 0; }   /* nobody else gets a turn */
 #define write sim_write
 #define rename sim_rename
 #define unlink sim_unlink
 #define fsync sim_fsync
+#define futimens sim_futimens
 #define usleep sim_usleep
 
 /* ---- What RetroArch gives them ---- */
@@ -290,12 +299,14 @@ int main(void)
    assert(leave(2, 'e', 0, false, false) == 74);
    assert(access(game, F_OK) && resumes() == 'e' && "the closing state stays in RAM");
 
-   /* A start can't use the copy in RAM. It goes to a slot, once, and nothing on the
+   /* A start can't use the copy in RAM. It goes to a slot, once, also when the next start
+    * begins its search above that slot or the player has saved since, and nothing on the
     * card stands in the way of the next state. */
    fresh();
    assert(!leave(1, 'f', 0, true, false));
    fail_writer(1);
    assert(bird_state_refused(game, 1) == 1 && bird_state_refused(game, 1) == 1);
+   assert(bird_state_refused(game, 2) == 1 && bird_state_refused(game, 9) == 1);
    assert(!system("cmp card/game.state1 run/unsaved-*1/0.data && test $(ls card | wc -l) = 1"));
    assert(!leave(2, 'g', 0, false, false) && resumes() == 'g');
    puts("commit: ok");
