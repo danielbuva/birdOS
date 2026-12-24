@@ -273,17 +273,28 @@ shrunk to half and less, and the fade between copies of a texture, where the lar
 **Build the exact core from an empty tree with `HAVE_THR_AL=1`.** One built first without it still takes the name
 `angrylion` and answers with Glide64. The check now refuses such a core.
 
+## Lists without a graphics program
+
+A few games write a list's place into the drawing chip's own registers and sleep until its signal comes. glN64 compared the
+places of those registers instead of what is in them and skipped every such list, the core passed the signal on only for
+a renderer we don't ship, and the picture was shown only after an ordinary list.
+[check-n64-direct.py](../../cloud/check-n64-direct.py) gives nine, each after the signal of the one before: none of the three
+renderers showed one, with [parallel-direct.patch](../../system/parallel-direct.patch) all do. It may be why Harvest Moon 64 waits
+for a signal with glN64, which C has to show.
+
 ## Any numbers a game may send
 
 [check-n64-memory.py](../../cloud/check-n64-memory.py) puts random commands between ordinary ones and runs the renderer
 under AddressSanitizer, which stops at the first byte outside its memory. Of 100 runs with Nintendo's usual program 17
 stopped before [parallel-memory.patch](../../system/parallel-memory.patch), of 100 with its program for flat pictures 58.
-With the patch none of 2,590 does, with the names of the twelve cartridges glN64 treats in ways of its own among them. GLideN64 reads a little past the texture memory in some runs, and Glide64 leaves its
+With the patch none of 2,590 does, nor any of 400 with lists of the kind above, with the names of the twelve cartridges glN64 treats in ways of its own among them. GLideN64 reads a little past the texture memory in some runs, and Glide64 leaves its
 memory in 9 of 120 and can hang on odd flat pictures. Only the few games in the list use them, and those tried on C did not crash.
 
 One fault stayed inside the console's memory, where no such check sees it: the blocks of Ogre Battle 64's film were
-written twice as large as they are, over the game's own data behind the picture. That is the likely reason for the crash
-on C 44 seconds after the start. "Blocks of a film" in [check-n64-sprites.py](../../cloud/check-n64-sprites.py) shows it.
+written twice as large as they are, over the game's own data behind the picture. "Blocks of a film" in
+[check-n64-sprites.py](../../cloud/check-n64-sprites.py) shows it. It fits both crashes on C, 44 and 46 seconds after the start:
+in the second the renderer read a sprite whose rows were 51,367 words long, as two bytes of the film's picture in its
+place would make them, and ran out of its memory while it summed 166 MB. A row now keeps the nine bits the chip has, and the sum ends with the texture memory.
 Yoshi's Story has a way of its own as well: glN64 took every rectangle of the game for a copy in memory and drew none.
 Only those into a picture with a byte for each point are ("a second picture" in the same check).
 

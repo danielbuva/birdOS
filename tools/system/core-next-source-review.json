@@ -346,6 +346,7 @@
       "tools/system/parallel-backgrounds.patch",
       "tools/system/parallel-colours.patch",
       "tools/system/parallel-commands.patch",
+      "tools/system/parallel-direct.patch",
       "tools/system/parallel-drawing.patch",
       "tools/system/parallel-files.patch",
       "tools/system/parallel-gamma.patch",
