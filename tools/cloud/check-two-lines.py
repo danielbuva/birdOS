@@ -6,11 +6,15 @@ usage: check-two-lines.py [--only NAME,...] [--forms NAME,...] [--times N] [--ke
 Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
 programs, release loader and hooks, on the same card in these forms: one (today's), both
 (both lines), pack (bird.sqfs), pack-both, and pack-shell, where the native check is
-missing and the shell has to check and mount the pack. SYSTEM is a small stand-in whose PID 1 reports what it finds.
+missing and the shell has to check and mount the pack. -tables adds bird-tables (early-tables.c),
+which asks for SYSTEM's folder lists early. SYSTEM is a small stand-in with lists as long
+as the real one's, whose PID 1 reports what it finds.
 All have to arrive with the same mounts. A damaged release, and every step of
 the data partition that can fail, has to stop all with the same reason, with
-nothing left mounted and PID 1 never started. --times compares the marks
-of N starts each, with the emulated card's own speed. They show order and
+nothing left mounted and PID 1 never started. Each of these is a card's first start,
+with the full check of BIRD. --times compares the marks and the card's reads
+of N starts each, with the emulated card's own speed: ordinary starts, after
+a first one, or with --first the first ones. They show order and
 a rough gain, not the handheld's times. --late starts them from the card through
 bird-boot, which leaves while the early archive still arrives: IMAGE then needs
 late_archive=1, and DIRECTORY is what kernel/bird-boot/build.sh made for sector 384.
@@ -47,6 +51,7 @@ MIB, RELEASE = 1 << 20, "two-lines-test"
 BOOT_AT, BOOT_SIZE, DATA_SIZE = 16*MIB, 128*MIB, 112*MIB
 BUILDER, LOCAL = ROCK/"build-stock-root-early-initramfs.sh", ROCK/"build-bird-local-binary.sh"
 INIT_SHA = "3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48"
+LISTED = 6000
 STORAGE = "Bird/system/ROCKNIX-STORAGE"
 
 FILL = """#!/usr/bin/busybox sh
@@ -60,7 +65,11 @@ sync; poweroff -f
 PID1 = """#!/usr/bin/busybox sh
 export PATH=/usr/bin:/usr/sbin
 echo "bird-handoff mark=pid1" >/dev/kmsg
+# The real start opens programs all over SYSTEM. So does this.
+for i in 3 9 14 21 26 33 38 41 47 52 55 59; do for f in /usr/share/lists/$i/a*; do [ -f "$f" ]; done; done
+echo "bird-handoff mark=lists" >/dev/kmsg
 exec >/dev/ttyS0 2>&1
+echo "CARD $(cat /sys/block/mmcblk0/stat)"
 echo "PID1 $$"
 while read -r id parent dev root at options rest; do echo "MOUNT $at $root $options ${rest#* - }"; done </proc/self/mountinfo
 [ -f /storage/marker ] && [ -f /storage/roms/game ] && [ -f /storage/media/film ] && [ -f /run/bird-data/ROMS/game ] && echo FOLDERS
@@ -104,6 +113,9 @@ def archive(tree):
 
 
 class Bench:
+    more = "printk.time=1 printk.devkmsg=on"  # On Linux's command line, for the marks.
+    end = r"^(END|FILLED)\r?$|reboot: "
+
     def __init__(self, work, args):
         self.work, self.args = work, args
         self.early()
@@ -171,11 +183,18 @@ class Bench:
             path.chmod(0o755)
         self.initrd = self.work/"initrd"
         self.initrd.write_bytes(archive(root))
+        self.tables = self.work/"initrd-tables"
+        run("aarch64-linux-gnu-gcc", *flags, ROOT/"tools/system/early-tables.c", "-o", root/"usr/sbin/bird-tables")
+        self.tables.write_bytes(archive(root))
+        (root/"usr/sbin/bird-tables").unlink()
         # The shell's own lines stand in for both programs.
         for name in ("bird-release-verify", "bird-hand-over"):
             (root/"opt/bird"/name).rename(self.work/name)
         self.shell = self.work/"initrd-shell"
         self.shell.write_bytes(archive(root))
+
+    def archive_for(self, form):
+        return self.shell if "shell" in form else self.tables if "tables" in form else self.initrd
 
     def system(self):
         root = self.work/"system"
@@ -190,6 +209,9 @@ class Bench:
         (root/"usr/lib/kernel-overlays/base/lib/modules/7.0.11").mkdir(parents=True)
         put(root, "usr/sbin/kernel-overlays-setup", "#!/bin/sh\necho script >/run/overlays-script\n", 0o755)
         put(root, "usr/lib/systemd/systemd", PID1, 0o755)
+        # About 250 KB of lists, as in the real one. Names don't pack.
+        for i in range(LISTED):
+            put(root, f"usr/share/lists/{i % 60}/{hashlib.sha256(b'%d' % i).hexdigest()}")
         run("mksquashfs", root, self.work/"SYSTEM", "-quiet", "-no-progress", "-comp", "gzip", "-all-root", stdout=subprocess.DEVNULL)
 
     def card(self, name, form, change):
@@ -201,9 +223,9 @@ class Bench:
         bird = card/"bird"
         bird.mkdir(parents=True)
         for file in RUNTIME_FILES:
-            shutil.copy(STOCK/file, bird/file)
+            shutil.copy(self.programs.get(file, STOCK/file), bird/file)
         for file in ("bird-launcher", "bird-pidwait", "bird-fixed-controls", "bird-kiosk"):
-            shutil.copy(self.work/"early/opt/bird/bird-launcher", bird/file)
+            shutil.copy(self.programs.get(file, self.work/"early/opt/bird/bird-launcher"), bird/file)
         put(bird, "launcher-base.xrgb", bytes(852848))
         put(bird, "bird-device-contract.tsv", "contract\n")
         hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
@@ -289,7 +311,7 @@ class Bench:
         console.unlink(missing_ok=True)
         more = ["-icount", "shift=0"] if slow else []
         line = (f"quiet boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release={RELEASE} panic=5 fbcon=map:1 "
-                "vt.global_cursor_default=0 pty.legacy_count=0 8250.nr_uarts=2 console=ttyS0,115200")
+                "vt.global_cursor_default=0 pty.legacy_count=0 8250.nr_uarts=2 console=ttyS0,115200 "+self.more)
         first = self.late(image, initrd, line) if self.args.late and initrd.name != "fill.gz" else \
             ["-kernel", self.args.image, "-initrd", initrd, "-dtb", self.args.dtb, "-append", line]
         command = [self.args.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-monitor", "none",
@@ -302,7 +324,7 @@ class Bench:
         while time.monotonic() < until and done.poll() is None:
             time.sleep(0.5)
             text = console.read_text(errors="replace") if console.exists() else ""
-            if re.search(r"^(END|FILLED)\r?$|reboot: ", text, re.M):
+            if re.search(self.end, text, re.M):
                 time.sleep(1)
                 break
         done.kill()
@@ -351,7 +373,7 @@ def cut(card):
 
 
 DAMAGED = "runtime checksum mismatch: bird/supervisor.sh", "runtime checksum mismatch: bird.sqfs"
-FORMS = ("one", "both", "pack", "pack-both", "pack-shell")
+FORMS = ("one", "both", "pack", "pack-both", "pack-shell", "tables", "pack-tables", "pack-both-tables")
 CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
     "own-firmware": (lambda card, data: own_firmware(data/STORAGE), None),
@@ -391,6 +413,9 @@ def marks(text):
     found = {}
     for at, name in re.findall(r"^LOG \[ *([0-9.]+)\] bird-(?:init|handoff) (?:step|release|mark|data_line)=(\S+)", text, re.M):
         found.setdefault(name, float(at)*1000)
+    card = re.search(r"CARD +(\d+) +\d+ +(\d+)", text, re.M)
+    if card:
+        found["card reads"], found["card KB"] = int(card[1]), int(card[2])/2
     return found
 
 
@@ -405,6 +430,7 @@ def main():
     parser.add_argument("--only")
     parser.add_argument("--forms", default=",".join(FORMS))
     parser.add_argument("--times", type=int, default=0)
+    parser.add_argument("--first", action="store_true")
     parser.add_argument("--keep", type=Path)
     parser.add_argument("--late", type=lambda x: Path(x).resolve())
     for name in ("qemu", "image", "dtb", "busybox", "dosfstools", "scripts"):
@@ -421,7 +447,7 @@ def main():
             seen = {}
             def one(form):
                 image = bench.card(f"{name}-{form}", form, change)
-                text = bench.start(image, bench.shell if form.endswith("shell") else bench.initrd, 120)
+                text = bench.start(image, bench.archive_for(form), 120)
                 return form, image, text, bench.left(image)
             with concurrent.futures.ThreadPoolExecutor(min(len(forms), os.cpu_count())) as pool:
                 started = list(pool.map(one, forms))
@@ -445,17 +471,21 @@ def main():
                 print(f"FAIL {name}: not the same mounts", *(f"  {k:10} {v}" for k, v in seen.items()), sep="\n")
                 failed.append(name)
         if args.times:
-            table = {}
-            for form in forms:
+            def measure(form):
                 image = bench.card(f"time-{form}", form, lambda card, data: None)
+                if not args.first:
+                    bench.start(image, bench.archive_for(form), 120)
                 runs = []
                 for _ in range(args.times):
                     run("cp", "--sparse=always", image, image.with_name("run"))
-                    runs.append(marks(bench.start(image.with_name("run"), bench.shell if form.endswith("shell") else bench.initrd, 600, slow=True)))
-                table[form] = {k: statistics.median(r[k] for r in runs) for k in runs[0] if all(k in r for r in runs)}
-            print(f"{'mark, ms':24}" + "".join(f"{x:>11}" for x in forms))
+                    runs.append(marks(bench.start(image.with_name("run"), bench.archive_for(form), 600, slow=True)))
+                return {k: statistics.median(r[k] for r in runs) for k in runs[0] if all(k in r for r in runs)}
+            # The clock counts instructions, so starts beside each other don't change it.
+            with concurrent.futures.ThreadPoolExecutor(min(len(forms), os.cpu_count())) as pool:
+                table = dict(zip(forms, pool.map(measure, forms)))
+            print(f"{'mark, ms':24}" + "".join(f"{x:>17}" for x in forms))
             for key in dict.fromkeys(k for x in table.values() for k in x):
-                print(f"{key:24}" + "".join(f"{table[x][key]:11.1f}" if key in table[x] else "          -" for x in forms))
+                print(f"{key:24}" + "".join(f"{table[x][key]:17.1f}" if key in table[x] else "                -" for x in forms))
         print("PASS" if not failed else "FAILED: "+", ".join(failed))
         sys.exit(bool(failed))
 
