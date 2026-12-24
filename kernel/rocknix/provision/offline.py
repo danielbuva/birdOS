@@ -1346,8 +1346,14 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
                     root = doomed
                     sync_volume(data)
                 retire(root, present, checkpoint, tree)
-        else:
-            require(not any(os.path.lexists(r) for r in roots), "undescribed build trees")
+        else:  # A cut between its two halves, so nothing can start it or go back to it.
+            if os.path.lexists(roots[1]):
+                doomed = roots[1].with_name(f".{name}.deleting")
+                os.rename(roots[1], doomed)
+                sync_volume(data)
+                clear(doomed)
+            clear(roots[0])
+            sync_volume(flash)
         for path in files:
             scratch = path.with_name(SCRATCH)
             os.replace(path, scratch)
