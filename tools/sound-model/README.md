@@ -28,7 +28,7 @@ no output is silent after a wake, headphones and speaker never play together. Ev
 
 **The small player** ([apps/player](../../apps/player/README.md), off) opens the codec itself, after `bird-gain release`. A sound service
 that died during its game found the codec taken and had no speaker until the next start. Since 2026-12-24 the player holds
-`/run/bird-player.sound` locked beside the codec, and a new service waits for that. Host only, on no unit.
+`/run/bird-player.sound` locked beside the codec, and a new service waits for that. Host, and the lock in the emulated machine (`apps/player/guest`), on no unit.
 
 Run it like the [others](../power-model/README.md#run-it). A second on four cores.
 
