@@ -319,7 +319,8 @@
       "tools/system/mgba-arrive.patch",
       "tools/system/mgba-bank.patch",
       "tools/system/mgba-fast.patch",
-      "tools/system/mgba-settle.patch"
+      "tools/system/mgba-settle.patch",
+      "tools/system/mgba-small-save.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8"
