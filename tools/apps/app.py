@@ -111,7 +111,9 @@ def parse(text, packed=False):
              or folder.split("/")[0] == "PHOTOS",
              f"folder must be PHOTOS or inside CREATE, LISTEN, READ, WATCH, PHOTOS or ROMS: {folder}")
     for folder, in app["opens"]:
-        need(any(folder == f or folder.startswith(f + "/") for f, in app["folder"]) and not folder.startswith("ROMS/"),
+        # A music player may take all of Listen; an app named earlier in the alphabet keeps its folder.
+        need(any(folder == f or folder.startswith(f + "/") for f, in app["folder"]) and not folder.startswith("ROMS/")
+             or folder == "LISTEN" and any(f.startswith("LISTEN/") for f, in app["folder"]),
              f"opens needs one of the app's own media folders: {folder}")
         inside(folder)
     names = {}
