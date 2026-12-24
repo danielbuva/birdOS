@@ -27,8 +27,13 @@ static bool BirdKeepPoint(const std::string &path, unsigned slots,
     struct stat st;
     if (slots) {
         to = stem + "_" + std::to_string(slots - 1) + ".ppst";
-        if (!lstat(to.c_str(), &st) || errno != ENOENT)
+        if (!lstat(to.c_str(), &st)) {
+            if (bird_save_same(path.c_str(), to.c_str()))
+                return true;    // copied by a run that was cut
             to.clear();
+        } else if (errno != ENOENT) {
+            to.clear();
+        }
     }
     if (to.empty())
         to = stem + "_kept.ppst";

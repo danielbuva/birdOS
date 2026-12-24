@@ -674,15 +674,22 @@ static int bird_state_slot(const char *path, int bound, bool copy,
          slot += bound < 0 ? -1 : 1)
    {
       snprintf(name, sizeof(name), "%.*s%d", (int)(n - 5), path, slot);
-      if (!lstat(name, &st))
-         continue;
-      if (errno != ENOENT)
-         return -1;
       snprintf(image, sizeof(image), "%s.png", name);
-      if (!lstat(image, &st))
-         continue;
-      if (errno != ENOENT || (copy ? !bird_save_copy(path, name, note) : rename(path, name)))
-         return -1;
+      if (!lstat(name, &st))
+      {
+         /* Copied by a run that was cut: this slot, not one more. */
+         if (!copy || !bird_save_same(path, name))
+            continue;
+      }
+      else
+      {
+         if (errno != ENOENT)
+            return -1;
+         if (!lstat(image, &st))
+            continue;
+         if (errno != ENOENT || (copy ? !bird_save_copy(path, name, note) : rename(path, name)))
+            return -1;
+      }
       snprintf(name, sizeof(name), "%s.png", path);
       if (!lstat(name, &st) && S_ISREG(st.st_mode))
          rename(name, image);
