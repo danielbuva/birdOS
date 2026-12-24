@@ -10,6 +10,7 @@ test "attach, background keeps the gate" { attaching("attach, background keeps t
 test "attach, one lock" { attaching("attach, one lock", .{ own_locks: false }, Expect.Unsafe) }
 test "attach, one try" { attaching("attach, one try", .{ tries: 1u8 }, Expect.Unsafe) }
 test "attach, delete without the lock" { attaching("attach, delete without the lock", .{ delete_locks: false }, Expect.Unsafe) }
+test "attach, delete before the save" { attaching("attach, delete before the save", .{ saves_first: false }, Expect.Unsafe) }
 test "attach, background finishes first" { attaching("attach, background finishes first", .{ ends_now: false }, Expect.Unsafe) }
 
 test "card, both emulators" { card("card, both emulators", .{}, true) }
