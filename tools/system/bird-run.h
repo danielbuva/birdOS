@@ -358,7 +358,8 @@ static bool request_parts(const struct game *g)
     const char *name = !strcmp(g->tuple->program, "koreader") ? "koreader" :
                        !strcmp(g->tuple->program, "ppsspp") ? "ppsspp" :
                        !strcmp(g->tuple->program, "drastic") ? "ds" :
-                       !strcmp(g->tuple->core, "fbneo") || !strcmp(g->tuple->core, "mame2003_plus") ? "arcade" : NULL;
+                       !strcmp(g->tuple->core, "fbneo") || !strcmp(g->tuple->core, "mame2003_plus") ? "arcade" :
+                       !strcmp(g->tuple->core, "scummvm") ? "scummvm" : NULL;
     if (!name)
         return true;
     int result = part_ready(name);

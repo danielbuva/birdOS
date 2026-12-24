@@ -24,7 +24,7 @@ The app store is still off on `main`, so no app row shows there yet. The alpha s
 
 | Row | Seen how | Only a handheld or a person can show |
 | --- | --- | --- |
-| Play > Systems, game lists, favorites | Emulated | That each system's games run. A game that fails, for example for a missing BIOS, goes back to the menu and no message for it was found in the code |
+| Play > Systems, game lists, favorites | Emulated | That each system's games run. A missing BIOS now shows the file's name (in no build, not tried on a handheld); other failures still go back to the menu without a message |
 | Play > Ports > Installed, PortMaster | Rows emulated, what PortMaster does: tests | PortMaster with and without Wi-Fi (checks 12, B36) |
 | Play > Together | Screen driven on a computer | Everything over the air: [N1 to N11](NETPLAY.md#on-a-handheld), needs two units |
 | Listen, Read, Watch | Listen emulated. Read and Watch: that they light up with files | Music, a book and a film each open (check 16) |
@@ -42,7 +42,7 @@ The app store is still off on `main`, so no app row shows there yet. The alpha s
 | Sleep > Auto sleep, Off after, Resume game | Emulated | B37 |
 | Network > Wi-Fi | Emulated without a radio: says it could not look, B goes back | Joining (check 7). One join on one unit so far |
 | Network > Bluetooth | Tests | Nobody has paired a controller on a handheld |
-| System > Language | Row emulated. The guest had no translation files | M5. No native speaker has read Spanish or Portuguese |
+| System > Language | Row emulated. The guest had no translation files; its screen (A) is host-tested only | M5. No native speaker has read Spanish or Portuguese |
 | System > RAM reserve | Emulated | |
 | System > Problem report | Emulated screen, tests. Saved once on C | |
 | Quit > Sleep, Restart, Shutdown | Rows emulated | Each does it (checks 14 to 17) |

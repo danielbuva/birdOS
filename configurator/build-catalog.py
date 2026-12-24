@@ -35,7 +35,7 @@ PRUNE_TOOL = ROOT / "kernel/rocknix/system-prune.py"
 PRUNE_POLICY = ROOT / "kernel/rocknix/system-prune.tsv"
 
 ARCADE = {"ATOMISWAVE", "CPS1", "CPS2", "CPS3", "FBNEO", "HBMAME", "MAME", "NAOMI", "NEOGEO"}
-COMPUTERS = {"AMIGA", "C64", "CPC", "TIC80", "ZXS"}
+COMPUTERS = {"AMIGA", "C64", "CPC", "SCUMMVM", "TIC80", "ZXS"}
 # Systems whose core cannot run without user-supplied BIOS files.
 BIOS = {
     "ATARIST": ["tos.img"],
@@ -57,12 +57,13 @@ BIOS = {
 }
 # Systems wired up after the first device-tested set. They show an "untested"
 # pill until a device run confirms launch, input, audio, save and exit.
-UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "ARDUBOY", "ATARI800", "ATARIST", "C64", "CAVESTORY", "CHANNELF", "CHIP8", "COLECO", "CPC", "DOOM", "INTV", "LYNX", "MEGADUCK", "MS", "NEOCD", "NEOGEO", "NGP", "ODYSSEY2", "PCECD", "POKEMINI", "PS", "QUAKE", "SATURN", "SEGACD", "SEGAPICO", "SG1000", "SGB", "SUPERGRAFX", "SUPERVISION", "TIC80", "UZEBOX", "VB", "VECTREX", "VIRCON32", "WASM4", "WS", "X68000", "ZX81", "ZXS"}
+UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "ARDUBOY", "ATARI800", "ATARIST", "C64", "CAVESTORY", "CHANNELF", "CHIP8", "COLECO", "CPC", "DOOM", "INTV", "LYNX", "MEGADUCK", "MS", "NEOCD", "NEOGEO", "NGP", "ODYSSEY2", "PCECD", "POKEMINI", "PS", "QUAKE", "SATURN", "SCUMMVM", "SEGACD", "SEGAPICO", "SG1000", "SGB", "SUPERGRAFX", "SUPERVISION", "TIC80", "UZEBOX", "VB", "VECTREX", "VIRCON32", "WASM4", "WS", "X68000", "ZX81", "ZXS"}
 # Honest per-system notes, shown instead of the generic core line.
 NOTES = {
     "ATARIST": "Hatari. Needs a TOS ROM (tos.img); the free EmuTOS works as one.",
     "CAVESTORY": "NXEngine. Copy the free game's folder here, with Doukutsu.exe in it.",
     "DOOM": "PrBoom. Copy a WAD here, for example the free Freedoom.",
+    "SCUMMVM": "ScummVM. One folder per game, with a Name.scummvm file in it that holds the game ID.",
     "QUAKE": "TyrQuake. Copy the game's id1 folder here.",
     "PS": "PCSX ReARMed with its ARM64 dynarec. A real BIOS (scph1001.bin) is optional.",
     "SATURN": "YabaSanshiro. Honest warning: the H700 is too slow for most Saturn games; some 2D games are playable, 3D ones mostly are not.",

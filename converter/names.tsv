@@ -25,6 +25,7 @@ system	HBMAME	.zip
 system	INTV	.zip .int	intellivision
 system	LYNX	.zip .lnx	atarilynx|atari lynx
 system	ATARIST	.st .msa .stx .dim .ipf .m3u .zip	atari st|atari-st
+system	SCUMMVM	.scummvm	scumm
 system	CAVESTORY	.exe	cave story
 system	CHANNELF	.bin .rom .chf .zip	channel f|fairchild
 system	CHIP8	.ch8 .sc8 .xo8 .hc8 .zip	chip-8|chip 8|chai|schip

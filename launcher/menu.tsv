@@ -86,7 +86,6 @@ manage.players	PLAYERS	open	players
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
 manage.system.gamelanguage	USE IN GAMES	setting	game-language
-manage.system.morelanguages	MORE LANGUAGES	later
 manage.system.lock	LOCK MODE	setting	lock-mode
 manage.system.code	UNLOCK CODE	setting	lock-code
 manage.system.information	INFORMATION	page

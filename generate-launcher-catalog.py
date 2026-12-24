@@ -71,6 +71,7 @@ SYSTEMS = (
     System("INTV", "INTELLIVISION", (".zip", ".int"), "RETROARCH", "freeintv_libretro.so"),
     System("LYNX", "ATARI LYNX", (".zip", ".lnx"), "RETROARCH", "handy_libretro.so"),
     System("ATARIST", "ATARI ST", (".st", ".msa", ".stx", ".dim", ".ipf", ".m3u", ".zip"), "RETROARCH", "hatari_libretro.so"),
+    System("SCUMMVM", "SCUMMVM", (".scummvm",), "RETROARCH", "scummvm_libretro.so"),
     System("CAVESTORY", "CAVE STORY", (".exe",), "RETROARCH", "nxengine_libretro.so"),
     System("CHANNELF", "CHANNEL F", (".bin", ".rom", ".chf", ".zip"), "RETROARCH", "freechaf_libretro.so"),
     System("CHIP8", "CHIP-8", (".ch8", ".sc8", ".xo8", ".hc8", ".zip"), "RETROARCH", "jaxe_libretro.so"),

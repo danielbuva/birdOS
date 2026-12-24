@@ -279,6 +279,7 @@ static void key(u16 code, s32 value) {
 }
 static void done(void) { _exit(0); }
 static void press_a(void) { key(BTN_EAST, 1); key(BTN_EAST, 0); }
+static void press_right(void) { key(BTN_DPAD_RIGHT, 1); key(BTN_DPAD_RIGHT, 0); }
 static void press_b(void) { key(BTN_SOUTH, 1); key(BTN_SOUTH, 0); }
 static void press_down(void) { key(BTN_DPAD_DOWN, 1); key(BTN_DPAD_DOWN, 0); }
 static void press_menu(void) { key(BTN_MODE, 1); key(BTN_MODE, 0); }
@@ -1461,13 +1462,13 @@ static void languages(void) {
     scenario = "languages";
     new_card();
     put_languages();
-    RUN(0, {6000, in_english}, {6001, at_language}, {6002, english_row}, {6003, press_a}, {6004, spanish_row},
+    RUN(0, {6000, in_english}, {6001, at_language}, {6002, english_row}, {6003, press_right}, {6004, spanish_row},
         {6005, in_spanish}, {6006, saved_spanish}, {6007, press_b}, {6008, in_spanish}, {6009, press_b}, {6010, in_spanish},
         {6011, at_dimming}, {6012, press_a}, {6013, spanish_off}, {6014, in_spanish}, {6015, done});
     /* After an app it is right from the first picture, without asking the card. */
     RUN(ACTION_INPUT_TESTER, {6000, at_tester}, {6001, press_a});
-    RUN(0, {0, in_spanish}, {6000, in_spanish}, {6001, no_language_read}, {6002, at_language}, {6003, press_a},
-        {6004, in_brazil}, {6005, press_a}, {6006, in_english}, {6007, english_row}, {6008, nothing_saved}, {6009, done});
+    RUN(0, {0, in_spanish}, {6000, in_spanish}, {6001, no_language_read}, {6002, at_language}, {6003, press_right},
+        {6004, in_brazil}, {6005, press_right}, {6006, in_english}, {6007, english_row}, {6008, nothing_saved}, {6009, done});
     RUN(ACTION_INPUT_TESTER, {6000, at_tester}, {6001, press_a});
     RUN(0, {0, in_english}, {6000, no_language_read}, {6001, done});
     /* A cold start draws first and asks the card behind the picture. */
@@ -1488,15 +1489,23 @@ static void languages(void) {
         else if (damage == 1U) f->size = 100U; /* cut inside the menu.s part */
         else f->name[0] = 0;
         restart();
-        RUN(0, {6000, in_english}, {6001, at_language}, {6003, press_a}, {6004, in_brazil}, {6005, done});
+        RUN(0, {6000, in_english}, {6001, at_language}, {6003, press_right}, {6004, in_brazil}, {6005, done});
     }
     /* With no file on the card there is only English. */
     f = find("language", 0);
     f->name[0] = 0;
     find("pt.birdlang", 0)->name[0] = 0;
     restart();
-    RUN(0, {6000, at_language}, {6001, press_a}, {6002, english_row}, {6003, in_english},
+    RUN(0, {6000, at_language}, {6001, press_right}, {6002, english_row}, {6003, in_english},
         {6004, nothing_saved}, {6005, done});
+    /* A opens the screen (bird-store languages); whatever it chose is read on
+     * the way back. */
+    put_languages();
+    restart();
+    RUN(ACTION_OPEN_APP, {6000, at_language}, {6001, press_a});
+    expect(holds("bird-launch-request", "languages\n"), "not the Language screen");
+    put("language", "pt");
+    RUN(0, {0, in_brazil}, {6000, in_brazil}, {6001, done});
     printf("ok - the menu changes its language at once, and an odd language file changes nothing\n");
 }
 

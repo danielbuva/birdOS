@@ -262,7 +262,7 @@ retroarch_direct() {
 	RAD_OUTPUT=$RAD_ROOT/var/log/exec.log
 
 	case "$RAD_CORE" in freej2me*|easyrpg*) return 64 ;; esac
-	case "$RAD_PLATFORM" in atomiswave|scummvm) return 64 ;; esac
+	case "$RAD_PLATFORM" in atomiswave) return 64 ;; esac
 	case "$RAD_ROM" in *.sh) return 64 ;; esac
 	[ -r "$RAD_SYSTEM_CFG" ] && [ -r "$RAD_CONFIG" ] || return 64
 	# Per-game bezels are looked up by ROM name.
@@ -1210,6 +1210,42 @@ stop_sway() {
 	publish_runner_state 1 || :
 	resource_unlock
 	return 1
+}
+
+# A core that can't start without a BIOS file the card lacks only drops back to
+# the menu. Name the file instead. Only cores that refuse to start are listed, and
+# any one of the names a core accepts is enough, so no game that would run is held.
+bios_any() {
+	local file
+	for file; do
+		[ ! -e "${BIRD_BIOS_DIR:-/storage/roms/bios}/$file" ] || return 0
+	done
+	return 1
+}
+
+missing_bios() {
+	BIOS_NEEDED=
+	case "$BIRD_CORE" in
+		hatari) bios_any tos.img || BIOS_NEEDED='tos.img' ;;
+		px68k)
+			bios_any keropi/iplrom.dat keropi/iplrom30.dat keropi/iplromco.dat keropi/iplromxv.dat &&
+				bios_any keropi/cgrom.dat keropi/cgrom.tmp || BIOS_NEEDED='keropi/iplrom.dat and keropi/cgrom.dat' ;;
+		o2em) bios_any o2rom.bin c52.bin g7400.bin jopac.bin || BIOS_NEEDED='o2rom.bin' ;;
+		freechaf)
+			bios_any sl31253.bin sl90025.bin && bios_any sl31254.bin || BIOS_NEEDED='sl31253.bin and sl31254.bin' ;;
+		freeintv) bios_any exec.bin && bios_any grom.bin || BIOS_NEEDED='exec.bin and grom.bin' ;;
+		handy) bios_any lynxboot.img || BIOS_NEEDED='lynxboot.img' ;;
+		gearcoleco) bios_any colecovision.rom || BIOS_NEEDED='colecovision.rom' ;;
+		beetle_pce_fast)
+			case "$CONTENT" in
+				*.[cC][uU][eE]|*.[cC][hH][dD]|*.[cC][cC][dD]|*.[mM]3[uU])
+					bios_any syscard3.pce syscard2.pce syscard1.pce gexpress.pce || BIOS_NEEDED='syscard3.pce' ;;
+			esac ;;
+		genesis_plus_gx|picodrive)
+			[ "$BIRD_PLATFORM" != segacd ] ||
+				bios_any bios_CD_U.bin bios_CD_E.bin bios_CD_J.bin || BIOS_NEEDED='bios_CD_U.bin' ;;
+	esac
+	[ -n "$BIOS_NEEDED" ]
 }
 
 prepare_fmsx_bios() {
@@ -2240,6 +2276,7 @@ rocknix_tuple() {
 		/storage/roms/Ports/*)      printf '%s %s %s\n' ports portmaster portmaster ;;
 		/storage/roms/QUAKE/*)      printf '%s %s %s\n' quake retroarch tyrquake ;;
 		/storage/roms/SATURN/*)     printf '%s %s %s\n' saturn retroarch yabasanshiro ;;
+		/storage/roms/SCUMMVM/*)    printf '%s %s %s\n' scummvm retroarch scummvm ;;
 		/storage/roms/SEGACD/*)     printf '%s %s %s\n' segacd retroarch genesis_plus_gx ;;
 		/storage/roms/SEGAPICO/*)   printf '%s %s %s\n' segapico retroarch genesis_plus_gx ;;
 		/storage/roms/SG1000/*)     printf '%s %s %s\n' sg-1000 retroarch gearsystem ;;
@@ -2756,6 +2793,11 @@ run_selected() {
 		1|2|4|5)
 			[ -n "$BIRD_EMULATOR" ] || return 1
 			[ "$BIRD_CORE" != fmsx ] || prepare_fmsx_bios || return 1
+			if [ "$BIRD_EMULATOR" = retroarch ] && missing_bios; then
+				run_managed /usr/bin/bird-ask message 'BIOS FILE MISSING' \
+					"This game needs $BIOS_NEEDED in the bios folder on the card."
+				return 0
+			fi
 			local OWNED
 			unset BIRD_SAVE_TITLE
 			# A second card's game (docs/SECOND_CARD.md), or one that
