@@ -534,7 +534,9 @@ class Chooser(unittest.TestCase):
             self.upload(old)
             expect(self.page.locator("#plan-status")).to_contain_text("Couldn't open this file")
             self.page.evaluate("document.getElementById('plan-status').textContent = ''")
-        self.assertEqual(set(self.requests), {"index.html", "plans.js", "compose.js", "catalog.json", "menu.png", "logo.svg", "icon.svg"})
+        # The tab's icon is asked for only by some browsers, and some of the time.
+        self.assertEqual(set(self.requests) - {"icon.svg"},
+                         {"index.html", "plans.js", "compose.js", "catalog.json", "menu.png", "logo.svg"})
 
     def card(self, varied=False):
         """A made-up build: base, a cluster the page edits, and one part per choice."""
