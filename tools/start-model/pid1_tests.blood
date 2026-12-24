@@ -78,12 +78,6 @@ test "proposal: PipeWire when applications are ready, still after the views" {
     assert safe("pipewire late", r)
     assert live("pipewire late", r, 0u8)
 }
-test "proposal: readahead before coldplug" {
-    let r = plain(core_set())
-    r.readahead_first = true
-    assert safe("readahead first", r)
-    assert live("readahead first", r, 0u8)
-}
 
 test "what starts on something that failed" {
     for pair: u8 in 0..4u8 {
@@ -93,12 +87,13 @@ test "what starts on something that failed" {
         assert !safe("broken ${pair}", r)
     }
 }
-// readahead first: a readahead that hangs would hold the drivers back.
-test "proposal: a hung readahead, as today and first" {
-    let r = one(BIRD_READAHEAD, 1u8)
-    assert live("hung readahead today", r, 3u8)
-    r.readahead_first = true
-    assert !live("hung readahead first", r, 3u8)
+// Build 19: the coldplug waits for the first game's files. A read of them that
+// hangs holds the drivers back, one of the game played last does not.
+test "a hung readahead holds the drivers back, a hung last game does not" {
+    assert !live("hung readahead", one(BIRD_READAHEAD, 1u8), 3u8)
+    let r = one(BIRD_LAST_GAME, 1u8)
+    r.play = core_set() | bit(BIRD_LAST_GAME)
+    assert live("hung last game", r, 3u8)
 }
 
 // ---- Every `after` in the table, taken out one at a time ----
