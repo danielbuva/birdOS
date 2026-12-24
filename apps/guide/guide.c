@@ -82,10 +82,20 @@ static bool is_text(const char *name)
     return dot && (!strcasecmp(dot, ".txt") || !strcasecmp(dot, ".md"));
 }
 
+/* A build without the page drawer offers no file it couldn't show. */
+static bool can_draw(void)
+{
+    char name[PATH];
+    snprintf(name, sizeof(name), "%s/bird-page", env("BIRD_GUIDE_SHARE", GUIDE_SHARE));
+    return !access(env("BIRD_PAGE", name), X_OK);
+}
+
 static bool is_guide(const char *name)
 {
     const char *dot = strrchr(name, '.');
-    return is_text(name) || is_picture(name) || (dot && (!strcasecmp(dot, ".pdf") || !strcasecmp(dot, ".epub")));
+    if (is_text(name))
+        return true;
+    return (is_picture(name) || (dot && (!strcasecmp(dot, ".pdf") || !strcasecmp(dot, ".epub")))) && can_draw();
 }
 
 struct found { int count; char path[GUIDES][PATH]; };
@@ -133,7 +143,7 @@ static void guides_of(struct found *f, const struct game *g)
     f->count = 0;
     for (unsigned i = 0; i < 4; i++)
         if (snprintf(path, sizeof(path), "%s/%s.%s", g->folder, g->stem, beside[i]) < (int)sizeof(path) &&
-            !access(path, R_OK))
+            is_guide(path) && !access(path, R_OK))
             add(f, path);
     int first = f->count;
     snprintf(path, sizeof(path), "%s/READ/Guides", media());
@@ -243,9 +253,12 @@ enum action { NOTHING, SAVE, UP, DOWN, LEFT, RIGHT, SMALLER, BIGGER, BACKWARD, F
 /* Menu counts when it was pressed here: the chord that opened the guide is
  * still held, and letting it go must not close it again. */
 static bool menu_down;
+static bool leaving;            /* asked for the game while a list was up */
 
 static enum action next_action(bool unsaved)
 {
+    if (leaving)
+        return leaving = false, LEAVE_GAME;
     struct kit_event e = kit_wait(unsaved ? 600 : -1);
     if (e.type == KIT_TIME)
         return unsaved ? SAVE : NOTHING;
@@ -564,8 +577,18 @@ static int pick(const char *title, int count, int selected, const char *(*label)
     kit_help("A OPEN   B BACK");
     kit_list_draw(&list);
     for (;;) {
-        struct kit_event e = kit_wait_press(-1);
-        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+        struct kit_event e = kit_wait(-1);
+        if (e.type == KIT_PRESS && e.code == KIT_MENU)
+            menu_down = true;
+        if (e.type == KIT_QUIT || (e.type == KIT_RELEASE && e.code == KIT_MENU && menu_down) ||
+            (e.type == KIT_PRESS && e.code == KIT_Y && kit_held(KIT_MENU))) {
+            leaving = true;
+            menu_down = false;
+            return -1;
+        }
+        if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
+            continue;
+        if (e.type == KIT_PRESS && e.code == KIT_B)
             return -1;
         if (kit_list_event(&list, e))
             continue;
@@ -689,6 +712,7 @@ int guide_open(const char *path)
     char chosen[PATH] = "";
     if (!game_of(&g, path))
         return GUIDE_TO_MENU;
+    menu_down = leaving = false;
     guides_of(&f, &g);
     if (!f.count)
         return guide_find(path);
@@ -703,7 +727,7 @@ int guide_open(const char *path)
         else if (which < 0)
             which = 0;
         if (which < 0)
-            return GUIDE_TO_MENU;
+            return leaving ? GUIDE_TO_GAME : GUIDE_TO_MENU;
         if (strcmp(chosen, f.path[which])) {
             snprintf(chosen, sizeof(chosen), "%s", f.path[which]);
             remember('G', path, chosen);
@@ -713,6 +737,8 @@ int guide_open(const char *path)
             return result;
         /* START: another one, or fetch one */
         int row = pick("Guides", f.count + 1, which, other_name, &f);
+        if (leaving)
+            return GUIDE_TO_GAME;
         if (row == f.count)
             return guide_find(path);
         if (row >= 0)
