@@ -526,7 +526,30 @@ nothing. Its install could leave the whole kernel without an owner, and nothing 
 Every cut leaves the old or the new choice, with its archive whole. After an install that is cut between the new
 start file and the theme's, the new build starts with our menu, and the theme has to be chosen again.
 
-What the check can't show: a real card may lose what it only cached, or tear a sector.
+**A card that stores writes in another order.** Between two flushes a card with a cache of its own may store them as it likes, and a cut
+then loses any of them. `--shuffle` gives the guest such a card and looks at the cards with one or two of the writes since the last flush missing, or one stored
+before all others. It found that `syncfs`, which the updater used, never empties that cache on FAT and exFAT: the update as it was could publish a build with a damaged file.
+Now every step ends with `fsync` too. A's and C's cards tell Linux they have no such cache, so nothing changes there, and Linux skips the flush.
+On `main` for the build after 18 (guest, small builds, 2026-12-24):
+
+| Run | Cards looked at | Really started, twice each |
+| --- | ---: | ---: |
+| Install, one write missing or early | 6,042 | not started |
+| Install, up to two missing, a sample | 3,749 | not started |
+| Install on a BIRD full of holes | 7,945 | not started |
+| Install again after going back | 643 | 35 |
+| Go back, over USB, with L2+R2 | 51, 60 | 29, 34 |
+| Keep, delete the new build after going back | 193, 237 | 12, 12 |
+| L2+R2 repair, also with a theme | 2,582, 2,634 | 4, 4 |
+| Theme: choose, change, renew | 1,741, 1,677, 1,678 | 27, 29, 29 |
+| Theme: leave, with L2+R2 | 81, 60 | 30, 33 |
+| Theme: install, keep, go back | 7,329, 193, 72 | 56, 12, 28 |
+
+36,967 cards, and 374 of them started. Every one holds the old or the new build whole (after a cut in a repair, a start file that can be read), and installing or repairing again ends with the right files. From the worst cards of each step that `bird-update.py` or
+Themes can repeat, 120 new saves were made first, and all were kept. A file whose blocks are marked free can be left, but only
+the update's own temporary ones, which the next step moves away, and the rescue tool's log, which every start writes again.
+
+Not tried: three or more writes missing, a torn sector, and a card that says it stored what it did not.
 
 **A folder without blocks on BIRD.** When Linux removes a folder on FAT, the file table reaches the
 card before the folder that named it. After a cut between the two, one pass of `fsck.fat` turns it into
