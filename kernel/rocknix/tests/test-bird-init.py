@@ -66,6 +66,7 @@ USES = {
     "rocknix-automount": "userconfig",
     "powerstate": "rocknix-automount",
     "essway": "rocknix-automount",
+    "bird-first-game": "rocknix-automount",
     "rocknix-autostart": "userconfig rocknix-automount bird-dev seatd",
     "bluetooth": "dbus",
     "iwd": "dbus",

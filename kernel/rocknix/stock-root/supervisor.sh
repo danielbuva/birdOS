@@ -20,6 +20,8 @@ HANDOFF_ACTION=/run/bird/bird-launch-action
 EARLY_LOG=/run/bird/initramfs-launcher.log
 EARLY_PID=/run/bird/initramfs-launcher.pid
 PIDWAIT=/flash/bird/bird-pidwait
+FIRST_GAME=${BIRD_FIRST_GAME:-/run/bird/first-game}
+FIRST_GAME_OWNER=
 RELEASE_ID=v0.0.0-unbuilt
 LOG_DIR=/storage/bird-data/Bird/log
 LOG=$LOG_DIR/stock-root-supervisor.log
@@ -129,6 +131,11 @@ fi
 supervisor_signal() {
 	printf 'bird supervisor signal=%s uptime=' "$1"
 	uptime_now
+	# The first game is no child of ours. It still ends with us.
+	if [ -n "$FIRST_GAME_OWNER" ]; then
+		kill -TERM "${FIRST_GAME_OWNER% *}" 2>/dev/null
+		"$PIDWAIT" --wait-exact $FIRST_GAME_OWNER
+	fi
 	exit 0
 }
 trap 'supervisor_signal TERM' TERM
@@ -557,8 +564,38 @@ port_notice() {
 	rm -f "$PORT_NOTICE"
 }
 
+# A game chosen before this shell was there may run already, owned by
+# `bird-scope first` (tools/system/bird-first.h). One file name decides: we
+# open it with O_EXCL, the other links its record there. So a record means
+# that the game is not ours to start, only to wait for.
+first_game() {
+	set -C
+	{ : >"$FIRST_GAME"; } 2>/dev/null
+	set +C
+	if [ -s "$FIRST_GAME" ]; then
+		run_content "$REQUEST" first
+	else
+		run_content "$REQUEST"
+	fi
+}
+
+# The result of that game. Without one its owner died, which counts as killed.
+join_first_game() {
+	local pid= start= began= result= ignored
+	IFS=' ' read -r pid start began ignored <"$FIRST_GAME" || return 137
+	FIRST_GAME_OWNER="$pid $start"
+	printf 'bird first game owner=%s began=%s joined uptime=' "$pid" "$began"
+	uptime_now
+	"$PIDWAIT" --wait-exact "$pid" "$start" ||
+		while content_process_identity_status "$pid" "$start"; do usleep 20000; done
+	FIRST_GAME_OWNER=
+	IFS=' ' read -r ignored ignored ignored result <"$FIRST_GAME" || :
+	case "$result" in ''|*[!0-9]*) return 137 ;; esac
+	return "$result"
+}
+
 run_content() {
-	local result kind= port= started= ignored address=
+	local result kind= port= started= ignored address= first=${2-}
 	if [ "$1" = "$REQUEST" ]; then
 		{
 			IFS= read -r kind
@@ -575,7 +612,8 @@ run_content() {
 		play_limit_begin || return 0
 		play_note g "$address"
 	fi
-	transition_boost
+	# Not in the middle of a game that chose its own.
+	[ -n "$first" ] || transition_boost
 	# The source system starts games and ports in one process. It
 	# declines anything else before changing it.
 	result=$CONTENT_DECLINED
@@ -585,12 +623,15 @@ run_content() {
 		# 1 means it cannot start, and the screen has said why.
 		[ "$?" -ne 1 ] || return 0
 	fi
-	if [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ]; then
+	if [ -n "$first" ]; then
+		join_first_game
+		result=$?
+	elif [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ]; then
 		"$CONTENT_CLIENT" run "$REQUEST"
 		result=$?
 	fi
 	if [ "$result" -eq "$CONTENT_DECLINED" ]; then
-		"$RUNNER" "$@"
+		"$RUNNER" "$1"
 		result=$?
 	fi
 	# The game may have restored its own governor on the way out.
@@ -782,7 +823,7 @@ dispatch_handoff_action() {
 	printf 'bird initramfs handoff action=%s uptime=' "$ACTION"
 	uptime_now
 	case "$ACTION" in
-		10) consume_handoff_action && run_content "$REQUEST" ;;
+		10) consume_handoff_action && first_game ;;
 		11) consume_handoff_action && request_poweroff ;;
 		12) consume_handoff_action && run_portmaster ;;
 		13) consume_handoff_action ;;
@@ -1141,8 +1182,9 @@ run_portmaster() {
 }
 
 # A restarted supervisor must honor an armed crash guard from its predecessor
-# before adopting or starting any launcher process.
-wait_content_cleanup
+# before adopting or starting any launcher process. A first game that runs
+# already is waited for below instead, where its result is wanted.
+[ -s "$FIRST_GAME" ] && [ -e "$HANDOFF_ACTION" ] || wait_content_cleanup
 start_save_adoption
 start_library_index
 start_app_hooks

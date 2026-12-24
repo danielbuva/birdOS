@@ -557,7 +557,7 @@ unset -f request_reboot
 REQUEST=$APP_REQUEST
 unset -f timeout app
 
-grep -Fq '10) consume_handoff_action && run_content "$REQUEST" ;;' "$SUPERVISOR"
+grep -Fq '10) consume_handoff_action && first_game ;;' "$SUPERVISOR"
 grep -Fq '11) consume_handoff_action && request_poweroff ;;' "$SUPERVISOR"
 grep -Fq '12) consume_handoff_action && run_portmaster ;;' "$SUPERVISOR"
 grep -Fq '14) consume_handoff_action && request_reboot ;;' "$SUPERVISOR"
@@ -848,7 +848,8 @@ reset_shutdown_case
 	[ "$TRANSITION_BOOSTED" -eq 0 ]
 )
 grep -A1 -Fx '	transition_settle' "$SUPERVISOR" | grep -Fqx '	reap_launcher "$LAUNCHER_PID"'
-[ "$(grep -c '^	transition_boost$' "$SUPERVISOR")" -eq 4 ]
+[ "$(grep -c '^	transition_boost$' "$SUPERVISOR")" -eq 3 ]
+grep -Fqx '	[ -n "$first" ] || transition_boost' "$SUPERVISOR"
 
 # The development entry runs only the request and never rotates logs.
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"

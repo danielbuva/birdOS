@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The first game of a start (tools/system/bird-first.h): when `bird-scope
+first` takes it, when it leaves it to supervisor.sh, and that of the two only
+one ever starts it. Its own code and the shell's own functions, with a
+stand-in for the menu and for the game."""
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+cc = shutil.which("cc") or shutil.which("clang")
+bash = shutil.which("bash")
+if platform.system() != "Linux" or not cc or not bash:
+    print("SKIP: needs Linux and a C compiler")
+    sys.exit(77)
+
+run_h = (ROOT / "tools/system/bird-run.h").read_text()
+shell = (ROOT / "kernel/rocknix/stock-root/supervisor.sh").read_text()
+helpers = "".join(re.search(rf"^static [^\n]*\b{name}\(.*?^}}\n", run_h, re.M | re.S)[0]
+                  for name in ("load", "store", "present", "start_ticks", "missing"))
+SOURCE = r'''
+#define _GNU_SOURCE
+#include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+#define pidfd_open(pid, flags) (int)syscall(434, pid, flags)
+#define GOVERNOR BIRD_RUN "/governor"
+''' + helpers + r'''
+/* The game: says that it ran, with the governor it found. */
+static int run_game(const char *request)
+{
+    char text[64] = "";
+    load(GOVERNOR, text, sizeof(text));
+    int fd = open(BIRD_RUN "/ran", O_WRONLY | O_CREAT | O_APPEND, 0600);
+    dprintf(fd, "first %s", text);
+    close(fd);
+    unlink(request);
+    usleep(atoi(getenv("GAME_MS")) * 1000);
+    return atoi(getenv("STATUS"));
+}
+#include "bird-first.h"
+int main(void) { return first_game(); }
+'''
+BENCH = """set -u
+FIRST_GAME=$RUN/first-game FIRST_GAME_OWNER= REQUEST=$RUN/bird-launch-request
+PIDWAIT=$RUN/../pidwait PROCESS_PROC_ROOT=/proc
+uptime_now() { echo 1.00; }
+usleep() { sleep 0.02; }
+""" + "".join(re.search(rf"^{name}\(\) {{\n.*?^}}\n", shell, re.M | re.S)[0]
+              for name in ("content_process_identity_status", "first_game", "join_first_game")) + """
+run_content() {
+	if [ -n "${2-}" ]; then join_first_game; else echo shell >>"$RUN/ran"; return 0; fi
+}
+first_game
+"""
+
+
+with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
+    tmp = Path(tmp)
+    (tmp / "first.c").write_text(SOURCE)
+    (tmp / "shell.sh").write_text(BENCH)
+    menu = tmp / "menu"
+    shutil.copy(shutil.which("sleep"), menu)
+    other = tmp / "other"
+    shutil.copy(menu, other)
+
+    def build(run, wait=1500):
+        out = run / "first"
+        subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", out, tmp / "first.c",
+                        f"-I{ROOT / 'tools/system'}", f'-DBIRD_RUN="{run}"', f'-DFIRST_PID="{run}/pid"',
+                        f'-DFIRST_LAUNCHER="{menu}"', f'-DFIRST_APPS="{run}/apps"'], check=True)
+        return out
+
+    def scene(name, action="10\n", kind=1, frame="", apps=None, claim=None, pid=None, program=menu,
+              menu_s=0.2, game_ms=0, status=0, shells=0, binary=None):
+        run = tmp / name
+        run.mkdir()
+        binary = binary or build(run)
+        if frame is not None:
+            (run / "bird-first-frame-ready").write_text(frame)
+        if apps is not None:
+            (run / "apps").write_text(apps)
+        if claim is not None:
+            (run / "first-game").write_text(claim)
+        (run / "governor").write_text("ondemand\n")
+        if action is not None:
+            (run / "bird-launch-action").write_text(action)
+        (run / "bird-launch-request").write_text(f"{kind}\n-\nGame\n/storage/roms/GB/a.gb\n")
+        early = subprocess.Popen([program, str(menu_s)])
+        (run / "pid").write_text(f"{early.pid}\n" if pid is None else pid)
+        env = dict(os.environ, RUN=str(run), GAME_MS=str(game_ms), STATUS=str(status))
+        started = time.monotonic()
+        ours = subprocess.Popen([binary], env=env)
+        results = []
+        if shells:
+            early.wait()
+            results = [subprocess.run([bash, tmp / "shell.sh"], env=env, capture_output=True, text=True)]
+        assert ours.wait(timeout=20) == 0
+        took = time.monotonic() - started
+        early.kill()
+        early.wait()
+        ran = (run / "ran").read_text().split("\n")[:-1] if (run / "ran").exists() else []
+        record = run / "first-game"
+        assert not list(run.glob("first-game.*")), "a temporary record stayed"
+        return ran, record.read_text().split() if record.exists() else None, took, results
+
+    (tmp / "pidwait").write_text('#!/bin/sh\n[ "$1" = --wait-exact ] || exit 2\n'
+                                 'while [ -e "/proc/$2/stat" ] && ! grep -q ") Z " "/proc/$2/stat"; do sleep 0.01; done\n')
+    (tmp / "pidwait").chmod(0o755)
+
+    def taken(name, **more):
+        ran, record, took, _ = scene(name, **more)
+        assert ran == ["first performance"], (name, ran)
+        assert len(record) == 4 and record[3] == str(more.get("status", 0)), (name, record)
+        return took
+
+    def left(name, **more):
+        ran, record, took, _ = scene(name, **more)
+        assert not ran and record == (more["claim"].split() if "claim" in more else None), (name, ran, record)
+        return took
+
+    jobs = [
+        # Chosen while we wait, chosen before we were there, and a menu that is long gone.
+        lambda: taken("waits"), lambda: taken("status", status=75), lambda: taken("gone", pid="4194303\n"),
+        lambda: taken("apps", apps="bird-apps 1\napp\tclock\t1\t1.0\t1\tCLOCK\nend\t1\n"),
+        # The shell's work.
+        lambda: left("port", kind=3), lambda: left("settings", action="15\n"), lambda: left("torn", action="10"),
+        lambda: left("crashed", action=None), lambda: left("no-frame", frame=None),
+        lambda: left("theme", frame="carousel\n"), lambda: left("journal", apps="use\tplaytime\tplay-log\n"),
+        lambda: left("sync", apps="use\tsync\tafter-game\tx\n"), lambda: left("large", apps="x" * 70000),
+        lambda: left("claimed", claim=""), lambda: left("claimed-by-other", claim="1 2 3.00\n"),
+        lambda: left("not-the-menu", program=other), lambda: left("bad-pid", pid="12x\n"), lambda: left("no-pid", pid=""),
+    ]
+    with ThreadPoolExecutor(8) as pool:
+        for job in [pool.submit(j) for j in jobs]:
+            job.result()
+    # A menu that stays open: we go, and do not take what comes later.
+    assert 2.9 < left("open", menu_s=5) < 4.5
+
+    # The shell waits for a game that runs and gets its result.
+    ran, _, took, (joined,) = scene("joined", shells=1, game_ms=600, status=3)
+    assert ran == ["first performance"] and joined.returncode == 3 and took > 0.7, (ran, joined)
+    # Its owner died without a result.
+    run = tmp / "died"
+    run.mkdir()
+    (run / "first-game").write_text("4194303 5 0.57\n")
+    result = subprocess.run([bash, tmp / "shell.sh"], env=dict(os.environ, RUN=str(run)), capture_output=True, text=True)
+    assert result.returncode == 137 and not (run / "ran").exists() and not result.stderr, result
+
+    # Both at the same moment, many times: one start, whoever wins.
+    def race(i):
+        ran, record, _, _ = scene(f"race{i}", shells=1, menu_s=0.05 + i % 7 / 1000)
+        assert len(ran) == 1, ran
+        assert bool(record) == ran[0].startswith("first"), (ran, record)
+        return ran[0].split()[0]
+    with ThreadPoolExecutor(8) as pool:
+        winners = list(pool.map(race, range(60)))
+    # What starts the shell's part must not start a game that is on record.
+    assert '10) consume_handoff_action && first_game ;;' in shell
+    assert '[ -s "$FIRST_GAME" ] && [ -e "$HANDOFF_ACTION" ] || wait_content_cleanup\n' in shell
+print(f"PASS first game: {len(jobs) + 3} cases, 60 races ({winners.count('first')} to the program, {winners.count('shell')} to the shell)")

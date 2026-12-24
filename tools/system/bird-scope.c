@@ -732,6 +732,7 @@ static int launch(struct scope *s)
 }
 
 #include "bird-run.h"
+#include "bird-first.h"
 
 int main(int argc, char **argv)
 {
@@ -744,6 +745,8 @@ int main(int argc, char **argv)
     native = native_detect();
     if (argc == 3 && !strcmp(argv[1], "run"))
         return run_game(argv[2]);
+    if (argc == 2 && !strcmp(argv[1], "first"))
+        return first_game();
     if (argc == 3 && !strcmp(argv[1], "app"))
         return run_app(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "menu"))
