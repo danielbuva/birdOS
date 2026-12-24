@@ -236,7 +236,19 @@ Read again from the traces, two things in the trial itself were wrong:
 13 to 16 ms sooner, with no late picture in play in any of the 12 starts. In the busy burst V-Rally 3 lost 4 or 5 pictures with two images and
 none with three. Its slowest frame takes 16.7 ms, so it has no room to spare. That is the case [the queue that shrinks](#the-queue-that-shrinks) is
 made for: it takes the third image back when it is needed. It isn't tried yet, because it needs a newer RetroArch. Late reading found no room in either game.
-Heavier games follow with the fixed short queue. Nothing is switched on for these cores.
+
+**Heavier games with the fixed short queue** (C, build 17, two starts each way, 40 s of play, about 2005 pictures):
+
+| Game | Sooner | Late pictures, two images / three | Slowest 1 % | Late in the busy burst |
+| --- | ---: | --- | --- | --- |
+| Tobal 2 (PlayStation) | 17.5 ms | 0, 2 / 0, 0 | 16.7 / 16.7 ms | 4, 6 / 0, 0 |
+| Soul Blade (PlayStation) | 15.9 ms | 0, 0 / 0, 0 | 16.7 / 16.7 ms | 2, 6 / 0, 0 |
+| A heavy GBA game | 16.2 ms | 0, 0 / 0, 0 | 16.7 / 16.7 ms | 1, 0 / 0, 0 |
+| Gran Turismo 2, in a race | 4.5 ms | **396, 395** / 0, 2 | 33.3 / 21.6 ms | 11, 10 / 1, 2 |
+
+A whole picture sooner where the game finishes in time. Gran Turismo 2 takes 11 ms a picture on average, but often 17 to 21,
+and then every fifth is seen a refresh late. So two images can't be the default for PlayStation. The queue that shrinks is what
+fits both. Nothing is switched on for these cores.
 
 `latesum.py` now prints for each launch how long after a flip the next picture was handed over, and for every late picture when it was and
 whether the game or the kernel was slow. `late6` is late reading that never waits more than 6 ms.
