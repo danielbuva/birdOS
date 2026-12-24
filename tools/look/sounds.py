@@ -492,9 +492,22 @@ def duckling():
         extra1=(mix((0, peep), (110, peep)), 2200))
 
 
+def waxwing():
+    """A lava lamp: slow round blobs of sound, a warm hum under them."""
+    wet = ((1, 1.0), (2.0, 0.16), (3.0, 0.04))
+    def bloop(ms, a, b, decay):
+        return tone(ms, a, b, attack=8, decay=decay, partials=wet)
+    return dict(
+        move=(bloop(75, 250, 420, 28), 3600),
+        open=(mix((0, bloop(210, 180, 430, 90)), (110, bloop(150, 330, 660, 55))), 4400),
+        back=(mix((0, bloop(200, 440, 190, 85)), (130, bloop(120, 300, 210, 45))), 4200),
+        value=(bloop(55, 500, 760, 20), 2800),
+        error=(mix((0, bloop(120, 170, 130, 55)), (140, bloop(190, 150, 100, 80))), 4800))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, swift, cockatoo, linnet, duckling)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, swift, cockatoo, linnet, duckling, waxwing)}
 
 
 def sounds(look):
