@@ -173,6 +173,12 @@ known_upper=1
 if [ "$known_upper" = 1 ]; then
     recipe_patch "$recipe/overlay-known-upper.patch" -p1 --fuzz=0
 fi
+# Test kernels only, in no build: bird_delay= on the command line makes one step of
+# the start slower (docs/LINUX_BEFORE_MENU.md#which-cuts-can-pay).
+delay_test=0
+if [ "$delay_test" = 1 ]; then
+    recipe_patch "$recipe/bird-delay.patch" -p1 --fuzz=0
+fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
