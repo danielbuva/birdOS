@@ -193,8 +193,8 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   source. The page writes the list for the chosen ones. Switch: `offer.parts.apps`, off.
 - A [menu look](FRONTENDS.md#choosing-one-and-keeping-it) is such an app, so only the picked ones are on the card. The
   person may name one of them to start with. The page writes its id into `Bird/state/start-look` (32 bytes), and
-  blank means the birdOS menu. The handheld puts it in place at the first power off or restart, so the first start
-  shows the birdOS menu and no start waits for it. Host-tested, on no unit.
+  blank means the birdOS menu. The handheld puts it in place at the first Quit > Shutdown or Restart, so no start
+  waits for it. Holding Power in a game and the switch-off after a closed lid skip the step. Host-tested, on no unit.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the

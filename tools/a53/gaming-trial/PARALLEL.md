@@ -228,7 +228,7 @@ master of 2026-12-23 lacks all of it.
 | Kirby 64 and others with a version H | Multiplied matrices by itself instead of when told |
 
 [check-n64-commands.py](../../cloud/check-n64-commands.py) names each program as the games do and uses these commands in
-16 scenes. All 16 were wrong and all are right now, on x86 with OpenGL. GLideN64 passes too. Not run on a handheld.
+19 scenes. All were wrong and all are right now, on x86 with OpenGL. GLideN64 passes too. Not run on a handheld.
 
 Left out because few games need it: the programs of T3DUX, F3DTEXA, F3DSETA and F3DAM, lights at a place in Majora's
 Mask (it draws with Glide64), upside-down viewports, and games that draw nearer than the front of the picture. World
@@ -291,6 +291,18 @@ the corner of the screen as well, and clearing it cleared all that had been draw
 memory when the game takes a texture from there. Three scenes of
 [check-n64-commands.py](../../cloud/check-n64-commands.py) show it. Reading back waits for the graphics chip: **owed on C**, what
 a game with such a picture pays. Build 20's core has the first patch only.
+
+## The screen as a texture, and pictures in the memory for depth
+
+The large picture never went back into the console's memory. A game that takes a texture from it, for a TV in the scene or
+what stands still behind a pause menu, got one flat colour, and so did one that draws a picture as wide as the screen to a
+place that is never shown. [parallel-screen.patch](../../system/parallel-screen.patch) puts it there when such a texture is
+taken, at most three times in eight pictures because it waits for the graphics chip. Rows the game's processor has
+written to since are left alone. **Owed on C:** the cost, and Zelda's pause menu.
+
+The same patch keeps a picture drawn into the memory for depth off the screen (Mario Tennis). Before, filling that memory
+with anything but "far away" cleared the screen, which **may** be why Donkey Kong 64 is black: the recording on the Mac must
+show it. Not in build 20's core.
 
 ## Any numbers a game may send
 

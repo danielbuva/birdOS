@@ -43,10 +43,11 @@ off, the game ends by its normal exit, every save is waited for, the note is wri
 hits, of either:
 
 - percent at or below **P**, and voltage at or below **V-high** (a gauge that suddenly says 0 on a full cell is not believed);
-- voltage at or below **V-low**, whatever the percent (a gauge that reads high cannot hide an empty cell).
+- voltage at or below **V-low**, whatever the percent (a gauge that reads somewhat high cannot hide an empty cell).
 
 One reading that does not hit, or a cable, starts the count again. So one wrong reading or one heavy moment does nothing.
-An unreadable value never switches off. Voltage is only read at 20% and below.
+An unreadable value never switches off. Voltage is only read at 20% and below, so a gauge that reads above 20% on an
+empty cell is not caught.
 
 **P, V-low and V-high come from B32, and this ships only after it.** P is the lowest percent with 4 minutes left: 3 for
 saving and switching off, 1 for the three readings and a heavy game. A first guess is 5%.
