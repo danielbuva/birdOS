@@ -3,6 +3,7 @@
  * settings transactions or per-input readers. The kernel releases all
  * our input grabs even if the worker is killed. */
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -38,6 +39,7 @@
 #define STAY_ON RUN "/stay-on"
 #define SESSION RUN "/content-session.pid"
 #define AWAKE RUN "/stay-awake"
+#define SMALL_PLAYER "/storage/bird-data/Bird/dev/small-player"
 #define SCOPE "/usr/bin/bird-scope"
 #define GAIN "/usr/bin/bird-gain"
 #define SYSTEMCTL "/usr/bin/systemctl"
@@ -360,9 +362,24 @@ static int command(int ms, bool cancel, char *out, char *const args[])
 
 #define run(ms, cancel, ...) command(ms, cancel, NULL, (char *const[]){ __VA_ARGS__, NULL })
 
+/* The small player (apps/player) plays straight to the sound chip. Paused with it open, an
+ * alarm would stay silent. It takes it back by itself once it goes on. */
+static void sound_away(void)
+{
+    struct sockaddr_in to = { .sin_family = AF_INET, .sin_port = htons(55355), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    struct timespec turns = { 0, 40000000 };
+    int fd = exists(SMALL_PLAYER) ? socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0) : -1;
+    if (fd < 0)
+        return;
+    if (sendto(fd, "BIRD_SOUND_AWAY", 15, MSG_DONTWAIT, (struct sockaddr *)&to, sizeof(to)) == 15)
+        nanosleep(&turns, NULL);
+    close(fd);
+}
+
 static void pause_app(void)
 {
     if (exists(SESSION) && !waking()) {
+        sound_away();
         int result = run(2000, true, SCOPE, "pause");
         paused = result == 0;
         if (result == 2)

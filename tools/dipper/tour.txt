@@ -1,0 +1,63 @@
+2000 .
+100 p 01-home
+700 d
+700 d
+700 r
+90 p 02-moving
+900 p 03-watch
+900 a
+80 p 04-rising
+900 p 05-from-the-foot
+900 b
+800 u
+700 u
+700 u
+900 a
+80 p 06-opening
+900 p 07-play
+500 d
+600 a
+1400 p 08-systems
+600 d
+600 a
+1400 p 09-games
+350 d
+350 d
+800 p 10-scrolled
+700 y
+1200 p 11-add-to
+600 b
+800 b
+500 b
+500 b
+90 p 12-sinking
+800 p 13-home
+600 u
+900 p 14-quit
+700 a
+80 p 15-from-the-right
+900 p 16-quit-screen
+700 b
+700 l
+700 a
+1200 p 17-manage
+500 d
+500 d
+500 d
+600 a
+1000 p 18-appearance
+600 d
+600 d
+600 d
+900 p 19-rows
+600 b
+600 b
+700 d
+500 a
+60 b
+60 a
+60 b
+60 a
+700 p 20-interrupted
+700 b
+1200 .
