@@ -45,7 +45,7 @@ e1b6a7980c9773ce  kernel/rocknix/stock-root/supervisor.sh:run_players
 b8118542d7340d16  tools/system/bird-players.c:uncover
 37c25e88aa32bf77  tools/system/bird-players.c:nobody
 f7a24aa2bb6d278b  tools/system/bird-players.c:in_place
-c36dad785513d7a2  tools/system/bird-players.c:after_the_writer
+540d92e914cae065  tools/system/bird-players.c:after_the_writer
 4001a95afcf3db1f  tools/system/bird-players.c:cover
 df04d8ecd8cb806d  tools/system/bird-players.c:put_in_place
 5bd521120500f327  tools/system/bird-players.c:chosen
