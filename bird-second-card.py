@@ -136,7 +136,8 @@ class Slot:
         except OSError:
             card = seq
         libraries, readable, damaged = [], 0, False
-        for number, part in enumerate(self.partitions(name)):
+        parts = self.partitions(name)
+        for number, part in enumerate(parts):
             place = self.top/f"card{number}"
             place.mkdir(parents=True, exist_ok=True)
             for kind, options in FILESYSTEMS:
@@ -182,14 +183,16 @@ class Slot:
                 print(f"second card: {root}/{directory}: {error}")
                 continue
             roots += shown
-        self.write({"seq": seq, "id": card, "readable": bool(readable), "roots": roots})
+        self.write({"seq": seq, "parts": parts, "id": card, "readable": bool(readable), "roots": roots})
         if not roots:
             self.say("damaged" if damaged else "empty" if readable else "format")
         print(f"second card: {name} readable={readable} folders={len(roots)}")
 
     def settle(self):
         disk, known = self.disk(), self.known()
-        if not (disk and known and known["seq"] == disk[1]):
+        # The kernel shows a disk a moment before its partitions. Whoever looks
+        # in between finds nothing to read, and then has to look again.
+        if not (disk and known and known["seq"] == disk[1] and known["parts"] == self.partitions(disk[0])):
             self.say("reading" if disk else "none")
             self.detach()
             if disk:
