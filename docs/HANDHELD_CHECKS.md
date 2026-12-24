@@ -154,8 +154,8 @@ Watch for these:
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** done on A. [No clear gain in games](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), so it is off on `main`. Left for later: a port that draws a steady 60 a second.
 - **M1 The new menu (default build):** [what to expect](MENU.md). Builds up to 15 have these rows in Tools.
-  1. Boot, launch, return and `bird-nav-latency.py` against build 15: no change expected. Home draws nine rows.
-  2. Create and Tools are quiet and A does nothing. Every page opens, B returns to its row, and nothing says it is empty.
+  1. Boot, launch, return and `bird-nav-latency.py` against build 15: no change expected. Home draws seven rows, nine with an app under Create and Tools.
+  2. Home has no Create or Tools until an app is on them; then both come in between Watch and Recent. Every page opens, B returns to its row, and nothing says it is empty.
   3. Settings with A and with left and right: MENU DIMMING agrees with `bird-dim status`, POWER writes `Bird/state/power-mode` and the next game logs `Bird power mode=`, CHARGE LIMIT and PASSTHROUGH reach the charger. All values are there after coming back from Bluetooth.
   4. Quit > Sleep: the screen goes dark, power wakes it on the same row, and closing the lid during it is harmless.
   5. Home tiles: swap two, put Favorites on the fifth. Create is then absent from Manage while it is empty. Restart: how long after the first picture do the tiles change?
@@ -297,7 +297,7 @@ Watch for these:
 - **B39 How a game's sound begins (the first build with it, needs ears):** play Crazy Taxi into a race, leave, and start it again five times: no click and no burst before the music, which fades in within about half a second and doesn't break. The same with Soulcalibur. A Game Boy and a SNES game, going on and from the beginning: nothing is missing at the start. [What it does and why](AUDIO_SESSION.md#how-a-games-sound-begins).
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
-- **B40 The power light (build 19 or later, A, needs eyes):** Manage > Hardware > Battery > RED LIGHT AT shows 35%. Above that charge the light is steady green. Choose 50% with the battery under it: red at once, green again at a choice under the charge. With the cable in it follows the same rule. Sleep and wake: dark asleep, the right colour within 40 s. Note whether green and red are ever lit together.
+- **B40 The power light (build 19 or later, A, needs eyes):** Manage > Hardware > Battery > RED LIGHT AT shows 35%. Above that charge the light is steady green. Choose 50% with the battery under it: red at once, green again at a choice under the charge. With the cable in it follows the same rule. Sleep and wake: dark asleep, the right colour within 40 s. Note whether green and red are ever lit together. With a loader built after 2026-12-24: green from the moment it lights, never red, on a charged unit.
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.

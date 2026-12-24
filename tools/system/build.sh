@@ -132,6 +132,16 @@ case $cmd in
             fi
             archive "$hash" "providers/$file" "$url"
         done <"$here/$list.sources"
+        # The license texts of the old port libraries (compat.tsv). Their
+        # full sources are fetched by source-bundle.py.
+        if [[ $list == providers && $cmd != *native-apps ]]; then
+            mkdir -p providers/compat
+            while read -r hash file url; do
+                case "$file" in
+                    *.debian.tar.*|*.diff.gz|libogg_*.tar.gz|libxml2-*) archive "$hash" "providers/compat/$file" "$url" ;;
+                esac
+            done < <(grep -v '^#' "$here/compat.lock")
+        fi
         if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
 esac
 case "$cmd" in

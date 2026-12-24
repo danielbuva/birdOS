@@ -49,11 +49,11 @@ static bool bird_thumbnail_pack(struct screenshot_task_state *s, struct bird_ima
 static bool bird_thumbnail_write(const char *p, const struct bird_image *i, const void *d, const char *n)
 { (void)p; (void)i; (void)d; (void)n; return false; }
 /* bird-pair.h's: the slot gets a copy, and a card without room refuses it. */
-int bird_state_keep_copy(const char *path, int slot)
+int bird_state_keep_copy(const char *path, int slot, const char *note)
 {
    char to[PATH_MAX_LENGTH + 16];
    snprintf(to, sizeof(to), "%s%d", path, slot);
-   return bird_save_copy(path, to) ? slot : -1;
+   return bird_save_copy(path, to, note) ? slot : -1;
 }
 /* The test's states are whole already: "RASTATE" first, the tail last. */
 static bool bird_record_seal(const void *state, size_t *length, struct bird_record *record)

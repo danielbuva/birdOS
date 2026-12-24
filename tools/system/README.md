@@ -771,8 +771,12 @@ thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists, so
 standby can't save a colour that changed under it. The next battery check after
-a wake corrects the light, up to 40 s later on battery. Start-up is not
-touched: the loader still lights red, and Linux's device tree turns on green.
+a wake corrects the light, up to 40 s later on battery.
+
+At power-on the loader lights it. The source of both loaders now drives the
+green pin (PI12), so the next loader written shows green from the start, and
+blinks green if it cannot read its files. Loaders written before light red
+(PI11) until Linux's device tree turns on green.
 
 `bird-powerstate` writes neither governor. It used to set a default at its
 start, beside `bird-ready`, and could replace the saved setting.

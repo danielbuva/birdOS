@@ -128,6 +128,10 @@ step 10 but not the marks of steps 7 to 9.
 **P2, request to the last USB reply** (A or C, no hands): `bird-bench.py shutdown --action reboot --mode fast -n 10` on 19 and
 on the build after it. It reports the checkpoint and the hand-over to PID 1 too.
 
+**The value before, build 18 on A, 2026-12-24:** P2 gives 216.7 ms (208.3 to 221.0, n=10), the checkpoint after 10 ms (10 to 20). P1 on 18 (n=5) sees only
+step 10. Its two gaps that mean something are the display with 132.4 ms (131.6 to 133.3) and 40.8 ms (37.8 to 53.0) between the last unmount
+and the first device. With printk at 8 the lines also go out on the serial port, 5 to 9 ms each, so P1's total of 575 ms is not what a restart costs.
+
 **P3, power off to really off** (dani's hands): film the green light and the screen, or watch the current on a USB meter with
 the charger in, five times. Afterwards the card must show no new `bird-init-shutdown.log` entry.
 

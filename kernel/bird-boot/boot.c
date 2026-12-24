@@ -23,7 +23,7 @@
 #define WATCHDOG_16S	0xb1
 #define WATCHDOG_HALF_S	1
 
-#define LED_PIN		11		/* port I */
+#define LED_PIN		12		/* port I: the green power light */
 #define PORT_I		(SUNXI_PIO_BASE + 8 * 0x24)
 
 /* bird-bench.py reads U-Boot's slots. Ours mean the same or happen at once. */

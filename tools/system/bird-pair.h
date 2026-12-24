@@ -660,7 +660,8 @@ bool bird_record_publish(struct bird_record *record, bool closing)
 /* The menu and --entryslot can recover 1..999. A positive bound
  * searches up from that slot. A negative bound searches down from 999
  * without entering the player's rotation. Zero means no safe range. */
-static int bird_state_slot(const char *path, int bound, bool copy)
+static int bird_state_slot(const char *path, int bound, bool copy,
+      const char *note)
 {
    char name[PATH_MAX_LENGTH + 4], image[sizeof(name) + 4];
    size_t n = strlen(path);
@@ -673,15 +674,22 @@ static int bird_state_slot(const char *path, int bound, bool copy)
          slot += bound < 0 ? -1 : 1)
    {
       snprintf(name, sizeof(name), "%.*s%d", (int)(n - 5), path, slot);
-      if (!lstat(name, &st))
-         continue;
-      if (errno != ENOENT)
-         return -1;
       snprintf(image, sizeof(image), "%s.png", name);
-      if (!lstat(image, &st))
-         continue;
-      if (errno != ENOENT || (copy ? !bird_save_copy(path, name) : rename(path, name)))
-         return -1;
+      if (!lstat(name, &st))
+      {
+         /* Copied by a run that was cut: this slot, not one more. */
+         if (!copy || !bird_save_same(path, name))
+            continue;
+      }
+      else
+      {
+         if (errno != ENOENT)
+            return -1;
+         if (!lstat(image, &st))
+            continue;
+         if (errno != ENOENT || (copy ? !bird_save_copy(path, name, note) : rename(path, name)))
+            return -1;
+      }
       snprintf(name, sizeof(name), "%s.png", path);
       if (!lstat(name, &st) && S_ISREG(st.st_mode))
          rename(name, image);
@@ -696,14 +704,14 @@ static int bird_state_slot(const char *path, int bound, bool copy)
 /* Moves the automatic state to a slot without writing it again. */
 int bird_state_keep(const char *path, int bound)
 {
-   return bird_state_slot(path, bound, false);
+   return bird_state_slot(path, bound, false, NULL);
 }
 
 /* For the writer behind the menu, which can wait: the state stays where it is
  * until the next one replaces it, and the slot gets a copy. */
-int bird_state_keep_copy(const char *path, int bound)
+int bird_state_keep_copy(const char *path, int bound, const char *note)
 {
-   return bird_state_slot(path, bound, true);
+   return bird_state_slot(path, bound, true, note);
 }
 
 int bird_keep_slot(void)
