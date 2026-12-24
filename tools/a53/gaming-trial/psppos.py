@@ -2,9 +2,10 @@
 # ROM is put over WipeoutPulse.cso. STATE=FILE starts from that position. Steps: @S wait until second S after sound starts   +S wait S more   CODE press   dCODE uCODE hold, release
 # s:NAME picture   c:S every S seconds a picture until the next @   save:NAME position to pos-NAME   b:N N looks at the panel in a row (alternating pictures)   p:N N presses for the time to the next picture   m:S measure S seconds (pictures from probe3.so, sound)
 # x:NAME,S only the sound for S seconds   rt:P sound threads to real-time priority P (0: only list all)   prof:S what every thread runs, by the ms   t:S share of a core of each thread over S seconds
+# pad: holds each button and moves each axis in turn and reads from the PSP's memory what the game got: buttons, stick X and Y (`o['pad']`). Best in a menu where nothing can go wrong; a still picture of the memory means the emulator's own menu opened
 # A screen that shows two pictures by turns ends the run (flashing in the result). Not watched during and after m:
 # Results: psppos.jsonl, q-LABEL-NAME.gz, pos-NAME, snd-LABEL.f32.gz
-import ctypes, fcntl, glob, gzip, hashlib, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, threading, time
+import collections, ctypes, fcntl, glob, gzip, hashlib, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, threading, time
 L = '/run/bird-lab/'; P = '/run/bird/'; REC = P+'content-session.pid'; GAME = '/storage/roms/PSP/WipeoutPulse.cso'; SAVED = '/storage/roms/savestates'
 out, label, build, rom = sys.argv[1:5]; steps = sys.argv[5:]; mounts = []; signal.signal(signal.SIGTERM, lambda *a: sys.exit(1)); sys.path.insert(0, L); import grab
 def r(p, d=''):
@@ -86,6 +87,27 @@ def measure(s):
     shown = sorted({int(x[2]): (int(x[1]), int(x[3])) for x in v if x[0] == 'V' and x[1] != '0' and t < int(x[1]) < u}.values()); stay = {}
     for x, y in zip(shown, shown[1:]): stay[y[1]-x[1]] = stay.get(y[1]-x[1], 0)+1
     o['m'].append(dict(seconds=round((u-t)/1e9, 2), pictures=round(len(shown)/(u-t)*1e9, 1), stay=dict(sorted(stay.items())), mem=mem, idle=round((b[3]+b[4]-a[3]-a[4])/(sum(b)-sum(a))*100)))
+BITS = {1: 'SELECT', 8: 'START', 0x10: 'UP', 0x20: 'RIGHT', 0x40: 'DOWN', 0x80: 'LEFT', 0x100: 'L', 0x200: 'R', 0x1000: 'TRIANGLE', 0x2000: 'CIRCLE', 0x4000: 'CROSS', 0x8000: 'SQUARE'}
+def pads():
+    mem = os.open(pid+'/mem', os.O_RDONLY); maps = []   # the console's 32 MB (or 64) of main memory; the same pages can be mapped at several places
+    for l in r(pid+'/maps').splitlines():
+        a, b = (int(x, 16) for x in l.split()[0].split('-')); 0x2000000 <= b-a <= 0x4000000 and l.split()[1][:2] == 'rw' and maps.append((a, b-a, l.split()[-1]))
+    def hunt(bit): return {(a, m.start()) for a, n, _ in maps for m in re.finditer(re.escape(struct.pack('<I', bit))+b'[\x60-\xa0]{2}\x00{6}', os.pread(mem, n, a), re.S) if m.start() % 4 == 0}
+    def hold(c, f): key(c, 1); time.sleep(.35); x = f(); key(c, 0); time.sleep(.35); return x
+    C = hold(304, lambda: hunt(0x4000)); C &= hold(305, lambda: hunt(0x2000)); C &= hunt(0); C = sorted(C)[:12]; o['pad'] = dict(maps=[(hex(a), n) for a, n, _ in maps], places=len(C))   # south and east are cross and circle, in both versions
+    if not C: return
+    def got():
+        q = collections.Counter(struct.unpack('<IBB', os.pread(mem, 6, a+x)) for a, x in C).most_common(1)[0][0]; return ['+'.join(BITS.get(1 << i, hex(1 << i)) for i in range(32) if q[0] >> i & 1), q[1], q[2]]
+    bits = int(''.join(x.rjust(16, '0') for x in r(pad+'/device/capabilities/key').split()), 16); axes = int(r(pad+'/device/capabilities/abs').split()[-1], 16); o['pad']['rest'] = got(); T = o['pad']['read'] = []
+    def alive(): return hold(304, got)[0] == 'CROSS'
+    for c in [x for x in range(304, 319) if bits >> x & 1 and x != 316]+[x for x in range(544, 548) if bits >> x & 1]:
+        x = hold(c, got); ok = alive(); T.append((c, *x, ok))
+        if not ok: shot(f'pad{c}'); hold(c, got); T.append((c, 'pressed again', 0, 0, alive()))
+        if not T[-1][-1]: return
+    for c in [x for x in range(0, 8) if axes >> x & 1]:
+        i = bytearray(24); fcntl.ioctl(fd, 0x80184540+c, i); v, lo, hi, *_ = struct.unpack('6i', i)
+        for t in (lo, lo+(v-lo)//2, hi, v): os.write(fd, struct.pack('=qqHHi', 0, 0, 3, c, t)+struct.pack('=qqHHi', 0, 0, 0, 0, 0)); time.sleep(.35); T.append((f'axis {c}', t, *got()))
+    os.close(mem)
 try:
     exe = '/usr/bin/ppsspp' if build == 'shipped' else build
     if os.environ.get('ASSETS') and build != 'shipped': bind(os.environ['ASSETS'], '/storage/.config/ppsspp/assets')
@@ -125,6 +147,7 @@ try:
         elif k == 'rt': realtime(int(v))
         elif k == 't': quiet[0] = True; threads(float(v))
         elif k == 'b': burst(int(v))
+        elif k == 'pad': pads()
         elif k == 'm': measure(float(v))
         elif k == 'p': presses(int(v))
         elif k == 'save':
