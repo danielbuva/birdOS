@@ -356,14 +356,15 @@ change Buildroot and FFmpeg, and no Docker build of them has run yet.
 
   **Part 1, times, needs no hands (starts from memory, USB, nothing installed).** Build [early-press](../tools/bench/early-press.c) with the
   compiler line of `bird-warm` in `early.sh`, put it into the trial's early archive, and add as last line of the trial's `mount-storage.sh`:
-  `/usr/sbin/early-press /dev/input/event4 330 316 370 305 &`. That is Menu, which opens Recent, then A. Complete guest first, both arms, with a power cut in the early game and a press that comes too early. On A it belongs to the first trial of build 20 from memory, after the plain starts. On the
-  handheld eight starts without the file and eight with it, the first of each not counted. Per start:
+  `/usr/sbin/early-press /dev/input/event4 330 316 370 305 &`. That is Menu, which opens Recent, then A. The complete guest comes first:
+  [first-press-docker.sh](../tools/cloud/README.md#first-press) runs both arms, a power cut in the early game and a press that comes too early,
+  and says PASS or FAIL for each. On A it belongs to the first trial of build 20 from memory, after the plain starts. On the handheld eight starts without the file and eight with it, the first of each not counted. Per start:
   1. `dmesg` has `early-press code=305 at_us=`, and `/run/bird/initramfs-launcher.log` has `launch_request boot_ms=` right after it. No such
      line means that Recent was not there yet: press A later, the same for both arms.
   2. After the game, `Bird/log/stock-root-content-latest.log` has its stages in both arms (`Bird content stage=session-start uptime=`,
      `provider-start`). With the file the shell's log also says `bird first game owner=... joined`. Compare the press to `provider-start`, and
      to the first picture where the trial can see it: the game's files may take longer while the shell still loads.
-  3. Leave with the exit chord. The menu is back on the same row, `/run/bird/first-game` ends in ` 0`, and the save is there.
+  3. Leave with the exit chord (`14000 314+315` behind the other presses does it without hands). The menu is back on the same row, `/run/bird/first-game` ends in ` 0`, and the save is there.
   `systemctl is-system-running` says `starting` until that game ends, so wait for `applications ready` in the log and not for that.
 
   **It passes when** the game starts at least 100 ms sooner in the median, no start is later than the slowest without, and every game comes back
@@ -402,6 +403,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | ScummVM (in no build): a game with a `Name.scummvm` file starts with its theme and fonts, the pointer is usable with the stick, saving in the game and going back to the menu work, and a card without the part shows no ScummVM games | [configurator](../configurator/README.md) | Built in the cloud, on no unit |
 | Silent games (in no build): a ScummVM folder without a `.scummvm` file shows in the menu after the next boot and starts the right game; a `.cue` whose file is missing shows GAME FILE MISSING with the name, and a good disc game still starts | `bird-library-index.py` `scummvm_hooks`, `scummvm-hook.patch`, `missing_disc_file` | Host tests; the patched file compiled, the core never run with an empty hook |
 | Missing BIOS message (in no build): an Atari ST or Lynx game without its file shows the name, A goes back to the menu; with the file it starts | `run-content.sh`, `missing_bios` | Screen seen under emulation only |
+| A game that does not start (after build 20): a `.gb` file of random bytes shows GAME DID NOT START, A goes back to the menu; a good game still starts and quits without it | `supervisor.sh` `game_notice` | Host tests; RetroArch 1.18 exits 1 on such a file (PC) |
 | New game systems (in no build): for each folder, a game starts, has sound, saves, loads a state and leaves to the menu; 3D speed of Vircon32 and Quake; Atari ST and X68000 key controls with only the buttons; Doom and Cave Story find their files | [configurator](../configurator/README.md) table | Built in the cloud, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |

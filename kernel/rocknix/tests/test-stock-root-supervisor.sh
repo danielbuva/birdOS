@@ -265,6 +265,7 @@ transition_boost() { :; }
 LIBRARY_CHANGED=$TMP/changed
 CLIP_SAVED=$TMP/clip-saved
 port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
+game_notice() { echo "$1:$2:$3" >>"$TMP/game-noticed"; }
 usleep() { :; }
 CONTENT_DECLINED=75 REQUEST=$TMP/request
 FIRST_GAME=$TMP/first-game HANDOFF_ACTION=$TMP/no-action
@@ -887,6 +888,30 @@ awk '/^port_notice\(\) \{/,/^}/; /^uptime_now\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP
 	[ -z "$(port_notice '' '')" ]
 	echo 'replaced PortMaster-old' >"$PORT_NOTICE"
 	[ -n "$(port_notice '' '')" ] && [ ! -e "$PORT_NOTICE" ]
+)
+# A game that failed as it started says so. One that was played, stopped, or
+# that is not a game at all returns to the menu without a word.
+awk '/^game_notice\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/game-notice.sh"
+(
+	# shellcheck source=/dev/null
+	. "$TMP/game-notice.sh"
+	PORT_NOTICE=$TMP/port-notice GAME_NOTICE_PROGRAM=$TMP/ask
+	printf '#!/bin/sh\nprintf "%%s\\n" "$2" >>%s\n' "$TMP/asked" >"$GAME_NOTICE_PROGRAM"
+	chmod 0755 "$GAME_NOTICE_PROGRAM"
+	rm -f "$PORT_NOTICE"
+	for failed in '1 1 0' '1 2 3' '1 4 10' '139 5 1' '134 1 0' '132 1 0'; do
+		: >"$TMP/asked"
+		game_notice $failed
+		[ "$(cat "$TMP/asked")" = 'GAME DID NOT START' ]
+	done
+	: >"$TMP/asked"
+	for quiet in '0 1 0' '143 1 0' '137 1 0' '130 1 0' '129 1 0' '1 1 11' '139 1 600' '1 3 0' '2 6 0' '1 7 0' '1 11 0'; do
+		game_notice $quiet
+	done
+	game_notice 1 '' 0
+	echo unready >"$PORT_NOTICE"
+	game_notice 1 1 0
+	[ ! -s "$TMP/asked" ]
 )
 grep -Fq 'bird input tester result=%s class=%s uptime=' "$SUPERVISOR"
 grep -Fq 'wait_content_cleanup' "$SUPERVISOR"

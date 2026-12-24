@@ -1041,3 +1041,5 @@ UNDER 30 MIN	MENOS DE 30 MIN
 ABOUT %s	CERCA DE %s
 START puts %d item here, SELECT forgets it	START COLA %d ITEM AQUI, SELECT ESQUECE
 START puts %d items here, SELECT forgets them	START COLA %d ITENS AQUI, SELECT ESQUECE
+GAME DID NOT START	O JOGO NÃO INICIOU
+Its file may be damaged, or be of a kind this system cannot read.	O arquivo pode estar danificado ou este sistema não consegue lê-lo.

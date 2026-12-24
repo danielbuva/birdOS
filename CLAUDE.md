@@ -276,6 +276,8 @@ A test exits 77 with `SKIP: reason` when the host lacks something real
 (Docker, or the Mac-only `kernel/work` ROCKNIX trees); sections that can't
 run print `skip - reason`. Linux needs `clang`, `lld` and `libclang-rt-dev`.
 CI runs hourly when `main` has an untested commit, and on manual dispatch.
+CI also compiles the C we ship with GCC 14 for AArch64 and a recent clang,
+warnings as errors: `tools/compilers/check.py gcc|clang`.
 
 For B and C use the identity-checking wrappers in the private device lab
 guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open.
