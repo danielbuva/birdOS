@@ -50,7 +50,7 @@ on a unit.
 
 | | Change | Saves | State |
 | --- | --- | --- | --- |
-| 1 | [The queue that shrinks](FRAME_LATENCY.md#the-queue-that-shrinks): the spare third image goes away while a game keeps up, for every RetroArch system that has it today | 9 to 17 (model) | **Written**, off. Trial `late.py shrink`, needs a RetroArch built after today |
+| 1 | [The queue that shrinks](FRAME_LATENCY.md#the-queue-that-shrinks): the spare third image goes away while a game keeps up, for every RetroArch system that has it today | 9 to 17 (model). A fixed short queue gave 13 to 16 on a GBA and a PlayStation game (device, C) | **Written**, off. Trial `late.py shrink`, needs a RetroArch built after today |
 | 2 | [Late reading](FRAME_LATENCY.md#late-reading): the game looks at the buttons just before it must | about 10 on light systems, 4 on middling ones (model). **2 to 5 in the first run (device, C)**, which pressed too early in the game. RetroArch's own cruder one took Kirby from 23.7 to 13.5 (device, B) | **Written**, off. Trial `late.py late`, build 17 is enough |
 | 3 | [1,024 samples for ports](AUDIO_SESSION.md#review-of-the-smaller-buffers) that name no sound buffer | about 85 of 130, sound only (guest) | **Written**, [sound-ports.patch](../tools/system/sound-ports.patch) |
 | 4 | [48 ms of sound for light systems](AUDIO_SESSION.md#review-of-the-smaller-buffers) | 10 to 18, sound only (guest) | **Written**, one setting per system. Trial `late.py sound`, build 17 is enough |
