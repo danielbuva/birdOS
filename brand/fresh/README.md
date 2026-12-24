@@ -1,8 +1,10 @@
 # A fresh mascot for birdOS: a quail
 
 A California quail, drawn from nothing to compare with Pip the wren in `brand/` and `brand/alt/`. dani likes
-the quail and wants more charm, but chick-like versions were "too baby-y" (2026-12-24). So: the first quail's
-grown-up shape, with more attitude. Five to choose from are in `attitudes.py` (`svg/attitude-*.svg`). Both
+the quail, but found chick-like versions "too baby-y" and asked for "kind of like bt21 or hello kitty
+characters cute" in other colors (2026-12-24): one bold shape, one even outline, flat color, tiny wide-set
+eyes, the curl, and nobody else's character. Five to choose from are in `character.py`
+(`svg/character-*.svg`), with color sets, a sticker, a key ring and a 16 px icon of the fifth. Both
 wrens stay until the final quail is settled. Nothing here is on the README, the release page, Discord or a
 handheld.
 
