@@ -37,7 +37,7 @@ It is the starting list for the split by function, where a miss waits instead of
 
 ## Build version A
 
-An experiment, in no build ([what it does](../../docs/KERNEL_SPLIT.md#version-a-as-built)). LINUX is a tree made by `kernel.sh` with `late_archive`, `kernel_split` and `nameless` on and
+An experiment, in no build ([what it does](../../docs/KERNEL_SPLIT.md#version-a-as-built)). LINUX is a tree made by `kernel.sh` with `late_archive` and `kernel_split` on, with or without `nameless`, and
 compiled with `KCFLAGS=-ffunction-sections`. Needs pyelftools, zstd and the compiler's binutils.
 
 ```sh
@@ -45,6 +45,7 @@ S=tools/kernel-split
 python3 -B $S/order.py LINUX LINKED none settled       # links, and weighs both
 python3 -B $S/audit-settled.py --help                  # nothing Linux patches may be late
 python3 -B $S/split.py LINKED/settled ARCHIVE OUT      # Image, KERNEL and the archive with the late code behind it
+python3 -B $S/split.py --join OTHER_ARCHIVE OUT/late-code FILE    # the same late code behind another archive
 ```
 
 The selector needs `bird.unfinished=1 bird.archive=late` like any late archive. The kernel's log says how many blocks came, who had to wait and for which address.
