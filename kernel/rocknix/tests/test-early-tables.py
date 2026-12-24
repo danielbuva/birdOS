@@ -22,18 +22,27 @@ with tempfile.TemporaryDirectory() as directory:
         done = subprocess.run([tmp / "tables", *files], capture_output=True, text=True)
         return done.returncode, done.stdout.split()
 
-    def image(name="SYSTEM", magic=b"hsqs", version=4, used=278_000_000, lists=277_750_000, cut=96):
+    def image(name="SYSTEM", magic=b"hsqs", version=4, used=278_000_000, lists=277_750_000, root=0, last=0, cut=96):
         head = bytearray(96)
         head[0:4] = magic
         struct.pack_into("<HH", head, 28, version, 0)
+        struct.pack_into("<Q", head, 32, root << 16 | 40)
         struct.pack_into("<Q", head, 40, used)
         struct.pack_into("<Q", head, 64, lists)
+        struct.pack_into("<Q", head, 80, last)
         (tmp / name).write_bytes(head[:cut])
         return tmp / name
 
-    assert ask(image()) == (0, ["277750000", "250000"])
+    rest = ["idle", "277750000", "250000"]
+    # First what the mount reads, like any other read: the last tables, then the root's block.
+    assert ask(image(root=100_000, last=277_970_000)) == (0, ["277970000", "30000", "277850000", "8194", *rest])
+    assert ask(image(root=249_000, last=277_999_999)) == (0, ["277999999", "1", "277999000", "1000", *rest])
+    # Places outside the lists are left out, the lists still come.
+    for wrong in (dict(), dict(last=277_750_000), dict(last=278_000_000), dict(last=(1 << 64) - 1),
+                  dict(root=250_000, last=277_970_000), dict(root=(1 << 48) - 1, last=277_970_000)):
+        assert ask(image(**wrong)) == (0, rest), wrong
     # Past 4 GB, and the largest lists it still takes.
-    assert ask(image(used=(5 << 30) + (1 << 20), lists=5 << 30)) == (0, [str(5 << 30), str(1 << 20)])
+    assert ask(image(used=(5 << 30) + (1 << 20), lists=5 << 30)) == (0, ["idle", str(5 << 30), str(1 << 20)])
     for wrong in (dict(magic=b"sqsh"), dict(version=3), dict(cut=95), dict(cut=0), dict(lists=0), dict(lists=95),
                   dict(lists=278_000_000), dict(lists=1 << 63), dict(used=0), dict(used=(1 << 64) - 1),
                   dict(lists=278_000_000 - (1 << 20) - 1)):
@@ -47,12 +56,16 @@ with tempfile.TemporaryDirectory() as directory:
             (tree / f"folder{n % 9}" / f"file{n}").write_text(f"{n}\n" * 50)
         subprocess.run(["mksquashfs", tree, tmp / "real", "-no-progress", "-quiet"], check=True,
                        stdout=subprocess.DEVNULL)
-        status, (start, size) = ask(tmp / "real")
+        status, (last, tail, root, block, _, start, size) = ask(tmp / "real")
         data = (tmp / "real").read_bytes()
         assert status == 0 and int(start) + int(size) == struct.unpack_from("<Q", data, 40)[0]
         # Every list the format names lies inside, only file contents lie before.
         places = [p for p in struct.unpack_from("<6Q", data, 48) if p != (1 << 64) - 1]
         assert min(places) == int(start)
+        # The mount reads the lists' own indexes, all from the fragments' on.
+        assert sorted(p for p in places if p >= int(last)) == sorted(places)[2:] and int(last) + int(tail) == int(start) + int(size)
+        header = struct.unpack_from("<H", data, int(root))[0] & 0x7FFF
+        assert int(start) <= int(root) and header + 2 <= int(block) and int(root) + int(block) <= len(data)
     else:
         print("skip - no mksquashfs for a real image")
 
