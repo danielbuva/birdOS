@@ -95,18 +95,31 @@ static void fn_blend(int x, int y, u32 tone, u32 share) {
     }
 }
 
+/* The clipped band span has one colour and coverage. */
+static inline void fn_run(u32 *out, int count, u32 tone, u32 share) {
+    if (share >= 256U) {
+        for (int i = 0; i < count; i++) out[i] = tone;
+    } else {
+        u32 keep = 256U - share, rb = (tone & 0xff00ffU) * share, g = (tone & 0x00ff00U) * share;
+        for (int i = 0; i < count; i++) {
+            u32 under = out[i];
+            out[i] = (((under & 0xff00ffU) * keep + rb) >> 8 & 0xff00ffU) |
+                     (((under & 0x00ff00U) * keep + g) >> 8 & 0x00ff00U);
+        }
+    }
+}
+
 static void fn_box(int x, int y, int w, int h, u32 tone, u32 share) {
     int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
     if (!fn_clip(&x0, &y0, &x1, &y1)) return;
     for (int row = y0; row < y1; row++) {
         u32 *out = fn_at(x0, row);
-        for (int i = 0; i < x1 - x0; i++) out[i] = share >= 256U ? tone : fn_mix(out[i], tone, share);
+        fn_run(out, x1 - x0, tone, share);
     }
 }
 
 static u32 fn_root_of(u32 value) {
-    u32 r = 0U, bit = 1U << 30;
-    while (bit > value) bit >>= 2;
+    u32 r = 0U, bit = value ? 1U << ((31U - (u32)__builtin_clz(value)) & ~1U) : 0U;
     for (; bit; bit >>= 2) {
         if (value >= r + bit) value -= r + bit, r = (r >> 1) + bit;
         else r >>= 1;
@@ -115,22 +128,41 @@ static u32 fn_root_of(u32 value) {
 }
 
 /* A rounded rectangle with smooth corners. */
+static inline u32 fn_corner_alpha(int dx, int dy, int radius, u32 share) {
+    int cx = radius * 16 - dx * 16 - 8, cy = radius * 16 - dy * 16 - 8;
+    u32 square = (u32)(cx * cx + cy * cy), edge = (u32)(radius * 16 + 8);
+    if (square >= edge * edge) return 0U;
+    if (radius > 0 && square < (edge - 15U) * (edge - 15U)) return share;
+    int far = (int)edge - (int)fn_root_of(square);
+    return far <= 0 ? 0U : far >= 16 ? share : share * (u32)far >> 4;
+}
 static void fn_round(int x, int y, int w, int h, int radius, u32 tone, u32 share) {
     int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
+    if (!share) return;
     if (radius * 2 > w) radius = w / 2;
     if (radius * 2 > h) radius = h / 2;
+    if (radius < 0) radius = 0;
     if (!fn_clip(&x0, &y0, &x1, &y1)) return;
     for (int row = y0; row < y1; row++) {
         int in = row - y, dy = in < radius ? in : h - 1 - in < radius ? h - 1 - in : -1;
-        for (int column = x0; column < x1; column++) {
-            int across = column - x;
-            int dx = across < radius ? across : w - 1 - across < radius ? w - 1 - across : -1;
-            u32 a = share;
-            if (dx >= 0 && dy >= 0) {
-                int cx = radius * 16 - dx * 16 - 8, cy = radius * 16 - dy * 16 - 8;
-                int far = radius * 16 + 8 - (int)fn_root_of((u32)(cx * cx + cy * cy));
-                a = far <= 0 ? 0U : far >= 16 ? share : share * (u32)far >> 4;
-            }
+        if (dy < 0) {
+            fn_run(fn_at(x0, row), x1 - x0, tone, share);
+            continue;
+        }
+        int column = x0, end = x1 < x + radius ? x1 : x + radius;
+        for (; column < end; column++) {
+            u32 a = fn_corner_alpha(column - x, dy, radius, share);
+            u32 *at = fn_at(column, row);
+            if (a >= 256U) *at = tone;
+            else if (a) *at = fn_mix(*at, tone, a);
+        }
+        end = x1 < x + w - radius ? x1 : x + w - radius;
+        if (column < end) {
+            fn_run(fn_at(column,row), end-column, tone, share);
+            column = end;
+        }
+        for (; column < x1; column++) {
+            u32 a = fn_corner_alpha(w - 1 - (column - x), dy, radius, share);
             u32 *at = fn_at(column, row);
             if (a >= 256U) *at = tone;
             else if (a) *at = fn_mix(*at, tone, a);
@@ -163,10 +195,8 @@ static void fn_sprite(u32 which, int x, int y, u32 faded) {
             if (cover) {
                 u32 tone = entry & 0xffffffU, share = cover + (cover >> 7);
                 if (faded) share = share * (256U - faded) >> 8;
-                for (int column = at < fn_x0 ? fn_x0 : at; column < end && column < fn_x1; column++) {
-                    u32 *out = fn_at(column, y + row);
-                    *out = share >= 256U ? tone : fn_mix(*out, tone, share);
-                }
+                int first = at < fn_x0 ? fn_x0 : at, last = end < fn_x1 ? end : fn_x1;
+                if (first < last) fn_run(fn_at(first, y + row), last - first, tone, share);
             }
             at = end;
         }
@@ -495,8 +525,11 @@ static __attribute__((noinline, minsize)) void fn_read_zone(void) {
 static void fn_wall(void) {
     const struct fn_mood *m = &fn_mood[fn_period];
     fn_box(0, 0, FW, FH, m->wall, 256U);
-    for (int y = 44; y < 440; y += 26)
-        for (int x = (y / 26 & 1) ? 6 : 24; x < FW; x += 36) fn_round(x, y, 6, 6, 3, m->dot, 256U);
+    for (int y = 44; y < 440; y += 26) {
+        if (y + 6 <= fn_y0 || y >= fn_y1) continue;
+        for (int x = (y / 26 & 1) ? 6 : 24; x < FW; x += 36)
+            if (x + 6 > fn_x0 && x < fn_x1) fn_round(x, y, 6, 6, 3, m->dot, 256U);
+    }
     if (fn_y0 >= 46) return;
     for (int x = 0, i = 0; x < FW; x += 40, i++) {
         u32 tone = fn_dim(i & 1 ? FN_CREAM : FN_PINK);
