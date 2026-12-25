@@ -65,7 +65,6 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- The kernel split's test module once more, in the version that sees stray writes ([publish](../tools/kernel-split/publish/README.md)), before anything is mounted. The first version passed on A.
 - The split's second trial kernel, five starts against five of the control ([why](KERNEL_SPLIT.md#on-a)).
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
