@@ -157,15 +157,37 @@ average is not to be counted on without much deeper work.
 dani asked for this work on 2026-12-25: DraStic is the baseline to beat. The
 patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
 `dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
-have them. **Not timed on a handheld yet.** The first version crashed on B: a
-list of fault places had room for 4 and a transfer of 9 to 15 registers wrote 8. Emulated
-runs had not shown it, so [check-translator.sh](../tools/dsperate/check-translator.sh)
-now runs the same random programs with bounds checks inside the translator.
+have them, applied in this order.
 
 | Patch | What it replaces | Checked (emulated) |
 | --- | --- | --- |
-| [short-memory.patch](../tools/dsperate/short-memory.patch) | How translated code reads and writes game memory (`translate.cpp`, `fastmem.*`): about 8 instructions become 1 to 3 | 15,000 random programs against the exact interpreter with registers, flags, memory and time compared; three planted faults were caught; a test cartridge gives the same 300 pictures and sound |
-| [calls-and-constants.patch](../tools/dsperate/calls-and-constants.patch), after it | How translated code leaves a subroutine (stubs, `runtime.cpp`), and loads from the code's own constant pool | 9,400 random call trees between ARM and Thumb code, with shared slots and returns to a changed address, and tests that rewrite a constant; five planted faults were caught |
+| [short-memory](../tools/dsperate/short-memory.patch) | How translated code reads and writes game memory (`translate.cpp`, `fastmem.*`): about 8 instructions become 1 to 3 | 15,000 random programs against the exact interpreter with registers, flags, memory and time compared; three planted faults were caught |
+| [calls-and-constants](../tools/dsperate/calls-and-constants.patch) | How translated code leaves a subroutine (stubs, `runtime.cpp`), and loads from the code's own constant pool | 9,400 random call trees between ARM and Thumb code, with shared slots and returns to a changed address, and tests that rewrite a constant; five planted faults were caught |
+| [headless-layout](../tools/dsperate/headless-layout.patch) | Nothing: `DS_LAYOUT=1` and `DS_RT=5` give the screenless test program the thread places and priority of the real one | |
+| [geometry-thread](../tools/dsperate/geometry-thread.patch) | Who runs the 3D commands (`gpu3d.*`): a thread works ahead while the game goes on | 50 random 3D scenes with and without it, every read, polygon and picture compared; clean under ThreadSanitizer |
+| [sound-blocks](../tools/dsperate/sound-blocks.patch) | The sound mixer's order of work (`spu.*`): up to 16 samples of one channel at once | 900 random runs against sample by sample, with echoes through captures; three planted faults were caught |
+| [background-rows](../tools/dsperate/background-rows.patch), by the optimizer thread | Turned 2D backgrounds dot by dot (`engine2d.cpp`, kernels) | 1.89 million random rows against the old loop |
+| [polygon-lines](../tools/dsperate/polygon-lines.patch), by the optimizer thread | Every bin reading every polygon for its first and last line (`render3d.*`) | Same order by design |
+
+Measured on B (2026-12-25, 1416 MHz, pictures 1,800 to 3,600 from power-on, no screen,
+threads on fixed cores, mean time a picture; every picture and the sound were
+identical over 3,600 pictures in all three games):
+
+| | Upstream | + short-memory | + calls-and-constants |
+| --- | --- | --- | --- |
+| Mario Kart DS (4 runs) | 10.36 ms | 9.52 | 9.17 (11.5% less) |
+| Chrono Trigger (2) | 4.02 | 3.67 | 3.68 (9%) |
+| Pokemon Black 2 (2) | 5.37 | 5.08 | 5.00 (7%) |
+
+DraStic takes 4.95 ms in the same Mario Kart DS pictures at the same size. The other
+patches are not timed yet. Fixed cores alone, against threads left to the
+system, took upstream from 12.1 to 10.6 ms. Compiled with `-O2` instead of `-O3` most of the
+gain is lost. Memory in 64 KB pieces changes nothing here.
+
+The first version crashed on B: a list of fault places had room for 4 and a transfer of
+9 to 15 registers wrote 8. Emulated runs had not shown it, so
+[check-translator.sh](../tools/dsperate/check-translator.sh) now runs the same random
+programs with bounds checks inside the translator.
 
 How short-memory works: the address space reserved for the game is four times
 as large, so one rotate finds both an unaligned address and one outside memory by a
@@ -182,6 +204,14 @@ processor could hardly predict. The address is compared, so a slot another call 
 costs the old search, never a wrong jump. A constant is built in only from a page the block
 is in already, the block watches it like its own code, and a block that keeps being
 written to stops doing it.
+
+How the geometry thread works: DSperate already logs the 3D commands and runs them when
+the picture ends or the game asks. Now a thread runs them from the same log as
+they come in. When the game needs the result, the main thread takes over what is
+left, so it waits for one command at most and never for a sleeping thread. Reading
+the status register no longer runs the log: its stack positions are counted from the
+commands. An earlier upstream thread was removed because it made the slowest pictures
+slower: it waited for the other thread and took a core from the drawing.
 
 These are our own design, from DSperate's source and measurements. Two of upstream's
 technique documents, which describe a decompiled DraStic, were read before that was

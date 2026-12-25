@@ -1,0 +1,37 @@
+diff --git a/src/frontend/headless/main.cpp b/src/frontend/headless/main.cpp
+index 8e076c48..8047a35b 100644
+--- a/src/frontend/headless/main.cpp
++++ b/src/frontend/headless/main.cpp
+@@ -39,6 +39,7 @@
+ #include <vector>
+ #include <algorithm>
+ #include <chrono>
++#include <sched.h>
+ #include <sys/stat.h>   // output_path_safe; not only with the network code below
+ #include <thread>
+ #if DSPERATE_NET
+@@ -473,6 +474,14 @@ int main(int argc, char** argv) {
+     if (!dump_at.empty()) return std::find(dump_at.begin(), dump_at.end(), i) != dump_at.end();
+     return i >= dump_from && (dump_count <= 0 || i < dump_from + dump_count);
+   };
++  // DS_LAYOUT=1: the SDL program's thread layout, for times that compare with it. DS_RT=N: and its round-robin
++  // real-time policy at priority N (it runs at 5).
++  if (const char* l = std::getenv("DS_LAYOUT")) ds::set_thread_layout(std::atoi(l) != 0);
++  if (const char* r = std::getenv("DS_RT")) {
++    sched_param sp{}; sp.sched_priority = std::atoi(r);
++    if (sched_setscheduler(0, SCHED_RR, &sp) != 0) std::fprintf(stderr, "real-time priority %d not permitted\n", sp.sched_priority);
++    ds::latch_worker_sched();
++  }
+   ds::NDS nds;
+   if (frameskip_capture) nds.gpu.set_frameskip_capture(true);
+   if (hide_screen) nds.gpu.set_screen_visible(!std::strcmp(hide_screen, "bottom") ? 1 : 0, false);
+@@ -772,7 +781,8 @@ int main(int argc, char** argv) {
+   (void)jit;
+ #endif
+   ds::prof::set_level(std::getenv("DS_PROFILE"));
+-  std::fprintf(stderr, "host: %u cores\n", ds::host_cores());
++  std::fprintf(stderr, "host: %u cores, threads %s\n", ds::host_cores(), ds::thread_layout_on() ? "placed" : "free");
++  ds::place_current_thread(ds::ThreadRole::Emu);
+   if (const char* w = std::getenv("DS_WATCH")) nds.bus.enable_watch(static_cast<ds::u32>(std::strtoul(w, nullptr, 16)));
+   if (trace) {
+     ts.out[0] = std::fopen((std::string(trace) + ".arm9.trace").c_str(), "w");
