@@ -5,12 +5,16 @@ was asked."""
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCREEN = ROOT / "tools/system/emulators.py"
+sys.path.insert(0, str(ROOT / "apps/kit"))
+import try_app  # noqa: E402
 
 ASK = """#!/usr/bin/env python3
 import os, pathlib, sys
@@ -78,29 +82,29 @@ with tempfile.TemporaryDirectory() as directory:
     assert "Arcade\tON CARD\tDS\tON CARD\tPortMaster\tON CARD" in shown, shown
 
     # B at the question about saves gives the whole delete up.
-    asked, shown = run(tmp, data, release, "row 0", "yes", "back")
+    asked, shown = run(tmp, data, release, "row\t0", "yes", "back")
     assert asked == [] and "DELETE GAME SAVE FILES TOO?" in shown
     assert "2 GAMES" in shown  # the first person's and player 2's
 
     # No, the first row: the part goes, every save stays.
-    asked, _ = run(tmp, data, release, "row 0", "yes", "row 0")
+    asked, _ = run(tmp, data, release, "row\t0", "yes", "row\t0")
     assert asked == ["delete arcade"]
     assert (data / "Saves/fbneo_p2/ARCADE/a.zip/a.srm").exists()
 
     # Added again, then deleted with its saves: its own folders only, of everybody.
-    asked, _ = run(tmp, data, release, "row 0", "yes")
+    asked, _ = run(tmp, data, release, "row\t0", "yes")
     assert asked == ["add arcade"]
-    asked, _ = run(tmp, data, release, "row 0", "yes", "row 1")
+    asked, _ = run(tmp, data, release, "row\t0", "yes", "row\t1")
     assert asked == ["delete arcade"]
     assert not list(data.glob("**/fbneo_p2*"))
     assert (data / "Saves/gambatte_p2/GB/b.gb/b.srm").exists()
 
     # DS keeps its saves elsewhere, so nothing is asked about them.
-    asked, shown = run(tmp, data, release, "row 1", "yes")
+    asked, shown = run(tmp, data, release, "row\t1", "yes")
     assert asked == ["delete ds"] and "SAVE FILES" not in shown
 
     # PortMaster has a row, and says what goes with it.
-    asked, shown = run(tmp, data, release, "row 2", "yes")
+    asked, shown = run(tmp, data, release, "row\t2", "yes")
     assert asked == ["delete portmaster-runtime"] and "32-bit ports go with it" in shown, shown
 
     # What comes along is said: the other part of a pair, and a part that failed.
@@ -108,10 +112,10 @@ with tempfile.TemporaryDirectory() as directory:
         rows.write("compat32\t32-bit ports\nscummvm\tScummVM\nscummvm-cjk\tScummVM fonts\n")
     (data / "Bird/runtime/v1.build.json").write_text(json.dumps(
         {"packs": {"compat32": [], "scummvm": [], "scummvm-cjk": []}}))
-    asked, shown = run(tmp, data, release, "row 0", "yes")
+    asked, shown = run(tmp, data, release, "row\t0", "yes")
     assert asked == ["add compat32"] and "PortMaster comes with it" in shown, shown
     os.environ["FAILS"] = "scummvm-cjk"
-    asked, shown = run(tmp, data, release, "row 1", "yes", "ok")
+    asked, shown = run(tmp, data, release, "row\t1", "yes", "ok")
     del os.environ["FAILS"]
     assert asked == ["add scummvm", "add scummvm-cjk"] and "PART OF IT IS MISSING" in shown, shown
 
@@ -120,5 +124,42 @@ with tempfile.TemporaryDirectory() as directory:
     (data / "Bird/state/player").write_text("guest\n")
     asked, shown = run(tmp, data, release, "ok")
     assert asked == [] and "NOT AS A GUEST" in shown
+
+# The same screen with the real bird-ask and real button presses: the made-up
+# screen above can't see a difference in what the two say to each other.
+cc = shutil.which("cc")
+if not cc:
+    print("skip - no compiler, the real buttons were not pressed")
+else:
+    with tempfile.TemporaryDirectory() as directory:
+        tmp = pathlib.Path(directory)
+        data, release = card(tmp)
+        subprocess.run([cc, "-o", str(tmp / "bird-ask"), *(str(ROOT / "apps/kit" / n) for n in
+                        ("bird-ask.c", "bird-kit.c", "qrcodegen.c"))], check=True)
+        (tmp / "asked").write_text("")
+        app = try_app.App([sys.executable, "-B", str(SCREEN), str(release)], env=dict(
+            TEST=str(tmp), BIRD_DATA=str(data), BIRD_REAL_DATA=str(data),
+            BIRD_CMDLINE=str(tmp / "cmdline"), BIRD_ASK=str(tmp / "bird-ask")))
+        try:
+            def press(button):
+                before = app.pixels()
+                app.press(button)
+                for _ in range(500):
+                    time.sleep(0.01)
+                    if app.pixels() != before:
+                        time.sleep(0.3)
+                        return
+                raise AssertionError(f"{button} changed nothing on the screen")
+
+            time.sleep(1)
+            press("down")   # DS, which keeps no saves to ask about
+            press("a")      # DELETE DS?
+            press("a")      # yes, and the list again
+            assert (tmp / "asked").read_text() == "delete ds\n", (tmp / "asked").read_text()
+            app.press("b")
+            assert app.end() == 0
+        finally:
+            if app.process.poll() is None:
+                app.process.kill()
 
 print("PASS the emulators screen deletes and adds the big ones, and asks about saves")
