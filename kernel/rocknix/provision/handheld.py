@@ -323,12 +323,12 @@ class Card:
                 # and nothing of anything else mounted deeper in here.
                 device = os.lstat(self.parts).st_dev
                 for folder, folders, files in os.walk(at, topdown=False):
-                    for name in (*files, *folders):
-                        leaf = os.path.join(folder, name)
+                    for item in (*files, *folders):
+                        leaf = os.path.join(folder, item)
                         info = os.lstat(leaf)
                         if info.st_dev != device:
                             return False
-                        if name in folders:
+                        if item in folders:
                             os.rmdir(leaf)
                         elif not info.st_size:
                             os.unlink(leaf)
