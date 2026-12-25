@@ -89,11 +89,11 @@ trial (check B5c).
 build either way and do nothing without a record. Every record keeps a clock
 the panel already lists and moves only the front porches, so the switch is a
 retime with the panel on, not the full modeset (panel off and on, about 0.25 s
-each way by dani's estimate) the first records needed. The panel took all six
-on A with no missed refresh and no difference dani could see
+each way by the owner's estimate) the first records needed. The panel took all six
+on A with no missed refresh and no difference the owner could see
 (check B5, 2026-12-24). No record becomes a default until
 launch and return are measured in games (check B5d;
-dani, 2026-12-22).
+decided 2026-12-22).
 
 ### What the cores report
 

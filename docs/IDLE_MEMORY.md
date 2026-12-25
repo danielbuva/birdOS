@@ -149,7 +149,7 @@ applies there.
 
 ## Large pages for the RAM map
 
-dani chose this on 2026-12-21. [rodata-blocks.patch](../tools/system/rodata-blocks.patch)
+The owner chose this on 2026-12-21. [rodata-blocks.patch](../tools/system/rodata-blocks.patch)
 changes one kernel default. Linux on this CPU maps all RAM in 4 KiB pages so
 that read-only kernel memory is also read-only through that second map. That
 costs 4 MB of page tables and more address-translation misses. The kernel now

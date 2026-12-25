@@ -1,16 +1,16 @@
 # Deep sleep
 
 **Source and host only, 2026-12-22.** No loader with deep sleep has been written
-to a card or started on a unit, and dani has approved none. No normal
+to a card or started on a unit, and the owner has approved none. No normal
 build makes one. `bird-standby` knows how to use deep sleep, but does nothing
 new on today's loader, which does not offer it.
 
-**Saved for a later cycle:** it needs dani at B, and the trial of the
+**Saved for a later cycle:** it needs the owner at B, and the trial of the
 [faster loader start](LOADER_START.md) comes first.
 
-dani decides whether it stays, by [what it adds to latency](#latency).
+The owner decides whether it stays, by [what it adds to latency](#latency).
 
-## The decision for dani
+## The decision for the owner
 
 **The question:** may one loader, named by its digest, run on B? Not asked yet,
 and there is no file to approve yet.
@@ -35,7 +35,7 @@ and there is no file to approve yet.
 writes nothing to the card. Only if every sleep passes there, write it to B's
 card to measure starts. A and C are not touched.
 
-**What dani needs to do:** for USB, take B's card out, connect the cable, press
+**What the owner needs to do:** for USB, take B's card out, connect the cable, press
 power, put the card back when asked. For the card, be near the Mac's reader.
 
 ## What it still needs besides the loader
@@ -51,8 +51,8 @@ Checked against the source on 2026-12-23.
 | Wi-Fi card without power | Not taken. Wi-Fi is off when nothing uses it, but its 3.3 V supply stays on. nuubOS's patch 0104 cuts it. Second step, if the loss per hour is high |
 | Bluetooth after a wake | The driver turns the chip off and starts it again (source). A controller has to reconnect. Unchecked |
 | Limits | 12 hours, 10% battery and the 70% cap are written. 12 hours waits for the loss per hour |
-| Switch | `system.suspend.deep=0`. A row in the menu only once dani keeps it |
-| Licence | The stub's source has to ship with a release. dani's call |
+| Switch | `system.suspend.deep=0`. A row in the menu only once the owner keeps it |
+| Licence | The stub's source has to ship with a release. The owner's call |
 
 ## What it is
 
@@ -184,7 +184,7 @@ the `sleep` item, and every wake works.
 | Does the patch change BL31 when switched off? | No, the file is byte-identical. The build checks it |
 | How much larger is the loader? | 24,576 bytes with the Mac's toolchain and the LPDDR4 stub alone (20,480 with Ubuntu's), not the 41 KB first noted for two stubs |
 | Do ROCKNIX's kernel patches all fit? | 0157 must **not** be used: it hides the power key press that woke the unit, and `bird-standby` needs that press. birdOS already has 0160, 0164 and 0166 in its own form. 0163 is taken without the amplifier switch, which waits 100 ms before a first sound. 0165 is left for later |
-| Licence | The stub is GPL-2.0-or-later. A release with it must ship its source. That belongs in the licence inventory and is dani's call |
+| Licence | The stub is GPL-2.0-or-later. A release with it must ship its source. That belongs in the licence inventory and is the owner's call |
 
 Host results, with Ubuntu's compiler, so the digests are not those of a
 candidate:
@@ -252,7 +252,7 @@ source and `fel-image.py`. Nobody has tried it on an RG34XX-SP.
 
 ## Trial on B
 
-**dani approves the exact loader digest before step 3.** Never on C. Keep the
+**The owner approves the exact loader digest before step 3.** Never on C. Keep the
 lid open and the battery between 20% and 60%.
 
 1. **Build on the Mac.** `IN` holds `uboot.tgz` and `atf.tgz` from
@@ -270,13 +270,13 @@ lid open and the battery between 20% and 60%.
    Then build the loader `sleep` in a separate `OUT`, with the item list from the
    [loader page](../kernel/uboot-fast/README.md#build), `sleep` added after
    `package`, and `SLEEP_BL31=OUT/bl31.bin`. Add `fit-direct` as well, unless its
-   [trial](LOADER_START.md#trial-on-b) failed or dani did not take it. Keep
+   [trial](LOADER_START.md#trial-on-b) failed or the owner did not take it. Keep
    `kernel/work/loader/loader.bin` as it is.
 2. **Check the files:** `sleep-stub.py` on this build, `fel-image.py` and
    `spl-read.py`, which takes the current loader first and the new one second.
-   First stage and U-Boot proper must equal those of the base. Send dani the digests and results.
+   First stage and U-Boot proper must equal those of the base. Send the owner the digests and results.
 3. **Start it** [from USB](#starting-it-from-usb-first), then do steps 4 and 5.
-   Then, or if USB does not work and dani agrees, write B's card under the
+   Then, or if USB does not work and the owner agrees, write B's card under the
    [usual rules](../kernel/uboot-fast/README.md#writing-a-card). A bad loader
    needs the card in the Mac's reader. On the card, measure
    `sleep` against the loader without it: `bird-bench.py boot -n 20 --clock` and 5
@@ -297,7 +297,7 @@ lid open and the battery between 20% and 60%.
    run to the power-off, a game with an unsaved position resumed each time, the
    training record after wakes within the usual `gate` step, and battery lost
    overnight against software standby. Then the [latency table](#measuring-it).
-8. **Go back** to the current loader if anything fails, or if dani says no.
+8. **Go back** to the current loader if anything fails, or if the owner says no.
 
-If dani keeps it, the new digest goes to the updater, the card image and the
+If the owner keeps it, the new digest goes to the updater, the card image and the
 loader page in one change, and the stub's source joins the release.

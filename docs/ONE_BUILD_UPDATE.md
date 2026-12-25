@@ -1,11 +1,11 @@
 # Updates and recovery with one build
 
 **Proposed design.** The updater, the rescue tool and the one-build steps are
-built; each section says where they were tested. It turns dani's rule of
+built; each section says where they were tested. It turns the owner's rule of
 2026-12-21 into an update and recovery contract: the latest stable build is
 the only build, and it is also what repairs itself. Existing behavior is
 marked **Today** and keeps its evidence in the linked pages. The loader and
-the BIRD size stay dani's deferred decisions.
+the BIRD size stay the owner's deferred decisions.
 This page lists their options and does not choose.
 
 ## The design in short
@@ -58,7 +58,7 @@ except when switching back before acceptance.
 This removes the per-pair bundles and the repair ledger. Publish the current
 bundle, and keep the previous one only until the new one is accepted on both
 B and C. Optional packs stay separate files, bound by the same description.
-The signature format, keys and rotation remain dani's trust decision.
+The signature format, keys and rotation remain the owner's trust decision.
 
 **Nothing in a build may belong to one card.** Move the USB slot out of the
 boot tree into owner data beside the developer key, where only the developer
@@ -149,8 +149,8 @@ Passed on a real read-only FAT volume in a Linux VM, including the clean
 volume flag afterwards, and on A, B and C (record). A build that does not start
 far enough for SSH still needs L2+R2 or a reader.
 
-A, B and C use a development key that dani approved on 2026-12-21. It is for
-these units only. dani chooses another key before any public release.
+A, B and C use a development key that the owner approved on 2026-12-21. It is for
+these units only. The owner chooses another key before any public release.
 
 ## Updating on the handheld
 
@@ -281,7 +281,7 @@ goes back, installs again and stays. Small builds. No handheld has run it.
 
 A menu look fits one [menu tree](FRONTENDS.md#choosing-one-and-keeping-it), and a language file one set of English texts.
 The update file carries the languages, in `along/`, and **no looks**: people download only the looks they chose
-(dani, 2026-12-25). It lists them all. The looks lie beside it in the same release, each under its own name, `linnet-21.birdapp`.
+(2026-12-25). It lists them all. The looks lie beside it in the same release, each under its own name, `linnet-21.birdapp`.
 A card takes only what it has:
 
 | On the card | Taken |
@@ -954,7 +954,7 @@ peaks at two builds: about 10 MB more on BIRD and 330 to 355 MB more on DATA,
 plus the bundle until acceptance. Details are in the
 [space budget](UPDATE_SPACE_BUDGET.md).
 
-## Decisions for dani
+## Decisions for the owner
 
 BIRD's size is settled, the loader is open. Both belong to the [pre-release architecture pass](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
 The design above works with every option. No recommendation is made here.
@@ -969,7 +969,7 @@ The design above works with every option. No recommendation is made here.
 
 The one-use trial also changes step 5: the selector would switch only after
 the new build has started once. An automatic return is a separate yes or no
-for dani, because it reverses the current no-automatic-rollback rule. Another
+for the owner, because it reverses the current no-automatic-rollback rule. Another
 H700 system, Unslot, is reported to go back by itself when a new version never
 starts (its code was not read). The one-use trial is birdOS's way to the same
 result. A
@@ -979,7 +979,7 @@ loader change is never part of a build bundle and needs its own recovery plan.
 
 **Replaced:** [the loader's one try for a new build](LOADER_SAFETY.md#a-new-build-that-hangs) does this in bird-boot. It is written and off. What follows is the earlier U-Boot design.
 
-**Design only, nothing built (2026-12-25).** Today's rule is no automatic way back. dani decides with a later loader file.
+**Design only, nothing built (2026-12-25).** Today's rule is no automatic way back. The owner decides with a later loader file.
 
 It would close the remaining hole: a kernel or start archive that never comes up. A good start pays nothing, because the
 loader does it only once it knows that a start failed. It belongs in U-Boot. bird-boot already hands every bad start there.
@@ -1000,7 +1000,7 @@ It needs all of this:
 
 ### BIRD size
 
-**Decided: 128 MiB** (dani, 2026-12-25), with [56 MiB for each build](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird). What it was chosen from:
+**Decided: 128 MiB** (2026-12-25), with [56 MiB for each build](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird). What it was chosen from:
 
 Two trees must fit. The required space includes the updater's allowance of
 128 KiB per file and 4 MiB.
@@ -1069,7 +1069,7 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
 7. After all checks on a unit: Manage > Software > Updates, A keeps the build and deletes the old one.
    Time it: it no longer reads the old build. L2+R2 cannot go back after this.
 8. Then remove every build that nothing uses, on the Mac too: signed folder, update file, `guest`, looks, and the
-   worktrees and Docker volumes made only for it (dani, 2026-12-25: "stop keeping more builds than we are using"). In use
+   worktrees and Docker volumes made only for it (decided 2026-12-25: keep no more builds than are in use). In use
    are the build on the handhelds, the one a handheld goes back to, the one being made, and what a running test reads.
    Ask the other sessions first. Old builds come from Git again, not from an archive.
 

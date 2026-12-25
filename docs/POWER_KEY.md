@@ -1,6 +1,6 @@
 # How long the power button is held to start
 
-**State, 2026-12-23: set on A by hand, and it works.** dani chose 128 ms. A's
+**State, 2026-12-23: set on A by hand, and it works.** The owner chose 128 ms. A's
 26H went from `0x16` (1 s to start, 6 s to cut) to `0x14` (128 ms, 6 s). In
 source for every unit from build 16 on. B and C are untouched.
 
@@ -36,7 +36,7 @@ every power-off from the menu and a forced one. The battery part is untested.
 ## The first attempt, July 2026, under muOS
 
 The vendor's Linux programmed 512 ms at every start. A test image changed that
-one device tree value to 128. After one start and a normal shutdown, dani
+one device tree value to 128. After one start and a normal shutdown, the owner
 confirmed that a **quick tap switched the unit on**: the chip kept the value
 while off (one confirmation by hand, no count or timing in the note, and it
 does not name the unit). The full note:
@@ -44,7 +44,7 @@ does not name the unit). The full note:
 
 It was never finished: ten taps, presses that are too short, forced-off, lid
 and charging were still to be tested. The notes hold no decision against it.
-dani remembers dropping it, but not why, so there may be a reason that is not
+The owner remembers dropping it, but not why, so there may be a reason that is not
 written down. ROCKNIX's Linux never writes 26H, so the setting did not come
 along with the move, and A was at the chip's 1 s again.
 
@@ -87,13 +87,13 @@ middle choice and saves 488 ms instead.
 
 | Check | Result |
 | --- | --- |
-| Quick taps after a power-off from the menu | dani: all worked (five were asked for; the USB log shows four off periods in all, so the exact count is open) |
+| Quick taps after a power-off from the menu | The owner: all worked (five were asked for; the USB log shows four off periods in all, so the exact count is open) |
 | 3 s hold at a start | Stayed on |
 | 26H after those power-offs | `0x14`, kept |
 | Forced off with a hold of about 10 s, filesystems read-only first | Power cut: 21H `0x01` (power key), link gone once, `ended-without-shutdown` in the crash log |
 | Tap after the forced-off | Started once, 26H still `0x14` |
 
-At that last start dani saw the menu **blink** as it appeared. The logs show one
+At that last start the owner saw the menu **blink** as it appeared. The logs show one
 menu start, one screen set-up and no press or standby. The card's list arrived
 0.45 s and the battery state 0.75 s after kernel start, as in the start before.
 The cause is open; a filmed start would show it.

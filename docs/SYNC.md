@@ -22,7 +22,7 @@ which another player's folders never cover. The [backup on a second card](../app
 | [Second SD card](../apps/backup/README.md) | A backup without Wi-Fi | Written |
 | [Syncthing](#syncthing) | Your own devices, without a server | Written. Upstream 2.2.0 without a patch, and our screens |
 
-Google Drive, Dropbox and OneDrive would need dani to register birdOS with each of them. Not planned.
+Google Drive, Dropbox and OneDrive would need the owner to register birdOS with each of them. Not planned.
 
 ## The rules
 

@@ -1,7 +1,6 @@
 # Scraper
 
-dani, 2026-12-23: "a dead simple comprehensive scraper … as easy as we can for the user and as responsive and quick
-as we can". An app of our own, [added like any other](APPS.md), in no build and on no unit yet.
+The goal, set on 2026-12-23: a scraper that is very simple and complete, as easy, responsive and quick for the person as we can make it. An app of our own, [added like any other](APPS.md), in no build and on no unit yet.
 
 **What a person does:** opens Manage > Content > Scraper. That is all. There is no account, no source to choose, no
 system to tick and no question about regions. Pictures appear on the screen as they arrive. B leaves at any moment
@@ -10,7 +9,7 @@ without Wi-Fi.
 
 State: tested on a computer and as the finished ARM program in an emulator. **Nothing here was measured on a
 handheld.** The menu part is being built: how pictures show becomes a setting of the menu, and by default the list slides left and
-a larger picture with details appears on the right (dani, 2026-12-23).
+a larger picture with details appears on the right (2026-12-23).
 
 ## Why not like the others
 
@@ -136,7 +135,7 @@ The package is 7 MB: a static program of 1.2 MB, the index and a list of certifi
 ## Left out on purpose
 
 - **ScreenScraper and TheGamesDB.** They need an account or a developer key, and count requests. They would add texts,
-  ratings and pictures for systems libretro lacks. A later second source if dani wants to ask for a key.
+  ratings and pictures for systems libretro lacks. A later second source if the owner wants to ask for a key.
 - **Clips and logos.** Large, and nothing here would show them.
 - **An image service that shrinks pictures first.** It would cut the download by about nine tenths, but a third party would
   see every request and could stop at any time.

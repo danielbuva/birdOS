@@ -3,7 +3,7 @@
 The root **Recent** lists what was opened last, newest first:
 games, songs, books, films and apps such as PortMaster. A opens one, a game where it was
 left. B closes the list again, on the row it was opened from. The Menu button led here until
-2026-12-24 and now opens the [quick panel](MENU.md#the-quick-panel). dani asked for the list on
+2026-12-24 and now opens the [quick panel](MENU.md#the-quick-panel). The owner asked for the list on
 2026-12-22, after PaperPlane's list, with both the showing and the number set on the
 handheld, and widened it from games to everything on 2026-12-23.
 
@@ -115,7 +115,7 @@ first (so a game that hangs is not opened twice), selects the game in its list a
 start, means the menu. Without a note this is one failed open after the menu is usable. After the game the menu is on its row.
 
 **RESUME GAME: LAST** opens the last game at every start, also after quitting to the menu and an ordinary
-shutdown (dani, 2026-12-25). With a note the start is as above. Without one, the menu takes the newest game in
+shutdown (2026-12-25). With a note the start is as above. Without one, the menu takes the newest game in
 this log, passing over songs, films, books and apps. A DS or DOS game or a port starts from its title screen,
 as A on its row would. The menu comes up instead with a button pressed or held, a locked menu, any player but
 the first, RECENT LIST off, an empty battery without a charger, or a newest game that the card no longer has.
@@ -134,7 +134,7 @@ Manage > Hardware > Sleep holds the choices, [plain rows](MENU.md): RESUME GAME,
 menu and game alike; no "never", because an empty battery saves nothing) and AUTO SLEEP. It counts
 from the moment the menu dims with one timer, not on a cable, and wakes the menu no more often than before.
 
-**Auto sleep until someone chooses** (dani, 2026-12-23): off in a development build, on in a release build, always a
+**Auto sleep until someone chooses** (2026-12-23): off in a development build, on in a release build, always a
 setting. Release builds start at 10 minutes; the length is our choice. `release.sh` makes a release build when the keys folder
 holds a file named `release`, and only the two copies of the menu differ. Every choice is written to `Bird/state/auto-sleep`,
 off as `0`, so an update to the other kind of build keeps it. Without that file the default counts. Build 17 still removes

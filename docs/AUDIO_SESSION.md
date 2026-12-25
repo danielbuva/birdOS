@@ -267,7 +267,7 @@ would have to reopen its device, so they stay silent until left.
 
 ## How a game's sound begins
 
-**On `main` since December 24, 2026, in no build, not yet heard on a unit.** dani heard Crazy Taxi on C (build 17)
+**On `main` since December 24, 2026, in no build, not yet heard on a unit.** The owner heard Crazy Taxi on C (build 17)
 begin suddenly and with a click at every start. Recordings of the speaker's monitor show a fault in
 what the program delivers, before the amplifier:
 
@@ -307,7 +307,7 @@ Not covered: a game that keeps up for two pictures and stalls after that.
 
 ## The crackle in every game
 
-dani heard crackling in games on C and A (2026-12-24). The sound had not run out:
+The owner heard crackling in games on C and A (2026-12-24). The sound had not run out:
 C's V-Rally 3 had 480 to 576 frames waiting each time it broke off. Linux misread
 how far the sound engine had come.
 
@@ -333,7 +333,7 @@ The last row is that rule run beside a playing game from a small program that
 only reads the engine's registers. It costs one more register read, and at worst
 about 1.5 us at a block's end. The buffers stay as they are, so a press is heard
 no later. With it A's sound ran at 48,000.0 frames a second for the whole 15 minutes, without an underrun or a new kernel
-message (2026-12-24, volume 0). Owed: V-Rally 3 on C, three times four minutes, with a build that has it, and dani's ears.
+message (2026-12-24, volume 0). Owed: V-Rally 3 on C, three times four minutes, with a build that has it, and a person listening.
 
 ### Clicks at a game's edges
 
@@ -360,7 +360,7 @@ A pause shorter than one turn of the graph fills the ring to its half again, whi
 server on a computer, with a late picture every 0.8 s, two pauses and an end in each of six games: **66 clicks
 before, none after**, the same 16 s of tone (again with `main` of 2026-12-25). `soft_edge=1` in
 [apps.sh](../tools/system/apps.sh) switches it on. Next: a build with it, heavy N64 and Dreamcast games on C, Crazy Taxi going on from a
-position (B39, where two ways to begin meet), dani's ears.
+position (B39, where two ways to begin meet), a person listening.
 
 **PSP, DS and ports** play through the PulseAudio server, so their edges are smoothed there, in
 [pipewire-soft-edge.patch](../tools/system/pipewire-soft-edge.patch), off as well: where a program is late, pauses, closes its sound or ends. The
@@ -647,7 +647,7 @@ one 60 s run each, after the first 20 s:
 | Soulcalibur from its start | 14 and 15, 1.25 and 1.20 s | 15, 1.19 s |
 | Super Mario 64 as shipped, half speed | 1409, 29.9 s | 1351, 29.9 s |
 
-**The choppy sound dani heard on A that night is the same on both versions.** Super Mario 64 as shipped runs at half
+**The choppy sound the owner heard on A that night is the same on both versions.** Super Mario 64 as shipped runs at half
 speed, so half its sound is missing. Soulcalibur has short stalls of its own, cause still open. In the first 20 s, while a position loads, both versions
 break up, neither always more than the other. In Super Mario 64 at full speed the card's underrun counter
 never rose and at least 9.5 and 9.2 ms stayed queued. It rose on 1.2.8 in a silent minute of Kirby.

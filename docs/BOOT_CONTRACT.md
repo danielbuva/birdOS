@@ -16,7 +16,7 @@ Every item has one of these labels:
 * **Proposed**: a design for discussion. Nobody depends on it yet.
 * **Coordinate**: needs agreement between workstreams before anyone
   depends on it.
-* **Owner review**: needs dani's decision.
+* **Owner review**: needs the owner's decision.
 
 No loader is frozen. Nothing here is a release commitment. Change this
 page in the same commit as any change to a contract it describes.
@@ -189,7 +189,7 @@ live PHY registers hold exactly the presets on all lanes
 H700 default. [BaseOS #48](https://github.com/pvaibhav/BaseOS/pull/48)
 fixed silent corruption on some RG35XX Plus units that came from relying
 on presets. No such fault has been seen on an RG34XX-SP. Enabling the
-missing training steps needs a new SPL, so it is dani's decision.
+missing training steps needs a new SPL, so it is the owner's decision.
 
 #### DRAM probe failures (Source and host replay)
 
@@ -217,7 +217,7 @@ With neither sizing probe seeing an alias, the full-width, two-rank
 model returned 16 GiB. The later 4 GiB limit in U-Boot proper cannot
 establish that this memory exists. None of these failures was seen on B.
 
-(`spl:dram-known`, which [trains once](LPDDR3.md#trained-once), is not used: dani, 2026-12-25.)
+(`spl:dram-known`, which [trains once](LPDDR3.md#trained-once), is not used: decided 2026-12-25.)
 
 For a future SPL decision, keep the initial geometry search. Require
 each subsequent initialization to succeed before accessing DRAM or
@@ -258,7 +258,7 @@ Linux).
 ### The one loader
 
 Every unit's card gets [`fe50103b`](../kernel/uboot-fast/README.md), 474,169
-bytes at 8192, and nothing else is supported (dani, 2026-12-22).
+bytes at 8192, and nothing else is supported (2026-12-22).
 [LPDDR3](LPDDR3.md) holds its measurements on A, B and C. The unfinished-boot
 policy is [safe mode](../kernel/uboot-fast/jump/README.md#safe-mode). The
 measurements below are from the loaders before it.
@@ -316,7 +316,7 @@ property is absent. Nothing needs it: it says what a trial did.
 
 ## Cold start of the candidate on B (Experimental)
 
-On 2026-12-18, with dani's approval and dani at the device, the packaged
+On 2026-12-18, with the owner's approval and the owner at the device, the packaged
 loader `64155294…` was written to card B's raw loader area (bytes 49,152 to
 475,136 changed, SPL untouched, whole 16 MiB prefix read back as
 `e13d807f…`). Same card files, LZ4 kernel, USB power, lid open. Median
@@ -330,7 +330,7 @@ loader `64155294…` was written to card B's raw loader area (bytes 49,152 to
 The 60 restarts ran back to back on 2026-12-18 (lid closed, on USB power) with
 no hang and no slow read. Three earlier restarts gave 1232.1 [1231.0–1233.1].
 
-* dani chose to keep it on B. It was replaced on 2026-12-19, see below. A and
+* The owner chose to keep it on B. It was replaced on 2026-12-19, see below. A and
   C kept their loaders during that trial.
 * All 8 boots were clean. Power-off worked after the cold starts. The rails
   in Linux match the original loader's once Linux has switched off unused
@@ -341,7 +341,7 @@ no hang and no slow read. Three earlier restarts gave 1232.1 [1231.0–1233.1].
 
 ## The safe-mode loader on B (2026-12-19, superseded)
 
-On 2026-12-19, with dani at the device, `7b370b2a…` replaced `64155294…` on
+On 2026-12-19, with the owner at the device, `7b370b2a…` replaced `64155294…` on
 card B. The last changed 4 KiB page ended at 483,328. SPL and BIRD stayed
 unchanged. The new proper adds
 [safe mode](../kernel/uboot-fast/jump/README.md#safe-mode), the 1416 MHz CPU
@@ -639,7 +639,7 @@ restore. Check watchdog ownership through Linux startup. Safe mode
 covers only part of that interval and cannot revert an OS release.
 The update verifier must recognize the exact tested combination.
 
-BIRD stays at 128 MiB (dani, 2026-12-25), and [each build gets at most 56 of it](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird).
+BIRD stays at 128 MiB (2026-12-25), and [each build gets at most 56 of it](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird).
 An ordinary update cannot replace the prefix or resize BIRD. Today's
 roughly 10 MB kernels fit. On the [two-tree space fixture](OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
 a maximum-size tree on 128 MiB BIRD left 66,153,472 bytes free, short
@@ -691,8 +691,8 @@ What one image for both would need, in order:
 5. **Recovery.** A wrong strap reading leaves a dark unit, so the strap
    read needs a recovery path (card swap or FEL) proven before release.
    [FEL tools](FEL.md) are host-tested and wait for the device checks there.
-6. **Proof** on a real LPDDR3 unit. dani has spare consoles; check whether
-   any is a 1 GB revision. This needs a new loader, so it is dani's
+6. **Proof** on a real LPDDR3 unit. The owner has spare consoles; check whether
+   any is a 1 GB revision. This needs a new loader, so it is the owner's
    decision.
 
 ## Open decisions
@@ -700,7 +700,7 @@ What one image for both would need, in order:
 | Decision | Label | Notes |
 |---|---|---|
 | RAM type | Needs a unit | The [loader for both](LPDDR3.md) is on B and C, its successor on A. No LPDDR3 unit ([public evidence](#ram-types-in-shipping-units-public-sources)) has run it. |
-| Put the packaged candidate on another unit | Owner review | It stays on B's card, per dani on 2026-12-18. [Result](#cold-start-of-the-candidate-on-b-experimental) |
+| Put the packaged candidate on another unit | Owner review | It stays on B's card, per the owner on 2026-12-18. [Result](#cold-start-of-the-candidate-on-b-experimental) |
 | One-use boot trial | Owner review | Separate patch, not packaged. One register word, no card write. 4 of 4 harness cases correct, but no second system was tried and power-off is unknown. [Design](../kernel/uboot-fast/jump/README.md#one-use-trial) |
 | zstd or LZ4 kernel | Coordinate | P1b, only with an adopted loader that reads zstd |
 | LZ4 block size | Coordinate | P1, after the streaming loader is accepted |

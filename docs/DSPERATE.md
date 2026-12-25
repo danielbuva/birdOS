@@ -37,7 +37,7 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 
 ## Our speed patches
 
-dani asked for this work on 2026-12-25: DraStic is the baseline to beat. The
+The owner asked for this work on 2026-12-25: DraStic is the baseline to beat. The
 patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
 `dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
 have them, applied in this order.
@@ -182,7 +182,7 @@ clear; nothing here is taken from them, and none of them is read any more.
 
 ## Adding your own DraStic
 
-dani, 2026-12-25: DraStic's author did not answer, so no build or image carries
+Decided 2026-12-25: DraStic's author did not answer, so no build or image carries
 any file of it. A person can add their own. On main for the build after 20, on
 no unit, host-tested.
 
@@ -224,7 +224,7 @@ TO ROMS." (Spanish and Portuguese too). A or B goes back to the menu. Nothing
 starts in its place: no DSperate, no RetroArch core. The same when the game would
 go on after a switch-off, since that goes the same way. The games stay listed. A
 card that left the DS part out says the part is missing instead, as before. Whether
-DSperate should open for such a person is dani's decision, not made.
+DSperate should open for such a person is the owner's decision, not made.
 
 **Going back** to an older build works as before: it runs its own DraStic from
 its own SYSTEM.
