@@ -1,0 +1,253 @@
+diff --git a/kernel/rocknix/tests/test-start-part.py b/kernel/rocknix/tests/test-start-part.py
+new file mode 100644
+index 000000000..7c72fbbbc
+--- /dev/null
++++ b/kernel/rocknix/tests/test-start-part.py
+@@ -0,0 +1,41 @@
++#!/usr/bin/env python3
++"""A build that carries START, the loader's part that comes with it (off, card.py)."""
++import runpy
++import tempfile
++import zlib
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[3]
++card = runpy.run_path(str(ROOT / "tools/system/card.py"))
++assert card["START"] == 0  # on only with a loader that reads it
++
++with tempfile.TemporaryDirectory() as name:
++    work, out = Path(name) / "work", Path(name) / "card"
++    (work / "start").mkdir(parents=True)
++    out.mkdir()
++    selector = out / "extlinux.conf"
++    release = "v1.2.3-test"
++    plain = (ROOT / "kernel/rocknix/stock-root/extlinux.conf").read_text().replace("v0.0.0-unbuilt", release)
++    rest = b"\1\0\0\0" + b"program" * 40
++    good = b"STRT" + zlib.crc32(rest).to_bytes(4, "little") + rest
++
++    def refused(body, text):
++        (work / "start/START").write_bytes(body)
++        selector.write_text(text)
++        try:
++            card["start_part"](work, out, selector)
++        except ValueError:
++            return
++        raise AssertionError("taken")
++
++    refused(good[:-1] + b"x", plain)
++    refused(b"NOPE" + good[4:], plain)
++    refused(good, plain.replace(" bird.unfinished=1 ", " "))
++    (work / "start/START").write_bytes(good)
++    selector.write_text(plain)
++    card["start_part"](work, out, selector)
++    assert (out / "START").read_bytes() == good
++    assert selector.read_text().replace(" bird.start=1", "") == plain
++    assert selector.read_text().count(" bird.start=1 ") == 1
++    card["dev"]["verify_selector_for_release"](selector.read_bytes(), release)
++print("PASS: a build with a START")
+diff --git a/tools/cloud/check-bird-boot.py b/tools/cloud/check-bird-boot.py
+index 982854fea..9aa5ecbc3 100644
+--- a/tools/cloud/check-bird-boot.py
++++ b/tools/cloud/check-bird-boot.py
+@@ -14,7 +14,7 @@ panel arrives awake. No time printed here is a speed.
+ With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, and
+ kernels of two halves for two cores (pair.py) are tested as well, with SPLIT instead of the zstd kernel.
+ With TWO_PARTS=1 bird-boot is built in two parts (kernel/bird-boot/agreement.h), and what can happen to START is
+-tested too. Trials from memory are left out then.
++tested too.
+ With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
+ BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
+ then, and UBOOT_DIRECTORY needs the item small-kernel.
+@@ -146,10 +146,15 @@ def trial(work, image, files, lab, form='lab'):
+     folder, place = work / 'release', 5 << 20    # behind BIRD
+     (folder / 'extlinux').mkdir(parents=True, exist_ok=True)
+     for name, data in files.items():
++        if data is None:
++            continue
+         (folder / ('extlinux/extlinux.conf' if name == 'selector' else name)).write_bytes(
+             data.replace(b'APPEND ', b'APPEND bird_release=v0 ') if name == 'selector' else data)
+     trials['image'].__globals__['device_tree'] = lambda tree: tree    # its watchdog stays: nobody feeds it here
+-    _, disk, uboot_at = trials['image'](folder, uboot=(work / 'uboot').read_bytes())
++    start = files.get('START')
++    if start and form == 'stress':
++        start = (work / form / 'START').read_bytes()
++    _, disk, uboot_at = trials['image'](folder, uboot=(work / 'uboot').read_bytes(), start=start)
+     with open(image, 'r+b') as file:
+         file.seek(UBOOT_SECTOR * 512)
+         file.write(bytes(4096))
+@@ -460,7 +465,9 @@ def main():
+                                           stdout=subprocess.PIPE, check=True).stdout
+             cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
+         elif TWO:
+-            cases = tuple(case for case in cases if 'lab' not in case[2]) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update)
++            cases += (
++                ('from memory, START is damaged', {'START': bytes(good['START'][:-1]) + b'?'}, {'lab': 'way back'}, theirs, 0),
++                ('from memory, no START', {'START': None}, {'lab': 'way back'}, theirs, 0)) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update)
+         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
+         for name, change, options, who, restarts in cases * times:
+             if only and not re.search(only, name):
+diff --git a/tools/system/README.md b/tools/system/README.md
+index 470063f0a..b8e03b4b5 100644
+--- a/tools/system/README.md
++++ b/tools/system/README.md
+@@ -237,6 +237,13 @@ tools in a separate compressed archive. The independent build uses the
+ Boot sources also pin the Realtek Wi-Fi,
+ Bluetooth and shared configuration blobs and their license.
+ 
++### START, the loader's part of a build
++
++Off (`START = 0` in card.py), host-tested, in no build. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
++the network. With `START = 1` a build and a trial put it beside KERNEL and add `bird.start=1` to the selector, from which the second selector is made too.
++A damaged file stops the build. It carries zstd alone: Brotli's archive has to become an input before a build may ship a kernel in two halves. Switch it on
++only once a card's loader reads it.
++
+ ### Early tools
+ 
+ Run `fetch-boot` before building a new early directory. Existing source
+diff --git a/tools/system/build.sh b/tools/system/build.sh
+index 4abc88308..56efed0f4 100755
+--- a/tools/system/build.sh
++++ b/tools/system/build.sh
+@@ -74,8 +74,8 @@ case "$cmd" in
+     fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
+     native-apps|providers|port-libs|reader|select-packs) ;;
+     fetch-boot) mkdir -p "$inputs/boot" ;;
+-    check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|saves|kernel|firmware|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test) ;;
+-    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|fetch-boot|kernel|firmware|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
++    check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|saves|kernel|firmware|start|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test) ;;
++    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|fetch-boot|kernel|firmware|start|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
+ esac
+ cd "$inputs"
+ archive() {
+@@ -151,7 +151,7 @@ case $cmd in
+         if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
+ esac
+ case "$cmd" in
+-    fetch-boot|kernel|firmware|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
++    fetch-boot|kernel|firmware|start|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
+         while read -r hash file url; do
+             # Existing boot-test volumes already carry their linked archive.
+             case "$file" in
+@@ -330,6 +330,10 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
+         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+             "$image" tar cf - -C /work/boot linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb | extract_guest
+     fi
++    if grep -q '^START = 1' "$here/card.py"; then
++        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
++            "$image" tar cf - -C /work/boot start/START | extract_guest
++    fi
+     init_check
+     if [[ $# = 1 ]]; then
+         profile=console-full
+@@ -430,6 +434,7 @@ docker run --platform linux/arm64 --rm --pull never --network "$network" --init
+     -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
+     -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \
+     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
++    -v "$repo/kernel/uboot-fast:/kernel/uboot-fast:ro" -v "$repo/kernel/bird-boot:/kernel/bird-boot:ro" \
+     -v "$repo/tools/a53/bluez-probe.c:/tools/a53/bluez-probe.c:ro" \
+     -v "$repo/tools/a53/core-probe.c:/tools/a53/core-probe.c:ro" \
+     -v "$repo/tools/a53/core-observe.c:/tools/a53/core-observe.c:ro" \
+diff --git a/tools/system/card.py b/tools/system/card.py
+index b46307210..c566831ae 100644
+--- a/tools/system/card.py
++++ b/tools/system/card.py
+@@ -5,6 +5,7 @@ import runpy
+ import shutil
+ import subprocess
+ import sys
++import zlib
+ 
+ ROOT = Path(__file__).resolve().parents[2]
+ INTEGRATION = ROOT / "kernel/rocknix"
+@@ -36,6 +37,10 @@ SMALL_TREE = 0
+ # 1 also ships the tree of the revised screen (docs/UNIT_SETUP.md). A first start
+ # and L2+R2 then ask the screen which it is. No unit with that screen was tried.
+ PANEL2 = 0
++# 1 puts START beside KERNEL, the part of the loader that comes with a build (start.sh,
++# docs/LOADER_LOCK.md), and says so in the selector. Needs "build.sh start" first. Older
++# loaders pass over both. No loader on a card reads it yet.
++START = 0
+ 
+ 
+ def source_input_header():
+@@ -113,6 +118,17 @@ def manifest_rows(work, release, profile, identity):
+                                     str(path.stat().st_size), digest(path)]))
+     return lines
+ 
++def start_part(work, card, selector):
++    """The loader's part of this build, and the word that tells the locked part it is there."""
++    body = (work / "start/START").read_bytes()
++    if body[:4] != b"STRT" or int.from_bytes(body[4:8], "little") != zlib.crc32(body[8:]):
++        raise ValueError("damaged START")
++    install(work / "start/START", card / "START")
++    text = selector.read_text()
++    if text.count(" bird.unfinished=1 ") != 1:
++        raise ValueError("a build with a START has to say when it runs")
++    selector.write_text(text.replace(" bird.unfinished=1 ", " bird.unfinished=1 bird.start=1 "))
++
+ def compose(work, release, hdmi, profile="console-full"):
+     if profile not in ("console-full", "console-native", "console-multilib"):
+         raise ValueError("unknown boot fixture")
+@@ -139,6 +155,8 @@ def compose(work, release, hdmi, profile="console-full"):
+     install(STOCK / "extlinux.conf", card / "extlinux/extlinux.conf")
+     selector = card / "extlinux/extlinux.conf"
+     selector.write_text(selector.read_text().replace("v0.0.0-unbuilt", release))
++    if START:
++        start_part(work, card, selector)
+     supervisor = bird / "supervisor.sh"
+     default = "RELEASE_ID=v0.0.0-unbuilt\n"
+     if supervisor.read_text().count(default) != 1:
+diff --git a/tools/system/compose.sh b/tools/system/compose.sh
+index 788a168be..31127710d 100644
+--- a/tools/system/compose.sh
++++ b/tools/system/compose.sh
+@@ -9,7 +9,7 @@ exec 9<.
+ flock -n 9 || { echo "Source volume already in use" >&2; exit 1; }
+ dpkg-query -W >host-packages
+ case $1 in
+-    kernel|firmware|early) hosthash=e7cd5331fffded55b49d33f1a81e27d78626e3cfa620d257c73ce56e94e4e19a ;;
++    kernel|firmware|start|early) hosthash=e7cd5331fffded55b49d33f1a81e27d78626e3cfa620d257c73ce56e94e4e19a ;;
+     *) hosthash=cc381105c3e64a146b49c96e81d91121a1956372a1e489b96fefc98d415d82ca ;;
+ esac
+ echo "$hosthash  host-packages" | sha256sum -c -
+@@ -94,7 +94,7 @@ case $1 in
+     system|system-native|system-full|system-multilib|system-packs) exec bash /recipe/image.sh "$1" ;;
+     clients) exec python3 -B /tools/system/clients.py ;;
+     apps-armhf) exec bash /recipe/armhf.sh ;;
+-    apps|reader|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
++    apps|reader|kernel|firmware|start|early) exec bash "/recipe/$1.sh" ;;
+     cores) shift; exec bash /recipe/cores.sh "$@" ;;
+     saves)
+         # The built frontend and core, stopped before every file change.
+diff --git a/tools/system/start.sh b/tools/system/start.sh
+new file mode 100644
+index 000000000..930352e96
+--- /dev/null
++++ b/tools/system/start.sh
+@@ -0,0 +1,14 @@
++#!/bin/bash
++# START, the part of the loader that belongs to a build and lies beside its KERNEL
++# (docs/LOADER_LOCK.md#bird-boot-in-two-parts). Offline, seconds. Nothing of the
++# locked part is kept, so the U-Boot it asks for is a stand-in.
++set -euo pipefail
++export CROSS_COMPILE=/work/root/host/bin/aarch64-birdos-linux-gnu-
++out=/work/boot/start
++rm -rf "$out"
++mkdir -p "$out/build"
++echo none >"$out/no-uboot"
++TWO_PARTS=1 sh /kernel/bird-boot/build.sh /inputs/boot/uboot.tgz "$out/no-uboot" 1024 "$out/build"
++cp "$out/build/START" "$out/START"
++rm -rf "$out/build" "$out/no-uboot"
++sha256sum "$out/START"
+diff --git a/tools/system/trial.sh b/tools/system/trial.sh
+index 0f64f6ace..e801f7819 100755
+--- a/tools/system/trial.sh
++++ b/tools/system/trial.sh
+@@ -24,6 +24,7 @@ compose)
+         -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} \
+         early/{busybox,base.cpio.gz}
+     if grep -q '^PANEL2 = 1' "$here/card.py"; then from -C /work/boot linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb; fi
++    if grep -q '^START = 1' "$here/card.py"; then from -C /work/boot start/START; fi
+     from -C /work "$profile"/{SYSTEM,STORAGE} -C apps/root/usr/bin bird-kiosk
+     BIRD_RELEASE_ID=source-test sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"
+     python3 -B "$here/card.py" "$guest" off "$profile" ;;
