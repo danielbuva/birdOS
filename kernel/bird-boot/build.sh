@@ -9,6 +9,8 @@
 # bird-boot.elf, bird-boot.dtb (tree.py) and a copy of UBOOT_BIN to DIRECTORY. CROSS_COMPILE names the compiler.
 # BROTLI_TGZ, off: Brotli's v1.1.0 archive, for kernel files from pair.py (README.md).
 # With "lab" as the sector it is for trials from memory only (check/lab.h).
+# TWO_PARTS=1, off: bird-boot.bin is only lock.c, which the loader would keep for good, and the rest
+# is START, a file of the build itself (agreement.h). START_ALONE=1 marks a START whose kernel U-Boot can't start.
 # STRESS=ROUNDS, lab only: unpack such a kernel so often before Linux (check/stress.h).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -47,13 +49,15 @@ flags="-std=gnu11 -O2 -ffreestanding -fno-builtin -fno-common -fno-pic -fno-stac
     -mfix-cortex-a53-835769 -mfix-cortex-a53-843419
     -D__KERNEL__ -DDYNAMIC_BMI2=0 -DBIRD_PANEL_FDT
     -I$here -I$out/headers -I$s/include -I$s/scripts/dtc/libfdt -I$panel -include $here/compat.h"
-own="$here/start.S $here/boot.c $here/card.c $here/files.c $here/choice.c $here/unpack.c $here/cpu.c $here/lib.c
-    $panel/bird-panel.c $panel/bird-panel-hook.c"
+first="$here/lock.c $here/step.c"
+both="$here/go.c $here/card.c $here/files.c $here/choice.c $here/lib.c"
+rest="$here/boot.c $here/unpack.c $here/cpu.c $panel/bird-panel.c $panel/bird-panel-hook.c"
 if [ "$sector" = lab ]; then
     flags="$flags -include $here/check/lab.h"
-    own="$own $here/check/lab.c"
+    both="$both $here/check/lab.c"
     [ -z "${STRESS:-}" ] || flags="$flags -DSTRESS=$STRESS"
 fi
+[ -z "${TWO_PARTS:-}" ] || flags="$flags -DTWO_PARTS"
 zstd="huf_decompress zstd_ddict zstd_decompress zstd_decompress_block"
 objects=
 number=0
@@ -72,13 +76,29 @@ if [ -n "${BROTLI_TGZ:-}" ]; then
     pair=-DPAIR
     # pair.py never uses the word list, so its 123 KB stay out. A file that does is refused.
     flags="$flags $pair -DBROTLI_EXTERNAL_DICTIONARY_DATA -I$s/brotli/include"
-    own="$own $here/pair.c"
+    rest="$rest $here/pair.c"
 fi
-$cc -x assembler-with-cpp $pair -DBASE=0x4a000000 -c "$here/start.S" -o "$out/start.o"
-objects=$out/start.o
-for file in $own; do
-    case $file in *.S) ;; *) build "-Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare" "$file" ;; esac
-done
+own() { # FILES
+    for file in $1; do build "-Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare" "$file"; done
+}
+link() { # NAME PLACE END FLAGS_FOR_START_S, with everything that was built until now
+    # shellcheck disable=SC2086
+    $cc -x assembler-with-cpp $4 "-DBASE=$2" -c "$here/start.S" -o "$out/start.o"
+    # shellcheck disable=SC2086
+    $cc -nostdlib -static "-Wl,--gc-sections,--defsym=BASE=$2,--defsym=BASE_END=$3,-z,max-page-size=4096,--build-id=none,-Map=$out/$1.map" \
+        -T "$here/link.ld" "$out/start.o" $objects -lgcc -o "$out/$1.elf"
+    $objcopy -O binary "$out/$1.elf" "$out/$1.bin"
+}
+own "$both"
+if [ -n "${TWO_PARTS:-}" ]; then
+    shared=$objects
+    own "$first"
+    link bird-boot 0x4a000000 0x4a100000 ""
+    objects=$shared
+else
+    own "$first"
+fi
+own "$rest"
 for name in $zstd; do build "-Dmemcpy=__builtin_memcpy -Dmemset=__builtin_memset" "$s/lib/zstd/decompress/$name.c"; done
 for name in entropy_common error_private fse_decompress zstd_common; do build "" "$s/lib/zstd/common/$name.c"; done
 build "" "$s/lib/xxhash.c"
@@ -91,11 +111,22 @@ if [ -n "$pair" ]; then
         dec/bit_reader dec/decode dec/huffman dec/state; do build "-include $out/headers/brotli.h -Dmemcpy=__builtin_memcpy -Dmemset=__builtin_memset" "$s/brotli/$name.c"; done
 fi
 for name in fdt fdt_ro fdt_rw fdt_wip fdt_strerror; do build "" "$s/scripts/dtc/libfdt/$name.c"; done
-# shellcheck disable=SC2086
-$cc -nostdlib -static -Wl,--gc-sections,--defsym=BASE=0x4a000000,-z,max-page-size=4096,--build-id=none,-Map="$out/bird-boot.map" \
-    -T "$here/link.ld" $objects -lgcc -o "$out/bird-boot.elf"
-$objcopy -O binary "$out/bird-boot.elf" "$out/bird-boot.bin"
+if [ -n "${TWO_PARTS:-}" ]; then
+    # Its memory ends where U-Boot is read to (boot.h, UBOOT_COPY).
+    link START 0x4a100000 0x4b000000 "$pair -DSTART_FILE -DSTART_FLAGS=${START_ALONE:-0}"
+    python3 -I - "$out/START.bin" "$out/START" <<'PY'
+import struct, sys, zlib
+data = bytearray(open(sys.argv[1], 'rb').read())
+magic, _, _, size = struct.unpack_from('<4I', data)
+assert magic == 0x54525453 and size == len(data) <= 0x100000
+struct.pack_into('<I', data, 4, zlib.crc32(data[8:]))
+open(sys.argv[2], 'wb').write(data)
+PY
+    rm "$out/START.bin"
+else
+    link bird-boot 0x4a000000 0x4a100000 "$pair"
+fi
 python3 -B "$here/tree.py" "$out/bird-boot.dtb"
 [ "$uboot" -ef "$out/uboot.bin" ] || cp "$uboot" "$out/uboot.bin"
 rm -rf "$out/source" "$out/headers" "$out"/*.o
-ls -l "$out/bird-boot.bin"
+ls -l "$out/bird-boot.bin" ${TWO_PARTS:+"$out/START"}

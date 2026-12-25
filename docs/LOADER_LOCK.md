@@ -37,7 +37,7 @@ Also in the final file, by the thread that works on safety: the fallback for a b
 | | Locked, in the raw area | In a file of each build on BIRD |
 | --- | --- | --- |
 | Holds | Unfinished count, watchdog, which build to try, card reader, FAT, selector, checksum, U-Boot | Processor clock, panel, both unpackers, device tree edits, late archive, the jump |
-| Size | about 15 KB (E) | about 60 KB with one unpacker (E) |
+| Size | 20.7 KB, 4 of them the memory map and the gap before it | 120 KB with both unpackers, 43 less without zstd (R) |
 | Changes with | Never | Each update, like the kernel |
 
 - **No time lost.** These bytes are read at every start already, only from another place. New are one lookup and one read, about 0.4 ms (E).
@@ -47,19 +47,20 @@ Also in the final file, by the thread that works on safety: the fallback for a b
 - **What U-Boot can start is then frozen too:** zstd and the two halves. A later build with another packing has to bring a kernel U-Boot can read, or a damaged
   second part ends in the fallback to the previous build and not in U-Boot. That belongs in the updater's check.
 
-State: the idea is agreed with that thread. It designs the safety around the file, this one writes the code.
+State, 2026-12-25: written, off (`TWO_PARTS=1` of [build.sh](../kernel/bird-boot/build.sh)), in no loader file and no build. Emulator only. Missing in it: the trial of a new
+build and the second selector, which come from the thread for the safety part.
 
 ### The agreement
 
-The one thing that is frozen between the two. Agreed on 2026-12-25 with the thread for the loader's safety part, not written.
+The one thing that is frozen between the two. Agreed on 2026-12-25 with the thread for the loader's safety part. As code: [agreement.h](../kernel/bird-boot/agreement.h), which decides where the two differ.
 
 | | |
 | --- | --- |
 | Name | `START` in the folder of the kernel that the selector names. No new selector line, so U-Boot and older tools read the selector as today. An old build brings its own |
-| Head, 64 bytes | Magic, version of the agreement, file length, CRC-32 of everything behind the head, entry. The length must equal the folder entry's |
+| Head, 64 bytes | Magic, CRC-32 of everything behind these two words, version of the agreement, file length, entry, flags. The length must equal the folder entry's |
 | Place | Always 0x4a100000, up to 1 MiB. The locked part stays whole below it until the jump into Linux |
 | Entered | As an ordinary function with one pointer: second level (EL2), one core, both caches on, memory mapped where it is, watchdog running with 16 s, card selected and idle, its controller's DMA off |
-| Told | Version, length of this record, counter at entry, when the card's 8 s began, the selector's text and which selector it was (current or previous), the tree word BL31 found, the folder and FAT sectors read so far |
+| Told | Version, length of this record, counter at entry, when the card's 8 s began, the selector's text and which selector it was (current or previous), the tree word BL31 found, the folder and FAT sectors read so far, where BIRD begins, how many starts in a row did not finish |
 | Returns | "Unknown": U-Boot at once. "Broken": a restart, and the count decides. Not returning is a jump into Linux, or the watchdog |
 | Must not | Write the locked part, or return "unknown" while the card still sends or a second core runs |
 
@@ -70,8 +71,10 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
 - **No file, a damaged or a refused one:** at the trial start of a new build the previous build at once, with its own `START`. Otherwise U-Boot. The updater arms a trial
   only when the old build has a `START`.
 - **`START` never writes the count or the fallback's word.** Every build made after the split carries `bird.unfinished=1`, and its Linux clears both.
-- **One bit in the head says "U-Boot can't start this kernel".** Then an unfinished start tries `START` again instead of U-Boot, as often as the count allows and never without end.
-- **A selector that can't be read:** the other selector is tried before U-Boot.
+- **One bit in the head says "U-Boot can't start this kernel".** Then an unfinished start tries `START` again instead of U-Boot, at a count of 1 and 2. At 3 the count is cleared and the light blinks. The locked part reads the
+  selector and `START` without DMA then, the way it reads U-Boot, so a start after a failure needs nothing that U-Boot's would not.
+- **A selector that is missing or has no `LINUX` line:** the other selector is tried before U-Boot. One that a person has changed stays U-Boot's.
+- **What comes next is one function without registers** ([step.c](../kernel/bird-boot/step.c)). A test asks it for every count and result, and the [model](../tools/loader-model/README.md) can.
 - **The checksum uses the processor's own CRC-32 instruction,** eight bytes at a time.
 - **Half written:** can't be reached, as the updater writes the selector last. The checksum is for a card that forgot something.
 - **Trials need no loader write:** a new `START` can be tried on a unit from memory, like the lab builds today.

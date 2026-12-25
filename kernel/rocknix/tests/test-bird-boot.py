@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 
 ROOT = Path(__file__).resolve().parents[3]
 BOOT = ROOT / 'kernel/bird-boot'
@@ -31,7 +32,8 @@ class BirdBoot(unittest.TestCase):
         cc = os.environ.get('CC') or shutil.which('clang') or 'cc'
         run(cc, '-std=gnu11', '-g', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-sign-compare',
             '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
-            '-I', BOOT, BOOT / 'check/test-files.c', BOOT / 'files.c', BOOT / 'choice.c', '-o', cls.program)
+            '-I', BOOT, BOOT / 'check/test-files.c', BOOT / 'check/first-files.c',
+            BOOT / 'files.c', BOOT / 'choice.c', BOOT / 'step.c', '-o', cls.program)
 
     @classmethod
     def tearDownClass(cls):
@@ -45,9 +47,48 @@ class BirdBoot(unittest.TestCase):
     def selector(self, text):
         path = self.work / 'selector'
         path.write_bytes(text if isinstance(text, bytes) else text.encode())
-        result = self.say('selector', path)
-        self.assertEqual(result.returncode, 0, result.stdout)
-        return result.stdout.splitlines()
+        result, first = self.say('selector', path), self.say('kernel', path)
+        self.assertEqual((result.returncode, first.returncode), (0, 0), result.stdout + first.stdout)
+        lines = result.stdout.splitlines()
+        # The first part of two knows less, but never another kernel.
+        if lines != ['odd']:
+            self.assertEqual(first.stdout.splitlines(), lines[:1])
+        return lines
+
+    def test_first_part_reads_one_line(self):
+        """What a later build may add to its selector must not stop the part that nobody can change any more."""
+        for text, want in ((b'# new\nLABEL x\n  FUTURE a b c\n  LINUX /a/b/KERNEL\n  LINUX /c\n', '/a/b/KERNEL'), (b'LINUX /K', '/K'),
+                           (b'LINUXX /K\n', 'odd'), (b'LINUX K\n', 'odd'), (b'LINUX \n', 'odd'), (b'LINUX', 'odd'), (b'', 'odd'),
+                           (b'LINUX /' + b'k' * 300 + b'\n', 'odd'), (b'LINUX /a b\n', 'odd')):
+            path = self.work / 'selector'
+            path.write_bytes(text)
+            self.assertEqual(self.say('kernel', path).stdout, want + '\n', text)
+
+    def test_steps(self):
+        """step.c against the rules in words (docs/LOADER_LOCK.md), for every count, result and kind of build."""
+        start, uboot, restart, stop = range(4)
+        ok, odd, broken = 0, -1, -2
+        lines = self.say('steps').stdout.splitlines()
+        self.assertEqual(len(lines), 256 * 3 * 2 * 5)
+        for line in lines:
+            asked, answer = line.split(': ')
+            what, count, said, alone = asked.split()
+            count, said, alone = int(count), int(said), alone == '1'
+            got = tuple(map(int, answer.split()))        # what next, and the count to write or -1
+            if what == 'begin':
+                want = (uboot, -1) if count else (start, 1)
+            elif what == 'read' and not count:
+                want = {ok: (start, -1), odd: (uboot, 0), broken: (restart, -1)}[said]
+            elif what == 'read':
+                want = (uboot, -1) if said or not alone else (start, count + 1) if count < 3 else (stop, 0)
+            elif what == 'uncounted':
+                want = (start if said == ok and alone else uboot, -1)
+            elif what == 'back':
+                want = (uboot, 0) if said == odd and not alone else (restart, -1)
+            else:
+                want = (restart, count + 1) if 0 < count < 3 else (stop, 0)
+            self.assertEqual(got, want, line)
+            self.assertFalse(alone and got[0] == uboot and what in ('back',), line)
 
     def test_selector(self):
         shipped = (ROOT / 'kernel/rocknix/stock-root/extlinux.conf').read_text()
@@ -194,6 +235,26 @@ class BirdBoot(unittest.TestCase):
         self.assertEqual(struct.unpack_from('<QQ', image, 8), (0x4a000000, len(image)))
         self.assertEqual(len(image) % 64, 8)    # the tree is read next to its place, see link.ld
         self.assertEqual((out / 'uboot.bin').read_bytes(), uboot.read_bytes())
+
+    def test_two_parts(self):
+        """The first part alone, and START with the head that agreement.h describes."""
+        archive = Path(os.environ.get('UBOOT_TGZ', ROOT / 'kernel/work/loader/u-boot-2026.01.tar.gz'))
+        if not shutil.which('aarch64-linux-gnu-gcc') or not archive.is_file():
+            print('skip - bird-boot in two parts: no aarch64-linux-gnu-gcc or pinned U-Boot archive')
+            return
+        uboot = self.work / 'uboot'
+        uboot.write_bytes(bytes(1000))
+        for alone in (0, 1):
+            out = self.work / f'two-{alone}'
+            run(BOOT / 'build.sh', archive, uboot, 640, out, env={**os.environ, 'TWO_PARTS': '1', 'START_ALONE': str(alone)})
+            image, start = (out / 'bird-boot.bin').read_bytes(), (out / 'START').read_bytes()
+            self.assertLess(len(image), 24 << 10)
+            self.assertEqual((struct.unpack_from('<QQ', image, 8), len(image) % 64), ((0x4a000000, len(image)), 8))
+            magic, total, version, size, entry, flags = struct.unpack_from('<4IQI', start)
+            self.assertEqual((magic, total, version, size, flags), (0x54525453, zlib.crc32(start[8:]), 1, len(start), alone))
+            self.assertTrue(0x4a100040 <= entry < 0x4a100000 + size)
+            # The first part must not know how a kernel is packed or what a tree is.
+            self.assertNotIn(b'pmic', image)
 
     def test_branch(self):
         """What branch.py packs, branch.h undoes: every kind of word, at the ends of each range."""

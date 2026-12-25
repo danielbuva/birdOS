@@ -4,6 +4,7 @@
 #define BOOT_H
 
 #include "compat.h"
+#include "agreement.h"
 
 /*
  * Memory. BL31 is at the bottom of RAM and bird-boot at 0x4a000000, where BL31
@@ -33,9 +34,20 @@
 #endif
 #define LINE		64UL
 
+/*
+ * Unfinished starts, counted where U-Boot counts them (its safe patch), with
+ * the same meaning. A start that this code did not finish is U-Boot's.
+ */
+#define COUNT		0x07000118UL	/* an RTC word that survives a restart */
+#define COUNT_MAGIC	0x42534600u
+
 /* start.S */
 void leave(u64 entry, u64 tree, u64 to, u64 from, u64 bytes, u64 icache) __attribute__((noreturn));
 extern char leave_end[];
+/* go.c */
+void go(u64 entry, u64 tree, u64 to, u64 from, u64 bytes, u64 icache) __attribute__((noreturn));
+/* boot.c: all but the first part. Here it is a call, with TWO_PARTS a file of its own. */
+start_fn start_linux;
 
 #ifdef __aarch64__
 /* Caches. Every reader of the card needs them. */
@@ -55,6 +67,17 @@ static inline u64 counter(void)
 
 	asm volatile("isb; mrs %0, cntpct_el0" : "=r" (v));
 	return v;
+}
+
+#define WATCHDOG	0x030090a0UL
+#define WATCHDOG_16S	0xb1
+#define WATCHDOG_HALF_S	1
+
+static inline void watchdog(u32 mode)
+{
+	writel(1, WATCHDOG + 0x14);	/* resets the whole system */
+	writel(mode, WATCHDOG + 0x18);
+	writel(0x0a57 << 1 | 1, WATCHDOG + 0x10);
 }
 #endif
 #define TICKS_MS	24000UL
@@ -78,17 +101,23 @@ int card_going(void);
 #define LIST_PIECE	0x10000UL
 int card_read_slowly(u32 sector, u64 to, u32 sectors);
 void card_open(void);
+u64 card_opened(void);
+void card_resume(u64 opened);			/* its time limit began in the first part */
+void card_slowly(bool slowly);			/* whole reads without DMA, after a failed start */
 
 /* files.c, also built for the host's tests */
 struct extent { u32 sector, sectors; };
 #define EXTENTS 64
 struct file { u32 bytes, extents; struct extent at[EXTENTS]; };
 int files_open(void);
+void files_give(struct start_told *told);	/* what was read of the folders so far */
+int files_take(const struct start_told *told);
 int file_find(const char *path, struct file *file);
 int file_read(const struct file *file, u64 to, arrived_fn *arrived);
 
 /* choice.c, also built for the host's tests */
 struct choice { char kernel[256], archive[256], tree[256], arguments[1024]; };
+int choice_kernel(const char *text, u32 bytes, char path[256]);
 int choice_parse(const char *text, u32 bytes, struct choice *choice);
 
 /* cpu.c */

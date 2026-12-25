@@ -13,6 +13,8 @@ Checks who started Linux, how often the watchdog had to help, and that the
 panel arrives awake. No time printed here is a speed.
 With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, and
 kernels of two halves for two cores (pair.py) are tested as well, with SPLIT instead of the zstd kernel.
+With TWO_PARTS=1 bird-boot is built in two parts (kernel/bird-boot/agreement.h), and what can happen to START is
+tested too. Trials from memory are left out then.
 With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
 then, and UBOOT_DIRECTORY needs the item small-kernel.
@@ -29,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 HERE = Path(__file__).resolve().parent
 BOOT = HERE.parent.parent / 'kernel/bird-boot'
@@ -44,6 +47,9 @@ SELECTOR = f'''LABEL BIRD
   FDT {RELEASE}/dtb.img
   APPEND {shared['APPEND']}
 '''
+TWO = bool(os.environ.get('TWO_PARTS'))
+if TWO:     # a build with a START has a Linux that says when it runs
+    SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 ')
 # start.S: the second core's first two instructions
 ARRIVE = struct.pack('<2I', 0x52800021, 0xb9000401)
 
@@ -151,6 +157,51 @@ def trial(work, image, files, lab, form='lab'):
         assert payload.count(mark) == 1
         payload = payload.replace(mark, value)
     (work / 'payload').write_bytes(payload)
+
+
+def signed(start, flags=0, version=1, at=None, instruction=0):
+    """START with other words in its head, or one other instruction, and the right checksum."""
+    data = bytearray(start)
+    struct.pack_into('<I', data, 8, version)
+    struct.pack_into('<I', data, 24, flags)
+    if at is not None:
+        struct.pack_into('<I', data, at, instruction)
+    struct.pack_into('<I', data, 4, zlib.crc32(data[8:]))
+    return bytes(data)
+
+
+def two_parts(start, damaged, lz4):
+    """START missing, damaged, refused, hanging, and one whose kernel U-Boot can't start."""
+    def spoiled(at):
+        data = bytearray(start)
+        data[at] ^= 1
+        return bytes(data)
+    ours, theirs, entry, alone = 'bird-boot', 'U-Boot', struct.unpack_from('<Q', start, 16)[0] - 0x4a100000, 1
+    endless, back = 0x14000000, 0xd65f03c0
+    hangs = signed(start, at=entry, instruction=endless)
+    return (
+        ('no START', {'START': None}, {}, theirs, 0),
+        ('START is damaged', {'START': spoiled(len(start) // 2)}, {}, theirs, 0),
+        ("START's head is damaged", {'START': spoiled(17)}, {}, theirs, 0),
+        ("START's last byte is damaged", {'START': spoiled(len(start) - 1)}, {}, theirs, 0),
+        ('START is cut off', {'START': start[:-1]}, {}, theirs, 0),
+        ('START goes on', {'START': start + b'\0'}, {}, theirs, 0),
+        ('START is empty', {'START': b'x'}, {}, theirs, 0),
+        ('START is for a later loader', {'START': signed(start, version=2)}, {}, theirs, 0),
+        ('START never arrives', {}, {'lost': 'START'}, theirs, 1),
+        ('the card stops in START', {}, {'fault': 'START'}, theirs, 1),
+        ('START in pieces', {'START': start}, {'scattered': True}, ours, 0),
+        ('START hangs', {'START': hangs}, {}, theirs, 1),
+        # U-Boot must never be asked: it finds an LZ4 kernel here that it could start.
+        ('only START can start it', {'START': signed(start, alone)}, {}, ours, 0),
+        ('only START can, after an unfinished start', {'START': signed(start, alone)}, {'unfinished': 1, 'count': 0x42534602}, ours, 0),
+        ('only START can, after two', {'START': signed(start, alone)}, {'unfinished': 2, 'count': 0x42534603}, ours, 0),
+        ('only START can, after three', {'START': signed(start, alone), 'KERNEL': lz4}, {'unfinished': 3, 'stops': True}, None, 0),
+        ('only START can, and it hangs', {'START': signed(start, alone, at=entry, instruction=endless), 'KERNEL': lz4}, {'stops': True}, None, 3),
+        ('only START can, and it gives up', {'START': signed(start, alone), 'KERNEL': lz4}, {'stops': True}, None, 3),
+        ('only START can, and the card stops in the kernel', {'START': signed(start, alone)}, {'fault': 'KERNEL', 'count': 0x42534602}, ours, 1),
+        ('only START can, and the selector never arrives', {'START': signed(start, alone)}, {'lost': 'selector', 'count': 0x42534602}, ours, 1),
+    )
 
 
 def late_code(linked, late, work):
@@ -267,6 +318,8 @@ def main():
         kernel = (work / 'zstd').read_bytes()
         good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
                 'bird-initramfs.cpio.gz': gzip.compress(listing)}
+        if TWO:
+            good['START'] = (work / 'build/START').read_bytes()
         damaged = bytearray(kernel)
         damaged[len(kernel) // 2] ^= 1
         ours, theirs = 'bird-boot', 'U-Boot'
@@ -345,6 +398,8 @@ def main():
             archive_file = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\nfiller\n', cwd=work,
                                           stdout=subprocess.PIPE, check=True).stdout
             cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
+        elif TWO:
+            cases = tuple(case for case in cases if 'lab' not in case[2]) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes())
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
@@ -357,7 +412,10 @@ def main():
             program = bytearray(loader)
             if options.get('second'):
                 at, instruction = options['second']
-                struct.pack_into('<I', program, program.index(ARRIVE) + at, instruction)
+                if TWO:
+                    files['START'] = signed(files['START'], at=files['START'].index(ARRIVE) + at, instruction=instruction)
+                else:
+                    struct.pack_into('<I', program, program.index(ARRIVE) + at, instruction)
             (work / 'bird-boot.bin').write_bytes(program)
             if 'KERNEL' not in files:
                 files['KERNEL-old'] = kernel
@@ -382,6 +440,8 @@ def main():
                 bad.append(f'started by {started}')
             if said.count('watchdog') < restarts or (who and said.count('watchdog') > restarts):
                 bad.append(f'{said.count("watchdog")} restarts')
+            if options.get('stops') and said.count('watchdog') != restarts:
+                bad.append('did not stop')
             if who and (bool(found['held']) != bool(options.get('held')) or found['cores'] != options.get('cores', b'0-3\n')):
                 bad.append('the second core')
             rounds = struct.unpack('>8Q', found['rounds']) if found['rounds'] else ()
@@ -403,7 +463,7 @@ def main():
                 bad.append('supply')
             if who == ours and found['spl'] != struct.pack('>6Q', *MARKS):
                 bad.append('marks of the first stage')
-            if who and int.from_bytes(found['count'], 'big') != options.get('count', 0):
+            if who and int.from_bytes(found['count'], 'big') != options.get('count', ran if TWO and who == ours else 0):
                 bad.append('count of unfinished starts')
             waited = re.search(r'bird-archive: complete, waited (\d+) us', text)
             if 'late' in options and bool(waited) != options['late']:

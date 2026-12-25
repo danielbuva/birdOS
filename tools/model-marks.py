@@ -96,7 +96,9 @@ MODELS = {
     "tools/loader-model": {
         "kernel/uboot-fast/jump/patches/card-session.patch": ("a", ""),
         "kernel/uboot-fast/jump/patches/safe.patch": ("a", ""),
-        "kernel/bird-boot/boot.c": ("f", "uboot load boot"),
+        "kernel/bird-boot/boot.c": ("f", "load start_linux"),
+        "kernel/bird-boot/lock.c": ("f", "uboot start_read boot"),
+        "kernel/bird-boot/step.c": ("f", "step_begin step_read step_back step_no_uboot"),
         "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
         "kernel/bird-boot/pair.c": ("a", ""),
         "kernel/bird-boot/unpack.c": ("f", "unpack_begin unpack"),

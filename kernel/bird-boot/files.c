@@ -10,7 +10,7 @@
 #endif
 #define END		0x0ffffff8u
 
-static struct { u32 fat, fat_sectors, data, cluster, root, clusters; } fs;
+static struct { u32 first, fat, fat_sectors, data, cluster, root, clusters; } fs;
 
 /* Directories and the FAT, eight sectors at a time. */
 #define KEPT 16
@@ -40,14 +40,13 @@ found:
 	return OK;
 }
 
-int files_open(void)
+static int layout(u32 first)
 {
 	const u8 *s;
 	u32 reserved, total;
 	int err;
 
-	memset(kept_at, 0, sizeof(kept_at));
-	err = sector(FIRST, &s);
+	err = sector(first, &s);
 	if (err)
 		return err;
 	reserved = le16(s + 14);
@@ -61,12 +60,48 @@ int files_open(void)
 	    fs.fat_sectors > 0x200000 || total > 0x80000000u ||
 	    total <= reserved + s[16] * fs.fat_sectors)
 		return ODD;
-	fs.fat = FIRST + reserved;
+	fs.fat = first + reserved;
+	fs.first = first;
 	fs.data = fs.fat + s[16] * fs.fat_sectors;
 	fs.clusters = (total - reserved - s[16] * fs.fat_sectors) / fs.cluster;
 	if ((fs.clusters + 2 + 127) / 128 > fs.fat_sectors)
 		return ODD;
 	return OK;
+}
+
+int files_open(void)
+{
+	memset(kept_at, 0, sizeof(kept_at));
+	return layout(FIRST);
+}
+
+void files_give(struct start_told *told)
+{
+	told->kept = (u64)kept;
+	told->kept_at = (u64)kept_at;
+	told->kept_count = KEPT;
+	told->kept_sectors = KEEP;
+	told->first = fs.first;
+}
+
+/* The other part may keep more, less or other pieces than this one. */
+int files_take(const struct start_told *told)
+{
+	const u32 *at = (const u32 *)told->kept_at;
+	u32 i;
+
+	if (told->kept == (u64)kept)
+		return OK;		/* it is the same program */
+	memset(kept_at, 0, sizeof(kept_at));
+	kept_next = 0;
+	for (i = 0; told->kept_sectors == KEEP && i < told->kept_count && kept_next < KEPT; i++) {
+		if (!at[i])
+			continue;
+		memcpy(kept[kept_next], (const u8 *)told->kept + i * KEEP * SECTOR, KEEP * SECTOR);
+		kept_at[kept_next++] = at[i];
+	}
+	kept_next %= KEPT;
+	return layout(told->first);
 }
 
 static int real(u32 cluster)

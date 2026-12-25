@@ -73,6 +73,23 @@ void card_open(void)
 	writel(0xffffffff, RINT);
 }
 
+u64 card_opened(void)
+{
+	return opened;
+}
+
+void card_resume(u64 at)
+{
+	opened = at;
+}
+
+static bool slow;
+
+void card_slowly(bool slowly)
+{
+	slow = slowly;
+}
+
 static int late(u64 since)
 {
 	u64 now = counter();
@@ -160,6 +177,8 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 
 	if (!sectors || pieces > PIECES || to & (LINE - 1))
 		return ODD;
+	if (slow && !arrived)
+		return card_read_slowly(sector, to, sectors);
 	begin(list, sector, to, sectors, PIECE);
 	if (arrived)
 		arrived(0, bytes);
