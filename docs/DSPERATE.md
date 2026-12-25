@@ -152,6 +152,38 @@ Even at their top end, the first two together do not come near halving DSperate'
 time. Holding every frame under 16.7 ms is the realistic target; matching DraStic's
 average is not to be counted on without much deeper work.
 
+### Our speed patches
+
+dani asked for this work on 2026-12-25: DraStic is the baseline to beat. The
+patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
+`dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
+have them. **Not timed on a handheld yet.**
+
+| Patch | What it replaces | Checked (emulated) |
+| --- | --- | --- |
+| [short-memory.patch](../tools/dsperate/short-memory.patch) | How translated code reads and writes game memory (`translate.cpp`, `fastmem.*`): about 8 instructions become 1 to 3 | 15,000 random programs against the exact interpreter with registers, flags, memory and time compared; three planted faults were caught; a test cartridge gives the same 300 pictures and sound |
+| [calls-and-constants.patch](../tools/dsperate/calls-and-constants.patch), after it | How translated code leaves a subroutine (stubs, `runtime.cpp`), and loads from the code's own constant pool | 9,400 random call trees between ARM and Thumb code, with shared slots and returns to a changed address, and tests that rewrite a constant; five planted faults were caught |
+
+How short-memory works: the address space reserved for the game is four times
+as large, so one rotate finds both an unaligned address and one outside memory by a
+page fault. A block keeps the real addresses of up to three base registers, so
+loads near them need one instruction. A block's time is added up while
+translating and paid at its exits; only the slow path settles it on the spot.
+Exact timing, SWP and the user-bank forms of LDM and STM keep upstream's code.
+
+How calls work: a guest call notes the host address after it in a slot named by the
+guest's stack pointer (64 slots a processor) and calls the target with `bl`. A return with the
+same stack pointer to the same address goes back with `ret`, which the Cortex-A53
+predicts. Before, every return searched a 512 KB table and ended in a jump the
+processor could hardly predict. The address is compared, so a slot another call took
+costs the old search, never a wrong jump. A constant is built in only from a page the block
+is in already, the block watches it like its own code, and a block that keeps being
+written to stops doing it.
+
+These are our own design, from DSperate's source and measurements. Two of upstream's
+technique documents, which describe a decompiled DraStic, were read before that was
+clear; nothing here is taken from them, and none of them is read any more.
+
 ## Open risks
 
 - **Origin.** The author calls it clean-room. It is not in the usual sense:
