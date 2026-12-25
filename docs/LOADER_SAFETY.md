@@ -42,7 +42,7 @@ the first one could end dark.)
 | One try | Locked bird-boot | [`trial_step()`](../kernel/bird-boot/README.md#a-new-build-that-hangs) marks the word tried before anything of the new build runs | **Yes** |
 | A hang before Linux | Watchdog, 16 s | Armed by the loader | Yes |
 | A panic | `panic=5` | Restarts | Yes |
-| A hang in Linux or before the menu | New build's kernel | Its watchdog driver stops the loader's watchdog today. For a start with the word at `BTR2` it has to leave it running, with a limit until the build says it is up (`WATCHDOG_OPEN_TIMEOUT`) | No |
+| A hang in Linux or before the menu | New build's kernel | Its watchdog driver stops the loader's watchdog today. For a start with the word at `BTR2` it has to leave it running, with a limit until the build says it is up (`WATCHDOG_OPEN_TIMEOUT`). Needed, not an extra: without it a Linux that hangs stays dark until the person switches off and on | No |
 | A good start | New build | Writes `trial.conf`'s text into `extlinux.conf`, then clears the word, stops the watchdog. Before the menu can open Updates, or Updates does it first | No |
 | The next start after a try that did not get that far | Locked bird-boot | `extlinux.conf`, so the old build | **Yes** |
 | Saying so | Old build | The word is not zero and it is not the build `trial.conf` names: tells the person, clears the word | No |
@@ -56,7 +56,7 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 
 | Writer | Rule |
 | --- | --- |
-| Outside an update | `trial.conf` and `extlinux.conf` say the same. Whoever writes the selector (going back, a theme, L2+R2) writes `trial.conf` first, then `extlinux.conf`, so one of the two is always whole |
+| Outside an update | `trial.conf` and `extlinux.conf` say the same. Whoever writes the selector (going back, a theme, L2+R2) first makes `trial.conf` name the build that **runs now**, then writes `extlinux.conf`, then makes `trial.conf` the same. Naming the build to come first could leave only a build the loader cannot start: after a cut in a going back to a build from before the split, the loader would read a `trial.conf` naming a build without `START` |
 | "Keep this version", any delete | Only when the word is zero and `extlinux.conf` names the running build |
 | A theme while an update waits | Refused. A theme's start archive stays while either selector names it |
 | A screen choice kept in the selector ([UNIT_SETUP](UNIT_SETUP.md)) | `trial.conf` carries it, as the updater keeps it today |
@@ -111,4 +111,4 @@ A failed wake loses what was not saved. That is the sleep's own risk and no load
 
 - The fallback on a unit, with two real builds.
 - A damaged, missing, old and hanging `START`, with the split.
-- The first stage's watchdog at every start, once in a row, so that a broken card does not restart for ever.
+- The first stage's watchdog at every start, at most three times in a row, so that a single bad read does not give up and a broken card does not restart for ever.
