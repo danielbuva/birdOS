@@ -153,7 +153,7 @@ def states(m, t):
     segments = [0] * 16
     physical = lambda a: (segments[a >> 24 & 15] + (a & 0xFFFFFF)) & 0x7FFFFF
     one = [[float(i == j) for j in range(4)] for i in range(4)]
-    projection, model, kept = one, one, []
+    projection, model, kept, both = one, one, [], None  # both: set as a whole or changed in place
     mode, high, low, fog, port = 0, 0, 0, (0, 0), (160, 120, 160, 120)
     colours, combine, texture, tile, rect = {0xF8: 0, 0xF9: 0, 0xFA: 0, 0xFB: 0}, (0, 0), "off", 0, []
     corners, groups, stack, at = {}, {}, [], t[12] & 0x7FFFFF
@@ -183,9 +183,25 @@ def states(m, t):
                 segments[offset >> 2 & 15] = b & 0xFFFFFF
             elif index == 8 and offset == 0:
                 fog = signed(b >> 16), signed(b & 0xFFFF)
+            elif index == 0x0C and ex2 and not b:
+                both = None
+            elif index == 0 and offset + 0x80 & 0xFFFF < 0xC0:
+                both = [list(r) for r in both or times(model, projection)]
+                where = offset + 0x80 & 0xFFFF
+                which = both if where >= 0x80 else [projection, model][where < 0x40]
+                for k, half in ((0, b >> 16), (1, b & 0xFFFF)):
+                    row, column = divmod(((where & 0x1F) >> 1) + k, 4)
+                    fixed = int(which[row][column] * 65536) & 0xFFFFFFFF
+                    fixed = fixed & 0xFFFF0000 | half if where & 0x20 else fixed & 0xFFFF | half << 16
+                    which[row][column] = (fixed - (1 << 32) if fixed >> 31 else fixed) / 65536
         elif op == (0xDC if ex2 else 0x03) and (a & 0xFF if ex2 else a >> 16 & 0xFF) == (8 if ex2 else 0x80):
             v = struct.unpack(">8h", m.bytes(physical(b), 16)); port = v[0] / 4, v[1] / 4, v[4] / 4, v[5] / 4
+        elif op == 0xDC and ex2 and a & 0xFF == 0x0E:
+            both = matrix(m, physical(b))
+        elif op == 0x03 and not ex2 and a >> 16 & 0xFF == 0x9E:
+            both = matrix(m, physical(b)); at += 24
         elif op == (0xDA if ex2 else 0x01):
+            both = None
             bits = a & 0xFF if ex2 else a >> 16 & 0xFF
             push, load, proj = (not bits & 1, bits & 2, bits & 4) if ex2 else (bits & 4, bits & 2, bits & 1)
             new = matrix(m, physical(b))
@@ -195,7 +211,13 @@ def states(m, t):
                 if push:
                     kept.append(model)
                 model = new if load else times(new, model)
+        elif op == (0x02 if ex2 else 0xB2) and (a >> 16 & 0xFF) == 0x18:
+            v = (a & 0xFFFF) // 2; old = corners.get(v)
+            if old:
+                w = old[3] if old[3] > 0 else 1
+                corners[v] = ((signed(b >> 16) / 4 - port[2]) / (port[0] or 1) * w, (port[3] - signed(b & 0xFFFF) / 4) / (port[1] or 1) * w, old[2], w, old[4])
         elif op == (0xD8 if ex2 else 0xBD):
+            both = None
             for _ in range(b // 64 if ex2 else 1):
                 model = kept.pop() if kept else model
         elif op == 0xD9 and ex2:
@@ -224,7 +246,7 @@ def states(m, t):
         elif op == (0x01 if ex2 else 0x04):
             n = a >> 12 & 0xFF if ex2 else a >> 10 & 0x3F if ex1 else (a >> 20 & 15) + 1
             first = (a >> 1 & 0x7F) - n if ex2 else a >> 17 & 0x7F if ex1 else a >> 16 & 15
-            whole = times(model, projection)
+            whole = both or times(model, projection)
             for k in range(n):
                 x, y, z, _, _, _, _, _, _, alpha = struct.unpack(">6h4B", m.bytes(physical(b) + 16 * k & 0x7FFFF0, 16))
                 corners[first + k] = tuple(x * whole[0][j] + y * whole[1][j] + z * whole[2][j] + whole[3][j] for j in range(4)) + (alpha,)
