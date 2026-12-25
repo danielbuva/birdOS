@@ -1,15 +1,16 @@
 --- a/libdrastouch.c
 +++ b/libdrastouch.c
-@@ -5,6 +5,8 @@
+@@ -5,6 +5,9 @@
  #include <stdlib.h>
  #include <string.h>
  #include <math.h>
++#include <time.h>
 +#include <unistd.h>
 +#include "bird-pick.h"
  
  // --- Minimal GLES2 types and constants (no libGLESv2 header dependency) ---
  typedef unsigned int  GLenum;
-@@ -594,8 +596,45 @@
+@@ -594,8 +597,45 @@
      return result;
  }
  
@@ -55,7 +56,7 @@
      real_SDL_RenderPresent(r);
  }
  
-@@ -712,11 +751,76 @@
+@@ -712,11 +752,90 @@
      }
  }
  
@@ -93,15 +94,26 @@
 +}
 +
 +// "All settings" in the handheld's menu: press DraStic's own menu button for the
-+// person, and let it go at the next look.
++// person. DraStic takes every waiting event and only then looks which buttons are
++// down, so this one stays down past an empty queue, for as long as a short tap.
++#define TAP_NS 60000000LL
++static int menu_seen_down;
 +static int picked_menu(SDL_Event *event) {
 +    static unsigned seen;
 +    static int down;
++    static struct timespec since;
++    struct timespec now;
 +    char id[28];
 +    if (!event || !menu_pick) return 0;
 +    if (!down && !(bird_pick_new(menu_pick, &seen, id) && !strcmp(id, "settings") &&
 +                   access(BIRD_LOCK, F_OK)))
 +        return 0;
++    clock_gettime(CLOCK_MONOTONIC, &now);
++    if (down && (!menu_seen_down || (now.tv_sec - since.tv_sec) * 1000000000LL +
++                                        now.tv_nsec - since.tv_nsec < TAP_NS))
++        return 0;
++    since = now;
++    menu_seen_down = 0;
 +    down = !down;
 +    memset(event, 0, sizeof(*event));
 +    if (menu_button >= 0) {
@@ -126,13 +138,17 @@
      // Loop required to filter events we don't want to pass along
      while (1) {
          int result = real_SDL_PollEvent(event);
-         if (!result) return 0;
+-        if (!result) return 0;
++        if (!result) {
++            menu_seen_down = 1;
++            return 0;
++        }
 +        if (event && event->type == SDL_JOYBUTTONDOWN) menu_pad = event->jbutton.which;
 +        if (event && opens_menu(event)) continue;
  
          switch (event->type) {
              case SDL_FINGERDOWN: {
-@@ -823,6 +927,8 @@
+@@ -823,6 +942,8 @@
      real_SDL_GetAudioDeviceName = dlsym(RTLD_NEXT, "SDL_GetAudioDeviceName");
      real_SDL_RenderPresent = dlsym(RTLD_NEXT, "SDL_RenderPresent");
  

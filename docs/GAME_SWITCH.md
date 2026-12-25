@@ -28,6 +28,8 @@ and the next one's own start.
 2. That program reads [Recent's log](RECENT_GAMES.md#the-log), leaves out what is no game, is gone from the card
    or has nothing here that plays it, and names the next game through the volume display's
    channel: RetroArch's own message, or a line of text from the compositor.
+   The controls have their own view of the mounts, as old as their start, so the program first takes PID 1's: a
+   second card comes later (seen on C with a trial's mounts, repaired after 20).
 3. At each name it asks Linux to read that game's core and file, up to 32 MB each, while the
    thumb is still on the button. A disc is read as it plays.
 4. Menu goes up: it writes `/run/bird/switch-wanted`, with the running game's invocation
