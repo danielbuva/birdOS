@@ -439,6 +439,12 @@ buffers without a cache: 20 to 70 % of the main thread on C.
 [parallel-readback.patch](../../system/parallel-readback.patch) fetches a row in wide loads first. For a 320x240 picture
 on C, outside a game: 16.9 ms before, 2.9 ms now, the same bytes. What the four games gain is not measured yet.
 
+**The depth.** For games that read it, GLideN64 draws each triangle's depth a second time on the processor, in every game on its
+list. Each point went through a table of 512 KB. [parallel-nearer.patch](../../system/parallel-nearer.patch) works the console's
+number out instead, eight points at a time. The same bytes in 60,000 random triangles
+([check-n64-pixels.py](../../cloud/check-n64-pixels.py)). In the build after 20, not in 20. **Owed on C:** Perfect Dark's hall and
+Mario Tennis, speed and the share of `gli_Rasterize`, with and without it.
+
 ## What the games' own graphics programs do differently
 
 [parallel-commands.patch](../../system/parallel-commands.patch). Instead of repairing one game after the other,
