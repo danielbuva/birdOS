@@ -196,10 +196,6 @@ def put_apps(packages, apps_keys, build_keys, data):
         if "menu" in app:
             early_is_good(package, app, build_keys)
         shutil.copyfile(package, data/"Bird/apps"/package.name)
-    rows = sum(line.startswith("row") for p in found
-               for line in tool.installed(tool.read(p), p.stat().st_size))
-    if len(found) > 32 or rows > 32:
-        raise ValueError("a card takes 32 apps and 32 rows at most")
     (data/"Bird/apps/installed.tsv").write_bytes(b" "*(APPS_LIST_BYTES-1) + b"\n")
 
 
