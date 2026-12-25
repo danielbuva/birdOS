@@ -35,6 +35,7 @@ installs it, and after a cut goes on with nothing but A in Updates.
 
 A repair is exempt from the first two until it is done: the build it repairs
 is damaged. Its selector has to stay readable all the same.
+repair-file takes the files from the .birdupdate on BIRD-DATA (L2+R2, then A).
 
 --start also starts Linux from the worst of those cards, twice in a row,
 through our own U-Boot proper (build-proper.sh) on the h700-qemu.patch board,
@@ -174,6 +175,7 @@ tail -c +$((start+1)) $page
 printf 200 >&2
 """
 # What `bird-store index` does (bird-store.h): the list of the newest ones, then the older go.
+REPAIR_FILE = "birdOS"+handheld.SUFFIX
 STORE = """#!/bin/sh
 cd ${BIRD_DATA:-/storage/bird-data}/Bird/apps || exit 1
 newest() { ls | sed -n 's/^\\([a-z0-9-]*\\)-\\([0-9]*\\)\\.birdapp$/\\1 \\2/p' | sort -k1,1 -k2,2nr | awk '!seen[$1]++'; }
@@ -863,6 +865,8 @@ def bring_along(data, work, public):
     here = SimpleNamespace(data=data)
     desc, archive = handheld.read_update(work/("v2"+handheld.SUFFIX), public)
     handheld.bring(here, archive, handheld.to_bring(here, desc, archive))
+    # A cut can leave the old package beside its new one. The store clears that when it next opens.
+    run(handheld.STORE, "index")
 
 
 def recover(card, fat, root, work, builds, name, want, large, theme):
@@ -894,6 +898,7 @@ def recover(card, fat, root, work, builds, name, want, large, theme):
             u.repair_build(flash, data, work/builds[0], public)
             shutil.rmtree(data/"Bird/incoming", ignore_errors=True)
             shutil.rmtree(data/"Bird/log", ignore_errors=True)
+            (data/REPAIR_FILE).unlink(missing_ok=True)
         else:
             if name in ("keep-old", "old-keep"):  # The same build can come back only once it is gone.
                 u.accept_build(flash, data, public)
@@ -1299,6 +1304,14 @@ def main():
         damaged = guest.card("damaged", after)
         rescue_guest.MEMORY = usual
         (after/"data"/rescue_guest.LOG).unlink()
+        if not options.since:
+            # The same damage, repaired from the update file that a person copied. It stays.
+            shutil.rmtree(after/"data/Bird/incoming"/new)
+            handheld.pack(work/new, after/"data"/REPAIR_FILE)
+            case("repair-file", guest.card("damaged-file", after),
+                 lambda card: rescuer.boot(card, "A", release=new), (new,), (new,), kept)
+            (after/"data"/REPAIR_FILE).unlink()
+            shutil.copytree(work/new, after/"data/Bird/incoming"/new)
         case("repair", damaged, lambda card: rescuer.boot(card, "repair", release=new), (new,), (new,), kept)
 
         # The steps to take again on the real volumes after a cut, and what they leave.

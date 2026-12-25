@@ -400,16 +400,21 @@ selector, after checking the old build's files. Three ways in, in this order:
 
 1. The running new build, from the update screen or over SSH.
 2. L2+R2 at power-on, if the new early archive runs. It goes back only to a build with a
-   lower number, and only while the current build's files are intact. When two builds are
+   lower number that is whole, and only while the current build's description and its rescue
+   tool are. Its other files may be damaged: seen in a guest with build 20's code. When two builds are
    present, the [rescue tool](#rescue-tool) offers to go back before the card
    is exported.
 3. A Linux card reader, using today's `revert`.
 
 ### Repairing the installed build
 
-Available at any time with the exact bundle for the installed build. Copy it
-to `Bird/incoming/` over the L2+R2 USB connection and eject. The device
+Available at any time with the update file of the installed build: the `.birdupdate` at the
+top of BIRD-DATA. Hold L2+R2 at power-on. With that file on the card it asks at once,
+otherwise the screen says which file to copy over the USB cable, and it goes on when the
+computer ejects the card. The device
 verifies it and rewrites only missing or damaged files, then the selector.
+Builds up to 20 have no such way: L2+R2 repaired only from a bundle that our own tools copy to
+`Bird/incoming/`, and otherwise showed an empty blue screen.
 Saves, settings, STORAGE and unknown files are not touched. If the computer
 cannot be used, the running system can do the same when it still starts.
 
@@ -425,15 +430,15 @@ cannot be used, the running system can do the same when it still starts.
 | New SYSTEM does not mount or storage never becomes ready | Boot stops with a recorded reason, then the [early watchdog](../kernel/rocknix/stock-root/bird-early.sh) shows a message, keeps a record and powers off within about 50 s (on `main`, not in build 13) | L2+R2, switch back or repair |
 | Menu works, a game or service does not | A regression | Switch back before acceptance, a newer build after it |
 | Boot file in `bird/` damaged later | Boot stops and writes `bird-loader-failure.txt` | L2+R2, repair |
-| SYSTEM damaged later | Read errors or failed launches. Boot does not detect it | "Check this build" on request, then repair |
-| Kernel, archive, DTB or selector damaged later | No menu and no rescue screen | Reader, repair |
+| SYSTEM damaged later | Read errors or failed launches. Boot does not detect it | L2+R2 checks every file and repairs what is damaged |
+| Kernel, archive, DTB or selector damaged later | No menu and no rescue screen | Reader, repair. [A design](#an-automatic-way-back) |
 | BIRD filesystem or loader damaged, dead card | No start | Reader and the card's own backup, or a new card |
 | STORAGE or DATA filesystem damaged | Settings or games missing | Data recovery. An OS repair never reseeds STORAGE |
 | Accepting is interrupted | New build runs, part of the old remains | Repeat accept |
 
 **The remaining hole** is a kernel or early archive that does not start. No
 code from the new build can fix that, and the loader cannot choose the
-old one. Until that changes, start every kernel, DTB, archive or loader-limit
+old one ([a design for it](#an-automatic-way-back)). Until that changes, start every kernel, DTB, archive or loader-limit
 change from cold on C before publishing it, with a reader at hand.
 
 ### Rescue tool
@@ -446,12 +451,21 @@ installed build and switches back. It never installs a newer build, accepts
 one or deletes a build. Those stay in `offline.py`.
 
 - **Hold L2+R2 with an update on trial.** It shows the previous build: A goes
-  back and restarts, B connects to a computer. No answer for 60 s means B.
+  back and restarts, B goes on to the next line. No answer for 60 s means B.
   The old build is checked completely before the selector changes.
 - **With an [added theme](FRONTENDS.md#choosing-one-and-keeping-it) chosen it asks first "START WITH THE BIRDOS MENU?"** (host-tested, not in build 17).
   A writes the build's own signed start file and restarts. The build's description, that file and the build's own start
   archive are checked for this. A start with a theme never reads that archive, so nothing else would notice damage to it
-  before our menu needed it. Then nothing changes, and the card is offered to a computer for a repair.
+  before our menu needed it. Then nothing changes, and it goes on to the next line.
+- **Hold L2+R2 with the update file of the running build on BIRD-DATA** (after build 20, host and guest). It asks "REPAIR
+  BIRDOS FROM THE UPDATE FILE?". A checks every file of the build and writes only what is missing or damaged, straight
+  from that file, so there is no second copy and the card needs room only for what it writes. It ends with "BIRDOS IS
+  REPAIRED" or "NO FILE OF BIRDOS IS DAMAGED", and restarts. The update file stays. Another build's file, a damaged one or
+  one that stopped half-way changes nothing.
+- **Without such a file, or after B, the screen names the version to get, where, and to copy it to BIRD-DATA over
+  the USB cable.** Above that stands why a file on the card can't be used. After the computer ejects, it looks again and asks the same
+  question. Without a computer for 15 minutes the handheld turns off. In these steps the screen never turns plain
+  blue or red. It does when BIRD's copy of the tool itself is damaged, and for a developer's own card mode.
 - **Eject after copying the exact bundle to `Bird/incoming/<id>/`.** It checks
   the signature, that the bundle is the running and selected build with the
   same options, the space, and every replacement byte. Only then does it write
@@ -475,7 +489,8 @@ its repair byte for byte with `build-repair`, stops it at every change, and
 covers wrong keys, signed but malformed descriptions, other variants, layouts
 and selections, low space and ambiguous names.
 [check-rescue-guest.py](../tools/cloud/check-rescue-guest.py) runs the shipped
-AArch64 program on an emulated SD card with FAT32 and exFAT: repair, both
+AArch64 program on an emulated SD card with FAT32 and exFAT: repair from a bundle and from an
+update file that is there, comes over the cable or is damaged, both
 buttons, and power cuts inside each write and after each point of no return.
 The kernel there is Linux 7.0.11 without our other drivers, and USB export is not emulated.
 
@@ -537,7 +552,8 @@ rescue tool the new pair. Until it is accepted, the trust file given to
 
 **Needs C** (or a disposable card, layout A, with a test-key build):
 
-1. L2+R2 with one build: straight to the blue screen, no question.
+1. L2+R2 with one build and no update file: the screen says which file to get. Copy it over the cable, eject, A: "NO FILE OF
+   BIRDOS IS DAMAGED". Is every line inside the screen and readable? Then again with one damaged file.
 2. L2+R2 with an update on trial: the question is readable and upright, A
    and B match the printed buttons, and the old build starts.
 3. Damage one file in `bird/` and SYSTEM, copy the bundle over USB from the
@@ -846,6 +862,27 @@ H700 system, Unslot, is reported to go back by itself when a new version never
 starts (its code was not read). The one-use trial is birdOS's way to the same
 result. A
 loader change is never part of a build bundle and needs its own recovery plan.
+
+### An automatic way back
+
+**Design only, nothing built (2026-12-25).** Today's rule is no automatic way back. dani decides with a later loader file.
+
+It would close the remaining hole: a kernel or start archive that never comes up. A good start pays nothing, because the
+loader does it only once it knows that a start failed. It belongs in U-Boot. bird-boot already hands every bad start there.
+By the boot thread's estimate it is about 30 lines.
+
+When the normal selector can't be loaded, or the count of unfinished starts reaches 3, U-Boot reads one more file,
+such as `extlinux/previous.conf`, and starts that build once, without changing the card. Switching off early counts as an unfinished start too.
+
+It needs all of this:
+
+- `bird.unfinished=1` in the build's selector, so that a hang inside Linux counts until the build says it is up
+  ([when U-Boot starts instead](../kernel/bird-boot/README.md#when-u-boot-starts-instead)). No build has the word yet. It gets a trial of its own first.
+- The updater writes `previous.conf` only after it has checked the previous build whole, and takes it away before it
+  deletes the first file of that build. The power-cut check gets both as cases.
+- The old build says on the screen that it came back and why. Going back for good stays the person's choice.
+- The old build opens `/storage` as the new one left it. Settings have to stay readable one build back, with a test.
+- Without a previous build nothing is tried. bird-boot can already blink the power light.
 
 ### BIRD size
 
