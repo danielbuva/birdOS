@@ -141,6 +141,24 @@ The two fixes above and [`/storage` without its empty list](STORAGE.md#storage-w
 
 The whole falls little because work that waited now fits in front of the 375 ms. No new kernel message, no recovery of `/storage`, and the card check afterwards found nothing.
 
+## The order of files in SYSTEM
+
+**Done, installed with build 18, and what is left is small** (2026-12-25, worked out from build 18's image and its [recorded reads](BOOT_AUDIT.md), on a computer). The build sorts SYSTEM by
+[system-boot-order.txt](../tools/system/system-boot-order.txt): first what the start reads, then what a first game opens. On C that gave (n=3, 2026-12-21) 1740 instead of about 1820 ms to applications
+and about 40 ms to a game's sound ([how](../tools/system/README.md)).
+
+| Build 18 | Until applications are ready | A first Game Boy game, all its files |
+| --- | ---: | ---: |
+| Blocks read, packed | 18 blocks, 0.66 MB | 315 blocks, 13.9 MB |
+| Pieces they lie in | 11, ten of them in the first 15 MB | 22, twenty of them in the first 27 MB |
+| Gain if all lay in one piece, at 0.25 ms for a read command | at most 2.5 ms (E) | at most 5 ms (E) |
+| Packed bytes that belong to files nobody asked for | in the blocks that applications wait for: gone on `main`, three full blocks instead of six | 0.25 MB of 13.9, 11 ms (E) |
+| Size of SYSTEM | the same | the same |
+
+- **Lying together joins nothing by itself.** Linux asks for each block of SYSTEM when a program needs it. Only somebody who asks for a whole stretch saves the commands, and for a game `bird-ready unpack` reads ahead anyway: once that has run, the order no longer counts for a game.
+- **The larger gain was inside the programs:** blocks that hold a few used functions among many unused ones, next section.
+- **Two files of a first game are missing in the list** and lie 80 MB behind the rest: `libpipewire-module-session-manager.so` and `libspa-dbus.so`. Add them when the list is recorded again, about 0.5 ms (E).
+
 ## Programs laid out by use
 
 **Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB

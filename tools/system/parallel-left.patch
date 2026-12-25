@@ -1,0 +1,23 @@
+gln64: a triangle given to the drawing chip itself keeps its side.
+
+The chip is told a triangle as rows between a long edge and two short ones, and a bit says on which side the long one lies.
+gles2n64 looked four bits too far to the left, at a bit every triangle command has set, so it always took the long edge for
+the left one. A triangle with its long edge at the right lost corners and was missing. GLideN64's copy of the same function
+(gDP.c, gDPLLETriangle) looks at the right bit.
+
+It concerns the games whose graphics program runs in the interpreter with gln64, Gauntlet Legends for one, and those that
+write a list for the chip themselves.
+
+tools/cloud/check-n64-direct.py gives such a triangle: before, it was missing with gln64, now all renderers draw it.
+
+--- a/gles2n64/src/gDP_gles2n64.c
++++ b/gles2n64/src/gDP_gles2n64.c
+@@ -1128,7 +1128,7 @@
+ 	int r, g, b, a, z, s, t, w;
+ 	int drdx = 0, dgdx = 0, dbdx = 0, dadx = 0, dzdx = 0, dsdx = 0, dtdx = 0, dwdx = 0;
+ 	int drde = 0, dgde = 0, dbde = 0, dade = 0, dzde = 0, dsde = 0, dtde = 0, dwde = 0;
+-	int flip = (_w1 & 0x8000000) ? 1 : 0;
++	int flip = (_w1 & 0x800000) ? 1 : 0;
+ 	uint32_t * shade_base = _pRdpCmd + 8;
+ 	uint32_t * texture_base = _pRdpCmd + 8;
+ 	uint32_t * zbuffer_base = _pRdpCmd + 8;

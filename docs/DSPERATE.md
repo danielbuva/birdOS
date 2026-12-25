@@ -132,34 +132,11 @@ guess is 2%), and our own shorter video output. We would not promise 60 without 
 
 ## Matching DraStic
 
-What we know on our chip is thin. B had DSperate 10.5 ms a frame against DraStic's
-8.06 in Mario Kart DS from power-on, with DraStic drawing more 3D pixels. Upstream's
-commits give 10.0 ms median for that game's attract mode on an RG35XX SP, and
-15.6 ms for Guitar Hero: On Tour, which leaves little of the 16.7. Where a heavy
-game's time goes on the A53 is **not measured**: `dsperate-stages` and `DS_PROFILE`
-answer it in the handheld test.
-
-### Our speed patches
-
-dani asked for this work on 2026-12-25: DraStic is the baseline to beat. The
-patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
-`dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
-have them. **Not timed on a handheld yet.**
-
-| Patch | What it replaces | Checked (emulated) |
-| --- | --- | --- |
-| [short-memory.patch](../tools/dsperate/short-memory.patch) | How translated code reads and writes game memory (`translate.cpp`, `fastmem.*`): about 8 instructions become 1 to 3 | 15,000 random programs against the exact interpreter with registers, flags, memory and time compared; three planted faults were caught; a test cartridge gives the same 300 pictures and sound |
-
-How short-memory works: the address space reserved for the game is four times
-as large, so one rotate finds both an unaligned address and one outside memory by a
-page fault. A block keeps the real addresses of up to three base registers, so
-loads near them need one instruction. A block's time is added up while
-translating and paid at its exits; only the slow path settles it on the spot.
-Exact timing, SWP and the user-bank forms of LDM and STM keep upstream's code.
-
-These are our own design, from DSperate's source and measurements. Two of upstream's
-technique documents, which describe a decompiled DraStic, were read before that was
-clear; nothing here is taken from them, and none of them is read any more.
+At equal settings on B, DSperate needs [about 1.9 times DraStic's time](#second-numbers-on-b)
+a frame in Mario Kart DS from power-on. Upstream's commits give 10.0 ms median for
+that game's attract mode on an RG35XX SP, and 15.6 ms for Guitar Hero: On Tour,
+which leaves little of the 16.7. Where a heavy game's time goes on the A53 is not
+measured yet: `dsperate-stages` and `DS_PROFILE` answer it.
 
 Estimates, not measurements, in the order to try:
 
@@ -171,9 +148,41 @@ Estimates, not measurements, in the order to try:
 | GPU 3D | Little: upstream saw 10.0 to 9.5 ms with the vendor driver, and worse in display-capture games. Panfrost untested | Skip |
 | Start each frame from the refresh | No speed. Up to about 8 ms less delay on average | Days |
 
-Both of the first two together could cover the 23% between 10.5 and 8.06 ms at
-their top end only. Holding every frame under 16.7 ms is the realistic target;
-matching DraStic's average is not to be counted on.
+Even at their top end, the first two together do not come near halving DSperate's
+time. Holding every frame under 16.7 ms is the realistic target; matching DraStic's
+average is not to be counted on without much deeper work.
+
+### Our speed patches
+
+dani asked for this work on 2026-12-25: DraStic is the baseline to beat. The
+patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
+`dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
+have them. **Not timed on a handheld yet.**
+
+| Patch | What it replaces | Checked (emulated) |
+| --- | --- | --- |
+| [short-memory.patch](../tools/dsperate/short-memory.patch) | How translated code reads and writes game memory (`translate.cpp`, `fastmem.*`): about 8 instructions become 1 to 3 | 15,000 random programs against the exact interpreter with registers, flags, memory and time compared; three planted faults were caught; a test cartridge gives the same 300 pictures and sound |
+| [calls-and-constants.patch](../tools/dsperate/calls-and-constants.patch), after it | How translated code leaves a subroutine (stubs, `runtime.cpp`), and loads from the code's own constant pool | 9,400 random call trees between ARM and Thumb code, with shared slots and returns to a changed address, and tests that rewrite a constant; five planted faults were caught |
+
+How short-memory works: the address space reserved for the game is four times
+as large, so one rotate finds both an unaligned address and one outside memory by a
+page fault. A block keeps the real addresses of up to three base registers, so
+loads near them need one instruction. A block's time is added up while
+translating and paid at its exits; only the slow path settles it on the spot.
+Exact timing, SWP and the user-bank forms of LDM and STM keep upstream's code.
+
+How calls work: a guest call notes the host address after it in a slot named by the
+guest's stack pointer (64 slots a processor) and calls the target with `bl`. A return with the
+same stack pointer to the same address goes back with `ret`, which the Cortex-A53
+predicts. Before, every return searched a 512 KB table and ended in a jump the
+processor could hardly predict. The address is compared, so a slot another call took
+costs the old search, never a wrong jump. A constant is built in only from a page the block
+is in already, the block watches it like its own code, and a block that keeps being
+written to stops doing it.
+
+These are our own design, from DSperate's source and measurements. Two of upstream's
+technique documents, which describe a decompiled DraStic, were read before that was
+clear; nothing here is taken from them, and none of them is read any more.
 
 ## Open risks
 
@@ -381,6 +390,24 @@ shut down cleanly, so the cable most likely came loose.
   first makes its number worse, the second could make it better. ds-bench.sh now draws
   every frame and runs both 3D sizes, so these rows can't be compared with later ones.
 - Upstream's profile looks like a loss on our CPU. One run each doesn't prove it.
+
+### Second numbers on B
+
+2026-12-25, with the [kit](../tools/dsperate/ds-bench.sh): Mario Kart DS from
+power-on, frames 1800 to 3600, 1416 MHz, mean ms a frame without the screen
+update, three starts each (two for the last row so far).
+
+| Emulator | ms a frame |
+| --- | --- |
+| DraStic, 3D at the DS's size | 4.96, 4.96, 4.93 |
+| DraStic, 3D at four times the pixels | 7.15, 7.12 |
+| DSperate generic | 9.89, 9.38, 8.86 |
+| DSperate a53 | 10.18, 9.65, 12.53 |
+| DSperate a53-noprofile | 8.97, 9.36, 10.16 |
+
+At equal 3D size DSperate takes about 1.9 times as long as DraStic. The
+Cortex-A53 build is no faster than the generic one. DSperate varies by up to
+30% between identical starts, DraStic within 1%; the cause is not known.
 
 Reject it if it loses frames where DraStic with frame skip off does not, if
 press to picture is longer, or if any save differs.

@@ -389,7 +389,8 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
             "payload inventory mismatch")
     for name in files:
         require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
-                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE}
+                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE,
+                         "START"}  # The loader's replaceable part (docs/LOADER_LOCK.md). In no build yet.
                 or name.startswith(("bird/", "update/")), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
