@@ -7,3 +7,5 @@
 #define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
 #define LOOK_PICTURES 1
 #define LOOK_FILM_COST(wave) ((wave) ? tm_draw(tm_back[0], 8.0f) : tm_draw(tm_back[0], 0.0f))
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1

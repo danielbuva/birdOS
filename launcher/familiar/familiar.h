@@ -734,3 +734,42 @@ static void look_service(void) {
     if (FAMILIAR_MINUTE_CLOCK && jot_clock.known && jot_now().minute != fam_minute)
         fam_compose(0, FAM_TOP_H);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* The handheld's own style: a dark sheet, plain rows, the chosen one in its
+ * orange with the blue bar under it. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    char text[64];
+    int h = 108 + v->count * FAM_ROW_H, x0 = 150, x1 = 570, top = (FH - h) / 2, bottom = top + h;
+    fam_top = 0, fam_bottom = FH;
+    fam_round(x0 - 2, top - 2, x1 - x0 + 4, h + 4, 12, FAM_LINE);
+    fam_round(x0, top, x1 - x0, h, 10, 0x1d1c20U);
+    (void)fam_text(&fam_font_big, x0 + 22, top + 28,
+                   jot_title(v->title, text, sizeof(text)), FAM_WHITE, 240);
+    if (v->battery[0]) fam_right(&fam_font_small, x1 - 22, top + 28, v->battery, FAM_SOFT);
+    fam_fill(x0 + 16, top + 54, x1 - x0 - 32, 1, FAM_LINE);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 62 + row * FAM_ROW_H, mid = y + FAM_ROW_H / 2, lit = row == v->at, end = x1 - 30;
+        u32 tone = lit ? FAM_WHITE : FAM_SOFT;
+        if (lit) {
+            fam_round(x0 + 12, y + 1, x1 - x0 - 24, FAM_ROW_H - 4, 8, FAM_CHOSEN);
+            fam_fill(x0 + 30, y + FAM_ROW_H - 3, 90, 3, FAM_LIT);
+        }
+        if (row == v->light) {
+            fam_right(&fam_font_mid, end, mid, ">", tone), end -= 20;
+            fam_right(&fam_font_mid, end, mid, v->value, tone), end -= fam_width(&fam_font_mid, v->value) + 8;
+            fam_right(&fam_font_mid, end, mid, "<", tone), end -= 24;
+        }
+        (void)fam_text(&fam_font_mid, x0 + 30, mid,
+                       jot_title(v->label[row], text, sizeof(text)), tone, end - x0 - 30);
+    }
+    int x = x0 + 24, y = bottom - 20;
+    x = fam_text(&fam_font_small, x, y, "A  ", FAM_LIT, 40);
+    x = fam_text(&fam_font_small, x, y, jot_note(v->open, text, sizeof(text)), FAM_SOFT, 130) + 24;
+    x = fam_text(&fam_font_small, x, y, "B  ", FAM_LIT, 40);
+    (void)fam_text(&fam_font_small, x, y, jot_note(v->back, text, sizeof(text)), FAM_SOFT, 130);
+    struct quick_rect at = {x0 - 2, top - 2, x1 + 2, bottom + 2};
+    quick_swap(fam_back, at);
+    return at;
+}

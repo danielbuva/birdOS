@@ -21,19 +21,34 @@ The emulated runs used build 20's cores and base libraries, because those need t
 
 ## What has to be built
 
-One command on the Mac, on a pushed commit, with a **fresh pair of volumes** (the base sources changed).
-The build before stays the source of the checked downloads:
+**First, alone: the base.** It is the biggest unknown, because the security updates changed it and it has
+never been built in Docker. It runs on the Mac, right after 20 is signed and its power-cut check is through,
+when the coordinator says that Docker is free. The thread that ran the freeze of 20 starts it, from a
+clean checkout of a pushed commit:
 
 ```sh
-BIRD_SOURCE_VOLUME=bird-source-21 BIRD_CACHE_VOLUME=<the volumes of build 20> \
-    tools/system/release.sh OUT 21 15 KEYS
+BIRD_SOURCE_VOLUME=bird-source-21 BIRD_CACHE_VOLUME=<volumes of 20> \
+    tools/system/release.sh OUT-base 21 15 KEYS prepare base
 ```
 
+It makes the image and a new pair of volumes, copies the checked downloads, fetches what is new and
+stops after the two bases. About 45 minutes for the bases (measured on build 19) plus the downloads.
+Space: a pair of volumes as large as the one before it (`docker system df -v`); the Mac had 283 GB
+free on 2026-12-25. If a base fails, the same command with `base base` tries it again. Nothing is signed.
+
+**Then the whole build**, at the commit of the freeze, in the same volumes and a new folder:
+
+```sh
+BIRD_SOURCE_VOLUME=bird-source-21 tools/system/release.sh OUT 21 15 KEYS fetch
+```
+
+About one hour, by build 19's times: kernel 6 minutes, cores 14, apps and saves 4, providers, ports and
+reader 15, system with its checks 8. If a base input changed since, it says so and wants a fresh pair.
 Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
 
 - **Base, both ABIs:** Buildroot 2025.02.21, glibc, FFmpeg 6.1.7, curl 8.24, libarchive 3.8.12, wlroots
-  patch. Never built in Docker yet. Everything after it is built again for that reason.
-- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list` and `small_parts` on; the watchdog's driver
+  patch. Everything after it is built again for that reason.
+- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers` and `copy_ahead` on; the watchdog's driver
   last; two security patches, the pin supply patch, `exfat-new-file.patch`. All other start switches stay off.
 - **RetroArch:** `bird-early.patch` and the changed save headers. **Reader:** `reader.patch`.
 - **Cores:** mGBA, Gambatte, N64 (`parallel-*.patch`), Saturn (switch off), ScummVM and its two new parts.
@@ -51,7 +66,7 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | Change | Price against 20 | How known | dani agreed |
 | --- | --- | --- | --- |
 | Save carry-over | one lookup that finds nothing at each game start; the program itself only runs after a switch | counted | told |
-| Saves safe from a power cut on a new file (`exfat-new-file.patch`) | one small card write more for each save: behind the menu after a game, but part of the wait at a power off inside a game | counted; time not measured, 1 to 3 ms by estimate; asked its thread whether it can go | **no** |
+| Saves safe from a power cut on a new file (`exfat-new-file.patch`) | none in writes: the same 534 card writes for the same saves. A game that loads does not wait for a save longer than on 20 | counted; time not measured ([P4b](HANDHELD_CHECKS.md)) | nothing to agree to |
 | Quick panel and patch rows in the menu program | 2.5 KB more in the early archive, about 0.1 ms | counted, estimate | **no** (inside the 370 KB saved below) |
 | Supervisor's new notices | 4 KB more in the file every start reads and hashes, about 0.2 ms; a few lookups in RAM at each start and game | counted, estimate | **no** (same) |
 | `start-look` | one lookup that finds nothing at power off | counted | **no**, far below 0.1 ms |
@@ -68,7 +83,8 @@ Same as 20, counted over whole sessions: memory in use, number of programs, wake
 and in a game, card reads until the menu has settled, A to the game's start, leaving.
 
 **What is faster:** first picture 12 ms sooner on the emulator's clock (the early archive is 494 KB
-instead of 864 KB), apps ready 300 instead of 380 ms on A, started from memory.
+instead of 864 KB), storage about 18 ms sooner on that clock, apps ready 300 instead of 380 ms on A, started
+from memory. F-Zero X starts 78 ms sooner on A.
 
 **Found and removed:** `bird-patch.py` was in `bird/`, so in `bird.sqfs`, which every start reads and
 hashes whole: 11 KB, about half a millisecond, for a program that runs 8 s later if at all. It is in
@@ -79,17 +95,18 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
 | Run | Result |
 | --- | --- |
 | Host tests in one checkout | pass; two timing tests need a quiet computer, `test-play-trace.py` cannot run in this cloud |
-| Session: games, saves, sleep in a game, in the menu and while a game closes, power off in a game, next start | passes on 20 and on the candidate, same counts |
-| Power cut at 18 random moments, start, compare the save | no save lost, every start fine |
-| 20 to the candidate through Manage > Updates, play, go back, play | pass; the save written on the newer build is there on 20 |
+| Session: games, saves, sleep in a game, in the menu and while a game closes, power off in a game, next start | passes on 20 and on two candidates (`7bd9b4dd`, `b51b2f82` with the three card reads fewer), same counts |
+| Power cut at 30 random moments, start, compare the save | no save lost, every start fine |
+| Through Manage > Updates: 20 to the candidate, play, go back, play, install again, keep, play | pass; every save is there on both builds, and keeping removes 20 |
 
 ## Clashes found
 
+- **The build would have stopped at its first command:** copying the downloads ran in the new image before
+  anything had built it. Fixed, with `test-release-steps.sh`.
 - **The build would have stopped** in its system stage: the game menu's patches screen was not mounted
   into the container. Fixed. `test-recipe-mounts.py` now checks every file a recipe names.
 - **Backup and sync against emulator choices:** they copied only the usual emulator's save. Fixed on `main`.
 - **Sega CD's three files** were three saves to the sync. Fixed on `main`.
-- **Updates branch against `main`:** `claude/project-thread-9o5xok` conflicts in `handheld.py`. For its thread.
 
 ## What the freeze still needs
 
