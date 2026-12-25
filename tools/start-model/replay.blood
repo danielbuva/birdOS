@@ -144,7 +144,7 @@ pub fn follow(r: R, log: Vec<u16>) -> u64 {
 /// The conditions a log's lines name were not met in that start.
 fn of_log(log: Vec<u16>) -> R {
     let all = ~0u64
-    let r: R = .{ play: all, faults: 255u8, may_fail: all, may_hang: all, may_die: all, may_quit: all, anyone: true, may_be_late: all, first_boot: true, asks: all }
+    let r: R = .{ play: all, faults: 255u8, may_fail: all, may_hang: all, may_die: all, may_quit: all, anyone: true, may_be_late: all, first_boot: true, asks: all, renews: all }
     for k: u64 in 0..log.len() {
         if log[k] / 256u16 == 2u16 { r.unmet = r.unmet | bit((log[k] % 256u16).to_u8()) }
     }
