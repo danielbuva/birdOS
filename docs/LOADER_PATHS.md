@@ -1,70 +1,97 @@
 # The candidate loader, path by path
 
-File `43ded73e08f6`, 943,616 bytes, on no unit. Mapped on 2026-12-25 from the exact bytes: first stage, BL31, bird-boot, and the U-Boot behind it as far as bird-boot reaches it.
-**The [final file](LOADER_LOCK.md) is another one and gets this again.** Counts are instructions run in an emulator (G) or bytes of code. No time here is measured on a handheld.
+File `677cf337`, 943,616 bytes, in two parts, on no unit. Mapped on 2026-12-25 from the exact bytes: first stage, BL31, bird-boot's locked part, and the U-Boot behind it as far as the locked part reaches it.
+**One more file follows:** the map found [a gap](#what-the-map-found) in the locked part. Its repair (76b4c0971) changes only that part, and the counts are taken again from the file that has it.
+Counts are instructions run in an emulator (G) or bytes of code. No time here is measured on a handheld.
 
-How: 302 replays of the linked first stage (register, card, session and read faults), the checks that compare BL31 with the mapped one, and 38 complete emulated starts
-with a counter on every instruction of bird-boot ([check-bird-boot.py](../tools/cloud/check-bird-boot.py)). All pass. One case failed once with four emulators at work and passed alone:
-the emulated screen takes a value that comes more than 60 ms late for a command, which [its source](../tools/cloud/h700-qemu.patch) says. The loader sent the same bytes both times.
+How: 375 replays of the linked first stage (register, card, session, second copy and read faults), the checks that compare BL31 with the mapped one, and 97 complete emulated starts
+with a counter on every instruction of the locked part ([check-bird-boot.py](../tools/cloud/check-bird-boot.py) with `LOADER` set to the file). All pass.
 
 ## What runs
 
-| Part | Code | Run at an ordinary start | Run in any case tried | Instructions, ordinary start |
-| --- | ---: | ---: | ---: | ---: |
-| First stage | 36,348 bytes | 22,480 | 26,276 | 75,712 |
-| BL31 | 357 functions | 191 | 238, with 14 at restart and 33 at power off | 177,254 |
-| bird-boot, ordinary zstd kernel | 96,936 bytes | 39,104 | 68,036 | 343 million, most of it unpacking |
-| bird-boot, kernel in two halves | the same | 40,284 | the same | 298 million on core 0, of which 121 million wait for the card, and 607 million on core 1 |
+| Part | Code | Run at an ordinary start | Run in any case tried | Instructions, ordinary start | `43ded73e`, for comparison |
+| --- | ---: | ---: | ---: | ---: | --- |
+| First stage | 26,440 bytes | 18,268 | 21,420 | 25,448 | 36,348 bytes, 75,712 instructions |
+| BL31 | 357 functions and the hook's 288 bytes | 191 | 238, with 14 at restart and 33 at power off. The hook only in [its own check](../kernel/uboot-fast/check/bl31_program.py) | 177,254 | The same without the hook |
+| Locked part of bird-boot | 10,016 bytes | 6,392 | 8,928 | 4.2 million, 3.9 million of them wait for the card, 122,000 write the cache back, 95,000 check `START` | One part, 96,936 bytes |
+| `START`, the build's own file | 120,264 bytes | Mapped as bird-boot of `43ded73e`: the same source | | Most of it unpacks Linux | - |
 
-- **First stage:** more than half of the instructions look up names in the image list (`fdt_next_tag`, `fdt_offset_ptr`, `strlen`). F3 removes them. 2,612 bytes never ran, mostly eMMC code (F2).
-  2,800 more ran only after a fault, 1,256 of them print text to pads nobody has (F4), and 392 are the timings of the other RAM type and stay.
-- **BL31:** its code is the one of the [existing map](LOADER_WEB.md). What never runs at a start: switching cores on and off, suspend, printing a crash, the console, the RSB bus.
-- **bird-boot:** everything outside the unpacking happens while the card sends, so removing it saves no time. Never run: zstd's code for very long windows (6,116 bytes), a second Huffman reader (1,456),
-  Brotli's dictionary words (about 1,900 in all). They go with F1 into the build's own file.
+- **First stage:** the 50,000 instructions that looked up names are gone (F3), and so is the text for the serial pads (F4). Most of what is left is memory set-up and waiting.
+  Never run: 1,020 bytes, mostly `mmc_switch` for eMMC. Run only after a fault: 1,336, of which 640 are the opening for the deeper sleep and 392 the timings of the other RAM type.
+- **Locked part, never run in an emulated start:** the way for a clock chip that keeps no word, exits of the file reader for damaged file systems and `memset`'s last bytes. Those run on a PC:
+  [test-bird-boot.py](../kernel/rocknix/tests/test-bird-boot.py) reads damaged cards with the same source, and [lock-host.c](../tools/loader-model/lock-host.c) runs all of `lock.c` 33.6 million times, with a dead clock among it.
+  The parts of `card.c` that hand on data while it still arrives are used by `START` only, and lie in both. The exception handler had never run. It does now.
+- **Nothing further to remove for time.** Everything the locked part does beside reading takes about 0.3 million instructions.
 
-**New from the map:** no further time in bird-boot or BL31. In the first stage nothing beyond F2 to F5. One gap in safety, below.
+## What the map found
+
+**A crash in the locked part's own read came back for ever.** Before the split, a start after an unfinished one went to U-Boot at once. Now it first looks for the selector and `START`, and the count stands still until that is done.
+An exception or an endless loop there (a program error that only a certain card shows) restarted into the same read, twice a second, and U-Boot never had its turn. Shown with a planted fault. No card is known that causes it.
+
+Repaired in 76b4c0971, for the ordinary read, the spare's and U-Boot's: the word says how many starts in a row ended in such a read. **After two, straight to U-Boot. After three more in U-Boot's own read, the light blinks**, and the word is cleared,
+so the next switch-on has all tries again. A read that fails is an error and no crash, and is counted as before. [lock-crash.c](../tools/loader-model/lock-crash.c) lets each of the seven reads crash at every start, once, or twice:
+2.2 million rows of starts, at most 11 long, none without an end.
 
 ## Where each failure ends
 
-`count` is the word in the clock chip at `0x07000118`: 0 after a good start. "Watched" means the 16 s watchdog runs.
+Words in the clock chip: `count` at `0x07000118`, unfinished starts, 0 after a good one, 4 when the spare build has had its turn. `stage` at `0x07000104`, starts in a row that ended in the first stage or in BL31.
+**The 16 s watchdog runs at every start from a card, from the first stage's first lines to Linux.** "Stops" means: watchdog off, the words cleared, and the next switch-on has all tries.
+
+### Boot ROM
+
+| What fails | Where it ends |
+| --- | --- |
+| The first stage at sector 16 is missing or its sum is wrong | The ROM takes the copy at sector 512, and the start goes on from there |
+| Both | USB recovery mode, as with a card without a loader |
 
 ### First stage
 
 | What fails | What runs | Where it ends |
 | --- | --- | --- |
-| The ROM's card session is refused, or there is none | Card set-up from CMD0, as before the session | An ordinary start, a little later |
-| The session hangs | Watched, and the stage's own word is set | Restart after 16 s, then a start without the session |
-| A read by DMA fails or a piece never lands | One reset of the controller, then one read by the processor | An ordinary start, or the next row |
-| BL31 or bird-boot can't be read twice | `hang()` | Watched: restart. **With the count not 0: dark** |
-| Memory set-up gives no size | `hang()` | As above |
-| A wait in memory training runs out, the memory's rail can't be set | `panic()`: restart after half a second | **Tried again for ever, twice a second.** Heals one failure. A lasting one is a dark unit that uses its battery |
-| An exception, such as a bad address | No handler is set, so it goes to an address nobody chose | Watched: restart. **With the count not 0: dark** |
-| **Nothing checks the bytes of BL31 or bird-boot** | They run as they are | Unknown. bird-boot finds only a missing tree |
+| The ROM's card session is refused, or there is none | Card set-up from CMD0 | An ordinary start, a little later |
+| The session hangs | - | Restart after 16 s, then a start without the session |
+| A read by DMA fails or a piece never lands | One reset of the controller, one read by the processor | An ordinary start, or the next row |
+| BL31 or the locked part can't be read twice | The same images are read from the other copy and their checksum asked for | An ordinary start. If that fails too, or the other copy is of another version: restart |
+| Memory set-up gives no size, training runs out of time, the memory's rail can't be set, an exception | - | Restart |
+| Three starts in a row ended in here or in BL31 | The fourth runs without the watchdog | **Stops** where it fails. Dark, as nothing can be shown yet |
+| The clock chip keeps no word | No watchdog | Stops where it fails |
+| **Nothing checks the bytes of BL31 or the locked part** in an ordinary start | They run as they are | Unknown. A checksum would cost 1 ms or more (E), and the card checks every sector it sends |
 
 ### BL31
 
 | What fails | Where it ends |
 | --- | --- |
-| Any check of its own, or an exception | An endless loop. Watched: restart. **With the count not 0: dark** |
-| The power chip isn't found because the tree is missing | Goes on. bird-boot sees it and restarts |
+| Any check of its own, or an exception | An endless loop, so a restart, counted in `stage` |
+| The power chip isn't found because the tree is missing | Goes on. The locked part sees it and restarts |
+| The hook is called with a program whose sum is wrong | Refused. Nothing calls it today |
 
-### bird-boot
+### Locked part
 
-It counts first: `count` = 1 and 16 s on the watchdog, before anything is read.
+It counts first: `count` 1 and 16 s on the watchdog, before anything is read.
 
 | What fails | What runs | Where it ends |
 | --- | --- | --- |
-| The clock chip's word can't be written | Watchdog off | U-Boot |
-| `count` is not 0 at entry | U-Boot is read, its checksum checked | U-Boot, in its safe mode. **Not watched until U-Boot starts the watchdog itself** |
-| Selector in another form, kernel in another packing (LZ4, no checksum), memory of another size | Count to 0, watchdog renewed, U-Boot read | U-Boot in the same start |
-| A read stands still for 1.5 s, all reads take over 8 s, the card reports an error, a piece never lands | Restart after half a second | `count` is 1, so U-Boot |
-| Damaged kernel or halves | As a kernel in another packing. With the second core on or the archive still coming: a restart | U-Boot, which refuses the kernel too: **no picture**. It is the build that is broken, and only the locked fallback or a card reader helps |
-| The second core never comes, or late | Core 0 unpacks both halves | An ordinary start, later |
-| The screen's chip doesn't answer | Both notes about it are taken out of the tree | An ordinary start. Linux wakes the screen |
-| An exception | Restart after half a second | `count` is 1, so U-Boot |
-| U-Boot can't be read or is damaged | Count goes up, restart after half a second | At 3 the light blinks and the watchdog is off |
-| Linux hangs before it says it runs | The watchdog | Restart, then U-Boot. A build without `bird.unfinished=1` in its line is tried for ever |
-| The late archive never comes, or the card stops after the jump | Linux restarts, or the watchdog does | U-Boot |
+| The clock chip keeps no word | Watchdog off, as nobody could count restarts | U-Boot, or `START` if only that can start the build. A crash here stays dark |
+| `extlinux.conf` is missing, empty or names no kernel | `trial.conf` is read | An ordinary start |
+| `START` is missing, damaged, refused or gives up | The spare build, once, if the selector promises a `START`. Else U-Boot | A start of the spare, or U-Boot in the same start |
+| `START` or a selector can't be read | Restart | `count` 1: read again the slow way, then U-Boot |
+| `count` is not 0 | Selector and `START` are read the slow way, only to learn whether U-Boot can start the build | U-Boot. If only `START` can: `START`, up to `count` 3, then the spare, then it stops with the light |
+| This read crashes or loops | Restart | After two in a row, U-Boot |
+| U-Boot's read crashes or loops | Restart | After three, the light blinks, and all tries come back |
+| U-Boot can't be read or is damaged | `count` goes up, restart | At 3 the light blinks, and `count` is cleared |
+| A new build's one try fails in any way | Restart | The old build, by `START`. `trial` says "failed" to it |
+
+### `START`
+
+It may come back to the locked part or restart. The [agreement](LOADER_LOCK.md#the-agreement) says how. It can be replaced with every build, so nothing here is final.
+
+| What fails | Where it ends |
+| --- | --- |
+| A kernel in another packing, a damaged kernel | Back to the locked part: spare or U-Boot. With the second core on or the archive still coming, a restart |
+| A read stands still for 1.5 s, or all take over 8 s | Restart, `count` 1 |
+| The second core never comes | The first core unpacks both halves |
+| The screen's chip doesn't answer | Linux wakes the screen |
+| Linux hangs before it says it runs | The watchdog. Then U-Boot, or the old build after a try |
 
 ### U-Boot behind it
 
@@ -74,13 +101,8 @@ It counts first: `count` = 1 and 16 s on the watchdog, before anything is read.
 | 1 | Safe and slower, watched | Restart, then the next row |
 | 2 or more | Safe, **watchdog off on purpose** | It stops there, so a lasting fault shows instead of looping |
 
-## What this means for the final file
+## Open
 
-- **F5 closes every "dark" above** except U-Boot's last row: the watchdog also has to run when the count is not 0, without a word of its own being written then.
-- **F5 should count `panic()` too.** Today it restarts without end. After three in a row the stage can stop, which spares the battery. A person holds the power button and gets a new first try,
-  if the words don't survive that (not known, so the stop has to clear its word first).
-- **Images that can't be read stop the start even with a second copy of the loader,** because the ROM only looks at the first stage. The first stage itself could read the second copy's images
-  after its own second failure, with a checksum on that path only. An ordinary start pays nothing. New idea F8.
-- **No checksum over BL31 and bird-boot at every start.** The first stage runs without data cache, so reading 165 KB back would take 1 ms or more (E). A half written loader can't start since the header
-  is written last, and the card checks every sector it sends.
-- The split moves most of bird-boot's rows into `START`. Its own list of failures is in [the agreement](LOADER_LOCK.md#the-agreement).
+- The counts again from the file with 76b4c0971, and [the model](../tools/loader-model/README.md) with the three crashes in it.
+- The emulated screen said twice, in some 300 starts, that U-Boot's first command came 2 ms too early after its reset. U-Boot waits by the clock and reads right, and 81 repeats with the emulator's clock written down beside it were all clean.
+  So the cause isn't known. Each time it was U-Boot's part, which is on every unit today.
