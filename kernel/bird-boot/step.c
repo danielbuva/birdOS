@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ * What the loader does next, from the count of unfinished starts and from what
+ * could be read. No register and no memory, so a test can ask it everything
+ * (kernel/rocknix/tests/test-bird-boot.py) and compare with tools/loader-model/split.blood.
+ */
+#include "boot.h"
+
+#define LAST 3		/* starts in a row that may fail before it stops and shows it */
+
+static struct step count(enum next next, u32 count)
+{
+	return (struct step){ next, true, count };
+}
+
+static struct step keep(enum next next)
+{
+	return (struct step){ next, false, 0 };
+}
+
+/*
+ * Moves the trial's word on for this start. TRIAL_NEW: this is the new build's
+ * try. TRIAL_AFTER: the start right after it, so a count of an unfinished start
+ * that still stands is the try's and says nothing about the old build. Both
+ * start as if every start before them had finished. A try that can't be read, or
+ * that says it is unknown, ends in U-Boot, which starts the old build.
+ */
+int trial_step(u32 *word)
+{
+	if (*word == TRIAL_ARMED) {
+		*word = TRIAL_TRIED;
+		return TRIAL_NEW;
+	}
+	if (*word == TRIAL_TRIED) {
+		*word = TRIAL_FAILED;
+		return TRIAL_AFTER;
+	}
+	return TRIAL_NONE;
+}
+
+/* Before anything is read. NEXT_UBOOT: read START the slow way first, if there are two parts. */
+struct step step_begin(u32 unfinished)
+{
+	return unfinished ? keep(NEXT_UBOOT) : count(NEXT_START, 1);
+}
+
+/* The selector and START have been read, or not. alone: START says that U-Boot can't start its kernel. */
+struct step step_read(u32 unfinished, int read, bool alone)
+{
+	if (!unfinished)
+		return read == OK ? keep(NEXT_START) : step_back(read, false);
+	/*
+	 * Nobody knows then if U-Boot can start this build. It would run without its
+	 * watchdog and leave a count that stops the next start as well. Look once more.
+	 */
+	if (read == BROKEN && unfinished == LAST - 1)
+		return count(NEXT_RESTART, LAST);
+	if (read != OK || !alone)
+		return keep(NEXT_UBOOT);
+	return unfinished < LAST ? count(NEXT_START, unfinished + 1) : count(NEXT_STOP, 0);
+}
+
+/* The clock chip keeps no count, so nobody could stop a loop: from here on without the watchdog. */
+struct step step_uncounted(int read, bool alone)
+{
+	return keep(read == OK && alone ? NEXT_START : NEXT_UBOOT);
+}
+
+/* START came back. The count goes only for a U-Boot that may try everything. */
+struct step step_back(int said, bool alone)
+{
+	return said == ODD && !alone ? count(NEXT_UBOOT, 0) : keep(NEXT_RESTART);
+}
+
+/* U-Boot can't be read. The next switch-on begins anew, so the count goes before the stop. */
+struct step step_no_uboot(u32 unfinished)
+{
+	return unfinished && unfinished < LAST ? count(NEXT_RESTART, unfinished + 1) : count(NEXT_STOP, 0);
+}

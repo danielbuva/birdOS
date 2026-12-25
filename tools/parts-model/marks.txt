@@ -17,7 +17,7 @@ aa83d83c672e3577  kernel/rocknix/provision/offline.py:publish
 367448d18ea15082  kernel/rocknix/provision/offline.py:add_packs
 b30eba0d0b83b9a2  kernel/rocknix/provision/offline.py:accept_build
 2f2d3a0003d108ba  kernel/rocknix/provision/offline.py:revert_build
-f926419b986e9896  kernel/rocknix/provision/handheld.py:settle
+9dfb731508ca608a  kernel/rocknix/provision/handheld.py:settle
 ec84d36f20c28306  kernel/rocknix/provision/handheld.py:missing_parts
 416a24e2c1c96783  kernel/rocknix/provision/handheld.py:apply
 356ec97f4c1707ba  kernel/rocknix/provision/handheld.py:part

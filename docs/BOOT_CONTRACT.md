@@ -639,7 +639,7 @@ restore. Check watchdog ownership through Linux startup. Safe mode
 covers only part of that interval and cannot revert an OS release.
 The update verifier must recognize the exact tested combination.
 
-Decide the loader, BIRD size and future loader replacement path together.
+BIRD stays at 128 MiB (dani, 2026-12-25), and [each build gets at most 56 of it](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird).
 An ordinary update cannot replace the prefix or resize BIRD. Today's
 roughly 10 MB kernels fit. On the [two-tree space fixture](OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
 a maximum-size tree on 128 MiB BIRD left 66,153,472 bytes free, short

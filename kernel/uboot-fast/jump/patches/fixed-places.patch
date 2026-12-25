@@ -1,0 +1,131 @@
+SPDX-License-Identifier: GPL-2.0+
+RG34XX-SP legacy SPL only, after card-session. Two reads, BL31 and the program
+behind it with its tree, from places that package.py writes into the finished
+file, instead of five through the FIT. The package keeps its FIT for everything
+that reads it on a computer. A program that arrives without its tree is over.
+
+--- a/arch/arm/mach-sunxi/board.c
++++ b/arch/arm/mach-sunxi/board.c
+@@ -357,7 +357,7 @@
+ 	unsigned long spl_size = sunxi_get_spl_size();
+ 	unsigned long sector;
+ 
+-	sector = max(raw_sect, spl_size / 512);
++	sector = spl_size / 512;	/* fixed-places: this stage may be shorter than raw_sect */
+ 
+ 	switch (sunxi_get_boot_source()) {
+ 	case SUNXI_BOOTED_FROM_MMC0_HIGH:
+--- a/common/spl/spl.c
++++ b/common/spl/spl.c
+@@ -791,7 +791,6 @@
+ 		debug("Jumping to %s...\n", xpl_name(xpl_next_phase()));
+ 	} else if (CONFIG_IS_ENABLED(ATF) && os == IH_OS_ARM_TRUSTED_FIRMWARE) {
+ 		debug("Jumping to U-Boot via ARM Trusted Firmware\n");
+-		spl_fixup_fdt(spl_image_fdt_addr(&spl_image));
+ 		jumper = &spl_invoke_atf;
+ 	} else if (CONFIG_IS_ENABLED(OPTEE_IMAGE) && os == IH_OS_TEE) {
+ 		debug("Jumping to U-Boot via OP-TEE\n");
+--- a/common/spl/spl_atf.c
++++ b/common/spl/spl_atf.c
+@@ -264,7 +264,7 @@
+ 	 * entry point (if different) and pass it as the BL3-2 entry
+ 	 * point, this is optional.
+ 	 */
+-	node = spl_fit_images_find(blob, IH_OS_TEE);
++	node = -1;	/* fixed-places: no FIT was read */
+ 	if (node >= 0)
+ 		bl32_entry = spl_fit_images_get_entry(blob, node);
+ 
+@@ -275,7 +275,6 @@
+ 	 * This will need to be extended to support Falcon mode.
+ 	 */
+ 
+-	node = spl_fit_images_find(blob, IH_OS_U_BOOT);
+ 	if (node >= 0)
+ 		bl33_entry = spl_fit_images_get_entry(blob, node);
+ 
+--- a/common/spl/spl_mmc.c
++++ b/common/spl/spl_mmc.c
+@@ -17,23 +17,40 @@
+ #include <image.h>
+ #include <imx_container.h>
+ 
+-static ulong h_spl_load_read(struct spl_load_info *load, ulong off,
+-			     ulong size, void *buf)
++/* fixed-places: where BL31 and the program behind it lie, written into the
++ * finished file by bird-boot/package.py. The program has its tree at its end.
++ */
++static const volatile struct bird_places {
++	u32 magic;
++	u32 tree;			/* the tree's place in the program */
++	struct bird_place {
++		u32 sector;		/* from the end of this stage */
++		u32 bytes;
++		u32 crc;		/* zlib's CRC-32 */
++	} image[2];
++} bird_places __aligned(8) = { .magic = 0x434c5042 };	/* BPLC */
++
++static int bird_read(struct blk_desc *bd, ulong first, struct spl_image_info *spl_image)
+ {
+-	struct blk_desc *bd = load->priv;
+-	lbaint_t sector = off >> bd->log2blksz;
+-	lbaint_t count = size >> bd->log2blksz;
+-
+-	lbaint_t done = blk_dread(bd, sector, count, buf);
+-
+-	/* Each completed read supersedes the previous one, before any
+-	 * alignment copy. A failed final DTB read must not look complete.
+-	 */
+-	if (done && done == count)
+-		bird_spl_mark(BIRD_SPL_READ);
+-	else
+-		BIRD_SPL_RECORD->ticks[BIRD_SPL_READ] = 0;
+-	return done << bd->log2blksz;
++	static const u32 to[2] = { 0x40000000, CONFIG_TEXT_BASE };
++	int i;
++
++	for (i = 0; i < 2; i++) {
++		const volatile struct bird_place *p = &bird_places.image[i];
++		ulong count = DIV_ROUND_UP(p->bytes, 512);
++
++		if (!count || blk_dread(bd, first + p->sector, count, (void *)(ulong)to[i]) != count)
++			break;
++		bird_spl_mark(BIRD_SPL_READ);
++	}
++	if (i < 2) {
++		BIRD_SPL_RECORD->ticks[BIRD_SPL_READ] = 0;
++		return -EIO;
++	}
++	spl_image->os = IH_OS_ARM_TRUSTED_FIRMWARE;
++	spl_image->entry_point = to[0];
++	spl_image->fdt_addr = (void *)(ulong)(to[1] + bird_places.tree);
++	return 0;
+ }
+ 
+ static __maybe_unused unsigned long spl_mmc_raw_uboot_offset(int part)
+@@ -52,11 +69,8 @@
+ 			      struct mmc *mmc, unsigned long sector)
+ {
+ 	int ret;
+-	struct blk_desc *bd = mmc_get_blk_desc(mmc);
+-	struct spl_load_info load;
+ 
+-	spl_load_init(&load, h_spl_load_read, bd, bd->blksz);
+-	ret = spl_load(spl_image, bootdev, &load, 0, sector << bd->log2blksz);
++	ret = bird_read(mmc_get_blk_desc(mmc), sector, spl_image);
+ 	if (ret) {
+ 		puts("mmc_load_image_raw_sector: mmc block read error\n");
+ 		log_debug("(error=%d)\n", ret);
+--- a/tools/sunxi_egon.c
++++ b/tools/sunxi_egon.c
+@@ -178,8 +178,8 @@
+ 
+ 	tparams->hdr = calloc(sizeof(struct boot_file_head), 1);
+ 
+-	/* Return padding to complete blocks. */
+-	return ALIGN(params->file_size, pad_size) - params->file_size;
++	/* fixed-places: under 32 KB, but the package is made for one length. rom-length.py shortens it. */
++	return ALIGN(40960, pad_size) - params->file_size;
+ }
+ 
+ U_BOOT_IMAGE_TYPE(

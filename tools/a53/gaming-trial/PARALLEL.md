@@ -388,6 +388,39 @@ memory the game had changed. Without the patch each of them writes over somethin
 On C the presses that stood still three times out of three went on in four runs out of four, five times past the place, into the
 first level. **Owed on C:** every GLideN64 game through several changes of page.
 
+## Shorter ways for the translator
+
+Two patches to the translated code itself (`n64_shorter=0`, **off on main**):
+
+- [parallel-interrupts.patch](../../system/parallel-interrupts.patch): a game's system turns interrupts off and on around nearly
+  everything it does, and each time the translator went through the interpreter. In Battle for Naboo that was about 32 % of the
+  game's thread (samples on B). Now the control registers are read where they lie, and the usual write to Status takes a short way.
+- [parallel-joined.patch](../../system/parallel-joined.patch): a conditional branch to another block looked its target up every time,
+  because its reach is too short to be joined. Now it goes through a plain branch, which can be.
+
+Measured on B (December 25), six games from their start, 9,060 pictures, processor time of the game's thread a picture:
+
+| Game | Before | Interrupts | Both |
+| --- | --- | --- | --- |
+| Battle for Naboo | 25.0, 25.0 ms | 18.3, 18.3 ms | **18.1, 18.1 ms** (28 % less) |
+| Rogue Squadron | 14.7 ms | 14.5, 14.5 ms | **13.3, 13.4 ms** (9 % less) |
+| Kirby 64 | 7.5 ms | 7.4 ms | 7.1 ms (6 % less) |
+| World Driver Championship | 19.9 ms | 19.9, 19.8 ms | 19.1, 19.1 ms (4 % less) |
+| Stunt Racer 64 | 10.3 ms | 10.2 ms | 10.0 ms (3 % less) |
+| Mario Tennis | 19.6, 19.6 ms | 19.4, 19.4 ms | 19.1, 19.1 ms (2 % less) |
+
+Two rounds, the second ended early. Rogue Squadron's first run before the change (16.5 ms) is left out: it was the first after a
+change of core and played other scenes, as its speeds along the way show.
+
+Naboo runs at 41 instead of 33 pictures a second over the whole run. The first column is build 20's core with Factor 5's lists read by
+GLideN64. The last also had a larger table for returns, which alone brought nothing in any game and was dropped.
+
+The same: from two saved positions of Naboo and of Mario Tennis the memory stays the same to the byte for 930 pictures (18 sums, the
+interrupts patch, on B). From the start even the old core never plays the same twice, so that says nothing. Without a game,
+[check-n64-jumps.py](../../cloud/check-n64-jumps.py) runs two cartridges of our own that try interrupts, exceptions, the timer and
+every kind of branch, while code is rewritten and mapped to other places: whole memory the same, two planted faults found.
+**Owed on C** after build 20: the N64 list with the switch on.
+
 ## Leaving in the middle of a picture
 
 Until December 25 the core played one more picture when a game was left, from the time when it had a thread of its own to bring to

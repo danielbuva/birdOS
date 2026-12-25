@@ -232,7 +232,7 @@ exit {status}
         self.publish()
         good = zipfile.ZipFile(io.BytesIO(Page.files["/newest"]))
         size = len(self.update)
-        for where in (f"{self.site}/x\n{size*2+(8 << 20)}\n", f"{self.site}/x\n{size//2}\n", f"file:///etc/passwd\n{size}\n",
+        for where in (f"{self.site}/x\n{size*2+(8 << 20)}\n", f"file:///etc/passwd\n{size}\n",
                       f"{self.site}/x --output /etc/x\n{size}\n", f"-o\n{size}\n", f"{self.site}/x\n-1\n", "", "x"*5000, None):
             with self.subTest(where):
                 body = io.BytesIO()
@@ -249,6 +249,20 @@ exit {status}
             with self.subTest(len(body)):
                 self.assertEqual(self.press(True)[0], 1)
                 self.assertEqual(self.folder(), [])
+
+    def test_a_later_answer_may_say_more_and_name_a_smaller_file(self):
+        self.publish()
+        good = zipfile.ZipFile(io.BytesIO(Page.files["/newest"]))
+        body = io.BytesIO()
+        with zipfile.ZipFile(body, "w") as out:
+            for name in u.BUILD_MEMBERS:
+                out.writestr(name, good.read(name))
+            out.writestr("where", f"{self.site}/x\n1000\nsomething new\n")
+            out.writestr("another file", b"x")
+        Page.files["/newest"] = body.getvalue()
+        status, shown = self.press(True, False)
+        self.assertEqual((status, self.folder()), (0, []))
+        self.assertIn("DOWNLOAD AND INSTALL?", shown[-1])
 
     def test_a_build_that_can_not_follow(self):
         self.publish("v3", 3, 2)

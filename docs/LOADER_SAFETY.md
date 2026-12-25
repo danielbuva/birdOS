@@ -2,7 +2,7 @@
 
 The safety around the [loader that is to be locked](LOADER_LOCK.md). dani, 2026-12-25: a loader change may need a reflash.
 **State:** the loader's part of the fallback is written and passes on the emulated board. It is in no loader file, no build arms it,
-and nothing here has run on a unit. The split, the updater's part and Linux's part are not written.
+and nothing here has run on a unit. It is part of the [split](LOADER_LOCK.md#bird-boot-in-two-parts), as written. The updater's part and Linux's part are not.
 
 ## Can a spare copy make loader updates safe?
 

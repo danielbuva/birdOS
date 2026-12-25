@@ -323,13 +323,18 @@ class Handheld(built.BuildFixture):
         self.assertEqual(h.newest(self.card())[0][0], 2)
 
     def test_newest_file_wins_and_a_skipped_build_is_refused(self):
-        self.copy("v2", 2, 1)
-        self.copy("v3", 3, 2)
+        first, second = self.copy("v2", 2, 1), self.copy("v3", 3, 2)
+        first.rename(self.root/"v2")
         stray = self.data/"Bird/runtime/half"
         stray.mkdir()
         # Refused without a question, before the clean-up of an install.
         self.assertEqual(self.refused("INSTALL AN EARLIER ONE FIRST"), 0)
         self.assertTrue(stray.is_dir())
+        # With the one in between beside it, that one first and then the newest.
+        (self.root/"v2").rename(first)
+        self.assertEqual((self.press(True)[0], self.active()), (h.RESTART, "v2"))
+        self.assertEqual((self.press(True, True)[0], self.active()), (h.RESTART, "v3"))
+        self.assertFalse(first.exists() or second.exists())
 
     def test_a_build_without_this_screen_deletes_nothing(self):
         """Gone back on a revised screen: the newer build is still there after the refusal."""
@@ -592,9 +597,11 @@ class Handheld(built.BuildFixture):
             self.assertEqual(self.active(), "v1")
             h.pack(self.root/"bundle-v2", update)
         self.press(True)
+        # Both started on this card. A loader that this build never heard of
+        # must not leave them there for ever, with no room for the next one.
         self.put_loader(bytes(5000))
-        self.assertIn("supported loader", self.press()[1][-1])  # Neither kept nor gone back.
-        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
+        self.assertEqual(self.press(True)[0], 0)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
 
     def test_a_build_signed_for_the_other_loader(self):
         digests = dict(u.LOADERS)
