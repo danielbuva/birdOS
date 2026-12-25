@@ -1,6 +1,6 @@
-The exact bird-boot of the next loader file (4c44c568), started from memory with
+The exact bird-boot of the next loader file (43ded73e), started from memory with
 the card's own build 18. jump.bin SHA-256
-adba5895913dd1ba9ad0c97288745eba213d796bffe55b83216af84d2c911c8c
+7e2a7ae4ddf029451288c633e64c495aef622331c930044f697a6bfbdddcc6a2
 A complete emulated start with this file on build 18's card passed.
 Main at origin/main; BOOT = build 18's boot tree, the installed one:
   kernel/uboot-fast/jump/trial.py BOOT18 loader-next/exact/jump.bin OUT --installed --times 10

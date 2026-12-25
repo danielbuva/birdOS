@@ -5,3 +5,4 @@ both with everything that is on for the build after 20. Each started build 18 in
 Nothing should change. Tell me if a median differs by more than the spread, or load_while_saving's longest piece grows.
 
 Second round: KERNEL-saves-before and -after in turn, five starts each, and in each start one p4b.py. Send every JSON line. A third kernel follows later.
+Third round: before, after, deleted (exfat-deleted-name.patch c9b91de7, read by the supervisor), five each in turn, with the longer p4b.py.
