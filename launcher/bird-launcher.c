@@ -6820,6 +6820,7 @@ static void return_from_recent(void);
 
 #include "bird-pictures.h"
 #include "bird-menu-extras.h"
+#include "bird-ahead.h"
 #ifdef BIRD_GOODBYE
 static const char *goodbye_word; /* bird-goodbye.h */
 #endif
@@ -9640,6 +9641,7 @@ service_events:
             if (!menu_dim_level && !saver && beside != BESIDE_SLIDING)
                 timeout_ms = selected_text_scroll_poll_timeout(timeout_ms);
             timeout_ms = saver_poll_timeout(timeout_ms);
+            timeout_ms = ahead_poll_timeout(timeout_ms);
             LOOK(timeout_ms = look_poll_timeout(timeout_ms);)
         }
         if (timeout_ms != (u64)-1) {
@@ -9732,6 +9734,7 @@ service_events:
                 input_reconnect_after_drain)) {
             continue;
         }
+        if (startup_ready) service_ahead(poll_result);
         if (startup_ready && !menu_dim_level && !saver &&
             (service_pictures(poll_result) || service_clip(poll_result)))
             continue;
@@ -9762,6 +9765,7 @@ service_events:
                 catalog_index >= 0);
     }
 
+    end_ahead();
     /* What is kept and shown next is the menu, not the screensaver. */
     stop_saver();
     /* Standby keeps the level of a dimmed menu, so it need not flash first. */

@@ -488,6 +488,43 @@ static int attach_after_start(void)
     return 0;
 }
 
+/* Somebody rests on a console's games (launcher/bird-ahead.h) and the file names
+ * one of them. Have its part mounted and its emulator in memory before a game is
+ * chosen. bird-ready reads, and it and this stop once the menu has taken the file
+ * away. Only with /run/bird/ahead-on (bird-init.h). */
+#ifndef BIRD_READY
+#define BIRD_READY "/usr/bin/bird-ready"
+#endif
+static int get_ahead(void)
+{
+    static struct game g;
+    char core[64], library[128] = "";
+    sigset_t stop;
+    /* A new wish ends this one. Not between a mount and its settings. */
+    sigemptyset(&stop);
+    sigaddset(&stop, SIGTERM);
+    sigprocmask(SIG_BLOCK, &stop, NULL);
+    if (load(BIRD_RUN "/ahead", g.path, sizeof(g.path)) <= 0 || strncmp(g.path, ROMS, sizeof(ROMS) - 1) ||
+        !(g.tuple = folder_tuple(g.path + sizeof(ROMS) - 1)))
+        return 0;
+    const struct tuple *usual = g.tuple;
+    g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : PORT;
+    apply_choice(&g);
+    const char *name = tuple_part(g.tuple, core, sizeof(core));
+    int result = name && present(BIRD_RUN "/ahead") ? part_ready(name) : PART_READY;
+    if (result != PART_READY) {
+        printf("Bird part not attached name=%s reason=%s\n", name, result == PART_ABSENT ? "absent" : "damaged");
+        return 0;
+    }
+    if (g.tuple != usual)
+        snprintf(library, sizeof(library), PROVIDERS "%s_libretro.so", g.tuple->core);
+    fflush(stdout);
+    if (setpriority(PRIO_PROCESS, 0, 19) || syscall(SYS_ioprio_set, 1 /* this process */, 0, 3 << 13 /* idle */))
+        perror("Bird ahead priority");
+    execl(BIRD_READY, BIRD_READY, "ahead", usual->folder, *library ? library : (char *)NULL, (char *)NULL);
+    return 1;
+}
+
 static bool plain_title(char *title);
 static bool save_paths(struct game *g)
 {

@@ -9,6 +9,7 @@ import hashlib
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -129,8 +130,8 @@ class Ready(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.root)
 
-    def run_tool(self, half):
-        return subprocess.run([self.tool, half], env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)},
+    def run_tool(self, *how):
+        return subprocess.run([self.tool, *how], env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)},
                               capture_output=True, text=True, timeout=20)
 
     def controls(self, root):
@@ -357,6 +358,55 @@ class Ready(unittest.TestCase):
             check("last", *([] if stops else [core, game, kiosk]))
             check("unpack", one, two)
             lease.unlink()
+
+        # The switch of the next part is looked at once, here.
+        switch, mark = self.root/"storage/bird-data/Bird/dev/emulator-ahead", self.root/"run/bird/ahead-on"
+        self.assertFalse(mark.exists())
+        switch.parent.mkdir(parents=True, exist_ok=True)
+        switch.touch()
+        self.assertEqual(self.run_tool("unpack").returncode, 0)
+        self.assertFalse(mark.exists())
+        self.assertEqual(self.run_tool("last").returncode, 0)
+        self.assertTrue(mark.exists())
+        # A console somebody rests on: its lines alone, as long as the menu's wish lies there
+        # and no game starts, and only into free memory.
+        wish = self.root/"run/bird/ahead"
+        def ahead(*names, loaded=()):
+            for file in files:
+                cool(file)
+            self.assertEqual(self.run_tool("ahead", *names).returncode, 0)
+            for file in files:
+                self.assertEqual(all(blocks(file)), file in loaded, (names, file))
+        ahead("GB")
+        wish.write_text("/storage/roms/GB/x.gb")
+        ahead("GB", loaded=[core])
+        ahead("PSP", loaded=[psp])
+        ahead("G")
+        ahead("GB", "/usr/lib/libretro/b_libretro.so", loaded=[other])
+        ahead("GB", "/usr/lib/libretro/gone_libretro.so")
+        lease = lease.with_name("content-runner-1-2.state")
+        lease.write_text("")
+        ahead("GB")
+        lease.unlink()
+        full = self.top/"bird-ready-full"    # a machine that never has that much free
+        subprocess.run([CC, "-std=gnu11", "-DBIRD_READY_TEST", "-DKEEP_FREE=(~0ull)", "-o", full,
+                        REPO/"tools/system/bird-ready.c"], check=True)
+        cool(core)
+        subprocess.run([full, "ahead", "GB"], env={"BIRD_ROOT": str(self.root)}, check=True, timeout=20)
+        self.assertFalse(any(blocks(core)))
+        # The wish goes, or another comes (TERM), while it reads: it ends at the next block. The
+        # signal was held back by bird-scope.
+        big = made("usr/lib/big", 33 << 20)
+        order.write_text("\n".join(["GB /usr/lib/big"]*40) + "\n")
+        for ends in (wish.unlink, None):
+            wish.write_text("x")
+            cool(big)
+            hold = lambda: signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM])
+            reader = subprocess.Popen([self.tool, "ahead", "GB"], env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)},
+                                      preexec_fn=hold)
+            time.sleep(.02)
+            ends() if ends else reader.terminate()
+            self.assertEqual(reader.wait(5), 0 if ends else -signal.SIGTERM)
 
     def test_background_is_checked_after_the_start(self):
         folder = self.root/"flash/bird-releases/v1"

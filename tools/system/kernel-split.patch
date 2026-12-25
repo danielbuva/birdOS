@@ -214,7 +214,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  obj-$(CONFIG_PTDUMP)		+= ptdump.o
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late-test.h
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,138 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Test kernels only, in no build. Runs into missing code in every way that
@@ -223,6 +223,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + *   bird.late_hold=MS   nothing but the archive has arrived until that long after the first miss
 + *   bird.late_own=1     the core that brings in code runs into missing code
 + *   bird.late_own=2     so does one that waits for it
++ *   bird.late_own=3, 4  the same, half a second after the held drivers came
 + */
 +#include <linux/spinlock.h>
 +
@@ -232,6 +233,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +noinline u32 bird_probe_lock(u32 x);
 +noinline u32 bird_probe_all(u32 x);
 +noinline u32 bird_probe_own(u32 x);
++noinline u32 bird_probe_after(u32 x);
 +#define PROBE(name, n) noinline u32 name(u32 x) { asm volatile(""); return x * 2654435761u + n; }
 +PROBE(bird_probe_task, 1)
 +PROBE(bird_probe_read, 2)
@@ -239,6 +241,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +PROBE(bird_probe_lock, 4)
 +PROBE(bird_probe_all, 5)
 +PROBE(bird_probe_own, 6)
++PROBE(bird_probe_after, 7)
 +#define RIGHT(name, n) (name(n) == n * 2654435761u + n)
 +
 +static u64 test_until;
@@ -262,6 +265,17 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +{
 +	if (test_own == 2 && !RIGHT(bird_probe_own, 6))
 +		test_own = 0;
++}
++
++/* The card is in use by now. */
++static void test_drivers(void)
++{
++	if (test_own < 3)
++		return;
++	msleep(500);
++	test_own -= 2;
++	if (RIGHT(bird_probe_after, 7))
++		pr_info("test: no restart\n");
 +}
 +
 +static u32 __init test_number(const char *name)
@@ -341,7 +355,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,611 @@
+@@ -0,0 +1,613 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -472,6 +486,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#endif
 +static __always_inline void test_step(void) { }
 +static __always_inline void test_serve(void) { }
++static __always_inline void test_drivers(void) { }
 +static __always_inline void test_setup(void)
 +{
 +#ifdef BIRD_LATE_REHEARSE
@@ -914,6 +929,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	}
 +	ready = true;
 +	mutex_unlock(&calls_lock);
++	test_drivers();
 +
 +	/* Nobody waits for the rest: who needs a block before its turn unpacks it. */
 +	sched_setscheduler_nocheck(current, SCHED_IDLE, &none);

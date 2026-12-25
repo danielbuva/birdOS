@@ -233,6 +233,14 @@ static const struct service services[] = {
      * The second card waits for it, but not for a read that hangs. */
     { .name = "bird-last-game", .kind = ONESHOT, .after = LAST_GAME_AFTER, .nice = 19, .idle_io = true,
       .ignore_failure = true, .wait_ms = 10000, .argv = ARGV("/usr/bin/bird-ready", "last") },
+    /* The emulator of a console somebody rests on in the menu, which asks for it
+     * (launcher/bird-ahead.h, docs/APPS_READY_PATH.md). Off until it is measured
+     * on a unit: bird-last-game makes this file on a card with Bird/dev/emulator-ahead,
+     * so PID 1 never looks at the card for it. A launch may wait for its mount, so
+     * it takes the lowest priority itself, for the reading. */
+    { .name = "bird-ahead", .kind = ONESHOT, .on_demand = true, .after = "bird-last-game",
+      .ignore_failure = true, .if_exists = "/run/bird/ahead-on",
+      .argv = ARGV("/usr/bin/bird-scope", "ahead") },
     /* The menu's sounds and music, when the person chose them (docs/MENU.md).
      * After applications are ready and their files are in memory. The menu
      * restarts it when the choice changes; without the file it is skipped. */

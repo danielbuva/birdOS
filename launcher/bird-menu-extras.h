@@ -90,18 +90,22 @@ static __attribute__((noinline, minsize)) void chime(char what) {
     if (fd >= 0) extras_send(fd, &address, sizeof("\0bird-chime") - 1U, &what, 1U);
 }
 
-/* The setting changed. bird-init starts bird-chime again, which reads it, and
- * does not start it for off: the file is gone then. */
-static __attribute__((noinline, minsize)) void restart_chime(void) {
+/* One command to bird-init, without waiting for an answer. */
+static __attribute__((noinline, minsize)) void tell_init(const char *command, u32 length) {
     static const struct unix_address address = {1, "init.sock"};
-    static const char command[] = "restart bird-chime";
     int fd;
     if (runtime_dir_fd < 0 || syscall6(50 /* fchdir */, runtime_dir_fd, 0, 0, 0, 0, 0) < 0)
         return;
     fd = extras_socket();
     if (fd < 0) return;
-    extras_send(fd, &address, sizeof("init.sock"), command, sizeof(command) - 1U);
+    extras_send(fd, &address, sizeof("init.sock"), command, length);
     sys_close(fd);
+}
+
+/* The setting changed. bird-init starts bird-chime again, which reads it, and
+ * does not start it for off: the file is gone then. */
+static void restart_chime(void) {
+    tell_init("restart bird-chime", sizeof("restart bird-chime") - 1U);
 }
 
 /* ---- the screensaver ---- */

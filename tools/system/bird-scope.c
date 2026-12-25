@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/pidfd.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/stat.h>
@@ -842,6 +844,8 @@ int main(int argc, char **argv)
     /* For bird-init, once apps are ready. */
     if (argc == 2 && !strcmp(argv[1], "parts"))
         return attach_after_start();
+    if (argc == 2 && !strcmp(argv[1], "ahead"))
+        return get_ahead();
     if (argc == 2 && !strcmp(argv[1], "recover"))
         return recover();
     if (argc == 2 && (!strcmp(argv[1], "save") || !strcmp(argv[1], "save-again")))

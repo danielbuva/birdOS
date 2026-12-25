@@ -345,7 +345,7 @@ to 15 fails: its updater and its rescue tool have the
 
 ## First press
 
-[check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and presses Menu and A
+[check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and opens Recent and presses A
 as soon as the card's files are there, for the early first game (B42 in the [handheld checks](../../docs/HANDHELD_CHECKS.md)).
 It goes through the build's own Linux, early archive, release folder, SYSTEM and supervisor to the menu, the game and
 back: without the early game, with it, with a power cut in it, and with a press before the files are there. On the
@@ -362,7 +362,12 @@ stand-in takes RetroArch's place and counts how often its game was played. Its c
 four cores, so times show the order and not the handheld's speed. About ten minutes on a cloud machine with four
 cores, half of them for filling the card once. The five cases passed there on 2026-12-24 with build 18's Linux
 and SYSTEM and main's programs, with `bird/` as a folder and packed, also inside a container. A missing switch
-file and a save that is not written each gave `FAIL`. No run on a Mac or with build 20 yet.
+file and a save that is not written each gave `FAIL`. Passed again on 2026-12-25 with PSP as a part and Recent opened from Home,
+since the Menu button opens the quick panel after build 20. No run on a Mac or with build 20 yet.
+
+[check-emulator-ahead.py](check-emulator-ahead.py) uses the same board and card for an
+[emulator read ahead](../../docs/APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen), with a build that has PSP as a part. The arguments are the same. Passed on
+2026-12-25 with build 18's Linux and SYSTEM, main's programs and PPSSPP moved into a part.
 
 ## A build through one loader file
 
