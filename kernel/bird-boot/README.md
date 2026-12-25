@@ -180,13 +180,14 @@ Its time on a unit is unknown.
 ## Two halves on two cores
 
 `pair.py BROTLI_TGZ IMAGE OUT` packs a kernel as two Brotli pieces of equal packed size. Main's kernel falls from
-5,564,316 to about 5,122,000 bytes, 18.6 ms less reading. Brotli needs 1.5 times zstd's instructions, more than one core can
-hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **Off, in no loader file.**
+5,564,316 to about 5,122,000 bytes, today's smaller one from 5,493,837 to 4,760,015. Brotli needs 1.5 times zstd's instructions, more than one core can
+hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **The menu 25 ms sooner on A from memory
+(2026-12-25). Off, in no loader file.**
 
 - **In the file:** a 64-byte header, then turns of 64 KiB, first half, second half, so both cores work from the first bytes on.
   Each packed half has its own XXH64, which also covers the header's first 32 bytes.
 - **Build:** `BROTLI_TGZ=ARCHIVE build.sh ...` adds `pair.c` and the decoder of Brotli 1.1.0 (MIT), pinned by its digest in `build.sh`, without its
-  built-in word list. The program grows from 82,760 to 120,328 bytes. Without the variable nothing of it is built in. A kernel in
+  built-in word list. The program grows from 82,760 to 124,488 bytes. Without the variable nothing of it is built in. A kernel in
   zstd starts with the same loader.
 - **The second core** is switched on once, through BL31 (`CPU_ON`). It decodes, then waits with its caches and MMU off in a page of its own,
   `bird,held-core` in Linux's tree. Linux takes it from that page, with `held_core=1` in
@@ -197,6 +198,16 @@ hide behind the card, so core 1 takes the second half ([numbers from A](../../do
 - The emulated check tests it when `BROTLI_TGZ` is set: five good starts with all four cores in Linux, one of them after [many rounds](#many-rounds-before-a-loader-file), a
   core that never comes (Linux runs on three), one that comes too late (Linux gets all four) and four kinds of damage. The
   emulator has no caches, so the cache work between the cores is only reviewed.
+
+### Brotli's own loop
+
+[brotli.patch](brotli.patch) (MIT, like Brotli) gives the decoder one more loop for usual commands: insert some bytes, copy some from earlier.
+The original keeps its place in memory, asks for input before every symbol and makes several calls for each command. The loop keeps all of it in registers and refills
+once for many symbols. A copy waits until the next command's symbols are read, because its source is often still in memory. Everything rare, such as the end of a block, of the
+window or of the input, goes back to the original code at the place where it stands. The output and every refusal stay the same.
+
+`BROTLI_TGZ=ARCHIVE kernel/rocknix/tests/test-brotli-patch.py [ROUNDS [SEED]]` compares both decoders on whole and damaged files, with a guard
+around every buffer. Five faults put in on purpose were all found within 61 files. [Times from B](../../docs/BOOT_TECHNIQUES.md#brotli).
 
 ### Between the two cores
 
@@ -252,8 +263,8 @@ raise SystemExit(r[:3] != (200, 0, 0) or r[6] != 0)"'
 - 200 rounds take about a minute, most of it reading (estimate), with the screen dark. Linux then wakes the panel itself.
 - **The card's own build comes back instead:** a round did not finish or refused its half's checksum, or the last Image was wrong. No count is left then.
 - It says nothing about the hand-over at `CPU_ON`, which happens once a start. Only many starts test that.
-- On the emulated board four rounds pass, and a byte changed on purpose in one round of each kind is counted. **Not run on a unit.**
-  The first start needs somebody beside A.
+- On the emulated board four rounds pass, and a byte changed on purpose in one round of each kind is counted.
+- **On A, 2026-12-25: 200 rounds, 0 wrong in the caches, 0 wrong in RAM, core 0 never alone.** The second half was ready 33.7 to 36.3 ms after the last byte.
 
 ### U-Boot and the smaller files
 

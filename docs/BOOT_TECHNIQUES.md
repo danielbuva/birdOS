@@ -117,6 +117,32 @@ That is 12 ms. In a real start the early archive is read after the kernel, about
 less about 1.6 for a loader that is 37.5 KB larger (E). With [`late_archive`](LINUX_BEFORE_MENU.md) nothing hides it and 12 remain. A third core
 has nothing to win while the archive hides the wait.
 
+**Whole starts on A from memory (M, 2026-12-25),** today's smaller kernel in both forms, the same bird-boot, ten each in turn, all clean, ms:
+
+| | zstd, 5,493,837 bytes | Two halves, 4,760,015 bytes |
+| --- | ---: | ---: |
+| Kernel read | 233.8 (233.4–233.9) | **204.1** (202.6–204.8) |
+| Archive read | 35.3 | 35.5 |
+| Unpacking still runs after that | 0 | 4.8 (4.7–5.8) |
+| **bird-boot's first instruction to the menu** | 363.0 (361.0–366.0) | **338.5** (337.2–341.3) |
+| Menu by Linux's clock | 92 | 92 |
+
+The denser kernel leaves the decoder more to do for each byte, so now it is the last to finish. **`late_archive` would win nothing on top of this:** the
+35 ms it saves are the ones that hide the decoder. Its [card-cut trial](../kernel/bird-boot/README.md#a-card-that-was-still-sending), the riskiest one, can wait until
+Brotli decodes faster, as far as the halves go. With zstd after branch.py it would win more than the halves do, and the kernel split needs it: [all six compared](KERNEL_SPLIT.md#against-the-two-half-kernel). A decoder that needs a sixth less time (240 to 200 ms a core) would give about 5 ms today, and up to 35 more with `late_archive` (E).
+
+**The decoder alone on B (M, 2026-12-25),** bird-boot's own `halves.h` on today's smaller kernel already in memory, 1,416 MHz, medians of 24 in turn, always the same Image, ms:
+
+| | First half | Second half |
+| --- | ---: | ---: |
+| As it was | 237.2 | 221.6 |
+| Copies of 16 bytes as two instructions, as in zstd's files | 195.9 | 180.1 |
+| And our own loop for usual commands | 160.9 | 143.0 |
+
+bird-boot is built with `-fno-builtin`, so each `memcpy` of a fixed 16 bytes was a call. The setting is on for Brotli's files.
+The loop ([brotli.patch](../kernel/bird-boot/README.md#brotlis-own-loop)) was measured in the form before its last small changes; those take another 3% by estimate, B owes the number.
+Both halves are now done before the card's 204 ms are over, so the 4.8 ms of waiting should go, and `late_archive`'s 35 ms count again. A start on A owes both.
+
 ### The power chip
 
 Read on A under build 18, nothing written (M, [pmic-read.c](../tools/bench/pmic-read.c)): `20`=04 `21`=02 `22`=16 `24`=06 `25`=80 `26`=14 `27`=04, `2B` to `2F`=00.

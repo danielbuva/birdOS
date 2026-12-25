@@ -1251,3 +1251,51 @@ static void look_service(void) {
 
 /* For counting a whole screen's cost (tools/look/film.c). */
 static void mp_redraw(void) { mp_whole(); }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void mp_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) mp_back[row * 720 + column] = tone;
+}
+
+static void mp_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        mp_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A piece of the island map with a sea edge and a dotted path; a red flag on the chosen line. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 20;
+    mp_clip.x0 = 0, mp_clip.y0 = 0, mp_clip.x1 = MP_W, mp_clip.y1 = MP_H;
+    mp_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, MP_SEA);
+    mp_slab(x0, top, x1, bottom, r, MP_PAPER);
+    for (int y = top + 62; y < top + 82 + (v->count - 1) * 46; y += 10) mp_qfill(x0 + 24, y, 4, 5, MP_MUTED);
+    (void)mp_text(&mp_big, x0 + 26, top + 30, v->title, MP_INK, 220);
+    if (v->battery[0])
+        (void)mp_text(&mp_small, x1 - 26 - mp_width(&mp_small, v->battery), top + 30, v->battery, MP_MUTED, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? MP_WHITE : MP_INK;
+        if (lit) mp_slab(x0 + 36, mid - 21, x1 - 18, mid + 21, 12, MP_RED);
+        mp_slab(x0 + 19, mid - 7, x0 + 33, mid + 7, 7, lit ? MP_RED : MP_SEA);
+        if (row == v->light) {
+            (void)mp_text(&mp_mid, end - 10, mid, ">", tone, 20), end -= 22;
+            end -= mp_width(&mp_mid, v->value);
+            (void)mp_text(&mp_mid, end, mid, v->value, tone, 90);
+            (void)mp_text(&mp_mid, end - 20, mid, "<", tone, 20), end -= 34;
+        }
+        (void)mp_text(&mp_mid, x0 + 44, mid, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = mp_text(&mp_small, x, y, "A ", MP_RED, 40) + 8;
+    x = mp_text(&mp_small, x, y, v->open, MP_MUTED, 130) + 24;
+    x = mp_text(&mp_small, x, y, "B ", MP_RED, 40) + 8;
+    (void)mp_text(&mp_small, x, y, v->back, MP_MUTED, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(mp_back, at);
+    return at;
+}

@@ -1,6 +1,7 @@
 # birdOS brand: the quail
 
-An orange quail whose whole body sweeps up into its curled feather. dani approved the character and
+**Tangi** (say "tan-jee"; he), an orange quail whose whole body sweeps up into his curled feather. dani named
+him on 2026-12-25; the other colors get names later. dani approved the character and
 the set on 2026-12-24. In use: the banner on the project's README, the logo, icon and link preview of the
 release page, and the start picture behind the menu (`firmware/assets/`, for the build after 20).
 
@@ -32,5 +33,5 @@ heavier line and larger eyes. The start picture leaves the area of the menu free
 is `svg/start-picture.svg` at its own size as plain RGB. A new start picture needs its checksum in the files that
 `git grep` finds for the old one.
 
-Owed before the first release ([M18](../docs/ALPHA.md)): a look at the EU and WIPO trademark registers (the US one is done) and a reverse-image search by eye (a text search found
+Owed before the first release ([M18](../docs/ALPHA.md)): a look at the EU and WIPO trademark registers (the US one is done for birdOS), the name Tangi in all three registers and on the web, and a reverse-image search by eye (a text search found
 no orange quail with a body that becomes its curl), and the start picture seen on a handheld.
