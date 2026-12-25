@@ -67,6 +67,7 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-load-box.patch"
     recipe_git_apply "$recipe/bird-refresh.patch"
     recipe_git_apply "$recipe/bird-pipewire.patch"
+    recipe_git_apply "$recipe/bird-sound-gate.patch"
     recipe_git_apply "$recipe/bird-pace.patch"
     recipe_git_apply "$recipe/bird-exact.patch"
     recipe_git_apply "$recipe/bird-input.patch"
