@@ -105,7 +105,7 @@
     "part": "compat32",
     "bytes": 39841792,
     "name": "32-bit ports",
-    "desc": "For older 32-bit and x86 ports. Without it they don't start.",
+    "desc": "For 32-bit ports, and ports that need Box86 or Box64.",
     "covers": [
      "port-compat"
     ]

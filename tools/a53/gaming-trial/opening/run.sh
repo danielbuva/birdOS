@@ -13,7 +13,8 @@ stop() { say "STOP: $*"; touch $O/stopped; exit 1; }   # inside a "while" only t
 look() { [ -z "${LOOK:-}" ] || [ "$1" != 1 ] || { say "LOOK $2: go or no"; for i in $(seq 1800); do [ ! -e no ] || stop "no after the look"; [ ! -e go ] || { rm go; return 0; }; sleep 1; done; stop "nobody looked"; }; }
 end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close
     for p in /storage/roms/*/ZZTEST-count.*; do [ ! -f "$p" ] || rm -f "$p"; done; for p in $MADE; do rmdir /storage/roms/$p; done
-    mountpoint -q $STATE && umount $STATE; bash shadow.sh off | tee -a $O/run.log; rmdir /storage/.cache/ParallelN64 2>/dev/null; }
+    ! mountpoint -q $STATE || umount $STATE 2>/dev/null || { umount -l $STATE; systemctl restart essway; }   # the menu holds a file in it
+    bash shadow.sh off | tee -a $O/run.log; rmdir /storage/.cache/ParallelN64 2>/dev/null; }
 [ -e $S ] && stop "shadow is already on, or left from the run before: look, then delete $S"
 [ ! -e /storage/bird-data/Bird/dev/small-player ] || stop "a small-player file is there already"
 rm -f $O/stopped go no; mkdir -p /storage/.cache/ParallelN64
