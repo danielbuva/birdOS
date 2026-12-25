@@ -113,7 +113,7 @@ values predate the new [audio session](AUDIO_SESSION.md).
 | `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
 | PPSSPP frame skip | Automatic, at most 3 | A late picture is left out, so sound and speed hold | Fixed at 1 if more games run better that way |
 | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
-| DraStic `hires_3d` | 1 | Four times the 3D pixels | Per mode |
+| DraStic `hires_3d` | 0 today: no line in our settings, so `start_drastic.sh` writes 0 over DraStic's own 1 | 1 is four times the 3D pixels | Per mode |
 | CPU governor in play | performance | 1416 MHz for a Game Boy game and a Dreamcast game alike | Per profile |
 
 The Game Boy probe measured 41.03 ms from injected press to the next queued
