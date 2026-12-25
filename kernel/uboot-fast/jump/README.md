@@ -1031,8 +1031,11 @@ on p1 through collection, versus 9,316 on the matching normal layout.
 These totals include other Linux activity. They cannot time an SD command
 or attribute all the extra work to fsck.
 
-The [early helper](../../rocknix/stock-root/bird-wait-tf1.c) in development
-keeps the 50 ms event wait. If the whole disk exists at expiry it allows
+Since 2026-12-25 the [early helper](../../rocknix/stock-root/bird-wait-tf1.c) has one limit of 500 ms instead of
+the two below: [a faster start ran into them on A](../../../docs/KERNEL_SPLIT.md#the-card-came-too-late-for-the-shell).
+
+The helper before that
+kept the 50 ms event wait. If the whole disk exists at expiry it allows
 one more 32 ms for partition discovery. It still checks the block node and
 label in the caller. No polling or sleep was added to a normal arrival.
 A present disk with no partition can take up to 32 ms longer to fall back.

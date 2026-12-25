@@ -29,21 +29,15 @@ static int wait_tf1(void) {
         return 1;
 
     /* Subscribe before checking. Linux's raw ppoll writes back the
-     * remaining timeout, so unrelated /dev events cannot restart it. */
+     * remaining timeout, so unrelated /dev events cannot restart it.
+     * Without TF1 there is no start, so a long limit costs a working card
+     * nothing. A short one makes check_disks take its general path, 0.1 to 0.6 s
+     * and a full check of BIRD, whenever Linux gets here well before the card. */
     struct { int fd; short events, revents; } poll = { fd, POLLIN, 0 };
-    struct { long sec, nsec; } left = { 0, 50000000 };
-    int extended = 0;
+    struct { long sec, nsec; } left = { 0, 500000000 };
     char events[512];
     while (call(SYS_faccessat, AT_FDCWD, (long)"/dev/mmcblk0p1", 0)) {
         long n = left.nsec ? call(SYS_ppoll, (long)&poll, 1, (long)&left) : 0;
-        /* The whole disk precedes partition scanning. On slow starts B
-         * reported p1 up to 69.31 ms after check_disks began. Allow one
-         * more 32 ms only for a present disk. Keep the no-disk bound. */
-        if (!n && !extended && !call(SYS_faccessat, AT_FDCWD, (long)"/dev/mmcblk0", 0)) {
-            left.nsec = 32000000;
-            extended = 1;
-            continue;
-        }
         if (n <= 0 || call(SYS_read, fd, (long)events, sizeof(events)) <= 0)
             return 1;
     }
