@@ -203,25 +203,23 @@ Not done here, because the launch path belongs to the birdOS project:
 A disposable build next to the baseline, never the default. The checks are B17 in
 HANDHELD_CHECKS.
 
-1. `tools/system/kernel.sh`: after the h700-panel-id.patch line add h700-plane.patch,
-   h700-video.patch and h700-video-plane.patch, in that order, with `patch -p1 --fuzz=0`. After the
-   UHID line add
+Set `video_decoder=1` in `tools/system/kernel.sh`, `compose.sh`, `apps.sh` and `console.sh`
+(`test-video-decoder.py` holds the four to one value, so change its expected value too).
 
-   ```
-   scripts/config --module MEDIA_SUPPORT --enable MEDIA_SUPPORT_FILTER \
-       --enable MEDIA_PLATFORM_SUPPORT --enable MEDIA_PLATFORM_DRIVERS \
-       --enable V4L_MEM2MEM_DRIVERS --enable STAGING --enable STAGING_MEDIA \
-       --enable VIDEO_SUNXI --module VIDEO_SUNXI_CEDRUS
-   ```
+| Recipe | What the switch adds | Cost of building it |
+| --- | --- | --- |
+| `kernel.sh` | the three kernel patches, `sunxi-cedrus` as a module, the decoder's overlay | the boot step |
+| `compose.sh` | ffmpeg-v4l2-request.patch in Buildroot's FFmpeg, `--enable-v4l2-request` | a fresh base volume |
+| `apps.sh` | mpv-plane-color.patch | the apps step |
+| `console.sh` | `blacklist sunxi-cedrus`, so no start loads the driver | the system step |
 
-   Add `h700-video` to the overlay loop and `/tmp/h700-video.dtbo` to `fdtoverlay`. The two output tree
-   hashes change, the two input ones must not.
-2. Buildroot: put ffmpeg-v4l2-request.patch into `package/ffmpeg/` and add
-   `FFMPEG_CONF_OPTS += --enable-v4l2-request` in ffmpeg.mk. libdrm is already on. `apps.sh`: after
-   bird-mpv.patch add mpv-plane-color.patch the same way.
-3. `console.sh`: next to the `hci_uart` line, `echo 'blacklist sunxi-cedrus' >usr/lib/modprobe.d/bird-video.conf`.
-4. No launch change is needed for the trial. Stop the menu as for the other
-   direct display trials and start MPV over SSH with the options above.
+No launch change is needed for the trial. Stop the menu as for the other direct display
+trials, `modprobe sunxi-cedrus` and start MPV over SSH with the options above.
+
+Checked on a computer on 2026-12-25, against that day's recipe: the three kernel patches apply
+with no fuzz, the changed driver folders compile for arm64 with warnings as errors, both device
+trees take the overlay, FFmpeg 6.1.7 with the patch builds all five decoders (on x86), and the
+mpv patch applies. Not done: a whole kernel or card image, and anything on a handheld.
 
 **Keep it** if the pictures equal software decoding, no film drops more pictures
 than today, and battery or heat improve. **Drop it** if the decoder can hang the unit or the display

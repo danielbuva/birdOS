@@ -36,6 +36,10 @@ hdmi_modules=0
 # The panel's picture on a TV: the bird-tv module and the sound driver HDMI needs
 # (docs/HDMI.md). Needs hdmi_modules. Off until someone has seen it on a TV.
 tv_out=0
+# Films on the H700 video decoder (docs/VIDEO_DECODE.md): the driver as a module, the
+# film formats on the display plane and the decoder's device tree overlay. Off until a
+# handheld has passed its checks. compose.sh, apps.sh and console.sh have the same switch.
+video_decoder=0
 prepare_only=0
 case $# in
     0) ;;
@@ -127,6 +131,11 @@ recipe_patch "$recipe/h700-retime.patch" -p1 --fuzz=0
 # Which panel a unit has is settled once, when its card is set up, so a start
 # no longer reads the panel's ID (docs/PROVISIONING.md).
 recipe_patch "$recipe/h700-panel-id.patch" -p1 --fuzz=0
+if [ "$video_decoder" = 1 ]; then
+    recipe_patch "$recipe/h700-plane.patch" -p1 --fuzz=0
+    recipe_patch "$recipe/h700-video.patch" -p1 --fuzz=0
+    recipe_patch "$recipe/h700-video-plane.patch" -p1 --fuzz=0
+fi
 # First light: turn the original panel on 115 ms sooner. Off until someone has
 # watched it (docs/KERNEL_SPECIALIZATION.md#first-light). Only the original
 # panel ships, so a build that also ships the revised one must check that too.
@@ -443,6 +452,13 @@ scripts/config --module PSTORE_RAM --enable PSTORE_CONSOLE
 # BlueZ hands Bluetooth Low Energy controllers to games through this. Only
 # bird-bluetooth loads it, when Bluetooth is switched on.
 scripts/config --module UHID
+# Nothing loads the module yet: console.sh blacklists it, so no start pays for it.
+if [ "$video_decoder" = 1 ]; then
+    scripts/config --module MEDIA_SUPPORT --enable MEDIA_SUPPORT_FILTER \
+        --enable MEDIA_PLATFORM_SUPPORT --enable MEDIA_PLATFORM_DRIVERS \
+        --enable V4L_MEM2MEM_DRIVERS --enable STAGING --enable STAGING_MEDIA \
+        --enable VIDEO_SUNXI --module VIDEO_SUNXI_CEDRUS
+fi
 # The kernel's own names and the exports no module of this build uses: about 0.5
 # of 5.9 MB that every start reads before the menu. Crash logs then hold
 # addresses, and kernel-names.py puts the names back from this build's
@@ -508,6 +524,7 @@ fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
+[ "$video_decoder" = 0 ] || grep -qx CONFIG_VIDEO_SUNXI_CEDRUS=m .config
 if [ "$trial_watchdog" != 0 ]; then
     grep -qx CONFIG_WATCHDOG_OPEN_TIMEOUT=90 .config
     # The build has to be able to stop it, and to write the clock chip's word, whose
@@ -559,15 +576,25 @@ EOF
 # the loader chose for this unit's RAM (docs/LPDDR3.md).
 # UART1 gets the pull-ups Bluetooth needs (docs/BLUETOOTH.md). The CPU slows
 # at its passive trips before the critical one (docs/GAMING_THERMAL_PROPOSAL.md).
-for overlay in crashlog vdd-dram uart1-pull cpu-cooling; do
+overlays="crashlog vdd-dram uart1-pull cpu-cooling"
+[ "$video_decoder" = 0 ] || overlays="$overlays h700-video"
+blobs=
+for overlay in $overlays; do
     scripts/dtc/dtc -q -@ -I dts -O dtb -o "/tmp/$overlay.dtbo" "/recipe/$overlay.dtso"
+    blobs="$blobs /tmp/$overlay.dtbo"
 done
 for tree in "$dt" "$revised"; do
-    scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$tree" -o "$out/${tree##*/}" /tmp/crashlog.dtbo /tmp/vdd-dram.dtbo \
-        /tmp/uart1-pull.dtbo /tmp/cpu-cooling.dtbo
+    scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$tree" -o "$out/${tree##*/}" $blobs
 done
-echo "cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26  $out/${dt##*/}" | sha256sum -c -
-echo "2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de  $out/${revised##*/}" | sha256sum -c -
+if [ "$video_decoder" = 0 ]; then
+    tree_sha=cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26
+    revised_sha=2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de
+else
+    tree_sha=b26925c0f629537928dc241c4e214ae2bcff5557bd346f3cd4ff444dd9d2279e
+    revised_sha=7b2fbb99d46ee99667fa6e7dbcc5721db576b9449094fa3efadadaac6e9e9947
+fi
+echo "$tree_sha  $out/${dt##*/}" | sha256sum -c -
+echo "$revised_sha  $out/${revised##*/}" | sha256sum -c -
 scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules
