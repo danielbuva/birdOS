@@ -7,16 +7,15 @@ This is the only list of physical checks. Pages that own a subject hold the step
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
 minimum and the 70% cap.
 
-Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
-[build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
-build 18 again since 2026-12-24, so checks written for B can run there. Trials
+Reviewed 2026-12-25. A, B and C run [build 20](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i1bb4ab6). Until dani
+says keep, 18 stays beside it on A and B, and 17 on C. Trials
 are off by default and stay out of an ordinary build.
 
 ## Before the first build after 20: DraStic on A, B and C
 
 That build carries no DraStic. On each unit, before installing it, make the folder
 from the unit's own build and check it, then check DS after the update
-([steps](DSPERATE.md#units-a-b-and-c)). A: folder on its card, check after the update owed. B and C: folder with build 20's install, then the check.
+([steps](DSPERATE.md#units-a-b-and-c)). The folder is on all three cards since 2026-12-25. The check after the update is owed.
 
 ## Order of work
 Set by the phase lead, 2026-12-22. The sections below hold the steps.

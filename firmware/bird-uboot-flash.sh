@@ -23,6 +23,9 @@ set -eu
 OFFSET_SECTORS=16          # 8192 bytes, where the Allwinner BROM looks for SPL
 AREA_SECTORS=2048          # 1 MiB backup/restore window
 SECTOR=512
+CONV=notrunc
+# fsync also empties the card's own cache, which sync does not. Mac: a raw device.
+[ "$(uname)" = Darwin ] || CONV=notrunc,fsync
 COPY=496                   # sector 512 of the card: the BROM's second place
 BEHIND=1008                # sector 1024: U-Boot behind a bird-boot with a copy
 
@@ -87,7 +90,7 @@ put() {
 	# FILE FIRST COUNT, in sectors from the start of the area
 	skip=$2
 	[ "$1" != /dev/zero ] || skip=0
-	dd if="$1" of="$DEV" bs=$SECTOR skip="$skip" seek=$((OFFSET_SECTORS + $2)) count="$3" conv=notrunc 2>/dev/null || \
+	dd if="$1" of="$DEV" bs=$SECTOR skip="$skip" seek=$((OFFSET_SECTORS + $2)) count="$3" conv="$CONV" 2>/dev/null || \
 		fail "write failed; restore with: $0 restore $DEV $BACKUP"
 	flush
 }
@@ -109,6 +112,15 @@ place() {
 	same "$1" "$2" "$3"
 }
 
+place_copy() {
+	# As place, for sectors from COPY on: a header there always has a whole copy behind it.
+	holds "$1" $COPY "$2" && return 0
+	dd if="$DEV" of="$TMP/header" bs=$SECTOR skip=$((OFFSET_SECTORS + COPY)) count=1 2>/dev/null
+	! has_header "$TMP/header" || put /dev/zero $COPY 1
+	place "$1" $((COPY + 1)) $(($2 - 1))
+	place "$1" $COPY 1
+}
+
 copy_header() { dd if="$1" of="$TMP/header" bs=$SECTOR skip=$COPY count=1 2>/dev/null; has_header "$TMP/header"; }
 
 # Whether an ordinary start needs nothing from sector 512 on: bird-boot does not,
@@ -116,7 +128,8 @@ copy_header() { dd if="$1" of="$TMP/header" bs=$SECTOR skip=$COPY count=1 2>/dev
 alone() {
 	copy_header "$1" && return 0
 	dd if="$1" of="$TMP/front" bs=$SECTOR count=$COPY 2>/dev/null
-	LC_ALL=C grep -aq 'bird-boot 1' "$TMP/front"
+	# Whole, or its locked part, which has START beside the kernel.
+	LC_ALL=C grep -aq -e 'bird-boot 1' -e 'bird\.start=1' "$TMP/front"
 }
 
 # U-Boot behind bird-boot is replaced first. bird-boot needs it after a start
@@ -148,25 +161,30 @@ write_area() {
 		if has_header "$TMP/area" && alone "$TMP/area"; then
 			# The old front starts until the copy is there.
 			place "$1" $BEHIND $((count - BEHIND))
-			place "$1" $COPY $((BEHIND - COPY))
+			place_copy "$1" $((BEHIND - COPY))
 			put /dev/zero 0 1
 		elif has_header "$TMP/area" || [ $old = no ]; then
 			# The old loader reaches over sector 512: a moment without any.
 			put /dev/zero 0 1
 			place "$1" $BEHIND $((count - BEHIND))
-			place "$1" $((COPY + 1)) $((BEHIND - COPY - 1))
-			place "$1" $COPY 1
+			place_copy "$1" $((BEHIND - COPY))
 		fi # else only the copy starts: the front goes before it
 		place "$1" 1 $((COPY - 1))
 		place "$1" 0 1
 		place "$1" $BEHIND $((count - BEHIND))
-		place "$1" $COPY $((BEHIND - COPY))
+		place_copy "$1" $((BEHIND - COPY))
 	elif [ "$count" -gt $COPY ] && alone "$1" && { [ $old = yes ] || holds "$1" 0 $COPY; }; then
 		# The copy starts until the front is there. After a cut it may be there already.
 		holds "$1" 0 $COPY || put /dev/zero 0 1
 		place "$1" 1 $((COPY - 1))
 		place "$1" 0 1
-		place "$1" $COPY $((count - COPY))
+		place_copy "$1" $((count - COPY))
+	elif [ "$count" -gt $COPY ] && [ $old = yes ]; then
+		# The new loader reaches over the copy, which starts until its turn comes.
+		put /dev/zero 0 1
+		place "$1" 1 $((COPY - 1))
+		place_copy "$1" $((count - COPY))
+		place "$1" 0 1
 	else
 		put /dev/zero 0 1
 		put "$1" 1 $((count - 1))

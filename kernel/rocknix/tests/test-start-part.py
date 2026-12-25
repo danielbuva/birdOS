@@ -7,7 +7,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 card = runpy.run_path(str(ROOT / "tools/system/card.py"))
-assert card["START"] == 0  # on only with a loader that reads it
 
 with tempfile.TemporaryDirectory() as name:
     work, out = Path(name) / "work", Path(name) / "card"
@@ -16,7 +15,8 @@ with tempfile.TemporaryDirectory() as name:
     selector = out / "extlinux.conf"
     release = "v1.2.3-test"
     plain = (ROOT / "kernel/rocknix/stock-root/extlinux.conf").read_text().replace("v0.0.0-unbuilt", release)
-    # A build with a START also has to say when it runs. The selector does so again when the new loader comes.
+    # A build with a START also has to say when it runs: both are switched on together.
+    assert card["START"] == (" bird.unfinished=1 " in plain)
     if " bird.unfinished=1 " not in plain:
         plain = plain.replace(f" bird_release={release} ", f" bird_release={release} bird.unfinished=1 ")
     rest = b"\1\0\0\0" + b"program" * 40

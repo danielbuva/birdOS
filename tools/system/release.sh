@@ -143,7 +143,7 @@ if step fetch; then
     for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-armhf check; do run $stage; done
 fi
 if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
-if step boot; then clear boot boot; run firmware; run kernel; run early; built boot "$commit"; fi
+if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
 if step cores; then clear cores cores; run cores; built cores "$commit"; fi
 if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
 if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi

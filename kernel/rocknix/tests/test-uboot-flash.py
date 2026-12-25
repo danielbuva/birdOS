@@ -37,9 +37,9 @@ FRONT, COPY, BEHIND = 180 * 512, 496 * 512, 1008 * 512
 def alone(seed, copy):
     """bird-boot with U-Boot behind it. Today's has it right behind, over sector 512. The next has a copy there."""
     front = bytearray(loader(seed, FRONT))
+    front[9000:9012] = b"bird.start=1" if copy else b"bird-boot 1\0"
     if copy:
         return bytes(front).ljust(COPY, b"\0") + bytes(front).ljust(BEHIND - COPY, b"\0") + random.Random(seed + 50).randbytes(420_000 // 512 * 512)
-    front[9000:9012] = b"bird-boot 1\0"
     return bytes(front).ljust(368 * 512, b"\0") + random.Random(seed + 50).randbytes(420_000 // 512 * 512)
 
 
@@ -49,6 +49,11 @@ def starts(area, files):
         if area[at + 4:at + 12] == b"eGON.BT0":
             return next((n for n, file in enumerate(files) if area[at:at + FRONT] == file[:FRONT]), None)
     return None
+
+
+def whole_copy(area, files):
+    """The boot ROM checks the header's own sectors only: a header at sector 512 has to have its file behind it."""
+    return area[COPY + 4:COPY + 12] != b"eGON.BT0" or any(area[COPY:BEHIND] == file[COPY:BEHIND] for file in files)
 
 
 def copies(run, card, work):
@@ -62,11 +67,13 @@ def copies(run, card, work):
         for cut in range(1, writes + 1):
             done, area, _ = run(cut, old=whole(old), new=whole(new) if action == "restore" else new, action=action)
             assert done.returncode != 0 and starts(area, (old, new)) is not None, f"{name}, cut {cut}: dark"
+            assert whole_copy(area, (old, new)), f"{name}, cut {cut}: half a copy"
             # Again, also with a cut in each write of the second try.
             left, (_, _, more) = area, run(0, old=area, new=whole(new) if action == "restore" else new, action=action)
             for second in range(1, more + 1):
                 done, area, _ = run(second, old=left, new=whole(new) if action == "restore" else new, action=action)
                 assert starts(area, (old, new)) is not None, f"{name}, cut {cut}, then {second}: dark"
+                assert whole_copy(area, (old, new)), f"{name}, cut {cut}, then {second}: half a copy"
             done, area, _ = run(0, old=left, new=whole(new) if action == "restore" else new, action=action)
             assert done.returncode == 0 and area[:len(new)] == new, (name, cut, done.stderr)
     # A start that has not said that it is fine: U-Boot must stay. Any other word is not a count.
@@ -140,6 +147,12 @@ def main():
         for cut in range(1, writes + 1):
             _, area, _ = run(cut, new=after)
             assert area.startswith(old) or starts(area, (after,)) == 0 or area[4:12] != b"eGON.BT0" and area[COPY + 4:COPY + 12] != b"eGON.BT0", cut
+        # And back to such a loader.
+        _, area, writes = run(0, old=after.ljust(AREA, b"\xa5"))
+        assert area.startswith(new)
+        for cut in range(1, writes + 1):
+            _, area, _ = run(cut, old=after.ljust(AREA, b"\xa5"))
+            assert whole_copy(area, (after,)) and (starts(area, (after, new)) is not None or area[4:12] != b"eGON.BT0"), cut
         copies(run, card, work)
     print("ok - a power cut never leaves a first stage with half its images")
 
