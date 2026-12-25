@@ -120,6 +120,7 @@ The performance row, Keep this song and undo are RetroArch's only.
 ## On a handheld
 
 On C, with the next RetroArch build and `touch /run/bird/game-menu`.
+[visits.py and late.py](../tools/a53/gaming-trial/README.md#what-each-one-does) do GM1 to GM3, GM6 and GM8 without hands.
 
 - **GM1** Tap Menu in a GB, GBA, SNES, PS1 and N64 game: the menu is in the middle, whole, with the still game around it. Film it: time from the press to the menu.
 - **GM2** Close it with Menu and with B: the game goes on without a jump, a stuck button or a noise. Ten times.
