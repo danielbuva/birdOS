@@ -1062,3 +1062,4 @@ SAVES	SAVES
 Your save was made with %s, and %s can't use it. It stays there, and comes back when you switch back.	Seu save foi feito com %s, e %s não consegue usá-lo. Ele continua lá, e volta quando você trocar de novo.
 This game now runs with %s. %s has another save of it. The one you don't pick is kept.	Este jogo agora usa %s. %s tem outro save dele. O que você não escolher fica guardado.
 There are several saves of this game from %s, and it is not clear which is the last. They stay there.	Há vários saves deste jogo de %s, e não está claro qual é o último. Eles continuam lá.
+GOODBYE	ADEUS
