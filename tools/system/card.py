@@ -39,8 +39,8 @@ SMALL_TREE = 0
 PANEL2 = 0
 # 1 puts START beside KERNEL, the part of the loader that comes with a build (start.sh,
 # docs/LOADER_LOCK.md), and says so in the selector. Needs "build.sh start" first. Older
-# loaders pass over both. No loader on a card reads it yet.
-START = 0
+# loaders pass over the file and the word. No loader on a card reads it yet.
+START = 1
 
 
 def source_input_header():
