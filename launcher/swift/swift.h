@@ -1376,3 +1376,45 @@ static void sw_redraw(void) {
     for (u32 i = 0U; i < SW_STRIPS; i++) sw_shown[i] = 0U;
     sw_draw();
 }
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    const struct { int x, y, w, h; } at = {128, 56, 464, 368};
+    const struct sw_deck *deck = &sw_decks[sw_wall.deck];
+    u32 ops = sw_op_count, pool = sw_pool_used;
+    int strip = sw_top;
+    sw_slab(at.x + 4, at.y + 4, at.w - 16, at.h - 8, 6, SW_INK);
+    sw_box(at.x + 16, at.y + 14, at.w - 40, at.h - 30, deck->panel);
+    sw_slab(at.x + 28, at.y + 24, 190, 44, 10, SW_INK);
+    (void)sw_loud(SW_L, at.x + 48, at.y + 30, v->title, deck->accent, deck->second, 160);
+    if (v->battery[0])
+        sw_text_right(SW_S, at.x + at.w - 36, at.y + 38, v->battery, SW_SOFT, 90);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 80 + i * 46, lit = i == v->at;
+        u32 ink = lit ? SW_INK : SW_WHITE;
+        if (lit) sw_slab(at.x + 30, y, at.w - 64, 40, 8, deck->accent);
+        (void)sw_text(SW_M, at.x + 50, y + 10, v->label[i], ink, 250);
+        if (i == v->light) {
+            sw_text_right(SW_M, at.x + at.w - 72, y + 10, v->value, ink, 90);
+            (void)sw_text(SW_M, at.x + at.w - 160, y + 10, "<", ink, 20);
+            (void)sw_text(SW_M, at.x + at.w - 62, y + 10, ">", ink, 20);
+        }
+    }
+    (void)sw_text(SW_S, at.x + 40, at.y + at.h - 42, "A", deck->accent, 30);
+    (void)sw_text(SW_S, at.x + 64, at.y + at.h - 42, v->open, SW_SOFT, 100);
+    (void)sw_text(SW_S, at.x + 190, at.y + at.h - 42, "B", deck->second, 30);
+    (void)sw_text(SW_S, at.x + 214, at.y + at.h - 42, v->back, SW_SOFT, 100);
+    for (int top = 0; top < SW_H; top += SW_STRIP) {
+        if (top + SW_STRIP <= at.y || top >= at.y + at.h) continue;
+        sw_top = top;
+        sw_compose();
+        for (int y = top; y < top + SW_STRIP; y++) {
+            if (y < at.y || y >= at.y + at.h) continue;
+            volatile u32 *to = (volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
+            for (int x = at.x; x < at.x + at.w; x++) to[x] = sw_strip[(y - top) * SW_W + x];
+        }
+    }
+    sw_op_count = ops, sw_pool_used = pool, sw_top = strip;
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
+}
