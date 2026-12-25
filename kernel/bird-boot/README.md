@@ -80,7 +80,7 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
 | Kernel in zstd (5 and 5) | 366.4 (365.1 to 370.2) | **337.7** (336.5 to 340.2) | 29 |
 | Two halves (8 and 8) | 335.8 (332.9 to 343.9) | **302.9** (300.7 to 312.1) | 33 |
 
-- **The count** is cleared by `bird-crashlog`, once the data partition is there. Whoever switches off before that gets one start through U-Boot, which clears it.
+- **The count** is cleared by `bird-ready`, once applications are ready (again by `bird-crashlog`, some seconds later). Whoever switches off before that gets one start through U-Boot, which clears it.
 
 ### A card that was still sending
 
@@ -150,7 +150,7 @@ that did not end, with and without its count, both builds failing, no second sel
 | Linux hangs before it says it runs | With `bird.unfinished=1` in the selector's arguments: restart by the watchdog, then U-Boot in its safe mode. Without: bird-boot again |
 
 The word `bird.unfinished=1` means: this build's Linux clears the count itself.
-`bird-crashlog` does, after the menu and the applications are ready. No build's selector has the word yet.
+`bird-ready` does, once the applications are ready. No build's selector has the word yet.
 It has to come with the first loader that holds bird-boot. A build without it (15 and 16) works as before.
 Until Linux's own driver takes the watchdog, a hang restarts. After that it doesn't, with either loader.
 
