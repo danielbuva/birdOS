@@ -219,7 +219,7 @@
 
   // ---------- What it plays ----------
   const LINES = { "ultra-minimal": "The classics, music and video", standard: "Also PSP, DS, arcade, ports and books", full: "Also point-and-click adventures", custom: "Pick one by one" };
-  const DESC = { books: "EPUB and PDF", arcade: "Neo Geo, CPS, MAME and more", psp: "With PPSSPP", nds: "Add your own DraStic", portmaster: "PC games made to fit. Needs Wi-Fi", "port-compat": "For older ports", scummvm: "Point-and-click adventures",
+  const DESC = { books: "EPUB and PDF", arcade: "Neo Geo, CPS, MAME and more", psp: "With PPSSPP", nds: "Add your own DraStic", portmaster: "PC games made to fit. Needs Wi-Fi", "port-compat": "Some need it: Shovel Knight, Super Meat Boy, Iconoclasts", scummvm: "Point-and-click adventures",
     "scummvm-cjk": "Letters for games in these languages", "scummvm-ultima": "For five of the Ultima games" };
   const NAMES = { books: "Books", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
   let counted = 0, countTimer = 0, moreOpen = false;
