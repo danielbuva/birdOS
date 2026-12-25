@@ -369,6 +369,18 @@ since the Menu button opens the quick panel after build 20. No run on a Mac or w
 [emulator read ahead](../../docs/APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen), with a build that has PSP as a part. The arguments are the same. Passed on
 2026-12-25 with build 18's Linux and SYSTEM, main's programs and PPSSPP moved into a part.
 
+## A build through one loader file
+
+[check-loader-build.py](check-loader-build.py) starts a finished build from an emulated card through exactly the loader
+files it is given, before a build or a loader goes onto a handheld. bird-boot is taken out of the file itself, and
+everything after it comes from the card: the build's Linux, early archive, SYSTEM and supervisor, up to ready
+applications. Nothing is added, so no button is pressed. Not in it: the boot ROM, the first stage, BL31. On the Mac,
+with the inputs of [the first press](#first-press):
+
+```sh
+tools/cloud/loader-build-docker.sh BUILD STORAGE LOADER...
+```
+
 ## Parts guest
 
 [check-parts-guest.py](check-parts-guest.py) starts a signed build whose big emulators are parts

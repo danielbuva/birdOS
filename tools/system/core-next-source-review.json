@@ -357,6 +357,7 @@
       "tools/system/parallel-lookups.patch",
       "tools/system/parallel-memory.patch",
       "tools/system/parallel-microcode.patch",
+      "tools/system/parallel-ordinary.patch",
       "tools/system/parallel-programs.patch",
       "tools/system/parallel-readback.patch",
       "tools/system/parallel-rectangles.patch",

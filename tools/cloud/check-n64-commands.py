@@ -14,6 +14,7 @@ TREE and how to build it: tools/cloud/check-n64-microcodes.py.
 import argparse
 import importlib.util
 import struct
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -38,9 +39,9 @@ SMOOTH = 0x200004
 class Scene(sprites.Scene):
     """Shapes at places of the screen: a corner's x and y are pixels from its middle."""
 
-    def __init__(self, at, name=PLAIN, total=None, old=False):
+    def __init__(self, at, name=PLAIN, total=None, old=False, adds=None):
         super().__init__(at, 2)
-        self.name, self.total, self.old = name, total, old
+        self.name, self.total, self.old, self.adds = name, total, old, adds
         cmd = self.cmd = self.list.raw
         self.lens = self.matrix(0, 0)
         cmd(0xE7000000)
@@ -146,6 +147,9 @@ class Scene(sprites.Scene):
             self.list.version = 1                           # whose lists end with another number
         memory = super().finish()
         memory[self.at.UCODE] = microcodes.program(self.total) if self.total else bytes(0x1000)
+        if self.adds:                                       # a program known by what its first 1984 bytes add up to; run, it only stops
+            each, more = divmod(self.adds - 0x0D, 1980)
+            memory[self.at.UCODE] = (b"\0\0\0\x0D" + bytes([each + 1] * more + [each] * (1980 - more))).ljust(0x1000, b"\0")
         memory[self.at.UDATA] = (b"\0" * 0x40 + self.name + b"\0").ljust(0x800, b"\0")
         return memory
 
@@ -530,6 +534,7 @@ SCENES = {
     "reflections": (mirrored, {}),
     "a table of light, F-Zero X": (shining, {"name": named(b"F3DFLX.Rej  fifo 2.04H")}),
     "lights at a place, Turok 2": (near_lights, {"total": 0xE44DF568}),
+    "Nintendo's F3DEX 2.06, Harvest Moon 64": (mirrored, {"name": named(b"F3DEX       fifo 2.06 "), "adds": 0x28B9E}),
     "words, GoldenEye": (words, {"name": b"RSP SW Version: 2.0G, 09-30-96", "old": True, "total": 0x302BCA09}),
 }
 
@@ -556,8 +561,13 @@ def main():
                 cartridge = f"{temporary}/scene.z64"
                 at.cartridge(cartridge, False, "BIRD COMMANDS", areas=scene.finish())
                 # GLideN64 as it is when nobody chose otherwise
-                frame = at.run(host, core, cartridge, temporary, "opengl", renderer,
-                               options=["parallel-n64-gliden64-EnableFBEmulation=True"])
+                try:
+                    frame = at.run(host, core, cartridge, temporary, "opengl", renderer,
+                                   options=["parallel-n64-gliden64-EnableFBEmulation=True"])
+                except subprocess.TimeoutExpired:
+                    wrong += 1
+                    print(f"WRONG {renderer}, {name}: it stands still")
+                    continue
                 if word.pictures:
                     microcodes.save(frame, word.pictures / f"{renderer}-{name.replace(' ', '-').replace(',', '')}.png")
                 bad = sprites.compare(frame, scene.wanted)
