@@ -69,33 +69,33 @@ display's known second try, more than usual.
 threaded interrupt of the card's socket and its pin. They and what they call are in front now (12 functions, 1.5 KB). The next three come at 145 ms, all later ones after 210.
 A page tells only its first function, so the rehearsal has to confirm it.
 
-**Next:** the rehearsal again, five against five, then through bird-boot in two halves. Then the late archive's card-cut trial, and a loader file.
+**The rehearsal with that list, 2026-12-25 (M, medians of five each):** menu 102 (99 to 105) against 92, storage 349 (345 to 353) against 307, applications 460 (450 to 460) against 410.
+Three of the five missed one function each, `sun8i_irq_thread` twice and `of_reserved_mem_device_release` once, and waited 2.3 to 5.1 ms. The two clean starts were no faster,
+so most of the 10 ms has another cause. **In two halves through bird-boot,** the first two starts: four cores, all 35 blocks, menu 97 and 100. So core 1 and
+missing code get on together on real caches. Everything on the six early pages is in front now, not only the first function of each (18 KB, 0.3 ms).
 
 ### Against the two-half kernel
 
-From bird-boot's first instruction, today's smaller kernel, ms. The first and third row are [A's](BOOT_TECHNIQUES.md#brotli) (M). The others are E: files packed (G) or, for the split, scaled from the
-trial kernel's, read at 23.45 MB/s, 94 ms from the jump to the menu, and the split's 9 ms on top.
+From bird-boot's first instruction, ms, for the build after 20: Linux's own start 13 ms shorter ([four cuts](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), M), three fewer card reads,
+the faster decoder, and both cores done 2.5 ms after the last byte. File sizes are G (cloud, GCC 14.2), read at 23.45 MB/s. All times are E, built from A's: 332 from the first instruction
+to the menu with today's halves (M), 81 from the jump to the menu, 208 from there to applications, and what the rehearsal lost by Linux's clock, 10 at the menu and 50 at applications.
 
-| Kernel | Read before Linux | Jump | **Menu** | Applications | Needs the card-cut trial |
+| Kernel, always two halves | Read before Linux | Jump | **Menu** | Applications | Needs the card-cut trial |
 | --- | ---: | ---: | ---: | ---: | --- |
-| zstd, whole (M) | 5.49 MB | 270 | 363 | 572 | no |
-| zstd after branch.py, whole | 5.16 MB | 256 | 350 | 558 | no |
-| Two Brotli halves, whole (M, decoder as it was) | 4.76 MB | 244 | **338** | 546 | no |
-| The same with the faster decoder | 4.76 MB | 238 | 332 | 540 | no |
-| zstd after branch.py, late archive | 5.16 MB | 226 | 320 | 528 | yes |
-| Two halves, faster decoder, late archive | 4.76 MB | 209 | 303 | 511 | yes |
-| Split, zstd after branch.py | 3.64 MB | 161 | 264 | 505 | yes |
-| **Split, two halves, faster decoder** | 3.34 MB | 148 | **251** | 492 | yes |
+| Main today | 4.72 MB and the archive | 240 | 319 | 527 | no |
+| With `nameless`, `unused_calls_off`, `only_a53` | 3.90 MB and the archive | 205 | 284 | 492 | no |
+| The same and the late archive | 3.90 MB | 171 | 252 | 460 | yes |
+| **The same and the split** | 2.58 MB | 114 | **205** | 453 | yes |
 
-- **The split in halves wins,** about 81 ms at the menu over whole halves with the same decoder, and about 48 for applications. They come later only by Linux's own clock:
-  the card's driver waits about 33 ms longer for the last byte, but Linux starts 90 ms sooner.
-- **It rests on the faster decoder:** 161 ms for both halves of today's kernel at once instead of 237 (M on B, 2026-12-25, with the optimizer's [inner loop](../kernel/bird-boot/brotli.patch)). The split's
-  front then needs about 122 ms and the card 142. With the old decoder the split in halves took 275, behind zstd's 264.
-- From there a faster decoder gives nothing, a denser file 1 ms for 23 KB.
-- **M's zstd row had no branch.py.** With it the halves win 11 ms, not 25.
-- Weakest numbers: the 9 ms, which the rehearsal puts at 7 once nothing is missed, and the 5.7 ms from the last byte to the jump, measured with zstd only.
+- **The split still wins the menu, by about 47 ms. Applications come out level,** 7 ms sooner by this sum, which is less than its error.
+- **The smaller kernel helps the split too.** Its front falls from 3.60 to 2.58 MB, because the names and what newer processors need lie mostly there. So it saves 57 ms of reading
+  before the jump, where it saved 48. All that comes after the jump falls from 2.83 to 2.57 MB.
+- **What applications pay:** the card's driver would begin about 86 ms after the jump, but the last byte comes at 110, and then the last blocks are unpacked and checked. Both files
+  together are 0.40 MB larger than whole ones, 17 ms.
+- Weakest numbers: the 10 and the 50, which rest on build 18's programs and an older kernel, and that nobody has read a card across the jump on a unit yet.
 
-The rehearsal confirms the applications' part: 50 ms later by Linux's clock where the table counts on 42.
+**Next:** find the 10 ms. The thread that unpacks has the same priority as the start's own work, and the card's driver waits for code it doesn't need, only to be sure that it is right.
+So a trial kernel whose thread gives way to everything, and whose drivers wait for checked bytes instead of unpacked code. Then the late archive's card-cut trial, and a loader file.
 
 **What it takes:** `held_core=1` beside `kernel_split=1`, and `split.py --halves`. Late blocks stay in zstd, which Linux unpacks itself. bird-boot is unchanged.
 All 18 emulated cases pass in this form, with late, short and damaged late code, and so does a complete start with build 18's card.
