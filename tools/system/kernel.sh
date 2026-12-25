@@ -166,6 +166,8 @@ recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 recipe_patch "$recipe/exfat-new-file.patch" -p1 --fuzz=0
 # One after a file was deleted or emptied could bring its name back on such blocks. Off until
 # A has timed its second form against a kernel without (docs/HANDHELD_CHECKS.md, P4b).
+# Before it is switched on, also the SYSTEM guest test on a kernel with it. Done with folder_pages on,
+# too: check-exfat-replace.py and the updater's power cuts (tools/cloud/README.md#exfat-replace-check).
 deleted_names=0
 [ "$deleted_names" = 0 ] || recipe_patch "$recipe/exfat-deleted-name.patch" -p1 --fuzz=0
 # Looking at a folder on the data partition reads 4 KB first, not 128 (docs/SD_CARD.md#folders-on-the-data-partition).
