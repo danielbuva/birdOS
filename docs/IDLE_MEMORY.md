@@ -6,7 +6,7 @@ here must not cost any.
 
 States: the changes under [Changed in source](#changed-in-source) are **installed
 since build 12**. The numbers here are from QEMU guests. On C all processes at
-the menu hold 33.2 MB instead of 40.0 ([baseline](BASELINE.md), n=1 each). The
+the menu hold 33.2 MB instead of 40.0 (baseline, n=1 each). The
 table below is from before the cuts.
 
 ## Where it goes
@@ -43,13 +43,13 @@ tier-one 7.0.11 configuration and 2048 MiB:
 
 `MemAvailable` leaves out the high mark, and the low mark once more from the page cache. With more than
 about 56 MB of cache today's setting therefore hides 62 MB, and the rejected one 28 MB. PaperPlane hides 17.5
-([comparison](PAPERPLANE_BOOT.md#3-memory)).
+(comparison).
 
 Users see it under Manage > System > Information, `RAM RESERVE: 61 MB`, with `KEEPS HEAVY
 GAMES SMOOTH` under the list when selected. The menu reads the figure from
 `/proc/zoneinfo` (every zone's low and high marks, in MiB) once, after that page is
 on screen. An arm64 7.0.0 guest with 2048 MiB read 61, with the same 22528
-`min_free_kbytes`. The 44 MB in [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md#3-memory)
+`min_free_kbytes`. The 44 MB in PAPERPLANE_BOOT
 is how much more this is than PaperPlane's, not the whole reserve. The slot
 theme's settings screen has no such row. Not seen on a handheld yet.
 

@@ -79,7 +79,7 @@ The game trial disables Wayland and FFmpeg with SSA. It still uses KMS,
 GLES, udev, SDL2, audio backends, networking, overlay and dynamic core
 support. It cannot replace media, subtitle, recording or Wayland use.
 A direct dependency can still be loaded transitively. No product routing
-change is implied. See the [device handoff](../../docs/BOOT_TO_GAME_HANDOFF.md)
+change is implied. See the device handoff
 for observations and remaining gates.
 
 ## Isolated GB root and smaller link SDK
@@ -163,4 +163,4 @@ The preset covers the lab's internal controls and defaults only. It
 does not translate arbitrary system.cfg, govern override save paths or
 replace the existing generator, 32-bit path, user profiles, overlays,
 accessories or media support. Keep all production routes intact.
-[Hardware results and further gates](../../docs/BOOT_TO_GAME_HANDOFF.md).
+Hardware results and further gates.

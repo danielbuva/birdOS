@@ -123,7 +123,7 @@ Pokemon stayed black until the next page. [parallel-return.patch](../../system/p
 the saved position (614 KB before packing) and back on the screen when it is loaded, for every game with these renderers.
 [check-n64-return.py](../../cloud/check-n64-return.py): glN64 shows the right pictures after coming back, before it showed none.
 Build 20's positions load with it, and build 20's core loads the new ones. Off (`n64_page=0` in cores.sh), run on no
-handheld: how much longer leaving a game takes is [owed on C](../../../docs/HANDHELD_CHECKS.md#4-checks-kept-with-their-subject). GLideN64
+handheld: how much longer leaving a game takes is owed on C. GLideN64
 takes such a page back from the console's memory by itself, though what was drawn last can be missing.
 
 ## The same picture again
@@ -708,7 +708,7 @@ Build 21 has build 20's Nintendo 64 emulator and one line more: Yoshi's Story go
 written after it has a switch each in
 [cores.sh](../../system/cores.sh), all off: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page` and
 `n64_shorter`. One goes on per build, when C has played the games it changes beside the day's build
-([which games](../../../docs/HANDHELD_CHECKS.md#n64-repairs-one-at-a-time)). Then its switch goes away and its patch is an ordinary line
+(which games). Then its switch goes away and its patch is an ordinary line
 of the recipe.
 
 [check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 512 mixes apply, and with all off

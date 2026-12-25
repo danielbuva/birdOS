@@ -17,7 +17,7 @@ build, and no handheld.
 
 To run it again, give `check-standby.py` a third argument, a `bird-powerstate` built with `-DBIRD_BATTERY_EMPTY=1`.
 
-**Waiting on [B32](HANDHELD_CHECKS.md)**, the run that lets the battery go flat, which dani put off on 2026-12-24. Its
+**Waiting on B32**, the run that lets the battery go flat, which dani put off on 2026-12-24. Its
 levels are guesses until then.
 
 **To finish it:**
@@ -38,12 +38,12 @@ levels are guesses until then.
 What the cut costs: the play since the last in-game save (at most about 10 s more for one RetroArch had not written),
 the place in the game, and no [note to go back into it](RECENT_GAMES.md#going-on-after-power-off). Ports and DOS keep
 only what they saved themselves. A write cut in the middle can lose a save file on builds before 19
-([the exFAT fix](ALPHA.md#what-blocks-each-release)).
+(the exFAT fix).
 
 **The power chip** (AXP717, [datasheet](https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf), not
 checked on a unit): it switches off when the system voltage falls under VOFF, 2.6 V unless set otherwise. Its gauge's warning
 (10%) and shutdown (1%) levels only raise interrupts. The battery pack's own protection may cut first. **Where our handheld
-really stops is not known**; [B32](HANDHELD_CHECKS.md) measures it. `deep sleep`, which is in no build, has its own 10% limit.
+really stops is not known**; B32 measures it. `deep sleep`, which is in no build, has its own 10% limit.
 
 ## What others do
 

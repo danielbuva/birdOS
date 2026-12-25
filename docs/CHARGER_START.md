@@ -13,7 +13,7 @@ Keep [the lower charge voltage](../tools/system/README.md#the-limit-while-switch
 **It has on A.** After the 2026-12-22 trial A's power chip read `on 0x04` in register 20H
 ([crash log](CRASH_LOG.md)), and [the datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf)
 gives bit 2 as "VBUS inserted" being what switched the chip on. A hangs on the Mac's USB port, so this was not watched.
-Whether a wall charger starts an off unit with the lid shut is still [B38](HANDHELD_CHECKS.md) step 3, and needs hands.
+Whether a wall charger starts an off unit with the lid shut is still B38 step 3, and needs hands.
 The datasheet lets the factory turn this source on or off; no register for it is named.
 
 ## Others
@@ -83,7 +83,7 @@ one read of register 20H at every start, about 0.1 to 0.4 ms (estimated from I2C
 
 ## An empty battery
 
-No level is set, because none is known ([B32](HANDHELD_CHECKS.md) is not run). What holds without one: the charger start
+No level is set, because none is known (B32 is not run). What holds without one: the charger start
 asks less of the cable than the menu it replaces, and the mark stops a second attempt by our software. A start that
 falls over before Linux has written the mark is the same as today's, and whether the chip then tries again with the
 cable still in is not known. The lower charge voltage at power off stays, under all of this.
@@ -97,7 +97,7 @@ a reading above 10 % that does not say empty, or with a power off with a battery
 weak cable that reads 0 at an ordinary start's power off would make dark and ordinary starts alternate. Played until
 empty with no cable and no guard, the mark goes as at any shutdown, so the charger an hour later starts dark: that is
 when holding the limit matters. What software can't stop is a chip that itself starts again because the cable is there;
-[B38](HANDHELD_CHECKS.md) and B46 look for that. In the guest, with both switches on, weak-cable starts one after another
+B38 and B46 look for that. In the guest, with both switches on, weak-cable starts one after another
 each switched off again, only the first dark.
 
 `bird-init` can end `bird-standby` while it is still asking for the power off. It took that for a failed power off: the
@@ -111,9 +111,9 @@ guest runs). A SIGTERM at that point is now read as the switch-off it is.
 
 - **A clean Shutdown with the cable in must stay off.** A clean power off removes the mark, except for an empty
   battery with a cable (above). If the chip then started again because of the cable, it would go round: start, empty, off, start. The chip
-  decides that, so [B38](HANDHELD_CHECKS.md) step 1 has to pass first, and once more with a nearly empty battery and a
+  decides that, so B38 step 1 has to pass first, and once more with a nearly empty battery and a
   weak cable.
-- [B46](HANDHELD_CHECKS.md) on a unit, and [standby-draw.sh](../tools/system/standby-draw.sh) for what standby draws.
+- B46 on a unit, and [standby-draw.sh](../tools/system/standby-draw.sh) for what standby draws.
   What a charger feeds with the cable in needs a USB power meter; the handheld can't read it.
 - A press tapped and released before the battery shows is not seen. A press held is.
 

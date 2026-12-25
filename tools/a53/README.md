@@ -23,7 +23,7 @@ phase lead keeps this table true.
 | Kiosk without its own copy ([FRAME_PATH](../../docs/FRAME_PATH.md#the-kiosk-change)) | `--arm scanout` | kiosk-latency for the wait, play-trace for GPU awake and late pictures | |
 | Films on the video decoder ([VIDEO_DECODE](../../docs/VIDEO_DECODE.md#trial-on-b)) | `--arm decoder` | play-trace for core time and wakeups, MPV's own count of dropped pictures | The decoder's own clock and power |
 | RetroArch's cost per frame ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | [frame-cost](#cost-of-a-frame-offline): instructions and bytes, exact on any host | Time and cache misses: play-trace on B |
-| Only the pads that exist ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | frame-cost for the count. [check-input.py](../system/check-input.py): two builds read the same buttons, also with pads that come and go | Real pads: [B25](../../docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power) |
+| Only the pads that exist ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | frame-cost for the count. [check-input.py](../system/check-input.py): two builds read the same buttons, also with pads that come and go | Real pads: B25 |
 | Preemptive frames ([RETROARCH_LATENCY](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)) | `--arm preempt` | [check-runahead.py](../system/check-runahead.py): is the core exact. Probe for press to picture, play-trace for late pictures at a press | |
 | PipeWire and press to sound ([AUDIO_SESSION](../../docs/AUDIO_SESSION.md)) | `--arm q256` | Probe: `W`, the first buffer with sound in it that RetroArch hands to PipeWire. play-trace for the sound threads' wakeups | Underruns inside a real game: press-sound plays its own programs |
 | Buffers under 64 ms, and SDL's sound ([steps](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit)) | `audio_latency`, `SDL_AUDIO_SAMPLES` | [press-sound](#press-to-sound-isolated-lab-only): button to the speaker's monitor through the whole server, gaps, card underruns, the least that was left. In a RetroArch core and in an SDL program | Headphones on a radio link |
@@ -34,8 +34,8 @@ phase lead keeps this table true.
 | A game's rows shown while the frame is drawn ([AHEAD_OF_LIGHT](../../docs/AHEAD_OF_LIGHT.md)) | lab, no build | [ahead/core-race](ahead/README.md): a changed core against the panel's own clock, drawing nothing. Frames on screen, pictures a refresh late, torn refreshes, the gain, and how long each frame was kept from running | That a write reaches the glass at once: light-race's sweep, with eyes |
 | The small player ([bird-play](../../apps/player/README.md)) | `Bird/dev/small-player`, or the kit's mounts | Its own last line in `exec.log`: first picture and sound from power-on, late pictures, sound breaks. [check-player.py](../system/check-player.py): the same bytes as RetroArch. [guest/run.py](../../apps/player/guest/run.py): every refresh | Time and power, until C has run it |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
-| Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
-| [First loader stage](../../docs/FIRST_STAGE_RESULTS.md) | a loader digest | `layout.py` for SPL and proper, [first_stage.py](#split-u-boot-text) for linked work, card transfers and BL31 messages, `tune.py profile` for the first proper marker and its seven intervals | No breakdown on old loaders. The final interval includes BL31 and early proper. |
+| Start of birdOS, with bird-ready | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
+| First loader stage | a loader digest | `layout.py` for SPL and proper, [first_stage.py](#split-u-boot-text) for linked work, card transfers and BL31 messages, `tune.py profile` for the first proper marker and its seven intervals | No breakdown on old loaders. The final interval includes BL31 and early proper. |
 | Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
 | [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
@@ -74,7 +74,7 @@ linker may move. Hold the ABI constant. Omit `--against` for one file.
 These are static spans. Check live `smaps`, faults and workload timings
 before acting. The kernel image uses its own mapping rules.
 
-The [standby worker](../../docs/BOOT_TO_GAME_HANDOFF.md#software-standby)
+The standby worker
 kept 26928 file bytes while its executable range fell from six to five
 pages. C's isolated executable PSS also fell from 24 to 20 KiB in 16
 pairs. Program headers matched readelf on both birdArch builds and all
@@ -123,7 +123,7 @@ median change and whether the ranges overlap. It only compares the seven
 intervals within the marker when every boot on both sides has a complete
 record. Keep restarts and power-ons separate and record the exact loader
 digest with each capture. This is advisory. The trial still needs the
-training and recovery checks in the [results](../../docs/FIRST_STAGE_RESULTS.md).
+training and recovery checks in the results.
 
 ### Charge and workload observations
 
@@ -351,7 +351,7 @@ to insert 54 busy ACMD41 replies before ready on both sides. A pair
 of commands adds 192 clocks per round. The linked delays are reported
 separately. Keeping the number of replies fixed tests sensitivity to
 that count. A physical card may need more polls with a shorter interval.
-See the [setup calculation](../../docs/FIRST_STAGE_RESULTS.md#continuing-the-rom-card-session).
+See the setup calculation.
 
 `images` reports each payload's bytes, separate sectors (`null` for an
 embedded image), and the number of placement stores by width in bytes.
@@ -361,7 +361,7 @@ move just once. The sum must agree with the independent FEL layout
 calculation. `fit_overhead_bytes` counts every transferred byte outside
 the three payloads, including repeated sectors and padding.
 
-The same command replays the [BL31 notices](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31)
+The same command replays the BL31 notices
 separately for the reference and quiet images. The profile keys cover
 the complete SPL ELF and the flat BL31 in the FIT. `bl31_setup_visits`
 counts instruction visits from `bl31_main` to the first GIC setup, omitting
@@ -567,7 +567,7 @@ clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu
 ```
 
 `--console` shows each console's rate in turn
-([check B5](../../docs/HANDHELD_CHECKS.md)). Those modes need not be in the
+(check B5). Those modes need not be in the
 panel's file: a mode that only moves mode 0's front porches is made on the spot,
 on the original panel only.
 
@@ -929,8 +929,8 @@ Check silence_matches even when callbacks and hashes agree. FNV-1a on
 zero-valued stereo S16 input multiplies the accumulator by the prime
 four times per sample pair. Modular exponentiation checks older traces
 offline. A matching hash is weak audio evidence. A different hash alone
-cannot establish audible sound or synchronization. See the [replay
-controls](../../docs/BOOT_TO_GAME_HANDOFF.md#frontend-negotiation).
+cannot establish audible sound or synchronization. See the replay
+controls.
 
 If a core registers a frame-time callback, the probe copies the
 registration and sends its reference interval immediately before each
@@ -940,7 +940,7 @@ negotiation mode when comparing against older runs.
 
 Generate eight small diagnostic inputs in a new directory with
 `python3 -B tools/a53/replay-fixtures.py DIR`. See the
-[observed controls](../../docs/BOOT_TO_GAME_HANDOFF.md#synthetic-core-controls).
+observed controls.
 Use separate folders for each write and the corresponding reads.
 Test.tic and Test.saved.tic draw the same frames, using volatile and
 persistent counters. The first should fail the reset distinction on
@@ -966,7 +966,7 @@ can be freed immediately. Use BIRD_CORE_PRIME=1 for a separate manual
 restore experiment when frame zero is unsupported. This runs one frame
 on the reader and reset control before the measured calls. Apply flags
 equally to both arms and record them outside the trace. Never count a
-primed restore as automatic load. See the [cartridge tests](../../docs/BOOT_TO_GAME_HANDOFF.md#cartridge-replay).
+primed restore as automatic load. See the cartridge tests.
 Some frontend audio and
 frame duplication history may be absent from snapshots. FNV-1a signatures
 of visible pixel data and stereo samples screen for divergence. They
@@ -1266,7 +1266,7 @@ also carry workload (input SHA-256). Each stage has stage, regions
 Private_Dirty and Swap in KiB from smaps_rollup). Results are median,
 minimum and maximum. Keep the sample count. Reject mismatched builds,
 outputs, boots, incomplete stages, overlapping load pages and timings.
-See the [38-core screen](../../docs/BOOT_TO_GAME_HANDOFF.md#resident-core-pages).
+See the 38-core screen.
 
 ### Isolated reading engines
 
@@ -1506,7 +1506,7 @@ audible latency, adaptive bitrate, power or sustained pacing result.
 
 ### Linked opcode tables
 
-The [Genesis Plus GX comparison](../../docs/BOOT_TO_GAME_HANDOFF.md#genesis-plus-gx)
+The Genesis Plus GX comparison
 separates resource generation from instruction dispatch. Two 65536-entry
 tables remained after generating localized differences. The offset trial
 kept opcode order and used one local aligned read-only table per M68K

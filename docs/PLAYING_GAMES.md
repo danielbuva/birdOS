@@ -37,8 +37,8 @@ things happen and who owns the screen.
 
 | Moment | What runs | Cost | Basis |
 | --- | --- | --- | --- |
-| Start | The menu writes a request and exits. The [launch owner](../tools/system/bird-run.h) reads the settings files, makes a scope and starts RetroArch, which maps 35 files and opens the GPU, PipeWire, fonts and the core | 0.10 s from hand-over to sound, GB, warm | device, C, [build 12](BASELINE.md) |
-| of which | RetroArch's start: about 80 ms of video setup, 47 connecting to PipeWire, 31 loading fonts, in an older build | about 200 ms then | device, C, [isolated](BOOT_TO_GAME_HANDOFF.md#frontend-work-nobody-uses) |
+| Start | The menu writes a request and exits. The [launch owner](../tools/system/bird-run.h) reads the settings files, makes a scope and starts RetroArch, which maps 35 files and opens the GPU, PipeWire, fonts and the core | 0.10 s from hand-over to sound, GB, warm | device, C, build 12 |
+| of which | RetroArch's start: about 80 ms of video setup, 47 connecting to PipeWire, 31 loading fonts, in an older build | about 200 ms then | device, C, isolated |
 | Press to the next picture | Six cores wait for each flip | 24 to 26 ms median | device, B, isolated |
 | | Every other core: video thread, three images | 35 to 41 ms | device, B |
 | | The same six with [late reading](FRAME_LATENCY.md#late-reading), off until check B6 | 15 to 25 ms | model |
@@ -243,7 +243,7 @@ build, not a setting. Going back is one line in that table, because the saves ar
 
 | | Step | Ships | Measured against | Passes if | Way back |
 | ---: | --- | --- | --- | --- | --- |
-| 0 | **[Two lab programs](#step-0-the-two-lab-programs)**, on A or B. One draws a moving pattern a set distance ahead of the light, on the [scaled layer](PLANE_DISPLAY.md). One plays a tone straight into the codec at 32,040, 32,768, 44,100, 48,000 and 65,536 Hz and changes the rate | Nothing, it decides the rest. Checks [B6 and B6b](HANDHELD_CHECKS.md) run beside it, in RetroArch | - | No tear with 1.5 ms spare in ten minutes, also with busy loops. No click or gap, right pitch | Nothing installed |
+| 0 | **[Two lab programs](#step-0-the-two-lab-programs)**, on A or B. One draws a moving pattern a set distance ahead of the light, on the [scaled layer](PLANE_DISPLAY.md). One plays a tone straight into the codec at 32,040, 32,768, 44,100, 48,000 and 65,536 Hz and changes the rate | Nothing, it decides the rest. Checks B6 and B6b run beside it, in RetroArch | - | No tear with 1.5 ms spare in ten minutes, also with busy loops. No click or gap, right pitch | Nothing installed |
 | 1 | **`bird-play` for GBA** (Mac). It is the best first core: line by line already, and on the slow queue today | GBA with less delay and memory | RetroArch as shipped (35.5 ms on B) and with two images and late reading. `play-trace --arm play`, press-sound, PSS | Press to picture at least 15 ms better than shipped and 3 ms better than any RetroArch setting that keeps every picture, no more late or torn pictures in ten minutes in three games, no sound gap, saves cross over | Table line |
 | 2 | **The menu stays** (Mac: launcher, launch owner, exit helper) | Leaving and pausing at once, birdOS's own menu over a game, for moved cores | Build 12: 111 ms to return, 0.10 s to start, 3.3 ms menu press | Return under 40 ms, start no slower, menu press unchanged, 100 killed games all end at the menu | The menu exits at launch as today |
 | 3 | **On-device settings record** | Game settings on the handheld, no settings work at launch | Launch time | Every carried setting shows its old value | RetroArch's files are left as they were |
@@ -265,7 +265,7 @@ Step 0 and the code of 1, 3, 4, 6 and 7 can be written in the cloud. Each step a
 Written 2026-12-23, run on no unit. How to build and run them:
 [light-race](../tools/a53/README.md#drawing-ahead-of-the-light-isolated-lab-only) and
 [codec-rate](../tools/a53/README.md#a-tone-at-a-games-own-rate-isolated-lab-only). The check is
-[A1](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+A1.
 
 - **No trial kernel.** `light-race` takes the scaled layer when a kernel has it and otherwise the menu's own, which reads
   memory the same way. That answers the timing. Whether the scaled layer itself is clean stays with B6b.

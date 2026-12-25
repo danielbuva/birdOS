@@ -7,7 +7,7 @@ on every console. It is installed on A, B and C since v0.1.0-alpha.1-i4e5879b an
 [named every ending tried so far](#device-trial).
 
 C restarted once during standby trials and left nothing behind
-([reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence)). After the next
+(reset evidence). After the next
 unexpected restart this log should name how the previous boot ended. The
 kernel's last words need RAM that survives.
 

@@ -87,7 +87,7 @@ none of it is stored.
 | **In the loader (chosen)** | Costs nothing | A unit with another size searches at every start and is about 5 ms (estimate) slower than today |
 | A sector on the card | Needs a second card reader that lives in on-chip memory. 256 bytes are left there. The card's set-up would move ahead of the RAM's | A writer in Linux, power cuts while it writes, a card moved to another unit |
 | Inside the first stage on the card | Costs nothing | A torn write leaves no loader |
-| A word of the clock chip | Costs nothing, belongs to the unit, one write can't be torn | Nobody knows whether the ROM uses it ([M2](HANDHELD_CHECKS.md)). The best place if a unit with another size turns up |
+| A word of the clock chip | Costs nothing, belongs to the unit, one write can't be torn | Nobody knows whether the ROM uses it (M2). The best place if a unit with another size turns up |
 
 **The check** puts marks at the start of RAM and at the end of each rank. No address bit may lead back to the
 start, and all marks must still be there. Then it puts the old contents back, so the crash log survives. A

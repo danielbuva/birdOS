@@ -237,7 +237,7 @@ The menu's half: [Rows of installed apps](MENU.md#rows-of-installed-apps).
 ### What an installed app costs
 
 For File sharing and Scraper, which a person can add on the page. Measured on a computer on 2026-12-25, not on a
-handheld ([M3](HANDHELD_CHECKS.md) and A4 are owed):
+handheld (M3 and A4 are owed):
 
 | When | Without apps | With both |
 | --- | --- | --- |

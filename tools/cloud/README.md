@@ -373,7 +373,7 @@ to 15 fails: its updater and its rescue tool have the
 ## First press
 
 [check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and opens Recent and presses A
-as soon as the card's files are there, for the early first game (B42 in the [handheld checks](../../docs/HANDHELD_CHECKS.md)).
+as soon as the card's files are there, for the early first game (B42 in the handheld checks).
 It goes through the build's own Linux, early archive, release folder, SYSTEM and supervisor to the menu, the game and
 back: without the early game, with it, with a power cut in it, and with a press before the files are there. On the
 Mac it is one command with Docker, after the build is signed:

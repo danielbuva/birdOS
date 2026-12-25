@@ -172,7 +172,7 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
 - Nothing at boot or in the menu looks at them.
 - The first launch that needs one mounts it, and it stays mounted until power-off.
   Links in SYSTEM point into the mount, as in the
-  [split experiment](PACK_NATIVE_LAUNCH_HANDOFF.md). No overlay.
+  split experiment. No overlay.
 - Launch does not hash the pack. The experiment does, and that is most of its
   extra first-launch time (2608 ms, then 1537 ms on reuse, n=1). SYSTEM is not
   hashed at start either. Packs are hashed when installed and on repair.
@@ -383,7 +383,7 @@ every point is done. Being in the build or passing a guest test is not enough.
 | PortMaster, 32-bit ports | Wi-Fi first. Then install and play one port, with the pack chosen and with it left out |
 | TV output | A picture and sound on a real TV, plugging in and out, and the panel still starts as fast with no TV. Both display trees belong to the same signed build |
 | Bluetooth | Pair, reconnect and forget a controller without a command, and off costs nothing |
-| Power down idle cores | The loader for it is approved and on the card, [B22](HANDHELD_CHECKS.md#3-on-b-speed-and-power) shows less draw at the menu, and games and the menu answer as fast as without it. Never on C |
+| Power down idle cores | The loader for it is approved and on the card, B22 shows less draw at the menu, and games and the menu answer as fast as without it. Never on C |
 
 If it is part of the base, everyone has it and it is listed under "On every card". Only
 a part that can be left out becomes a choice.
@@ -460,7 +460,7 @@ written from the code and have **not been run**.
 4. **Mac, step 6.** For the menu looks, first build and sign the themes, with the private apps key of the
    build's `apps.pub` and the build's key:
    `python3 -B tools/apps/card-themes.py "$OUT/themes" APPS_KEY "$KEYS/key.pem"`. Make the image from the same
-   bundle with [`image.py --signed`](CARD_LAB.md#image-from-a-signed-build) `--apps "$OUT/themes"`, cut it with
+   bundle with `image.py --signed` `--apps "$OUT/themes"`, cut it with
    [card_parts.py](../kernel/rocknix/provision/card_parts.py) (its APPS_DIRECTORY is `Bird/apps`), join it on the page
    with a few sets and write those to card A.
 5. **dani.** Turn the download on: `download` in

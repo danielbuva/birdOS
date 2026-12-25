@@ -120,7 +120,7 @@ Every "with deep sleep" figure is an **estimate, not a measurement**.
 | Opening the lid after 15 minutes | Cold boot: 1311.6 ms to the menu, then loading the game | 0.6 to 0.8 s to the same game | About 0.5 to 0.7 s **less** |
 | Power button to a usable menu | 1311.6 ms | 1316 to 1320 ms as built. With the [faster loader start](LOADER_START.md) about 1 ms more than the same loader without deep sleep | [4 to 8 ms, or about 1](#what-the-larger-loader-costs-at-every-start) |
 
-Today's figures are from [standby on C](BOOT_TO_GAME_HANDOFF.md#software-standby),
+Today's figures are from standby on C,
 in software and not by camera, and the [boot contract](BOOT_CONTRACT.md),
 from the start of the ARM counter.
 
@@ -166,7 +166,7 @@ Report median, range and n.
 | Lid to lit screen, software | `suspend-latest.log`. For a deep wake: `woke_tick` minus RTC word 0x114, over 24,000, plus `boottime_s` of `restored` minus `woke_boottime_ms`. For software standby: `restored` minus `resume-request` | 10 each |
 | Lid to first picture | Film lid and screen at 240 frames/s: today within 15 minutes, today after power-off, deep | 5 each |
 | Power button to usable menu | `bird-bench.py boot -n 20 --clock` with each loader, and 5 power-ons by hand | 20 + 5 |
-| Going to sleep | The same trial as on [C](BOOT_TO_GAME_HANDOFF.md#software-standby), with each loader | 10 each |
+| Going to sleep | The same trial as on C, with each loader | 10 each |
 
 For quick deep-sleep trials set `system.shutdown_delay=10` and the running-game
 delay likewise, and restore both afterwards.

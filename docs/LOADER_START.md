@@ -174,14 +174,14 @@ still list as waste. Source only: none of them was built or timed here.
 285 ms after the counter starts (n=1), `fe50103b` 492 ms (n=5). On restarts it is 169
 against 372. Its parts are read straight to
 their address and its first stage has the instruction cache on
-([steps](PAPERPLANE_BOOT.md#their-first-stage-step-by-step)). `fit-direct` alone has not run.
+(steps). `fit-direct` alone has not run.
 
 PaperPlane is GPL-3.0-or-later, but its THIRD_PARTY.md says its U-Boot changes
 keep their GPL-2.0 terms, the same as U-Boot. Check each patch's own header
 before copying it.
 
 **Proposed 2026-12-23:** try `fit-direct`, the instruction cache and the 2 ms wait as
-[one file](PAPERPLANE_BOOT.md#1-one-first-stage-loader), so dani is needed once.
+one file, so dani is needed once.
 
 A new first stage still needs dani's approval of its exact digest, as above.
 Deep sleep's loader ([DEEP_SLEEP](DEEP_SLEEP.md)) is the next time the first
