@@ -215,7 +215,11 @@ fn obeys(m: Split, s: X, step: Step) -> X {
     if step.write && (step.next != NEXT_UBOOT) && !m.dead_clock && (step.next != NEXT_STOP || m.starts_over) { t.count = step.count }
     if step.next == NEXT_RESTART { return again(t) }
     if step.next == NEXT_STOP {
-        if !m.stops { return tries(t, s.build, s.before) }
+        if !m.stops {
+            t.count = s.count
+            t.at = X_START
+            return t
+        }
         t.watched = false
         t.at = X_STOPS
         return t
