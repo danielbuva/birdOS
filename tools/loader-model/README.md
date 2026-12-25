@@ -53,11 +53,17 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 
 #### A spare build
 
-If `START` of the usual build is damaged and U-Boot can't start its kernel, only another build helps: the model holds with one that has run. Taking whatever `trial.conf` names,
-as ae2666462 does, isn't safe: **it names a build that was never tried,** when power is cut before the trial word is written or the word is lost, **or one that failed its try.**
-With an old build from before the split, which has no `START`, one switch-off during a start is enough to start that build at the next one, outside its try. If its Linux hangs, nothing
-restarts it, as Linux keeps the watchdog only in a try. If its `START` hangs, it is started up to three times, and then the light blinks. U-Boot would have started the old build at once.
-Leaving out a build that failed isn't enough. **A third selector that only ever names a build that has run is,** or no spare at all, as before.
+One build that has run, named by `/extlinux/spare.conf`. Nothing writes that file yet, and without it all is as before. **The model holds with these rules,** also with a spare that hangs or gives up:
+
+| Rule | Without it |
+| --- | --- |
+| The spare has a selector of its own | `trial.conf` can name a build that was never tried (power cut before the trial's word, or the word lost) or that failed its try. If its Linux hangs, nothing restarts it: the watchdog stays on only in a try |
+| It starts only for a chosen `START` that is no good, or at the count 3 for one that can't be read or that U-Boot can't replace | A person who switches off during a start gets another build |
+| Only if the selector says `bird.start=1`, or none names a kernel | A build from before the split has no `START` and would never start again |
+| The count 4 is written, and holds, before it starts. At 4 there is no spare | A spare that hangs is started for ever |
+| **At 3 a `START` that is no good leads to it again** | **One switch-off while the spare starts, and it never starts again:** the count is 4, so U-Boot is asked, can't start the build, leaves a 3 and blinks. Every later switch-on finds the 3 and does the same, until the clock chip loses its words. A 3 with U-Boot never restarts by itself, so there is no loop: only a person's switch-on comes after it |
+
+The blinking light counts as the end of a chain. Nothing uses the spare twice before that, before a build runs, or before U-Boot hands over to Linux.
 
 **A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
 Between the two writes the copies differ, and with "any whole ones" it can start another file's images.
@@ -103,7 +109,8 @@ The model is written by hand, so a proof here says nothing about a loader file u
    | --- | --- |
    | 37ae4b6f0 | A selector that names no kernel wasn't passed over for the other one. Mended |
    | c2d2fb9dc | None ends elsewhere |
-   | ae2666462 | 955,800 runs, 7,680 end elsewhere for one reason: after an unfinished start a person's own `extlinux.conf`, which is U-Boot's, is passed over for `trial.conf`. The other new rules agree. `--spare 1` stands for its spare build, which the model itself [refuses](#a-spare-build) |
+   | ae2666462 | A person's own `extlinux.conf` was passed over after an unfinished start, and its spare build came from `trial.conf`. Both mended |
+   | 19f01c78c | 11.9 million runs, 29,696 end elsewhere for one reason: at the count 3 a `START` that is no good doesn't lead to the [spare build](#a-spare-build). With `unfinished < SPARED` in `step_spare()` none do |
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
