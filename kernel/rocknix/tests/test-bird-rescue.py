@@ -745,9 +745,10 @@ class Package(unittest.TestCase):
                 subprocess.run(["openssl", "pkey", "-in", root/name, "-pubout", "-out", root/(name+".pub")], check=True)
                 if name != "ok":
                     self.assertRaises(ValueError, rescue.header, root/(name+".pub"))
-            subprocess.run(["openssl", "genrsa", "-out", root/"spare", "3072"], check=True, capture_output=True)
-            subprocess.run(["openssl", "pkey", "-in", root/"spare", "-pubout", "-out", root/"spare.pub"], check=True)
-            (root/"ok.pub").write_bytes((root/"ok.pub").read_bytes() + (root/"spare.pub").read_bytes())
+            for name in ("spare", "retiring"):  # Three, as the first build with new keys has.
+                subprocess.run(["openssl", "genrsa", "-out", root/name, "3072"], check=True, capture_output=True)
+                subprocess.run(["openssl", "pkey", "-in", root/name, "-pubout", "-out", root/(name+".pub")], check=True)
+                (root/"ok.pub").write_bytes((root/"ok.pub").read_bytes() + (root/(name+".pub")).read_bytes())
             card, overlay, rows = root/"card", root/"overlay", []
             card.mkdir()
             overlay.mkdir()
@@ -755,7 +756,9 @@ class Package(unittest.TestCase):
             rescue.install(root/"ok.pub", root/"work", card, overlay, rows)
             size, sha = u.record(card/"bird-rescue")
             self.assertEqual(rows, [["file", "bird-rescue", "755", str(size), sha]])
-            self.assertLessEqual(size, 40960)  # Read from BIRD after L2+R2 only.
+            # Only here is a limit, against growing unseen. No ordinary start reads the tool: card
+            # mode copies it from BIRD into RAM after L2+R2, and BIRD has megabytes to spare.
+            self.assertLessEqual(size, 45056)
             script = (overlay/"bird-card-mode.sh").read_text()
             self.assertIn(f"\nRESCUE_SHA={sha}\n", script)
             subprocess.run(["sh", "-n", overlay/"bird-card-mode.sh"], check=True)
