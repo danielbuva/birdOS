@@ -195,9 +195,6 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
                 bytes=length, at=begin, span=len(clusters)*data.cluster, entries=offsets,
                 bits=[bitmap, start-2, len(clusters)])
         require(any(":" not in p for p in packs), "no packs")
-        lines = [line for fact in facts.values() for line in fact["lines"]]
-        require(len(facts) <= 32 and sum(line.startswith("row") for line in lines) <= 32 and
-                sum(map(len, lines)) + len(lines) + 40 <= rooms.get("list", (0, 40))[1], "too many apps for one card")
 
         # Fixed points: every edited cluster and every pack stands alone.
         spans = {at: (at+data.cluster, None) for at in edited}

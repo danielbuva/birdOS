@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* How the quick panel is drawn (bird-quick.h). Without a look's say it is the
+ * in-game menu's shape and colours in the menu's own letters. A look that wants
+ * its own defines LOOK_PANEL in its look.h and, in its code:
+ *
+ *   static void look_panel(struct quick_style *s);
+ *       changes what it likes in the default style, read at each draw
+ *   static int look_panel_glyph(int small, u8 c, struct quick_glyph *g);
+ *       a letter of its own, for the rows and title or for the hints below.
+ *       0: it has none, and that whole text is in the menu's letters. */
+#ifndef BIRD_QUICK_STYLE_H
+#define BIRD_QUICK_STYLE_H
+
+/* n sixteenths of a colour over another one. */
+static inline u32 quick_mix(u32 colour, u32 behind, u32 n) {
+    return (((colour & 0xff00ffU) * n + (behind & 0xff00ffU) * (16U - n)) >> 4 & 0xff00ffU) |
+           (((colour & 0x00ff00U) * n + (behind & 0x00ff00U) * (16U - n)) >> 4 & 0x00ff00U);
+}
+
+struct quick_style {
+    u32 back;             /* the box */
+    u32 edge;             /* its border, edge_px wide */
+    u32 title_bar;        /* behind the title; the same as back for none */
+    u32 title;            /* the title and the battery */
+    u32 line;             /* under the title; the same as back for none */
+    u32 text;             /* a row */
+    u32 lit, lit_ink;     /* the chosen row */
+    u32 lit_bar;          /* a stroke at its left; the same as lit for none */
+    u32 quiet;            /* a value, and the hint words */
+    u32 badge, badge_ink; /* the button before a hint; badge as back: no shape */
+    u16 width;
+    u8 row_h, edge_px;
+    u8 title_h, foot_h, button; /* the badge's height and width */
+    u8 radius, row_radius, badge_radius;
+    u8 letters; /* 0: capitals, 1: Title Case, 2: small */
+};
+
+struct quick_glyph {
+    const u8 *mask;
+    u8 runs;       /* 0: a byte of cover a pixel; 1: runs of 4 levels (condor) */
+    int w, h;
+    int left, top; /* top from the middle of the line */
+    int advance;
+};
+#endif

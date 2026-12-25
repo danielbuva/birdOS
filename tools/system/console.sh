@@ -359,6 +359,11 @@ install -m755 /recipe/bird-link.sh usr/bin/bird-link
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# A game starts with another emulator than last time (docs/SAVE_CARRY.md).
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/apps/player -I/kit/launcher -I/kit/tools/phone -I/tmp/scope -o usr/bin/bird-carry /recipe/bird-carry.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lz
 # PDF, EPUB and picture guides: bird-page, a program of its own, from the MuPDF
 # source the reader stage already pins (apps/guide). The download stays out.
 # BIRD_GUIDE_PAGES=0 leaves it out, should this step fail: text guides still work.
@@ -390,6 +395,8 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract -I/kit/launcher \
     -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1
+# Games from patches (docs/PATCHES.md). Here and not in bird/, which every start reads and hashes.
+install -Dm644 /kit/bird-patch.py usr/share/bird/bird-patch.py
 # Tools > Import saves (docs/DATA_V1.md). The supervisor runs it with the
 # system's python3; a card made without that choice leaves the folder out.
 install -d usr/lib/bird-import

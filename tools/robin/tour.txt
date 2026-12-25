@@ -6,8 +6,7 @@
 400 u
 700 a
 900 p 02-play
-500 d
-600 a
+1100 a
 1200 p 03-systems
 500 a
 2500 p 04-games

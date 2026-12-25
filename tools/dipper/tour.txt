@@ -15,8 +15,7 @@
 900 a
 80 p 06-opening
 900 p 07-play
-500 d
-600 a
+1100 a
 1400 p 08-systems
 600 d
 600 a

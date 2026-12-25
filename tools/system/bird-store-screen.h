@@ -464,7 +464,7 @@ static const char *finish(const char *id, bool again)
         for (int i = 0; i < count; i++)
             if (i != take && app_path_ok(f[i][3]) && strcmp(f[i][3], f[take][3])) {
                 snprintf(path, sizeof(path), APP_FILES "/%s/%s", id, f[i][3]);
-                store_unlink(path);
+                store_drop(path);
             }
     }
 }

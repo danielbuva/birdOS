@@ -192,6 +192,11 @@ static void visitor(int me)
 		while ((s32)(smp_load_acquire(&opened) - round) < 0 && !late())
 			cpu_relax();
 		isb();
+		/*
+		 * Remember the writable translation, as a core does that wrote there before. Otherwise
+		 * only the publisher has it, and nobody could notice that it was not taken away.
+		 */
+		READ_ONCE(*(u32 *)(fill + slot % SLOTS * SLOT + 32));
 		/* From too early to too late, to hit every step of the other core. */
 		idle((round * 2654435761u + me * 0x31415927u) % span);
 		for (i = 0; i < CALLS; i++, slot += 37) {
