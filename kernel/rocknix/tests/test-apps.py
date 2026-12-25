@@ -195,6 +195,17 @@ class Recipes(unittest.TestCase):
                 self.assertEqual(A.parse(path.read_text())["id"], path.parent.name)
                 A.upstream(path.parent.name)
 
+    def test_the_first_list_knows_every_app(self):
+        lines = [x.split("\t") for x in (ROOT/"tools/apps/list.tsv").read_text().splitlines() if x and x[0] != "#"]
+        for state, _, *why in lines:
+            self.assertTrue(state == "list" and not why or state == "hold" and len(why) == 1 and why[0])
+        apps = [p.parent.name for p in (ROOT/"apps").glob("*/app.tsv") if "\nmenu\t" not in p.read_text()]
+        self.assertEqual(sorted(x[1] for x in lines), sorted(apps))
+        # It is refused before anything is built with a key the handheld can't check.
+        done = subprocess.run([ROOT/"tools/apps/release.sh", "/dev/null", self.enterContext(tempfile.TemporaryDirectory())],
+                              capture_output=True, text=True)
+        self.assertEqual((done.returncode, "3072" in done.stderr), (1, True), done.stderr)
+
 
 if __name__ == "__main__":
     if sys.version_info < (3, 11):

@@ -1,0 +1,4 @@
+# These are built into the program, which reads them line by line.
+*.tsv text eol=lf
+*.html text eol=lf
+*.svg text eol=lf

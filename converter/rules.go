@@ -38,12 +38,13 @@ var (
 	cores   = map[string]string{}
 	routes  = map[string]string{} // extensions only one system uses
 	needs   = map[string]option{} // folders that work only with a part of birdOS
+	called  = map[string]string{} // system folder to what people call the console
 	starts  = map[string]string{} // game folder to RetroArch core, when no image says it
 	makers  *regexp.Regexp        // "Nintendo - ", in front of a console's name
 )
 
 func table(text string, fields int, use func([]string)) {
-	for _, line := range strings.Split(text, "\n") {
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
 		if f := strings.Split(line, "\t"); len(f) == fields && line[0] != '#' {
 			use(f)
 		}
@@ -77,6 +78,9 @@ func init() {
 				id, name, _ := strings.Cut(f[3], "|")
 				needs[d] = option{f[1], id, name}
 			}
+			return
+		case "called":
+			called[f[1]] = f[3]
 			return
 		case "starts":
 			starts[f[1]] = f[3]

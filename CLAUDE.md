@@ -89,6 +89,7 @@ only what the task needs:
 | The menu inside a game (Menu button), and how a frontend themes our own screens | [GAME_MENU](docs/GAME_MENU.md) |
 | Performance display over a game, and notes pinned to a game | [PERFORMANCE_DISPLAY](docs/PERFORMANCE_DISPLAY.md), [notes](apps/notes/README.md) |
 | The last two minutes as a short film after a week away; a tune kept from a game into Listen (both off) | [LAST_TIME](docs/LAST_TIME.md), [KEEP_SONG](docs/KEEP_SONG.md) |
+| Translations and hacks: a patch beside a game, and looking up which exist | [PATCHES](docs/PATCHES.md) |
 | File transfer, the file browser, and Wi-Fi or a phone form for an app's job | [TRANSFER](docs/TRANSFER.md) |
 | SSH and SFTP from a computer: the safety design | [REMOTE_ACCESS](docs/REMOTE_ACCESS.md) |
 | Web browser: WPE WebKit, its buttons and its closed box | [browser](apps/browser/README.md) |
@@ -129,6 +130,7 @@ only what the task needs:
 | Benchmark against the other RG34XX-SP systems: method, filming, film reader, start graphic (plan) | [CFW_BENCHMARK](docs/CFW_BENCHMARK.md) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md), [one-build design](docs/ONE_BUILD_UPDATE.md) |
 | How long the power button is held to start | [POWER_KEY](docs/POWER_KEY.md) |
+| Starting from the charger to hold the limit while off (study, not built) | [CHARGER_START](docs/CHARGER_START.md) |
 | Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |
 | Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
 | The end of the battery: what happens today, and a design to save and switch off first (not built) | [LOW_BATTERY](docs/LOW_BATTERY.md) |

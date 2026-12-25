@@ -45,8 +45,31 @@ fetches and sends.
 
 What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`, `.eeprom`), with its clock, and
 [DS, PSP and Dreamcast saves](#ds-psp-and-dreamcast).
-**Not yet:** save states (another build or emulator may not read them) and ports. Also not, and no way to sync says so: the save
-of a game played with [another emulator than the usual one](MENU.md#emulator-and-power), and Sega CD saves of the usual one (`scd_*.brm`).
+**Not yet:** save states (another build or emulator may not read them), ports, and Sega CD saves of the usual emulator: Genesis GX
+names them by region (`scd_U.brm`), all games alike, and an empty one isn't blank. PicoDrive's Sega CD saves do sync.
+
+## Several emulators
+
+Some systems have [more than one emulator](MENU.md#emulator-and-power), and each keeps a save of its own. **Every one is an item of its own**, with
+its own last agreed save, its own question and its own 20 older saves. The rules above don't change, and nothing is ever mixed or translated here.
+
+| | The usual emulator | One the person chose, such as mGBA for GB |
+| --- | --- | --- |
+| Here | `Saves/gambatte_p2/GB/Game.gb/Game.srm` | `Saves/mgba_p2/GB/Game.gb/Game.srm` |
+| Own cloud, Syncthing, second card | `GB/Game.srm`, `Game.rtc` | `GB/Game.mgba.srm`, `Game.mgba.rtc` |
+| RomM, slot | `autosave`, clock in `birdos-clock` | `birdos-save-mgba`, clock in `birdos-clock-mgba` |
+| `agreed.json` | `GB/Game.gb\|.srm` | `GB/Game.gb\|.mgba.srm` |
+| On the screen | `Game` | `Game (mGBA)` |
+
+- **The usual one's names are as before**, so older backups and servers go on without a question, and other programs find `Game.srm`. RomM's
+  clients take the newest save of the slot `autosave`, whoever wrote it, so the others must not lie there.
+- The list of emulators is `other_cores()` in [run-content.sh](../kernel/rocknix/stock-root/run-content.sh). Any other folder in `Saves` is left alone, and
+  so is `Saves/.cores`, the note which emulator ran last. It and the chosen emulator stay on their card.
+- An emulator that birdOS knows but this card lacks: its save is brought here too and waits. One that this birdOS doesn't know: its file stays where it is, unread.
+- If a game is really called `Game.mgba.gb`, `Game.mgba.srm` is that game's. mGBA's save of `Game.gb` then stays here and is listed, as with two games of one name.
+- After a game all its emulators' saves are looked at, so it doesn't matter which one ran.
+- **If a build ever makes another emulator the usual one**, `Game.srm` in every store and record would change its meaning. That build needs
+  a step that renames first. A test holds the usual ones and fails until then.
 
 ## DS, PSP and Dreamcast
 
@@ -178,3 +201,4 @@ process is left after the app, after a game and after Wi-Fi off.
 6. A DS, a PSP and a Dreamcast game: save, sync, change it on a second handheld, sync back, load. For Dreamcast also with a second
    game's save on the card, which must still load.
 7. Play a game with a synced-in save and go on from its resume point.
+8. A Game Boy game with a save in gambatte and another in mGBA: back up, bring both to a second handheld, load each with its emulator.

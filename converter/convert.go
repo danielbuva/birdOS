@@ -187,6 +187,19 @@ func leftOut(text string) map[string]bool {
 	return out
 }
 
+// cardError is a card that failed. The place is for a developer.
+type cardError struct {
+	what string
+	at   int64
+	err  error
+}
+
+func (e cardError) Error() string { return "the card stopped answering. Was it taken out?" }
+func (e cardError) Unwrap() error { return e.err }
+func (e cardError) detail() string {
+	return fmt.Sprintf("the card can't be %s at %d: %v", e.what, e.at, e.err)
+}
+
 // holes writes a file without storing its zeros, where the drive allows it.
 type holes struct{ f *os.File }
 
@@ -262,11 +275,11 @@ func newData(base *baseImage, plan *Plan, note Note, size int64) (*volume, error
 	for _, m := range plan.Moves {
 		// birdOS keeps its own files. Everything else has room.
 		if n := t.find(m.To); n != nil && !n.dir() {
-			plan.Kept = append(plan.Kept, Kept{m.From, "birdOS brings its own " + m.To, m.size})
+			plan.Kept = append(plan.Kept, Kept{Path: m.From, Why: "birdOS brings its own " + m.To, Size: m.size})
 			continue
 		}
 		if err := t.put(m.To, m.time, m.size, m.open); err != nil {
-			plan.Kept = append(plan.Kept, Kept{m.From, err.Error(), m.size})
+			plan.Kept = append(plan.Kept, Kept{Path: m.From, Why: err.Error(), Size: m.size})
 			continue
 		}
 		kept = append(kept, m)
@@ -309,7 +322,7 @@ func (w *writer) flush() error {
 		return nil
 	}
 	if _, err := w.card.WriteAt(w.buf, w.at); err != nil {
-		return fmt.Errorf("the card can't be written at %d: %w", w.at, err)
+		return cardError{"written", w.at, err}
 	}
 	w.sums = append(w.sums, row{off: w.at, length: uint32(len(w.buf)), sum: sha256.Sum256(w.buf)})
 	w.at += int64(len(w.buf))
@@ -340,10 +353,10 @@ func (w *writer) check(progress Progress) error {
 	var done int64
 	for _, r := range w.sums {
 		if n, err := w.card.ReadAt(b[:r.length], r.off); n < int(r.length) {
-			return fmt.Errorf("the card can't be read back at %d: %w", r.off, err)
+			return cardError{"read back", r.off, err}
 		}
 		if sha256.Sum256(b[:r.length]) != r.sum {
-			return fmt.Errorf("the card did not keep what was written at %d. It may be worn out", r.off)
+			return errors.New("the card did not keep what was written. It may be worn out")
 		}
 		done += int64(r.length)
 		if err := progress(done, w.all); err != nil {
