@@ -13,6 +13,7 @@ result equal to the quick translation, and write a file that the core loads at t
 | `a64.py`, `sym.py` | The A64 instructions the translator emits, as fields and as solver terms |
 | `region.py` | Makes kept code from a recorded run |
 | `prove.py` | Proves every piece equal to the quick translations it replaces |
+| `table.py` | Cycles in translated code with and without kept code, from two runs under the cycle model |
 | `mutate.py` | Damages proven pieces on purpose and asks the prover again |
 | `check.py`, `host-load.c` | Random SH-4 programs: the core with kept code against the core without, also with a saved position loaded back in the middle |
 | `selftest.py`, `selftest.c` | Does an instruction do on a processor what `a64.py` says? |
@@ -70,8 +71,14 @@ BIRD_KEPT_RECORD=$out/one.rec $q -plugin $out/cycles.so,out=$out/one -plugin $ou
 python3 -B tools/a53/kept/region.py $out/one.rec $out/one.lines $out/one.jumps $out/kind-1
 python3 -B tools/a53/kept/prove.py $out/kind-1.kept $out/kind-1.json
 # 3. the next session uses it; the last line must be the same as without
-BIRD_KEPT_USE=$out/kind-1.kept $q -plugin $out/cycles.so,out=$out/two $run ./core.so disc/birdtest.gdi 5 1
+BIRD_KEPT_USE=$out/kind-1.kept BIRD_KEPT_RECORD=$out/two.rec $q -plugin $out/cycles.so,out=$out/two \
+    $run ./core.so disc/birdtest.gdi 5 1
+# 4. the page's table: cycles in the translator's code area, before and after
+python3 -B tools/a53/kept/table.py $out/one $out/two
 ```
+
+Keep what each run prints as `$out/one.txt` and `$out/two.txt`: `table.py` compares the last
+lines.
 
 Every run wants a folder of its own, because the test keeps its memory cards and a saved
 position in `dc/` beside it. `region.py` leaves a group of blocks alone when its estimate sees
@@ -106,10 +113,14 @@ uses one process for each program.
 
 ## On a handheld
 
-Nothing here has run on one. Two kits are ready in the project's shared files, under
-`kept-code/`, with a guide of their own: `a53kept` times the eight kinds of test work with and
-without kept code and needs no game, and `keptcount` counts in real games with
-`BIRD_KEPT_COUNT`. Both go through the thread that owns the unit.
+Two kits are ready in the project's shared files, under `kept-code/`, with a guide of their
+own: `a53kept` times the eight kinds of test work with and without kept code and needs no
+game, and `keptcount` counts in real games with `BIRD_KEPT_COUNT`. Both go through the thread
+that owns the unit. Their scripts are in [kit](kit): `run.sh` and `read.py` for the timing,
+`count.sh` and `count2.py` for the counting. The rest of a kit is built files (the two cores,
+the kept code of the eight kinds) and the optimizer's own: its test disc, host and libraries,
+and its `starts.py`, `quiet.sh` and `shadow.sh` for B's lab folder, which `count.sh` is
+written for.
 
 `BIRD_KEPT_COUNT`'s file, line by line: time slices ended and sampled, blocks, translations,
 blocks translated again with the same or another result, how often the code area was emptied;
