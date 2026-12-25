@@ -181,7 +181,12 @@ static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, 
     }
     for (u32 child = menu_node[page].first;
          child < menu_node[page].first + (u32)menu_node[page].count; child++)
-        if (menu_node_leads_somewhere(child)) row[count++] = (u8)child;
+        if (menu_node_leads_somewhere(child)
+#ifdef MENU_SEARCH_IN_PANEL /* ours: the quick panel has it, not its page */
+            && child != MENU_NODE_PLAY_SEARCH
+#endif
+        )
+            row[count++] = (u8)child;
     for (u32 app = 0U; (app = next_app(page, app));)
         if (menu_node_leads_somewhere(app)) row[count++] = (u8)app;
     for (u32 root = 1U; root <= MENU_ROOTS; root++)

@@ -134,7 +134,7 @@ RAM was gone too, a start put its older battery save over the newer one. The rea
 
 ## A game changes its emulator
 
-[carry.blood](carry.blood) follows `bird-carry` (1eb0912e; a0ec3ccdb lacked rules 1 to 5): two or three emulators, a save each on the card, in
+[carry.blood](carry.blood) follows `bird-carry` (349f17e2; a0ec3ccdb lacked rules 1 to 5): two or three emulators, a save each on the card, in
 the resume point and in RAM, a full card, a power cut at every step. No save is lost, as long as the one that loses is kept
 first. **But a game must also never start with another save than the last one unless the person was asked.** That needs these rules
 (365,000 states with three saves, 35 million with three emulators). Each one left out is found:

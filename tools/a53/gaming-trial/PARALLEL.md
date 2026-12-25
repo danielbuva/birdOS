@@ -150,10 +150,18 @@ Rogue Squadron against the present core.
 renderers of the new core, 1416 MHz, muted, from starting the game to about 85 s in, up to seven pictures a run
 looked at). Speed, then how long the sound was silent in 82 s:
 
-Two more go there since December 25, seen on C: Kirby 64 (its text box is mostly black with gln64) and Mario Tennis (narrow
-menus that are cut off, a black court). GLideN64 now draws at the console's own size, as build 19 does. The core's own
-default was 640x480, four times the points. Average speed and breaks in the sound of 82 s, one run each: Mario Tennis 79 %
-and 14.3 s against 67 % and 23.6 s with 19, Kirby 64 91 % and 10.5 s against 93 % and 7.4 s.
+Three more go there since December 25, seen on C with the core frozen for build 20. One run of 85 s each, muted, 1416 MHz.
+19 and GLideN64 draw all three whole. "Middle" is half of the seconds, breaks are in 82 s of sound:
+
+| Game | 19 | GLideN64 | gln64 |
+| --- | --- | --- | --- |
+| Kirby 64 | 93 %, 7.4 s | 91 %, 10.5 s | 97 %, 5.7 s, **text box mostly black** |
+| Mario Tennis | 67 %, 23.6 s | 79 %, 14.3 s | 97 %, 1.8 s, **menus narrow and cut off, court black** |
+| Harvest Moon 64 | middle 99.9 %, 5.3 s | middle 79 %, 13.5 s | middle 99.7 %, 1.8 s, **black wedges, titles and buttons missing** |
+
+GLideN64 now draws at the console's own size, as build 19 does. The core's own default was 640x480, four times the points.
+**Next:** the same three with gln64 once a build has [parallel-screen.patch](#the-screen-as-a-texture-and-pictures-in-the-memory-for-depth).
+Before it, a game that fills the depth memory with anything but "far away" never got it cleared, and shapes then go missing.
 
 | Game | gln64 | Glide64 | Rice | GLideN64 |
 | --- | --- | --- | --- | --- |
@@ -169,7 +177,7 @@ fewest holes. On x86 the numbers of the two games get Glide64's picture, another
 person chose stays. On C the finished core
 does the same by itself: Conker 100 % with short stretches of 74 to 92, Majora's Mask 100 %, both right, and both go on from their position.
 
-**Harvest Moon 64 joins them.** With gln64 it stays black at 9 %. Two games on C (2026-12-24, build 17, muted, 1416 MHz):
+**Harvest Moon 64 joined them** until December 25. With gln64 it stayed black at 9 %. Two games on C (2026-12-24, build 17, muted, 1416 MHz):
 
 | Game | gln64 | Glide64 | Rice | GLideN64 |
 | --- | --- | --- | --- | --- |
@@ -194,8 +202,7 @@ status, and never set that status. All of it is in upstream's master of 2026-12-
 [check-n64-sprites.py](../../cloud/check-n64-sprites.py) uses each command of versions 1 and 2 in ten scenes and compares with
 what Nintendo's description asks for. Before: 18 of 20 wrong. Now: none, with OpenGL and OpenGL ES 3, four runs each. Glide64 leaves out
 the chosen lists. GLideN64 reads the status of version 1 from the wrong place. Both are left alone.
-**Owed on C:** Harvest Moon 64, Donkey Kong 64 and Tsumi to Batsu with gln64, then the speed of one game that worked before.
-If Harvest Moon is right, it goes back to gln64.
+**Seen on C** (December 25): Harvest Moon 64 is no longer black, but shapes are missing. **Owed:** Tsumi to Batsu with gln64.
 
 ## Slower the longer it runs
 
@@ -203,8 +210,8 @@ If Harvest Moon is right, it goes back to gln64.
 kept. It keeps 8 MB, which is up to 16,000 small ones, each somewhere else in memory. Now 1024 short lists by their sum
 hold them. With a cartridge of our own that makes 60 new textures a picture, 600 pictures took 16.5 s on x86 and take
 1.35 s, and they are the same. On the A53 with its slower memory such a walk is likely a millisecond or more, so
-this may be Harvest Moon 64's 9 % and some of the dips in other games. **Owed on C:** Harvest Moon 64 with gln64,
-and the lowest speeds of the 36 games again.
+this was likely Harvest Moon 64's 9 % (99.7 % on C since) and some of the dips in other games. **Owed on C:**
+the lowest speeds of the 36 games again.
 
 ## Pictures a game wants back
 

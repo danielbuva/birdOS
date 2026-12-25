@@ -85,7 +85,7 @@ What build 15 brought beyond `e59d38d`. The checks in the last column are still 
 | Device replay covers 100 devices instead of about 630 | 0.14 instead of 0.43 s in the background, repeated on an idle C | Order of work, 5 |
 | [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz, Bash, RetroArch, unused tools | Fewer libraries at every program start | Section 1 |
 | [exFAT rename fix](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22) | No wrong checksum after a save | P4 |
-| [Recent games](RECENT_GAMES.md) on the Menu button | New list | B21 |
+| [Recent games](RECENT_GAMES.md) | New list | B21 |
 | Saturn states keep the sound chip | A resumed game sounds right | B18 |
 | [States that keep everything](RETROARCH_LATENCY.md#what-our-patches-add-to-the-state) in Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte | A resumed game goes on with the same picture and sound. Saving no longer disturbs a running Game Boy game | B26 |
 | [Snes9x that no file can end](RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program) | A bad or oddly titled SNES file no longer takes the game program down | B24 |

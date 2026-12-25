@@ -7,8 +7,7 @@
 500 u
 700 a
 1200 p 03-play-inside
-600 d
-700 a
+1300 a
 1200 p 04-systems
 600 a
 2000 p 05-games
