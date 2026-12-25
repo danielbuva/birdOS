@@ -42,7 +42,7 @@ Nothing in `site/` is served as it lies there: [pages.yml](../.github/workflows/
 release's files if there is one, builds the looks, runs `publish.py` and puts only its folder online. A new page file goes
 into its `PAGE` list. It also runs when `launcher/`, `apps/` or `tools/look*` change on `main`, since a look's screen may
 have changed with them. A look that can't be built stops it, and the page that is online stays.
-What the page says that isn't true yet is in [CLAIMS](../site/CLAIMS.md). Read it before the download goes up.
+What the page says that isn't true yet is in CLAIMS. Read it before the download goes up.
 
 - **Choices** live in one short text, `#p=standard&add=...`, in the browser and in every shared link.
 - **Every choice works at once** and moves nothing. No message lies over the page, and there is no Undo.
@@ -61,7 +61,7 @@ stays complete, so switching something on is one line there.
 
 | Field | Meaning |
 | --- | --- |
-| `download` | `null` until dani says go: the page says it is coming soon and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
+| `download` | `null` until the owner says go: the page says it is coming soon and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
 | `parts` | `menu`, the [tiles and languages](#home-tiles-and-menu-rows), is on. `background` publishes the files of the [menu background](#menu-background-theme-schema-1). The page has no place for it, nor for `zip`, `add` and `source`, which are off, and it doesn't read `apps`: it shows every app and look |
 | `hidden` | Option and the reason. It leaves the list, the presets and old links |
@@ -319,7 +319,7 @@ PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
 Real emulators ROCKNIX ships that birdOS doesn't dispatch from
 `run-content.sh`. They are out of the base for everyone. Each can come back as
 an optional pack once birdOS wires a folder to it and it's device-tested; that's
-dani's call. Sizes are uncompressed.
+the owner's call. Sizes are uncompressed.
 
 | Candidate | What it runs | Size |
 | --- | --- | --- |

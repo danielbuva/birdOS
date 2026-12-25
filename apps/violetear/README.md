@@ -28,7 +28,7 @@ pictures and languages with accents are all the launcher's, and every button doe
 ## The motion
 
 The new page is there at once. Then only the tile edges that travel run from their old places to their new ones over
-it, cyan with a magenta trail: six steps of 22 ms. Any press takes them off at once. To compare on a handheld (dani,
+it, cyan with a magenta trail: six steps of 22 ms. Any press takes them off at once. To compare on a handheld (
 2026-12-24: build both, decide afterwards):
 
 | Build | The edges move |

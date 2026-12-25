@@ -1,6 +1,6 @@
 # The locked loader: what keeps a handheld starting
 
-The safety around the [loader that is to be locked](LOADER_LOCK.md). dani, 2026-12-25: a loader change may need a reflash.
+The safety around the [loader that is to be locked](LOADER_LOCK.md). Decided 2026-12-25: a loader change may need a reflash.
 **State:** the loader's part of the fallback is written and passes on the emulated board. The updater's and Linux's parts are
 written and host-tested, and both are off: `FALLBACK_LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) is empty and
 `trial_watchdog=0` in [kernel.sh](../tools/system/kernel.sh). Nothing here is in a loader file or has run on a unit.
@@ -126,7 +126,7 @@ anyway. L2+R2 stays the way a person goes back.
 
 ## Sleep
 
-dani, 2026-12-25: both kinds of [deep sleep](LOADER_LOCK.md#deep-sleep-what-it-really-costs) stay possible, off until proven.
+Decided 2026-12-25: both kinds of [deep sleep](LOADER_LOCK.md#deep-sleep-what-it-really-costs) stay possible, off until proven.
 
 | Rule | How |
 | --- | --- |

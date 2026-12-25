@@ -109,4 +109,4 @@ Panfrost allocate contiguous memory (same result, larger patch), and the H616's
 IOMMU for the display (a device tree change that touches the boot picture).
 
 It belongs with whoever changes the kiosk next. A unit check for the patch is
-in [HANDHELD_CHECKS](HANDHELD_CHECKS.md) B14, for films B15.
+in HANDHELD_CHECKS B14, for films B15.

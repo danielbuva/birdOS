@@ -47,7 +47,12 @@ af98f377f81f4c06  tools/system/bird-carry.c:unfinished
 a7968a136abda861  tools/system/bird-carry.c:resume_aside
 982c61d2bd06fd54  tools/system/bird-carry.h:carried
 7262b39afc255652  tools/system/bird-carry.h:carry_command
-39985a731fd85543  tools/apps/sync/sync_engine.py:decide
+280a2224dc178b85  tools/apps/sync/sync_spare.py:older
+ca42d4fa87d8f925  tools/apps/sync/sync_spare.py:know
+2995da1bd0704b96  tools/apps/sync/sync_engine.py:decide
+cffcff060efac9a9  tools/apps/sync/sync_engine.py:earlier
+1c467f19120886d8  tools/apps/sync/sync_engine.py:older
+2ee4bd2830000559  tools/apps/sync/sync_engine.py:agree
 1946903c14090b92  tools/apps/sync/sync_engine.py:playing
 63301f4a5d6cf481  tools/apps/sync/sync_engine.py:replace
 510e9f8b801dbb35  tools/apps/sync/sync_engine.py:place
@@ -88,8 +93,8 @@ ca95c2fdeb6b35cb  kernel/rocknix/stock-root/supervisor.sh:select_shutdown_mode
 efc74cbc48d2076b  kernel/rocknix/stock-root/supervisor.sh:finish_saves
 8228b9485b1a3ad6  kernel/rocknix/stock-root/supervisor.sh:use_start_look
 d045fc16a21bea1a  kernel/rocknix/stock-root/supervisor.sh:close_game
-54926ca2fe61b25a  kernel/rocknix/stock-root/supervisor.sh:request_reboot
-7469d46175233fc9  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
+4eb56691bc8a9219  kernel/rocknix/stock-root/supervisor.sh:request_reboot
+e7f616e712b90cbb  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
 828ba375dc5d8ee7  kernel/rocknix/stock-root/supervisor.sh:player_enter
 3147d7b7bc9b0739  kernel/rocknix/stock-root/supervisor.sh:player_may_start
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players

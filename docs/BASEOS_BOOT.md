@@ -12,7 +12,7 @@ modules GPL-2.0-only. No code was copied.
 1. **Nothing in it makes our start measurably faster.** What it removed is gone from ours, never existed in ours, or breaks one of our rules.
 2. **Its start is longer.** 1.7 s from power-on until it starts the menu program (theirs, README; no picture yet at that moment). Ours is at about
    0.5 s from the counter's start to a usable menu on A (369 ms to Linux, M, n=8, plus 131 ms, M, n=1; a power-on takes about 18 ms more).
-   The two were never measured with one method. [The film](CFW_BENCHMARK.md) would do that.
+   The two were never measured with one method. The film would do that.
 3. **One small fault of ours came out of it:** after a flat clock battery, a port with its own SDL may find no buttons. [Fix written, off](#the-patch).
 4. **Two facts about the boot ROM** are worth keeping for [loader writes](#for-the-loader).
 
@@ -41,7 +41,7 @@ modules GPL-2.0-only. No code was copied.
 | No 10 ms wait for each always-on rail | Our device tree has no such delay (S, the built file) | 0 |
 | Libraries sorted at the front of the image, read ahead when idle | [Boot order](SD_CARD.md) and [read-ahead](APPS_READY_PATH.md) | 0 |
 | Second card, USB hosts and other drivers late | In ours | 0 |
-| No file check at a healthy start | The [seal](BASELINE.md) | 0 |
+| No file check at a healthy start | The seal | 0 |
 | Short press to switch on, quiet serial line, no early console, no I/O scheduler | [128 ms](POWER_KEY.md), quiet. We keep `mq-deadline`: choosing it waits 0.3 to 5 ms, but while the card is found, beside the display work (G) | 0 |
 | First stage at 1512 MHz | [Dropped](LOADER_STUDY.md#questioned-and-left) | under 0.1 ms (E) |
 | Panel power on at first-stage entry, its waits filled with card reads | `bird-boot` wakes it during the kernel's read. Earlier helps only when the panel is what the menu waits for, after the [kernel split](KERNEL_SPLIT.md) | 0 today. Later perhaps 50 ms (E: the first stage's own length) |
@@ -85,5 +85,5 @@ Both from their [boot-speed log](https://github.com/pvaibhav/BaseOS/blob/9ec61bc
 - **The ROM tries sector 512 when the checksum at sector 16 is wrong.** They saw it on an RG34XX-SP. With a good first stage there, and the header at
   sector 16 written last, most power cuts during a loader write would still start. Not all: they found that a header torn in the middle can stop
   the ROM before it tries the second place. Our loader file covers sector 512 today, so this is a new layout and
-  dani's decision. It is about safety, not speed.
+  the owner's decision. It is about safety, not speed.
 - **The ROM takes a first stage of up to 128 KiB**, not 40. Ours gains nothing from more: every byte is read without our card speed.

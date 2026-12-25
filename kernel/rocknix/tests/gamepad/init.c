@@ -61,6 +61,26 @@ static void put(const char *path, int value)
 
 static double event(int type, int *value, int timeout);
 static int redone;
+
+/* The line's next change happens while it is next read, and nothing tells. */
+static void hide(int line)
+{
+	put(BENCH "hide", line);
+}
+
+/* How long after its press a button let go unseen stays down. 0: for good. */
+static double stuck(int line)
+{
+	int value;
+	double at = drive(line, 1);
+	double stamp = event(EV_KEY, &value, 100);
+
+	need(stamp && value == 1);
+	hide(line);	/* the read 5 ms later sees the old level */
+	stamp = event(EV_KEY, &value, 1000);
+	need(!stamp || !value);
+	return stamp ? stamp - at : 0;
+}
 /* An emulated CPU can stall for longer than the driver's own window. Such a
  * round says nothing about the driver. Repeat it, within reason. */
 static void redo(void)
@@ -194,6 +214,36 @@ int main(void)
 	need(!event(EV_KEY, &value, 30));
 	drive(3, 0);
 	need(event(EV_KEY, &value, 100) && value == 0);
+	/* Let go while the driver reads the held line: no edge, no interrupt. */
+	wait_ms(20);
+	double late[3];
+	for (int i = 0; i < 3; i++) {
+		late[i] = stuck(6 + i);
+		if (!late[i]) {
+			printf("FAIL button %d stays down after an unseen release\n", 6 + i);
+			fail("stuck button");
+		}
+		need(late[i] < 200 && !event(EV_KEY, &value, 20));
+	}
+	printf("unseen release         after %.1f, %.1f, %.1f ms\n", late[0], late[1], late[2]);
+	/* The same while the pad is opened with a button already held. */
+	drive(9, 1);
+	need(event(EV_KEY, &value, 100) && value == 1);
+	wait_ms(20);
+	close(pad);
+	hide(9);
+	pad = open("/dev/input/event0", O_RDONLY | O_NONBLOCK);
+	need(pad >= 0 && !ioctl(pad, EVIOCSCLOCKID, &clock));
+	{
+		unsigned char now_keys[KEY_MAX / 8 + 1] = {0};
+		int still = 0;
+		wait_ms(200);
+		need(ioctl(pad, EVIOCGKEY(sizeof(now_keys)), now_keys) >= 0);
+		for (unsigned i = 0; i < sizeof(now_keys); i++)
+			still += __builtin_popcount(now_keys[i]);
+		need(!still);
+		while (event(EV_KEY, &value, 0)) {}
+	}
 	/* Two buttons down together both arrive. */
 	wait_ms(20);
 	drive(4, 1), drive(5, 1);

@@ -154,7 +154,7 @@ emulated and off. It hands over an awake panel, with no scanout to preserve.
   useful precedent for H700. [Linux aperture ownership](https://docs.kernel.org/driver-api/aperture.html)
   settles who may drive the framebuffer. It gives no promise that the
   incoming driver keeps the clock or avoids a modeset.
-* [PaperPlane on this device](PAPERPLANE_BOOT.md) and [our wake experiment](../kernel/uboot-fast/panel/README.md)
+* PaperPlane on this device and [our wake experiment](../kernel/uboot-fast/panel/README.md)
   show why to separate panel work from menu work. Neither proves continuous
   interaction across kernel entry. The [arm64 boot protocol](https://docs.kernel.org/arch/arm64/booting.html)
   expects masked exceptions, quiescent DMA and secondary CPUs under the
@@ -615,4 +615,4 @@ board. A bus trace through the first native flip remains necessary.
    startup at every owner change, both mixed-version directions, themes,
    cable and lid changes, power, held rescue, numbering, menu failure and
    restart into U-Boot. None of that is established by a trace to the first
-   frame. No loader work without dani's typed OK.
+   frame. No loader work without the owner's typed OK.

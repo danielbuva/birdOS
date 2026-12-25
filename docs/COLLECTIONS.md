@@ -1,7 +1,7 @@
 # Collections
 
 Lists a person makes and names, with games from any system, and songs, books, films, systems, albums and apps beside them.
-Host-tested, on no unit ([M9](HANDHELD_CHECKS.md)).
+Host-tested, on no unit (M9).
 
 ## In the menu
 

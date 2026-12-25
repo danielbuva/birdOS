@@ -7,7 +7,7 @@ SYSTEM's first 20 MB, which was rejected.
 [Board P1](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7978701102),
 review branch `dot/first-game` based on `c14b54f`. Main's next build is
 frozen; the loader, panel and production kernel memory settings stay out
-of this experiment. [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md) reports 1.535 s
+of this experiment. PAPERPLANE_BOOT reports 1.535 s
 until a game could start on C (one build-13 log) vs about 0.79 s worked out
 on PaperPlane B. Those endpoints are not equivalent and neither is the
 first gameplay picture. No cloud measurement can establish victory.

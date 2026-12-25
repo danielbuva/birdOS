@@ -1,7 +1,7 @@
 birdapp	1
 id	cloud
-number	1
-version	1.0
+number	2
+version	1.1
 name	Own cloud
 about	Keeps your saves on your own cloud or NAS
 license	GPL-2.0-or-later

@@ -143,7 +143,7 @@ characters from commercial games, and nearly all show console makers' logos.
 
 ## A person's own theme in the start
 
-Early files need a build key's signature, and a converted theme has none. dani allowed it on 2026-12-24, after build 20.
+Early files need a build key's signature, and a converted theme has none. The owner allowed it on 2026-12-24, after build 20.
 Tested on a computer and in an ARM guest, in no build. Both files of the pack go to `Bird/app-files/plumage/`, and the
 installed package's row on Manage > Appearance > Themes takes them. With no `start.bird` there it starts what the package brings:
 the one we give out brings no theme and shows the plain menu.

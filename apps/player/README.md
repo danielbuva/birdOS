@@ -88,7 +88,7 @@ refreshes filmed one by one, on a game whose picture is its count:
 
 **Trying it without installing:** [trial.sh](trial.sh) builds the program and lays it over RetroArch until a restart.
 
-An emulated machine says nothing about time. **What it must show on C** is in [HANDHELD_CHECKS](../../docs/HANDHELD_CHECKS.md#the-small-player).
+An emulated machine says nothing about time. **What it must show on C** is in HANDHELD_CHECKS.
 
 ## What others do
 

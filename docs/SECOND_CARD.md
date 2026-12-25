@@ -2,7 +2,7 @@
 
 Put a card with games in the second slot and its games stand in the menu beside those of the first. Nobody prepares the card, and birdOS never writes on it.
 
-State: tested on a computer and in an ARM64 emulator with real exFAT, FAT and ext4 images. In no build, on no handheld.
+State: tested on a computer and in an ARM64 emulator with real exFAT, FAT and ext4 images. On in builds 20 and 21, but not yet tried on a handheld with a real second card.
 
 ## What a person sees
 

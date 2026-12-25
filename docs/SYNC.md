@@ -22,7 +22,7 @@ which another player's folders never cover. The [backup on a second card](../app
 | [Second SD card](../apps/backup/README.md) | A backup without Wi-Fi | Written |
 | [Syncthing](#syncthing) | Your own devices, without a server | Written. Upstream 2.2.0 without a patch, and our screens |
 
-Google Drive, Dropbox and OneDrive would need dani to register birdOS with each of them. Not planned.
+Google Drive, Dropbox and OneDrive would need the owner to register birdOS with each of them. Not planned.
 
 ## The rules
 
@@ -33,6 +33,11 @@ fetches and sends.
   Never a clock, because a handheld's clock can be wrong. Dates are only shown.
 - Only one side changed: the other side gets it. Both changed: the person picks, with date and device. Nothing
   is replaced until then.
+- **An older save never comes back unasked** (since 2026-12-25). A server, a folder or a backup card can be put back to an older copy, and then only
+  that side seems to have changed. The common saves of the past, 100 for each game, are remembered, and one of them that turns up again leads to
+  the question. So does an older save that the person chose on another handheld. A backup card does better: it names the saves its own went on from, so it asks
+  exactly when the one here isn't among them, also after somebody played on from the old copy. A server can't tell that, nor an old save that never was here.
+  Such a save still comes in unasked, and the one it replaces goes to "Older saves".
 - **Nothing is deleted, on either side.** A save removed on one side stays on the other.
 - **A replaced save is kept** in `Bird/sync/kept/`, the 20 replaced last for each game, and comes back with "Older saves".
 - An empty save (all 00 or FF) counts as none, so a game opened once can't wipe real progress.
@@ -122,7 +127,7 @@ Flycast to one card a game, which Knulli forces. muOS leaves saves to Syncthing,
   save travels alone and is put on the card beside the others. The card is checked before and after: if it isn't
   exactly as expected, or is full, nothing is written and the app says why. The old save and the old card are both kept.
   Only the first card (A1) counts. Putting a save on it moves the resume point of other Dreamcast games to a slot, as
-  [playing one does](BOOT_TO_GAME_HANDOFF.md).
+  playing one does.
 - **Dreamcast with RomM is left out.** RomM keeps every save with one game, and nothing on the card says which game a save
   belongs to. A guess could hand one game's save to another. One card a game would solve it, but it changes how every card
   stores Dreamcast progress, needs a move of existing saves, and splits games on several discs. That is a decision of its own.
@@ -207,6 +212,8 @@ A store has `identity`, `attach`, `refresh`, `describe`, `get`, `get_clock`, `ha
 and ending the child is as safe as a power cut. Each package carries its own copy of these files.
 
 Several emulators ran against a real RomM 5.5.2 too, on a PC with made-up saves (2026-12-24).
+A line cut while sending and while fetching a save, and during a game download, lost nothing against the same
+server (2026-12-25): the next run finished the job. It found that a cut answer could pass for a whole, shorter one; fixed.
 
 Tests: `./run-host-tests.sh sync`. One recipe, [build.sh](../tools/apps/sync/build.sh), makes every package.
 

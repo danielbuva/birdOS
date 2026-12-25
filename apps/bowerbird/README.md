@@ -28,7 +28,7 @@ drawn their own way, and its menu sounds are at the end of this page.
 ## Outlines
 
 Six steps of 22 ms, drawn over the finished page, so no press waits for them; any change takes them off at once.
-To compare on a handheld (dani, 2026-12-24: build both, decide afterwards):
+To compare on a handheld (2026-12-24: build both, decide afterwards):
 
 | Build | Outlines run |
 | --- | --- |

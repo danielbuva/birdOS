@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /// One game's save here and on a server or a second card (tools/apps/sync/sync_engine.py), with another
-/// handheld that saves there too, a game that may start at any moment, and a sync that may end at any step.
+/// handheld that saves there too, a server or card that is put back to an older copy, a game that may start at any moment, and a sync that may end at any step.
 namespace saves
 
 /// One version of the save, and every version it was played on from: one bit each.
@@ -32,11 +32,18 @@ pub struct Y {
     /// "Older saves".
     pub kept: u8,
     pub made: u8,
+    /// Every version both had, one bit each.
+    pub past: u8,
+    /// A copy of what was there, and whether it was put back.
+    pub copy: V,
+    pub back: bool,
+    /// The person chose the save there.
+    pub chose: bool,
     pub bad: u8,
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum Z { Lease, Load, Save, Quit, OtherSaves, Look, Check, Note, Place, Agree, Send, Answer { mine: bool }, Ends }
+pub enum Z { Lease, Load, Save, Quit, OtherSaves, Copied, PutBack, Look, Check, Note, Place, Agree, Send, Answer { mine: bool }, Ends }
 
 @derive(Copy)
 pub struct SyncRules {
@@ -51,6 +58,14 @@ pub struct SyncRules {
     pub asks: bool = true,
     /// A replacement that was cut short is not ended over newer progress.
     pub sees_newer: bool = true,
+    /// An older copy of the server or the card may be put back, once.
+    pub copies: bool = false,
+    /// Also one that never was here, and the other handheld may play on from it.
+    pub forks: bool = false,
+    /// A save that both had before the one here is asked about (Sync.older).
+    pub remembers: bool = true,
+    /// The card names the saves its own went on from. Without the one here among them: ask (Backup.older).
+    pub names: bool = false,
 }
 
 fn no_v() -> V { V { id: 0u8, from: 0u8 } }
@@ -85,6 +100,8 @@ impl verify.Named<Z> for SyncRules {
             Z.Save => "save in the game",
             Z.Quit => "leave the game",
             Z.OtherSaves => "another handheld plays on from the server's save and sends its own",
+            Z.Copied => "somebody copies the server or the card",
+            Z.PutBack => "that copy is put back",
             Z.Look => "the sync compares",
             Z.Check => "it has the save, no game is open",
             Z.Note => "the old save is kept, the new one and the note are written",
@@ -100,7 +117,8 @@ impl verify.Named<Z> for SyncRules {
 impl verify.Model<Y, Z> for SyncRules {
     fn init(_m: Self, mut out: Vec<Y>) {
         out.push(Y { card: no_v(), there: no_v(), base: 0u8, sync: Q.Idle, saw: no_v(), got: no_v(), note: no_v(), before: 0u8,
-            game: G.Off, live: no_v(), kept: 0u8, made: 0u8, bad: 0u8 })
+            game: G.Off, live: no_v(), kept: 0u8, made: 0u8,
+            past: 0u8, copy: no_v(), back: false, chose: false, bad: 0u8 })
     }
 
     fn actions(m: Self, y: Y, mut out: Vec<Z>) {
@@ -112,7 +130,9 @@ impl verify.Model<Y, Z> for SyncRules {
             out.push(Z.Quit)
             if y.made < m.moves { out.push(Z.Save) }
         }
-        if y.made < m.moves { out.push(Z.OtherSaves) }
+        if y.made < m.moves && (!y.back || m.forks) { out.push(Z.OtherSaves) }
+        if m.copies && y.copy.id == 0u8 && y.there.id != 0u8 { out.push(Z.Copied) }
+        if y.copy.id != 0u8 && !y.back && y.there.id != y.copy.id && (m.forks || (y.past & bit(y.copy.id)) != 0u8) { out.push(Z.PutBack) }
         if y.sync != Q.Idle { out.push(Z.Ends) }
         if y.sync == Q.Idle && (y.game == G.Off || y.note.id == 0u8) { out.push(Z.Look) }
         if y.sync == Q.Fetching && (y.game == G.Off || !m.looks) { out.push(Z.Check) }
@@ -147,6 +167,12 @@ impl verify.Model<Y, Z> for SyncRules {
                 t.made = y.made + 1u8
                 t.there = next_of(y.there, t.made)
             },
+            Z.Copied => { t.copy = y.there },
+            // What goes here is the doing of whoever puts the copy back, not of the sync.
+            Z.PutBack => {
+                t.there = y.copy
+                t.back = true
+            },
             Z.Look => {
                 // finish(): first what a cut left undone.
                 if y.note.id != 0u8 {
@@ -158,18 +184,24 @@ impl verify.Model<Y, Z> for SyncRules {
                 t.got = t.there
                 if t.card.id == t.there.id {
                     t.base = t.card.id
+                    t.past = t.past | bit(t.card.id)
                 } else if t.there.id == 0u8 || t.there.id == t.base {
                     t.sync = Q.Sending
-                } else if t.card.id == 0u8 || t.card.id == t.base || !m.asks {
+                } else if t.card.id == 0u8 || !m.asks {
                     t.sync = Q.Fetching
+                } else if t.card.id == t.base {
+                    let older = (m.remembers && (t.past & bit(t.there.id)) != 0u8) || (m.names && (t.there.from & bit(t.card.id)) == 0u8)
+                    t.sync = if older { Q.Asking } else { Q.Fetching }
                 } else { t.sync = Q.Asking }
             },
             Z.Answer { mine } => {
                 if mine { t.kept = y.kept | bit(y.got.id) }
+                t.chose = !mine
                 t.sync = if mine { Q.Sending } else { Q.Fetching }
             },
             Z.Check => { t.sync = if y.card.id == y.saw.id { Q.Checked } else { Q.Idle } },
             Z.Note => {
+                if !y.chose && y.card.id != 0u8 && (y.got.from & bit(y.card.id)) == 0u8 { t.bad = 2u8 }
                 if m.keeps { t.kept = y.kept | bit(y.card.id) }
                 t.note = y.got
                 t.before = y.card.id
@@ -191,6 +223,7 @@ impl verify.Model<Y, Z> for SyncRules {
             },
             Z.Agree => {
                 t.base = if y.sync == Q.Placed { y.got.id } else { y.saw.id }
+                t.past = y.past | bit(t.base)
                 t.sync = Q.Idle
             },
             Z.Ends => { t.sync = Q.Idle },
@@ -198,12 +231,14 @@ impl verify.Model<Y, Z> for SyncRules {
         if t.sync == Q.Idle {
             t.saw = no_v()
             t.got = no_v()
+            t.chose = false
         }
         Option.Some { value: t }
     }
 
     fn check(_m: Self, y: Y, mut broken: Vec<verify.FailureId>) {
-        if y.bad != 0u8 { broken.push(verify.FailureId.invariant("gone", verify.FailureKind.Custom("a save is nowhere any more, and nobody played on from it"))) }
+        if y.bad == 2u8 { broken.push(verify.FailureId.invariant("older", verify.FailureKind.Custom("the save here gave way unasked to one that nobody played on from it"))) }
+        if y.bad == 1u8 { broken.push(verify.FailureId.invariant("gone", verify.FailureKind.Custom("a save is nowhere any more, and nobody played on from it"))) }
     }
 }
 

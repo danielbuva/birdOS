@@ -53,7 +53,7 @@ the refusals and the panel. No unit has run it.
 
 ## A goodbye on the screen (in no build)
 
-dani asked for it on 2026-12-24, and on 2026-12-25 saw every look's picture and likes them all. The picture is a small program of its own: `bird-launcher.c` built with
+The owner asked for it on 2026-12-24, and on 2026-12-25 saw every look's picture and likes them all. The picture is a small program of its own: `bird-launcher.c` built with
 `-DBIRD_GOODBYE` ([bird-goodbye.h](../launcher/bird-goodbye.h)) draws one still picture and ends. No start reads it,
 and the early and final launchers are byte for byte what they are without it. The plain one is 15 KB (8 KB packed),
 `build-bird-local-binary.sh --build goodbye`; a look's is `BIRD_GOODBYE_PROGRAM=1 tools/look/build.sh`, 75 to 570 KB. A look's picture is what it shows before the buttons work and one word in its own lettering, in the place of any
@@ -162,7 +162,7 @@ ordinary one on a unit, that program gets fixed, not the limit.
 Not worth it: skipping the unmount or the last flush, which is what makes the card safe, and the panel's 120 ms itself.
 
 A restart also loses about half a second to the chip's watchdog: the shortest it can be set to is 0.5 s
-(`sunxi_system_reset` in BL31). That is loader code and dani's decision.
+(`sunxi_system_reset` in BL31). That is loader code and the owner's decision.
 
 ## Marks
 
@@ -192,7 +192,7 @@ on the build after it. It reports the checkpoint and the hand-over to PID 1 too.
 step 10. Its two gaps that mean something are the display with 132.4 ms (131.6 to 133.3) and 40.8 ms (37.8 to 53.0) between the last unmount
 and the first device. With printk at 8 the lines also go out on the serial port, 5 to 9 ms each, so P1's total of 575 ms is not what a restart costs.
 
-**P3, power off to really off** (dani's hands): film the green light and the screen, or watch the current on a USB meter with
+**P3, power off to really off** (the owner's hands): film the green light and the screen, or watch the current on a USB meter with
 the charger in, five times. Afterwards the card must show no new `bird-init-shutdown.log` entry.
 
 **P4, the panel wakes again** (with P1's file, A): make a shutdown fail with
