@@ -310,7 +310,7 @@ def start(tmp, image, disk, end):
              "-display", "none", "-serial", "stdio", "-monitor", "none", "-nic", "none", "-no-reboot",
              "-drive", f"file={disk},format=raw,if=none,id=d", "-device", "virtio-blk-pci,drive=d",
              "-kernel", image, "-initrd", str(tmp / "initrd"), "-append",
-             f"console=ttyAMA0 rdinit=/init bird_release=v0.0.0-guest end={end}"],
+             f"console=ttyAMA0 printk.time=1 rdinit=/init bird_release=v0.0.0-guest end={end}"],
             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
     try:
         deadline = time.monotonic() + 180
