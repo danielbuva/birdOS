@@ -158,6 +158,7 @@ static long open_card(const char *path, long flags, int in_run) {
     return FILES + (f - card->file);
 }
 
+static unsigned haptic_uploads, haptic_ticks, haptic_power, haptic_length;
 long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, long a5) {
     const char *path = (const char *)a1;
     struct file *f = a0 >= FILES && a0 < FILES + 16 ? &card->file[a0 - FILES] : 0;
@@ -196,6 +197,14 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         if ((u64)a1 == FBIOGET_VSCREENINFO) *(struct fb_var_screeninfo *)a2 = fb_var;
         else if ((u64)a1 == FBIOGET_FSCREENINFO) *(struct fb_fix_screeninfo *)a2 = fb_fix;
         else if (a0 == PAD && (u64)a1 == EVIOCGKEY_HELD) memset((void *)a2, button_held, 96);
+        else if (a0 == PAD && (u64)a1 == EVIOCSFF_RUMBLE) {
+            struct haptic_effect *effect = (void *)a2;
+            expect(effect->type == 0x50U && effect->id == -1 && effect->length, "not a new rumble effect");
+            effect->id = 3;
+            haptic_uploads++;
+            haptic_power = effect->strong;
+            haptic_length = effect->length;
+        }
         else return -22;
         return 0;
     case 222: return a4 == FB ? (long)pixels : -ENOENT;
@@ -246,6 +255,13 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         return (long)left;
     }
     case 64: case 68: {
+        if (n == 64 && a0 == PAD) {
+            const struct input_event *event = (const void *)a1;
+            expect((u64)a2 == sizeof(*event) && event->type == 0x15U && event->code == 3U && event->value == 1,
+                   "not the uploaded effect played once");
+            haptic_ticks++;
+            return a2;
+        }
         u32 keep = (u32)a2;
         u64 at;
         if (a0 == LIGHT) { brightness = atoi(path); return a2; }
@@ -1358,6 +1374,22 @@ static void collections(void) {
 }
 
 /* Sounds, the screensaver and clips (docs/MENU.md). */
+static void still(void) { expect(!haptic_uploads && !haptic_ticks && haptic_fd < 0, "the motor was touched while off"); }
+static void buzzed_move(void) {
+    expect(haptic_uploads == 1U && haptic_ticks == 1U && haptic_length == 22U && haptic_power == 0xffffU, "no medium tick");
+    expect(!card->chimes[0], "a sound datagram with only haptics on");
+}
+static void buzzed_open_and_back(void) { expect(haptic_ticks == 3U, "not one tick for each press"); }
+static void at_haptics_row(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_HAPTICS);
+    draw_screen();
+}
+static void haptics_started(void) {
+    expect(chime_mode == CHIME_HAPTICS && haptic_uploads == 1U && haptic_ticks == 1U && haptic_length == 16U,
+           "light was not tried as it was chosen");
+    expect(!card->command[0], "a service was restarted for haptics");
+    expect(find("haptics", 0) && !memcmp(find("haptics", 0)->data, "light", 5), "the choice was not kept");
+}
 static void silent(void) { expect(!card->chimes[0] && !card->command[0], "a datagram without sounds"); }
 static void before_the_card(void) {
     chime_known = 0;
@@ -1430,7 +1462,17 @@ static void extras(void) {
 
     scenario = "a silent menu";
     new_card();
-    RUN(0, {6000, press_down}, {6001, press_a}, {6002, press_b}, {6003, silent}, {6004, done});
+    RUN(0, {6000, press_down}, {6001, press_a}, {6002, press_b}, {6003, silent}, {6003, still}, {6004, done});
+
+    scenario = "haptics";
+    new_card();
+    put("haptics", "medium");
+    RUN(0, {6000, press_down}, {6001, buzzed_move}, {6002, press_a}, {6003, press_b}, {6004, buzzed_open_and_back},
+        {6005, done});
+
+    scenario = "switching haptics on";
+    new_card();
+    RUN(0, {6000, at_haptics_row}, {6001, press_a}, {6002, haptics_started}, {6003, done});
 
     scenario = "a press before the card is read";
     new_card();

@@ -232,6 +232,7 @@ class Card:
                  power=Path("/sys/class/power_supply/battery"), writable=Writable, console=None):
         self.flash, self.data, self.work, self.disk, self.power = flash, data, work, disk, power
         self.volume = volume
+        self.kept = False  # The question of settle() was just answered with yes.
         self.cmdline, self.writable, self.console = cmdline, writable, console or Console()
         self.running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
         self.incoming = data/"Bird/incoming/update"
@@ -307,6 +308,21 @@ def extract(archive, member, target, size, sha):
         raise Damaged("damaged update file")
 
 
+def plain(error):
+    """What a person can do about a file on the card that is no update."""
+    if isinstance(error, zipfile.BadZipFile):  # Half copied, or something else renamed.
+        return "it is incomplete or no update. copy it again"
+    if "verification failed" in str(error):
+        return "it is not an official birdos update"
+    return str(error)
+
+
+def free_up(volume, need):
+    """Refuse before anything is written, and say how much is missing."""
+    missing = need - shutil.disk_usage(volume).free
+    u.require(missing <= 0, f"free up {-(-missing >> 20)} mb more on the card")
+
+
 def newest(card):
     """(build, path, description) of the newest signed update file, and why the
     others were passed over."""
@@ -318,7 +334,7 @@ def newest(card):
                 desc, _ = read_update(path, card.trust())
                 found.append((desc["build"], path, desc))
             except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
-                refused = str(error)
+                refused = plain(error)
     return max(found, default=None, key=lambda x: x[0]), refused
 
 
@@ -346,6 +362,7 @@ def settle(card):
         u.require(card.charged(), "charge the battery first")
         console.show("FINISHING THE UPDATE", "DO NOT TURN OFF")
         card.change(u.accept_build, keys)
+        card.kept = True
         return None
     if console.ask("GO BACK TO THE OLD VERSION?", *label(other), "", "A  GO BACK", "B  CANCEL"):
         u.require(card.charged(), "charge the battery first")
@@ -384,11 +401,15 @@ def offer(card):
     if found is None or found[0] <= number and not missing_parts(card, found[2]):
         if found:
             why = ["THIS CARD IS UP TO DATE", *label(card.running)]
+        elif card.kept and not refused:
+            # Not "no update file found": the update that was kept took its file away.
+            why = ["THE NEW VERSION IS KEPT", *label(card.running)]
         else:
-            why = ["THIS UPDATE CAN NOT BE USED", refused] if refused else ["NO UPDATE FILE FOUND"]
+            why = ["THIS UPDATE CAN NOT BE USED", refused] if refused else \
+                ["NO UPDATE FILE FOUND", "IT GOES AT THE TOP OF BIRD-DATA"]
         url = wireless.place(card)
         if url is None:
-            card.console.tell(*why, *([] if found or refused else ["COPY IT TO THE CARD FIRST"]))
+            card.console.tell(*why)
             return 0
         wireless.tidy(card, number)
         if not card.console.ask(*why, "", "LOOK FOR A NEW VERSION?", "", "A  LOOK OVER WI-FI", "B  BACK"):
@@ -463,7 +484,7 @@ def apply(card, path, trust):
     u.clear(card.incoming)
     # One copy unpacked and one installed, beside the file itself.
     need = 2*total + SPARE
-    u.require(shutil.disk_usage(card.data).free >= need, f"free up {need >> 20} mb on the card")
+    free_up(card.data, need)
     others = [n for n in u.stored_builds(card.data) if n not in (card.running, desc["release"])]
     if not others and half_gone(card, desc):
         others = [desc["release"]]

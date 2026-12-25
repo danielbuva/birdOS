@@ -255,6 +255,7 @@ yet.
 - **P1 Panel ID only in setup (h700-panel-id.patch, default kernel):** the canonical kernel build ends with both display trees at their pinned hashes. On A, B and C the picture comes up as before, `cat /sys/bus/spi/devices/spi0.0/panel_id` prints 305201 with the screen on, and the start log has no "MIPI Display ID" line. Compare `bird-bench.py boot` with the baseline. Open the file twenty times during a game: no glitch. Setup does not use it yet ([PROVISIONING](PROVISIONING.md#which-panel-source-and-host-only)).
 - **P3 Built-in inputs without checks (default build):** the menu takes buttons at the first picture and its log says `input /dev/input/event4`. The same after leaving a game, and with a USB pad plugged in from the start. Lid closed and opened, volume and power keys in a game, buttons in a film, L2 and R2 at power-on. With the HDMI tree: a TV keeps standby away, and without one the lid still works. Every new kernel first passes `tools/cloud/check-boot-order.py`, because the numbers now stand alone.
 - **P4 Saves right after a rename (exfat-rename.patch, default kernel):** the patch applies with no fuzz and the canonical build ends. On B, save a state in a game whose state name is shorter than its temporary name by a [15-character step](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22), hold power until off within 5 seconds, put the card in the Mac and run `diskutil unmount` and `fsck_exfat -n` on BIRD-DATA: no file is reported. Do the same once on build 12 to see it fail. Until this kernel is on a unit, answer no when a repair tool offers to delete a file on its card: birdOS can still read it, and a clean shutdown puts it right.
+- **P4b What a save costs (exfat-replace.patch, exfat-new-file.patch):** with the build after 20 and with 19 or 20 on the same unit and card: the time of one save and one state, 20 times each, and from leaving a game to the menu. Expected: one more card write a save, nothing at the menu.
 - **P2 First light (separate trial build, `panel_light=1`, dani watching):** film ten cold starts of the baseline and ten of the trial in slow motion with the power light in view. Compare the first readable menu, and look for a white flash, lines or a fade. Then `refresh-look --swaps 5 --seconds 5` on both builds: `switch_ms` should drop by about 115. Lid closed and opened ten times. Any flash that the baseline doesn't have: the trial is rejected ([why](KERNEL_SPECIALIZATION.md#first-light)).
 - **P2b Panel woken at driver start (separate trial build, `panel_early=1`):** the steps are in [BOOT_STAGES](BOOT_STAGES.md#next-boot-work). The status line can be read without a person. The shorter waits need dani watching for a flash, lines or a fade.
 - **P5 Start checks and zstd kernel (default build):** after an update `kernel_pieces` is 1. On the second start `/dev/fsck.latest` says "fsck.fat skipped". Compare `bird-bench.py boot` with build 13: menu about 90 ms sooner, storage ready about 135 ms sooner (estimate). After BIRD was written in a card reader, the next start runs the full check once.
@@ -450,7 +451,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | Host-tested, on no unit |
 | Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |
 | Game notes (NT1 to NT3, needs the in-game menu) | [notes](../apps/notes/README.md#on-a-handheld) | Host-tested, on no unit |
-| Menu sounds, music, screensaver and clips (MS1 to MS10, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
+| Menu sounds, music, screensaver, clips and haptics (MS1 to MS12, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
 | Screen colours app (S1 to S6, needs the app). No unit has read the panel's colour registers yet | [screen](../apps/screen/README.md#on-a-handheld) | Host-tested, on no unit |
 | Battery history app (H1 to H3, needs the app) | [battery](../apps/battery/README.md#on-a-handheld) | Host-tested, on no unit |
 | Time left: unplugged play until a number shows, compare it with what the battery then lasts, gone on the cable, not moved by a sleep, the same in a game (for build 20) | [MENU](MENU.md#time-left) | Host-tested, on no unit |
@@ -486,6 +487,10 @@ Settings are under Manage > Appearance.
     `bird-click` was started (no `/run/bird-click`).
 11. **MS11** A look with its own sounds chosen, sounds on: **dani listens:** its sounds in its menu, from the first press
     after a restart, and ours again after going back to the birdOS menu.
+12. **MS12** (needs the build after 20) Manage > Appearance > Haptics: **dani feels** Light, Medium and Strong, each
+    as it is chosen, then moves quickly through a long list with each. Say which is a clean tick, whether Light is
+    felt at all, whether any lags behind the press or runs into the next, and which to keep. Then: a game started
+    from the menu does not leave the motor running, and no press buzzes with Off.
 
 ### The small player
 

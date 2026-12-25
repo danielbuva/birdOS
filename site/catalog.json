@@ -1195,6 +1195,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-appearance-haptics",
+    "name": "Haptics",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-appearance-saver",
     "name": "Screensaver",
     "root": "manage",

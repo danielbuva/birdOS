@@ -165,7 +165,7 @@ def muos(work, card, extra=None):
         "MEDIA/LISTEN/Music/mix.m3u": "#EXTM3U\nAlbum/01 Söng.mp3\nAlbum/01 Söng.mp3\ngone.mp3\n".encode(),
         "MEDIA/READ/Books/Story.epub": BOOK,
     }, {"3:ROMS/Homebrew/thing.xyz", "3:MUOS/save/file/Snes9x 2005/Mario.srm", "3:MUOS/save/state/Gambatte/Red (USA).state1",
-        "3:MUOS/info/catalogue/Nintendo Game Boy/box/Gone.png", "3:MUOS/theme/active.txt", "3:note.txt", "1: all 1 files", "2: all 3 files",
+        "3:MUOS/info/catalogue/Nintendo Game Boy/box/Gone.png", "3:MUOS/theme/active.txt", "3:note.txt", "1: 1 file", "2: all 3 files",
         "3:MUOS/info/collection/Lost-22222222.cfg > /mnt/mmc/ROMS/snes/Lost.sfc", "3:Music/mix.m3u > gone.mp3"},
         {("folder", "Homebrew")}, [])
 
@@ -207,7 +207,7 @@ def knulli(work, card, extra=None):
         "Bird/state/favorites.txt": b"/storage/roms/GBA/Zelda.gba\n",
         "Bird/state/collections/Road trip.txt": b"/storage/roms/GBA/hacks/Metroid.gba\n/storage/roms/GB/Red.gb\n",
         "MEDIA/LISTEN/music/a.mp3": SONG,
-    }, {"5:system/batocera.conf", "5:saves/snes/Mario.srm", "5:saves/gba/Zelda.state.auto", "5:music/b.mp3", "1: all 1 files", "2: all 3 files"},
+    }, {"5:system/batocera.conf", "5:saves/snes/Mario.srm", "5:saves/gba/Zelda.state.auto", "5:music/b.mp3", "1: 1 file", "2: all 3 files"},
         set(), ["-same", "MD"])
 
 
@@ -227,7 +227,7 @@ def rocknix(work, card, extra=None, data_mib=2800):
         "ROMS/GBA/Zelda.gba": GAME["zelda"], "Saves/mgba_p2/GBA/Zelda.gba/Zelda.srm": SAVE["zelda"], "ROMS/bios/x.bin": b"b",
         "ROMS/SNES/Mario.sfc": GAME["mario"], "ROMS/GBA/pieces.bin": (tree/"roms/gba/pieces.bin").read_bytes(),
     }, {"2:.config/emulationstation/es_settings.cfg", "2:.config/retroarch/retroarch.cfg", "2:.config/system/configs/system.cfg",
-        "2:roms/savestates/gba/Zelda.state", "2:roms/snes/Mario.srm", "1: all 1 files"}, {("core", "SNES")}, [])
+        "2:roms/savestates/gba/Zelda.state", "2:roms/snes/Mario.srm", "1: 1 file"}, {("core", "SNES")}, [])
 
 
 def stock(work, card, extra=None):
@@ -294,7 +294,7 @@ def birdos(work, card, extra=None):
     tree = write(work/"b2", {**same, "Bird/layout": "bird-layout-v1-A\n", "Bird/state/save-profile": "bird-saves-v1\n",
                              "Bird/library/report.txt": "old"})
     place(card, exfat(work, tree, 144, 2800), 144)
-    return same, {"1: all 1 files", "2:Bird/layout", "2:Bird/state/save-profile", "2:Bird/library/report.txt"}, set(), []
+    return same, {"1: 1 file", "2:Bird/layout", "2:Bird/state/save-profile", "2:Bird/library/report.txt"}, set(), []
 
 
 def bird_image(work):
