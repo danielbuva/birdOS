@@ -402,6 +402,8 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   eight without and eight with `Bird/dev/sound-late`. **Passes** when the picture comes at least 100 ms sooner in the median,
   every start has its sound from the first frame at the saved volume, and no game fails to start. Then once with PipeWire
   held back past 3 s: the game starts, silent. Then the same eight with `Bird/dev/first-game` as well.
+  **First half done on A, not passed:** 36 ms in the median, by the start of the sound. Resume Game never takes the early first game's way,
+  and neither does a card with an app that uses the play log (Battery), so the rest needs presses as in B42.
 - **ST1 to ST5 The start without the menu** ([what it is](RECENT_GAMES.md#a-start-without-the-menu), build 22 at the
   earliest, after B47's numbers). Needed first: whoever starts the game keeps a time limit, so the picture can't stay
   for good (never turned on without it; agreed with the work on opening games: 10 s from the hand-over to the
