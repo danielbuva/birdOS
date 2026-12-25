@@ -82,7 +82,7 @@ def stage(work):
     """What the recipes mount or generate, and the libraries' headers."""
     contract = work / "contract"
     contract.mkdir()
-    for name in ("bird-device-contract.h", "bird-menu-dim.h", "bird-playlog.h"):
+    for name in ("bird-device-contract.h", "bird-menu-dim.h", "bird-playlog.h", "bird-charger-start.h"):
         shutil.copy(ROOT / "launcher" / name, contract)
     scope = work / "scope"
     scope.mkdir()
