@@ -273,6 +273,9 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | **The decision** | | | |
 | 19 | dani says yes to exactly that file | Open | dani |
 
+**Known and accepted: a healthy handheld can blink once.** After five starts in a row that lost their power while the locked part or U-Boot read the card, as with a nearly empty battery, the next one takes them for
+[crashes](LOADER_PATHS.md#what-the-map-found) and stops with the blinking light. That clears the word, so switching off and on starts normally.
+
 ## A unit we don't own
 
 What in the locked parts depends on the hardware, and how it ends there. From source and the emulator; no such unit has run it.
