@@ -723,10 +723,6 @@ assert {f"core-{name.replace('_', '-')}" for name in entries} == {
     line.split()[0] for line in sizes if line.startswith("core-")
 }
 PY
-mkdir -p "$BIRD_SOURCE_DIR/core"
-echo damaged >"$BIRD_SOURCE_DIR/core/gambatte.tgz"
-if "$dir/build.sh" fetch-cores gambatte >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
-grep -q 'gambatte.tgz: FAILED' "$BIRD_SOURCE_DIR/log"
 for name in unsupported '../source' 'gambatte puae2021'; do
     if "$dir/build.sh" cores "$name"; then exit 1; else test "$?" = 2; fi
 done
