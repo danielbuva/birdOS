@@ -475,9 +475,15 @@ static __attribute__((noinline, minsize)) void sk_paint(u32 minute) {
     int sy = up ? SK_HORIZON + 6 - 156 * hour * (1024 - hour) / (512 * 512) : SK_HORIZON + 40;
     for (int y = 0; y < SK_HORIZON; y++) {
         u32 at = (u32)y * 4095U / (SK_HORIZON - 1);
+        /* The ordered dither repeats every four columns. Compute its four
+         * row colours once, before applying the position-dependent sunlight. */
+        u32 air[4];
+        for (int x = 0; x < 4; x++)
+            air[x] = sk_air(top, middle, low, at, x, y);
+        int dy = y - sy, dy2 = dy * dy;
         for (int x = 0; x < SK_W; x++) {
-            u32 tone = sk_air(top, middle, low, at, x, y);
-            int dx = x - sx, dy = y - sy, d = dx * dx + dy * dy;
+            u32 tone = air[x & 3];
+            int dx = x - sx, d = dx * dx + dy2;
             if (d < 260 * 260) {
                 u32 fall = 256U - (u32)(d / 265); /* 0..256 */
                 tone = sk_mix(tone, sun, fall * fall * fall >> 16);
