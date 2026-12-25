@@ -1,8 +1,9 @@
 # Kept code: can a game's translated code be made well once and kept on the card?
 
-**State, 2026-12-25: an experiment on a computer. Emulated, on test programs of our own, in no
-build, on no unit.** It works there, and what it can save is known only from the cycle model.
-Two things are still unknown and need a handheld: whether the model is right for this code, and
+**State, 2026-12-25: an experiment. Made, proven and checked on a computer with test programs of
+our own, and timed once on handheld B with the same programs. In no build, installed on no
+unit, never run with a game.** On B kept code saved 27% of the cycles of the test's pictures,
+a little more than the cycle model had said. One thing is still unknown and needs a handheld:
 how much of a real game's translated code the first version can replace.
 Tools and how to run them: [tools/a53/kept](../tools/a53/kept/README.md). The lab core:
 [flycast-kept.patch](../tools/system/flycast-kept.patch), selected by no build.
@@ -16,16 +17,17 @@ behaves exactly like the original?
 
 | System | Is translated code the limit? | What kept code could give |
 | --- | --- | --- |
-| Dreamcast | **Yes.** 75% of the thread that holds Soulcalibur's fight back (samples on A, today's translator) | About 10% of that thread's work beyond the optimizer's shorter translation, by calculation: between 4 and 26% |
+| Dreamcast | **Yes.** 75% of the thread that holds Soulcalibur's fight back (samples on A, today's translator) | About 10% of that thread's work beyond the optimizer's shorter translation, by calculation: between 3 and 27% |
 | Saturn | No. 6 to 19% of the game's thread. The calls around it cost as much again | 1.5 to 5% of the thread. An ordinary, better translator comes first |
 | N64 | No sample exists. The slow games are slow for their graphics | Nothing known |
 | PSP | No. The two races measured run at 100% with PPSSPP 2.0.2 | Nothing |
 
-On Dreamcast the answer to all four parts of the question is yes, **on a computer**:
+On Dreamcast the answer to all four parts of the question is yes, **for test programs**:
 
 1. **It is faster.** Hot paths translated again across the borders between blocks need 14 to 43%
    fewer cycles in translated code than the optimizer's shorter translation, 25% over the eight
-   kinds of its test disc (cycle model). The line set before the experiment was 20%.
+   kinds of its test disc (cycle model). The line set before the experiment was 20%. On
+   handheld B the same files saved 9 to 45% of a picture's cycles, 27% over the eight kinds.
 2. **It can be kept.** A file made in one run is found again in a new process at other
    addresses. A changed game, a changed translator or a damaged file drops the piece concerned.
 3. **It is proven.** Every piece is proven equal to the quick translations it replaces, one
@@ -49,12 +51,13 @@ and drawing was the limit, so **a gain in translated code shows as pictures only
 thread is the limit**.
 
 The calculation for kept code: if the optimizer's 24% came out of translated code, that code is
-now about two thirds of the game thread, (75 - 24) / (100 - 24). Kept code saves 25% of the
-translated cycles where it covers the code (model, below). If it covers 60% of a real game's
-translated work, that is 0.67 x 0.6 x 0.25 = 10% of the thread. With 40% covered and the
-smallest saving measured, 14%, it is 4%. With 90% and the largest, 43%, it is 26%. **How much
-it covers in a real game is the unknown**, and the counting kit below measures it. Together
-with the optimizer's translation, 10% would make it a third less work a picture than today.
+now about two thirds of the game thread, (75 - 24) / (100 - 24). Where kept code covers the
+code it saves 25% of the translated cycles in the model and 27% of a whole picture's cycles
+on B ([below](#on-handheld-b)). If it covers 60% of a real game's translated work, that is
+0.67 x 0.6 x 0.25 = 10% of the thread. With 40% covered and the smallest saving B measured,
+9%, it is under 3%. With 90% and the largest, 45%, it is 27%. **How much it covers in a real
+game is the unknown**, and the counting kit below measures it. Together with the optimizer's
+translation, 10% would make it a third less work a picture than today.
 
 **Saturn** (the optimizer's samples on B, share of the game thread's busy time):
 
@@ -133,24 +136,26 @@ faulted in the recorded run. If one faults later anyway, the core does that sing
 slow way from inside the fault, takes the piece out for the session, and the block's own code
 takes over at the next border.
 
-## Results (emulated)
+## Results
 
-All numbers are from the cycle model in QEMU, on the optimizer's test disc `BIRDTEST`, an
+### In the cycle model
+
+These numbers are from the cycle model in QEMU, on the optimizer's test disc `BIRDTEST`, an
 original diagnostic with no game or BIOS code. Kept code was made from a run of the same
 kind of work, which is the best case. The patched core without kept code needs the same
 cycles as the optimizer's (within 0.05% on every kind). The table is from the patch as it
 is on main.
 
 | Kind of work | Translated code, million cycles | With kept code | Instructions | Whole program | Covered |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 1,824.9 | 1,571.3 (-13.9%) | -29.2% | -13.3% | 99.2% |
-| 2 | 502.8 | 333.3 (-33.7%) | -34.8% | -28.1% | 86.1% |
-| 3 | 372.5 | 258.1 (-30.7%) | -39.2% | -26.0% | 99.9% |
-| 4 | 378.8 | 226.5 (-40.2%) | -48.8% | -34.1% | 99.9% |
-| 5 | 366.1 | 208.1 (-43.2%) | -41.4% | -36.3% | 99.9% |
-| 6 | 753.6 | 541.8 (-28.1%) | -18.7% | -25.7% | 99.8% |
-| 7 | 523.1 | 418.1 (-20.1%) | -17.0% | -13.9% | 96.3% |
-| 8 | 441.4 | 309.7 (-29.8%) | -41.1% | -25.9% | 99.9% |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 Transform points | 1,824.9 | 1,571.3 (-13.9%) | -29.2% | -13.3% | 99.2% |
+| 2 Multiply matrices | 502.8 | 333.3 (-33.7%) | -34.8% | -28.1% | 86.1% |
+| 3 Walk a list | 372.5 | 258.1 (-30.7%) | -39.2% | -26.0% | 99.9% |
+| 4 Sort | 378.8 | 226.5 (-40.2%) | -48.8% | -34.1% | 99.9% |
+| 5 Unpack bytes | 366.1 | 208.1 (-43.2%) | -41.4% | -36.3% | 99.9% |
+| 6 Copy memory | 753.6 | 541.8 (-28.1%) | -18.7% | -25.7% | 99.8% |
+| 7 Calls through pointers | 523.1 | 418.1 (-20.1%) | -17.0% | -13.9% | 96.3% |
+| 8 Distances between points | 441.4 | 309.7 (-29.8%) | -41.1% | -25.9% | 99.9% |
 | All | 5,163.1 | 3,867.0 (**-25.1%**) | | | |
 
 Every kind ends with the same rounds, result, sound and saved state as without kept code.
@@ -158,6 +163,45 @@ The base is the optimizer's shorter translation, which itself needs 33 to 69% fe
 than today's on this disc. The eight files hold 25 pieces made of 95 blocks. Nine pieces are
 a single block and carry 1% of the expected gain. **The gain is in paths of three and more
 blocks.**
+
+### On handheld B
+
+The same eight kept files, made and proven on a computer, run by B's owner with the timing kit
+(2026-12-25): alone on core 3 at the fixed highest clock, three rounds, the middle run of each.
+The test program counts the processor's own cycles for a picture, over five pictures, after
+three that are not counted. The blocks are translated and the pieces put in place during
+those three. Both cores in the kit were built in this laboratory, not by the device recipe.
+
+| Kind of work | Optimizer's translator, million cycles a picture | The patch, no kept code | With kept code | The model had said, translated code alone |
+| --- | ---: | ---: | ---: | ---: |
+| 1 Transform points | 243.7 | 0.0% | **-20.0%** | -13.9% |
+| 2 Multiply matrices | 68.0 | +0.2% | **-32.3%** | -33.7% |
+| 3 Walk a list | 48.4 | -0.1% | **-31.1%** | -30.7% |
+| 4 Sort | 51.0 | 0.0% | **-43.1%** | -40.2% |
+| 5 Unpack bytes | 48.7 | -0.3% | **-45.3%** | -43.2% |
+| 6 Copy memory | 99.3 | -4.2% | **-30.4%** | -28.1% |
+| 7 Calls through pointers | 64.6 | -0.1% | **-9.4%** | -20.1% |
+| 8 Distances between points | 56.5 | 0.0% | **-30.5%** | -29.8% |
+| All | 680.2 | -0.6% | **-27.0%** | -25.1% |
+
+Every kind gave the same rounds, result, sound and saved state with all three cores. Every
+piece went in and none came out. The patch costs nothing while it is off: the -4.2% in
+copying is noise, those runs differ by 4.7% among themselves.
+
+What it says about the model. B's figure is for a whole picture, which also holds the core's
+own work, so it should lie a little under the model's figure for translated code alone. It
+lies above it in six kinds. **Kept code is worth a little more on the real processor than the
+model says**, most in the floating-point kind (transform points: 20% against 14%). One kind
+goes the other way: calls through pointers save 9% where the model said 20%. That test calls
+one of four functions chosen by its data, and a piece tests up to three guessed targets one
+after another before it gives up and looks the target up. A likely reason, not checked: the
+real processor guesses those tests wrong more often than the model assumes. Until that is
+known, take the model as too kind for calls chosen by data. A game full of them would gain
+less.
+
+The first stop line, under 10% over the eight kinds, is passed with 27%.
+
+### Checks
 
 | Check | Result |
 | --- | --- |
@@ -308,21 +352,22 @@ The first is the reason for the design, and the second needs a decision.
 
 ## What a handheld has to show
 
-Nothing has run on one. Two kits are in the project's shared files under `kept-code/`, both
-for the thread that owns the unit.
+Two kits are in the project's shared files under `kept-code/`, both for the thread that owns
+the unit. Their scripts are in [tools/a53/kept/kit](../tools/a53/kept/kit).
 
-| Kit | What it answers | Needs | Stop if |
-| --- | --- | --- | --- |
-| `a53kept` | Is the model right? The eight kinds with the optimizer's core, the patched core, and kept code, three rounds, cycles from the processor's own counter | 15 minutes, 60 MB in memory, no game | Kept code saves under 10% of the whole run, where the model says 13 to 36% |
-| `keptcount` | How much of a real game's translated work lies in blocks this version can replace, what is in the way for the rest, and how many blocks come back identical in a second session | A core built by the device recipe with the patch, two sessions of four minutes a game | Under half of the work can be replaced in the games that need speed |
+| Kit | What it answers | Needs | Stop if | State |
+| --- | --- | --- | --- | --- |
+| `a53kept` | Is the model right? The eight kinds with the optimizer's core, the patched core, and kept code, three rounds, cycles from the processor's own counter | 15 minutes, 60 MB in memory, no game | Kept code saves under 10% of the whole run, where the model says 13 to 36% | **Passed on B: 27%** ([above](#on-handheld-b)) |
+| `keptcount` | How much of a real game's translated work lies in blocks this version can replace, what is in the way for the rest, and how many blocks come back identical in a second session | A core built by the device recipe with the patch, two sessions of four minutes a game | Under half of the work can be replaced in the games that need speed | Queued on B for 2026-12-25: Soulcalibur, Crazy Taxi and ChuChu Rocket, with a core that B's owner built by the device recipe |
 
 `keptcount` writes numbers only. Its second file, one sum per block for comparing two
-sessions, is deleted on the handheld. The timing kit was tried here with the emulator in the
-processor's place. The counting script follows the optimizer's own night script and its core
-ran here in that mode, but no part of it has met a handheld.
+sessions, is deleted on the handheld. The timing kit's first try on B failed at once, because
+the handhelds have no `taskset`, and its reader called the empty table "same result". B's
+owner pinned the runs another way. The script now uses Python for that, tries one run first,
+and an empty or partial table is a failure.
 
-If both pass, the order is: the profile on the handheld, the checker in C, the maker on the
-handheld, and only then a real game with kept code.
+If the counting passes too, the order is: the profile on the handheld, the checker in C, the
+maker on the handheld, and only then a real game with kept code.
 
 ## Limits of this version
 
@@ -335,8 +380,10 @@ handheld, and only then a real game with kept code.
   call would be one more form of it.
 - The profile came from the same work that was then measured. A game's second session takes
   other paths.
-- The model knows caches, but kept code that is four times as large may cost more on a
-  handheld than it says.
+- Kept code is four times as large as the quick code it replaces. B's test cannot show what
+  that costs, because its kept code is 27 KB in all. A game's would be one to two megabytes,
+  and what that does to the processor's caches is not measured.
+- Calls whose target the data chooses gain little on the real processor (9% on B).
 - Up to 12 homes for whole numbers and 16 for floating point, chosen for the whole piece.
 - The prover and the maker run on a computer.
 

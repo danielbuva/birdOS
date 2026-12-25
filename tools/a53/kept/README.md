@@ -1,6 +1,6 @@
 # Kept code: the laboratory
 
-**An experiment on a computer. In no build, on no unit.** What it is for and what it found:
+**An experiment. In no build, installed on no unit; timed once on handheld B with the test disc.** What it is for and what it found:
 [docs/KEPT_CODE.md](../../../docs/KEPT_CODE.md). This page says how to run it again.
 
 Flycast translates the Dreamcast's code quickly while the game runs. These tools translate the
