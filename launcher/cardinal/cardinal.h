@@ -70,8 +70,10 @@ static void cd_round(u32 *px, int r) {
         int d = y < r ? r - y : CH - 1 - y < r ? y - (CH - 1 - r) : 0;
         int in = 0;
         while (d && (r - in) * (r - in) + d * d > r * r + r) in++;
-        for (int x = 0; x < CW; x++)
-            px[y * CW + x] = x < in || x >= CW - in ? 0U : px[y * CW + x] | 0xff000000U;
+        u32 *row = px + y * CW;
+        for (int x = 0; x < in; x++) row[x] = 0U;
+        for (int x = in; x < CW - in; x++) row[x] |= 0xff000000U;
+        for (int x = CW - in; x < CW; x++) row[x] = 0U;
     }
 }
 
@@ -313,6 +315,42 @@ static void cd_room(u32 hue) {
  * mirror: the few lines under it in the floor. */
 struct cd_hole { int x0, x1, y0, y1; }; /* what a nearer card will cover */
 
+/* The visible part of a row. Separate the fixed nearest-sample path
+ * from the narrow band that may require four samples. */
+static inline __attribute__((always_inline)) void cd_stand_span(
+        const struct cd_slot *slot, u32 *out, int from, int till, int y16,
+        const int *top16, const int *step, const int *column,
+        u32 dim, u32 haze, u32 share, int nearest) {
+    u32 keep = 256U - dim, rb = (haze & 0xff00ffU) * dim, g = (haze & 0x00ff00U) * dim;
+    for (int x = from; x < till; x++) {
+        int d = y16 - top16[x];
+        if (d < 0) continue;
+        u32 v = (u32)(((u64)(u32)d * (u32)step[x]) >> 16);
+        if (v >= (u32)CH << 16) continue;
+        u32 u = (u32)column[x], p;
+        if (nearest || v >= (u32)CBAND << 16) {
+            p = slot->px[(v >> 16) * CW + ((u + 32768U) >> 16)];
+            if (!p) continue;
+        } else {
+            u32 iv = v >> 16, iu = u >> 16;
+            const u32 *a = slot->px + iv * CW + iu;
+            u32 right = iu + 1U < CW, down = iv + 1U < CH ? CW : 0U;
+            u32 fu = (u >> 8) & 255U, fv = (v >> 8) & 255U;
+            if (!a[0] || !a[right] || !a[down] || !a[down + right]) {
+                p = a[0];
+                if (!p) continue;
+            } else {
+                p = ink_mix(ink_mix(a[0] & 0xffffffU, a[right] & 0xffffffU, fu),
+                            ink_mix(a[down] & 0xffffffU, a[down + right] & 0xffffffU, fu), fv);
+            }
+        }
+        p &= 0xffffffU;
+        if (dim) p = (((p & 0xff00ffU) * keep + rb) >> 8 & 0xff00ffU) |
+                     (((p & 0x00ff00U) * keep + g) >> 8 & 0x00ff00U);
+        out[x] = share >= 256U ? p : ink_mix(out[x], p, share);
+    }
+}
+
 static void cd_stand(const struct cd_slot *slot, float cx, float foot, float s, u32 dim, u32 haze,
                      u32 see, int rough, int mirror, const struct cd_hole *hole) {
     float wide = (float)CW * s * 0.965f;
@@ -349,38 +387,20 @@ static void cd_stand(const struct cd_slot *slot, float cx, float foot, float s, 
         }
         int y16 = (at << 16) + 32768;
         u32 *out = ink_to + y * INK_SW;
-        /* The row, but for the piece a nearer card covers. */
-        int skip = hole && y >= hole->y0 && y < hole->y1;
-        for (int x = from; x < till; x++) {
-            if (skip && x >= hole->x0 && x < hole->x1) {
-                x = hole->x1 - 1;
-                continue;
-            }
-            int d = y16 - top16[x];
-            if (d < 0) continue;
-            u32 v = (u32)(((u64)(u32)d * (u32)step[x]) >> 16);
-            if (v >= (u32)CH << 16) continue;
-            u32 u = (u32)column[x], p;
-            /* Mixed only where a name is read on a card further back. */
-            if (rough || mirror || s == 1.0f || v >= (u32)CBAND << 16) {
-                p = slot->px[(v >> 16) * CW + ((u + 32768U) >> 16)];
-                if (!p) continue;
-            } else {
-                u32 iv = v >> 16, iu = u >> 16;
-                const u32 *a = slot->px + iv * CW + iu;
-                u32 right = iu + 1U < CW, down = iv + 1U < CH ? CW : 0U;
-                u32 fu = (u >> 8) & 255U, fv = (v >> 8) & 255U;
-                if (!a[0] || !a[right] || !a[down] || !a[down + right]) {
-                    p = a[0];
-                    if (!p) continue;
-                } else {
-                    p = ink_mix(ink_mix(a[0] & 0xffffffU, a[right] & 0xffffffU, fu),
-                                ink_mix(a[down] & 0xffffffU, a[down + right] & 0xffffffU, fu), fv);
-                }
-            }
-            p &= 0xffffffU;
-            if (dim) p = ink_mix(p, haze, dim);
-            out[x] = share >= 256U ? p : ink_mix(out[x], p, share);
+        /* Clip the covered middle once, not at every visible pixel. */
+        int left_end = till, right_start = till;
+        if (hole && hole->x0 < hole->x1 && y >= hole->y0 && y < hole->y1) {
+            left_end = hole->x0 < till ? hole->x0 : till;
+            if (left_end < from) left_end = from;
+            right_start = hole->x1 > from ? hole->x1 : from;
+        }
+        int nearest = rough || mirror || s == 1.0f;
+        if (nearest) {
+            cd_stand_span(slot, out, from, left_end, y16, top16, step, column, dim, haze, share, 1);
+            cd_stand_span(slot, out, right_start, till, y16, top16, step, column, dim, haze, share, 1);
+        } else {
+            cd_stand_span(slot, out, from, left_end, y16, top16, step, column, dim, haze, share, 0);
+            cd_stand_span(slot, out, right_start, till, y16, top16, step, column, dim, haze, share, 0);
         }
     }
 }
