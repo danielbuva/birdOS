@@ -186,10 +186,14 @@ def main(release_dir):
             name, title, on = found[selected]
             if on:
                 delete(screen, release_dir, name, title)
-            elif screen.confirm(f"ADD {title.upper()}?", "It comes from the update file on the card."):
+            elif screen.confirm(f"ADD {title.upper()}?", "It comes from the update file on the card." +
+                                (" PortMaster comes with it." if name == "compat32" else "")):
                 if change(screen, release_dir, "add", name, title):
-                    for extra in WITH.get(name, ()):
-                        run_part(release_dir, "add", extra)
+                    here = {row[0] for row in found}    # not every build has both
+                    failed = [e for e in WITH.get(name, ()) if e in here and run_part(release_dir, "add", e)[0]]
+                    if failed:
+                        screen.tell("PART OF IT IS MISSING",
+                                    f"{title} is added, but not all of its data. Add what shows DELETED.")
     finally:
         screen.close()
 
