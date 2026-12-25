@@ -138,7 +138,7 @@ going back (card A); the crash log; the image privacy sweep, once, on a test ima
 | M14 | Testers are told what was never run: the newer screen and the LPDDR3 consoles (512 MB, 1 GB) | Done, in [known problems](#known-problems). No such unit exists here | | Only the hardware can prove they work | No |
 | M15 | The configurator makes the download a person chose (dani, 2026-12-22) | Works in host tests. No build with parts ran on a handheld; the download is off | Make the birdOS page easy to use | [Steps 3 to 7](CHOICES.md#order-to-build-it) | No |
 | M16 | A few themes (dani, 2026-12-22) | Adding and choosing one is on `main`, on no unit. Styles not picked | dani picks | One look on a handheld | Yes, the pick |
-| M17 | [Apps and the app store](#apps-in-the-alpha) (dani, 2026-12-24) | Store off, no apps key, no app ran on a handheld | Try every app like a tester | Checks A1 to A7, then each listed app once | The key and publishing |
+| M17 | [Apps and the app store](#apps-in-the-alpha) (dani, 2026-12-24) | Store off, nothing signed with the apps key, no app ran on a handheld | Try every app like a tester | Checks A1 to A7, then each listed app once | The key and publishing |
 | M18 | Our quail and the name birdOS are not someone else's | 24 December, web search: no quail like ours turned up. The US register has no BIRDOS and no live BIRD OS; Bird Rides holds BIRD there for software (class 9, serial 88120346), as do others. The name is used by others: Bird, the scooter company, calls its own operating system [Bird OS](https://techcrunch.com/2021/05/27/next-gen-bird-three-scooter-comes-with-bigger-battery-and-better-software/) (2021); there are small projects called [BirdOS](https://sourceforge.net/projects/birdos/), [Bird OS](https://sourceforge.net/projects/birdoperatingsystem/) and [birdos](https://github.com/fospesoftware-eng/birdos) (not looked into). EU and WIPO registers and a search by picture not done: the sites block automated visits | Prepare licenses and source download | By hand: a reverse-image search of `brand/svg/mark.svg`, and birdos in [TMview](https://www.tmdn.org/tmview/) and the [WIPO database](https://branddb.wipo.int/). A lawyer on the name before the public release | Yes, decides about the name and anything close |
 
 M15 to M17 are there because dani asked for them, not because a tester could be harmed without them.
@@ -200,7 +200,7 @@ still switched off. In order:
 
 | Step | Who |
 | --- | --- |
-| Make the apps key and its spare | dani |
+| ~~Make the apps key and its spare~~ Done 2026-12-25. Copy the spare to a place that is not the Mac | dani |
 | Build the alpha with `apps.pub` beside the build's key ([release.sh](../tools/system/release.sh)), so it trusts the packages | A build |
 | Open the store: its `menu.tsv` row from `later` to `open app:store` | One line, once the key exists |
 | Build every package and the list: `tools/apps/release.sh KEY FOLDER` (Docker, about 20 minutes on four cores) | Whoever holds the apps key, so the Mac |

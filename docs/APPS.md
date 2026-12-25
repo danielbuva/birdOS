@@ -278,8 +278,12 @@ list, and no app can replace a file of birdOS. Apps need a signature of their ow
 than birdOS.
 
 **Decided (dani, 2026-12-23):** a separate **apps key**, with a spare, whose public halves are carried in the signed
-build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it. Until then
-the real key is made, shortly before the first app release and only when dani says so, everything uses test keys.
+build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it.
+
+**Made on 2026-12-25 (dani's OK):** the real key and its spare, RSA 3072. [apps.pub](../tools/apps/apps.pub) holds both
+public halves, release first. A build for other people gets that file in its keys folder. The private halves are only on
+dani's Mac, in `~/birdos-keys/apps`, without a passphrase. dani keeps a copy of the spare in another place. Nothing is
+signed with them until dani says so.
 
 **Decided (dani, 2026-12-24):** builds for our own units, from build 20 on, trust one **test apps key**. It lies beside the test
 signing key (`apps.pem`, `apps.pub`), its private half only on the Mac. `release.sh` refuses it in a build for other people.
