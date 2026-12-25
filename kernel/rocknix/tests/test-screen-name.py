@@ -32,6 +32,8 @@ ALLOWED = {
     "kernel/rocknix/stock-root/supervisor.sh": None,
     "kernel/rocknix/provision/handheld.py": None,
     "kernel/rocknix/provision/wireless.py": None,
+    # Tangi's first line in the welcome: the one place that says it (dani).
+    "apps/welcome/welcome.c": ["this is birdOS"],
     # Names other devices and saved pairings know.
     "kernel/rocknix/stock-root/bird-card-mode.sh": ["birdOS", "birdos-"],
     "kernel/rocknix/stock-root/bird-usb-link.sh": ["birdOS", "birdos-"],
