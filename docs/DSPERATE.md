@@ -158,7 +158,10 @@ average is not to be counted on without much deeper work.
 dani asked for this work on 2026-12-25: DraStic is the baseline to beat. The
 patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
 `dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
-have them. **Not timed on a handheld yet.**
+have them. **Not timed on a handheld yet.** The first version crashed on B: a
+list of fault places had room for 4 and a transfer of 9 to 15 registers wrote 8. Emulated
+runs had not shown it, so [check-translator.sh](../tools/dsperate/check-translator.sh)
+now runs the same random programs with bounds checks inside the translator.
 
 | Patch | What it replaces | Checked (emulated) |
 | --- | --- | --- |

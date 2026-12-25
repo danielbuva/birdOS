@@ -28,9 +28,18 @@ index b10b24f1..c05c8e28 100644
    void ldr_w_reg(u32 rt, u32 xn, u32 rm, bool x = false, bool scale = false)   { ldst_reg(0xB8600800u, rt, xn, rm, x, scale); }
    void str_w_reg(u32 rt, u32 xn, u32 rm, bool x = false, bool scale = false)   { ldst_reg(0xB8200800u, rt, xn, rm, x, scale); }
 diff --git a/src/core/cpu/jit/a64/translate.cpp b/src/core/cpu/jit/a64/translate.cpp
-index 8f160b7b..21f043e0 100644
+index 8f160b7b..d4004f72 100644
 --- a/src/core/cpu/jit/a64/translate.cpp
 +++ b/src/core/cpu/jit/a64/translate.cpp
+@@ -402,7 +402,7 @@ private:
+   // Fastmem sites; resume_cold is cold-relative until finish().
+   struct FmSiteRel { u32 fault; u32 patch; u32 resume_cold; u64 guest; };
+   std::vector<FmSiteRel> fm_sites_;
+-  u32 fm_faults_[4] = {};
++  u32 fm_faults_[8] = {};   // a block transfer makes up to eight accesses, two registers each
+   u32 fm_nfaults_ = 0;
+   static std::vector<Instr>& scratch_instrs() { static thread_local std::vector<Instr> v; return v; }
+   static std::vector<Fix>& scratch_fixes() { static thread_local std::vector<Fix> v; return v; }
 @@ -562,10 +562,20 @@ private:
      pending_ += c;
    }
@@ -54,6 +63,15 @@ index 8f160b7b..21f043e0 100644
    void emit_budget_check(u32 exit_key) {
      assert(!in_cold());
      const size_t t = hot_.tbnz_fwd(R_BUDGET, 31);
+@@ -801,7 +811,7 @@ private:
+   // ---- fastmem ----
+   bool fm_fast() const { return jc_.fastmem && !rt().fm_is_slow(fm_key(a9_, pc_, thumb_)); }
+   size_t fm_base() { const size_t at = hot_.size(); hot_.mov(SCRATCH3, R_PT, true); return at; }
+-  void fm_fault_here() { fm_faults_[fm_nfaults_++] = static_cast<u32>(hot_.size()); }
++  void fm_fault_here() { assert(fm_nfaults_ < std::size(fm_faults_)); fm_faults_[fm_nfaults_++] = static_cast<u32>(hot_.size()); }
+   // Cold walk for `patch`: x3 = host base for w1, then resume at patch + 4.
+   // fail_to == ~0 returns the failure branches unbound. pre_resume_align re-derives w2.
+   FailList fm_cold_walk(size_t patch, bool store, size_t fail_to, bool pre_resume_align) {
 @@ -1224,6 +1234,386 @@ private:
      if (dst == SCRATCH7) { if (pre) e().mov(SCRATCH1, SCRATCH7); else e().mov(SCRATCH1, hb); }
    }
