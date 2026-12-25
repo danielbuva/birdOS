@@ -970,8 +970,10 @@ static bool poweroff(enum policy policy, struct settings s)
         note = note && !exists(SESSION) && saves_complete();
         if (note)
             leave_note(game);
+        /* bird-init may end us before systemctl has answered: a SIGTERM
+         * here is the switch-off itself, so nothing is taken back. */
         if ((off || (!hdmi() && !protected(policy))) && !waking() &&
-            !run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target")) {
+            (!run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target") || interrupted)) {
             if (empty)
                 touch(GOING);
             return true;
