@@ -1168,10 +1168,12 @@ Ports may bring X11 or probe the display, so they still wait for the panel.
 Build the kiosk and `bird-scope` together: an older kiosk ignores the socket.
 
 `start_ppsspp.sh` rewrites the same lines of `ppsspp.ini`
-on each launch. The owner only compares them, and declines when one differs
-or when `system.cfg` sets any PSP, performance, achievement, cloud backup or
-Bluetooth option (Bluetooth [can go](../../docs/BLUETOOTH.md#hooks-for-bird-init)). The script handles that launch, so the first PSP game on a
-new card always goes through it.
+on each launch. The owner does it too, once, when one differs, and copies the
+settings for the first PSP game on a card ([bird-psp-ready.h](bird-psp-ready.h)). It
+declines when `system.cfg` sets any PSP, performance, achievement, cloud backup or
+Bluetooth option (Bluetooth [can go](../../docs/BLUETOOTH.md#hooks-for-bird-init)). The script handles that launch, and such
+a game keeps no place when it is left. Up to build 20 that was so for the first
+PSP game on every card.
 
 DraStic runs [start_drastic.sh](start_drastic.sh) inside the scope. The owner
 supplies the environment and settings path, so the starter skips

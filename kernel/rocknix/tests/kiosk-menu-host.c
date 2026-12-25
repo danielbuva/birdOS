@@ -131,11 +131,7 @@ int main(void) {
 	unsigned seen = 0;
 	new_game();
 
-	/* Off, no game's name, no window, no plane: the game never stays still. */
-	unlink("on");
-	game_menu_open(&k, false);
-	assert(!k.menu_pid && access("menu-pick", F_OK));
-	fclose(fopen("on", "w"));
+	/* No window, no plane: the game never stays still. */
 	seat.keyboard_state.focused_surface = NULL;
 	game_menu_open(&k, false);
 	assert(!k.menu_pid);

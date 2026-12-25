@@ -3,9 +3,9 @@
 dani, 2026-12-24: Menu opens one birdOS menu in every game instead of the emulator's own. It offers
 everything the emulator's menu had, and what birdOS adds: song, guide, notes, the last 30 seconds.
 
-**State: written for RetroArch, PSP, DS and ports. RetroArch's half was tried with the real RetroArch on a computer,
-[the others](#psp-ds-and-ports) only by host tests. In no build, on no unit, and off** until C has run it: it works only while
-`/run/bird/game-menu` exists (one start).
+**State: written for RetroArch, PSP, DS and ports. RetroArch's half ran on C with build 20 (2026-12-25, below).
+[The others](#psp-ds-and-ports) had only host tests. On for 21, with no switch.** Off in 20, where it works only while
+`/run/bird/game-menu` exists (one start). To take it out again, revert the commit that removed that file.
 
 ## Buttons in a game
 
@@ -24,8 +24,8 @@ Menu + Y showed RetroArch's speed before. With this menu that has a row of its o
 
 ## How it works
 
-1. `bird-fixed-controls` is woken by every press of Menu already. It looks whether the trial file is there, and only
-   then asks the kernel for all buttons, until Menu is let go. It tells whoever shows the game (`/run/bird/osd-target`).
+1. `bird-fixed-controls` is woken by every press of Menu already. It asks
+   the kernel for all buttons then, until Menu is let go. It tells whoever shows the game (`/run/bird/osd-target`).
 2. That program, the **host**, finishes its picture, stops the sound and waits. RetroArch does this in its main loop
    between two frames ([`bird-menu.h`](../tools/system/bird-menu.h)). A save that is being written goes on.
 3. It starts **`/usr/bin/bird-game-menu`** ([`apps/game-menu`](../apps/game-menu/game-menu.c)) and lends it a
@@ -115,14 +115,27 @@ The performance row, Keep this song and undo are RetroArch's only.
 
 | Where | What |
 | --- | --- |
-| Host tests | `test-game-menu.py` (rows, picks, lock, quit, look, guide), `test-bird-frame.py` (plane), `test-fixed-controls-c.sh` (tap, chords, nothing without the file) |
+| Host tests | `test-game-menu.py` (rows, picks, lock, quit, look, guide), `test-bird-frame.py` (plane), `test-fixed-controls-c.sh` (tap, chords) |
 | The real RetroArch on a PC, a small test core, memory in place of the plane | Freeze and go on, save, load, undo, three slots, restart, all settings and back, guide, power off with the menu open and with a hung menu, a killed menu, 60 times in a row, threaded video. Repeated by hand, no test in the repo |
 | PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. DraStic's wrapper by hand with SDL and pretended buttons. PPSSPP's changed file compiles on a PC, the program was not built |
 | Not at all yet | The plane, sound and buttons of a handheld, and any time |
 
+## On C with build 20
+
+2026-12-25, 88 visits in five games, buttons sent over USB, every picture looked at. No crash, no lost save, no stuck button,
+nothing left over. The menu was whole, centered and readable, all rows with their help.
+
+| | Game Boy | SNES | N64 | PlayStation | GBA |
+| --- | --- | --- | --- | --- | --- |
+| Press to menu, middle and worst, ms | 54, 65 | 54, 64 | 54, 62 | 87, 100 | 88, 99 |
+
+Closing takes 16 ms, and the game's next picture comes after 34 ms (a game with 30 pictures a second: 50). Save in place 1,
+play on, load, undo, Quit and start again: all four games tried went on where they were. Quit takes 181 ms, N64 393 ms.
+The old button pairs did what they did. Switched on and not opened, the menu [costs nothing](PERFORMANCE_DISPLAY.md#on-c-with-build-20).
+
 ## On a handheld
 
-On C, with the next RetroArch build and `touch /run/bird/game-menu`.
+On C with 21. On 20, `touch /run/bird/game-menu` first.
 [visits.py and late.py](../tools/a53/gaming-trial/README.md#what-each-one-does) do GM1 to GM3, GM6 and GM8 without hands.
 
 - **GM1** Tap Menu in a GB, GBA, SNES, PS1 and N64 game: the menu is in the middle, whole, with the still game around it. Film it: time from the press to the menu.

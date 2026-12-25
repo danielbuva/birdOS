@@ -71,19 +71,16 @@ has_header() { [ "$(od -An -c -j4 -N8 "$1" | tr -d ' ')" = eGON.BT0 ]; }
 
 # For a card without a loader, as a write that was cut short leaves it: the
 # newest whole backup beside the image, or the one that was named.
-earlier_backup() {
+earlier_backup() { # newest, or "first"
 	found=
 	for old in "$(dirname "$FILE")"/uboot-backup-*.bin ${BIRD_UBOOT_BACKUP:+"$BIRD_UBOOT_BACKUP"}; do
-		[ -f "$old" ] && [ "$(bytes "$old")" -eq $((AREA_SECTORS * SECTOR)) ] && has_header "$old" && found=$old
+		[ -f "$old" ] && [ "$(bytes "$old")" -eq $((AREA_SECTORS * SECTOR)) ] && has_header "$old" || continue
+		found=$old
+		[ "${1:-}" != first ] || break
 	done
 	echo "$found"
 }
 
-first_backup() {
-	for old in "$(dirname "$FILE")"/uboot-backup-*.bin; do
-		[ ! -f "$old" ] || { echo "$old"; return; }
-	done
-}
 
 read_area() { dd if="$DEV" of="$1" bs=$SECTOR skip=$OFFSET_SECTORS count=$AREA_SECTORS 2>/dev/null; }
 
@@ -148,7 +145,7 @@ finished() {
 	command -v devmem >/dev/null 2>&1 || return 0    # a Mac
 	case $(devmem 0x07000118) in
 	0x42534600) ;;
-	0x425346??) fail "this start still counts as unfinished; nothing written" ;;
+	0x425346??) return 1 ;;
 	esac
 }
 
@@ -163,7 +160,11 @@ write_area() {
 	ahead=no old=no
 	copy_header "$1" && ahead=yes
 	copy_header "$TMP/area" && old=yes
-	alone "$TMP/area" && [ $ahead = yes ] && finished
+	if alone "$TMP/area" && ! finished; then
+		[ $ahead = no ] || fail "this start still counts as unfinished; nothing written"
+		# The way back is never refused.
+		say "warning: this start still counts as unfinished. If power is lost during this write, the next start may find no U-Boot"
+	fi
 	if [ $ahead = no ] && has_header "$TMP/area" && locked "$TMP/area" && [ "$count" -gt $COPY ] && ! holds "$1" 0 $COPY; then
 		# The way back. A cut may have left no copy or an odd one: the card's own front once more, to start until the old one is there.
 		dd if="$TMP/area" of="$TMP/again" bs=$SECTOR seek=$COPY count=$COPY 2>/dev/null
@@ -239,7 +240,7 @@ write)
 	[ "$(bytes "$TMP/area")" -eq $((AREA_SECTORS * SECTOR)) ] || fail "short backup read"
 	if has_header "$TMP/area"; then
 		[ ! -e "$BACKUP" ] || fail "$BACKUP exists"
-		first=$(first_backup)
+		first=$(earlier_backup first)
 		cp "$TMP/area" "$BACKUP"
 		say "backup of the current U-Boot: $BACKUP"
 	else
