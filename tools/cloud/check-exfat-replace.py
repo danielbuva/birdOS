@@ -15,6 +15,9 @@ before each save, and 100 at once, must not have its name back on blocks that ar
 name it had before it was moved or renamed and then deleted. When the card refuses such a block, one fsync says so and
 the next ones go through. Other renames over a file
 (to another folder, not synced, empty, other lengths and case) only have to work.
+What is deleted or cut off has to be free space at once, also on a full card, and to be
+free on the card 50 seconds later without any sync. After six programs at once, and after
+every clean end, each block is one file's or free.
 Needs qemu-system-aarch64, an AArch64 C compiler and exfatprogs.
 """
 import argparse
@@ -35,10 +38,6 @@ writes = importlib.import_module("check-update-writes")
 HERE = Path(__file__).parent
 FOLDERS, SIZE, CARD = 24, 40000, 64 << 20
 NAME = "Pocket Adventure (World).srm"
-# A program that empties its own file gives up the old blocks before the name leads to
-# the new ones. No order inside the driver helps it: it has to write beside and rename.
-# Its new bytes can also land in those old blocks while the old name still leads there.
-KNOWN = {"emptied file marked free", "emptied file damaged"}
 
 
 def boot(work, image, card, first, last, log=None, folders=FOLDERS, refuse=None):
@@ -120,6 +119,33 @@ class Volume:
                        total == struct.unpack_from("<H", rows, 2)[0])
             i += 32
 
+    def lost(self):
+        """Clusters marked used that nothing leads to. fsck.exfat 1.2 does not tell."""
+        def chain(at):
+            while 2 <= at < 0xfffffff7:
+                yield at
+                at = struct.unpack_from("<I", self.card, self.fat+4*at)[0]
+
+        def folder(clusters):
+            body = b"".join(bytes(self.card[self.at(c):self.at(c+1)]) for c in clusters)
+            self.entries(body)
+            for i in range(0, len(body), 32):
+                if not body[i]:
+                    break
+                if body[i] in (0x81, 0x82):  # The bitmap itself, and the table of capitals.
+                    first, size = struct.unpack_from("<IQ", body, i+20)
+                    owned.update(self.blocks(first, size, body[i] == 0x81)[0])
+                if body[i] == 0x85:
+                    first, size = struct.unpack_from("<IQ", body, i+52)
+                    clusters = self.blocks(first, size, body[i+33] & 2)[0] if size else []
+                    owned.update(clusters)
+                    if body[i+4] & 0x10:
+                        folder(clusters)
+        owned = set(chain(self.root))
+        folder(list(owned))
+        used = {8*k+b+2 for k, byte in enumerate(self.bitmap) for b in range(8) if byte >> b & 1}
+        return len(used-owned), len(owned-used)
+
     def saves(self):
         """{folder: [fault, ...]} and {folder: version}"""
         top = self.entries(self.body(self.root, self.cluster, True)[0])
@@ -182,7 +208,7 @@ def judged(image, log, part, parts):
                 counts[fault] += 1
                 ordered[fault] += inorder
                 case = fault, folder % 2, folder//2 % 6
-                if case not in worst and fault not in KNOWN:
+                if case not in worst:
                     worst[case] = name, folder, bytes(now)
     for first, window in writes.windows(log):
         base = [(at, bytes(now[at:at+len(body)])) for at, body in window]
@@ -201,6 +227,13 @@ def judged(image, log, part, parts):
         for entry in window:
             write(*entry)
     return counts, ordered, worst, sum(1 for k in range(1, count+1) if k % parts == part)
+
+
+def whole(card):
+    """After a clean end: fsck finds nothing, and every cluster is one file's or free."""
+    checked = subprocess.run(["fsck.exfat", "-n", card], capture_output=True, text=True)
+    lost = Volume(memoryview(card.read_bytes())).lost()
+    assert not checked.returncode and lost == (0, 0), f"{lost}\n{checked.stdout}{checked.stderr}"
 
 
 def main():
@@ -225,8 +258,20 @@ def main():
         shutil.copy(image, card)
         found, text = boot(work, options.image, card, 6, 5)  # The other renames, and no replacement.
         assert found == dict.fromkeys(range(FOLDERS), 0), text[-3000:]
-        checked = subprocess.run(["fsck.exfat", "-n", card], capture_output=True, text=True)
-        assert not checked.returncode, checked.stdout+checked.stderr
+        whole(card)
+        def alone(job):
+            first, last, said = job
+            one = work/f"card-{first}"
+            shutil.copy(image, one)
+            _, text = boot(work, options.image, one, first, last)
+            assert "BIRD_FAIL" not in text and said in text, text[-3000:]
+            if first != 9:
+                whole(one)
+                return None
+            card = Volume(memoryview(one.read_bytes()))
+            return card.saves()[0], card.lost()
+        apart = ThreadPoolExecutor(3)
+        others = apart.map(alone, [(8, 0, "FULL ok"), (9, 0, "FORGOTTEN ok"), (10, 40, "CROWD")])
         shutil.copy(image, card)
         name = image.read_bytes().index("Deleted 1.gba".encode("utf-16-le"))  # In the first folder.
         _, text = boot(work, options.image, card, 7, 0, refuse=name // 512)
@@ -235,10 +280,10 @@ def main():
         later = refused[1] != "8"  # Four saves, the first one the high bit.
         print("FAIL" if later else "ok", f"a refused block fails the next save and no later one: {int(refused[1]):04b}")
         shutil.copy(image, card)
+        shutil.copy(image, card)
         found, text = boot(work, options.image, card, 1, 2, log)
         assert found == dict.fromkeys(range(FOLDERS), 2), text[-3000:]
-        checked = subprocess.run(["fsck.exfat", "-n", card], capture_output=True, text=True)
-        assert not checked.returncode, checked.stdout+checked.stderr
+        whole(card)
 
         counts, ordered, worst, count = Counter(), Counter(), {}, 0
         with ProcessPoolExecutor() as pool:
@@ -252,9 +297,8 @@ def main():
         print(f"{count} cards after {len(flat)} writes, {FOLDERS} saves on each, replaced twice")
         for fault in ("missing", "twice", "marked free", "new file marked free", "damaged", "checksum",
                       "deleted file back, marked free", "deleted file back on blocks of another",
-                      "emptied file still empty", *sorted(KNOWN)):
-            said = "known" if fault in KNOWN else "FAIL"
-            print(said if counts[fault] else "ok", f"{fault}: {counts[fault]}, of them {ordered[fault]} with every write in order")
+                      "emptied file still empty", "emptied file damaged", "emptied file marked free"):
+            print("FAIL" if counts[fault] else "ok", f"{fault}: {counts[fault]}, of them {ordered[fault]} with every write in order")
 
         def go_on(job):
             (fault, *_), (name, folder, body) = job
@@ -270,8 +314,15 @@ def main():
                     bad += 1
                     print(f"FAIL {fault} in folder {folder} after write {name}: three saves later it holds {version}, not 5",
                           re.findall("BIRD_FAIL.*|exFAT-fs.*", text)[:2])
+        next(others)
+        print("ok what is deleted or cut off is free space at once on a full card")
+        faults, lost = next(others)
+        late = any(set(f) - {"emptied file still empty"} for f in faults.values()) or lost != (0, 0)
+        print("FAIL" if late else "ok", f"a cut 50 seconds after a delete without a sync: {faults[0]}, clusters lost and shared {lost}")
+        next(others)
+        print("ok no cluster is lost after six programs at once")
         print("FAIL" if bad else "ok", f"{bad} of {len(worst)} such cards end with another save than the last one")
-        sys.exit(1 if counts.keys() - KNOWN or bad or later else print("PASS"))
+        sys.exit(1 if counts or bad or later or late else print("PASS"))
 
 
 if __name__ == "__main__":

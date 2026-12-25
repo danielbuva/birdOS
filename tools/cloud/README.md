@@ -577,7 +577,7 @@ of the folder. IMAGE is the Linux of the [update checks](#update-writes) with th
 driver under test. 24 folders hold a save behind 6 to 17 other files, half of them with a hole
 before it, and each save is replaced twice. The host then builds every card with up to two writes
 since the last flush missing. The save has to be there once, whole, old or new, on blocks marked
-used. The worst cards go on in the guest with three more saves. Under a minute. Result (guest, Linux
+used. The worst cards go on in the guest with three more saves. About a minute. Result (guest, Linux
 7.0.11, 2026-12-24; in brackets with every write in order, as cards without a write cache store them):
 
 | Driver | Cards | No save of the name | Two of them | On blocks marked free | A new file on such blocks | Later saves, then an older one is read |
@@ -610,28 +610,32 @@ without a write more. A file that never gets an `fsync`, or whose entry Linux wr
 | The first version, for some hours on `main`: the emptied entry went first too | 3,342 | 0 | **204 (101)** | 96 (3) |
 | exfat-new-file.patch | 3,092 | 0 | 0 | 108 (55) |
 
-The last column has no cure in the driver, nor has a mix of old and new bytes: the new ones can land in the blocks just
-given up while the old name still leads there (8 cards, 4 in order, with every version). Such a program has to write beside its file and rename, as ours do.
+The last column, and a mix of old and new bytes (8 cards, 4 in order, with each of these versions), are gone with the patch below. One
+thing no driver can do: a cut after the file was emptied and before its new content is written leaves it empty. Such a
+program has to write beside its file and rename, as ours do.
 
 **A file deleted just before a save** (`Deleted 1.gba`, 48 times, and 100 more at once; and 48 that were moved,
 renamed or replaced without a sync first, 16 of each). Its freed blocks reached the card
 before its name went, so a cut could bring the name back on free blocks. It harms when another file got the blocks and the
 returned one is then deleted or written over, for example a state slot that came back: that frees the other file's blocks.
-[exfat-deleted-name.patch](../system/exfat-deleted-name.patch) writes the folder's block before the map:
+[exfat-deleted-name.patch](../system/exfat-deleted-name.patch) frees the blocks only when the changed entry is on the card.
+Every `fsync` and `sync` writes all entries anyway, so it needs no order of its own: the blocks follow in the background,
+or after 40 seconds when nothing is synced. (Guest, 2026-12-25; without the patch first, last the one in the recipe.)
 
-| Driver | Card writes | Name back, blocks marked free | Name back, blocks already another file's |
-| --- | --- | --- | --- |
-| with exfat-new-file.patch | 790 | 1,376 (374) | 4 (2) |
-| with the first exfat-deleted-name.patch, which did not know of renames (4d9297d2, in no build) | 845 | 84 (68) | 0 |
-| with exfat-deleted-name.patch | 845 | 0 | 0 |
+| Driver | Card writes | Name back, blocks marked free | Name back, blocks already another file's | Emptied file on blocks marked free, or damaged |
+| --- | --- | --- | --- | --- |
+| with exfat-new-file.patch | 790 | 1,376 (374) | 4 (2) | yes, see above |
+| its first form, which wrote the folder's block before the map (c9b91de7, in no build) | 845 | 0 | 0 | the same |
+| exfat-deleted-name.patch | 717 | 0 | 0 | 0 |
 
-A renamed file keeps the place of its old name in memory and the driver writes that block only once the file is deleted. Writing it
-at the rename could take the old name off the card before the new one is there. The check also has the card refuse the
-block of a deleted name once: the next save says so and the three after it go through. With the first version all four failed.
+The first form was timed on A from memory (14 starts, medians): the same small save again took 50 ms instead of 18, 100 deletes 29 ms
+instead of 7. This one waits for nothing. It writes less because a replaced save's blocks go with the next save's.
 
-The 55 writes more are the price where a save and a delete just before it share 512 bytes of their folder, which
-this check does nearly every time. A save without a delete before it costs nothing. The updater and
-the app store take the name off, sync, and free the blocks then, with any driver.
+- **What a cut costs now:** the blocks of files deleted since the last sync stay marked used until a disk check. `fsck.exfat` 1.2 says nothing about
+  them, so the check counts them itself: after a clean end, and after six programs that write, empty, cut, rename, delete and sync at once for 40 seconds, none is lost.
+- **A full card:** deleted files count as free space at once, and the writer that needs them puts the names on the card first.
+- **A refused block:** the check has the card refuse the block of a deleted name once. The next save says so, the three after it go through, and those blocks stay used.
+- **A sync or power off** right after a delete takes one step more, first the names and then the map.
 
 **A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card
 of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.

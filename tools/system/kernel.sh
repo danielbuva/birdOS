@@ -164,8 +164,8 @@ recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
 recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 # One while a new file was synced could leave it on blocks that the next file gets too.
 recipe_patch "$recipe/exfat-new-file.patch" -p1 --fuzz=0
-# One after a file was deleted could bring its name back on such blocks. Off until A has
-# timed it against a kernel without (docs/HANDHELD_CHECKS.md, P4b).
+# One after a file was deleted or emptied could bring its name back on such blocks. Off until
+# A has timed its second form against a kernel without (docs/HANDHELD_CHECKS.md, P4b).
 deleted_names=0
 [ "$deleted_names" = 0 ] || recipe_patch "$recipe/exfat-deleted-name.patch" -p1 --fuzz=0
 # Looking at a folder on the data partition reads 4 KB first, not 128 (docs/SD_CARD.md#folders-on-the-data-partition).

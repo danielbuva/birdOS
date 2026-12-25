@@ -1,5 +1,7 @@
 /* The guest of check-exfat-replace.py: replaces saves the way bird-save.h does. */
+#define _GNU_SOURCE
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,6 +9,9 @@
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define NAME "Pocket Adventure (World).srm"
@@ -121,6 +126,90 @@ static void refused(void)
     end(NULL);
 }
 
+/* What was deleted or cut off is free space at once, also on a full card without a sync. */
+static long space(void)
+{
+    struct statvfs v;
+    if (statvfs("/card", &v))
+        end("statvfs");
+    return (long)(v.f_bavail * (v.f_bsize >> 10));
+}
+
+static void full(void)
+{
+    static char block[1 << 20];
+    long before = space();
+    for (int i = 0; i < 6; i++) {
+        long got = 0;
+        ssize_t n;
+        int fd = open("/card/Fills it", O_RDWR | O_CREAT | O_TRUNC, 0644);
+        if (fd < 0)
+            end("open on a full card");
+        while ((n = write(fd, block, sizeof block)) > 0)
+            got += n >> 10;
+        if (errno != ENOSPC || space() || got != before)
+            end("a full card holds less than before");
+        if (i & 1 && (ftruncate(fd, 3 << 20) || space() != before - (3 << 10) || lseek(fd, 0, SEEK_END) < 0 ||
+                      write(fd, block, sizeof block) != sizeof block || (i == 3 && fsync(fd))))
+            end("cut shorter");
+        if (close(fd) || (i % 3 == 2 && unlink("/card/Fills it")) || (i % 3 == 2 && space() != before))
+            end("delete on a full card");
+    }
+    if (space() != before)
+        end("space is gone");
+    printf("FULL ok\n");
+    end(NULL);
+}
+
+/* Nothing is synced after a delete, and the power goes long after it. */
+static void forgotten(void)
+{
+    int dir = open("/card/0", O_RDONLY | O_DIRECTORY);
+    if (dir < 0 || unlinkat(dir, old(1), 0) || close(openat(dir, "Settings.ini", O_WRONLY | O_TRUNC)))
+        end("delete");
+    sleep(50);
+    printf("FORGOTTEN ok\n");
+    fflush(stdout);
+    reboot(RB_POWER_OFF);
+}
+
+/* Several programs write, empty, cut, rename, delete and sync at once. */
+static void crowd(int seconds)
+{
+    time_t until = time(NULL) + seconds;
+    for (int k = 0; k < 6; k++)
+        if (!fork()) {
+            char name[64], other[64];
+            long rounds = 0;
+            srand((unsigned)k);
+            for (; time(NULL) < until; rounds++) {
+                snprintf(name, sizeof name, "/card/%d/crowd %d", k / 2, rand() % 12);
+                snprintf(other, sizeof other, "/card/%d/crowd %d", rand() % 3, rand() % 12);
+                int fd = open(name, O_RDWR | O_CREAT | (rand() % 2 ? O_TRUNC : 0), 0644);
+                if (fd >= 0 && (write(fd, body, (size_t)(rand() % SIZE)) < 0 || ftruncate(fd, rand() % SIZE)))
+                    end("crowd");
+                if (fd >= 0 && !(rand() % 4) && fsync(fd))
+                    end("crowd's fsync");
+                if (fd >= 0 && !(rand() % 40) && syncfs(fd))
+                    end("crowd's sync");
+                close(fd);
+                if (rand() % 2)
+                    rename(name, other);
+                if (rand() % 2)
+                    unlink(other);
+                if (!k && !(rand() % 60) && mount(NULL, "/card", NULL, MS_REMOUNT | MS_NOATIME, NULL))
+                    end("remount");
+                space();
+            }
+            printf("CROWD %d: %ld rounds\n", k, rounds);
+            fflush(stdout);
+            _exit(0);
+        }
+    while (wait(NULL) > 0)
+        ;
+    end(umount("/card") ? "umount after the crowd" : NULL);
+}
+
 static int version(int dir)
 {
     int fd = openat(dir, NAME, O_RDONLY);
@@ -194,6 +283,12 @@ int main(int argc, char **argv)
     card(1);
     if (first == 7)
         refused();
+    if (first == 8)
+        full();
+    if (first == 9)
+        forgotten();
+    if (first == 10)
+        crowd(last);
     for (int n = 0; n < folders; n++) {
         snprintf(path, sizeof path, "/card/%d", n);
         if (!first)  /* A new card. Half of the folders have a hole before the save. */
