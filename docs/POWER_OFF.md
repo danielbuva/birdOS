@@ -61,7 +61,8 @@ for the three drawn so far.
 
 For the menu's own Shutdown `request_poweroff` starts the program beside the chosen menu (`goodbye` in a theme's
 folder) or `/flash/bird/bird-goodbye`, leaves the light on and waits for nothing. No file, as in every build so far,
-and the light goes out at once. So does a theme's folder that is not known within 20 ms. Restart, the sleep timer,
+and the light goes out at once. A theme chosen in the early menu
+whose folder is not known yet gets the plain one. Restart, the sleep timer,
 a held button and the empty battery show nothing new. PID 1 ends the program with everything else.
 
 The picture stays until the kernel puts the panel to sleep (step 10), or only until step 7 with the switch below. How
@@ -72,7 +73,9 @@ in its inventory.
 ## The panel beside the card (off)
 
 With `/run/bird/panel-beside` there, PID 1 darkens the panel once every program has ended (step 7), in a process of its
-own, and waits for it only after the card is put away, at most 1 s. The panel's 120 ms run beside steps 8 and 9, so a
+own, and waits for it only after the card is put away, at most 1 s. A panel still not done then is left to it: PID 1
+does not call `reboot()` itself, which would probably wait behind the same driver, but takes its way past a stuck card
+(a process calls `reboot()`, a forced restart after 5 s, also when a power off was asked for). The panel's 120 ms run beside steps 8 and 9, so a
 power off or restart gets shorter by the time those take, up to 120 ms. It does not depend on the goodbye. The driver
 allows it: its whole power-down, ENTER_SLEEP, the 120 ms, reset and supply off, is done by the one write to
 `fb0/blank` (from the source). `panel-early` (step 10, idea 4) can't give this gain: PID 1 waits for the supervisor's

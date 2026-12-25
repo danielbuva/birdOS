@@ -1047,19 +1047,21 @@ static pid_t panel_sleep(void)
     return panel > 0 ? panel : 0;
 }
 
-/* Only here is it waited for, and not for ever: the kernel's own way out puts
- * a panel to sleep that is still lit. */
-static void panel_asleep(pid_t panel)
+/* Only here is it waited for, and not for ever. False: the driver is still at
+ * it, and reboot() in PID 1 would probably wait behind it for ever. */
+static bool panel_asleep(pid_t panel)
 {
     long long end = now() + PANEL_LIMIT_MS * MS, left;
     sigset_t child;
     sigemptyset(&child);
     sigaddset(&child, SIGCHLD);
-    while (!waitpid(panel, NULL, WNOHANG) && (left = end - now()) > 0) {
+    pid_t ended;
+    while (!(ended = waitpid(panel, NULL, WNOHANG)) && (left = end - now()) > 0) {
         struct timespec wait = { .tv_nsec = left < 100 * MS ? left : 100 * MS };
         sigtimedwait(&child, NULL, &wait);
     }
-    off_mark("panel asleep");
+    off_mark(ended ? "panel asleep" : "panel not asleep");
+    return ended;
 }
 
 /* A card that stopped answering holds whoever waits for it, KILL or not. That
@@ -1089,7 +1091,7 @@ static void finish_shutdown(void)
         done &= wait_for_card(put_second_card_away, SECOND_CARD);
     off_mark("card put away, on to the kernel");
     if (panel)
-        panel_asleep(panel);
+        done &= panel_asleep(panel);
     if (done)
         reboot(shutdown_how);  /* The usual end. */
     /* The kernel's own way out also stops the card first and may never return.

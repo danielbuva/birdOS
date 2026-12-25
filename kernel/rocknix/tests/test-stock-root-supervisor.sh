@@ -1387,14 +1387,15 @@ for action in request_poweroff request_reboot; do
 	(run_shutdown_case "$action"; wait) >/dev/null
 	[ "$(cat "$TMP/bl_power")" = 4 ] && [ ! -e "$TMP/drawn" ]
 done
-# A look's own program beside its menu goes first, also when the folder's name
-# is still on its way from the early menu.
+# A look's own program beside its menu goes first. While the folder's name is
+# still on its way from the early menu it is the plain one, and the line is left
+# for settle_launcher.
 mkdir -p "$TMP/theme"
 printf '#!/bin/sh\necho own >>"%s"\n' "$TMP/drawn" >"$TMP/theme/goodbye"
 chmod +x "$TMP/theme/goodbye"
 for early in 0 1; do
 	reset_shutdown_case
-	rm -f "$TMP/drawn"; goodbye_program "$TMP/goodbye"
+	rm -f "$TMP/drawn" "$TMP/unread"; goodbye_program "$TMP/goodbye"
 	(
 		if [ "$early" = 1 ]; then
 			LAUNCHER=ours OUR_LAUNCHER=ours
@@ -1403,9 +1404,14 @@ for early in 0 1; do
 			LAUNCHER=$TMP/theme/menu OUR_LAUNCHER=ours
 		fi
 		run_shutdown_case request_poweroff menu; wait
+		[ "$early" = 0 ] || { IFS= read -r line <&"$MENU_PROGRAM" && echo "$line" >"$TMP/unread"; }
 	) >/dev/null
 	for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TMP/drawn" ] && break; sleep 0.1; done
-	[ "$(cat "$TMP/drawn")" = own ]
+	if [ "$early" = 1 ]; then
+		[ "$(cat "$TMP/drawn")" = drawn ] && [ "$(cat "$TMP/unread")" = "$TMP/theme/menu" ]
+	else
+		[ "$(cat "$TMP/drawn")" = own ]
+	fi
 done
 
 # A game still open is ended first, as its exit buttons do, and its save is waited

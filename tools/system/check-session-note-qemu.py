@@ -160,9 +160,11 @@ static void init(void)
     must(chdir("/newroot") || mount(".", "/", NULL, MS_MOVE, NULL) || chroot(".") || chdir("/"), "root");
     must(mount("run", "/run", "tmpfs", 0, NULL), "run");
     if (collect) close(open("/run/collect", O_CREAT | O_WRONLY, 0644));
-    if (strstr(cmd, "end=beside")) {
+    if (strstr(cmd, "end=beside") || strstr(cmd, "end=stuckpanel")) {
         mkdir("/run/bird", 0755);
         close(open("/run/bird/panel-beside", O_CREAT | O_WRONLY, 0644));
+        if (strstr(cmd, "end=stuckpanel"))
+            close(open("/run/bird/panel-stuck", O_CREAT | O_WRONLY, 0644));
     }
     execl("/bird-init", "bird-init", (char *)NULL);
 }
@@ -230,7 +232,7 @@ int main(int argc, char **argv)
     if (!strcmp(end, "busy") || !strcmp(end, "slow") || !strcmp(end, "stubborn")) busy(!strcmp(end, "stubborn"));
     if (!strcmp(end, "held")) held();
     if (!strcmp(end, "force")) ctl("--force", "reboot");
-    else if (!strcmp(end, "busy") || !strcmp(end, "slow") || !strcmp(end, "stubborn") || !strcmp(end, "held") || !strcmp(end, "beside")) ctl("--force", "poweroff");
+    else if (!strcmp(end, "busy") || !strcmp(end, "slow") || !strcmp(end, "stubborn") || !strcmp(end, "held") || !strcmp(end, "beside") || !strcmp(end, "stuckpanel")) ctl("--force", "poweroff");
     else if (!strcmp(end, "poweroff")) ctl("--no-block", "poweroff");
     else if (!strcmp(end, "sysrq")) { put("/proc/sys/kernel/sysrq", "1"); put("/proc/sysrq-trigger", "b"); }
     else if (strcmp(end, "cut")) ctl("--no-block", "reboot");
@@ -249,7 +251,7 @@ def build(tmp, modules):
     (tmp / "table.h").write_text(TABLE)
     flags = ["-static", "-Os", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers"]
     # The guest has no panel: the sleep its driver does stands in for it.
-    run(CC, *flags, f'-DBIRD_INIT_TABLE="{tmp / "table.h"}"', "-DPANEL_SLEEP()=usleep(120000)",
+    run(CC, *flags, f'-DBIRD_INIT_TABLE="{tmp / "table.h"}"', '-DPANEL_SLEEP()=usleep(access("/run/bird/panel-stuck", F_OK) ? 120000 : 30000000)',
         "-o", root / "bird-init", HERE / "bird-init.c")
     run(CC, *flags, "-o", root / "bird-crashlog", HERE / "bird-crashlog.c")
     run(CC, "-static", "-Os", "-w", "-o", root / "init", "-x", "c", "-", input=GUEST.encode())
@@ -378,7 +380,7 @@ def main():
                           ("busy", "clean-restart"), ("slow", "clean-restart"), ("stubborn", "clean-restart"),
                           ("cut", "clean-restart"), ("sysrq", "ended-without-shutdown"),
                           ("early", None), ("oops", "ended-without-shutdown"), ("poweroff", "kernel-oops"),
-                          ("held", "clean-restart"), ("beside", "clean-restart")):
+                          ("held", "clean-restart"), ("beside", "clean-restart"), ("stuckpanel", "clean-restart")):
             text = start(tmp, image, disk, end)
             last, note = fields(text)
             assert note_bytes(text, "BEFORE_NOTE") == expected_on_card, (end, "before note")
@@ -409,12 +411,15 @@ def main():
             if orderly:
                 off = steps(text)
                 marks = ["end everything"] + ["not all ended, kill"] * (end == "stubborn") + STEPS
-                if end == "beside":
-                    marks = marks[:2] + ["panel told to sleep"] + marks[2:] + ["panel asleep"]
+                if end in ("beside", "stuckpanel"):
+                    slept = "panel asleep" if end == "beside" else "panel not asleep"
+                    marks = marks[:2] + ["panel told to sleep"] + marks[2:] + [slept]
                 assert list(off) == marks, (end, off)
                 # A program the panel holds keeps the card waiting. PID 1's own
                 # sleep of the panel does not: the card is put away beside it.
                 assert end != "held" or 0.05 <= off["all ended"] < 1, off
+                if end == "stuckpanel":
+                    assert 1 <= off["panel not asleep"] - off["panel told to sleep"] < 2, off
                 if end == "beside":
                     told = off["panel told to sleep"]
                     assert off["saves on the card"] - told < 0.12 <= off["panel asleep"] - told < 1, off

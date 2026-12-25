@@ -733,13 +733,10 @@ GOODBYE=${BIRD_GOODBYE:-/flash/bird/bird-goodbye}
 # look's own program beside its menu, or the plain one. It is never waited for.
 # Fails when there is none, as in every build so far, or none is ready.
 goodbye_start() {
-	local menu=$LAUNCHER own
-	# Chosen from the early menu: the theme's folder may still be on its way.
-	if [ "$menu" = "$OUR_LAUNCHER" ] && [ -n "$MENU_PROGRAM" ]; then
-		IFS= read -r -t 0.02 menu <&"$MENU_PROGRAM" || return 1
-	fi
-	own=${menu%/*}/goodbye
-	[ "$menu" != "$OUR_LAUNCHER" ] && [ -x "$own" ] || own=$GOODBYE
+	local own=${LAUNCHER%/*}/goodbye
+	# A theme chosen in the early menu may not be known yet: then the plain one.
+	# Its folder is not waited for, and settle_launcher's line stays unread.
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] && [ -x "$own" ] || own=$GOODBYE
 	[ -x "$own" ] || return 1
 	"$own" </dev/null >/dev/null 2>&1 &
 }
