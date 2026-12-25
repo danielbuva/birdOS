@@ -296,7 +296,8 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
                  "bird-choices.h", "emulators.generated.h",
                  "bird-person.h", "bird-menu-extras.h",
                  "bird-collections.h", "bird-look.h",
-                 "bird-goodbye.h", "goodbye-quail.generated.h"):
+                 "bird-goodbye.h", "goodbye-quail.generated.h",
+                 "bird-label.h", "bird-words.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
     shutil.copyfile(ROOT/"apps/scraper/bird-art.h", private/"bird-art.h")
     if release_build:

@@ -23,7 +23,7 @@ usage:
   build-bird-local-binary.sh --build COMPONENT --object PATH --output PATH
 
 COMPONENT is one of:
-  final-launcher early-launcher bird-pidwait bird-powerstate
+  final-launcher early-launcher goodbye (in no build) bird-pidwait bird-powerstate
   bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester bird-click
   bird-early-fifo bird-early-init bird-wait-tf1 bird-hand-over bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
   bird-grow
@@ -175,6 +175,7 @@ compile_launcher() {
 			set -- "$@" '-DBIRD_STATIC_BASE_PATH="/flash/bird/launcher-base.xrgb"' \
 				-DPERSIST_UI_STATE
 			;;
+		goodbye) set -- "$@" -DBIRD_GOODBYE ;;
 		early-launcher)
 			set -- "$@" '-DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action"' \
 				'-DSTORAGE_ANCHOR_MARKER="/run/bird/bird-storage-anchor-ready"' \
@@ -212,6 +213,10 @@ compile_launcher() {
 		-e _start -o "$OUTPUT_PATH" "$OBJECT_PATH"
 	chmod 0755 "$OUTPUT_PATH"
 	case "$VARIANT" in
+		goodbye)
+			validate_binary "$OUTPUT_PATH" 'goodbye is not static AArch64' \
+				'goodbye unexpectedly has an interpreter'
+			;;
 		final-launcher)
 			validate_binary "$OUTPUT_PATH" 'launcher is not static AArch64' \
 				'launcher unexpectedly has an interpreter'
@@ -375,7 +380,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-click|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-rescue) ;;
+	final-launcher|early-launcher|goodbye|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-click|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'
@@ -386,7 +391,7 @@ esac
 [ -x "$READELF" ] || fail 'LLVM readelf missing'
 
 case "$COMPONENT" in
-	final-launcher|early-launcher) compile_launcher "$COMPONENT" "$OBJECT" "$OUTPUT" ;;
+	final-launcher|early-launcher|goodbye) compile_launcher "$COMPONENT" "$OBJECT" "$OUTPUT" ;;
 	mpv-position)
 		# Existing MPV and libavutil exports supply the client and MD5
 		# symbols. No host sysroot, SONAME dependency or interpreter.

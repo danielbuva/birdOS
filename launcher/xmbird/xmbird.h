@@ -1179,7 +1179,7 @@ static void look_goodbye(void) {
     xmb_wave();
     fb = (volatile u8 *)xmb_back;
     char room[48];
-    const char *word = xmb_case(menu_word[WORD_GOODBYE], room, sizeof(room), 1);
+    const char *word = xmb_case(goodbye_word, room, sizeof(room), 1);
     (void)xmb_text(&xmb_big, (XW - xmb_width(&xmb_big, word)) / 2, 200, word, 256U, XW, 0);
     fb = display;
     for (u32 y = 0U; y < XH; y++) {

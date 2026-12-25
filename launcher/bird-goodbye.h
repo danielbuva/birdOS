@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* A still picture for the time switching off takes anyway (docs/POWER_OFF.md).
- * A look with its own says LOOK_GOODBYE in its code and defines look_goodbye();
- * every other menu gets the plain one, so a new look needs no work. Only with
- * -DBIRD_GOODBYE, which no build passes yet. Part of bird-launcher.c.
+ * With -DBIRD_GOODBYE, bird-launcher.c is not the menu but a small program that
+ * draws it and ends, so no start reads any of it: the supervisor runs it at
+ * Shutdown, beside the switching off, which waits for nothing. PID 1 ends it
+ * with everything else if it is still at it. No build ships it yet.
  *
- * A process of its own draws it, beside the switching off, which therefore
- * waits for nothing. PID 1 ends it with everything else if it is still at it. */
+ * A look with its own says LOOK_GOODBYE in its code and defines look_goodbye();
+ * every other menu gets the plain one, so a new look needs no work. */
 
 #include "goodbye-quail.generated.h"
-
-/* Tells the supervisor to leave the light on (supervisor.sh, request_poweroff). */
-#define GOODBYE_MARKER "/run/bird/goodbye-drawn"
+#include "bird-label.h"
+#include "bird-words.h"
 
 static void plain_goodbye(void) {
     struct launcher_palette palette;
@@ -31,12 +31,13 @@ static void plain_goodbye(void) {
                   ((((under & 0x00ff00U) * keep + (value & 0x00ff00U) * alpha) >> 8) & 0x00ff00U);
         }
     }
-    const char *word = menu_word[WORD_GOODBYE];
+    const char *word = goodbye_word;
     draw_text((RG34XX_FB_WIDTH - ((int)string_length(word) * 6 - 1) * 6) / 2, top + GOODBYE_QUAIL_H + 36, word, 6,
               palette.primary);
 }
 
 static void goodbye_draw(void) {
+    goodbye_word = words_of("GOODBYE");
 #ifdef LOOK_GOODBYE
     look_goodbye();
 #else
@@ -45,22 +46,33 @@ static void goodbye_draw(void) {
     framebuffer_barrier();
 }
 
-/* Never waited for. Without a process of its own there is no picture, and the
- * light goes out at once as it always did. */
-static void goodbye(void) {
-    long child, fd;
+#ifndef BIRD_HOST_TEST
+/* The word in the person's language. English needs no file. */
+static void goodbye_language(void) {
+    static const char folder[] = LIVE_STORAGE_ROOT "/bird-data/Bird/languages/";
+    static char file[131072];
+    const char *code = menu_setting[SETTING_LANGUAGE].choice[read_setting(SETTING_LANGUAGE)].value;
+    char path[sizeof(folder) + 24U];
+    if (!code[0]) return;
+    (void)append_text(path, append_text(path, append_text(path, 0U, folder), code), ".birdlang");
+    long size = read_small_file(path, file, sizeof(file));
+    if (size > 0) (void)words_file(file, size);
+}
+
+__attribute__((noreturn, visibility("default"))) void _start(void) {
+    if (open_fixed_framebuffer() < 0 || sys_ioctl(fb_fd, FBIOGET_VSCREENINFO, &fb_var) < 0 ||
+        sys_ioctl(fb_fd, FBIOGET_FSCREENINFO, &fb_fix) < 0)
+        sys_exit(1);
+    configure_framebuffer_path();
 #ifdef LOOK_GUEST /* an emulated screen of the same shape (tools/frontend/check.py) */
     if (fb_fix.line_length == RG34XX_FB_STRIDE && fb_var.bits_per_pixel == 32U)
         framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
 #endif
-    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;
-    fixed_unlink(GOODBYE_MARKER);
-    child = syscall6(220 /* clone */, 17 /* SIGCHLD: a plain fork */, 0, 0, 0, 0, 0);
-    if (!child) {
-        goodbye_draw();
-        sys_exit(0);
-    }
-    if (child < 0) return;
-    fd = fixed_create(GOODBYE_MARKER, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (fd >= 0) sys_close((int)fd);
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) sys_exit(1);
+    fb = (volatile u8 *)sys_mmap(fb_fix.smem_len);
+    if ((u64)fb >= (u64)-4095L) sys_exit(1);
+    goodbye_language();
+    goodbye_draw();
+    sys_exit(0);
 }
+#endif

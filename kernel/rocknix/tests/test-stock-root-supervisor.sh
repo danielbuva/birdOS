@@ -1037,6 +1037,7 @@ awk '
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
 	/^GOODBYE=/ {print; next}
+	/^goodbye_start\(\) \{/,/^}/ {print; next}
 ' "$SUPERVISOR" >"$SHUTDOWN_FUNCTIONS"
 FAKE_BIN=$TMP/fake-bin
 EVENTS=$TMP/shutdown-events
@@ -1059,7 +1060,7 @@ run_shutdown_case() (
 		BIRD_SAVE_CONFIG_PROGRAM="$TMP/save-config" \
 		BIRD_BACKLIGHT_POWER="$TMP/bl_power" \
 		BIRD_PANEL_BLANK="$TMP/blank" BIRD_PANEL_EARLY="$TMP/panel-early" \
-		BIRD_GOODBYE_MARKER="$TMP/goodbye-drawn" \
+		BIRD_GOODBYE="$TMP/goodbye" \
 		BIRD_CONFIG_SOURCE="$TMP/system.cfg" \
 		BIRD_CPU_GOVERNOR_PATH="$TMP/governor" \
 		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" \
@@ -1082,7 +1083,7 @@ reset_shutdown_case() {
 	: >"$EVENTS"
 	printf 'ondemand\n' >"$TMP/governor"
 	printf '0\n' >"$TMP/bl_power"
-	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/goodbye-drawn" "$TMP/system.cfg" "$TMP/system.cfg.backup"
+	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/goodbye" "$TMP/system.cfg" "$TMP/system.cfg.backup"
 	printf 'untouched\n' >"$TMP/blank"
 }
 
@@ -1367,17 +1368,44 @@ for action in request_reboot request_poweroff; do
 	[ "$(cat "$TMP/blank")" = untouched ]
 done
 
-# A goodbye on the screen keeps the light and the panel for the menu's own
+# The goodbye's program keeps the light and the panel for the menu's own
 # Shutdown, and for nothing else.
+goodbye_program() {
+	printf '#!/bin/sh\necho drawn >>"%s"\n' "$TMP/drawn" >"$1"
+	chmod +x "$1"
+}
 reset_shutdown_case
-: >"$TMP/panel-early"; : >"$TMP/goodbye-drawn"
+rm -f "$TMP/drawn"
+: >"$TMP/panel-early"; goodbye_program "$TMP/goodbye"
 (run_shutdown_case request_poweroff menu; wait) >/dev/null
 [ "$(cat "$TMP/blank")" = untouched ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TMP/drawn" ] && break; sleep 0.1; done
+[ -s "$TMP/drawn" ]
 for action in request_poweroff request_reboot; do
 	reset_shutdown_case
-	: >"$TMP/goodbye-drawn"
-	(run_shutdown_case "$action") >/dev/null
-	[ "$(cat "$TMP/bl_power")" = 4 ]
+	rm -f "$TMP/drawn"; goodbye_program "$TMP/goodbye"
+	(run_shutdown_case "$action"; wait) >/dev/null
+	[ "$(cat "$TMP/bl_power")" = 4 ] && [ ! -e "$TMP/drawn" ]
+done
+# A look's own program beside its menu goes first, also when the folder's name
+# is still on its way from the early menu.
+mkdir -p "$TMP/theme"
+printf '#!/bin/sh\necho own >>"%s"\n' "$TMP/drawn" >"$TMP/theme/goodbye"
+chmod +x "$TMP/theme/goodbye"
+for early in 0 1; do
+	reset_shutdown_case
+	rm -f "$TMP/drawn"; goodbye_program "$TMP/goodbye"
+	(
+		if [ "$early" = 1 ]; then
+			LAUNCHER=ours OUR_LAUNCHER=ours
+			exec {MENU_PROGRAM}< <(echo "$TMP/theme/menu"); sleep 0.1
+		else
+			LAUNCHER=$TMP/theme/menu OUR_LAUNCHER=ours
+		fi
+		run_shutdown_case request_poweroff menu; wait
+	) >/dev/null
+	for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TMP/drawn" ] && break; sleep 0.1; done
+	[ "$(cat "$TMP/drawn")" = own ]
 done
 
 # A game still open is ended first, as its exit buttons do, and its save is waited

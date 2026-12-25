@@ -6802,6 +6802,9 @@ static void return_from_recent(void);
 
 #include "bird-pictures.h"
 #include "bird-menu-extras.h"
+#ifdef BIRD_GOODBYE
+static const char *goodbye_word; /* bird-goodbye.h */
+#endif
 #ifdef BIRD_LOOK
 #include "bird-look-run.h"
 #include LOOK_CODE
@@ -9409,12 +9412,12 @@ static int service_post_input_work(
                                               power_polled);
 }
 
-/* The loop's own code is compiled small (ACTIVE_PATH.md, the launcher's size):
- * it waits, then calls drawing and navigation, which are compiled for speed. */
-#ifdef BIRD_GOODBYE
+#ifdef BIRD_GOODBYE /* this build is that program, not the menu */
 #include "bird-goodbye.h"
 #endif
 
+/* The loop's own code is compiled small (ACTIVE_PATH.md, the launcher's size):
+ * it waits, then calls drawing and navigation, which are compiled for speed. */
 __attribute__((minsize)) static int application(void) {
 #ifdef BIRD_PROFILE
     u64 profile_started_ns = bird_profile_now_ns();
@@ -9745,9 +9748,6 @@ service_events:
         goto service_events;
     }
 
-#ifdef BIRD_GOODBYE
-    if (exit_action == ACTION_SHUTDOWN) goodbye();
-#endif
     chime(CHIME_GONE);
     log_text("exit reason=");
     if (exit_action == ACTION_LAUNCH) log_text("launch-request");
@@ -9785,7 +9785,7 @@ service_events:
     return exit_action;
 }
 
-#ifndef BIRD_HOST_TEST
+#if !defined(BIRD_HOST_TEST) && !defined(BIRD_GOODBYE)
 /* Boot, the library index and other background work share four cores with
  * the menu. Real-time priority lets a press run at once instead of waiting
  * for a slice. The launcher sleeps between events and starts no children.

@@ -726,18 +726,30 @@ request_reboot() {
 	return "$result"
 }
 
-# The menu drew a goodbye as it left (launcher/bird-goodbye.h; no build does
-# yet). It is seen only if the light and the panel stay on until the kernel ends
-# them. Only the menu's own Shutdown asks for this.
-GOODBYE=${BIRD_GOODBYE_MARKER:-/run/bird/goodbye-drawn}
+# The plain goodbye's program (launcher/bird-goodbye.h). No build ships it yet.
+GOODBYE=${BIRD_GOODBYE:-/flash/bird/bird-goodbye}
 
+# The picture for the time switching off takes anyway (bird-goodbye.h): the
+# look's own program beside its menu, or the plain one. It is never waited for.
+# Fails when there is none, as in every build so far, or none is ready.
+goodbye_start() {
+	local menu=$LAUNCHER own
+	# Chosen from the early menu: the theme's folder may still be on its way.
+	if [ "$menu" = "$OUR_LAUNCHER" ] && [ -n "$MENU_PROGRAM" ]; then
+		IFS= read -r -t 0.02 menu <&"$MENU_PROGRAM" || return 1
+	fi
+	own=${menu%/*}/goodbye
+	[ "$menu" != "$OUR_LAUNCHER" ] && [ -x "$own" ] || own=$GOODBYE
+	[ -x "$own" ] || return 1
+	"$own" </dev/null >/dev/null 2>&1 &
+}
 request_poweroff() {
 	local result
 	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
-	[ "$SHUTDOWN_MODE" = ordered ] || { [ "${1:-}" = menu ] && [ -e "$GOODBYE" ]; } ||
+	[ "$SHUTDOWN_MODE" = ordered ] || { [ "${1:-}" = menu ] && goodbye_start; } ||
 		{ backlight_power 4; panel_sleep; }
 	settle_logs
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
