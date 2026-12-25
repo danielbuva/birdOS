@@ -249,7 +249,7 @@ So the update file carries every look and every language made for its build, in 
   with the next update.
 - **A look that doesn't come along** (Art Book Next, whose art can't be passed on) goes on working while the menu tree is the
   same. Otherwise the update says that the theme is off for now and that the birdOS page has its new version.
-- **Size:** about 0.9 MB a look. 41 of them are 36 MB, and all 64 about 56 MB by estimate. A card without looks copies none of it.
+- **Size:** about 0.9 MB a look. All 64 that may be passed on are 55 MB (built 2026-12-25). A card without looks copies none of it.
 - **Over Wi-Fi** a build up to 20 calls such a file's length wrong and refuses it, so no public release may be older than this.
 
 `release.sh` makes them in its `sign` step, looks only when KEYS holds `apps.pem`. By hand: `card-themes.py --number BUILD`,
