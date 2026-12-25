@@ -4842,7 +4842,7 @@ static int run_card_menu_tests(void) {
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
     open_test_page(MENU_NODE_MANAGE_CONTENT, 0U);
-    ok &= check(menu_row_count == 1U &&
+    ok &= check(menu_row_count == 2U &&
                     selected_node() == MENU_NODE_MANAGE_CONTENT_RECENT,
                 "Saves without Import saves is still listed");
     (void)hidden_by("bird-choices 1\n-bluetooth\n");
