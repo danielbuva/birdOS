@@ -408,30 +408,45 @@ static void chorus_paint(void) {
         int off = y - CR_MID;
         u32 away = (u32)(off * off) * 256U / (122U * 122U);
         u32 drum_colour = ch_mix(0x3b2a1aU, 0x0b0705U, away > 256U ? 256U : away);
-        for (int x = 0; x < CW; x++) {
-            u32 pixel;
-            /* Later opaque layers supersede earlier ones. Do not compute
-             * the hidden walnut grain or covered glass under them. */
-            if (ch_in_span(drum, x)) pixel = drum_colour;
-            else if (ch_in_span(drum_rim, x)) pixel = 0x8a6a34U;
-            else if (ch_in_span(glass, x)) {
+        u32 *out = chorus_art + y * CW;
+        /* The two inset rectangles are vertically disjoint. On each row
+         * their inner span is nested inside its rim. Render only visible
+         * runs, rather than selecting an opaque layer for every pixel. */
+        int dial = brass.first < brass.end;
+        struct ch_span outer = dial ? brass : drum_rim;
+        struct ch_span inner = dial ? glass : drum;
+        int left = outer.first, right = outer.end;
+        if (left >= right) left = right = 0;
+        for (int k = 0; k < 2; k++) {
+            int from = k ? right : 0, till = k ? CW : left;
+            for (int x = from; x < till; x++) {
+                int bend = ch_sin((u32)x * 2U + (u32)y) >> 10;
+                int grain = ch_sin((u32)(y + bend) * 61U + (u32)x / 3U) +
+                            ch_sin((u32)(y * 3 + bend) * 47U - (u32)x / 5U);
+                out[x] = grain > 0 ? ch_mix(base, 0x6a3d1eU, (u32)grain >> 9)
+                                   : ch_mix(base, 0x000000U, (u32)-grain >> 9);
+            }
+        }
+        if (left >= right) continue;
+        int a = inner.first, b = inner.end;
+        if (a >= b) a = b = left;
+        u32 rim = dial ? rim_colour : 0x8a6a34U;
+        for (int x = left; x < a; x++) out[x] = rim;
+        for (int x = b; x < right; x++) out[x] = rim;
+        if (!dial) {
+            for (int x = a; x < b; x++) out[x] = drum_colour;
+        } else {
+            for (int x = a; x < b; x++) {
                 int dx = (x - CW / 2) * 256 / (CD_W / 2);
                 int far = (dx * dx + dy * dy) >> 8;
                 u32 share = far > 256 ? 256U : (u32)far;
-                pixel = ch_mix(0xffdc8cU, 0xc27a2eU, share);
+                u32 pixel = ch_mix(0xffdc8cU, 0xc27a2eU, share);
                 if (y < CD_Y + 7) pixel = ch_mix(pixel, 0x3a1c08U, (u32)(CD_Y + 7 - y) * 26U);
                 int slant = x + y * 2 - 300;
                 if (slant > 0 && slant < 90) pixel = ch_mix(pixel, 0xffffffU, 20U);
                 if (slant > 104 && slant < 116) pixel = ch_mix(pixel, 0xffffffU, 16U);
-            } else if (ch_in_span(brass, x)) pixel = rim_colour;
-            else {
-                int bend = ch_sin((u32)x * 2U + (u32)y) >> 10;
-                int grain = ch_sin((u32)(y + bend) * 61U + (u32)x / 3U) +
-                            ch_sin((u32)(y * 3 + bend) * 47U - (u32)x / 5U);
-                pixel = grain > 0 ? ch_mix(base, 0x6a3d1eU, (u32)grain >> 9)
-                                  : ch_mix(base, 0x000000U, (u32)-grain >> 9);
+                out[x] = pixel;
             }
-            chorus_art[y * CW + x] = pixel;
         }
     }
     chorus_ready_art = 1;
