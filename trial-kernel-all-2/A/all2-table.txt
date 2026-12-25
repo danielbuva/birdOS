@@ -1,0 +1,56 @@
+control n=5
+  menu: 87.0 (84.0-88.0)
+  storage ready: 233.0 (230.0-234.0)
+  apps ready: 380.0 (380.0-380.0)
+  first instruction to menu, with hand-over: 372.9 (369.7-374.3)
+  first instruction to menu, without: 358.3 (355.4-359.7)
+  initialized->card: 46.7 (46.2-50.0)
+  MemAvailable KB: 1919204.0 (1909916.0-1921296.0)
+  MemTotal KB: 2046748.0 (2046748.0-2046748.0)
+  mmc2: 1.0 (1.0-1.0)
+  4022000: 1.0 (1.0-1.0)
+find n=5
+  menu: 84.0 (83.0-88.0)
+  storage ready: 217.0 (216.0-222.0)
+  apps ready: 360.0 (360.0-370.0)
+  first instruction to menu, with hand-over: 370.0 (368.6-374.7)
+  first instruction to menu, without: 355.5 (354.3-359.3)
+  initialized->card: 20.3 (18.9-22.3)
+  MemAvailable KB: 1919016.0 (1914844.0-1924220.0)
+  MemTotal KB: 2046748.0 (2046748.0-2046748.0)
+  mmc2: 1.0 (1.0-1.0)
+  4022000: 1.0 (1.0-1.0)
+halves n=10
+  menu: 86.5 (84.0-89.0)
+  storage ready: 220.5 (217.0-223.0)
+  apps ready: 370.0 (360.0-380.0)
+  first instruction to menu, with hand-over: 335.7 (332.7-338.1)
+  first instruction to menu, without: 325.3 (322.7-327.9)
+  initialized->card: 18.8 (17.8-21.1)
+  MemAvailable KB: 1914948.0 (1907832.0-1920556.0)
+  MemTotal KB: 2046748.0 (2046748.0-2046748.0)
+  mmc2: 1.0 (1.0-1.0)
+  4022000: 1.0 (1.0-1.0)
+
+memory test lines
+all2-halves-1 memory: 3 rounds, 1596 MB, 0 wrong, 0 killed | new dmesg: none
+all2-halves-2 memory: 3 rounds, 1596 MB, 0 wrong, 0 killed | new dmesg: none
+all2-halves-3 memory: 3 rounds, 1596 MB, 0 wrong, 0 killed | new dmesg: none
+all2-halves-4 memory: 3 rounds, 1596 MB, 0 wrong, 0 killed | new dmesg: none
+all2-halves-5 memory: 3 rounds, 1596 MB, 0 wrong, 0 killed | new dmesg: none
+all2-halves-6 memory: 3 rounds, 1596 MB, 0 wrong, 0 killed | new dmesg: none
+all2-halves-7 memory: 3 rounds, 1592 MB, 0 wrong, 0 killed | new dmesg: none
+all2-halves-8 memory: 3 rounds, 1596 MB, 0 wrong, 0 killed | new dmesg: none
+all2-halves-9 memory: 3 rounds, 1592 MB, 0 wrong, 0 killed | new dmesg: none
+all2-halves-10 memory: 3 rounds, 1596 MB, 0 wrong, 0 killed | new dmesg: none
+
+lines not in any control start (numbers blanked), with how many starts show them
+
+standby and wake in one extra KERNEL-all-find start:
+standby 1: record after 0.00 s, gone 0.00 s after wake; panel before 250 0, asleep 250 4, after 250 0
+READBACK
+/flash/bird-releases/i4c5c0d5/KERNEL: OK
+/run/bird-data/Bird/lab/trial.img: OK
+new dmesg after it:
+[   31.878492] bird-fixed-controls: power
+[   45.123951] bash (382): drop_caches: 3
