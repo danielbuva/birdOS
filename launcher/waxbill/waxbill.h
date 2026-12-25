@@ -273,8 +273,10 @@ static void wx_box_rows(const struct wx_op *op, u32 top) {
         int in = radius ? wx_inset(y + (int)top - op->y, op->h, radius) : 0;
         int whole = (in + 15) >> 4, part = whole * 16 - in;
         u32 *row = wx_strip + y * WX_W;
-        for (int x = op->x + whole; x < op->x + op->w - whole; x++)
-            if ((u32)x < WX_W) row[x] = op->colour;
+        int left = op->x + whole, right = op->x + op->w - whole;
+        if (left < 0) left = 0;
+        if (right > WX_W) right = WX_W;
+        for (int x = left; x < right; x++) row[x] = op->colour;
         if (part && op->x + whole - 1 >= 0 && op->x + op->w - whole < WX_W) {
             row[op->x + whole - 1] = wx_mix(row[op->x + whole - 1], op->colour, (u32)part);
             row[op->x + op->w - whole] = wx_mix(row[op->x + op->w - whole], op->colour, (u32)part);
