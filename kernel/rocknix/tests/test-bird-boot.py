@@ -72,19 +72,23 @@ class BirdBoot(unittest.TestCase):
         start, uboot, restart, stop = range(4)
         ok, odd, broken = 0, -1, -2
         lines = self.say('steps').stdout.splitlines()
-        self.assertEqual(len(lines), 256 * 3 * 2 * 5)
+        self.assertEqual(len(lines), 256 * 3 * 2 * 7)
         for line in lines:
             asked, answer = line.split(': ')
             what, count, said, alone = asked.split()
             count, said, alone = int(count), int(said), alone == '1'
             got = tuple(map(int, answer.split()))        # what next, and the count to write or -1
-            if what == 'begin':
+            if what == 'spare' and (said == odd and count < 3 or said == ok and alone and count == 3):
+                want = (start, 4)       # the spare build, and never a second time
+            elif what == 'back-spare':
+                want = (uboot, -1) if said == odd else (restart, -1)
+            elif what == 'begin':
                 want = (uboot, -1) if count else (start, 1)
-            elif what == 'read' and not count:
+            elif what in ('read', 'spare') and not count:
                 want = {ok: (start, -1), odd: (uboot, 0), broken: (restart, -1)}[said]
-            elif what == 'read' and count == 2 and said == broken:
+            elif what in ('read', 'spare') and count == 2 and said == broken:
                 want = (restart, 3)
-            elif what == 'read':
+            elif what in ('read', 'spare'):
                 want = (uboot, -1) if said or not alone else (start, count + 1) if count < 3 else (stop, 0)
             elif what == 'uncounted':
                 want = (start if said == ok and alone else uboot, -1)

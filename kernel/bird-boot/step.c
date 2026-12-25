@@ -7,6 +7,7 @@
 #include "boot.h"
 
 #define LAST 3		/* starts in a row that may fail before it stops and shows it */
+#define SPARED 4	/* the spare build has started, and that did not finish. U-Boot makes it 3 */
 
 static struct step count(enum next next, u32 count)
 {
@@ -57,6 +58,31 @@ struct step step_read(u32 unfinished, int read, bool alone)
 	if (read != OK || !alone)
 		return keep(NEXT_UBOOT);
 	return unfinished < LAST ? count(NEXT_START, unfinished + 1) : count(NEXT_STOP, 0);
+}
+
+/*
+ * Look for the spare build? Never because of an unfinished start alone: a person
+ * who switches off says nothing about the build. Only if the START that was
+ * selected is proven bad, before U-Boot, or if U-Boot can't start its kernel and
+ * all tries are used up, before the light. From LAST on a bad START leads to
+ * U-Boot: the spare had its turn, or U-Boot did.
+ */
+bool step_spare(u32 unfinished, int read, bool alone)
+{
+	return read == ODD ? unfinished < LAST : read == OK && alone && unfinished == LAST;
+}
+
+struct step step_count_spare(void)
+{
+	return count(NEXT_START, SPARED);
+}
+
+/* The spare's START came back. On to what would have come without it. The count stays: no second turn. */
+struct step step_back_spare(int said, struct step without)
+{
+	if (said != ODD)
+		return keep(NEXT_RESTART);
+	return without.next == NEXT_UBOOT ? keep(NEXT_UBOOT) : without;
 }
 
 /* The clock chip keeps no count, so nobody could stop a loop: from here on without the watchdog. */

@@ -40,7 +40,7 @@ struct start_told {
 	u64 chosen;			/* the selector was read */
 	u64 selector;			/* its text */
 	u32 selector_bytes;
-	u32 which;			/* 0 extlinux.conf, 1 the other one */
+	u32 which;			/* 0 extlinux.conf, 1 trial.conf, 2 spare.conf */
 	u32 tree;			/* the first word of the tree BL31 looked for */
 	u32 unfinished;			/* starts in a row before this one */
 	u64 kept, kept_at;		/* what was read of the card's folders: data, and u32 numbers */
@@ -70,6 +70,9 @@ struct step step_read(u32 unfinished, int read, bool alone);
 struct step step_uncounted(int read, bool alone);
 struct step step_back(int said, bool alone);
 struct step step_try(struct step step);
+bool step_spare(u32 unfinished, int read, bool alone);
+struct step step_count_spare(void);
+struct step step_back_spare(int said, struct step without);
 struct step step_no_uboot(u32 unfinished);
 /*
  * One try for a new build (README.md#a-new-build-that-hangs): the RTC word the

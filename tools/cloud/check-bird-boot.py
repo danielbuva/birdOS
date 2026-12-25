@@ -60,8 +60,8 @@ def run(*command, **more):
 
 
 def place(name):
-    """Where a file of a case lies. The two selectors are outside the release."""
-    return {'selector': '::extlinux/extlinux.conf', 'second': '::extlinux/trial.conf'}.get(name, f'::{RELEASE}/{name}')
+    """Where a file of a case lies. The selectors are outside the release."""
+    return {'selector': '::extlinux/extlinux.conf', 'second': '::extlinux/trial.conf', 'spare': '::extlinux/spare.conf'}.get(name, f'::{RELEASE}/{name}')
 
 
 def card(work, files, scattered):
@@ -185,6 +185,8 @@ def two_parts(start, damaged, lz4, update):
     ours, theirs, entry, alone = 'bird-boot', 'U-Boot', struct.unpack_from('<Q', start, 16)[0] - 0x4a100000, 1
     endless, back = 0x14000000, 0xd65f03c0
     hangs = signed(start, at=entry, instruction=endless)
+    other = update['second'].replace(b'/KERNEL-new', b'/new/KERNEL')
+    spared = {'spare': other, 'new/START': start, 'new/KERNEL': update['KERNEL-new']}
     return (
         ('no START', {'START': None}, {}, theirs, 0),
         ('START is damaged', {'START': spoiled(len(start) // 2)}, {}, theirs, 0),
@@ -208,15 +210,27 @@ def two_parts(start, damaged, lz4, update):
         ('only START can, and the card stops in the kernel', {'START': signed(start, alone)}, {'fault': 'KERNEL', 'count': 0x42534602}, ours, 1),
         ('only START can, and the selector never arrives', {'START': signed(start, alone)}, {'lost': 'selector', 'count': 0x42534602}, ours, 1),
         # The new build's folder has no START.
-        ('a new build on trial has no START', {**update, 'second': update['second'].replace(b'/KERNEL-new', b'/new/KERNEL')},
+        ('a new build on trial has no START', {**update, 'second': other},
          {'trial': ARMED, 'after': FAILED}, ours, 1),
-        ('a new build on trial, and START hangs', {**update, 'second': update['second'].replace(b'/KERNEL-new', b'/new/KERNEL'),
+        ('a new build on trial, and START hangs', {**update, 'second': other,
                                                    'new/START': hangs}, {'trial': ARMED, 'after': FAILED}, ours, 1),
-        ('START is damaged after an unfinished start, the other build is whole',
-         {'START': spoiled(len(start) // 2), 'second': update['second'].replace(b'/KERNEL-new', b'/new/KERNEL'), 'new/START': start,
-          'new/KERNEL': update['KERNEL-new']}, {'unfinished': 1, 'count': 0x42534602, 'new': True}, ours, 0),
-        ('START is damaged after an unfinished start, the other too', {'START': None, 'second': update['second'], 'KERNEL-new': update['KERNEL-new']},
-         {'unfinished': 1}, theirs, 0),
+        # Only a START that is proven bad leads to the spare, and only once.
+        ('START is damaged, with a spare', {'START': spoiled(len(start) // 2), **spared}, {'count': 0x42534604, 'new': True}, ours, 0),
+        ('no START after two unfinished starts, with a spare', {'START': None, **spared}, {'unfinished': 2, 'count': 0x42534604, 'new': True}, ours, 0),
+        ('START is damaged, and the spare has had its turn', {'START': None, **spared}, {'unfinished': 4}, theirs, 0),
+        ('START is damaged, and the spare hangs', {'START': None, **spared, 'new/START': hangs}, {}, theirs, 1),
+        ('START is damaged, and the spare too', {'START': None, **spared, 'new/START': spoiled(17)}, {}, theirs, 0),
+        ('START is damaged, and the spare has none', {'START': None, 'spare': other, 'new/KERNEL': update['KERNEL-new']}, {}, theirs, 0),
+        ('START is damaged, and the spare says nothing', {'START': None, **spared, 'spare': bytes(300)}, {}, theirs, 0),
+        ('an unfinished start is no reason for the spare', spared, {'unfinished': 1}, theirs, 0),
+        ("a person's selector is no reason for the spare", {**spared, 'selector': SELECTOR.replace('LINUX', 'kernel').encode()}, {'unfinished': 1}, theirs, 0),
+        # A build that was never tried is no spare.
+        ('START is damaged, with a new build', {'START': None, **spared, 'spare': None, 'second': other}, {'unfinished': 1}, theirs, 0),
+        ('a new build on trial has no START, with a spare', {**update, **spared, 'second': other, 'new/START': None}, {'trial': ARMED, 'after': FAILED}, ours, 1),
+        ('only START can, after three, with a spare', {'START': signed(start, alone), 'KERNEL': lz4, **spared},
+         {'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
+        ('only START can, after three, and the spare hangs', {'START': signed(start, alone), 'KERNEL': lz4, **spared, 'new/START': hangs},
+         {'unfinished': 3, 'stops': True}, None, 1),
         ('no selector but the second, after an unfinished start', {'selector': None, 'second': SELECTOR.encode()},
          {'unfinished': 1, 'count': 0x42534602}, ours, 0),
         ('no selector but the second, after three', {'selector': None, 'second': SELECTOR.encode()}, {'unfinished': 3, 'stops': True}, None, 0),

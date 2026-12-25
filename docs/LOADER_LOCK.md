@@ -77,8 +77,16 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
   selector and `START` without DMA then, the way it reads U-Boot, so a start after a failure needs nothing that U-Boot's would not.
 - **A selector that is missing, empty or damaged:** the other selector is tried before U-Boot. Damaged means that neither "linux" nor "kernel" stands anywhere in it. One that speaks of a kernel in a form this
   part doesn't read (line ends of Windows, `KERNEL`, over 4 KB) is a person's: it stays U-Boot's.
-- **After a start that failed, a `START` that is gone, damaged or refused is not the end:** if the other selector names a build with a whole `START`, that one starts, counted like a build that U-Boot can't
-  start. So a later update can keep a spare build there. Without such a build it is U-Boot, as before.
+- **One spare build,** named by `/extlinux/spare.conf`. Nothing writes that file yet, and without it all is as before. (`trial.conf` can't serve, as the [model](../tools/loader-model/README.md) showed:
+  it may name a build that was never tried or failed, and a hang in it would then stay dark.)
+  - Only two things lead to it: the selected `START` is proven bad (missing, damaged, refused), or U-Boot can't start the selected build and its three tries are used up.
+    Never an unfinished start alone, because switching off says nothing about the build.
+  - It comes before U-Boot in the first case and before the light in the second. Its start writes the count 4, read back. After that a bad `START` leads to U-Boot and never to the spare again.
+    U-Boot makes the 4 a 3, which says the same.
+  - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.
+  - Not in a new build's try, not for a selector that a person changed, and not if the clock chip keeps no count.
+  - **For whoever writes it later:** only a build that reached its menu and cleared the count, with `bird.unfinished=1` in its line. Delete it, synced, before that build is deleted, and **before
+    `extlinux.conf` names a build from before the split**: that has no `START`, so the spare would start instead of it.
 - **Every count a restart or a second try depends on is read back.** If the clock chip didn't take it, the light blinks. An exception while the watchdog is off stops too.
 - **What comes next is one function without registers** ([step.c](../kernel/bird-boot/step.c)). A test asks it for every count and result, and the [model](../tools/loader-model/README.md) can.
 - **The checksum uses the processor's own CRC-32 instruction,** eight bytes at a time.
@@ -212,7 +220,7 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | # | Condition | State | Owed by |
 | --- | --- | --- | --- |
 | **On a computer** | | | |
-| 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start | Done for `c2d2fb9dc`: 450,500 runs of `lock.c`, `step.c` and `choice.c` on a PC, none ends elsewhere, and every emulated start. **Open again** for the supervisor's points 1 to 3, now written: a second try after a damaged `START`, no loop with a faulty clock chip, a restart after a failed try | Models thread, boot audit thread |
+| 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start | Done for `c2d2fb9dc`: 450,500 runs of `lock.c`, `step.c` and `choice.c` on a PC, none ends elsewhere, and every emulated start. **Open again** for the supervisor's points 1 to 3, now written: one spare build, no loop with a faulty clock chip, a restart after a failed try | Models thread, boot audit thread |
 | 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | Yes from both for `c2d2fb9dc`. The change after it needs their yes too | Safety thread, supervisor |
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | Written. Main replays pass, the long ones run | Boot audit thread |

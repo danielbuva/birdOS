@@ -125,7 +125,7 @@ During an update `extlinux.conf` keeps naming the old build and `/extlinux/trial
 | Tried (`BTR2`): the start after the try | `extlinux.conf`, and a count the try left is not held against it | failed |
 | Failed (`BTR0`) or anything else | as without a trial | unchanged |
 
-A word that does not take the change is no trial. If the selector a start wants is gone, empty or speaks of no kernel at all, it takes the other one. In two parts, a start after a failed one also looks for a whole `START` beside the other selector's kernel before it leaves to U-Boot.
+A word that does not take the change is no trial. If the selector a start wants is gone, empty or speaks of no kernel at all, it takes the other one. In two parts, a `START` that is missing or damaged leads once to the build in `/extlinux/spare.conf`, before U-Boot ([rules](../../docs/LOADER_LOCK.md)). Nothing writes that file yet.
 Nothing is written to the card. An ordinary start pays one register read.
 
 Passed on the emulated board with build 19's kernel: a new build that starts, one that hangs, one whose kernel is damaged, a try

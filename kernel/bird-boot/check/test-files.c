@@ -119,6 +119,8 @@ int main(int argc, char **argv)
 					SAY("uncounted", step_uncounted(said[k], alone));
 					SAY("back", step_back(said[k], alone));
 					SAY("no-uboot", step_no_uboot(n));
+					SAY("spare", step_spare(n, said[k], alone) ? step_count_spare() : step_read(n, said[k], alone));
+					SAY("back-spare", step_back_spare(said[k], step_read(n, ODD, alone)));
 				}
 		return 0;
 	}

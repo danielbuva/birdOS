@@ -19,6 +19,11 @@
  * while SELECTOR still names the old one. Otherwise both say the same.
  */
 #define SECOND		"/extlinux/trial.conf"
+/*
+ * Names only a build that has run, and is absent today (step_spare()). trial.conf
+ * can't serve: it may name one that was never tried or failed.
+ */
+#define SPARE		"/extlinux/spare.conf"
 #define TRIAL		0x0700011cUL	/* trial_step() */
 
 #define LED_PIN		12		/* port I: the green power light */
@@ -91,6 +96,8 @@ static void __attribute__((noreturn)) uboot(struct step step)
 
 #define EDITED	1	/* a person's, in a form that U-Boot may read and this does not */
 
+static const char *const names[] = { SELECTOR, SECOND, SPARE };	/* by told.which */
+
 /* One selector, and the kernel that it names. */
 static int selector_take(const char *name)
 {
@@ -110,10 +117,10 @@ static int selector_take(const char *name)
 }
 
 /*
- * other: not the selector that this start should read, but the one beside it.
+ * spare: the build in SPARE, not the one that this start should read.
  * What was read of the folders goes along.
  */
-static int selector_read(bool other)
+static int selector_read(bool spare)
 {
 	int err;
 
@@ -122,13 +129,13 @@ static int selector_read(bool other)
 	if ((err = files_open()))
 		return err;
 	/* One that is gone, empty or knows of no kernel, as a cut can leave it: the other one says what to start. */
-	told.which = on_trial != other;
-	if ((err = selector_take(told.which ? SECOND : SELECTOR)) == ODD && !other) {
+	told.which = spare ? 2 : on_trial;
+	if ((err = selector_take(names[told.which])) == ODD && !spare) {
 		told.which = !told.which;
-		err = selector_take(told.which ? SECOND : SELECTOR);
+		err = selector_take(names[told.which]);
 	}
 	if (err)
-		return err == EDITED ? ODD : err;
+		return err;
 	told.selector = (u64)text;
 	told.chosen = counter();
 	files_give(&told);
@@ -153,14 +160,14 @@ static u32 crc32(u64 at, u64 end)
 }
 
 /* START lies beside the kernel. */
-static int start_take(bool other)
+static int start_take(bool spare)
 {
 	const struct start_head *head = (const void *)START_PLACE;
 	char *name = kernel, *at;
 	struct file file;
 	int err;
 
-	if ((err = selector_read(other)))
+	if ((err = selector_read(spare)))
 		return err;
 	for (at = kernel; *at; at++)
 		if (*at == '/')
@@ -183,17 +190,6 @@ static int start_take(bool other)
 	return OK;
 }
 
-/*
- * After a start that failed, a START that is gone, damaged or refused does not
- * yet mean U-Boot: the other selector may name a build whose START is whole.
- */
-static int start_read(u32 unfinished)
-{
-	int err = start_take(false);
-
-	return err == ODD && unfinished && !told.which ? start_take(true) : err;
-}
-
 static bool head_alone(void)
 {
 	return ((const struct start_head *)START_PLACE)->flags & START_ALONE;
@@ -204,7 +200,7 @@ static int start(void)
 	return ((start_fn *)((const struct start_head *)START_PLACE)->entry)(&told);
 }
 #else
-#define start_read(unfinished)	selector_read(false)
+#define start_take(spare)	selector_read(spare)
 #define head_alone()	false
 #define start()		start_linux(&told)
 #endif
@@ -229,6 +225,25 @@ static int which_build(void)
 		return which;
 	writel(next, TRIAL);
 	return readl(TRIAL) == next ? which : TRIAL_NONE;
+}
+
+/*
+ * Is there a spare build with a whole START, and does the count now say that it
+ * was used? If not, all goes on as without one: no wait, no restart.
+ */
+static bool spare_take(void)
+{
+#ifdef TWO_PARTS
+	int err;
+
+	watchdog(WATCHDOG_16S);		/* what came before took some of it */
+	card_slowly(true);
+	err = start_take(true);
+	card_slowly(false);
+	return err == OK && write_count(step_count_spare());
+#else
+	return false;
+#endif
 }
 
 void __attribute__((noreturn)) boot(u64 entered, u32 tree)
@@ -259,7 +274,7 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 		/* Without a count that works a restart could loop for ever. */
 		writel(0, WATCHDOG + 0x18);
 		card_slowly(true);
-		err = start_read(1);
+		err = start_take(false);
 		card_slowly(false);
 		step = step_uncounted(err, err == OK && start_alone());
 		if (step.next == NEXT_START)
@@ -273,13 +288,15 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	 * unit could not be switched off. The read that lost it may work next time.
 	 */
 	card_slowly(count);
-	err = tree == 0xedfe0dd0 || count ? start_read(count) : BROKEN;
+	err = tree == 0xedfe0dd0 || count ? start_take(false) : BROKEN;
 	card_slowly(false);
 	on_trial = on_trial && told.which;	/* without a selector of its own the old build starts */
 	alone = err == OK && start_alone();
-	step = step_read(count, err, alone);
+	step = step_read(count, err == EDITED ? ODD : err, alone);
 	if (on_trial)
 		step = step_try(step);
+	else if (step_spare(count, err, alone) && spare_take())
+		step = step_back_spare(start(), step);
 	if (step.next == NEXT_START) {
 		if (!write_count(step))
 			stop();
