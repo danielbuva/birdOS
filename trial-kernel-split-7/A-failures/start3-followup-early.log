@@ -1,0 +1,14 @@
+direct launcher start boot_ms=161
+first_frame_visible boot_ms=164 input_ready=1 render=full boot_frame=native-base
+first_frame boot_ms=164 input_ready=1 catalog_entries=0 media_entries=0
+path_anchors runtime=ready input=ready power=deferred storage=deferred config=deferred
+framebuffer visible=720x480 virtual=720x480 bpp=32 stride=2880 bytes=1382400 path=rg34xx-xrgb8888 page=fixed-0
+input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=162
+frame_recovery result=absent snapshot=none
+power battery_state=not-charging uevent=ready percent=70 boot_ms=165
+storage_signal=ready boot_ms=165
+storage_signal_received boot_ms=390
+storage_anchor_ready boot_ms=390
+storage_ready boot_ms=390 path=/storage/roms ui_redraw=deferred
+catalog_load boot_ms=397 result=card bytes=6641 entries=73 media=0
+favorites_load boot_ms=398 result=new count=0

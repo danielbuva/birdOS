@@ -1,0 +1,14 @@
+crash log copied: 16 files to crash-before-20261225-003024
+starting split7 | before it 70 %, 47 degrees
+THE TRIAL DID NOT COME UP: v0.1.0-alpha.1-i52d1f6b answered after 10 s. The newest crash record:
+crash log copied: 16 files to crash-before-20261225-003036
+2aa04653-f874-4e89-91e3-25609e3737cb-reset-without-notice
+8434e18c-fa45-4115-9514-b08ba7d3bb1a-reset-without-notice
+f54ff14c-1e25-489f-ab5d-0fe0a31fea90-reset-without-notice
+birdOS v0.1.0-alpha.1-i52d1f6b
+kind clean-restart
+boot 7635167c-db4f-487c-a7fa-ce6fadfc33a1
+before clean   2aa04653-f874-4e89-91e3-25609e3737cb v0.1.0-alpha.1-i52d1f6b
+backend ramoops
+pmic on 0x04 off 0x02 fault 0x00
+records console-ramoops-0

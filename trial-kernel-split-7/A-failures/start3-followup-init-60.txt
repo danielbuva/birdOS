@@ -1,0 +1,47 @@
+0.013 bird-init pid 1
+0.013 userconfig skipped: /storage/.configured exists
+0.013 bird-mounts start pid 143
+0.014 bird-warm start pid 144
+0.014 bird-dev start pid 145
+0.014 seatd start pid 146
+0.014 rocknix-automount start pid 147
+0.014 boot-mark main-entry uptime_us=438311
+0.014 boot-mark early-mounts-done uptime_us=444034
+0.014 boot-mark directories-done uptime_us=450323
+0.014 boot-mark links-done uptime_us=450374
+0.014 boot-mark controls-done uptime_us=450755
+0.014 boot-mark seed-dispatched uptime_us=451102
+0.014 boot-mark machine-id-done uptime_us=451854
+0.014 boot-mark control-setup-done uptime_us=451972
+0.014 boot-mark initial-schedule-done uptime_us=453227
+0.027 bird-dev exit code 0 after 12 ms
+0.027 bird-dev-watch start pid 148
+0.028 input start pid 149
+0.030 rocknix-automount exit code 0 after 15 ms
+0.030 bird-screen-off-charge skipped: no /storage/.config/bird-screen-off-charge/activate.sh
+0.030 powerstate start pid 151
+0.030 essway start pid 152
+0.076 bird-mounts exit code 0 after 63 ms
+0.077 pipewire start pid 153
+0.077 rocknix-autostart start pid 154
+0.086 bird-warm exit code 0 after 72 ms
+0.227 bird-usb-link start pid 166
+0.229 rocknix-autostart exit code 0 after 151 ms
+0.229 bird-hwdb start pid 168
+0.237 bird-hwdb exit code 0 after 7 ms
+0.237 bird-coldplug start pid 171
+0.243 systemd-udevd start pid 175
+0.810 bird-usb-dhcp start pid 234
+0.813 bird-usb-sshd start pid 236
+0.814 bird-usb-link exit code 0 after 587 ms
+1.147 bird-coldplug exit code 0 after 909 ms
+1.147 bird-readahead start pid 241
+1.148 bird-picture start pid 242
+1.148 bird-crashlog start pid 243
+1.148 bird-bluetooth start pid 244
+1.165 bird-bluetooth exit code 0 after 16 ms
+1.181 bird-crashlog exit code 0 after 33 ms
+1.210 bird-picture exit code 0 after 62 ms
+1.642 bird-readahead exit code 0 after 494 ms
+31.123 systemd-udevd stop
+31.125 systemd-udevd exit code 0 after 30881 ms

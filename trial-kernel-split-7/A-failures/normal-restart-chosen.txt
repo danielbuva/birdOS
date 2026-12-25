@@ -1,0 +1,21 @@
+bird,boot-cpu
+bird,boot-file-bytes
+bird,boot-loader
+bird,boot-panel
+bird,boot-safe
+bird,boot-ticks
+bird,spl-ticks
+bootargs
+linux,initrd-end
+linux,initrd-start
+name
+stdout-path
+bird,boot-loader 626972642d626f6f74203100
+bird,boot-safe 0000000000000001
+birdOS v0.1.0-alpha.1-i52d1f6b
+kind clean-restart
+boot 4f1c449e-30be-40fa-8126-30ada52a3546
+before clean   d6e51982-b482-459a-8141-4fc2b2d0ee34 v0.1.0-alpha.1-i52d1f6b
+backend ramoops
+pmic on 0x04 off 0x02 fault 0x00
+records console-ramoops-0

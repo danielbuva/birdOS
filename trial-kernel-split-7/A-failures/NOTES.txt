@@ -1,0 +1,19 @@
+A, seventh split trial: 2 of 3 split starts did not come up (start1, start3); split start 2 and control starts 1-3 did. Stopped there.
+
+pt.py output of each: startN-pt.out. No step times were logged beyond these files; the jump script prints nothing (ssh exit 0 or 255 only).
+"answered after": 10 s (start1), 9 s (start3); good split/control starts tonight 7-8 s. Counted from the moment the jump's ssh returned.
+The time until the USB link dropped was not measured.
+Image on the card (start3, read after the failure): SHA-256 bf70d432afa1d1ef576e615958857c15023d38dd34bf21780e84cdb01d0cd9c0, 7894016 bytes,
+equal to the image rebuilt from the same files. pt.py's own read-back before the jump passed (an assert, nothing printed).
+Crash records: identical before and after. last-restart: clean-restart, pmic on 0x04 off 0x02 fault 0x00. pstore empty.
+
+The start that followed start3 (still up when read; start1's was not kept):
+  no bird,boot-loader in /chosen, but bird,boot-detail, boot-jump, boot-jump-detail; bird,boot-safe = 2, 0.
+An ordinary restart right after: bird,boot-loader "bird-boot 1", boot-safe = 0, 1 (normal-restart-chosen.txt).
+So the follow-up start was made by the loader's U-Boot fallback with the unfinished count raised, not by bird-boot.
+
+Reading (not proven): the old Linux did leave (a new boot, fallback path). The trial kernel was probably never entered:
+this build's command line has no bird.unfinished=1, so the count is cleared before Linux, and a kernel that died would
+have been followed by an ordinary bird-boot start. That points at the restart happening inside the trial's U-Boot
+(image refused or a reset there). Why the count reads 2 and not 1, I have not resolved. A 16 s watchdog hang or a panic
+with panic=5 would have taken longer than the 9-10 s seen.
