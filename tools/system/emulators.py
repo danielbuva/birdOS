@@ -10,6 +10,7 @@ The screens are bird-ask's (apps/kit/README.md).
 """
 import json
 import os
+import select
 from pathlib import Path
 import shutil
 import subprocess
@@ -37,15 +38,30 @@ WAITING, RETURNED, NO_FILE = 3, 4, 5
 
 class Screen:
     def __init__(self):
-        self.ask = subprocess.Popen([ASK], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        # Unbuffered, so select() in stopped() sees every answer that waits.
+        self.ask = subprocess.Popen([ASK], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        self.back = False
 
     def send(self, *fields):
-        print("\t".join(str(f).replace("\t", " ").replace("\n", " ") for f in fields),
-              file=self.ask.stdin, flush=True)
+        line = "\t".join(str(f).replace("\t", " ").replace("\n", " ") for f in fields) + "\n"
+        self.ask.stdin.write(line.encode())
 
     def answer(self, *fields):
         self.send(*fields)
-        return self.ask.stdout.readline().rstrip("\n") or "back"
+        return self.ask.stdout.readline().decode().rstrip("\n") or "back"
+
+    def working(self, title, text):
+        """A page that offers no button."""
+        self.send("progress", title, text, 0, 1, "")
+
+    def stopped(self):
+        """Was B pressed on a working page? Takes those answers out, so that
+        none of them answers the next question."""
+        while select.select([self.ask.stdout], [], [], 0.2)[0]:
+            if not self.ask.stdout.readline():
+                break
+            self.back = True
+        return self.back
 
     def confirm(self, title, text):
         return self.answer("confirm", title, text, "YES", "NO") == "yes"
@@ -116,16 +132,19 @@ def run_part(release_dir, *arguments):
 
 def change(screen, release_dir, action, name, title):
     """One delete or add, with what has to come first. True if done."""
-    screen.send("progress", title, "DELETING" if action == "delete" else "ADDING", 0, 1)
+    screen.working(title, "DELETING" if action == "delete" else "ADDING")
     status, said = run_part(release_dir, action, name)
+    screen.stopped()
     if status == RETURNED:
         if not screen.confirm("DELETE THE OTHER VERSION?",
                               "This card still holds the version you went back from. It has to go first."):
             return False
+        screen.working(title, "DELETING THE OTHER VERSION")
         status, said = run_part(release_dir, "forget")
         if status == 0:
-            screen.send("progress", title, "DELETING" if action == "delete" else "ADDING", 0, 1)
+            screen.working(title, "DELETING" if action == "delete" else "ADDING")
             status, said = run_part(release_dir, action, name)
+        screen.stopped()
     if status == 0:
         return True
     if status == WAITING:
@@ -147,16 +166,20 @@ def delete(screen, release_dir, name, title):
     if games:
         # No comes first, and B gives the whole delete up.
         answer = screen.answer("list", "DELETE GAME SAVE FILES TOO?", "A CHOOSE   B CANCEL", 0,
-                               "NO, KEEP THEM", "", "YES, DELETE THEM", f"{games} GAMES")
-        if answer == "back":
+                               "NO, KEEP THEM", "", "YES, DELETE", f"{games} GAMES, ALL PLAYERS")
+        if answer not in ("row\t0", "row\t1"):    # X, Y, B or an error: nothing changes
             return
         erase = answer == "row\t1"
+    screen.back = False
     if not change(screen, release_dir, "delete", name, title):
         return
     for extra in WITH.get(name, ()):
         if (DATA / f"Bird/runtime/{release_name()}/packs/{extra}.birdpack").is_file():
             run_part(release_dir, "delete", extra)
-    if erase:
+    # The last look before the only step that can't be undone.
+    if screen.stopped() and erase:
+        screen.tell("SAVE FILES KEPT", f"You pressed B. {title} is deleted, its save files stayed.")
+    elif erase:
         for folder in folders:
             shutil.rmtree(folder, ignore_errors=True)
         os.sync()
@@ -174,12 +197,14 @@ def main(release_dir):
         while True:
             found = rows(release_dir)
             if not found:
-                screen.tell("ADD OR DELETE", "This build has nothing that can be deleted.")
+                screen.tell("ADD OR DELETE EMULATORS", "This build has nothing that can be deleted.")
                 return 0
             fields = []
             for _, title, on in found:
                 fields += [title, "ON CARD" if on else "DELETED"]
-            answer = screen.answer("list", "ADD OR DELETE", "A CHANGE   B BACK", selected, *fields)
+            answer = screen.answer("list", "ADD OR DELETE EMULATORS", "A CHANGE   B BACK", selected, *fields)
+            if answer.startswith(("x\t", "y\t")):
+                continue
             if not answer.startswith("row\t"):
                 return 0
             selected = int(answer.split("\t")[1])
